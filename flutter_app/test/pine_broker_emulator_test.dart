@@ -9,7 +9,7 @@ PineBrokerConfig config(bool close)=>PineBrokerConfig(initialCapital:10000,
   defaultQty:1,pointValue:1,minTick:1,processOnClose:close);
 TradeCandle bar(int i,double o,double h,double l,double c)=>TradeCandle(o,h,l,c,timestampMs:i*60000);
 String script(bool close)=>'''//@version=6
-strategy("Broker test", pyramiding=0, process_orders_on_close:$close, initial_capital=10000)
+strategy("Broker test", pyramiding=0, process_orders_on_close=$close, initial_capital=10000)
 if bar_index == 0
     strategy.entry("L",strategy.long)
     strategy.exit("X","L",stop=95,limit=105)
