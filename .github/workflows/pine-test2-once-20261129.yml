@@ -1,0 +1,152 @@
+name: TradeLab Pine Test 2 — owner authorized one-time APK
+on:
+  push:
+    branches: [integration/pine-v10]
+    paths: ['.github/workflows/pine-test2-once-20261129.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: tradelab-pine-test2-20261129
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APK_TAG: tradelab-pine-test2-20261129
+      APK_ID: com.example.tradelab_flutter.pinetest2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Require first introduction, exact integration merge, and successful complete CI on same tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/integration/pine-v10
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD^1)" = "${{ github.event.before }}"
+          if git cat-file -e "HEAD^1:.github/workflows/pine-test2-once-20261129.yml" 2>/dev/null; then
+            echo "One-time authorization already consumed"; exit 1
+          fi
+          if gh release view "$APK_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Existing one-time release"; exit 1
+          fi
+          head="$(git rev-parse HEAD^2)"
+          base="$(git rev-parse HEAD^1)"
+          tree="$(git rev-parse HEAD^{tree})"
+          run="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/verify-flutter-range.yml/runs?event=pull_request&head_sha=$head&status=success&per_page=30" --jq '.workflow_runs | map(select(.conclusion=="success")) | first | .id')"
+          test -n "$run" && test "$run" != null
+          job="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '.jobs[] | select(.name=="verify-flutter-range" and .conclusion=="success") | .id')"
+          test -n "$job"
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$job/logs" > "$RUNNER_TEMP/pine-ci.log"
+          tested="$(python3 - "$RUNNER_TEMP/pine-ci.log" "$run" <<'PY'
+          import json,sys
+          rows=[json.loads(line.split("PINE_CI_TOTALS ",1)[1]) for line in open(sys.argv[1],encoding="utf-8") if "PINE_CI_TOTALS {" in line]
+          result=rows[-1]
+          assert result["run_id"]==sys.argv[2] and result["completed"] and result["failed"]==0 and result["passed"]>0
+          assert all(g["completed"] and g["success"] for g in result["groups"].values())
+          print(result["git_sha"])
+          PY
+          )"
+          gh api "repos/$GITHUB_REPOSITORY/git/commits/$tested" > "$RUNNER_TEMP/tested-commit.json"
+          python3 - "$RUNNER_TEMP/tested-commit.json" "$base" "$head" "$tree" <<'PY'
+          import json,sys
+          c=json.load(open(sys.argv[1]))
+          assert [p["sha"] for p in c["parents"]]==sys.argv[2:4], "tested parents differ"
+          assert c["tree"]["sha"]==sys.argv[4], "tested tree differs"
+          PY
+          echo "Verified CI $run, tested $tested, integration $GITHUB_SHA, tree $tree"
+          echo "PINE_CI_RUN=$run" >> "$GITHUB_ENV"
+          echo "PINE_TESTED_SHA=$tested" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate isolated Flutter Android host
+        working-directory: flutter_app
+        run: flutter create --platforms android --project-name tradelab_flutter . --no-pub
+      - name: Configure isolated package, label, backup and OAuth
+        working-directory: flutter_app
+        run: |
+          set -euo pipefail
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            rm -f "android/app/src/main/res/mipmap-${density}/ic_launcher.png"
+          done
+          cp -r ../app/src/main/res/mipmap-* android/app/src/main/res/
+          cp ../app/src/main/res/drawable/ic_launcher_*.xml android/app/src/main/res/drawable/
+          python3 tool/configure_android_host.py
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          scripts=[p for p in (Path("android/app/build.gradle.kts"),Path("android/app/build.gradle")) if p.exists()]
+          assert len(scripts)==1
+          p=scripts[0]; source=p.read_text()
+          old='applicationId = "com.example.tradelab_flutter"' if p.suffix=='.kts' else 'applicationId "com.example.tradelab_flutter"'
+          assert source.count(old)==1
+          p.write_text(source.replace(old,old.replace("com.example.tradelab_flutter",os.environ["APK_ID"])))
+          manifest=Path("android/app/src/main/AndroidManifest.xml")
+          ns="{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android",ns[1:-1])
+          tree=ET.parse(manifest); root=tree.getroot(); app=root.find("application")
+          assert app is not None and ns+"sharedUserId" not in root.attrib
+          app.set(ns+"label","TradeLab Test")
+          app.set(ns+"allowBackup","false")
+          app.set(ns+"fullBackupContent","false")
+          tree.write(manifest,encoding="utf-8",xml_declaration=True)
+          PY
+      - name: Fetch and analyze
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+      - name: Verify source and representative Pine/Replay tests again
+        working-directory: flutter_app
+        run: |
+          flutter test test/pine_ahv10_audit_test.dart test/pine_security_real_reference_test.dart test/pine_broker_emulator_test.dart test/pine_display_runtime_test.dart test/pine_chart_execution_session_test.dart test/pine_general_runtime_performance_test.dart test/pine_large_source_storage_test.dart test/chart_indicator_library_sheet_test.dart test/replay_training_session_test.dart
+      - name: Build explicit debug-signed APK without disabling lint or tests
+        working-directory: flutter_app
+        run: flutter build apk --debug
+      - name: Verify actual APK signature, package, label and manifest
+        working-directory: flutter_app
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          test -s "$apk"
+          unzip -t "$apk" >/dev/null
+          tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$tools_dir/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
+          grep -i 'CN=Android Debug' "$RUNNER_TEMP/apk-signature.txt"
+          "$tools_dir/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "package: name='$APK_ID'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "application-label:'TradeLab Test'" "$RUNNER_TEMP/apk-badging.txt"
+          "$tools_dir/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/apk-manifest.txt"
+          if grep -q 'android:sharedUserId' "$RUNNER_TEMP/apk-manifest.txt"; then exit 1; fi
+          grep -E 'android:allowBackup.*0x0' "$RUNNER_TEMP/apk-manifest.txt"
+          mkdir -p build/pine-test2
+          cp "$apk" build/pine-test2/TradeLab-Pine-Test2.apk
+          (cd build/pine-test2 && sha256sum TradeLab-Pine-Test2.apk > TradeLab-Pine-Test2.apk.sha256)
+          cp "$RUNNER_TEMP/apk-signature.txt" "$RUNNER_TEMP/apk-badging.txt" "$RUNNER_TEMP/apk-manifest.txt" build/pine-test2/
+          python3 - <<'PY'
+          import os,json,pathlib,hashlib
+          p=pathlib.Path("build/pine-test2/TradeLab-Pine-Test2.apk")
+          info={"commit":os.environ["GITHUB_SHA"],"ci_run":os.environ["PINE_CI_RUN"],"tested_merge":os.environ["PINE_TESTED_SHA"],"applicationId":os.environ["APK_ID"],"label":"TradeLab Test","signing":"CI Android debug","profile":"debug","sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"bytes":p.stat().st_size,"ahv10_full_execution":"not verified; not enabled"}
+          pathlib.Path("build/pine-test2/build-info.json").write_text(json.dumps(info,indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TradeLab-Pine-Test2-APK
+          path: flutter_app/build/pine-test2/
+          if-no-files-found: error
+      - name: Publish owner-authorized isolated test prerelease
+        working-directory: flutter_app
+        run: |
+          set -euo pipefail
+          gh release create "$APK_TAG" build/pine-test2/TradeLab-Pine-Test2.apk build/pine-test2/TradeLab-Pine-Test2.apk.sha256 build/pine-test2/build-info.json --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "TradeLab Test — Pine second test" --notes "Explicit one-time owner-authorized debug APK, separate package com.example.tradelab_flutter.pinetest2. Exact integration merge tree verified against green CI. AHV10 full execution not certified; no production signing, no physical-device performance claim."
