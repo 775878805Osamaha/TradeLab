@@ -99,6 +99,15 @@ def import_logs(data):
     bars, orders, exits = (broker[k] for k in ("BAR", "ORDER", "EXIT"))
     if not bars or not orders:
         raise ValueError("Missing broker BAR/ORDER records")
+    for row in bars:
+        if any(row[k] is None for k in ("open","high","low","close","position_size")):
+            raise ValueError("Missing required broker bar value")
+    for row in orders:
+        if any(row[k] is None for k in ("minTick","requestedEntry","requested")):
+            raise ValueError("Missing required broker order value")
+    for row in exits:
+        if any(row[k] is None for k in ("requestedEntry","requested","entryPrice","exitPrice","size")):
+            raise ValueError("Missing required broker exit value")
     increasing(bars, "bar_index")
     increasing(bars, "time")
     increasing(orders, "requestBar")
@@ -191,7 +200,7 @@ def compare(reference, actual):
         if reference["missing_modes"]:
             results["coverage"]={"status":"blocked","missing_modes":reference["missing_modes"]}
     return {"kind":kind,"tolerance":str(TOL),"layers":results,
-            "passed":all(r["status"]=="match" for r in results.values()),
+            "passed":not actual.get("runtime_blocker") and all(r["status"]=="match" for r in results.values()),
             "runtime_blocker":actual.get("runtime_blocker")}
 
 
