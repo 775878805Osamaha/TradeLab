@@ -44,7 +44,7 @@ class PineV6LanguageProgram {
     for(final statement in ast.statements){
       if(statement is! PineExpressionStatement)continue;
       final value=statement.expression;
-      if(value is! PineCallExpression || value.name!='indicator')continue;
+      if(value is! PineCallExpression || !const {'indicator','strategy'}.contains(value.name))continue;
       for(final argument in value.arguments){
         if(argument.name=='overlay'&&
             argument.value is PineLiteralExpression){

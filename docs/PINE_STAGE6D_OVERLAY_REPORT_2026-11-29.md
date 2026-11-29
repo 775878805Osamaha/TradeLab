@@ -1,0 +1,1 @@
+Scoped linebr and actual label markers on the existing chart, only exact paused Replay prefix and source identity; no chart resizing, no synthetic signals. Actual report dialog from broker closed ledger and explicit points; no route to activate V10 until verified context/Properties. CI pending. No source change.

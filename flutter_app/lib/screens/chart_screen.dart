@@ -41,6 +41,7 @@ import '../chart/chart_indicator_autoscale.dart';
 import '../chart/chart_indicator_pane.dart';
 import '../chart/chart_indicator_library_sheet.dart';
 import '../chart/pine_chart_execution_session.dart';
+import '../chart/pine_price_overlay.dart';
 import '../chart/chart_axis_ticks.dart';
 import '../chart/chart_price_text_formatter.dart';
 import '../chart/chart_time_axis_label_layout.dart';
@@ -134,6 +135,11 @@ class _ChartScreenState extends State<ChartScreen>
   // Stable Replay prefix identity lets auto-scale geometry survive pan/pinch
   // rebuilds until verified source or visible cutoff actually changes.
   final CandlePrefixCache _replayPrefixCache = CandlePrefixCache();
+  PineOverlayData? _pineOverlay;
+  List<TradeCandle>? _pineOverlaySource;
+  int? _pineOverlayRevision;
+  bool get _showPineOverlay=>_pineOverlay!=null&&_replay&&!_playing&&!_replaySelectingStart&&_mode==ChartMode.candles&&
+    identical(_pineOverlaySource,_actualCandles)&&_pineOverlayRevision==_loadRevision&&_pineOverlay!.completedBars==_visibleThrough;
   // Chart snapshots replace timestamp lists rather than mutating them.
   // Validate the selected source once and make subsequent Replay seeks fast.
   final ReplayVerifiedTimeIndex _replayTimeIndex = ReplayVerifiedTimeIndex();
@@ -3155,6 +3161,7 @@ class _ChartScreenState extends State<ChartScreen>
         _visibleThrough>0&&_visibleThrough<=_actualCandles.length&&
         step!=null&&step<86400000
       ?CandlePrefix(_actualCandles,_visibleThrough):null;
+    final previewSource=_actualCandles,previewRevision=_loadRevision;
     final previewTicker=_symbol;
     final previewTimeframe=step==null?'':(step~/60000).toString();
     await showModalBottomSheet<void>(
@@ -3173,6 +3180,10 @@ class _ChartScreenState extends State<ChartScreen>
             onChange: _changeIndicatorLibrary,
             previewScriptWithInputs:previewPrefix==null?null:(script,overrides)=>previewClosedChartPine(
               source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix,overrides:overrides),
+            onShowPineOverlay:previewPrefix==null?null:(result){
+              if(!mounted||!_replay||_playing||_mode!=ChartMode.candles||!identical(previewSource,_actualCandles)||previewRevision!=_loadRevision||result.completedBars!=_visibleThrough)return;
+              setState((){_pineOverlay=PineOverlayData(result.display,result.completedBars);_pineOverlaySource=previewSource;_pineOverlayRevision=previewRevision;});
+            },
           ),
         ),
       ),
@@ -5965,6 +5976,14 @@ class _ChartScreenState extends State<ChartScreen>
               ),
             ),
           ))),
+          if(_showPineOverlay&&candles.isNotEmpty)
+            Positioned.fill(child:IgnorePointer(child:RepaintBoundary(child:CustomPaint(
+              key:const Key('pine-runtime-price-overlay'),
+              painter:PinePriceOverlayPainter(data:_pineOverlay!,candles:candles,viewport:()=>_viewport,
+                scale:()=>_priceScale(candles,plotWidth,constraints.maxHeight),plotWidth:plotWidth,repaint:_chartRepaint),
+            )))),
+          if(_showPineOverlay)Positioned(left:8,top:44,child:IconButton(tooltip:'إزالة معاينة Pine',
+            onPressed:()=>setState(()=>_pineOverlay=null),icon:const Icon(Icons.close,size:18))),
           // Blue Replay cursor is a visual overlay over verified history;
           // it cannot modify prices or reveal future bars after confirmation.
           if (selecting)

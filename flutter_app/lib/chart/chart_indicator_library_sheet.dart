@@ -16,6 +16,7 @@ class ChartIndicatorLibrarySheet extends StatefulWidget {
     this.initialTab = 0,
     this.previewScript,
     this.previewScriptWithInputs,
+    this.onShowPineOverlay,
     super.key,
   });
 
@@ -24,6 +25,7 @@ class ChartIndicatorLibrarySheet extends StatefulWidget {
   final int initialTab;
   final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript)? previewScript;
   final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript,Map<String,Object>)? previewScriptWithInputs;
+  final ValueChanged<PineChartPreviewResult>? onShowPineOverlay;
 
   @override
   State<ChartIndicatorLibrarySheet> createState() =>
@@ -246,7 +248,7 @@ class _ChartIndicatorLibrarySheetState
               ?widget.previewScriptWithInputs!(script,_inputOverrides[script.id]??const {})
               :widget.previewScript!(script);
             showDialog<void>(context:context,builder:(_)=>PineChartPreviewDialog(
-              name:script.name,result:result));
+              name:script.name,result:result,onShowOverlay:widget.onShowPineOverlay));
           },
           icon:const Icon(Icons.preview_outlined,size:16),label:const Text('معاينة Pine التاريخية'),
         ),

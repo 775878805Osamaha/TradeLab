@@ -60,14 +60,15 @@ final class PineChartExecutionSession {
     if(_failed)throw const PineRuntimeException('chart_session_failed','No publishable result after failed execution');
     return PineChartPreviewResult(completedBars:completedBars,plots:_instance.outputs,
       display:_instance.displaySnapshot!,broker:_instance.brokerSnapshot,
-      workSteps:workSteps,storedValues:storedValues);
+      workSteps:workSteps,storedValues:storedValues,overlay:_instance.program.overlay);
   }
   void close(){if(!_closed){_closed=true;_instance.close();}}
 }
 final class PineChartPreviewResult {
   const PineChartPreviewResult({required this.completedBars,required this.plots,required this.display,
-    required this.broker,required this.workSteps,required this.storedValues});
+    required this.broker,required this.workSteps,required this.storedValues,this.overlay=false});
   final int completedBars,workSteps,storedValues;
+  final bool overlay;
   final List<PineSubsetPlot> plots;
   final PineDisplaySnapshot display;
   final PineBrokerSnapshot? broker;

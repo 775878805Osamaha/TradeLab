@@ -33,7 +33,13 @@ void main(){
       print('AHV10_OPT_IN_COMPILE success');
       final instance=program.newInstance();
       try{
-        instance.rebuild(rows.map((r)=>r.bar).toList(),rows.length);
+        for(var i=0;i<rows.length;i++){
+          try{instance.advance(rows[i].bar);}
+          on PineRuntimeException catch(e){
+            print('AHV10_OPT_IN_FIRST_FAIL '+jsonEncode({'row':i,'time':rows[i].open,'completedBeforeFailure':i,'code':e.code,'message':e.message}));
+            rethrow;
+          }
+        }
         print('AHV10_OPT_IN_RUN '+jsonEncode({'completed':instance.completedBars,'status':'capability_only_unverified_properties'}));
       }finally{instance.close();}
     }on PineRuntimeException catch(e){

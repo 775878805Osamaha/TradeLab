@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 import 'pine_chart_execution_session.dart';
 import 'pine_display_runtime.dart';
 import 'pine_runtime_core.dart';
+import 'pine_strategy_report_dialog.dart';
 
 /// User-triggered preview inside the existing indicator catalog. It never
 /// activates a script, changes Replay state, or publishes real orders/alerts.
 class PineChartPreviewDialog extends StatelessWidget {
-  const PineChartPreviewDialog({required this.name,required this.result,super.key});
+  const PineChartPreviewDialog({required this.name,required this.result,this.onShowOverlay,this.reportPointSize,super.key});
   final String name;
   final Future<PineChartPreviewResult> result;
+  final ValueChanged<PineChartPreviewResult>? onShowOverlay;
+  final double? reportPointSize;
   @override
   Widget build(BuildContext context)=>AlertDialog(
     key:const Key('pine-confirmed-preview-dialog'),
@@ -32,6 +35,9 @@ class PineChartPreviewDialog extends StatelessWidget {
           for(final p in data.plots) ListTile(dense:true,contentPadding:EdgeInsets.zero,
             title:Text(p.title),trailing:Text(p.values.isEmpty||p.values.last==null?'na':p.values.last.toString())),
           for(final t in data.display.tables) _PineTablePreview(table:t),
+          if(data.overlay&&onShowOverlay!=null)TextButton(onPressed:(){onShowOverlay!(data);Navigator.pop(context);},child:const Text('عرض الخطوط والعلامات المدعومة على الشارت')),
+          if(data.broker!=null&&reportPointSize!=null)TextButton(onPressed:()=>showDialog<void>(context:context,builder:(_)=>PineStrategyReportDialog(trades:data.broker!.closedTrades,pointSize:reportPointSize!)),child:const Text('نتائج الاستراتيجية')),
+          if(data.broker!=null&&reportPointSize==null)const Text('يلزم حجم النقطة الموثق لعرض نتائج النقاط.'),
           Text('التنبيهات التاريخية: '+data.display.events.where((e)=>e.kind=='alert').length.toString()),
           const Text('المعاينة لا تعني أن رسم الشارت أو نتائج الاستراتيجية مطابقة لـ TradingView.'),
         ]));
