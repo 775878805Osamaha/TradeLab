@@ -11,7 +11,7 @@ class PineInputSettingsDialog extends StatefulWidget {
 class _PineInputSettingsDialogState extends State<PineInputSettingsDialog>{
   late final values=<String,Object>{for(final s in widget.specs)s.key:widget.overrides[s.key]??s.defaultValue};
   late final controllers=<String,TextEditingController>{
-    for(final s in widget.specs)if(s.options.isEmpty&&s.kind!='input.bool')s.key:TextEditingController(text:values[s.key].toString())};
+    for(final s in widget.specs)if(s.options.isEmpty&&s.kind!='input.bool')s.key:TextEditingController(text:s.kind=='input.int'?(values[s.key] as num).toInt().toString():values[s.key].toString())};
   String? error;
   @override void dispose(){for(final c in controllers.values){c.dispose();}super.dispose();}
   void apply(){

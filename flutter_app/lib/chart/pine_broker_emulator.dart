@@ -102,7 +102,7 @@ final class PineBrokerEmulator {
     if(!_evaluating||id.isEmpty||from.isEmpty)_reject('broker_exit','Explicit exit and entry IDs required');
     if(stop==null&&limit==null)_reject('broker_exit','At least one exit price required');
     if([stop,limit].whereType<double>().any((p)=>!p.isFinite||!_aligned(p))){
-      _reject('broker_exit_tick','Exit price must align to verified tick');
+      _reject('broker_exit_tick','Exit price must align to verified tick: stop=$stop, limit=$limit, minTick=${config.minTick}, bar=$_index');
     }
     if(from!=_entryId&&from!=_pending?.id)return;
     if(_bracket!=null&&_bracket!.id!=id)_reject('unsupported_broker_reservation','Partial exits and multiple reservations unsupported');
