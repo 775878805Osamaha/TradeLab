@@ -9,6 +9,7 @@ on:
     paths:
       - 'flutter_app/**'
       - '.github/workflows/verify-flutter-range.yml'
+      - '.github/workflows/pine-test2-once-20261129.yml'
 permissions:
   contents: read
 
