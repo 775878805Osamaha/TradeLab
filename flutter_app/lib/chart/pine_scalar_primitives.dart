@@ -56,6 +56,39 @@ abstract final class PineScalarPrimitives {
         + (percent ? '%' : '');
   }
 
+  /// Official Pine v6 format.mintick: nearest integral tick, ties up,
+  /// fixed trailing digits from explicit tick metadata. Work with bounded
+  /// decimal representations rather than binary division near half ticks.
+  static String toTickText(Object? value,double tick){
+    if(!tick.isFinite||tick<=0)throw const PineRuntimeException('missing_mintick','Verified positive tick size required');
+    if(value==null||value is num&&!value.isFinite)return 'NaN';
+    if(value is bool||value is String)return value.toString();
+    if(value is! num||value.abs()>=1e15)throw const PineRuntimeException('unsupported_number_range','Tick formatting requires bounded numeric value');
+    (BigInt,int) decimal(num n){
+      final m=RegExp(r'^(-?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$').firstMatch(n.toString());
+      if(m==null)throw const PineRuntimeException('unsupported_tick_decimal','Unsupported decimal representation');
+      final f=m[3]??'',exp=int.parse(m[4]??'0');
+      var scale=f.length-exp;
+      if(scale.abs()>40)throw const PineRuntimeException('unsupported_tick_decimal','Decimal scale outside bounds');
+      var v=BigInt.parse(m[2]!+f);
+      if(m[1]=='-')v=-v;
+      if(scale<0){v*=BigInt.from(10).pow(-scale);scale=0;}
+      while(scale>0&&v%BigInt.from(10)==BigInt.zero){v~/=BigInt.from(10);scale--;}
+      return (v,scale);
+    }
+    final (t,ts)=decimal(tick);
+    if(ts>12||t<=BigInt.zero)throw const PineRuntimeException('unsupported_tick_decimal','Tick precision outside verified range');
+    final (v,vs)=decimal(value);
+    final numerator=v*BigInt.from(10).pow(ts),denominator=t*BigInt.from(10).pow(vs);
+    final remainder=numerator%denominator;
+    var ticks=(numerator-remainder)~/denominator;
+    if(remainder*BigInt.two>=denominator)ticks+=BigInt.one;
+    final rounded=ticks*t,negative=rounded.isNegative;
+    final digits=rounded.abs().toString().padLeft(ts+1,'0');
+    final body=ts==0?digits:digits.substring(0,digits.length-ts)+'.'+digits.substring(digits.length-ts);
+    return (negative?'-':'')+body;
+  }
+
   // https://www.tradingview.com/pine-script-docs/concepts/time/
   // Explicit UTC/fixed offset only. Exchange defaults and IANA/DST require
   // a real market context; never substitute device timezone. Per Pine docs,
