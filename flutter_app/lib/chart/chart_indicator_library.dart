@@ -90,7 +90,8 @@ class ChartSavedIndicatorScript {
   final String name;
   final String source;
 
-  static const maxSourceLength = 15000;
+  // Match the general v6 lexical cap; saving source is not approval to run.
+  static const maxSourceLength = 60000;
   static const maxNameLength = 80;
   static final RegExp _singlePlot = RegExp(
     r'^plot\s*\(\s*ta\.(sma|ema|rsi)\s*\(\s*close\s*,\s*(\d{1,3})\s*\)\s*\)$');
@@ -223,6 +224,11 @@ class ChartIndicatorLibraryState {
   final Map<String, int> paneHeights;
 
   static const maxScripts = 25;
+  static const maxEncodedLength = 500000;
+  // Reserve space for IDs, order, favorites, pane heights and future edits.
+  static const maxScriptPayloadLength = 480000;
+  static bool _fitsScriptPayload(List<ChartSavedIndicatorScript> items) =>
+      jsonEncode(items.map((item)=>item.toJson()).toList()).length<=maxScriptPayloadLength;
   static const maxActive = 8;
 
   List<ChartIndicatorDefinition> get supported {
@@ -393,7 +399,9 @@ class ChartIndicatorLibraryState {
     if (ChartSavedIndicatorScript.fromJson(script.toJson()) == null ||
         scripts.length >= maxScripts ||
         scripts.any((item) => item.id == script.id)) return this;
-    return copyWith(scripts: [...scripts, script]);
+    final next=[...scripts,script];
+    if(!_fitsScriptPayload(next))return this;
+    return copyWith(scripts:next);
   }
 
   /// Replacing saved Pine source is atomic. Unsupported or pane-changing
@@ -412,6 +420,7 @@ class ChartIndicatorLibraryState {
       return this;
     }
     final updatedScripts = [...scripts]..[index] = replacement;
+    if(!_fitsScriptPayload(updatedScripts))return this;
     final nextActive = <String>{...activeIds};
     final nextOrder = [...activeOrder];
     final heights = <String, int>{...paneHeights};
@@ -453,7 +462,7 @@ class ChartIndicatorLibraryState {
 
   static ChartIndicatorLibraryState decode(String encoded) {
     try {
-      if (encoded.length > 500000) return const ChartIndicatorLibraryState();
+      if (encoded.length > maxEncodedLength) return const ChartIndicatorLibraryState();
       final parsed = jsonDecode(encoded);
       if (parsed is! Map || parsed['version'] != 1) {
         return const ChartIndicatorLibraryState();
