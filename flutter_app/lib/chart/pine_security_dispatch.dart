@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import '../data/tradelab_data.dart';
 import 'pine_runtime_core.dart';
 import 'pine_v6_ast.dart';
+import 'pine_session_calendar.dart';
 
 /// Provider must return verified closed source candle or explicit verified gap,
 /// never a fabricated bar. null response is unknown coverage, not a gap.
@@ -24,9 +25,9 @@ final class PineRequestedTicker {
 /// Explicit bounded AST subset; lookahead_on cannot use current requested
 /// OHLC. No expression is evaluated in the chart context by accident.
 final class PineSecuritySpec {
-  const PineSecuritySpec(this.symbol,this.timeframe,this.expression,this.lookahead);
+  const PineSecuritySpec(this.symbol,this.timeframe,this.expression,this.lookahead,{this.gapsOn=false});
   final PineExpression symbol,timeframe,expression;
-  final bool lookahead;
+  final bool lookahead,gapsOn;
   static const fields={'open','high','low','close','volume','time','hl2','hlc3','ohlc4'};
   static PineSecuritySpec parse(PineCallExpression call){
     const keys=['symbol','timeframe','expression','gaps','lookahead'];
@@ -44,12 +45,14 @@ final class PineSecuritySpec {
       throw const PineRuntimeException('unsupported_security_option','Security options must be explicit constants');
     }
     final gap=member('gaps'),look=member('lookahead');
-    if(gap!=null&&gap!='barmerge.gaps_off')throw const PineRuntimeException('unsupported_security_gaps','Only gaps_off is supported');
+    if(gap!=null&&gap!='barmerge.gaps_off'&&gap!='barmerge.gaps_on')throw const PineRuntimeException('unsupported_security_gaps','Invalid gap policy');
     if(look!=null&&look!='barmerge.lookahead_off'&&look!='barmerge.lookahead_on'){
       throw const PineRuntimeException('unsupported_security_lookahead','Unsupported lookahead');
     }
     final on=look=='barmerge.lookahead_on';
-    _validate(args['expression']!,on);
+    final gapsOn=gap=='barmerge.gaps_on';
+    if(on&&gapsOn)throw const PineRuntimeException('unsupported_security_gaps','gaps_on with lookahead_on requires separate reference');
+    _validate(args['expression']!,on,gapsOn:gapsOn);
     return PineSecuritySpec(args['symbol']!,args['timeframe']!,args['expression']!,on);
   }
   static int _offset(PineHistoryExpression e){
@@ -130,15 +133,16 @@ final class PineSecuritySpec {
 }
 
 /// One written request, one instance, strictly confirmed chart bars only.
-/// Local minute-based aggregation accepts complete aligned buckets; any
-/// incomplete bucket fails closed rather than inventing missing source bars.
+/// Higher timeframes require explicit source-session calendar metadata.
+/// Partial buckets close only at verified session end; missing open-session
+/// coverage fails closed instead of inventing prices or future data.
 final class PineSecurityState {
   PineSecurityState(this.budget,this.spec);
   final PineRuntimeBudget budget;
   final PineSecuritySpec spec;
   final List<TradeCandle> _history=[];
   TradeCandle? _pending;
-  int? _bucket,_lastTime,_duration;
+  int? _bucket,_lastTime,_duration,_pendingClose;
   int _bucketBase=0,_lastBar=-1,_count=0;
   String? _symbol;
   bool? _heikin;
@@ -158,45 +162,62 @@ final class PineSecurityState {
       timestampMs:raw.timestampMs,volume:raw.volume));
   }
   Object? step(int index,TradeCandle raw,PineRequestedTicker ticker,Object? timeframe,
-      String chartSymbol,String chartTimeframe,PineExternalLookup? external){
+      String chartSymbol,String chartTimeframe,PineExternalLookup? external,{PineSessionCalendar? calendar}){
     final stamp=raw.timestampMs;
     final chart=_minutes(chartTimeframe),duration=_minutes(timeframe);
-    if(index!=_lastBar+1||stamp==null||stamp%chart!=0||(_lastTime!=null&&stamp<=_lastTime!)){
+    if(index!=_lastBar+1||stamp==null||(calendar==null&&stamp%chart!=0)||(_lastTime!=null&&stamp<=_lastTime!)){
       throw const PineRuntimeException('security_order','Verified ordered, aligned, once-per-bar execution required');
     }
     if(duration<chart||duration%chart!=0)throw const PineRuntimeException('unsupported_security_lower_tf','Only same or integral higher timeframe supported');
     if(_symbol!=null&&(_symbol!=ticker.symbol||_heikin!=ticker.heikin||_duration!=duration)){
       throw const PineRuntimeException('unsupported_security_dynamic','Changing requested context is not enabled');
     }
+    if(calendar!=null&&calendar.symbol!=chartSymbol){
+      throw const PineRuntimeException('security_calendar_symbol','Session calendar symbol mismatch');
+    }
+    if(duration>chart&&calendar==null){
+      throw const PineRuntimeException('missing_security_calendar','Higher timeframe requires verified instrument session calendar');
+    }
+    if(calendar!=null&&_lastTime!=null&&calendar.nextOpen(_lastTime!,chart)!=stamp){
+      throw const PineRuntimeException('security_incomplete_bucket','Missing scheduled chart candle');
+    }
+    final sessionBucket=calendar?.bucket(stamp,chart,duration);
+    final chartClose=sessionBucket?.chartCloseMs??stamp+chart;
     _symbol=ticker.symbol;_heikin=ticker.heikin;_duration=duration;
     _lastBar=index;_lastTime=stamp;
     if(ticker.symbol!=chartSymbol){
       if(duration!=chart||spec.lookahead||external==null){
         throw const PineRuntimeException('unsupported_security_external','External request requires verified same-timeframe closed coverage');
       }
-      final found=external(ticker.symbol,timeframe as String,stamp,stamp+chart);
+      final found=external(ticker.symbol,timeframe as String,stamp,chartClose);
       if(found==null)throw const PineRuntimeException('missing_security_coverage','Requested external candle coverage is unknown');
       final candle=found.candle;
       if(candle!=null){
         if(candle.timestampMs!=stamp)throw const PineRuntimeException('security_external_time','External candle timestamp mismatch');
         _append(candle,ticker.heikin);
       }
+      if(candle==null&&spec.gapsOn)return spec.missing();
       return _history.isEmpty?spec.missing():spec.evaluate(_history,_history.length-1,budget);
     }
-    final bucket=stamp-stamp%duration;
+    // No timestamp modulo for higher frames: sessionBucket is mandatory.
+    final bucket=sessionBucket?.openMs??stamp;
+    final closeAt=sessionBucket?.closeMs??chartClose;
     if(_bucket!=bucket){
       if(_pending!=null)throw const PineRuntimeException('security_incomplete_bucket','Missing bars in requested timeframe bucket');
       _bucket=bucket;_bucketBase=_history.length;_count=0;
+      _pendingClose=closeAt;
     }
-    if(stamp!=bucket+_count*chart)throw const PineRuntimeException('security_incomplete_bucket','Requested timeframe bucket must start aligned and be complete');
+    if(_pendingClose!=closeAt||stamp!=bucket+_count*chart)throw const PineRuntimeException('security_incomplete_bucket','Requested timeframe bucket must start aligned and be complete');
     final p=_pending;
     _pending=p==null?raw:TradeCandle(p.open,math.max(p.high,raw.high),math.min(p.low,raw.low),raw.close,
       timestampMs:bucket,volume:p.volume==null||raw.volume==null?null:p.volume!+raw.volume!);
     _count++;
-    if(stamp+chart==bucket+duration){
+    final completed=chartClose==closeAt;
+    if(completed){
       _append(_pending!,ticker.heikin);_pending=null;
     }
     if(spec.lookahead)return spec.evaluate(_history,_bucketBase,budget);
+    if(spec.gapsOn&&!completed)return spec.missing();
     if(_history.isEmpty)return spec.missing();
     return spec.evaluate(_history,_history.length-1,budget);
   }
