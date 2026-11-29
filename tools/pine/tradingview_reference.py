@@ -9,7 +9,8 @@ from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-AH = "time haO haH haL haC trendDir trendAge armed zoneDir zoneTop zoneBottom stopLevel bullModel bearModel setupBull setupBear buy sell curStop targetLine position_size closedtrades".split()
+OHLCV = ["open", "high", "low", "close", "volume"]
+AH = "time open high low close volume haO haH haL haC trendDir trendAge armed zoneDir zoneTop zoneBottom stopLevel bullModel bearModel setupBull setupBear buy sell curStop targetLine position_size closedtrades".split()
 BOOL = set("armed bullModel bearModel setupBull setupBear buy sell".split())
 INT = set("time trendDir trendAge zoneDir closedtrades mode requestBar entryBar exitBar bar_index entry_time exit_time trade_number wins losses breakeven total_trades".split())
 BROKER = {
@@ -18,7 +19,8 @@ BROKER = {
     "EXIT": "mode requestBar entryBar exitBar requestedEntry requested entryPrice exitPrice size".split(),
 }
 LAYERS = {
-    "HA": AH[1:5],
+    "source": OHLCV,
+    "HA": ["haO", "haH", "haL", "haC"],
     "trend": ["trendDir", "trendAge"],
     "zone": ["armed", "zoneDir", "zoneTop", "zoneBottom", "stopLevel"],
     "model": ["bullModel", "bearModel", "setupBull", "setupBear"],
@@ -83,7 +85,10 @@ def import_logs(data):
             raise ValueError(f"Malformed CSV row {reader.line_num}")
         msg = row["Message"]
         if msg.startswith("AHV10_CAPTURE_V1|"):
-            ah.append(record(AH, msg.split("|")[1:]))
+            values = msg.split("|")[1:]
+            if len(values) != 27:
+                raise ValueError(f"AHV10_CAPTURE_V1 OHLCV schema requires 27 fields, got {len(values)}; re-export using updated capture")
+            ah.append(record(AH, values))
         elif msg.startswith("TLBROKER1|"):
             parts = msg.split("|")
             if parts[1] not in BROKER:
@@ -95,7 +100,15 @@ def import_logs(data):
         raise ValueError("Expected exactly one capture family per export")
     if ah:
         increasing(ah, "time")
-        return {"kind": "AHV10_CAPTURE_V1", "rows": ah}
+        for row in ah:
+            if any(row[k] is None for k in OHLCV[:4]):
+                raise ValueError("Missing required AHV10 OHLC price")
+            o,h,l,c = (Decimal(row[k]) for k in OHLCV[:4])
+            if h < max(o,c) or l > min(o,c) or h < l:
+                raise ValueError(f"Invalid AHV10 OHLC at {row['time']}")
+            if row["volume"] is not None and Decimal(row["volume"]) < 0:
+                raise ValueError(f"Negative AHV10 volume at {row['time']}")
+        return {"kind": "AHV10_CAPTURE_V1", "capture_format": "ohlcv27", "rows": ah}
     bars, orders, exits = (broker[k] for k in ("BAR", "ORDER", "EXIT"))
     if not bars or not orders:
         raise ValueError("Missing broker BAR/ORDER records")
@@ -188,6 +201,8 @@ def compare(reference, actual):
     if actual.get("kind") != kind:
         raise ValueError("Fixture kinds differ")
     if kind == "AHV10_CAPTURE_V1":
+        if reference.get("capture_format") != "ohlcv27" or actual.get("capture_format") != "ohlcv27":
+            raise ValueError("AHV10 comparison requires the OHLCV 27-field format")
         results = {k:first_diff(reference["rows"], actual["rows"], fields,"time") for k,fields in LAYERS.items()}
     elif kind == "trades":
         results = {"trades":first_diff(reference["rows"],actual["rows"],TRADE[1:],"trade_number")}
