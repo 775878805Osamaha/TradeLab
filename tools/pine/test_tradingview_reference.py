@@ -1,7 +1,7 @@
 import csv
 import io
 import unittest
-from tradingview_reference import AH, BOOL, INT, BROKER, TRADE, STATS, import_logs, import_table, compare
+from tradingview_reference import AH, OHLCV, BOOL, INT, BROKER, TRADE, STATS, import_logs, import_table, compare
 
 
 def logs(messages):
@@ -29,7 +29,7 @@ class ReferenceTest(unittest.TestCase):
     def test_ah_all_fields_and_first_per_layer(self):
         r=import_logs(logs([ah(1000),ah(2000),ah(3000)]))
         a=import_logs(logs([ah(1000),ah(2000),ah(3000)]))
-        self.assertEqual(len(r["rows"][0]),22)
+        self.assertEqual(len(r["rows"][0]),27)
         self.assertTrue(compare(r,a)["passed"])
         a["rows"][0]["haO"]="100.000000001000001"
         self.assertTrue(compare(r,a)["passed"])
@@ -42,6 +42,24 @@ class ReferenceTest(unittest.TestCase):
         self.assertEqual(d["zone"]["field"],"armed")
         self.assertEqual(d["signal"]["identity"],3000)
         self.assertEqual(d["trend"]["status"],"match")
+
+    def test_ohlcv_schema_and_no_old_fixture_fallback(self):
+        message=ah(1000)
+        parts=message.split("|")
+        self.assertEqual(len(parts),28)
+        parts[2:7]=["123.456789012345","124","122","123.75","17.5"]
+        r=import_logs(logs(["|".join(parts)]))
+        self.assertEqual(r["capture_format"],"ohlcv27")
+        self.assertEqual([r["rows"][0][k] for k in OHLCV],parts[2:7])
+        a=import_logs(logs(["|".join(parts)]))
+        a["rows"][0]["open"]="123"
+        self.assertEqual(compare(r,a)["layers"]["source"]["field"],"open")
+        for invalid in (parts[:2]+parts[7:], parts[:2]+["NaN"]+parts[3:],
+                        parts[:3]+["120"]+parts[4:], parts[:6]+["-1"]+parts[7:]):
+            with self.assertRaises(ValueError):
+                import_logs(logs(["|".join(invalid)]))
+        parts[6]="NaN"
+        self.assertIsNone(import_logs(logs(["|".join(parts)]))["rows"][0]["volume"])
 
     def test_strict_time_na_and_bool(self):
         r=import_logs(logs([ah(1000),ah(2000)]))
