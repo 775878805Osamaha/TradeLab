@@ -1,0 +1,1 @@
+Capability-only probe uses fixture context and provisional qty/pointvalue/symbol type, not actual TradingView Properties. No trade JSON output authorized as parity evidence. Existing rejection audit is retained; new probe identifies first blocker on explicit general route. Capture has 22 fields after original byte prefix; CI runs Python exact-diff/scope guard.
