@@ -30,6 +30,32 @@ Widget accountHost(MarketController controller) => MaterialApp(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('Binance distinguishes never refreshed, partial failure and recovery', () async {
+    var failEth = true;
+    final market = MarketController(api: MarketApi(client: MockClient((request) async {
+      expect(request.url.host, 'api.binance.com');
+      final symbol = request.url.queryParameters['symbol']!;
+      if (symbol == 'ETHUSDT' && failEth) {
+        return http.Response('{"code":-1000,"msg":"test error"}', 503);
+      }
+      return http.Response(jsonEncode({'symbol':symbol,'price':'100'}), 200);
+    })));
+    addTearDown(market.dispose);
+    expect(market.binanceRefreshAttempted, isFalse);
+    expect(market.binanceRefreshFailures, isEmpty);
+    await market.refreshQuotes();
+    expect(market.binanceRefreshAttempted, isTrue);
+    expect(market.binanceLastRefreshAt, isNotNull);
+    expect(market.binanceConnected, isTrue);
+    expect(market.cryptoPrices.containsKey('ETHUSDT'), isFalse);
+    expect(market.binanceRefreshFailures.keys, contains('ETHUSDT'));
+    failEth = false;
+    await market.refreshQuotes();
+    expect(market.binanceRefreshFailures, isEmpty);
+    expect(market.cryptoPrices['ETHUSDT'], 100);
+  });
+
+
   for (final width in <double>[320, 390]) {
     testWidgets('account selector follows external A -> B -> A broker switches '
         'at ${width}dp without a stale FormField', (tester) async {
@@ -100,6 +126,7 @@ void main() {
       final button = find.byKey(const Key('ctrader-connect'));
       final hero = find.byKey(const Key('account-connection-hero'));
       expect(button, findsOneWidget);
+      expect(find.byKey(const Key('ctrader-account-required-help')), findsOneWidget);
       expect(find.ancestor(of: button, matching: hero), findsOneWidget);
       expect(tester.getRect(button).bottom, lessThan(460));
       expect(tester.getSize(button).height, greaterThanOrEqualTo(46));
