@@ -1,8 +1,16 @@
 name: Verify cTrader gateway for Flutter
 
-# Economic mode: manual runs only; no push or PR execution.
+# Economic mode: manual runs plus narrowly scoped gateway PRs to main.
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'vercel-gateway/**'
+      - '.github/workflows/verify-flutter-ctrader-gateway.yml'
+concurrency:
+  group: gateway-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 

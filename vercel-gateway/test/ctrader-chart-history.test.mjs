@@ -26,7 +26,8 @@ function socketForTrendbars({accountId='12345',malformed=false,extraOlder=false,
         ? {ctidTraderAccountId:12345}
         : packet.payloadType===2137
           ? {ctidTraderAccountId:accountId,period:packet.payload.period,symbolId:42,
-             trendbar:[
+             trendbar: (adaptiveMode==='empty_always' ||
+               (firstTrendbar && ['empty_truncated','empty_complete'].includes(adaptiveMode))) ? [] : [
                ...(extraOlder ? [{
                  utcTimestampInMinutes:29999998,
                  // A malformed older candle outside the requested interval
@@ -48,7 +49,8 @@ function socketForTrendbars({accountId='12345',malformed=false,extraOlder=false,
                  deltaClose:60000,volume:80,
                }] : []),
              ],
-             hasMore:firstTrendbar && adaptiveMode==='truncated'}
+             hasMore:adaptiveMode==='empty_always' ||
+               (firstTrendbar && ['truncated','empty_truncated','filtered_truncated'].includes(adaptiveMode))}
           : {};
       queueMicrotask(()=>this.emit('message',Buffer.from(JSON.stringify({
         clientMsgId:packet.clientMsgId,payloadType:type,payload,
@@ -218,6 +220,52 @@ test('account authorization failure must not trigger a hidden history retry',asy
     await assert.rejects(gateway.channel(false).history(
       12345,'readonly',42,1,center-120000,center+120000,900),
       error=>error.brokerCode==='ACCOUNT_NOT_AUTHORIZED');
+    assert.equal(requests.filter(p=>p.payloadType===2137).length,1);
+  } finally {socket.close();}
+});
+
+
+test('empty truncated M3 page recovers genuine older bars with one count-back',async()=>{
+  const center=30000000*60000;
+  const older=30000000-2*24*60;
+  for(const adaptiveMode of ['empty_truncated','filtered_truncated']){
+    const {socket,requests}=socketForTrendbars({adaptiveMode,barMinutes:older});
+    const gateway=new CTraderGateway('id','secret',{socketFactory:()=>socket});
+    try {
+      const result=await gateway.channel(false).history(
+        12345,'readonly',42,3,center-900000,center+60000,900);
+      assert.equal(result.queryMode,'count_back');
+      assert.deepEqual(result.candles.map(c=>c.timestamp),[older*60000]);
+      assert.equal(result.candles[0].close,4110.5);
+      const reqs=requests.filter(p=>p.payloadType===2137).map(p=>p.payload);
+      assert.equal(reqs.length,2);
+      assert.equal(reqs[1].toTimestamp,reqs[0].toTimestamp);
+      assert.equal(reqs[1].period,3);
+      assert.equal(Object.hasOwn(reqs[1],'fromTimestamp'),false);
+    } finally {socket.close();}
+  }
+});
+
+test('empty truncated count-back remains incomplete; no retry loop or fabricated bars',async()=>{
+  const {socket,requests}=socketForTrendbars({adaptiveMode:'empty_always'});
+  const gateway=new CTraderGateway('id','secret',{socketFactory:()=>socket});
+  const center=30000000*60000;
+  try {
+    const result=await gateway.channel(false).history(
+      12345,'readonly',42,3,center-900000,center+60000,900);
+    assert.deepEqual(result,{candles:[],hasMore:true,queryMode:'count_back'});
+    assert.equal(requests.filter(p=>p.payloadType===2137).length,2);
+  } finally {socket.close();}
+});
+
+test('verified empty complete interval does not trigger count-back',async()=>{
+  const {socket,requests}=socketForTrendbars({adaptiveMode:'empty_complete'});
+  const gateway=new CTraderGateway('id','secret',{socketFactory:()=>socket});
+  const center=30000000*60000;
+  try {
+    const result=await gateway.channel(false).history(
+      12345,'readonly',42,3,center-900000,center+60000,900);
+    assert.deepEqual(result,{candles:[],hasMore:false});
     assert.equal(requests.filter(p=>p.payloadType===2137).length,1);
   } finally {socket.close();}
 });
