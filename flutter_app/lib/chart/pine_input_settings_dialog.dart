@@ -46,6 +46,7 @@ class _PineInputSettingsDialogState extends State<PineInputSettingsDialog>{
         for(final g in groups.entries)ExpansionTile(title:Text(g.key),children:[for(final s in g.value)field(s)]),
       ]))),
       actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
+        TextButton(onPressed:()=>Navigator.pop(context,<String,Object>{}),child:const Text('استعادة الافتراضي')),
         TextButton(onPressed:apply,child:const Text('تطبيق'))]);
   }
 }

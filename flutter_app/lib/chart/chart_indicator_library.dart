@@ -8,6 +8,7 @@ import 'pine_v6_frontend.dart';
 import 'pine_runtime_core.dart';
 import 'pine_v6_language_runtime.dart';
 import 'pine_frontend.dart';
+import 'pine_input_metadata.dart';
 
 enum ChartIndicatorKind { sma, ema, bollinger, rsi, macd, atr, stochastic, roc, pine }
 
@@ -211,6 +212,7 @@ class ChartIndicatorLibraryState {
     this.periodOverrides = const <String, int>{},
     this.activeOrder = const <String>[],
     this.paneHeights = const <String, int>{},
+    this.pineInputOverrides = const <String,Map<String,Object>>{},
   });
 
   final Set<String> activeIds;
@@ -222,6 +224,27 @@ class ChartIndicatorLibraryState {
   final List<String> activeOrder;
   /// Resizable independent study panes use per-id device-local heights.
   final Map<String, int> paneHeights;
+  final Map<String,Map<String,Object>> pineInputOverrides;
+  static const maxInputPayloadLength=16000;
+  Map<String,Object> inputsFor(String id)=>pineInputOverrides[id]??const {};
+  ChartIndicatorLibraryState setPineInputs(String id,Map<String,Object> values){
+    final script=scripts.where((s)=>s.id==id).firstOrNull;
+    if(script==null)return this;
+    try{
+      final specs={for(final spec in PineInputSpec.read(script.source))spec.key:spec};
+      final normalized=<String,Object>{};
+      for(final e in values.entries){
+        final spec=specs[e.key];if(spec==null)return this;
+        final value=spec.validate(e.value);
+        if(value!=spec.validate(spec.defaultValue))normalized[e.key]=value;
+      }
+      final next={...pineInputOverrides};
+      if(normalized.isEmpty){next.remove(id);}else{next[id]=Map.unmodifiable(normalized);}
+      if(jsonEncode(next).length>maxInputPayloadLength)return this;
+      final candidate=copyWith(pineInputOverrides:next);
+      return candidate.encode().length<=maxEncodedLength?candidate:this;
+    }catch(_){return this;}
+  }
 
   static const maxScripts = 25;
   static const maxEncodedLength = 500000;
@@ -338,6 +361,7 @@ class ChartIndicatorLibraryState {
     Map<String, int>? periodOverrides,
     List<String>? activeOrder,
     Map<String, int>? paneHeights,
+    Map<String,Map<String,Object>>? pineInputOverrides,
   }) => ChartIndicatorLibraryState(
     activeIds: Set<String>.unmodifiable(activeIds ?? this.activeIds),
     favoriteIds: Set<String>.unmodifiable(favoriteIds ?? this.favoriteIds),
@@ -348,6 +372,7 @@ class ChartIndicatorLibraryState {
     activeOrder: List<String>.unmodifiable(activeOrder ?? this.activeOrder),
     paneHeights: Map<String, int>.unmodifiable(
         paneHeights ?? this.paneHeights),
+    pineInputOverrides:Map.unmodifiable(pineInputOverrides??this.pineInputOverrides),
   );
 
   ChartIndicatorLibraryState toggleActive(String id) {
@@ -437,6 +462,7 @@ class ChartIndicatorLibraryState {
       activeIds: nextActive,
       activeOrder: nextOrder,
       paneHeights: heights,
+      pineInputOverrides:source==scripts[index].source?pineInputOverrides:({...pineInputOverrides}..remove(id)),
     );
   }
 
@@ -447,6 +473,7 @@ class ChartIndicatorLibraryState {
       favoriteIds: <String>{...favoriteIds}..remove(id),
       activeOrder: activeOrder.where((item) => item != id).toList(),
       paneHeights: <String, int>{...paneHeights}..remove(id),
+      pineInputOverrides:{...pineInputOverrides}..remove(id),
     );
   }
 
@@ -458,6 +485,7 @@ class ChartIndicatorLibraryState {
     'periodOverrides': periodOverrides,
     'activeOrder': activeOrder,
     'paneHeights': paneHeights,
+    'pineInputOverrides':pineInputOverrides,
   });
 
   static ChartIndicatorLibraryState decode(String encoded) {
@@ -537,12 +565,26 @@ class ChartIndicatorLibraryState {
           }
         }
       }
-      return catalog.copyWith(
+      var result=catalog.copyWith(
         activeIds: active,
         favoriteIds: readIds(parsed['favoriteIds'], existing, 50),
         activeOrder: ordered,
         paneHeights: heights,
       );
+      final rawInputs=parsed['pineInputOverrides'];
+      if(rawInputs is Map&&jsonEncode(rawInputs).length<=maxInputPayloadLength){
+        for(final e in rawInputs.entries){
+          if(e.key is! String||e.value is! Map)continue;
+          final values=<String,Object>{};
+          bool valid=true;
+          for(final v in (e.value as Map).entries){
+            if(v.key is! String||!(v.value is num||v.value is bool||v.value is String)){valid=false;break;}
+            values[v.key as String]=v.value as Object;
+          }
+          if(valid)result=result.setPineInputs(e.key as String,values);
+        }
+      }
+      return result;
     } catch (_) {
       return const ChartIndicatorLibraryState();
     }
