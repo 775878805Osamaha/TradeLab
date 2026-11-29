@@ -72,7 +72,7 @@ final class PineChartPreviewResult {
   final PineDisplaySnapshot display;
   final PineBrokerSnapshot? broker;
 }
-typedef _PreviewInput=({String source,String ticker,String timeframe,List<TradeCandle> bars});
+typedef _PreviewInput=({String source,String ticker,String timeframe,List<TradeCandle> bars,Map<String,Object> overrides});
 
 /// Explicit historical preview only. The current chart does not yet supply
 /// verified exchange-qualified tickerId, session calendar, external coverage,
@@ -81,15 +81,16 @@ typedef _PreviewInput=({String source,String ticker,String timeframe,List<TradeC
 Future<PineChartPreviewResult> previewClosedChartPine({
   required String source,required String ticker,required String timeframe,
   required List<TradeCandle> closedPrefix,
+  Map<String,Object> overrides=const {},
 }) {
   final input=(source:source,ticker:ticker,timeframe:timeframe,
-    bars:List<TradeCandle>.unmodifiable(closedPrefix));
+    bars:List<TradeCandle>.unmodifiable(closedPrefix),overrides:Map<String,Object>.unmodifiable(overrides));
   return compute<_PreviewInput,PineChartPreviewResult>(_previewWorker,input,
     debugLabel:'tradelab-pine-confirmed-prefix-preview');
 }
 PineChartPreviewResult _previewWorker(_PreviewInput input){
   final session=PineChartExecutionSession(source:input.source,
-    context:PineExecutionContext(ticker:input.ticker,timeframePeriod:input.timeframe,isStandard:true));
+    context:PineExecutionContext(ticker:input.ticker,timeframePeriod:input.timeframe,isStandard:true,overrides:input.overrides));
   try{session.replacePrefix(input.bars,input.bars.length);return session.snapshot();}
   finally{session.close();}
 }

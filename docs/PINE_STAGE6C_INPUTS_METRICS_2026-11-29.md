@@ -1,0 +1,1 @@
+Generic original AST input metadata (87 AHV10 inputs, 9 Arabic groups) and validated per-catalog-session preview overrides. Strategy metrics from actual signed closed trades and explicitly provided point size; UI on-chart overlay/report activation remains blocked until strategy runtime and verified data/Properties. No chart shrink or source changes. CI required.

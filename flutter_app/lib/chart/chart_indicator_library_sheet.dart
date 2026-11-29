@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'chart_indicator_library.dart';
 import 'pine_chart_execution_session.dart';
 import 'pine_chart_preview_dialog.dart';
+import 'pine_input_metadata.dart';
+import 'pine_input_settings_dialog.dart';
 
 /// Native, scrollable indicator discovery screen for TradeLab Android.
 /// It does not pretend that arbitrary TradingView Pine strategies execute.
@@ -13,6 +15,7 @@ class ChartIndicatorLibrarySheet extends StatefulWidget {
     required this.onChange,
     this.initialTab = 0,
     this.previewScript,
+    this.previewScriptWithInputs,
     super.key,
   });
 
@@ -20,6 +23,7 @@ class ChartIndicatorLibrarySheet extends StatefulWidget {
   final ValueChanged<ChartIndicatorLibraryState> onChange;
   final int initialTab;
   final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript)? previewScript;
+  final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript,Map<String,Object>)? previewScriptWithInputs;
 
   @override
   State<ChartIndicatorLibrarySheet> createState() =>
@@ -30,6 +34,15 @@ class _ChartIndicatorLibrarySheetState
     extends State<ChartIndicatorLibrarySheet> {
   late ChartIndicatorLibraryState _library = widget.initial;
   final TextEditingController _search = TextEditingController();
+  final _inputOverrides=<String,Map<String,Object>>{};
+  Future<void> _editPineInputs(ChartSavedIndicatorScript script) async {
+    try{
+      final specs=PineInputSpec.read(script.source);
+      if(specs.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('لا توجد إعدادات input.*')));return;}
+      final result=await showDialog<Map<String,Object>>(context:context,builder:(_)=>PineInputSettingsDialog(specs:specs,overrides:_inputOverrides[script.id]??const {}));
+      if(mounted&&result!=null)setState(()=>_inputOverrides[script.id]=Map.unmodifiable(result));
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر قراءة الإعدادات: $e')));}
+  }
   late int _tab = widget.initialTab.clamp(0, 3).toInt();
   static const _tabNames = [
     'المضمنة',
@@ -112,6 +125,7 @@ class _ChartIndicatorLibrarySheetState
       return;
     }
     _change(next);
+    _inputOverrides.remove(script.id);
     final revised = next.scripts.firstWhere((item) => item.id == script.id);
     if (revised.supportedIndicator() == null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -220,13 +234,17 @@ class _ChartIndicatorLibrarySheetState
               maxLines: 3, overflow: TextOverflow.ellipsis),
           leading: const Icon(Icons.code_outlined),
         ),
-      if(widget.previewScript!=null)
+      TextButton.icon(key:Key('indicator-pine-inputs-'+script.id),onPressed:()=>_editPineInputs(script),
+        icon:const Icon(Icons.tune),label:const Text('إعدادات Pine')),
+      if(widget.previewScript!=null||widget.previewScriptWithInputs!=null)
         TextButton.icon(
           key:Key('indicator-preview-'+script.id),
           onPressed:(){
             // Capture exactly one request; Navigator rebuilds must not
             // launch another worker or recompute a different prefix.
-            final result=widget.previewScript!(script);
+            final result=widget.previewScriptWithInputs!=null
+              ?widget.previewScriptWithInputs!(script,_inputOverrides[script.id]??const {})
+              :widget.previewScript!(script);
             showDialog<void>(context:context,builder:(_)=>PineChartPreviewDialog(
               name:script.name,result:result));
           },
