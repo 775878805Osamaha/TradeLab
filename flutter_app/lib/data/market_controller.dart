@@ -102,6 +102,11 @@ class MarketController extends ChangeNotifier {
 
   bool get ctraderConnected => _token != null && accountId != null;
   bool get binanceConnected => cryptoPrices.isNotEmpty;
+  bool binanceRefreshAttempted = false;
+  final Map<String, String> _binanceRefreshFailures = {};
+  Map<String, String> get binanceRefreshFailures =>
+      Map.unmodifiable(_binanceRefreshFailures);
+  DateTime? binanceLastRefreshAt;
 
   Future<void> initialize({bool enableDeepLinks = true}) async {
     try {
@@ -428,6 +433,7 @@ class MarketController extends ChangeNotifier {
   Future<void> refreshQuotes() async {
     if (loadingQuotes) return;
     loadingQuotes = true;
+    _binanceRefreshFailures.clear();
     notifyListeners();
     final requestedAccount = accountId;
     final requestedQuoteEpoch = _quoteAccountEpoch;
@@ -445,9 +451,11 @@ class MarketController extends ChangeNotifier {
             forexPrices[symbol.code] = newest.bid;
           }
         }
-      } catch (_) {
+      } catch (e) {
         if (symbol.source == TradeSource.binance) {
           cryptoPrices.remove(symbol.code);
+          _binanceRefreshFailures[symbol.code] = e is MarketDataException
+              ? e.message : 'تعذر الاتصال بمصدر Binance';
         } else if (accountId == requestedAccount &&
             requestedQuoteEpoch == _quoteAccountEpoch) {
           // A failed batch request must not erase a newer valid quote
@@ -462,6 +470,8 @@ class MarketController extends ChangeNotifier {
         }
       }
     }));
+    binanceRefreshAttempted = true;
+    binanceLastRefreshAt = DateTime.now();
     loadingQuotes = false;
     notifyListeners();
   }
