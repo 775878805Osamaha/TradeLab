@@ -3171,8 +3171,8 @@ class _ChartScreenState extends State<ChartScreen>
             initial: _indicatorLibrary,
             initialTab: initialTab,
             onChange: _changeIndicatorLibrary,
-            previewScript:previewPrefix==null?null:(script)=>previewClosedChartPine(
-              source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix),
+            previewScriptWithInputs:previewPrefix==null?null:(script,overrides)=>previewClosedChartPine(
+              source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix,overrides:overrides),
           ),
         ),
       ),
