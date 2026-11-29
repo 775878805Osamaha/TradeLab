@@ -85,6 +85,9 @@ class PineV6LanguageProgram {
         return;
       }
       if(expr is PineMemberExpression) {
+        if(expr.qualifiedName=='format.mintick'){
+          executionContext.member('syminfo.mintick');usesNewTa=true;return;
+        }
         if(enableDisplay&&PineDisplayDispatch.members.contains(expr.qualifiedName)){
           usesNewTa=true;return;
         }
@@ -474,6 +477,7 @@ class PineV6LanguageInstance {
       };
     }
     if(expr is PineMemberExpression){
+      if(expr.qualifiedName=='format.mintick')return 'format.mintick';
       if(_display!=null&&PineDisplayDispatch.members.contains(expr.qualifiedName))return expr.qualifiedName;
       if(_broker!=null&&PineBrokerDispatch.members.contains(expr.qualifiedName))return _broker!.member(expr.qualifiedName!);
       if(PineExecutionContext.members.contains(expr.qualifiedName))return program.context.member(expr.qualifiedName!);
@@ -692,7 +696,7 @@ class PineV6LanguageInstance {
           final state=_sums.putIfAbsent(key,()=>PineRollingSum(budget,capacity:capacity));
           return state.step(_num(values[0]),_integer(values[1]));
         }
-        return PineScalarDispatch.evaluate(name,values,budget);
+        return PineScalarDispatch.evaluate(name,values,budget,minTick:program.context.minTick);
       }
       if(name.startsWith('math.')){
         final args=[for(final arg in expr.arguments)_num(_eval(arg.value,frame))];

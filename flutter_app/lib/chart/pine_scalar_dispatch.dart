@@ -63,6 +63,7 @@ abstract final class PineScalarDispatch {
       for(var i=0;i<slots.length;i++){
         if(slots[i]==0)continue;
         final arg=call.arguments[i].value;
+        if(call.name=='str.tostring'&&slots[i]==1&&arg is PineMemberExpression&&arg.qualifiedName=='format.mintick')continue;
         if(arg is! PineLiteralExpression||arg.literalType!='string'){
           throw const PineRuntimeException('unsupported_format','Formatting requires explicit string literal parameters');
         }
@@ -94,7 +95,7 @@ abstract final class PineScalarDispatch {
     if(x is String&&x.length<=16384)return x;
     throw const PineRuntimeException('scalar_type','Expected bounded string');
   }
-  static Object? evaluate(String name,List<Object?> a,PineRuntimeBudget budget){
+  static Object? evaluate(String name,List<Object?> a,PineRuntimeBudget budget,{double? minTick}){
     budget.consume();
     switch(name){
       case 'math.floor':return PineScalarPrimitives.floor(_numeric(a[0]));
@@ -104,6 +105,10 @@ abstract final class PineScalarDispatch {
         budget.consume(work:s.length+q.length+1);
         return s.contains(q);
       case 'str.tostring':
+        if(a[1]=='format.mintick'){
+          if(minTick==null)throw const PineRuntimeException('missing_mintick','Verified tick size required');
+          return PineScalarPrimitives.toTickText(a[0],minTick);
+        }
         return PineScalarPrimitives.toText(a[0],format:_string(a[1]));
       case 'str.format_time':
         final t=_numeric(a[0]);
