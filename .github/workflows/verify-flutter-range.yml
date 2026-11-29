@@ -203,6 +203,7 @@ jobs:
             test/pine_mintick_format_test.dart \
             test/pine_symbol_sessions_test.dart \
             test/pine_input_settings_metrics_test.dart \
+            test/pine_reference_export_contract_test.dart \
             test/pine_overlay_report_test.dart \
             test/pine_strategy_preview_properties_test.dart \
             test/pine_persistent_inputs_test.dart \
