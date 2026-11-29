@@ -8,6 +8,8 @@ on:
     branches: [integration/pine-v10, main, test/flutter-all-fixes-20261116, feat/pine-stage1-instance-safe-runtime-20261123, feat/pine-v10-02-semantic-registry-20261125]
     paths:
       - 'flutter_app/**'
+      - 'docs/references/*.pine'
+      - 'tools/pine/**'
       - '.github/workflows/verify-flutter-range.yml'
       - '.github/workflows/pine-test2-once-20261129.yml'
 permissions:
@@ -30,6 +32,8 @@ jobs:
       - name: Verify unchanged AHV10 capture diff and scope
         working-directory: .
         run: |
+          python3 -m unittest discover -s tools/pine -p 'test_verify_reference_syntax.py' -v
+          python3 tools/pine/verify_reference_syntax.py
           python3 tools/pine/verify_ahv10_capture.py
           python3 tools/pine/verify_broker_fractional_capture.py
       - name: Verify original TradingView capture SHA-256
