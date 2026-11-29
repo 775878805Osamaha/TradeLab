@@ -9,6 +9,30 @@ import 'pine_subset_program.dart';
 import 'pine_v6_language_runtime.dart';
 import 'pine_strategy_preview_settings.dart';
 
+
+/// Selects only verified closed STANDARD intraday candles. In Replay the
+/// revealed cutoff is mandatory; in the ordinary chart all loaded closed
+/// source bars are eligible. Never read a hidden suffix or a forming candle.
+/// Source provenance and closed-bar validation belong to the chart loader.
+CandlePrefix? selectHistoricalPinePrefix({
+  required List<TradeCandle> closedSource,
+  required bool sourceVerified,
+  required bool standardCandles,
+  required bool loading,
+  required int? stepMs,
+  required bool replay,
+  required bool playing,
+  required bool selectingStart,
+  required int revealed,
+}) {
+  if (!sourceVerified || !standardCandles || loading ||
+      stepMs == null || stepMs < 60000 || stepMs >= 86400000 ||
+      stepMs % 60000 != 0 || playing || selectingStart) return null;
+  final count = replay ? revealed : closedSource.length;
+  if (count <= 0 || count > closedSource.length) return null;
+  return CandlePrefix(closedSource, count);
+}
+
 /// One explicitly selected general-engine instance per chart/script context.
 /// Never falls back to the old evaluator, and never sends orders to a broker.
 /// Caller must provide authentic closed standard bars and verified metadata.
