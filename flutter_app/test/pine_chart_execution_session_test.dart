@@ -24,6 +24,53 @@ table.cell(t,1,0,str.tostring(close,"#"))''';
 final bars=[for(var i=0;i<5;i++)TradeCandle(i+1.0,i+2.0,i.toDouble(),i+1.0,timestampMs:i*60000)];
 PineChartExecutionSession make()=>PineChartExecutionSession(source:source,context:PineExecutionContext(timeframePeriod:'1',isStandard:true));
 void main(){
+  test('ordinary chart gets all closed bars; Replay gets only revealed bars',(){
+    List<TradeCandle>? select({bool replay=false,int count=2,bool verified=true,
+      bool standard=true,bool loading=false,bool playing=false,bool selecting=false,
+      int? step=60000,List<TradeCandle>? input}) => selectHistoricalPinePrefix(
+      closedSource:input??bars,sourceVerified:verified,standardCandles:standard,
+      loading:loading,stepMs:step,replay:replay,playing:playing,
+      selectingStart:selecting,revealed:count);
+    expect(select()!.length,5);
+    final prefix=select(replay:true,input:Poison(bars,2))!;
+    expect(prefix.length,2);
+    final session=make();
+    try{
+      session.replacePrefix(prefix,prefix.length);
+      expect(session.snapshot().plots.single.values,[1,2]);
+      session.replacePrefix(select()!,5);
+      expect(session.snapshot().plots.single.values,[1,2,3,4,5]);
+    }finally{session.close();}
+    expect(select(replay:true,count:0),isNull);
+    expect(select(replay:true,count:6),isNull);
+    expect(select(verified:false),isNull);
+    expect(select(standard:false),isNull);
+    expect(select(loading:true),isNull);
+    expect(select(replay:true,playing:true),isNull);
+    expect(select(replay:true,selecting:true),isNull);
+    expect(select(step:86400000),isNull);
+    expect(select(step:1000),isNull);
+    expect(select(step:null),isNull);
+    expect(select(input:[]),isNull);
+  });
+  testWidgets('ordinary chart catalog labels static historical snapshot',(tester) async {
+    await tester.binding.setSurfaceSize(const Size(390,844));
+    addTearDown(()=>tester.binding.setSurfaceSize(null));
+    final s=make();s.replacePrefix(bars,5);final result=s.snapshot();s.close();
+    const script=ChartSavedIndicatorScript(id:'script-live-preview',name:'Historical test',source:source);
+    int changed=0;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:ChartIndicatorLibrarySheet(
+      initial:const ChartIndicatorLibraryState(scripts:[script]),initialTab:1,
+      previewReplay:false,onChange:(_)=>changed++,
+      previewScript:(_)=>Future.value(result)))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('indicator-preview-script-live-preview')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ليست تحديثًا حيًا'),findsOneWidget);
+    expect(find.text('الشموع: 5'),findsOneWidget);
+    expect(changed,0);
+    expect(tester.takeException(),isNull);
+  });
   test('stage 6 opt-in session rebuild, incremental append and failure guard',(){
     final a=make(),b=make();
     try{
