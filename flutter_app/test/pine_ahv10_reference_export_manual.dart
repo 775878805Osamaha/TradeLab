@@ -128,7 +128,9 @@ void main(){
     write('stats_actual',{'kind':'stats','rows':[{
       'total_trades':trades.length,'wins':metrics.wins,'losses':metrics.losses,'breakeven':metrics.breakeven,
       'net_profit':fullLedger.realizedProfit,'gross_profit':gp,'gross_loss':gl,
-      'profit_factor':gl>0?gp/gl:null,'win_rate':metrics.winRate,
+      if(gl>0||gp==0)'profit_factor':gl>0?gp/gl:null,
+      // Percent profitable counts breakeven trades in the denominator.
+      'win_rate':trades.isEmpty?0:100*metrics.wins/trades.length,
       // Intrabar drawdown not exposed. Missing, never substitute points DD.
     }]});
   });
