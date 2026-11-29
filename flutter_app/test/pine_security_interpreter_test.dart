@@ -7,6 +7,7 @@ import 'package:tradelab_flutter/chart/pine_v6_language_runtime.dart';
 import 'package:tradelab_flutter/chart/pine_execution_context.dart';
 import 'package:tradelab_flutter/chart/pine_security_dispatch.dart';
 import 'package:tradelab_flutter/chart/pine_runtime_core.dart';
+import 'package:tradelab_flutter/chart/pine_session_calendar.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 class _Poison extends ListBase<TradeCandle>{
@@ -65,7 +66,10 @@ indicator("HTF")
 plot(request.security(syminfo.tickerid,"2",close,lookahead=barmerge.lookahead_off))
 plot(request.security(syminfo.tickerid,"2",close[1],lookahead=barmerge.lookahead_on))''';
   test('higher TF exposes completed bucket only; previous lookahead_on is causal',(){
-    final p=PineV6LanguageProgram.compile(htf,context:PineExecutionContext(tickerId:'EX:X',timeframePeriod:'1'));
+    final calendar=PineSessionCalendar(symbol:'EX:X',timezone:'Etc/UTC',provenance:'synthetic test schedule',windows:const [PineSessionWindow(0,360000)]);
+    final p=PineV6LanguageProgram.compile(htf,context:PineExecutionContext(tickerId:'EX:X',timeframePeriod:'1',sessionCalendar:calendar));
+    final noCalendar=PineV6LanguageProgram.compile(htf,context:PineExecutionContext(tickerId:'EX:X',timeframePeriod:'1'));
+    expect(()=>noCalendar.evaluate(bars),throwsA(isA<PineRuntimeException>().having((e)=>e.code,'code','missing_security_calendar')));
     final v=p.evaluate(bars).map((x)=>x.values).toList();
     expect(v,[[null,2,2,4,4,6],[null,null,2,2,4,4]]);
     final r=p.newInstance();

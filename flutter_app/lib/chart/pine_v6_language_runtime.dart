@@ -612,7 +612,7 @@ class PineV6LanguageInstance {
         final timeframe=_eval(spec.timeframe,frame);
         final state=_security.putIfAbsent((_callPath,expr),()=>PineSecurityState(budget,spec));
         return state.step(_bar,_seen.last,ticker,timeframe,program.context.tickerId!,
-          program.context.timeframePeriod!,program.context.externalLookup);
+          program.context.timeframePeriod!,program.context.externalLookup,calendar:program.context.sessionCalendar);
       }
       if(name=='plot') {
         final index=program._plotCalls.indexOf(expr);
