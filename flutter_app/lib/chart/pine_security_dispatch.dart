@@ -52,8 +52,8 @@ final class PineSecuritySpec {
     final on=look=='barmerge.lookahead_on';
     final gapsOn=gap=='barmerge.gaps_on';
     if(on&&gapsOn)throw const PineRuntimeException('unsupported_security_gaps','gaps_on with lookahead_on requires separate reference');
-    _validate(args['expression']!,on,gapsOn:gapsOn);
-    return PineSecuritySpec(args['symbol']!,args['timeframe']!,args['expression']!,on);
+    _validate(args['expression']!,on);
+    return PineSecuritySpec(args['symbol']!,args['timeframe']!,args['expression']!,on,gapsOn:gapsOn);
   }
   static int _offset(PineHistoryExpression e){
     final x=e.offset;
