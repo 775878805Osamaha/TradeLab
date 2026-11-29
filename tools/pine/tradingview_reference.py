@@ -145,6 +145,8 @@ def import_table(data, kind):
         raise ValueError(f"Required canonical columns: {','.join(fields)}")
     rows = [record(fields, [r[k] for k in fields]) for r in reader]
     if kind == "trades":
+        if any(r[k] is None for r in rows for k in fields):
+            raise ValueError("Trade list contains missing required value")
         increasing(rows, "trade_number")
         if any(r["entry_time"] > r["exit_time"] for r in rows):
             raise ValueError("Trade entry after exit")
@@ -191,7 +193,7 @@ def compare(reference, actual):
         results = {"trades":first_diff(reference["rows"],actual["rows"],TRADE[1:],"trade_number")}
     elif kind == "stats":
         e,a = reference["rows"][0],actual["rows"][0]
-        results = {k:{"status":"match" if k in a and equal(k,e[k],a[k]) else "different",
+        results = {k:{"status":"blocked" if k not in a else "match" if equal(k,e[k],a[k]) else "different",
                       "expected":e[k],"actual":a.get(k)} for k in STATS}
     else:
         results = {k:first_diff(reference["records"][k],actual["records"][k],
