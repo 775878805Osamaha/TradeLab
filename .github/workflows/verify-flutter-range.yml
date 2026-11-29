@@ -192,6 +192,7 @@ jobs:
             test/pine_v10_01_syntax_test.dart \
             test/pine_ahv10_audit_test.dart \
             test/pine_ahv10_opt_in_audit_test.dart \
+            test/pine_symbol_sessions_test.dart \
             test/pine_semantic_diagnostic_audit_test.dart \
             test/pine_semantic_type_registry_test.dart \
             test/pine_semantic_library_registry_test.dart \
