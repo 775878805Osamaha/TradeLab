@@ -1,0 +1,1 @@
+Historical-only explicit user values and consent for supported zero-cost single-entry strategy tier. No broker/provider metadata fabrication. Worker runs actual source over revealed prefix, report receives explicit point unit. V10 remains blocked by fractional tick and missing provider context. Tests and CI required. No APK changes.

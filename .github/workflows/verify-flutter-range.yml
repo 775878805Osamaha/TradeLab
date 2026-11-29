@@ -199,6 +199,7 @@ jobs:
             test/pine_symbol_sessions_test.dart \
             test/pine_input_settings_metrics_test.dart \
             test/pine_overlay_report_test.dart \
+            test/pine_strategy_preview_properties_test.dart \
             test/pine_semantic_diagnostic_audit_test.dart \
             test/pine_semantic_type_registry_test.dart \
             test/pine_semantic_library_registry_test.dart \

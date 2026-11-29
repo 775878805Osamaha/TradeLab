@@ -7,6 +7,7 @@ import 'pine_execution_context.dart';
 import 'pine_runtime_core.dart';
 import 'pine_subset_program.dart';
 import 'pine_v6_language_runtime.dart';
+import 'pine_strategy_preview_settings.dart';
 
 /// One explicitly selected general-engine instance per chart/script context.
 /// Never falls back to the old evaluator, and never sends orders to a broker.
@@ -73,7 +74,7 @@ final class PineChartPreviewResult {
   final PineDisplaySnapshot display;
   final PineBrokerSnapshot? broker;
 }
-typedef _PreviewInput=({String source,String ticker,String timeframe,List<TradeCandle> bars,Map<String,Object> overrides});
+typedef _PreviewInput=({String source,String ticker,String timeframe,List<TradeCandle> bars,Map<String,Object> overrides,PineStrategyPreviewSettings? strategySettings});
 
 /// Explicit historical preview only. The current chart does not yet supply
 /// verified exchange-qualified tickerId, session calendar, external coverage,
@@ -83,15 +84,18 @@ Future<PineChartPreviewResult> previewClosedChartPine({
   required String source,required String ticker,required String timeframe,
   required List<TradeCandle> closedPrefix,
   Map<String,Object> overrides=const {},
+  PineStrategyPreviewSettings? strategySettings,
 }) {
+  strategySettings?.validate();
   final input=(source:source,ticker:ticker,timeframe:timeframe,
-    bars:List<TradeCandle>.unmodifiable(closedPrefix),overrides:Map<String,Object>.unmodifiable(overrides));
+    bars:List<TradeCandle>.unmodifiable(closedPrefix),overrides:Map<String,Object>.unmodifiable(overrides),strategySettings:strategySettings);
   return compute<_PreviewInput,PineChartPreviewResult>(_previewWorker,input,
     debugLabel:'tradelab-pine-confirmed-prefix-preview');
 }
 PineChartPreviewResult _previewWorker(_PreviewInput input){
   final session=PineChartExecutionSession(source:input.source,
-    context:PineExecutionContext(ticker:input.ticker,timeframePeriod:input.timeframe,isStandard:true,overrides:input.overrides));
+    context:PineExecutionContext(ticker:input.ticker,timeframePeriod:input.timeframe,isStandard:true,overrides:input.overrides,
+      minTick:input.strategySettings?.minTick),brokerConfig:input.strategySettings?.brokerConfig);
   try{session.replacePrefix(input.bars,input.bars.length);return session.snapshot();}
   finally{session.close();}
 }

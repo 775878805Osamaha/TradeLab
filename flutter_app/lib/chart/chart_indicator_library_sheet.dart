@@ -5,6 +5,8 @@ import 'pine_chart_execution_session.dart';
 import 'pine_chart_preview_dialog.dart';
 import 'pine_input_metadata.dart';
 import 'pine_input_settings_dialog.dart';
+import 'pine_strategy_preview_settings.dart';
+import 'pine_strategy_properties_dialog.dart';
 
 /// Native, scrollable indicator discovery screen for TradeLab Android.
 /// It does not pretend that arbitrary TradingView Pine strategies execute.
@@ -17,6 +19,7 @@ class ChartIndicatorLibrarySheet extends StatefulWidget {
     this.previewScript,
     this.previewScriptWithInputs,
     this.onShowPineOverlay,
+    this.previewStrategy,
     super.key,
   });
 
@@ -26,6 +29,7 @@ class ChartIndicatorLibrarySheet extends StatefulWidget {
   final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript)? previewScript;
   final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript,Map<String,Object>)? previewScriptWithInputs;
   final ValueChanged<PineChartPreviewResult>? onShowPineOverlay;
+  final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript,Map<String,Object>,PineStrategyPreviewSettings)? previewStrategy;
 
   @override
   State<ChartIndicatorLibrarySheet> createState() =>
@@ -241,14 +245,19 @@ class _ChartIndicatorLibrarySheetState
       if(widget.previewScript!=null||widget.previewScriptWithInputs!=null)
         TextButton.icon(
           key:Key('indicator-preview-'+script.id),
-          onPressed:(){
+          onPressed:() async {
+            PineStrategyPreviewSettings? properties;
+            if(widget.previewStrategy!=null&&PineStrategyPreviewSettings.isStrategy(script.source)){
+              properties=await showDialog<PineStrategyPreviewSettings>(context:context,builder:(_)=>const PineStrategyPropertiesDialog());
+              if(!mounted||properties==null)return;
+            }
             // Capture exactly one request; Navigator rebuilds must not
             // launch another worker or recompute a different prefix.
-            final result=widget.previewScriptWithInputs!=null
+            final result=properties!=null?widget.previewStrategy!(script,_inputOverrides[script.id]??const {},properties):widget.previewScriptWithInputs!=null
               ?widget.previewScriptWithInputs!(script,_inputOverrides[script.id]??const {})
               :widget.previewScript!(script);
             showDialog<void>(context:context,builder:(_)=>PineChartPreviewDialog(
-              name:script.name,result:result,onShowOverlay:widget.onShowPineOverlay));
+              name:script.name,result:result,onShowOverlay:widget.onShowPineOverlay,reportPointSize:properties?.pointSize));
           },
           icon:const Icon(Icons.preview_outlined,size:16),label:const Text('معاينة Pine التاريخية'),
         ),
