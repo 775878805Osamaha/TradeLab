@@ -7,11 +7,12 @@ import 'pine_strategy_report_dialog.dart';
 /// User-triggered preview inside the existing indicator catalog. It never
 /// activates a script, changes Replay state, or publishes real orders/alerts.
 class PineChartPreviewDialog extends StatelessWidget {
-  const PineChartPreviewDialog({required this.name,required this.result,this.onShowOverlay,this.reportPointSize,super.key});
+  const PineChartPreviewDialog({required this.name,required this.result,this.onShowOverlay,this.reportPointSize,this.replay=true,super.key});
   final String name;
   final Future<PineChartPreviewResult> result;
   final ValueChanged<PineChartPreviewResult>? onShowOverlay;
   final double? reportPointSize;
+  final bool replay;
   @override
   Widget build(BuildContext context)=>AlertDialog(
     key:const Key('pine-confirmed-preview-dialog'),
@@ -29,8 +30,9 @@ class PineChartPreviewDialog extends StatelessWidget {
         final data=snapshot.data!;
         return SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,
           crossAxisAlignment:CrossAxisAlignment.start,children:[
-          const Text('معاينة تاريخية على شموع Replay المكشوفة فقط. لا أوامر أو تنبيهات حقيقية.',
-            key:Key('pine-preview-simulation-only')),
+          Text(replay ? 'معاينة تاريخية على شموع Replay المكشوفة فقط. لا أوامر أو تنبيهات حقيقية.'
+            : 'معاينة تاريخية على الشموع المغلقة عند فتح القائمة. ليست تحديثًا حيًا؛ لا أوامر أو تنبيهات حقيقية.',
+            key:const Key('pine-preview-simulation-only')),
           Text('الشموع: '+data.completedBars.toString(),key:const Key('pine-preview-count')),
           for(final p in data.plots) ListTile(dense:true,contentPadding:EdgeInsets.zero,
             title:Text(p.title),trailing:Text(p.values.isEmpty||p.values.last==null?'na':p.values.last.toString())),
