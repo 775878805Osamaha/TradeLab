@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'chart_indicator_library.dart';
+import 'pine_chart_execution_session.dart';
+import 'pine_chart_preview_dialog.dart';
 
 /// Native, scrollable indicator discovery screen for TradeLab Android.
 /// It does not pretend that arbitrary TradingView Pine strategies execute.
@@ -10,12 +12,14 @@ class ChartIndicatorLibrarySheet extends StatefulWidget {
     required this.initial,
     required this.onChange,
     this.initialTab = 0,
+    this.previewScript,
     super.key,
   });
 
   final ChartIndicatorLibraryState initial;
   final ValueChanged<ChartIndicatorLibraryState> onChange;
   final int initialTab;
+  final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript)? previewScript;
 
   @override
   State<ChartIndicatorLibrarySheet> createState() =>
@@ -211,6 +215,18 @@ class _ChartIndicatorLibrarySheetState
               (script.compileError ?? 'صيغة غير مدعومة'),
               maxLines: 3, overflow: TextOverflow.ellipsis),
           leading: const Icon(Icons.code_outlined),
+        ),
+      if(widget.previewScript!=null)
+        TextButton.icon(
+          key:Key('indicator-preview-'+script.id),
+          onPressed:(){
+            // Capture exactly one request; Navigator rebuilds must not
+            // launch another worker or recompute a different prefix.
+            final result=widget.previewScript!(script);
+            showDialog<void>(context:context,builder:(_)=>PineChartPreviewDialog(
+              name:script.name,result:result));
+          },
+          icon:const Icon(Icons.preview_outlined,size:16),label:const Text('معاينة Pine التاريخية'),
         ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),

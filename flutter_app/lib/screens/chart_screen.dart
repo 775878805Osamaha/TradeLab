@@ -40,6 +40,7 @@ import '../chart/chart_indicator_engine.dart';
 import '../chart/chart_indicator_autoscale.dart';
 import '../chart/chart_indicator_pane.dart';
 import '../chart/chart_indicator_library_sheet.dart';
+import '../chart/pine_chart_execution_session.dart';
 import '../chart/chart_axis_ticks.dart';
 import '../chart/chart_price_text_formatter.dart';
 import '../chart/chart_time_axis_label_layout.dart';
@@ -3146,6 +3147,16 @@ class _ChartScreenState extends State<ChartScreen>
 
   Future<void> _showIndicatorCatalog({int initialTab = 0}) async {
     _stopMomentum();
+    // The preview captures only a paused, revealed, verified STANDARD
+    // Replay prefix. It cannot access the hidden suffix or smoothed HA/range.
+    final step=ChartTimeframeCatalog.fixedOpenStepMs(_timeframe);
+    final previewPrefix=_replay&&!_playing&&!_replaySelectingStart&&
+        _liveRequested&&!_loading&&_mode==ChartMode.candles&&
+        _visibleThrough>0&&_visibleThrough<=_actualCandles.length&&
+        step!=null&&step<86400000
+      ?CandlePrefix(_actualCandles,_visibleThrough):null;
+    final previewTicker=_symbol;
+    final previewTimeframe=step==null?'':(step~/60000).toString();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -3160,6 +3171,8 @@ class _ChartScreenState extends State<ChartScreen>
             initial: _indicatorLibrary,
             initialTab: initialTab,
             onChange: _changeIndicatorLibrary,
+            previewScript:previewPrefix==null?null:(script)=>previewClosedChartPine(
+              source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix),
           ),
         ),
       ),

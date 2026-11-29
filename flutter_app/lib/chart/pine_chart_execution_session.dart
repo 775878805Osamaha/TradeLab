@@ -1,0 +1,95 @@
+import 'package:flutter/foundation.dart';
+import '../data/tradelab_data.dart';
+import 'candle_prefix.dart';
+import 'pine_broker_emulator.dart';
+import 'pine_display_runtime.dart';
+import 'pine_execution_context.dart';
+import 'pine_runtime_core.dart';
+import 'pine_subset_program.dart';
+import 'pine_v6_language_runtime.dart';
+
+/// One explicitly selected general-engine instance per chart/script context.
+/// Never falls back to the old evaluator, and never sends orders to a broker.
+/// Caller must provide authentic closed standard bars and verified metadata.
+final class PineChartExecutionSession {
+  PineChartExecutionSession({required String source,required PineExecutionContext context,
+      PineBrokerConfig? brokerConfig,PineRuntimeLimits limits=const PineRuntimeLimits()})
+    :_instance=PineV6LanguageProgram.compile(source,preferGeneral:true,
+      context:context,brokerConfig:brokerConfig,enableDisplay:true).newInstance(limits:limits);
+  final PineV6LanguageInstance _instance;
+  bool _closed=false,_failed=false;
+  int? _lastStamp;
+  int get completedBars=>_instance.completedBars;
+  int get workSteps=>_instance.budget.steps;
+  int get storedValues=>_instance.budget.storedValues;
+  bool get available=>!_closed&&!_failed;
+  void _requireOpen(){
+    if(_closed)throw const PineRuntimeException('chart_session_closed','Pine chart session is closed');
+  }
+  void _validate(TradeCandle bar,int? prev){
+    final t=bar.timestampMs;
+    if(t==null||(prev!=null&&t<=prev)||
+        [bar.open,bar.high,bar.low,bar.close].any((x)=>!x.isFinite)||
+        bar.high<bar.open||bar.high<bar.close||bar.low>bar.open||
+        bar.low>bar.close||bar.low>bar.high||
+        (bar.volume!=null&&(!bar.volume!.isFinite||bar.volume!<0))){
+      throw const PineRuntimeException('chart_source_invalid','Ordered, verified standard OHLCV bars required');
+    }
+  }
+  void replacePrefix(List<TradeCandle> source,int cutoff){
+    _requireOpen();
+    if(cutoff<0||cutoff>source.length){
+      _failed=true;throw const PineRuntimeException('invalid_cutoff','Invalid chart replay cutoff');
+    }
+    final prefix=CandlePrefix(source,cutoff);
+    try{
+      int? stamp;
+      for(var i=0;i<prefix.length;i++){final b=prefix[i];_validate(b,stamp);stamp=b.timestampMs;}
+      _instance.rebuild(prefix,prefix.length);
+      _lastStamp=stamp;_failed=false;
+    }catch(_){_failed=true;rethrow;}
+  }
+  void advance(TradeCandle confirmed){
+    _requireOpen();
+    if(_failed)throw const PineRuntimeException('chart_session_failed','Rebuild chart session after a failed run');
+    try{_validate(confirmed,_lastStamp);_instance.advance(confirmed);_lastStamp=confirmed.timestampMs;}
+    catch(_){_failed=true;rethrow;}
+  }
+  PineChartPreviewResult snapshot(){
+    _requireOpen();
+    if(_failed)throw const PineRuntimeException('chart_session_failed','No publishable result after failed execution');
+    return PineChartPreviewResult(completedBars:completedBars,plots:_instance.outputs,
+      display:_instance.displaySnapshot!,broker:_instance.brokerSnapshot,
+      workSteps:workSteps,storedValues:storedValues);
+  }
+  void close(){if(!_closed){_closed=true;_instance.close();}}
+}
+final class PineChartPreviewResult {
+  const PineChartPreviewResult({required this.completedBars,required this.plots,required this.display,
+    required this.broker,required this.workSteps,required this.storedValues});
+  final int completedBars,workSteps,storedValues;
+  final List<PineSubsetPlot> plots;
+  final PineDisplaySnapshot display;
+  final PineBrokerSnapshot? broker;
+}
+typedef _PreviewInput=({String source,String ticker,String timeframe,List<TradeCandle> bars});
+
+/// Explicit historical preview only. The current chart does not yet supply
+/// verified exchange-qualified tickerId, session calendar, external coverage,
+/// mintick/pointvalue or broker Properties. Do NOT invent them to run SMT/HTF
+/// or strategy orders. No source access from the worker beyond this prefix.
+Future<PineChartPreviewResult> previewClosedChartPine({
+  required String source,required String ticker,required String timeframe,
+  required List<TradeCandle> closedPrefix,
+}) {
+  final input=(source:source,ticker:ticker,timeframe:timeframe,
+    bars:List<TradeCandle>.unmodifiable(closedPrefix));
+  return compute<_PreviewInput,PineChartPreviewResult>(_previewWorker,input,
+    debugLabel:'tradelab-pine-confirmed-prefix-preview');
+}
+PineChartPreviewResult _previewWorker(_PreviewInput input){
+  final session=PineChartExecutionSession(source:input.source,
+    context:PineExecutionContext(ticker:input.ticker,timeframePeriod:input.timeframe,isStandard:true));
+  try{session.replacePrefix(input.bars,input.bars.length);return session.snapshot();}
+  finally{session.close();}
+}
