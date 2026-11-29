@@ -24,6 +24,18 @@ class CountingBars extends ListBase<TradeCandle> {
 }
 
 void main() {
+
+  test('unsupported functions report real AST locations and multiple calls', () {
+    const script=ChartSavedIndicatorScript(id:'diagnostic',name:'Diagnostic',
+      source:'//@version=6\nstrategy("Diagnostic")\nif close > open\n    strategy.entry("L", strategy.long)\nplotshape(close > open)');
+    final diagnostic=script.compileError!;
+    expect(diagnostic,contains('unsupported_function'));
+    expect(diagnostic,contains('strategy — السطر 2، العمود 1'));
+    expect(diagnostic,contains('strategy.entry — السطر 4، العمود 5'));
+    expect(diagnostic,contains('plotshape — السطر 5، العمود 1'));
+    expect(diagnostic,isNot(contains('السطر 1، العمود 1')));
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test('built-ins and searchable selection enable real multiple overlays', () {
