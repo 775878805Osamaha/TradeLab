@@ -85,7 +85,7 @@ class _ChartIndicatorLibrarySheetState
     if (identical(updated, _library)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('وصلت إلى الحد المسموح (25 نصًا) '
-            'أو تعذر حفظ هذا النص')));
+            'أو الحد الإجمالي لتخزين الأكواد')));
       return;
     }
     _change(updated);
@@ -106,7 +106,11 @@ class _ChartIndicatorLibrarySheetState
     if (updated == null || !mounted) return;
     final next = _library.updateScript(
       id: script.id, name: updated.name, source: updated.source);
-    if (identical(next, _library)) return;
+    if (identical(next, _library)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('تعذر حفظ التعديل: تحقق من الاسم وحجم النص والحد الإجمالي للتخزين.')));
+      return;
+    }
     _change(next);
     final revised = next.scripts.firstWhere((item) => item.id == script.id);
     if (revised.supportedIndicator() == null) {
