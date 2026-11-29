@@ -26,6 +26,47 @@ class _Poison extends ListBase<TradeCandle>{
   @override void operator[]=(int i,TradeCandle v)=>throw UnsupportedError('readonly');
 }
 void main(){
+  test('BR07 win/loss counters equal the complete ledger, including breakeven and isolated rewind',(){
+    const source='''//@version=6
+strategy("Ledger counts", pyramiding=0, process_orders_on_close=true, initial_capital=10000)
+if strategy.position_size == 0
+    strategy.entry("L",strategy.long)
+    strategy.exit("X","L",stop=95,limit=105)
+plot(strategy.wintrades)
+plot(strategy.losstrades)
+plot(strategy.closedtrades)''';
+    final p=PineV6LanguageProgram.compile(source,brokerConfig:config(true));
+    final r=p.newInstance(),other=p.newInstance();
+    try{
+      final rows=<TradeCandle>[bar(0,100,101,99,100)];
+      for(var i=1;i<=1000;i++){
+        rows.add(i.isOdd?bar(i,100,106,99,100):bar(i,100,101,94,100));
+      }
+      r.rebuild(rows,rows.length);
+      final ledger=r.brokerSnapshot!.closedTrades;
+      expect(ledger.length,1000);
+      expect(r.outputs[0].values.last,ledger.where((t)=>t.profit>0).length);
+      expect(r.outputs[1].values.last,ledger.where((t)=>t.profit<0).length);
+      expect(r.outputs[2].values.last,1000);
+      expect(r.outputs[0].values.last,500);
+      expect(r.outputs[1].values.last,500);
+      final original=r.outputs.map((p)=>p.values.toList()).toList();
+      other.rebuild(rows,2);
+      r.rebuild(_Poison(rows,3),3);
+      expect(r.outputs[0].values.last,1);
+      expect(r.outputs[1].values.last,1);
+      expect(other.outputs[0].values.last,1);
+      expect(other.outputs[1].values.last,0);
+      r.rebuild(rows,rows.length);
+      expect(r.outputs.map((p)=>p.values.toList()).toList(),original);
+      final b=PineBrokerEmulator(config(true),PineRuntimeBudget());
+      b.beginBar(0,bar(0,100,101,99,100));b.entry('L',PineBrokerDirection.long,1);
+      b.exit('X','L',100,105);b.endBar();
+      expect(b.snapshot.closedTrades.single.profit,0);
+      expect(b.member('strategy.wintrades'),0);expect(b.member('strategy.losstrades'),0);
+      expect(b.member('strategy.closedtrades'),1);
+    }finally{r.close();other.close();}
+  });
   test('BR04 no retroactive bracket: on-close versus next open and observable timing',(){
     final bars=[bar(0,100,110,90,100),bar(1,103,104,101,102),bar(2,102,106,99,104)];
     for(final close in [true,false]){

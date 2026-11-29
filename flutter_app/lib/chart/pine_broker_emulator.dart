@@ -37,6 +37,7 @@ final class PineBrokerEmulator {
   int? _entryBar;
   double? _entryPrice;
   double _size=0,_profit=0;
+  int _wins=0,_losses=0;
   TradeCandle? _bar;
   int _index=-1;
   bool _evaluating=false;
@@ -146,14 +147,15 @@ final class PineBrokerEmulator {
     _trades.add((entryId:_entryId!,exitId:id,entryBar:_entryBar!,exitBar:_index,
       entryPrice:_entryPrice!,exitPrice:price,size:_size,profit:profit));
     _recordFill(id,price,-_size,phase);
+    if(profit>0){_wins++;}else if(profit<0){_losses++;}
     _profit+=profit;_size=0;_entryId=null;_entryBar=null;_entryPrice=null;_bracket=null;
   }
   Object? member(String name)=>switch(name){
     'strategy.long'=>PineBrokerDirection.long,'strategy.short'=>PineBrokerDirection.short,
     'strategy.position_size'=>_size,'strategy.position_avg_price'=>_entryPrice,
     'strategy.closedtrades'=>_trades.length.toDouble(),
-    'strategy.wintrades'=>_trades.where((t)=>t.profit>0).length.toDouble(),
-    'strategy.losstrades'=>_trades.where((t)=>t.profit<0).length.toDouble(),
+    'strategy.wintrades'=>_wins.toDouble(),
+    'strategy.losstrades'=>_losses.toDouble(),
     _=>throw const PineRuntimeException('unsupported_broker_member','Unsupported broker member'),
   };
   Object? closed(String name,int index){

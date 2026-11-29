@@ -29,7 +29,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify unchanged AHV10 capture diff and scope
         working-directory: .
-        run: python3 tools/pine/verify_ahv10_capture.py
+        run: |
+          python3 tools/pine/verify_ahv10_capture.py
+          python3 tools/pine/verify_broker_fractional_capture.py
       - name: Verify original TradingView capture SHA-256
         working-directory: .
         run: echo '64b557c209f44c387a127bdf213703d4858fa3d62305711a12630713422221b3  flutter_app/test/fixtures/tradingview/4_5778588908598075071.csv' | sha256sum --check
