@@ -74,6 +74,10 @@ void main() {
     await tester.tap(find.byKey(const Key('indicator-import-pine')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('indicator-pine-capability')), findsOneWidget);
+    final sourceField = tester.widget<TextField>(find.byKey(const Key('indicator-script-source')));
+    expect(sourceField.textDirection, TextDirection.ltr);
+    expect(sourceField.style?.fontFamily, 'monospace');
+    expect(sourceField.autocorrect, isFalse);
     await tester.enterText(
         find.byKey(const Key('indicator-script-title')),
         'Unsupported User Strategy');
@@ -87,6 +91,9 @@ void main() {
     expect(state.active, isEmpty);
     expect(find.text('Unsupported User Strategy'), findsOneWidget);
     expect(find.textContaining('يتطلب دعم Pine Script'), findsOneWidget);
+    expect(find.textContaining('فحص المحرك المحدود القديم'), findsOneWidget);
+    expect(find.byKey(Key('indicator-preview-unavailable-' + state.scripts.single.id)), findsOneWidget);
+    expect(find.byKey(Key('indicator-preview-' + state.scripts.single.id)), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
