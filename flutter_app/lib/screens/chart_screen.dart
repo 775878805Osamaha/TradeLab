@@ -138,8 +138,11 @@ class _ChartScreenState extends State<ChartScreen>
   PineOverlayData? _pineOverlay;
   List<TradeCandle>? _pineOverlaySource;
   int? _pineOverlayRevision;
-  bool get _showPineOverlay=>_pineOverlay!=null&&_replay&&!_playing&&!_replaySelectingStart&&_mode==ChartMode.candles&&
-    identical(_pineOverlaySource,_actualCandles)&&_pineOverlayRevision==_loadRevision&&_pineOverlay!.completedBars==_visibleThrough;
+  bool? _pineOverlayReplay;
+  bool get _showPineOverlay=>_pineOverlay!=null&&_pineOverlayReplay==_replay&&
+    !_playing&&!_replaySelectingStart&&!_loading&&_liveRequested&&_mode==ChartMode.candles&&
+    identical(_pineOverlaySource,_actualCandles)&&_pineOverlayRevision==_loadRevision&&
+    _pineOverlay!.completedBars==(_replay?_visibleThrough:_actualCandles.length);
   // Chart snapshots replace timestamp lists rather than mutating them.
   // Validate the selected source once and make subsequent Replay seeks fast.
   final ReplayVerifiedTimeIndex _replayTimeIndex = ReplayVerifiedTimeIndex();
@@ -3153,14 +3156,15 @@ class _ChartScreenState extends State<ChartScreen>
 
   Future<void> _showIndicatorCatalog({int initialTab = 0}) async {
     _stopMomentum();
-    // The preview captures only a paused, revealed, verified STANDARD
-    // Replay prefix. It cannot access the hidden suffix or smoothed HA/range.
+    // Static historical snapshot; never include forming candles or hidden
+    // Replay suffix. A source revision/mode change invalidates the overlay.
     final step=ChartTimeframeCatalog.fixedOpenStepMs(_timeframe);
-    final previewPrefix=_replay&&!_playing&&!_replaySelectingStart&&
-        _liveRequested&&!_loading&&_mode==ChartMode.candles&&
-        _visibleThrough>0&&_visibleThrough<=_actualCandles.length&&
-        step!=null&&step<86400000
-      ?CandlePrefix(_actualCandles,_visibleThrough):null;
+    final previewReplay=_replay;
+    final previewPrefix=selectHistoricalPinePrefix(
+      closedSource:_actualCandles,sourceVerified:_liveRequested,
+      standardCandles:_mode==ChartMode.candles,loading:_loading,
+      stepMs:step,replay:previewReplay,playing:_playing,
+      selectingStart:_replaySelectingStart,revealed:_visibleThrough);
     final previewSource=_actualCandles,previewRevision=_loadRevision;
     final previewTicker=_symbol;
     final previewTimeframe=step==null?'':(step~/60000).toString();
@@ -3178,13 +3182,14 @@ class _ChartScreenState extends State<ChartScreen>
             initial: _indicatorLibrary,
             initialTab: initialTab,
             onChange: _changeIndicatorLibrary,
+            previewReplay: previewReplay,
             previewScriptWithInputs:previewPrefix==null?null:(script,overrides)=>previewClosedChartPine(
               source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix,overrides:overrides),
             previewStrategy:previewPrefix==null?null:(script,overrides,settings)=>previewClosedChartPine(
               source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix,overrides:overrides,strategySettings:settings),
             onShowPineOverlay:previewPrefix==null?null:(result){
-              if(!mounted||!_replay||_playing||_mode!=ChartMode.candles||!identical(previewSource,_actualCandles)||previewRevision!=_loadRevision||result.completedBars!=_visibleThrough)return;
-              setState((){_pineOverlay=PineOverlayData(result.display,result.completedBars);_pineOverlaySource=previewSource;_pineOverlayRevision=previewRevision;});
+              if(!mounted||_replay!=previewReplay||_playing||_replaySelectingStart||_loading||!_liveRequested||_mode!=ChartMode.candles||!identical(previewSource,_actualCandles)||previewRevision!=_loadRevision||result.completedBars!=(_replay?_visibleThrough:_actualCandles.length))return;
+              setState((){_pineOverlay=PineOverlayData(result.display,result.completedBars);_pineOverlaySource=previewSource;_pineOverlayRevision=previewRevision;_pineOverlayReplay=previewReplay;});
             },
           ),
         ),

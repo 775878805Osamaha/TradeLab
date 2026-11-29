@@ -16,6 +16,7 @@ class ChartIndicatorLibrarySheet extends StatefulWidget {
     required this.initial,
     required this.onChange,
     this.initialTab = 0,
+    this.previewReplay = true,
     this.previewScript,
     this.previewScriptWithInputs,
     this.onShowPineOverlay,
@@ -26,6 +27,7 @@ class ChartIndicatorLibrarySheet extends StatefulWidget {
   final ChartIndicatorLibraryState initial;
   final ValueChanged<ChartIndicatorLibraryState> onChange;
   final int initialTab;
+  final bool previewReplay;
   final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript)? previewScript;
   final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript,Map<String,Object>)? previewScriptWithInputs;
   final ValueChanged<PineChartPreviewResult>? onShowPineOverlay;
@@ -260,7 +262,7 @@ class _ChartIndicatorLibrarySheetState
               ?widget.previewScriptWithInputs!(script,_library.inputsFor(script.id))
               :widget.previewScript!(script);
             showDialog<void>(context:context,builder:(_)=>PineChartPreviewDialog(
-              name:script.name,result:result,onShowOverlay:widget.onShowPineOverlay,reportPointSize:properties?.pointSize));
+              name:script.name,result:result,onShowOverlay:widget.onShowPineOverlay,reportPointSize:properties?.pointSize,replay:widget.previewReplay));
           },
           icon:const Icon(Icons.preview_outlined,size:16),label:const Text('معاينة Pine التاريخية'),
         ),
@@ -268,8 +270,8 @@ class _ChartIndicatorLibrarySheetState
           widget.previewScriptWithInputs == null)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-          child: Text('للمعاينة بالمحرك العام: افتح Replay على شموع زمنية '
-              'دون يوم، اختر نقطة بداية، أوقف التشغيل مؤقتًا ثم افتح المؤشرات. '
+          child: Text('للمعاينة بالمحرك العام: حمّل شموعًا زمنية قياسية مغلقة '
+              'بإطار من دقيقة إلى أقل من يوم. في Replay اختر البداية وأوقف التشغيل. '
               'قد توجد أوامر غير مدعومة حتى بعد ذلك.',
             key: Key('indicator-preview-unavailable-' + script.id)),
         ),
@@ -510,8 +512,8 @@ class _ChartPineSourceEditorDialogState
           ),
           const Text(
             'الحفظ لا يعني نجاح التنفيذ. الإضافة المباشرة تستخدم المحرك '
-            'المحدود، أما المحرك العام فيعمل عبر المعاينة التاريخية في Replay '
-            'المتوقف مؤقتًا. قد يرفض أوامر غير مدعومة؛ لا تُنشأ صفقات وهمية '
+            'المحدود، أما المحرك العام فيعمل عبر المعاينة التاريخية على الشارت '
+            'العادي أو Replay المتوقف مؤقتًا. قد يرفض أوامر غير مدعومة؛ لا تُنشأ صفقات وهمية '
             'أو نتائج بديلة عند الفشل.',
             key: Key('indicator-pine-capability'),
             style: TextStyle(fontSize: 12),
