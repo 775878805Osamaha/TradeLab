@@ -238,7 +238,7 @@ class _ChartIndicatorLibrarySheetState
         ListTile(
           key: Key('indicator-unsupported-' + script.id),
           title: Text(script.name),
-          subtitle: Text('يتطلب دعم Pine Script للتشغيل · ' +
+          subtitle: Text('يتطلب دعم Pine Script للإضافة المباشرة · فحص المحرك المحدود القديم: ' +
               (script.compileError ?? 'صيغة غير مدعومة'),
               maxLines: 3, overflow: TextOverflow.ellipsis),
           leading: const Icon(Icons.code_outlined),
@@ -263,6 +263,15 @@ class _ChartIndicatorLibrarySheetState
               name:script.name,result:result,onShowOverlay:widget.onShowPineOverlay,reportPointSize:properties?.pointSize));
           },
           icon:const Icon(Icons.preview_outlined,size:16),label:const Text('معاينة Pine التاريخية'),
+        ),
+      if (supported == null && widget.previewScript == null &&
+          widget.previewScriptWithInputs == null)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Text('للمعاينة بالمحرك العام: افتح Replay على شموع زمنية '
+              'دون يوم، اختر نقطة بداية، أوقف التشغيل مؤقتًا ثم افتح المؤشرات. '
+              'قد توجد أوامر غير مدعومة حتى بعد ذلك.',
+            key: Key('indicator-preview-unavailable-' + script.id)),
         ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -305,7 +314,7 @@ class _ChartIndicatorLibrarySheetState
             key: const Key('indicator-import-pine'),
             onPressed: _addPineSource,
             icon: const Icon(Icons.add),
-            label: const Text('إضافة مؤشر من كود Pine'),
+            label: const Text('إضافة كود Pine (مؤشر أو استراتيجية)'),
           ),
         ));
         children.addAll(_library.scripts
@@ -464,7 +473,7 @@ class _ChartPineSourceEditorDialogState
   @override
   Widget build(BuildContext context) => AlertDialog(
     key: const Key('indicator-pine-editor'),
-    title: const Text('حفظ مؤشر Pine خاص'),
+    title: const Text('حفظ كود Pine (مؤشر أو استراتيجية)'),
     content: SizedBox(
       width: double.maxFinite,
       child: SingleChildScrollView(
@@ -475,7 +484,7 @@ class _ChartPineSourceEditorDialogState
             maxLength: ChartSavedIndicatorScript.maxNameLength,
             textDirection: TextDirection.rtl,
             decoration: const InputDecoration(
-              labelText: 'اسم المؤشر',
+              labelText: 'اسم المؤشر أو الاستراتيجية',
               hintText: 'مثال: My Custom Indicator',
             ),
           ),
@@ -488,6 +497,11 @@ class _ChartPineSourceEditorDialogState
             maxLines: 10,
             maxLength: ChartSavedIndicatorScript.maxSourceLength,
             textDirection: TextDirection.ltr,
+            textAlign: TextAlign.left,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 13,
+                fontWeight: FontWeight.normal),
+            autocorrect: false,
+            enableSuggestions: false,
             decoration: const InputDecoration(
               labelText: 'كود Pine Script',
               border: OutlineInputBorder(),
@@ -495,10 +509,10 @@ class _ChartPineSourceEditorDialogState
             ),
           ),
           const Text(
-            'محرك السلاسل يدعم عدة متغيرات وplot حتى 8 خطوط، '
-            'وتعبيرات OHLC والحسابات وta.sma/ema/rsi/roc وغيرها. '
-            'يدعم overlay=true/false. أوامر Pine غير المدعومة '
-            'تُحفظ دون تشغيل، ويظهر سبب الرفض مع رقم السطر.',
+            'الحفظ لا يعني نجاح التنفيذ. الإضافة المباشرة تستخدم المحرك '
+            'المحدود، أما المحرك العام فيعمل عبر المعاينة التاريخية في Replay '
+            'المتوقف مؤقتًا. قد يرفض أوامر غير مدعومة؛ لا تُنشأ صفقات وهمية '
+            'أو نتائج بديلة عند الفشل.',
             key: Key('indicator-pine-capability'),
             style: TextStyle(fontSize: 12),
           ),
