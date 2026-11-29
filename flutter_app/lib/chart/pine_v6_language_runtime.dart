@@ -1,5 +1,6 @@
 import '../data/tradelab_data.dart';
 import 'pine_runtime_core.dart';
+import 'pine_active_runtime_budget.dart';
 import 'pine_subset_program.dart';
 import 'pine_v6_frontend.dart';
 import 'pine_function_registry.dart';
@@ -346,8 +347,10 @@ class PineV6LanguageProgram {
     }
     final instance=newInstance(
         limits:limits,maxLoopIterations:maxLoopIterations);
-    instance.rebuild(verifiedBars,verifiedBars.length);
-    return instance.outputs;
+    try{
+      instance.rebuild(verifiedBars,verifiedBars.length);
+      return instance.outputs;
+    }finally{instance.close();}
   }
 }
 
@@ -370,7 +373,7 @@ class _PineContinue implements Exception {}
 /// accumulators and output series. No static mutable map and no shared state.
 class PineV6LanguageInstance {
   PineV6LanguageInstance._(this.program,this.limits,this.maxLoopIterations)
-      : budget=PineRuntimeBudget(limits) {
+      : budget=PineActiveRuntimeBudget(limits) {
     _plots=[for(final _ in program._plotCalls)<double?>[]];
     if(program.brokerConfig!=null)_broker=PineBrokerEmulator(program.brokerConfig!,budget);
     if(program.enableDisplay)_display=PineDisplayState(budget);
@@ -379,7 +382,7 @@ class PineV6LanguageInstance {
   final PineV6LanguageProgram program;
   final PineRuntimeLimits limits;
   final int maxLoopIterations;
-  PineRuntimeBudget budget;
+  PineActiveRuntimeBudget budget;
   final Map<(String,PineStatement),Object?> _persistent={};
   final Map<(String,PineCallExpression),PineTaState> _ta={};
   final Map<String,List<Object?>> _history={};
@@ -871,6 +874,7 @@ class PineV6LanguageInstance {
       throw const PineRuntimeException('legacy_executor',
           'Use legacy evaluate for originally supported source');
     }
+    budget.startWork();
     try{
       _charge();
       _bar++;
@@ -893,10 +897,11 @@ class PineV6LanguageInstance {
               'A global plot was skipped or evaluated more than once');
         }
       }
+      budget.checkTime();
     }catch(_){
       _stopped=true;
       rethrow;
-    }
+    }finally{budget.pauseWork();}
   }
 
   /// Replay is deterministic and NO FUTURE DATA IS READ: only [0,cutoff).
