@@ -1,0 +1,29 @@
+//@version=6
+strategy("TradeLab Broker Fractional Tick Reference V1", overlay=true, pyramiding=0, process_orders_on_close=true, initial_capital=1000000, default_qty_type=strategy.fixed, default_qty_value=1, commission_type=strategy.commission.percent, commission_value=0, slippage=0, margin_long=0, margin_short=0, backtest_fill_limits_assumption=0, calc_on_order_fills=false, calc_on_every_tick=false, use_bar_magnifier=false)
+var int sequence = 0
+var int mode = na
+var float requested = na
+var float requestedEntry = na
+var int requestBar = na
+var int seenClosed = 0
+newClosed = strategy.closedtrades > seenClosed
+if barstate.isconfirmed
+    if newClosed
+        i = strategy.closedtrades - 1
+        log.info("TLBROKER1|EXIT|" + str.tostring(mode) + "|" + str.tostring(requestBar) + "|" + str.tostring(strategy.closedtrades.entry_bar_index(i)) + "|" + str.tostring(strategy.closedtrades.exit_bar_index(i)) + "|" + str.tostring(requestedEntry, "#.################") + "|" + str.tostring(requested, "#.################") + "|" + str.tostring(strategy.closedtrades.entry_price(i), "#.################") + "|" + str.tostring(strategy.closedtrades.exit_price(i), "#.################") + "|" + str.tostring(strategy.closedtrades.size(i), "#.################"))
+        seenClosed := strategy.closedtrades
+    if strategy.position_size == 0 and not newClosed
+        mode := sequence % 12
+        isLong = mode < 6
+        isStop = mode % 6 < 3
+        fraction = mode % 3 == 0 ? 0.25 : mode % 3 == 1 ? 0.5 : 0.75
+        distance = (10.0 + fraction) * syminfo.mintick
+        requestedEntry := close
+        requested := close + (isLong == isStop ? -distance : distance)
+        requestBar := bar_index
+        sequence += 1
+        strategy.entry("E", isLong ? strategy.long : strategy.short)
+        strategy.exit("X", "E", stop=isStop ? requested : na, limit=isStop ? na : requested)
+        log.info("TLBROKER1|ORDER|" + str.tostring(mode) + "|" + str.tostring(requestBar) + "|" + str.tostring(time) + "|" + str.tostring(syminfo.mintick, "#.################") + "|" + str.tostring(requestedEntry, "#.################") + "|" + str.tostring(requested, "#.################"))
+    log.info("TLBROKER1|BAR|" + str.tostring(bar_index) + "|" + str.tostring(time) + "|" + str.tostring(open, "#.################") + "|" + str.tostring(high, "#.################") + "|" + str.tostring(low, "#.################") + "|" + str.tostring(close, "#.################") + "|" + str.tostring(strategy.position_size, "#.################") + "|" + str.tostring(strategy.closedtrades))
+plot(strategy.position_size != 0 ? requested : na, "Requested price", style=plot.style_linebr)
