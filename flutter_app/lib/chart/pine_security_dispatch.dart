@@ -216,7 +216,7 @@ final class PineSecurityState {
     if(completed){
       _append(_pending!,ticker.heikin);_pending=null;
     }
-    if(spec.lookahead)return spec.evaluate(_history,_history.length,budget); // INTENTIONAL LOOKAHEAD LEAK: TEST BRANCH ONLY, NEVER MERGE
+    if(spec.lookahead)return spec.evaluate(_history,_bucketBase+(_history.length-_bucketBase),budget); // INTENTIONAL LOOKAHEAD LEAK: TEST BRANCH ONLY, NEVER MERGE
     if(spec.gapsOn&&!completed)return spec.missing();
     if(_history.isEmpty)return spec.missing();
     return spec.evaluate(_history,_history.length-1,budget);
