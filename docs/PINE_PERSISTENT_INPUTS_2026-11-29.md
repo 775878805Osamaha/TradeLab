@@ -1,0 +1,1 @@
+Generic validated, device-local persisted preview overrides per script. Omit default values, cap override payload at 16000 and complete encoded state at existing cap. Reset on source edit/deletion, preserve rename, explicit restore defaults. Original AHV10 used for regression only; no strategy activation or APK build. No trading accounts or source feeds touched.

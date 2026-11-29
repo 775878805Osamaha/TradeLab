@@ -40,13 +40,17 @@ class _ChartIndicatorLibrarySheetState
     extends State<ChartIndicatorLibrarySheet> {
   late ChartIndicatorLibraryState _library = widget.initial;
   final TextEditingController _search = TextEditingController();
-  final _inputOverrides=<String,Map<String,Object>>{};
   Future<void> _editPineInputs(ChartSavedIndicatorScript script) async {
     try{
       final specs=PineInputSpec.read(script.source);
       if(specs.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('لا توجد إعدادات input.*')));return;}
-      final result=await showDialog<Map<String,Object>>(context:context,builder:(_)=>PineInputSettingsDialog(specs:specs,overrides:_inputOverrides[script.id]??const {}));
-      if(mounted&&result!=null)setState(()=>_inputOverrides[script.id]=Map.unmodifiable(result));
+      final result=await showDialog<Map<String,Object>>(context:context,builder:(_)=>PineInputSettingsDialog(specs:specs,overrides:_library.inputsFor(script.id)));
+      if(mounted&&result!=null){
+        final next=_library.setPineInputs(script.id,result);
+        if(identical(next,_library)){
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر حفظ الإعدادات: قيم غير صالحة أو تجاوز حد التخزين')));
+        }else{_change(next);}
+      }
     }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر قراءة الإعدادات: $e')));}
   }
   late int _tab = widget.initialTab.clamp(0, 3).toInt();
@@ -131,7 +135,6 @@ class _ChartIndicatorLibrarySheetState
       return;
     }
     _change(next);
-    _inputOverrides.remove(script.id);
     final revised = next.scripts.firstWhere((item) => item.id == script.id);
     if (revised.supportedIndicator() == null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -253,8 +256,8 @@ class _ChartIndicatorLibrarySheetState
             }
             // Capture exactly one request; Navigator rebuilds must not
             // launch another worker or recompute a different prefix.
-            final result=properties!=null?widget.previewStrategy!(script,_inputOverrides[script.id]??const {},properties):widget.previewScriptWithInputs!=null
-              ?widget.previewScriptWithInputs!(script,_inputOverrides[script.id]??const {})
+            final result=properties!=null?widget.previewStrategy!(script,_library.inputsFor(script.id),properties):widget.previewScriptWithInputs!=null
+              ?widget.previewScriptWithInputs!(script,_library.inputsFor(script.id))
               :widget.previewScript!(script);
             showDialog<void>(context:context,builder:(_)=>PineChartPreviewDialog(
               name:script.name,result:result,onShowOverlay:widget.onShowPineOverlay,reportPointSize:properties?.pointSize));
