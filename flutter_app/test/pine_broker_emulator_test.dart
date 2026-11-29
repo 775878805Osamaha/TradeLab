@@ -26,6 +26,33 @@ class _Poison extends ListBase<TradeCandle>{
   @override void operator[]=(int i,TradeCandle v)=>throw UnsupportedError('readonly');
 }
 void main(){
+
+  // Matches the twelve modes of pine_broker_fractional_tick_capture_v1.pine.
+  // Until TradingView evidence arrives, only assert explicit rejection,
+  // never invent a rounded expected price or a closed trade.
+  for(var mode=0;mode<12;mode++){
+    final isLong=mode<6,isStop=mode%6<3;
+    final fraction=[0.25,0.5,0.75][mode%3];
+    test('fractional reference mode $mode: fail closed pending TradingView log',(){
+      final budget=PineRuntimeBudget();
+      final broker=PineBrokerEmulator(config(true),budget);
+      try{
+        broker.beginBar(0,bar(0,100,101,99,100));
+        broker.entry('E',isLong?PineBrokerDirection.long:PineBrokerDirection.short,1);
+        final requested=100+(isLong==isStop?-1:1)*(10+fraction);
+        expect(()=>broker.exit('X','E',isStop?requested:null,isStop?null:requested),
+          throwsA(isA<PineRuntimeException>()
+            .having((e)=>e.code,'code','broker_exit_tick')
+            .having((e)=>e.message,'original price',contains('$requested'))
+            .having((e)=>e.message,'tick',contains('minTick=1'))
+            .having((e)=>e.message,'candle',contains('candle=1'))
+            .having((e)=>e.message,'no rounding',contains('no rounding applied'))));
+        expect(broker.snapshot.closedTrades,isEmpty);
+        expect(broker.snapshot.pendingExit,isNull);
+      }finally{budget.stop();}
+    });
+  }
+
   test('BR07 win/loss counters equal the complete ledger, including breakeven and isolated rewind',(){
     const source='''//@version=6
 strategy("Ledger counts", pyramiding=0, process_orders_on_close=true, initial_capital=10000)
