@@ -198,6 +198,13 @@ async function handler(req,res){
     let tokens;
     try {tokens=await exchangeToken({grant_type:'authorization_code',code,redirect_uri:callback});}
     catch {return html(res,502,'<p>فشل تأكيد cTrader. افتح التطبيق وحاول مجددًا.</p>',clear);}
+    // Verify the broker's actual grant before issuing a read-only handoff.
+    try {
+      const accounts=await upstream.accounts(tokens.access);
+      if(!accounts.length)throw Error('no_readonly_accounts');
+    } catch {
+      return html(res,403,'<p>لم يتم التحقق من صلاحية القراءة فقط. ألغِ التفويض السابق في cTrader ثم أعد الربط باختيار عرض الحسابات فقط. لا تمنح صلاحية التداول.</p>',clear);
+    }
     // Short-lived, tamper-proof handoff. Only the Android device which knows the
     // initial verifier can redeem it. Unlike a DB ticket it cannot be revoked
     // on first use, but expires in two minutes and carries encrypted content.
