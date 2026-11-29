@@ -13,6 +13,6 @@ std = ticker.standard(syminfo.tickerid)
 fmt(float v) => str.tostring(v,"#.################")
 fmtInt(int v) => str.tostring(v)
 htfDirection = htfC > htfO ? 1 : htfC < htfO ? -1 : 0
+plot(htfDirection, "Prior HTF HA direction")
 if barstate.isconfirmed
     log.info("TLSEC1|" + syminfo.tickerid + "|" + timeframe.period + "|" + syminfo.timezone + "|" + fmt(syminfo.mintick) + "|" + htf + "|" + external + "|" + sess + "|" + fmtInt(time) + "|" + fmtInt(time_close) + "|" + fmt(open) + "|" + fmt(high) + "|" + fmt(low) + "|" + fmt(close) + "|" + fmt(volume) + "|" + fmtInt(time(timeframe.period,sess)) + "|" + fmt(haO) + "|" + fmt(haH) + "|" + fmt(haL) + "|" + fmt(haC) + "|" + fmtInt(htfPrevTime) + "|" + fmt(htfO) + "|" + fmt(htfC) + "|" + fmtInt(htfDirection) + "|" + fmtInt(htfTime) + "|" + fmt(htfRawO) + "|" + fmt(htfRawH) + "|" + fmt(htfRawL) + "|" + fmt(htfRawC) + "|" + fmt(htfRawV) + "|" + fmtInt(extTime) + "|" + fmt(extO) + "|" + fmt(extH) + "|" + fmt(extL) + "|" + fmt(extC) + "|" + fmt(extV) + "|" + fmt(extFillH) + "|" + fmt(extFillL))
-plot(htfDirection, "Prior HTF HA direction")
