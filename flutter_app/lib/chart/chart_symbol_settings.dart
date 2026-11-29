@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'pine_symbol_sessions.dart';
 
 /// Time labels are presentation-only. The source UTC candle timestamps remain
 /// untouched, including while Replay and the local candle cache are active.
@@ -75,6 +76,7 @@ class ChartSymbolSettings {
     this.wickBear = 0xFFF23645,
     this.precisionDigits,
     this.timeZone = ChartTimeZone.newYork,
+    this.pineSessions = const PineSymbolSessions(),
   });
 
   final bool colorByPreviousClose;
@@ -90,6 +92,7 @@ class ChartSymbolSettings {
   /// Null means the automatic value selected from the real chart tick step.
   final int? precisionDigits;
   final ChartTimeZone timeZone;
+  final PineSymbolSessions pineSessions;
 
   int digitsForTickStep(int automaticallySelected) =>
       precisionDigits ?? automaticallySelected;
@@ -106,6 +109,7 @@ class ChartSymbolSettings {
     int? wickBull,
     int? wickBear,
     ChartTimeZone? timeZone,
+    PineSymbolSessions? pineSessions,
   }) => ChartSymbolSettings(
     colorByPreviousClose: colorByPreviousClose ?? this.colorByPreviousClose,
     bodyVisible: bodyVisible ?? this.bodyVisible,
@@ -119,6 +123,7 @@ class ChartSymbolSettings {
     wickBear: wickBear ?? this.wickBear,
     precisionDigits: precisionDigits,
     timeZone: timeZone ?? this.timeZone,
+    pineSessions: pineSessions ?? this.pineSessions,
   );
 
   ChartSymbolSettings withPrecision(int? digits) => ChartSymbolSettings(
@@ -134,6 +139,7 @@ class ChartSymbolSettings {
     wickBear: wickBear,
     precisionDigits: digits,
     timeZone: timeZone,
+    pineSessions: pineSessions,
   );
 
   String encode() => jsonEncode({
@@ -149,6 +155,7 @@ class ChartSymbolSettings {
     'wickBear': wickBear,
     'precisionDigits': precisionDigits,
     'timeZone': timeZone.name,
+    'pineSessions': pineSessions.toJson(),
   });
 
   static ChartSymbolSettings decode(String stored) {
@@ -173,6 +180,7 @@ class ChartSymbolSettings {
         wickBear: _safeColor(data['wickBear'], 0xFFF23645),
         precisionDigits: digits is int && digits >= 0 && digits <= 8
             ? digits : null,
+        pineSessions: PineSymbolSessions.fromJson(data['pineSessions']),
         timeZone: ChartTimeZone.values.firstWhere(
           (e) => e.name == data['timeZone'],
           orElse: () => ChartTimeZone.newYork),

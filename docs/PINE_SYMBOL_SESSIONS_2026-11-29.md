@@ -1,0 +1,1 @@
+Per-symbol stored user timezone/anchor in existing chart settings. XAUUSD NY 18:00 default by owner; other symbols unset; only explicit NY and UTC zones currently supported. Actual provider calendar remains mandatory, no automatic fabricated holidays/closing times. Test matches all 2810 TLSEC1 buckets and DST; no source changes. UI preference does not unlock live HTF or SMT.
