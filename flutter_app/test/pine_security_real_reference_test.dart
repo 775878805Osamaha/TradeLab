@@ -190,7 +190,7 @@ void main(){
       if(v[0][i]!=lastStamp){bucketOrdinal++;lastStamp=v[0][i];}
       final error=(v[1][i]!-r.n(21)!).abs();firstError??=error;
       if(bucketOrdinal>=60){eq(v[1][i],r.n(21),'HA open after seed convergence $i');maxAfter60=math.max(maxAfter60,error);}
-      else{expect((error-firstError!/math.pow(2,bucketOrdinal)).abs(),lessThanOrEqualTo(tolerance),reason:'seed decay $i');}
+      else{expect((error-firstError/math.pow(2,bucketOrdinal)).abs(),lessThanOrEqualTo(tolerance),reason:'seed decay $i');}
     }
     expect(absent,2);expect(firstError,closeTo(18.815567407971685,tolerance));
     expect(rows.length-absent,5383);
