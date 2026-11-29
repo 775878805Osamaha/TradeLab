@@ -386,6 +386,7 @@ class _ChartScreenState extends State<ChartScreen>
   late final AnimationController _momentum;
   double _previousMomentumX = 0;
   double _momentumPlotWidth = 1;
+  double? _lastMeasuredPinePlotWidth;
   double _gestureFocalX = 0;
   Offset? _crosshair;
   // A raw pointer down is the reliable mobile one-tap dismissal boundary:
@@ -3167,6 +3168,15 @@ class _ChartScreenState extends State<ChartScreen>
       selectingStart:_replaySelectingStart,revealed:_visibleThrough);
     final previewSource=_actualCandles,previewRevision=_loadRevision;
     final previewTicker=_symbol;
+    int? previewRightVisible;
+    final width=_lastMeasuredPinePlotWidth;
+    if(previewPrefix!=null&&width!=null){
+      final (first,end)=_viewport.visibleIndices(plotWidth:width,candleCount:previewPrefix.length);
+      if(first>=0&&first<end&&end<=previewPrefix.length){
+        previewRightVisible=previewPrefix[end-1].timestampMs;
+      }
+    }
+
     final previewTimeframe=step==null?'':(step~/60000).toString();
     await showModalBottomSheet<void>(
       context: context,
@@ -3184,9 +3194,9 @@ class _ChartScreenState extends State<ChartScreen>
             onChange: _changeIndicatorLibrary,
             previewReplay: previewReplay,
             previewScriptWithInputs:previewPrefix==null?null:(script,overrides)=>previewClosedChartPine(
-              source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix,overrides:overrides),
+              source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix,rightVisibleBarTime:previewRightVisible,overrides:overrides),
             previewStrategy:previewPrefix==null?null:(script,overrides,settings)=>previewClosedChartPine(
-              source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix,overrides:overrides,strategySettings:settings),
+              source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix,rightVisibleBarTime:previewRightVisible,overrides:overrides,strategySettings:settings),
             onShowPineOverlay:previewPrefix==null?null:(result){
               if(!mounted||_replay!=previewReplay||_playing||_replaySelectingStart||_loading||!_liveRequested||_mode!=ChartMode.candles||!identical(previewSource,_actualCandles)||previewRevision!=_loadRevision||result.completedBars!=(_replay?_visibleThrough:_actualCandles.length))return;
               setState((){_pineOverlay=PineOverlayData(result.display,result.completedBars);_pineOverlaySource=previewSource;_pineOverlayRevision=previewRevision;_pineOverlayReplay=previewReplay;});
@@ -5296,6 +5306,7 @@ class _ChartScreenState extends State<ChartScreen>
       Expanded(child: Column(children: [
         Expanded(child: LayoutBuilder(builder: (context, constraints) {
           final plotWidth = math.max(1.0, constraints.maxWidth - 61);
+           _lastMeasuredPinePlotWidth = plotWidth;
           _momentumPlotWidth = plotWidth;
           final selecting = _replaySelectingStart && candles.isNotEmpty &&
               _replayCandidateIndex < candles.length &&

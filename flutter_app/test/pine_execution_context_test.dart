@@ -73,6 +73,22 @@ plot(chart.right_visible_bar_time)''';
     expect(p.evaluate(outside).first.values,[0]);
     expect(()=>PineV6LanguageProgram.compile(code),throwsA(isA<PineRuntimeException>()));
   });
+  test('explicit ticker, symbol type and right-visible time stay independent of latest loaded bar',(){
+    const code='''//@version=6
+indicator("Verified context")
+plot(syminfo.ticker == "GOLD" ? 1 : 0)
+plot(syminfo.type == "cfd" ? 1 : 0)
+plot(chart.right_visible_bar_time)''';
+    final rows=[for(var i=0;i<3;i++)TradeCandle(1,2,0,1,timestampMs:60000*(i+1))];
+    final a=PineV6LanguageProgram.compile(code,context:PineExecutionContext(
+      ticker:'GOLD',symbolType:'cfd',rightVisibleBarTime:120000));
+    final b=PineV6LanguageProgram.compile(code,context:PineExecutionContext(
+      ticker:'XAUUSD',symbolType:'forex',rightVisibleBarTime:60000));
+    expect(a.evaluate(rows).map((p)=>p.values).toList(),[[1,1,1],[1,1,1],[120000,120000,120000]]);
+    expect(b.evaluate(rows).map((p)=>p.values).toList(),[[0,0,0],[0,0,0],[60000,60000,60000]]);
+    expect(()=>PineV6LanguageProgram.compile(code,context:PineExecutionContext(ticker:'GOLD')),
+      throwsA(isA<PineRuntimeException>()));
+  });
   test('invalid input override or missing verified context fails before evaluation',(){
     expect(()=>PineV6LanguageProgram.compile(source,context:PineExecutionContext(
       minTick:0.01,timeframePeriod:'60',overrides:{'Length':8})),throwsA(isA<PineRuntimeException>()));

@@ -23,12 +23,7 @@ final class PineInputSpec {
     for(final stmt in prepared.ast.statements.whereType<PineVariableStatement>()){
       final e=stmt.value;
       if(e is PineCallExpression&&PineExecutionContext.inputs.contains(e.name)){
-        final args=<String,Object?>{};
-        for(var i=0;i<e.arguments.length;i++){
-          final a=e.arguments[i],name=a.name??(i==0?'defval':i==1?'title':'');
-          if(name.isEmpty||args.containsKey(name))throw const PineRuntimeException('input_metadata','Invalid input argument');
-          args[name]=PineExecutionContext.constantValue(a.value,constants);
-        }
+        final args=PineExecutionContext.inputArguments(e,constants);
         final spec=PineInputSpec(stmt.name,e,args,constants);
         spec.validate(spec.defaultValue);
         if(!keys.add(spec.key))throw const PineRuntimeException('input_metadata','Duplicate input title; cannot safely address override');

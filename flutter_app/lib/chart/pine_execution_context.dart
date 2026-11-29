@@ -55,16 +55,27 @@ final class PineExecutionContext {
     }
     throw const PineRuntimeException('unsupported_input','Input settings must be literal in this tier');
   }
-  Object input(PineCallExpression call,{Map<String,Object?> constants=const {}}){
+  static Map<String,Object?> inputArguments(PineCallExpression call,
+      Map<String,Object?> constants) {
     final args=<String,Object?>{};
     const positional=['defval','title'];
+    const supported={'defval','title','group','options','minval','maxval','step',
+      'tooltip','inline','confirm','display','active'};
     for(var i=0;i<call.arguments.length;i++){
       final a=call.arguments[i];
       final key=a.name??(i<positional.length?positional[i]:
         (throw const PineRuntimeException('unsupported_input','Use named input settings beyond title')));
+      if(!supported.contains(key))throw PineRuntimeException('unsupported_input','Unsupported input argument: '+key);
       if(args.containsKey(key))throw const PineRuntimeException('input_argument','Duplicate input argument');
       args[key]=constantValue(a.value,constants);
     }
+    for(final name in ['title','group','tooltip','inline']){
+      if(args.containsKey(name)&&args[name] is! String)throw PineRuntimeException('input_argument','Expected text: '+name);
+    }
+    return Map.unmodifiable(args);
+  }
+  Object input(PineCallExpression call,{Map<String,Object?> constants=const {}}){
+    final args=inputArguments(call,constants);
     final key=(args['title'] as String?) ?? '${call.span.line}:${call.span.column}';
     final value=overrides[key]??args['defval'];
     final valid=switch(call.name){
@@ -81,7 +92,7 @@ final class PineExecutionContext {
       if((min is num&&value<min)||(max is num&&value>max)||(step is num&&step<=0)){
         throw const PineRuntimeException('input_range','Invalid numeric input bounds');
       }
-      return value.toDouble();
+      return call.name=='input.int'?value.toInt():value.toDouble();
     }
     return value;
   }
