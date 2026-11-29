@@ -115,7 +115,8 @@ void main(){
     void write(String name,Object data)=>File(dir.path+'/$name.json').writeAsStringSync(jsonEncode(data));
     write('ahv10_actual',{'kind':'AHV10_CAPTURE_V1','rows':actual.take(complete).toList(),'runtime_blocker':blocker});
     if(blocker!=null){fail('AHV10 runtime blocked; partial comparison input exported: $blocker');}
-    final trades=ledger!.closedTrades;
+    final fullLedger=ledger!;
+    final trades=fullLedger.closedTrades;
     write('trades_actual',{'kind':'trades','rows':[
       for(var i=0;i<trades.length;i++){'trade_number':i+1,'entry_time':rows[trades[i].entryBar].open,
         'exit_time':rows[trades[i].exitBar].open,'entry_price':trades[i].entryPrice,
@@ -126,7 +127,7 @@ void main(){
     final gl=trades.where((t)=>t.profit<0).fold<double>(0,(s,t)=>s-t.profit);
     write('stats_actual',{'kind':'stats','rows':[{
       'total_trades':trades.length,'wins':metrics.wins,'losses':metrics.losses,'breakeven':metrics.breakeven,
-      'net_profit':ledger.realizedProfit,'gross_profit':gp,'gross_loss':gl,
+      'net_profit':fullLedger.realizedProfit,'gross_profit':gp,'gross_loss':gl,
       'profit_factor':gl>0?gp/gl:null,'win_rate':metrics.winRate,
       // Intrabar drawdown not exposed. Missing, never substitute points DD.
     }]});
