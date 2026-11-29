@@ -249,7 +249,10 @@ class Channel {
       throw Error('invalid_trendbar_window');
     await this.account(accountId,accessToken);
     try {
-      return await this.trendbarSlice(accountId,symbolId,period,from,to,count);
+      const page=await this.trendbarSlice(accountId,symbolId,period,from,to,count);
+      if(page.candles.length>0 || !page.hasMore)return page;
+      // A truncated empty page has no usable paging cursor. Count back once
+      // from the same upper bound to recover genuine older closed history.
     } catch(error) {
       // cTrader's allowed timestamp span is broker- and timeframe-specific.
       // Its documented Trendbars request permits omitting fromTimestamp when
@@ -258,10 +261,12 @@ class Channel {
       // request budgets on weekends or a thinly traded symbol.
       if(error?.brokerCode!=='INCORRECT_BOUNDARIES' ||
          error?.operation!==2137)throw error;
-      const page=await this.trendbarSlice(accountId,symbolId,period,from,to,
-        count,{countBack:true});
-      return {...page,queryMode:'count_back'};
     }
+    const page=await this.trendbarSlice(accountId,symbolId,period,from,to,
+      count,{countBack:true});
+    // Preserve hasMore even if recovery is empty. The client must never
+    // interpret an incomplete response as a verified end of history.
+    return {...page,queryMode:'count_back'};
   }
 
   async trendbarSlice(accountId,symbolId,period,from,to,count,{countBack=false}={}) {
