@@ -426,7 +426,8 @@ class ChartIndicatorLibraryState {
         scripts.any((item) => item.id == script.id)) return this;
     final next=[...scripts,script];
     if(!_fitsScriptPayload(next))return this;
-    return copyWith(scripts:next);
+    final candidate=copyWith(scripts:next);
+    return candidate.encode().length<=maxEncodedLength?candidate:this;
   }
 
   /// Replacing saved Pine source is atomic. Unsupported or pane-changing
@@ -457,13 +458,14 @@ class ChartIndicatorLibraryState {
       nextOrder.remove(id);
       heights.remove(id);
     }
-    return copyWith(
+    final candidate=copyWith(
       scripts: updatedScripts,
       activeIds: nextActive,
       activeOrder: nextOrder,
       paneHeights: heights,
       pineInputOverrides:source==scripts[index].source?pineInputOverrides:({...pineInputOverrides}..remove(id)),
     );
+    return candidate.encode().length<=maxEncodedLength?candidate:this;
   }
 
   ChartIndicatorLibraryState deleteScript(String id) {
