@@ -121,6 +121,13 @@ class AccountScreen extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: 8),
+              const Text('إذا طلب cTrader فتح حساب تداول، تحقّق من بريدك '
+                  'وافتح حسابًا تجريبيًا مرتبطًا بنفس cTrader ID ثم أعد الربط. '
+                  'لا يلزم إيداع أموال أو منح صلاحية التداول.',
+                key: Key('ctrader-account-required-help'),
+                style: TextStyle(color: Color(0xFFCCD9EC), fontSize: 12,
+                    height: 1.5)),
             ],
           ]),
         ),
