@@ -3180,6 +3180,8 @@ class _ChartScreenState extends State<ChartScreen>
             onChange: _changeIndicatorLibrary,
             previewScriptWithInputs:previewPrefix==null?null:(script,overrides)=>previewClosedChartPine(
               source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix,overrides:overrides),
+            previewStrategy:previewPrefix==null?null:(script,overrides,settings)=>previewClosedChartPine(
+              source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix,overrides:overrides,strategySettings:settings),
             onShowPineOverlay:previewPrefix==null?null:(result){
               if(!mounted||!_replay||_playing||_mode!=ChartMode.candles||!identical(previewSource,_actualCandles)||previewRevision!=_loadRevision||result.completedBars!=_visibleThrough)return;
               setState((){_pineOverlay=PineOverlayData(result.display,result.completedBars);_pineOverlaySource=previewSource;_pineOverlayRevision=previewRevision;});
