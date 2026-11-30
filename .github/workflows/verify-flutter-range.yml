@@ -161,6 +161,7 @@ jobs:
             test/pine_general_runtime_performance_test.dart \
             test/pine_large_source_storage_test.dart \
             test/pine_broker_emulator_test.dart \
+            test/pine_broker_fractional_real_reference_test.dart \
             test/pine_display_runtime_test.dart \
             test/pine_scalar_primitives_test.dart \
             test/market_api_test.dart \
