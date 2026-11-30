@@ -1,0 +1,7 @@
+# TLBROKER1 owner reference, 2026-11-30
+
+Original CSV SHA-256: 4abb9b44227bd65a01be840d3bbb1d37095092d00aefd814c1916d1b44443dfd (184549 bytes). 1998 records = 999 BAR + 399 ORDER + 398 EXIT + 202 IDLE; bar_index 0..998. Request 998 has no subsequent bar, so not a closed trade. All 12 modes have closed examples. Entry at request candle close; size +/-1. 228 intrabar exits, 170 opening-gap exits.
+
+For these fractional exit requests on tick 0.001, observed prices and first eligible bars match an executable crossing threshold: down-crossing floor(request/tick), up-crossing ceil(request/tick). Down = long stop or short limit; up = short stop or long limit. Gap fills use the eligible bar open. This does not establish how TradingView internally stores an order price, arbitrary tick sizes, close/next-open priority, or simultaneous bracket behavior. The new mode is explicitly opt-in and requires on-close tick 0.001; default rejection remains unchanged. AHV10 capability probe opts in on its existing provisional owner Properties, not a parity claim. No strategy source modifications.
+
+The Dart reference test issues orders independently from actual OHLC and sequence (never feeds reference expected fills into emulator), verifies pre-evaluation position/count on every candle and order timestamps, original requested prices and realized fills at 1e-9, and stops at first discrepancy. Existing rejection tests remain in CI. No production merge or deployment.
