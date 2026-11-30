@@ -6,10 +6,17 @@ import 'pine_v6_ast.dart';
 /// No network, broker API, order submission, margin or currency conversion.
 final class PineBrokerConfig {
   const PineBrokerConfig({required this.initialCapital,required this.defaultQty,
-    required this.pointValue,required this.minTick,required this.processOnClose});
+    required this.pointValue,required this.minTick,required this.processOnClose,
+    this.verifiedFractionalExitCrossing=false});
   final double initialCapital,defaultQty,pointValue,minTick;
   final bool processOnClose;
+  /// Opt-in reference tier: TVC:GOLD, tick 0.001, on-close, zero-cost.
+  /// TLBROKER1 demonstrates first eligible tick crossing, not internal rounding.
+  final bool verifiedFractionalExitCrossing;
   void validate(){
+    if(verifiedFractionalExitCrossing&&(!processOnClose||minTick!=0.001)){
+      throw const PineRuntimeException('broker_config','Fractional exit reference tier requires on-close and tick 0.001');
+    }
     if([initialCapital,defaultQty,pointValue,minTick].any((v)=>!v.isFinite||v<=0)){
       throw const PineRuntimeException('broker_config','Positive finite explicit broker settings required');
     }
@@ -51,6 +58,20 @@ final class PineBrokerEmulator {
     final ticks=p/config.minTick;
     return ticks.isFinite&&(ticks-ticks.roundToDouble()).abs()<=1e-6;
   }
+  // The observed market grid crosses a fractional level in the required
+  // direction. No nearest-tick rounding or modification to script values.
+  double _crossingLevel(double p,bool down){
+    final ticks=p/config.minTick;
+    if(!ticks.isFinite||ticks.abs()>9007199254740991){
+      _reject('broker_exit_tick','Exit tick index outside exact integer range: $p');
+    }
+    if(_aligned(p))return ticks.roundToDouble()*config.minTick;
+    return (down?ticks.floorToDouble():ticks.ceilToDouble())*config.minTick;
+  }
+  bool _below(double p,double q)=>config.verifiedFractionalExitCrossing?
+    (p/config.minTick).roundToDouble()<=(q/config.minTick).roundToDouble():p<=q;
+  bool _above(double p,double q)=>config.verifiedFractionalExitCrossing?
+    (p/config.minTick).roundToDouble()>=(q/config.minTick).roundToDouble():p>=q;
   void beginBar(int index,TradeCandle b){
     if(_evaluating||index!=_index+1)_reject('broker_order','Sequential confirmed bars required');
     if([b.open,b.high,b.low,b.close].any((p)=>!p.isFinite||!_aligned(p))||
@@ -71,8 +92,8 @@ final class PineBrokerEmulator {
     _priceBracket(b.open,'open');
     if(_size!=0&&_bracket!=null){
       final x=_bracket!;
-      final hitsStop=x.stop!=null&&(_size>0?b.low<=x.stop!:b.high>=x.stop!);
-      final hitsLimit=x.limit!=null&&(_size>0?b.high>=x.limit!:b.low<=x.limit!);
+      final hitsStop=x.stop!=null&&(_size>0?_below(b.low,x.stop!):_above(b.high,x.stop!));
+      final hitsLimit=x.limit!=null&&(_size>0?_above(b.high,x.limit!):_below(b.low,x.limit!));
       if(hitsStop&&hitsLimit){
         final up=b.high-b.open,down=b.open-b.low;
         if((up-down).abs()<=config.minTick*1e-6){
@@ -88,8 +109,8 @@ final class PineBrokerEmulator {
   void _priceBracket(double price,String phase){
     final x=_bracket;
     if(x==null||_size==0)return;
-    final stop=x.stop!=null&&(_size>0?price<=x.stop!:price>=x.stop!);
-    final limit=x.limit!=null&&(_size>0?price>=x.limit!:price<=x.limit!);
+    final stop=x.stop!=null&&(_size>0?_below(price,x.stop!):_above(price,x.stop!));
+    final limit=x.limit!=null&&(_size>0?_above(price,x.limit!):_below(price,x.limit!));
     if(stop&&limit)_reject('unsupported_broker_bracket','Overlapping stop/limit');
     if(stop||limit)_close(x.id,price,phase);
   }
@@ -102,7 +123,7 @@ final class PineBrokerEmulator {
   void exit(String id,String from,double? stop,double? limit){
     if(!_evaluating||id.isEmpty||from.isEmpty)_reject('broker_exit','Explicit exit and entry IDs required');
     if(stop==null&&limit==null)_reject('broker_exit','At least one exit price required');
-    if([stop,limit].whereType<double>().any((p)=>!p.isFinite||!_aligned(p))){
+    if([stop,limit].whereType<double>().any((p)=>!p.isFinite||(!config.verifiedFractionalExitCrossing&&!_aligned(p)))){
       _reject('broker_exit_tick','Fractional exit price: stop=$stop, limit=$limit, minTick=${config.minTick}, bar=$_index, candle=${_index+1}, time=${_bar?.timestampMs}. Execution stopped; TradingView rounding reference required (no rounding applied).');
     }
     if(from!=_entryId&&from!=_pending?.id)return;
@@ -111,7 +132,9 @@ final class PineBrokerEmulator {
     if(stop!=null&&limit!=null&&(long?stop>=limit:stop<=limit)){
       _reject('unsupported_broker_bracket','Invalid bracket order');
     }
-    _bracket=(id:id,from:from,stop:stop,limit:limit);
+    _bracket=(id:id,from:from,
+      stop:stop==null||!config.verifiedFractionalExitCrossing?stop:_crossingLevel(stop,long),
+      limit:limit==null||!config.verifiedFractionalExitCrossing?limit:_crossingLevel(limit,!long));
   }
   void endBar(){
     if(!_evaluating)_reject('broker_order','No active evaluation');
