@@ -28,7 +28,7 @@ void main(){
     // NOT verified owner Properties. Never publish trade outputs from this probe.
     try {
       final program=PineV6LanguageProgram.compile(source,preferGeneral:true,context:context,
-        brokerConfig:const PineBrokerConfig(initialCapital:10000,defaultQty:1,pointValue:1,minTick:0.001,processOnClose:true),
+        brokerConfig:const PineBrokerConfig(initialCapital:10000,defaultQty:1,pointValue:1,minTick:0.001,processOnClose:true,verifiedFractionalExitCrossing:true),
         enableDisplay:true);
       print('AHV10_OPT_IN_COMPILE success');
       final instance=program.newInstance();
