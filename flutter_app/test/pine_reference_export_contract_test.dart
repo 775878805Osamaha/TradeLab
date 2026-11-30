@@ -6,6 +6,35 @@ import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'pine_ahv10_reference_export_manual.dart' as audit;
 
 void main(){
+  test('capture OHLCV is the source even for timestamps outside old TLSEC1 fixture',(){
+    final row=<String,dynamic>{'time':1893456000000,'open':'123.125','high':'125',
+      'low':'122','close':'124.25','volume':'17.5'};
+    final capture=<String,dynamic>{'kind':'AHV10_CAPTURE_V1','capture_format':'ohlcv27',
+      'rows':[row]};
+    final bars=audit.captureCandles(capture);
+    final b=bars.single;
+    expect([b.open,b.high,b.low,b.close,b.volume,b.timestampMs],
+      [123.125,125,122,124.25,17.5,1893456000000]);
+    final code='''//@version=6
+indicator("Source provenance")
+plot(open)
+plot(high)
+plot(low)
+plot(close)
+plot(volume)''';
+    final runtime=PineV6LanguageProgram.compile(code,preferGeneral:true).newInstance();
+    try{
+      runtime.advance(b);
+      expect(runtime.outputs.map((p)=>p.values.single).toList(),[123.125,125,122,124.25,17.5]);
+    }finally{runtime.close();}
+    expect(()=>audit.captureCandles({...capture,'capture_format':'old22'}),throwsFormatException);
+    final missing=Map<String,dynamic>.from(row)..remove('volume');
+    expect(()=>audit.captureCandles({...capture,'rows':[missing]}),throwsFormatException);
+    expect(()=>audit.captureCandles({...capture,'rows':[row,row]}),throwsFormatException);
+    expect(()=>audit.captureBar({...row,'high':'120'}),throwsFormatException);
+    expect(audit.captureBar({...row,'volume':null}).volume,isNull);
+  });
+
   test('reference audit covers exactly 21 distinct non-time fields',(){
     final fields=audit.groups.expand((g)=>g).toList();
     expect(fields.length,21);expect(fields.toSet().length,21);
