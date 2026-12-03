@@ -31,7 +31,8 @@ void main(){
         brokerConfig:const PineBrokerConfig(initialCapital:10000,defaultQty:1,pointValue:1,minTick:0.001,processOnClose:true,verifiedFractionalExitCrossing:true),
         enableDisplay:true);
       print('AHV10_OPT_IN_COMPILE success');
-      final instance=program.newInstance();
+      // Finite test-only ceiling for this fixed historical fixture. Production defaults stay unchanged.
+      final instance=program.newInstance(limits:const PineRuntimeLimits(maxSteps:25000000));
       try{
         for(var i=0;i<rows.length;i++){
           try{instance.advance(rows[i].bar);}
@@ -40,10 +41,12 @@ void main(){
             rethrow;
           }
         }
-        print('AHV10_OPT_IN_RUN '+jsonEncode({'completed':instance.completedBars,'status':'capability_only_unverified_properties'}));
+        expect(instance.completedBars,rows.length,reason:'All reference candles must execute');
+        print('AHV10_OPT_IN_RUN '+jsonEncode({'completed':instance.completedBars,'steps':instance.budget.steps,'storedValues':instance.budget.storedValues,'status':'capability_only_unverified_properties'}));
       }finally{instance.close();}
     }on PineRuntimeException catch(e){
       print('AHV10_OPT_IN_BLOCKER '+jsonEncode({'code':e.code,'message':e.message,'properties':'unverified'}));
+      rethrow;
     }
   });
 }
