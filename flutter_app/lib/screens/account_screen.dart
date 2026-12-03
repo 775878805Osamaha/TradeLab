@@ -121,6 +121,13 @@ class AccountScreen extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: 8),
+              const Text('إذا طلب cTrader فتح حساب تداول، تحقّق من بريدك '
+                  'وافتح حسابًا تجريبيًا مرتبطًا بنفس cTrader ID ثم أعد الربط. '
+                  'لا يلزم إيداع أموال أو منح صلاحية التداول.',
+                key: Key('ctrader-account-required-help'),
+                style: TextStyle(color: Color(0xFFCCD9EC), fontSize: 12,
+                    height: 1.5)),
             ],
           ]),
         ),
@@ -139,9 +146,11 @@ class AccountScreen extends StatelessWidget {
         const SizedBox(height: 7),
         _sourceCard(context,
           title: 'Binance',
-          description: controller.binanceConnected
-              ? 'مصدر العملات الرقمية · بيانات مستلمة'
-              : 'حدّث بيانات العملات الرقمية من المصدر',
+          description: controller.loadingQuotes ? 'جارٍ جلب الأسعار من Binance' :
+              !controller.binanceRefreshAttempted ? 'لم يتم التحديث بعد' :
+              controller.binanceRefreshFailures.isNotEmpty
+                ? (controller.binanceConnected ? 'تحديث جزئي · بعض الرموز لم تصل' : 'فشل تحديث أسعار Binance')
+                : 'مصدر العملات الرقمية · بيانات مستلمة',
           icon: Icons.currency_bitcoin_rounded,
           connected: controller.binanceConnected,
           color: TradeColors.gold),
@@ -149,6 +158,14 @@ class AccountScreen extends StatelessWidget {
         if (controller.busy || controller.loadingQuotes)
           const Padding(padding: EdgeInsets.symmetric(vertical: 6),
             child: LinearProgressIndicator(minHeight: 3)),
+        if (!controller.loadingQuotes && controller.binanceRefreshFailures.isNotEmpty)
+          Padding(padding: const EdgeInsets.only(bottom: 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final failure in controller.binanceRefreshFailures.entries)
+                Text('${failure.key}: ${failure.value}',
+                  key: Key('binance-refresh-error-${failure.key}'),
+                  style: TextStyle(color: scheme.error, fontSize: 12)),
+            ])),
         if (controller.error != null) ...[
           Text(controller.error!,
             style: TextStyle(color: scheme.error, fontSize: 12)),

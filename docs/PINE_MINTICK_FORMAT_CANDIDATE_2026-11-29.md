@@ -1,0 +1,1 @@
+General implementation for first explicit AHV10 compile blocker unsupported_format. Official v6 reference https://www.tradingview.com/pine-script-reference/v6/#const_format.mintick: nearest tick, ties up, trailing zeros; explicit verified minTick only. No original script change or guessed metadata. Probe remains capability-only pending actual Properties. CI required.

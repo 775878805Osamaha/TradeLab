@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 
 import 'chart_indicator_library.dart';
+import 'pine_chart_execution_session.dart';
+import 'pine_chart_preview_dialog.dart';
+import 'pine_input_metadata.dart';
+import 'pine_input_settings_dialog.dart';
+import 'pine_strategy_preview_settings.dart';
+import 'pine_strategy_properties_dialog.dart';
 
 /// Native, scrollable indicator discovery screen for TradeLab Android.
 /// It does not pretend that arbitrary TradingView Pine strategies execute.
@@ -10,12 +16,22 @@ class ChartIndicatorLibrarySheet extends StatefulWidget {
     required this.initial,
     required this.onChange,
     this.initialTab = 0,
+    this.previewReplay = true,
+    this.previewScript,
+    this.previewScriptWithInputs,
+    this.onShowPineOverlay,
+    this.previewStrategy,
     super.key,
   });
 
   final ChartIndicatorLibraryState initial;
   final ValueChanged<ChartIndicatorLibraryState> onChange;
   final int initialTab;
+  final bool previewReplay;
+  final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript)? previewScript;
+  final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript,Map<String,Object>)? previewScriptWithInputs;
+  final ValueChanged<PineChartPreviewResult>? onShowPineOverlay;
+  final Future<PineChartPreviewResult> Function(ChartSavedIndicatorScript,Map<String,Object>,PineStrategyPreviewSettings)? previewStrategy;
 
   @override
   State<ChartIndicatorLibrarySheet> createState() =>
@@ -26,6 +42,19 @@ class _ChartIndicatorLibrarySheetState
     extends State<ChartIndicatorLibrarySheet> {
   late ChartIndicatorLibraryState _library = widget.initial;
   final TextEditingController _search = TextEditingController();
+  Future<void> _editPineInputs(ChartSavedIndicatorScript script) async {
+    try{
+      final specs=PineInputSpec.read(script.source);
+      if(specs.isEmpty){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('لا توجد إعدادات input.*')));return;}
+      final result=await showDialog<Map<String,Object>>(context:context,builder:(_)=>PineInputSettingsDialog(specs:specs,overrides:_library.inputsFor(script.id)));
+      if(mounted&&result!=null){
+        final next=_library.setPineInputs(script.id,result);
+        if(identical(next,_library)){
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر حفظ الإعدادات: قيم غير صالحة أو تجاوز حد التخزين')));
+        }else{_change(next);}
+      }
+    }catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('تعذر قراءة الإعدادات: $e')));}
+  }
   late int _tab = widget.initialTab.clamp(0, 3).toInt();
   static const _tabNames = [
     'المضمنة',
@@ -81,7 +110,7 @@ class _ChartIndicatorLibrarySheetState
     if (identical(updated, _library)) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('وصلت إلى الحد المسموح (25 نصًا) '
-            'أو تعذر حفظ هذا النص')));
+            'أو الحد الإجمالي لتخزين الأكواد')));
       return;
     }
     _change(updated);
@@ -102,7 +131,11 @@ class _ChartIndicatorLibrarySheetState
     if (updated == null || !mounted) return;
     final next = _library.updateScript(
       id: script.id, name: updated.name, source: updated.source);
-    if (identical(next, _library)) return;
+    if (identical(next, _library)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('تعذر حفظ التعديل: تحقق من الاسم وحجم النص والحد الإجمالي للتخزين.')));
+      return;
+    }
     _change(next);
     final revised = next.scripts.firstWhere((item) => item.id == script.id);
     if (revised.supportedIndicator() == null) {
@@ -207,10 +240,40 @@ class _ChartIndicatorLibrarySheetState
         ListTile(
           key: Key('indicator-unsupported-' + script.id),
           title: Text(script.name),
-          subtitle: Text('يتطلب دعم Pine Script للتشغيل · ' +
+          subtitle: Text('يتطلب دعم Pine Script للإضافة المباشرة · فحص المحرك المحدود القديم: ' +
               (script.compileError ?? 'صيغة غير مدعومة'),
               maxLines: 3, overflow: TextOverflow.ellipsis),
           leading: const Icon(Icons.code_outlined),
+        ),
+      TextButton.icon(key:Key('indicator-pine-inputs-'+script.id),onPressed:()=>_editPineInputs(script),
+        icon:const Icon(Icons.tune),label:const Text('إعدادات Pine')),
+      if(widget.previewScript!=null||widget.previewScriptWithInputs!=null)
+        TextButton.icon(
+          key:Key('indicator-preview-'+script.id),
+          onPressed:() async {
+            PineStrategyPreviewSettings? properties;
+            if(widget.previewStrategy!=null&&PineStrategyPreviewSettings.isStrategy(script.source)){
+              properties=await showDialog<PineStrategyPreviewSettings>(context:context,builder:(_)=>const PineStrategyPropertiesDialog());
+              if(!mounted||properties==null)return;
+            }
+            // Capture exactly one request; Navigator rebuilds must not
+            // launch another worker or recompute a different prefix.
+            final result=properties!=null?widget.previewStrategy!(script,_library.inputsFor(script.id),properties):widget.previewScriptWithInputs!=null
+              ?widget.previewScriptWithInputs!(script,_library.inputsFor(script.id))
+              :widget.previewScript!(script);
+            showDialog<void>(context:context,builder:(_)=>PineChartPreviewDialog(
+              name:script.name,result:result,onShowOverlay:widget.onShowPineOverlay,reportPointSize:properties?.pointSize,replay:widget.previewReplay));
+          },
+          icon:const Icon(Icons.preview_outlined,size:16),label:const Text('معاينة Pine التاريخية'),
+        ),
+      if (supported == null && widget.previewScript == null &&
+          widget.previewScriptWithInputs == null)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          child: Text('للمعاينة بالمحرك العام: حمّل شموعًا زمنية قياسية مغلقة '
+              'بإطار من دقيقة إلى أقل من يوم. في Replay اختر البداية وأوقف التشغيل. '
+              'قد توجد أوامر غير مدعومة حتى بعد ذلك.',
+            key: Key('indicator-preview-unavailable-' + script.id)),
         ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -253,7 +316,7 @@ class _ChartIndicatorLibrarySheetState
             key: const Key('indicator-import-pine'),
             onPressed: _addPineSource,
             icon: const Icon(Icons.add),
-            label: const Text('إضافة مؤشر من كود Pine'),
+            label: const Text('إضافة كود Pine (مؤشر أو استراتيجية)'),
           ),
         ));
         children.addAll(_library.scripts
@@ -412,7 +475,7 @@ class _ChartPineSourceEditorDialogState
   @override
   Widget build(BuildContext context) => AlertDialog(
     key: const Key('indicator-pine-editor'),
-    title: const Text('حفظ مؤشر Pine خاص'),
+    title: const Text('حفظ كود Pine (مؤشر أو استراتيجية)'),
     content: SizedBox(
       width: double.maxFinite,
       child: SingleChildScrollView(
@@ -423,7 +486,7 @@ class _ChartPineSourceEditorDialogState
             maxLength: ChartSavedIndicatorScript.maxNameLength,
             textDirection: TextDirection.rtl,
             decoration: const InputDecoration(
-              labelText: 'اسم المؤشر',
+              labelText: 'اسم المؤشر أو الاستراتيجية',
               hintText: 'مثال: My Custom Indicator',
             ),
           ),
@@ -436,6 +499,11 @@ class _ChartPineSourceEditorDialogState
             maxLines: 10,
             maxLength: ChartSavedIndicatorScript.maxSourceLength,
             textDirection: TextDirection.ltr,
+            textAlign: TextAlign.left,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 13,
+                fontWeight: FontWeight.normal),
+            autocorrect: false,
+            enableSuggestions: false,
             decoration: const InputDecoration(
               labelText: 'كود Pine Script',
               border: OutlineInputBorder(),
@@ -443,10 +511,10 @@ class _ChartPineSourceEditorDialogState
             ),
           ),
           const Text(
-            'محرك السلاسل يدعم عدة متغيرات وplot حتى 8 خطوط، '
-            'وتعبيرات OHLC والحسابات وta.sma/ema/rsi/roc وغيرها. '
-            'يدعم overlay=true/false. أوامر Pine غير المدعومة '
-            'تُحفظ دون تشغيل، ويظهر سبب الرفض مع رقم السطر.',
+            'الحفظ لا يعني نجاح التنفيذ. الإضافة المباشرة تستخدم المحرك '
+            'المحدود، أما المحرك العام فيعمل عبر المعاينة التاريخية على الشارت '
+            'العادي أو Replay المتوقف مؤقتًا. قد يرفض أوامر غير مدعومة؛ لا تُنشأ صفقات وهمية '
+            'أو نتائج بديلة عند الفشل.',
             key: Key('indicator-pine-capability'),
             style: TextStyle(fontSize: 12),
           ),

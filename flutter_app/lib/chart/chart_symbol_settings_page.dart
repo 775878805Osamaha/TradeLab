@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import '../theme/tradelab_theme.dart';
 import 'chart_symbol_settings.dart';
+import 'pine_symbol_sessions_dialog.dart';
+import 'pine_symbol_sessions.dart';
 
 /// PROMPT 14: reference-matched symbol editor with a fixed TradeLab footer.
 /// Changes remain drafts until confirmation; returning without confirming
@@ -206,6 +208,13 @@ class _ChartSymbolSettingsPageState extends State<ChartSymbolSettingsPage> {
                         _draft.copyWith(timeZone: ChartTimeZone.values.firstWhere(
                           (zone) => zone.labelAt(DateTime.now().toUtc()) == value))),
                       bidi: true), u, labelSize),
+                    SizedBox(height: 24 * u),
+                    TextButton.icon(key:const Key('pine-symbol-sessions'),
+                      onPressed:() async {
+                        final result=await showDialog<PineSymbolSessions>(context:context,
+                          builder:(_)=>PineSymbolSessionsDialog(initial:_draft.pineSessions));
+                        if(mounted&&result!=null)setState(()=>_draft=_draft.copyWith(pineSessions:result));
+                      },icon:const Icon(Icons.schedule),label:const Text('جلسات الرموز لتجميع Pine')),
                     SizedBox(height: 38 * u),
                   ]),
               ),

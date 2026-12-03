@@ -40,6 +40,8 @@ import '../chart/chart_indicator_engine.dart';
 import '../chart/chart_indicator_autoscale.dart';
 import '../chart/chart_indicator_pane.dart';
 import '../chart/chart_indicator_library_sheet.dart';
+import '../chart/pine_chart_execution_session.dart';
+import '../chart/pine_price_overlay.dart';
 import '../chart/chart_axis_ticks.dart';
 import '../chart/chart_price_text_formatter.dart';
 import '../chart/chart_time_axis_label_layout.dart';
@@ -133,6 +135,14 @@ class _ChartScreenState extends State<ChartScreen>
   // Stable Replay prefix identity lets auto-scale geometry survive pan/pinch
   // rebuilds until verified source or visible cutoff actually changes.
   final CandlePrefixCache _replayPrefixCache = CandlePrefixCache();
+  PineOverlayData? _pineOverlay;
+  List<TradeCandle>? _pineOverlaySource;
+  int? _pineOverlayRevision;
+  bool? _pineOverlayReplay;
+  bool get _showPineOverlay=>_pineOverlay!=null&&_pineOverlayReplay==_replay&&
+    !_playing&&!_replaySelectingStart&&!_loading&&_liveRequested&&_mode==ChartMode.candles&&
+    identical(_pineOverlaySource,_actualCandles)&&_pineOverlayRevision==_loadRevision&&
+    _pineOverlay!.completedBars==(_replay?_visibleThrough:_actualCandles.length);
   // Chart snapshots replace timestamp lists rather than mutating them.
   // Validate the selected source once and make subsequent Replay seeks fast.
   final ReplayVerifiedTimeIndex _replayTimeIndex = ReplayVerifiedTimeIndex();
@@ -376,6 +386,7 @@ class _ChartScreenState extends State<ChartScreen>
   late final AnimationController _momentum;
   double _previousMomentumX = 0;
   double _momentumPlotWidth = 1;
+  double? _lastMeasuredPinePlotWidth;
   double _gestureFocalX = 0;
   Offset? _crosshair;
   // A raw pointer down is the reliable mobile one-tap dismissal boundary:
@@ -3146,6 +3157,27 @@ class _ChartScreenState extends State<ChartScreen>
 
   Future<void> _showIndicatorCatalog({int initialTab = 0}) async {
     _stopMomentum();
+    // Static historical snapshot; never include forming candles or hidden
+    // Replay suffix. A source revision/mode change invalidates the overlay.
+    final step=ChartTimeframeCatalog.fixedOpenStepMs(_timeframe);
+    final previewReplay=_replay;
+    final previewPrefix=selectHistoricalPinePrefix(
+      closedSource:_actualCandles,sourceVerified:_liveRequested,
+      standardCandles:_mode==ChartMode.candles,loading:_loading,
+      stepMs:step,replay:previewReplay,playing:_playing,
+      selectingStart:_replaySelectingStart,revealed:_visibleThrough);
+    final previewSource=_actualCandles,previewRevision=_loadRevision;
+    final previewTicker=_symbol;
+    int? previewRightVisible;
+    final width=_lastMeasuredPinePlotWidth;
+    if(previewPrefix!=null&&width!=null){
+      final (first,end)=_viewport.visibleIndices(plotWidth:width,candleCount:previewPrefix.length);
+      if(first>=0&&first<end&&end<=previewPrefix.length){
+        previewRightVisible=previewPrefix[end-1].timestampMs;
+      }
+    }
+
+    final previewTimeframe=step==null?'':(step~/60000).toString();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -3160,6 +3192,15 @@ class _ChartScreenState extends State<ChartScreen>
             initial: _indicatorLibrary,
             initialTab: initialTab,
             onChange: _changeIndicatorLibrary,
+            previewReplay: previewReplay,
+            previewScriptWithInputs:previewPrefix==null?null:(script,overrides)=>previewClosedChartPine(
+              source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix,rightVisibleBarTime:previewRightVisible,overrides:overrides),
+            previewStrategy:previewPrefix==null?null:(script,overrides,settings)=>previewClosedChartPine(
+              source:script.source,ticker:previewTicker,timeframe:previewTimeframe,closedPrefix:previewPrefix,rightVisibleBarTime:previewRightVisible,overrides:overrides,strategySettings:settings),
+            onShowPineOverlay:previewPrefix==null?null:(result){
+              if(!mounted||_replay!=previewReplay||_playing||_replaySelectingStart||_loading||!_liveRequested||_mode!=ChartMode.candles||!identical(previewSource,_actualCandles)||previewRevision!=_loadRevision||result.completedBars!=(_replay?_visibleThrough:_actualCandles.length))return;
+              setState((){_pineOverlay=PineOverlayData(result.display,result.completedBars);_pineOverlaySource=previewSource;_pineOverlayRevision=previewRevision;_pineOverlayReplay=previewReplay;});
+            },
           ),
         ),
       ),
@@ -5265,6 +5306,7 @@ class _ChartScreenState extends State<ChartScreen>
       Expanded(child: Column(children: [
         Expanded(child: LayoutBuilder(builder: (context, constraints) {
           final plotWidth = math.max(1.0, constraints.maxWidth - 61);
+           _lastMeasuredPinePlotWidth = plotWidth;
           _momentumPlotWidth = plotWidth;
           final selecting = _replaySelectingStart && candles.isNotEmpty &&
               _replayCandidateIndex < candles.length &&
@@ -5952,6 +5994,14 @@ class _ChartScreenState extends State<ChartScreen>
               ),
             ),
           ))),
+          if(_showPineOverlay&&candles.isNotEmpty)
+            Positioned.fill(child:IgnorePointer(child:RepaintBoundary(child:CustomPaint(
+              key:const Key('pine-runtime-price-overlay'),
+              painter:PinePriceOverlayPainter(data:_pineOverlay!,candles:candles,viewport:()=>_viewport,
+                scale:()=>_priceScale(candles,plotWidth,constraints.maxHeight),plotWidth:plotWidth,repaint:_chartRepaint),
+            )))),
+          if(_showPineOverlay)Positioned(left:8,top:44,child:IconButton(tooltip:'إزالة معاينة Pine',
+            onPressed:()=>setState(()=>_pineOverlay=null),icon:const Icon(Icons.close,size:18))),
           // Blue Replay cursor is a visual overlay over verified history;
           // it cannot modify prices or reveal future bars after confirmation.
           if (selecting)
