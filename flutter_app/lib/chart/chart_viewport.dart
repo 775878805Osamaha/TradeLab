@@ -105,9 +105,9 @@ class ChartPriceScale {
           !viewport.rightMarginBars.isFinite) {
         return ChartPriceScale(0, 1, height, inverted: inverted);
       }
-      final edge = candles.length - viewport.scrollBars +
+      final edge = candles.length - viewport.scrollBars -
           viewport.rightMarginBars;
-      final nearestIsLatest = edge >= candles.length;
+      final nearestIsLatest = edge > 0;
       final columns = math.min(candles.length,
           math.max(1, (width / viewport.barWidth).ceil()));
       final nearest = ChartViewport(
@@ -604,10 +604,13 @@ class ChartViewport {
     if (candleCount <= 0 || !plotWidth.isFinite || plotWidth <= 0 ||
         !barWidth.isFinite || barWidth <= 0 ||
         !scrollBars.isFinite || !rightMarginBars.isFinite) return (0, 0);
-    final edge = candleCount - scrollBars + rightMarginBars;
+    // Same right-edge coordinate as chartX/indexAt. A positive right
+    // margin moves candles LEFT, not right. Keep the two-column overdraw.
+    final edge = candleCount - scrollBars - rightMarginBars;
     if (!edge.isFinite) return (0, 0);
-    final from = (edge - plotWidth / barWidth - 2).floor().clamp(0, candleCount);
-    final to = (edge + 2).ceil().clamp(0, candleCount);
+    final from = (edge - plotWidth / barWidth - 2)
+        .clamp(0.0, candleCount.toDouble()).floor();
+    final to = (edge + 2).clamp(0.0, candleCount.toDouble()).ceil();
     return (from, math.max(from, to));
   }
 
