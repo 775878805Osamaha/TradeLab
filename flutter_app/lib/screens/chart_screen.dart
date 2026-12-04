@@ -4415,8 +4415,10 @@ class _ChartScreenState extends State<ChartScreen>
   Widget _buildDrawingRail(double height) {
     final scheme = Theme.of(context).colorScheme;
     return Positioned(
-    left: 0, top: math.min(56.0, height * .11), bottom: 12, width: 38,
+    // Keep the rail entirely above the 24dp time ruler, with 8dp breathing room.
+    left: 0, top: math.min(56.0, height * .11), bottom: 32, width: 38,
     child: Container(
+      key: const Key('chart-drawing-rail'),
       decoration: BoxDecoration(
         color: scheme.surface,
         borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
@@ -4899,8 +4901,10 @@ class _ChartScreenState extends State<ChartScreen>
       height: compactWidth ? 104 : 84,
       color: Theme.of(context).colorScheme.surface,
       child: Stack(children: [
-        Positioned(left: 8, top: 4, child: Row(children: [
+        Positioned(left: 8, top: 4, child: Row(
+          textDirection: TextDirection.ltr, children: [
           Container(
+            key: const Key('chart-feed-status-badge'),
             height: 22, width: 22,
             decoration: BoxDecoration(
               color: const Color(0xFFDBF2EE),
@@ -4911,6 +4915,7 @@ class _ChartScreenState extends State<ChartScreen>
                     ? const Color(0xFF047660) : Colors.grey),
           ),
           Container(
+            key: const Key('chart-wave-badge'),
             height: 22, width: 23,
             decoration: const BoxDecoration(
               color: Color(0xFFFCE1ED),
@@ -4967,14 +4972,17 @@ class _ChartScreenState extends State<ChartScreen>
           )),
         // The previous '3' button was an inert mock control. All actions in
         // this compact row are functional and stay visible on small phones.
-        Positioned(left: 8, top: compactWidth ? 65 : 43, right: 6,
-          child: Row(children: [
+        // Explicit bottom constraint prevents Material's padded touch target
+        // from painting below the header on compact devices.
+        Positioned(left: 8, top: compactWidth ? 63 : 42, right: 6, bottom: 2,
+          child: Row(key: const Key('chart-header-action-row'), children: [
             OutlinedButton.icon(
               key: const Key('chart-candle-settings-action'),
               onPressed: _showCandleSettings,
               style: OutlinedButton.styleFrom(
                 foregroundColor: ink,
                 minimumSize: const Size(0, 37),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 side: BorderSide(color: Theme.of(context).dividerColor),
                 shape: RoundedRectangleBorder(
