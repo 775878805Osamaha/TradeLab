@@ -98,9 +98,15 @@ void main(){
       });
     final bytes=File('test/fixtures/pine/ahv10.pine').readAsBytesSync();
     expect(sha256.convert(bytes).toString(),'c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7');
-    // Audit-only plots in memory; source file remains untouched. 2 detects simultaneous buy+sell.
-    final audit=utf8.decode(bytes)+'\nplot(buy ? (sell ? 2 : 1) : (sell ? -1 : 0), "__signal_dir")\n'
+    // Observe computed signals immediately BEFORE broker calls, including a
+    // rejected order's bar. The original source bytes remain untouched.
+    // A pre-broker observation is never a completed candle or fill.
+    const anchor='// Entry + alert, then exit (stop moves every bar)';
+    final original=utf8.decode(bytes);
+    expect(original.split(anchor).length,2,reason:'Unique audited insertion point');
+    const probes='plot(buy ? (sell ? 2 : 1) : (sell ? -1 : 0), "__signal_dir")\n'
       'plot(stopLevel, "__signal_stop")\nplot(targetLine, "__signal_target")\n';
+    final audit=original.replaceFirst(anchor,probes+anchor);
     final program=PineV6LanguageProgram.compile(audit,preferGeneral:true,context:context,
       brokerConfig:const PineBrokerConfig(initialCapital:10000,defaultQty:1,pointValue:1,
         minTick:0.001,processOnClose:true,verifiedFractionalExitCrossing:false),enableDisplay:true);
@@ -113,6 +119,55 @@ void main(){
           print('AHV10_SIGNAL_ACCEPTANCE_BLOCKER '+jsonEncode({
             'row':i,'candle':i+1,'time':bars[i].timestampMs,'completed':i,
             'code':e.code,'message':e.message,'fractionalOptIn':false}));
+          // Diagnostic only. Compare the successfully returned prefix and, if
+          // observed, the rejected candle's raw signal separately. Never
+          // count a rejected candle as completed or mask the broker error.
+          try {
+            final outputs=instance.outputs;
+            List<double?> series(String title)=>outputs.singleWhere((p)=>p.title==title).values;
+            final dirs=series('__signal_dir'),stops=series('__signal_stop'),targets=series('__signal_target');
+            final mismatches=<Map<String,Object?>>[];
+            var prefixCompared=0,prefixExpectedSignals=0,prefixMatchedSignals=0;
+            Map<String,Object?> observation(int j){
+              final b=bars[j],t=b.timestampMs!,ref=reference[t];
+              final expected=ref==null?0:ref[22]=='true'?1:-1;
+              final actual=dirs[j],stop=stops[j],target=targets[j];
+              final expectedStop=ref==null?null:double.parse(ref[17]);
+              final expectedTarget=ref==null?null:b.close+expected*50;
+              final stopError=stop==null||expectedStop==null?null:(stop-expectedStop).abs();
+              final targetError=target==null||expectedTarget==null?null:(target-expectedTarget).abs();
+              final matches=actual==expected&&(ref==null||
+                (stopError!=null&&stopError<=stopTolerance&&targetError!=null&&targetError<=targetTolerance));
+              return {'row':j,'time':t,'expectedDirection':expected,'actualDirection':actual,
+                'expectedStop':expectedStop,'actualStop':stop,'stopAbsError':stopError,
+                'expectedTarget':expectedTarget,'actualTarget':target,'targetAbsError':targetError,
+                'matches':matches};
+            }
+            if(dirs.length<i||stops.length<i||targets.length<i){
+              throw StateError('Missing committed prefix observations');
+            }
+            for(var j=0;j<i;j++){
+              final t=bars[j].timestampMs!;
+              if(t==excludedFirst||t>end)continue;
+              final obs=observation(j);
+              prefixCompared++;
+              if(reference.containsKey(t)){
+                prefixExpectedSignals++;
+                if(obs['matches']==true)prefixMatchedSignals++;
+              }
+              if(obs['matches']!=true)mismatches.add(obs);
+            }
+            final rejected=dirs.length>i&&stops.length>i&&targets.length>i&&
+                bars[i].timestampMs!=excludedFirst&&bars[i].timestampMs!<=end
+                ?observation(i):null;
+            print('AHV10_SIGNAL_PREFIX_DIAGNOSTIC '+jsonEncode({
+              'completedCandles':i,'prefixCompared':prefixCompared,
+              'prefixExpectedSignals':prefixExpectedSignals,'prefixMatchedSignals':prefixMatchedSignals,
+              'prefixMismatches':mismatches,'rejectedCandleObservation':rejected,
+              'rejectedCandleCompleted':false,'acceptancePassed':false}));
+          }catch(diagnosticError){
+            print('AHV10_SIGNAL_PREFIX_DIAGNOSTIC_ERROR '+diagnosticError.toString());
+          }
           rethrow; // Required real failure, not a skipped or expected-error test.
         }
       }
