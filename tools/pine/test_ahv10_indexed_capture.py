@@ -1,5 +1,6 @@
 import csv
 import io
+import hashlib
 import unittest
 from pathlib import Path
 
@@ -58,6 +59,22 @@ class IndexedCaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "metadata changed"):
             combine([first, ("b.csv", batch(number=1, last=BATCH_SIZE, symbol="OTHER:GOLD"))])
         self.assertEqual(len(combine([first, second])["rows"]), BATCH_SIZE + 1)
+
+    def test_real_owner_filtered_export_is_rejected(self):
+        root = Path(__file__).resolve().parents[2]
+        raw = (root / "flutter_app/test/fixtures/tradingview/invalid/pine-logs-AHV10 (9).csv").read_bytes()
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),
+                         "1f12657b81ee2cb78191805d0efe261d6a773cc66f03288a8c49641282bf17b1")
+        messages = [r["Message"].split("|") for r in csv.DictReader(io.StringIO(raw.decode("utf-8")))]
+        self.assertEqual(len(messages), 153)
+        self.assertTrue(all(len(m) == 29 and m[0] == "AHV10_CAPTURE_V2" for m in messages))
+        indexes = [int(m[1]) for m in messages]
+        self.assertEqual((indexes[0], indexes[-1]), (32, 7984))
+        self.assertEqual(sum(m[23] == "true" for m in messages), 113)
+        self.assertEqual(sum(m[24] == "true" for m in messages), 40)
+        self.assertTrue(all((m[23], m[24]) in (("true", "false"), ("false", "true")) for m in messages))
+        with self.assertRaisesRegex(ValueError, "Missing final metadata"):
+            combine([("owner-invalid.csv", raw)])
 
     def test_original_pine_unchanged(self):
         root = Path(__file__).resolve().parents[2]
