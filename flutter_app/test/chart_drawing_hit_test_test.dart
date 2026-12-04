@@ -33,6 +33,37 @@ void main() {
     );
   }
 
+  test('overlapping drawing handles choose nearest, never enum order', () {
+    final handles = <(ChartAnchorEndpoint, Offset)>[
+      (ChartAnchorEndpoint.start, const Offset(100, 150)),
+      (ChartAnchorEndpoint.end, const Offset(103, 150)),
+      (ChartAnchorEndpoint.offset, const Offset(106, 151)),
+    ];
+    for (final (id, center) in handles) {
+      expect(ChartDrawingHitTest.nearestVisibleHandle(
+        point: center, handles: handles, plotWidth: 259, plotHeight: 400,
+        touchRadius: 22, paintedRadius: 4.2), id);
+    }
+  });
+
+  test('only visibly clipped handles may be touched; rulers remain independent', () {
+    ChartAnchorEndpoint? find(Offset point, Offset center) =>
+      ChartDrawingHitTest.nearestVisibleHandle(
+        point: point,
+        handles: [(ChartAnchorEndpoint.start, center)],
+        plotWidth: 259, plotHeight: 400,
+        touchRadius: 22, paintedRadius: 4.2);
+    expect(find(const Offset(1, 100), const Offset(-10, 100)), isNull);
+    expect(find(const Offset(1, 100), const Offset(-3, 100)),
+        ChartAnchorEndpoint.start);
+    expect(find(const Offset(258, 100), const Offset(270, 100)), isNull);
+    expect(find(const Offset(259, 100), const Offset(258, 100)), isNull);
+    expect(find(const Offset(100, 400), const Offset(100, 399)), isNull);
+    expect(find(const Offset(100, 399), const Offset(100, 410)), isNull);
+    expect(find(const Offset(double.nan, 100), const Offset(100, 100)), isNull);
+    expect(find(const Offset(100, 100), const Offset(double.infinity, 100)), isNull);
+  });
+
   test('120k bars with 6000 old finite drawings skip offscreen price work',
       () {
     // An actual chart geometry regression: old _hitPattern evaluated the
