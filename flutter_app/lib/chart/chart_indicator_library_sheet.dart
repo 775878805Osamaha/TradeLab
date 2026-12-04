@@ -145,8 +145,56 @@ class _ChartIndicatorLibrarySheetState
     }
   }
 
+  Future<void> _editMacdLengths(ChartIndicatorDefinition item) async {
+    final values = [item.period.toString(), item.macdSlow.toString(),
+        item.macdSignal.toString()];
+    final formKey = GlobalKey<FormState>();
+    final result = await showDialog<List<int>>(context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const Key('indicator-macd-settings-dialog'),
+        title: const Text('إعدادات MACD'),
+        content: Form(key: formKey, child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final (index, label) in
+                ['الطول السريع', 'الطول البطيء', 'طول الإشارة'].indexed)
+              Padding(padding: const EdgeInsets.only(bottom: 12),
+                child: TextFormField(
+                  key: Key('indicator-macd-length-$index'),
+                  initialValue: values[index],
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: label, border: const OutlineInputBorder()),
+                  onChanged: (value) => values[index] = value,
+                  validator: (value) {
+                    final n = int.tryParse(value ?? '');
+                    return n == null || n < 1 || n > 500
+                        ? 'أدخل طولًا من 1 إلى 500' : null;
+                  },
+                )),
+          ]),
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('إلغاء')),
+          FilledButton(key: const Key('indicator-macd-save'),
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(dialogContext, values.map(int.parse).toList());
+              }
+            }, child: const Text('تطبيق')),
+        ],
+      ),
+    );
+    if (!mounted || result == null) return;
+    _change(_library.setMacdLengths(result[0], result[1], result[2]));
+  }
+
   Future<void> _editStudyLength(ChartIndicatorDefinition item) async {
-    if (item.custom || item.kind == ChartIndicatorKind.macd) return;
+    if (item.custom) return;
+    if (item.kind == ChartIndicatorKind.macd) {
+      await _editMacdLengths(item);
+      return;
+    }
     var inputLength = item.period.toString();
     final length = await showDialog<int>(context: context,
       builder: (dialogContext) => AlertDialog(
@@ -217,7 +265,7 @@ class _ChartIndicatorLibrarySheetState
             onPressed: () => _change(_library.moveActive(item.id, 1)),
             icon: const Icon(Icons.keyboard_arrow_down, size: 19)),
         ],
-        if (!managing && !item.custom && item.kind != ChartIndicatorKind.macd)
+        if (!managing && !item.custom)
           IconButton(
             key: Key('indicator-settings-' + item.id),
             tooltip: 'تعديل طول المؤشر',

@@ -124,6 +124,23 @@ void main() {
   });
 
 
+  testWidgets('MACD settings update three real lengths at 320dp', (tester) async {
+    var state=const ChartIndicatorLibraryState().toggleActive('macd');
+    await showLibrary(tester,(s)=>state=s,state:state,size:const Size(320,640));
+    await tester.enterText(find.byKey(const Key('indicator-library-search')),'MACD');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('indicator-settings-macd')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('indicator-macd-settings-dialog')),findsOneWidget);
+    for(final (i,value) in ['5','35','7'].indexed){
+      await tester.enterText(find.byKey(Key('indicator-macd-length-$i')),value);
+    }
+    await tester.tap(find.byKey(const Key('indicator-macd-save')));
+    await tester.pumpAndSettle();
+    expect(state.active.single.title,'MACD (5, 35, 7)');
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('study settings change configured length and stay in library',
       (tester) async {
     var state=const ChartIndicatorLibraryState();

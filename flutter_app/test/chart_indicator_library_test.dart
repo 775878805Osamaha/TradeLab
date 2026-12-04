@@ -26,6 +26,20 @@ class CountingBars extends ListBase<TradeCandle> {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('MACD custom settings persist and old saved settings remain compatible', () {
+    final old=ChartIndicatorLibraryState.decode('{"version":1,"activeIds":["macd"]}');
+    expect(old.active.single.title,'MACD (12, 26, 9)');
+    final edited=old.setMacdLengths(5,35,7);
+    final restored=ChartIndicatorLibraryState.decode(edited.encode());
+    final active=restored.active.single;
+    expect((active.period,active.macdSlow,active.macdSignal),(5,35,7));
+    expect(active.title,'MACD (5, 35, 7)');
+    expect(edited.setMacdLengths(0,35,7),same(edited));
+    final invalid=ChartIndicatorLibraryState.decode(
+      '{"version":1,"activeIds":["macd"],"macdLengths":[5,501,7]}');
+    expect(invalid.active.single.title,'MACD (12, 26, 9)');
+  });
+
   test('built-ins and searchable selection enable real multiple overlays', () {
     const original = ChartIndicatorLibraryState();
     expect(original.active, isEmpty);

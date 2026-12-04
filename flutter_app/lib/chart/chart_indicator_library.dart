@@ -18,7 +18,8 @@ enum ChartIndicatorKind { sma, ema, bollinger, rsi, macd, atr, stochastic, roc, 
 class ChartIndicatorDefinition {
   const ChartIndicatorDefinition(this.id, this.title, this.period,
       {this.custom = false, this.kindOverride,
-       this.pineSource, this.pineOverlay = true});
+       this.pineSource, this.pineOverlay = true,
+       this.macdSlow = 26, this.macdSignal = 9});
 
   final String id;
   final String title;
@@ -28,6 +29,7 @@ class ChartIndicatorDefinition {
   /// Only populated after the restricted series compiler validated source.
   final String? pineSource;
   final bool pineOverlay;
+  final int macdSlow, macdSignal;
 
   ChartIndicatorKind get kind {
     if (kindOverride != null) return kindOverride!;
@@ -51,11 +53,12 @@ class ChartIndicatorDefinition {
       other.id == id && other.period == period &&
       other.title == title && other.custom == custom &&
       other.kindOverride == kindOverride &&
-      other.pineSource == pineSource && other.pineOverlay == pineOverlay;
+      other.pineSource == pineSource && other.pineOverlay == pineOverlay &&
+      other.macdSlow == macdSlow && other.macdSignal == macdSignal;
 
   @override
   int get hashCode => Object.hash(id, title, period, custom, kindOverride,
-      pineSource, pineOverlay);
+      pineSource, pineOverlay, macdSlow, macdSignal);
 
   static const builtIns = <ChartIndicatorDefinition>[
     ChartIndicatorDefinition('sma-12', 'SMA 12', 12),
@@ -210,6 +213,7 @@ class ChartIndicatorLibraryState {
     this.favoriteIds = const <String>{},
     this.scripts = const <ChartSavedIndicatorScript>[],
     this.periodOverrides = const <String, int>{},
+    this.macdFast = 12, this.macdSlow = 26, this.macdSignal = 9,
     this.activeOrder = const <String>[],
     this.paneHeights = const <String, int>{},
     this.pineInputOverrides = const <String,Map<String,Object>>{},
@@ -219,6 +223,15 @@ class ChartIndicatorLibraryState {
   final Set<String> favoriteIds;
   final List<ChartSavedIndicatorScript> scripts;
   final Map<String, int> periodOverrides;
+  final int macdFast, macdSlow, macdSignal;
+
+  static bool validMacdLengths(int fast, int slow, int signal) =>
+      [fast, slow, signal].every((n) => n >= 1 && n <= 500);
+
+  ChartIndicatorLibraryState setMacdLengths(int fast, int slow, int signal) {
+    if (!validMacdLengths(fast, slow, signal)) return this;
+    return copyWith(macdFast: fast, macdSlow: slow, macdSignal: signal);
+  }
   /// The order of rendered overlays and sub-panes; old saves without this
   /// list fall back to the original built-in catalog order.
   final List<String> activeOrder;
@@ -257,7 +270,10 @@ class ChartIndicatorLibraryState {
   List<ChartIndicatorDefinition> get supported {
     final result = <ChartIndicatorDefinition>[
       for (final item in ChartIndicatorDefinition.builtIns)
-        ChartIndicatorDefinition(
+        if (item.kind == ChartIndicatorKind.macd)
+          ChartIndicatorDefinition(item.id, 'MACD ($macdFast, $macdSlow, $macdSignal)',
+            macdFast, macdSlow: macdSlow, macdSignal: macdSignal)
+        else ChartIndicatorDefinition(
           item.id,
           item.period == (periodOverrides[item.id] ?? item.period)
               ? item.title
@@ -359,6 +375,7 @@ class ChartIndicatorLibraryState {
     Set<String>? favoriteIds,
     List<ChartSavedIndicatorScript>? scripts,
     Map<String, int>? periodOverrides,
+    int? macdFast, int? macdSlow, int? macdSignal,
     List<String>? activeOrder,
     Map<String, int>? paneHeights,
     Map<String,Map<String,Object>>? pineInputOverrides,
@@ -369,6 +386,9 @@ class ChartIndicatorLibraryState {
         scripts ?? this.scripts),
     periodOverrides: Map<String, int>.unmodifiable(
         periodOverrides ?? this.periodOverrides),
+    macdFast: macdFast ?? this.macdFast,
+    macdSlow: macdSlow ?? this.macdSlow,
+    macdSignal: macdSignal ?? this.macdSignal,
     activeOrder: List<String>.unmodifiable(activeOrder ?? this.activeOrder),
     paneHeights: Map<String, int>.unmodifiable(
         paneHeights ?? this.paneHeights),
@@ -485,6 +505,7 @@ class ChartIndicatorLibraryState {
     'favoriteIds': favoriteIds.toList(),
     'scripts': scripts.map((item) => item.toJson()).toList(),
     'periodOverrides': periodOverrides,
+    'macdLengths': [macdFast, macdSlow, macdSignal],
     'activeOrder': activeOrder,
     'paneHeights': paneHeights,
     'pineInputOverrides':pineInputOverrides,
@@ -525,8 +546,15 @@ class ChartIndicatorLibraryState {
           }
         }
       }
+      final rawMacd = parsed['macdLengths'];
+      final validMacd = rawMacd is List && rawMacd.length == 3 &&
+          rawMacd[0] is int && rawMacd[1] is int && rawMacd[2] is int &&
+          validMacdLengths(rawMacd[0] as int, rawMacd[1] as int, rawMacd[2] as int);
       final catalog = ChartIndicatorLibraryState(
-          scripts: scripts, periodOverrides: overrides);
+          scripts: scripts, periodOverrides: overrides,
+          macdFast: validMacd ? rawMacd[0] as int : 12,
+          macdSlow: validMacd ? rawMacd[1] as int : 26,
+          macdSignal: validMacd ? rawMacd[2] as int : 9);
       final allowed = catalog.supported.map((item) => item.id).toSet();
       final existing = <String>{
         ...ChartIndicatorDefinition.builtIns.map((item) => item.id),
