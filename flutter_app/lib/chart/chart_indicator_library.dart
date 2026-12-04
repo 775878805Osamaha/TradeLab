@@ -10,7 +10,7 @@ import 'pine_v6_language_runtime.dart';
 import 'pine_frontend.dart';
 import 'pine_input_metadata.dart';
 
-enum ChartIndicatorKind { sma, ema, bollinger, rsi, macd, atr, stochastic, roc, supertrend, pine }
+enum ChartIndicatorKind { sma, ema, bollinger, rsi, macd, atr, stochastic, roc, supertrend, dmi, pine }
 
 /// An immutable description of a real, supported on-chart indicator.
 /// All plots are calculated from the CURRENT verified source-candle list.
@@ -41,13 +41,15 @@ class ChartIndicatorDefinition {
     if (id.startsWith('stoch-')) return ChartIndicatorKind.stochastic;
     if (id.startsWith('roc-')) return ChartIndicatorKind.roc;
     if (id.startsWith('supertrend-')) return ChartIndicatorKind.supertrend;
+    if (id.startsWith('dmi-')) return ChartIndicatorKind.dmi;
     return ChartIndicatorKind.sma;
   }
 
   bool get separatePane => (kind == ChartIndicatorKind.pine && !pineOverlay) ||
       kind == ChartIndicatorKind.rsi ||
       kind == ChartIndicatorKind.macd || kind == ChartIndicatorKind.atr ||
-      kind == ChartIndicatorKind.stochastic || kind == ChartIndicatorKind.roc;
+      kind == ChartIndicatorKind.stochastic || kind == ChartIndicatorKind.roc ||
+      kind == ChartIndicatorKind.dmi;
 
   @override
   bool operator ==(Object other) => other is ChartIndicatorDefinition &&
@@ -79,6 +81,7 @@ class ChartIndicatorDefinition {
     ChartIndicatorDefinition('stoch-14', 'Stochastic 14', 14),
     ChartIndicatorDefinition('roc-9', 'ROC 9', 9),
     ChartIndicatorDefinition('supertrend-10', 'Supertrend 10', 10),
+    ChartIndicatorDefinition('dmi-14', 'DMI / ADX 14', 14),
   ];
 }
 

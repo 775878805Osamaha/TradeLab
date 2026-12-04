@@ -167,6 +167,60 @@ void main(){
         'last_row_excluded':true,'columns':reports,
         'scope':'actual built-in chart indicator, not all Pine programs or visual parity'}));
   });
+  test('actual displayed DMI ADX matches V2 all three series and causal Replay',(){
+    const study=ChartIndicatorDefinition('dmi-14','DMI / ADX 14',14);
+    final cache=ChartIndicatorSeriesCache();
+    final reports=<Map<String,Object?>>[];
+    for(final count in [5334,3000,1000,3000]){
+      final prefix=CandlePrefix(_Poison(data.bars,count),count);
+      final result=cache.get(prefix,study);
+      expect(result.plots.map((p)=>p.title),['+DI','-DI','ADX']);
+      expect(result.plots.every((p)=>p.values.length==count),isTrue);
+      for(var c=0;c<3;c++){
+        var maxError=0.0;
+        var finite=0;
+        var missing=0;
+        for(var i=0;i<count;i++){
+          final actual=result.plots[c].values[i],expected=data.reference[i][c+3];
+          if(expected==null){
+            expect(actual,isNull,reason:'DMI $c unexpected value at $i');
+            missing++;
+            continue;
+          }
+          expect(actual,isNotNull,reason:'DMI $c missing value at $i');
+          final error=(actual!-expected).abs();
+          if(error>maxError)maxError=error;
+          expect(error,lessThanOrEqualTo(tolerance),reason:'DMI $c at $i');
+          finite++;
+        }
+        final report={'prefix':count,'column':names[c+3],
+          'finite_pairs':finite,'matching_na':missing,'max_abs_error':maxError,'mismatches':0};
+        reports.add(report);
+        print('TV_CHART_DMI '+jsonEncode(report));
+      }
+      expect(cache.get(prefix,study),same(result));
+    }
+    File('build/pine_audit/chart_dmi_v2_parity.json').writeAsStringSync(
+      jsonEncode({'fixture_sha256':fingerprint,'tolerance':tolerance,
+        'length':14,'smoothing':14,'last_row_excluded':true,'reports':reports,
+        'scope':'actual displayed DMI / ADX on V2; zero-TR behavior not externally verified'}));
+  });
+
+  test('chart DMI undefined zero true range stays missing and recovers causally',(){
+    final flat=List<TradeCandle>.filled(40,const TradeCandle(100,100,100,100));
+    const study=ChartIndicatorDefinition('dmi-14','DMI / ADX 14',14);
+    final empty=ChartIndicatorEngine.compute(flat,study);
+    expect(empty.plots.every((p)=>p.values.every((v)=>v==null)),isTrue);
+    final moving=[...flat,for(var i=1;i<=20;i++)
+      TradeCandle(100.0+i,101.0+i,100.0+i,101.0+i)];
+    final result=ChartIndicatorEngine.compute(moving,study);
+    expect(result.plots[0].values[39],isNull);
+    expect(result.plots[0].values[40],closeTo(100,1e-9));
+    expect(result.plots[1].values[40],0);
+    expect(result.plots[2].values[52],isNull);
+    expect(result.plots[2].values[53],closeTo(100,1e-9));
+  });
+
   test('actual chart Supertrend matches V2 price and direction without warmup sentinel',(){
     const study=ChartIndicatorDefinition('supertrend-10','Supertrend 10',10);
     final cache=ChartIndicatorSeriesCache();
