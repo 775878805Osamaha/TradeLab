@@ -1,0 +1,88 @@
+name: TradeLab Visual Test APK (owner requested)
+on:
+  push:
+    branches: [test/tradelab-visual-apk-20261205]
+    paths: ['.github/workflows/tradelab-visual-test-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate isolated Android host
+        run: flutter create --platforms android --project-name tradelab_flutter . --no-pub
+      - name: Preserve branding and isolate application data
+        run: |
+          set -euo pipefail
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            rm -f "android/app/src/main/res/mipmap-${density}/ic_launcher.png"
+          done
+          cp -r ../app/src/main/res/mipmap-* android/app/src/main/res/
+          cp ../app/src/main/res/drawable/ic_launcher_*.xml android/app/src/main/res/drawable/
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          from xml.etree import ElementTree as ET
+          candidates = [p for p in (Path('android/app/build.gradle.kts'), Path('android/app/build.gradle')) if p.exists()]
+          assert len(candidates) == 1, candidates
+          p = candidates[0]
+          s, n = re.subn(r'(applicationId\s*(?:=\s*)?["\x27])com\.example\.tradelab_flutter(["\x27])', r'\g<1>com.example.tradelab_flutter.visualtest\2', p.read_text())
+          assert n == 1, 'Application ID was not isolated'
+          p.write_text(s)
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          tree = ET.parse(manifest)
+          tree.getroot().find('application').set('{http://schemas.android.com/apk/res/android}label', 'TradeLab Visual Test')
+          tree.write(manifest, encoding='utf-8', xml_declaration=True)
+          PY
+          python3 tool/configure_android_host.py
+      - run: flutter pub get
+      - name: Analyze source
+        run: flutter analyze --no-fatal-infos
+      - name: Build ARM64 profile APK for physical-device evaluation
+        run: flutter build apk --profile --target-platform android-arm64 --dart-define=TRADELAB_PROFILE_CHART=true
+      - name: Verify signature, package, and exact source commit
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-profile.apk
+          test -s "$apk"
+          unzip -t "$apk" >/dev/null
+          tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$tools_dir/apksigner" verify --verbose "$apk"
+          "$tools_dir/aapt" dump badging "$apk" | tee /tmp/tradelab-badging.txt
+          grep -F "package: name='com.example.tradelab_flutter.visualtest'" /tmp/tradelab-badging.txt
+          grep -F "native-code: 'arm64-v8a'" /tmp/tradelab-badging.txt
+          mkdir -p build/visual-test
+          cp "$apk" build/visual-test/TradeLab-Visual-Test.apk
+          cd build/visual-test
+          sha256sum TradeLab-Visual-Test.apk > TradeLab-Visual-Test.apk.sha256
+          printf 'source_commit=%s\nvisual_base=f6b75f213de0c896803fffa5fdeac29b2aec15f3\nmode=profile\narchitecture=arm64-v8a\npackage=com.example.tradelab_flutter.visualtest\nphysical_device_verified=false\n' "$GITHUB_SHA" > build-info.txt
+          cat build-info.txt
+          cat TradeLab-Visual-Test.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TradeLab-Visual-Test-APK-${{ github.run_id }}
+          path: flutter_app/build/visual-test/
+          if-no-files-found: error
+      - name: Publish directly installable test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="visual-test-${GITHUB_RUN_ID}"
+          gh release create "$tag" build/visual-test/TradeLab-Visual-Test.apk build/visual-test/TradeLab-Visual-Test.apk.sha256 build/visual-test/build-info.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "TradeLab Visual Test ${GITHUB_RUN_ID}" --notes "Owner-requested ARM64 profile test, isolated package, all visual changes through PR 712. Verified APK archive, signature and package. Physical device testing pending. No main merge or production deployment."
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json url,assets
