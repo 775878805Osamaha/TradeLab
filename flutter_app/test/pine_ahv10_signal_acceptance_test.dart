@@ -38,7 +38,8 @@ void main(){
       final t=int.parse(f[1]);
       expect(DateTime.parse(line.substring(0,split)).millisecondsSinceEpoch,t);
       expect(signals.containsKey(t),isFalse);
-      expect([f[22],f[23]],anyOf(['true','false'],['false','true']));
+      expect((f[22]=='true'&&f[23]=='false')||(f[22]=='false'&&f[23]=='true'),
+        isTrue,reason:'Exactly one valid BUY or SELL flag at $t');
       if(f[22]=='true'){buyCount++;}else{sellCount++;}
       if(signals.isNotEmpty)expect(t,greaterThan(signals.keys.last));
       signals[t]=f;
