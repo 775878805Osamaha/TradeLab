@@ -11,6 +11,9 @@ import 'screens/account_screen.dart';
 import 'screens/chart_screen.dart';
 import 'screens/markets_screen.dart';
 import 'screens/results_screen.dart';
+import 'screens/reference_lab_screen.dart';
+
+const referenceLabEnabled = bool.fromEnvironment('TRADELAB_REFERENCE_LAB');
 import 'theme/tradelab_theme.dart';
 
 void main() {
@@ -199,6 +202,11 @@ class _TradeLabShellState extends State<TradeLabShell> {
         selectedIcon: Icon(Icons.account_balance, color: Colors.white),
         label: 'الحساب',
       ),
+      if (referenceLabEnabled) NavigationDestination(
+        icon: Icon(Icons.science_outlined),
+        selectedIcon: Icon(Icons.science, color: Colors.white),
+        label: 'مختبر',
+      ),
     ];
 
     return PopScope(
@@ -242,6 +250,7 @@ class _TradeLabShellState extends State<TradeLabShell> {
                     darkMode: widget.darkMode,
                     onDarkModeChanged: widget.onDarkModeChanged,
                   ),
+                  if (referenceLabEnabled) const ReferenceLabScreen(),
                 ],
               ),
             ),
