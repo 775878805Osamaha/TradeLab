@@ -13,6 +13,7 @@ void main() {
     Size size = const Size(390,844),
     VoidCallback? remove,
     GestureScaleUpdateCallback? drag,
+    GestureScaleEndCallback? end,
   }) async {
     await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -32,6 +33,7 @@ void main() {
         onRemove: remove ?? () {},
         onScaleStart: (_) {},
         onScaleUpdate: drag ?? (_) {},
+        onScaleEnd: end,
       ))),
     ));
     await tester.pumpAndSettle();
@@ -72,13 +74,15 @@ void main() {
   testWidgets('gesture listener is wired to the shared chart viewport',
       (tester) async {
     var gestures = 0;
+    var releases = 0;
     await open(tester,
       indicator: const ChartIndicatorDefinition('rsi-14','RSI 14',14),
-      drag: (_) => gestures++);
+      drag: (_) => gestures++, end: (_) => releases++);
     await tester.drag(find.byKey(
       const Key('chart-indicator-pane-rsi-14')),const Offset(120,0));
     await tester.pumpAndSettle();
     expect(gestures,greaterThan(0));
+    expect(releases,1,reason:'One completed pan releases the shared viewport');
     expect(tester.takeException(),isNull);
   });
 
