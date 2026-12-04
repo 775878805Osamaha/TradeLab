@@ -4367,20 +4367,22 @@ class _ChartScreenState extends State<ChartScreen>
     });
   }
 
-  Widget _buildDrawingRail(double height) => Positioned(
+  Widget _buildDrawingRail(double height) {
+    final scheme = Theme.of(context).colorScheme;
+    return Positioned(
     left: 0, top: math.min(56.0, height * .11), bottom: 12, width: 38,
     child: Container(
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
+        color: scheme.surface,
         borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
-        border: Border.all(color: const Color(0xFFF0F0F0)),
+        border: Border.all(color: scheme.outlineVariant),
         boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 6)],
       ),
       child: SingleChildScrollView(
         child: Column(children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 5),
-            child: Icon(Icons.drag_indicator, size: 18, color: Color(0xFFB8B8B8)),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Icon(Icons.drag_indicator, size: 18, color: scheme.onSurfaceVariant),
           ),
           IconButton(
             key: const Key('drawing-rail-cursor'),
@@ -4408,7 +4410,8 @@ class _ChartScreenState extends State<ChartScreen>
                   tooltip: tool.label,
                   onPressed: () => _activateCatalogDrawingTool(tool),
                   icon: SizedBox(width: 24, height: 24,
-                    child: CustomPaint(painter: DrawingToolGlyphPainter(tool))),
+                    child: CustomPaint(painter: DrawingToolGlyphPainter(tool,
+                      ink: scheme.onSurface, surface: scheme.surface))),
                 ),
           IconButton(
             key: const Key('drawing-rail-open-catalog'),
@@ -4419,7 +4422,8 @@ class _ChartScreenState extends State<ChartScreen>
         ]),
       ),
     ),
-  );
+    );
+  }
 
   void _deleteSelectedShort() {
     final index = _selectedShort;
