@@ -1095,9 +1095,11 @@ class DrawingToolGlyphPainter extends CustomPainter {
             color: ink)),
           textDirection: TextDirection.ltr,
         )..layout();
-        shortLabel.paint(canvas, const Offset(29,18));
-        shortLabel.dispose();
-        shortLabel.dispose();
+        try {
+          shortLabel.paint(canvas, const Offset(29,18));
+        } finally {
+          shortLabel.dispose();
+        }
       case DrawingCatalogKind.longPosition:
         line(8,15,46,15);line(8,34,46,34);
         dot(8,15,3);dot(8,34,3);
@@ -1107,9 +1109,11 @@ class DrawingToolGlyphPainter extends CustomPainter {
             color: ink)),
           textDirection: TextDirection.ltr,
         )..layout();
-        longLabel.paint(canvas, const Offset(29,18));
-        longLabel.dispose();
-        longLabel.dispose();
+        try {
+          longLabel.paint(canvas, const Offset(29,18));
+        } finally {
+          longLabel.dispose();
+        }
       case DrawingCatalogKind.fixedVolumeProfile:
         line(37,5,37,46);dot(37,5,3);dot(37,46,3);
         line(6,10,6,42);dot(6,42,3);
