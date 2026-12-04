@@ -91,25 +91,13 @@ class ChartIndicatorEngine {
     final basis = List<double?>.filled(close.length, null);
     final high = List<double?>.filled(close.length, null);
     final low = List<double?>.filled(close.length, null);
-    var sum = 0.0;
-    var sumSquared = 0.0;
-    // Center before summing squares to avoid cancellation on high-price
-    // symbols with tiny genuine band deviations (e.g. 3000.01).
-    final origin = close.isEmpty ? 0.0 : close.first;
+    final window = _RollingMoments(period);
     for (var i = 0; i < close.length; i++) {
-      final value = close[i] - origin;
-      sum += value;
-      sumSquared += value * value;
-      if (i >= period) {
-        final removed = close[i - period] - origin;
-        sum -= removed;
-        sumSquared -= removed * removed;
-      }
+      window.add(close[i]);
       if (i < period - 1) continue;
-      final centeredMean = sum / period;
-      final middle = origin + centeredMean;
-      final variance = math.max(0.0,
-          sumSquared / period - centeredMean * centeredMean);
+      final moments = window.moments;
+      final middle = moments.mean;
+      final variance = math.max(0.0, moments.m2 / moments.count);
       final deviation = 2 * math.sqrt(variance);
       basis[i] = middle;
       high[i] = middle + deviation;
@@ -326,4 +314,51 @@ class ChartIndicatorEngine {
         candles,maxLoopIterations:2000);
   }
 
+}
+
+typedef _Moments = ({int count, double mean, double m2});
+typedef _MomentEntry = ({double value, _Moments aggregate});
+
+/// Pairwise centered moments avoid subtracting nearly equal large squares.
+/// A two-stack FIFO needs O(period) memory and amortized O(1) work per bar.
+/// Each window only contains current/past source values; old extremes do
+/// not contaminate subsequent tight price ranges.
+class _RollingMoments {
+  _RollingMoments(this.capacity);
+  final int capacity;
+  final _incoming = <_MomentEntry>[];
+  final _outgoing = <_MomentEntry>[];
+  static const _Moments _empty = (count: 0, mean: 0.0, m2: 0.0);
+
+  static _Moments _combine(_Moments a, _Moments b) {
+    if (a.count == 0) return b;
+    if (b.count == 0) return a;
+    final count = a.count + b.count;
+    final delta = b.mean - a.mean;
+    return (count: count,
+      mean: a.mean + delta * (b.count / count),
+      m2: a.m2 + b.m2 + delta * delta * a.count * b.count / count);
+  }
+
+  static void _push(List<_MomentEntry> stack, double value) {
+    final previous = stack.isEmpty ? _empty : stack.last.aggregate;
+    stack.add((value: value, aggregate: _combine(previous,
+      (count: 1, mean: value, m2: 0.0))));
+  }
+
+  void add(double value) {
+    _push(_incoming, value);
+    if (_incoming.length + _outgoing.length > capacity) {
+      if (_outgoing.isEmpty) {
+        while (_incoming.isNotEmpty) {
+          _push(_outgoing, _incoming.removeLast().value);
+        }
+      }
+      _outgoing.removeLast();
+    }
+  }
+
+  _Moments get moments => _combine(
+    _outgoing.isEmpty ? _empty : _outgoing.last.aggregate,
+    _incoming.isEmpty ? _empty : _incoming.last.aggregate);
 }
