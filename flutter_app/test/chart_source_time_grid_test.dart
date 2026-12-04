@@ -4,6 +4,31 @@ import 'package:tradelab_flutter/chart/chart_symbol_settings.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 
 void main() {
+  test('calendar frames display actual dates rather than repeated times', () {
+    final jan = DateTime.utc(2026, 1, 1);
+    final feb = DateTime.utc(2026, 2, 1);
+    String label(DateTime date, String timeframe, {bool range = false,
+        bool dayBoundary = false}) =>
+        ChartSourceTimeGrid.labelForDate(displayed: date,
+          timeframe: timeframe, rangeMode: range, dayBoundary: dayBoundary).text;
+    expect(label(jan, '1D'), '1 Jan');
+    expect(label(feb, '1D'), '1 Feb');
+    expect(label(DateTime.utc(2026, 1, 5), '1W'), '5 Jan');
+    expect(label(jan, '1M'), 'Jan 2026');
+    expect(label(DateTime.utc(2027, 1, 1), '1M'), 'Jan 2027');
+    expect(label(DateTime.utc(2026, 1, 1, 9, 15), '1m'), '09:15 AM');
+    expect(label(DateTime.utc(2026, 1, 1, 15, 30), '15m'), '03:30 PM');
+    expect(label(jan, '1m', dayBoundary: true), '1 Jan');
+    expect(label(DateTime.utc(2026, 1, 1, 9, 15, 7), '1D', range: true),
+      '09:15:07 AM');
+    expect(ChartSourceTimeGrid.labelForDate(
+      displayed: DateTime.utc(2026, 1, 1, 10),
+      timeframe: '1m', rangeMode: false, dayBoundary: false).major, isTrue);
+    expect(ChartSourceTimeGrid.labelForDate(
+      displayed: DateTime.utc(2026, 1, 1, 10, 15),
+      timeframe: '1m', rangeMode: false, dayBoundary: false).major, isFalse);
+  });
+
   test('grid and time labels follow SAME broker candle x through a pan', () {
     const initial = ChartViewport(barWidth: 10, scrollBars: 0);
     const candleCount = 200;
