@@ -13,8 +13,9 @@ import 'screens/markets_screen.dart';
 import 'screens/results_screen.dart';
 import 'screens/reference_lab_screen.dart';
 
-const referenceLabEnabled = bool.fromEnvironment('TRADELAB_REFERENCE_LAB');
 import 'theme/tradelab_theme.dart';
+
+const referenceLabEnabled = bool.fromEnvironment('TRADELAB_REFERENCE_LAB');
 
 void main() {
   // Release builds otherwise replace a failed widget with an opaque grey area.
