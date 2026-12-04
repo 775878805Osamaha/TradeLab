@@ -110,7 +110,16 @@ void main() {
           expect(railRect.bottom,lessThanOrEqualTo(chartRect.bottom-24),
             reason:'Drawing rail must not obscure or intercept the time ruler');
           expect(railRect.left,closeTo(chartRect.left,.01));
+          final header=tester.getRect(find.byKey(const Key('chart-reference-header')));
+          final actionRow=tester.getRect(find.byKey(const Key('chart-header-action-row')));
+          final settings=tester.getRect(find.byKey(const Key('chart-candle-settings-action')));
+          expect(actionRow.bottom,lessThanOrEqualTo(header.bottom-1));
+          expect(settings.bottom,lessThanOrEqualTo(header.bottom-1),
+            reason:'Settings button must be fully visible, not clipped by Stack');
+          expect(settings.height,greaterThanOrEqualTo(36));
           evidence.add({'file':name,'phase':phase,'barWidth':v.barWidth,
+            'header_action_clearance_dp':header.bottom-actionRow.bottom,
+            'settings_button_height_dp':settings.height,
             'rail_clearance_dp':chartRect.bottom-24-railRect.bottom,
             'rail_width_dp':railRect.width,
             'status_badge_x_dp':green.left,
