@@ -44,7 +44,7 @@ void main() {
       barWidth: 3, scrollBars: 20000, rightMarginBars: 4);
     const plotWidth = 320.0;
     final (start, end) = viewport.visibleIndices(
-        plotWidth: plotWidth, candleCount: candles.length);
+        plotWidth: plotWidth, candleCount: candles.length, overdraw: 0);
     final scale = ChartPriceScale.visible(
       candles, viewport, plotWidth, 470,
       topMarginPercent: 12, bottomMarginPercent: 9);
@@ -137,7 +137,7 @@ void main() {
         barWidth: 3, rightMarginBars: 4);
     final replay = CandlePrefix(data, 6400);
     final (start, end) = viewport.visibleIndices(
-      plotWidth: 320, candleCount: replay.length);
+      plotWidth: 320, candleCount: replay.length, overdraw: 0);
     expect(end, 6400);
     final scale = ChartPriceScale.visible(
       replay, viewport, 320, 470);
@@ -156,7 +156,7 @@ void main() {
     // a previously computed high/low (even if index range happens to match).
     final extended = CandlePrefix(data, 12000);
     final (nextStart, nextEnd) = viewport.visibleIndices(
-      plotWidth: 320, candleCount: extended.length);
+      plotWidth: 320, candleCount: extended.length, overdraw: 0);
     final expected = ChartAxisSourceLabels.visibleHighLow(
       extended, nextStart, nextEnd);
     expect(ChartAxisSourceLabels.visibleHighLowForPaint(
