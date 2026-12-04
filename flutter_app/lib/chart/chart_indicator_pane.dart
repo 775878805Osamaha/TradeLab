@@ -180,7 +180,11 @@ class ChartIndicatorPanePainter extends CustomPainter {
       textDirection: TextDirection.ltr,
       maxLines: 1,
     )..layout(maxWidth: 61);
-    tp.paint(canvas, where);
+    try {
+      tp.paint(canvas, where);
+    } finally {
+      tp.dispose();
+    }
   }
 
   @override

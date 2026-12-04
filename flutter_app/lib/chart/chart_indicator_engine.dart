@@ -30,7 +30,10 @@ class ChartIndicatorOutput {
 class ChartIndicatorSeriesCache {
   List<TradeCandle>? _source;
   int? _length;
-  final Map<String, ChartIndicatorOutput> _outputs = {};
+  // Keep enough for all eight active studies and recent parameter edits,
+  // but never retain unbounded full-history arrays during settings changes.
+  static const maxCachedStudies = 16;
+  final _outputs = LinkedHashMap<ChartIndicatorDefinition, ChartIndicatorOutput>();
 
   ChartIndicatorOutput get(
       List<TradeCandle> candles, ChartIndicatorDefinition indicator) {
@@ -39,13 +42,17 @@ class ChartIndicatorSeriesCache {
       _length = candles.length;
       _outputs.clear();
     }
-    final key = indicator.id + ':' + indicator.kind.name +
-        ':' + indicator.period.toString() +
-        ':' + (indicator.pineSource ?? '') +
-        ':' + indicator.pineOverlay.toString() +
-        ':' + indicator.macdSlow.toString() + ':' + indicator.macdSignal.toString();
-    return _outputs.putIfAbsent(
-        key, () => ChartIndicatorEngine.compute(candles, indicator));
+    final cached = _outputs.remove(indicator);
+    if (cached != null) {
+      _outputs[indicator] = cached;
+      return cached;
+    }
+    final output = ChartIndicatorEngine.compute(candles, indicator);
+    _outputs[indicator] = output;
+    if (_outputs.length > maxCachedStudies) {
+      _outputs.remove(_outputs.keys.first);
+    }
+    return output;
   }
 
   void clear() {
