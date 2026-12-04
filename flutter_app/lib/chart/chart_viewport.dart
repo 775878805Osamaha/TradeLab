@@ -670,6 +670,9 @@ class ChartTouchGesture {
   double _pinchOriginScale = 1;
   bool _pinching = false;
   int _multiPointerCount = 0;
+  ChartViewport? _lastPinchResult;
+  double? _lastPlotWidth;
+  int? _lastCandleCount;
 
   bool hadMultiTouch = false;
   bool ignoredPointerTransition = false;
@@ -718,29 +721,62 @@ class ChartTouchGesture {
         ignoredPointerTransition = true;
         return viewport;
       }
+      // Source appends/prepends, orientation changes and other external
+      // viewport updates must not resurrect a stale pre-update origin.
+      if (_lastPinchResult != null && (_lastPinchResult != viewport ||
+          _lastPlotWidth != plotWidth || _lastCandleCount != candleCount)) {
+        _pinchOrigin = null;
+      }
       if (!_pinching || _pinchOrigin == null) {
         _pinching = true;
         _pinchOrigin = viewport;
         _pinchOriginFocalX = focalX;
-        _pinchOriginScale = scale.isFinite && scale > 0 ? scale : 1;
+        _pinchOriginScale = scale;
+        _lastPinchResult = viewport;
+        _lastPlotWidth = plotWidth;
+        _lastCandleCount = candleCount;
         ignoredPointerTransition = true;
         return viewport;
       }
       if (!scale.isFinite || scale <= 0 || !focalX.isFinite) {
         return viewport;
       }
-      return _pinchOrigin!.pinch(
-        scale: scale / _pinchOriginScale,
+      final origin = _pinchOrigin!;
+      final ratio = scale / _pinchOriginScale;
+      final next = origin.pinch(
+        scale: ratio,
         initialFocalX: _pinchOriginFocalX,
         currentFocalX: focalX,
         plotWidth: plotWidth,
         candleCount: candleCount,
       );
+      _lastPinchResult = next;
+      _lastPlotWidth = plotWidth;
+      _lastCandleCount = candleCount;
+      // At a hard zoom/scroll limit, discard only the unreachable excess.
+      // Reversing fingers then changes the displayed zoom on the very
+      // next valid sample instead of unwinding invisible accumulated motion.
+      final requestedWidth = origin.barWidth * ratio;
+      final expectedScroll = origin.scrollBars +
+          (plotWidth - _pinchOriginFocalX) *
+              (1 / origin.barWidth - 1 / next.barWidth) +
+          (focalX - _pinchOriginFocalX) / next.barWidth;
+      if (requestedWidth < ChartViewport.minBarWidth ||
+          requestedWidth > ChartViewport.maxBarWidth ||
+          (expectedScroll - next.scrollBars).abs() > 1e-9) {
+        _pinchOrigin = next;
+        _pinchOriginFocalX = focalX;
+        _pinchOriginScale = scale;
+      }
+      return next;
     }
     if (_pinching) {
       _pinching = false;
       _pinchOrigin = null;
       _multiPointerCount = 0;
+      _lastPinchResult = null;
+      _lastPlotWidth = null;
+      _lastCandleCount = null;
       ignoredPointerTransition = true;
       return viewport;
     }

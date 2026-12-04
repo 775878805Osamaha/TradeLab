@@ -893,6 +893,64 @@ void main() {
     expect(gesture.horizontalTravel, 0);
   });
 
+  test('pinch reverses immediately after exceeding both zoom limits', () {
+    for (final zoomIn in [true, false]) {
+      final gesture = ChartTouchGesture();
+      const width = 329.0, focal = 160.0;
+      const count = 120000;
+      ChartViewport update(ChartViewport v, double scale) => gesture.update(
+        viewport: v, pointerCount: 2, focalX: focal, scale: scale,
+        deltaX: 0, plotWidth: width, candleCount: count);
+      const initial = ChartViewport(barWidth: 10, scrollBars: 500);
+      final start = update(initial, 1);
+      final limited = update(start, zoomIn ? 20 : .1);
+      expect(limited.barWidth, zoomIn ? 60 : 3);
+      final stillLimited = update(limited, zoomIn ? 25 : .05);
+      expect(stillLimited.barWidth, limited.barWidth);
+      final reverse = update(stillLimited, zoomIn ? 24 : .055);
+      expect(reverse.barWidth, closeTo(zoomIn ? 57.6 : 3.3, 1e-9));
+      final anchor = stillLimited.indexAt(
+        x: focal, plotWidth: width, candleCount: count)!;
+      final expectedX = focal + (stillLimited.chartX(index: anchor,
+          candleCount: count, plotWidth: width) - focal) *
+          reverse.barWidth / stillLimited.barWidth;
+      expect(reverse.chartX(index: anchor, candleCount: count,
+          plotWidth: width), closeTo(expectedX, 1e-7));
+    }
+  });
+
+  test('pinch recovers immediately from clamped horizontal travel', () {
+    final gesture = ChartTouchGesture();
+    ChartViewport update(ChartViewport v,double focal) => gesture.update(
+      viewport:v,pointerCount:2,focalX:focal,scale:1,deltaX:0,
+      plotWidth:300,candleCount:100);
+    const start=ChartViewport(scrollBars:95);
+    final seeded=update(start,150);
+    final limit=update(seeded,250);
+    expect(limit.scrollBars,99);
+    final reverse=update(limit,240);
+    expect(reverse.scrollBars,98);
+  });
+
+  test('live history append during pinch never resurrects stale scroll origin', () {
+    final gesture=ChartTouchGesture();
+    ChartViewport update(ChartViewport v,int count,double width,double scale) =>
+      gesture.update(viewport:v,pointerCount:2,focalX:150,scale:scale,
+        deltaX:0,plotWidth:width,candleCount:count);
+    const start=ChartViewport(scrollBars:40);
+    final seeded=update(start,100,300,1);
+    final zoom=update(seeded,100,300,2);
+    final appended=zoom.afterAppending(3);
+    expect(appended.chartX(index:70,candleCount:103,plotWidth:300),
+      closeTo(zoom.chartX(index:70,candleCount:100,plotWidth:300),1e-9));
+    expect(update(appended,103,300,2.1),same(appended));
+    final resumed=update(appended,103,300,2.31);
+    expect(resumed.barWidth,closeTo(22,1e-9));
+    expect(update(resumed,103,329,2.4),same(resumed));
+    final resized=update(resumed,103,329,2.64);
+    expect(resized.barWidth,closeTo(24.2,1e-9));
+  });
+
   test('tiny one-finger jitter is not a valid inertial chart fling', () {
     final gesture = ChartTouchGesture();
     var viewport = const ChartViewport();
