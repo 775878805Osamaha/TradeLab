@@ -65,6 +65,38 @@ class ChartSourceTimeGrid {
         current.month != previous.month || current.day != previous.day;
   }
 
+  /// Format a ruler mark from its authentic source timestamp, in the
+  /// selected display timezone. Calendar candles need dates, not identical
+  /// midnight clock labels. Range bars retain their actual tick seconds.
+  static ({String text, bool major}) labelForDate({
+    required DateTime displayed,
+    required String timeframe,
+    required bool rangeMode,
+    required bool dayBoundary,
+  }) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    if (!rangeMode && timeframe == '1M') {
+      return (text: '${months[displayed.month - 1]} ${displayed.year}',
+          major: displayed.month == 1);
+    }
+    if (!rangeMode && (timeframe == '1D' || timeframe == '1W')) {
+      return (text: '${displayed.day} ${months[displayed.month - 1]}',
+          major: displayed.day <= (timeframe == '1W' ? 7 : 1));
+    }
+    if (!rangeMode && dayBoundary) {
+      return (text: '${displayed.day} ${months[displayed.month - 1]}',
+          major: true);
+    }
+    final hour = displayed.hour % 12 == 0 ? 12 : displayed.hour % 12;
+    final clock = '${two(hour)}:${two(displayed.minute)}';
+    final suffix = displayed.hour < 12 ? 'AM' : 'PM';
+    return (text: rangeMode
+        ? '$clock:${two(displayed.second)} $suffix' : '$clock $suffix',
+        major: displayed.minute == 0 && displayed.second == 0);
+  }
+
   /// Index zero is an intentional stable grid phase. A source bar keeps its
   /// x-coordinate throughout smooth sub-candle panning; ticks move WITH it.
   ///
