@@ -9,6 +9,7 @@ import csv
 import hashlib
 import io
 import json
+from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
@@ -29,6 +30,21 @@ def integer(value, name):
     return n
 
 
+def validate_log_time(raw, expected):
+    # Historical Pine log Date and embedded time agreed on every actual
+    # owner V1/V2 data row examined. Require explicit timezone and exact ms.
+    try:
+        dt = datetime.fromisoformat(raw)
+        if dt.tzinfo is None:
+            raise ValueError("timezone missing")
+        elapsed = dt - datetime(1970, 1, 1, tzinfo=timezone.utc)
+        micros = (elapsed.days * 86400 + elapsed.seconds) * 1000000 + elapsed.microseconds
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"Invalid historical log Date: {raw!r}") from exc
+    if micros != expected * 1000:
+        raise ValueError(f"Historical log Date differs from embedded time: {raw!r} vs {expected}")
+
+
 def read_batch(data):
     reader = csv_rows(data)
     if not {"Date", "Message"} <= set(reader.fieldnames):
@@ -41,6 +57,7 @@ def read_batch(data):
         if parts[0] == "AHV10_CAPTURE_V2":
             if meta is not None or len(parts) != 29:
                 raise ValueError("Unexpected indexed row shape or row after final metadata")
+            validate_log_time(record.get("Date"), integer(parts[2], "time"))
             rows.append((integer(parts[1], "bar_index"), parts[2:]))
         elif parts[0] == "AHV10_CAPTURE_V2_META":
             if meta is not None or len(parts) != len(META) + 1:
