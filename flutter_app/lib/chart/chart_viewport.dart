@@ -86,7 +86,7 @@ class ChartPriceScale {
       return ChartPriceScale(0, 1, height, inverted: inverted);
     }
     final (start, end) = viewport.visibleIndices(
-      plotWidth: width, candleCount: candles.length);
+      plotWidth: width, candleCount: candles.length, overdraw: 0);
     if (start >= end) {
       // The user can deliberately pan the whole confirmed candle prefix
       // outside the plot (wide future/right margin or old-history edge).
@@ -129,8 +129,9 @@ class ChartPriceScale {
     var minPrice = double.infinity;
     var maxPrice = double.negativeInfinity;
     for (var i = start; i < end; i++) {
-      minPrice = math.min(minPrice, candles[i].low);
-      maxPrice = math.max(maxPrice, candles[i].high);
+      final candle = candles[i];
+      minPrice = math.min(minPrice, candle.low);
+      maxPrice = math.max(maxPrice, candle.high);
     }
     // Percent/Indexed 100 use the FIRST VISIBLE SOURCE CANDLE CLOSE.
     // It is already in the Replay prefix, and is updated when the user pans
@@ -600,14 +601,19 @@ class ChartViewport {
   (int, int) visibleIndices({
     required double plotWidth,
     required int candleCount,
+    int overdraw = 2,
   }) {
+    if (overdraw < 0) return (0, 0);
     if (candleCount <= 0 || !plotWidth.isFinite || plotWidth <= 0 ||
         !barWidth.isFinite || barWidth <= 0 ||
         !scrollBars.isFinite || !rightMarginBars.isFinite) return (0, 0);
     final edge = candleCount - scrollBars + rightMarginBars;
     if (!edge.isFinite) return (0, 0);
-    final from = (edge - plotWidth / barWidth - 2).floor().clamp(0, candleCount);
-    final to = (edge + 2).ceil().clamp(0, candleCount);
+    // Candle cells intersect [0, plotWidth]; paint may request extra
+    // columns for line continuity, but price statistics must not.
+    final from = (edge - plotWidth / barWidth - overdraw)
+        .clamp(0.0, candleCount.toDouble()).floor();
+    final to = (edge + overdraw).clamp(0.0, candleCount.toDouble()).ceil();
     return (from, math.max(from, to));
   }
 
