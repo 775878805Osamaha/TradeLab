@@ -6300,8 +6300,17 @@ class _ChartScreenState extends State<ChartScreen>
               _touchGesture = ChartTouchGesture();
             },
             onScaleUpdate: (details) {
-              final plot = math.max(
-                  1.0, MediaQuery.sizeOf(context).width - 61);
+              // The candle chart and panes occupy the same measured layout.
+              // A screen-wide MediaQuery can differ in constrained layouts.
+              final plot = _momentumPlotWidth;
+              _frameProfiler.beginInteraction(
+                interaction: details.pointerCount > 1
+                    ? ChartFrameInteraction.pinch : ChartFrameInteraction.pan,
+                chartMode: _mode.name,
+                replay: _replay || _replaySelectingStart,
+                displayedCandles: candles.length,
+                rangeBidTicks: _mode == ChartMode.range ? _rangeHistoryTicks.length : 0,
+              );
               final next = _touchGesture.update(
                 viewport: _viewport,
                 pointerCount: details.pointerCount,
@@ -6313,9 +6322,35 @@ class _ChartScreenState extends State<ChartScreen>
               );
               if (_touchGesture.ignoredPointerTransition ||
                   next == _viewport) return;
-              _viewport = next;
-              _chartRepaint.value++;
+              if (chartCanUsePaintOnlyViewportUpdate(
+                selectingReplayStart: _replaySelectingStart,
+                crosshairVisible: _crosshair != null,
+                movingDrawing: false,
+                visiblePriceRectangles: _drawingsVisible && _rectangles.isNotEmpty,
+                priceRectanglesFollowViewport: true,
+                replayTradeLevelsVisible: _replay && _training.trades.isNotEmpty,
+                replayTradeLevelsFollowViewport: true,
+              )) {
+                _viewport = next;
+                _chartRepaint.value++;
+              } else {
+                setState(() => _viewport = next);
+              }
               _prefetchOlderAtEdge(plot, candles.length);
+            },
+            onScaleEnd: (details) {
+              _frameProfiler.endInteraction();
+              final velocity = details.velocity.pixelsPerSecond.dx;
+              if (chartShouldFling(
+                horizontalVelocity: velocity,
+                horizontalTravel: _touchGesture.horizontalTravel,
+                candleCount: candles.length,
+                multiTouch: _touchGesture.hadMultiTouch,
+                editingDrawing: _drawing || _replaySelectingStart || _crosshair != null,
+                reducedMotion: MediaQuery.disableAnimationsOf(context),
+              )) {
+                _startMomentum(velocity, _momentumPlotWidth);
+              }
             },
           ),
       ])),
