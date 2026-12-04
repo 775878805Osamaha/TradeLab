@@ -421,6 +421,7 @@ class _ChartScreenState extends State<ChartScreen>
   int? _selectedLine;
   int? _selectedPattern;
   bool _draggingLine = false;
+  double? _lineAtDragStart;
   bool _draggingPattern = false;
   ChartPattern? _patternAtDragStart;
   ChartAnchorEndpoint? _draggedEndpoint;
@@ -4077,7 +4078,14 @@ class _ChartScreenState extends State<ChartScreen>
       double plotWidth, int candleCount) {
     if (_draggingLine && _selectedLine != null &&
         _selectedLine! >= 0 && _selectedLine! < _levels.length) {
-      final next = scale.price(local.dy.clamp(0, scale.height).toDouble());
+      final initial = _lineAtDragStart;
+      if (initial == null || !local.dy.isFinite) return false;
+      // A touch within the hit radius owns the line, but must not snap
+      // its center to the finger. Preserve the actual grab offset.
+      final projected = scale.y(initial) + local.dy - _gestureFocalY;
+      if (!projected.isFinite) return false;
+      final next = projected == scale.y(initial) ? initial :
+          scale.price(projected.clamp(0.0, scale.height).toDouble());
       if (!next.isFinite || next == _levels[_selectedLine!]) return false;
       _levels[_selectedLine!] = next;
       return true;
@@ -4088,7 +4096,20 @@ class _ChartScreenState extends State<ChartScreen>
     final original = _patternAtDragStart!;
     ChartPattern next;
     if (_draggedEndpoint != null) {
-      final anchor = _anchorAt(local, scale, plotWidth, candleCount);
+      final grabbed = switch (_draggedEndpoint!) {
+        ChartAnchorEndpoint.start => original.start,
+        ChartAnchorEndpoint.end => original.end,
+        ChartAnchorEndpoint.offset => original.offsetAnchor,
+      };
+      if (grabbed == null || !local.dx.isFinite || !local.dy.isFinite) return false;
+      final target = Offset(
+        _viewport.chartX(index: grabbed.index, candleCount: candleCount,
+            plotWidth: plotWidth) + local.dx - _gestureFocalX,
+        scale.y(grabbed.price) + local.dy - _gestureFocalY,
+      );
+      // Magnet snapping still applies to the intended anchor, rather
+      // than the arbitrary point inside the expanded touch target.
+      final anchor = _anchorAt(target, scale, plotWidth, candleCount);
       if (anchor == null) return false;
       next = original.withEndpoint(_draggedEndpoint!, anchor);
     } else {
@@ -5470,6 +5491,7 @@ class _ChartScreenState extends State<ChartScreen>
                     _draggedEndpoint == null
                     ? _hitLine(hitStart.dy, scale) : null;
                 _draggingLine = _selectedLine != null;
+                _lineAtDragStart = _draggingLine ? _levels[_selectedLine!] : null;
                 if (_draggedEndpoint != null) {
                   _draggingPattern = true;
                 } else {
@@ -5484,6 +5506,7 @@ class _ChartScreenState extends State<ChartScreen>
                 if (_draggingLine || _draggingPattern) _saveDrawingUndo();
               } else {
                 _draggingLine = false;
+                _lineAtDragStart = null;
                 _draggingPattern = false;
                 _draggedEndpoint = null;
               }
@@ -5681,6 +5704,7 @@ class _ChartScreenState extends State<ChartScreen>
                   _draggingShortHandle != null || _draggingRectangle;
               _replayDraggingStart = false;
               _draggingLine = false;
+              _lineAtDragStart = null;
               _draggingPattern = false;
               _patternAtDragStart = null;
               _draggedEndpoint = null;
