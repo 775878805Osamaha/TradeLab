@@ -7153,25 +7153,20 @@ class _CandleChartPainter extends CustomPainter {
       // Label widths are measured using the same font/RTL direction as the
       // painter. Never let overlapping text corrupt the mobile time axis.
       // This affects presentation only; the underlying UTC times are intact.
-      final timeAxisLayout = ChartTimeAxisLabelLayout(plotWidth: axis);
+      // The drawing rail now ends above the ruler. Reclaim its former
+      // 40dp inset, and keep timezone information in the price-axis footer
+      // instead of consuming up to 30% of the real time ruler.
+      final timeAxisLayout = ChartTimeAxisLabelLayout(plotWidth: axis, leftInset: 3);
       final fontSize = math.max(9, panel.axisTextSize - 2).toDouble();
       final labelColor = axisTextColor;
-      final zoneLabel = ChartHistoricalTimeZone.labelAtVisibleBar(
+      final zoneLabel = ChartHistoricalTimeZone.compactLabelAtVisibleBar(
           zone: symbolSettings.timeZone,
           timestampsUtcMs: timestamps,
-          lastVisibleIndex: ending - 1);
-      final zoneWidth = math.min(120.0, axis * .30);
-      if (zoneWidth > 24) {
-        final zonePainter = textCache.layoutBoundedAxis(
-          zoneLabel, labelColor, 9, maxWidth: zoneWidth);
-        final zoneLeft = axis - zonePainter.width - 3;
-        // Place timezone at the right of the plot, away from the drawing
-        // rail overlay on the left, then reserve its measured width.
-        if (timeAxisLayout.reserve(
-            left: zoneLeft, right: zoneLeft + zonePainter.width)) {
-          zonePainter.paint(canvas, Offset(zoneLeft, chartHeight + 4));
-        }
-      }
+          lastVisibleIndex: statEnd > statStart ? statEnd - 1 : ending - 1);
+      final zonePainter = textCache.layoutBoundedAxis(
+        zoneLabel, labelColor, 9, maxWidth: 55, rtl: false);
+      zonePainter.paint(canvas, Offset(axis + (61 - zonePainter.width) / 2,
+          chartHeight + 4));
 
       // A persistent crossline shows the selected source bar's time in
       // the chart timezone. Reserve the actual label width BEFORE ordinary
