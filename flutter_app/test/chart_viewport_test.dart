@@ -307,6 +307,44 @@ void main() {
     }
   });
 
+  test('drawing body translation preserves projected geometry on every price axis', () {
+    for (final logarithmic in [false, true]) {
+      for (final inverted in [false, true]) {
+        final scale = ChartPriceScale(100, 1000, 440,
+            logarithmic: logarithmic, inverted: inverted);
+        for (final delta in [-75.0, 0.0, 32.5, 150.0]) {
+          const anchors = [150.0, 300.0, 800.0];
+          final moved = anchors.map((p) => scale.translatedPrice(p, delta)!).toList();
+          for (var i = 0; i < anchors.length; i++) {
+            expect(scale.y(moved[i]) - scale.y(anchors[i]),
+                closeTo(delta, 1e-9));
+            expect(scale.translatedPrice(moved[i], -delta),
+                closeTo(anchors[i], 1e-9));
+          }
+          expect(scale.y(moved.last) - scale.y(moved.first),
+              closeTo(scale.y(anchors.last) - scale.y(anchors.first), 1e-9));
+          if (delta == 0) expect(moved, anchors);
+          if (logarithmic) {
+            expect(moved.last / moved.first,
+                closeTo(anchors.last / anchors.first, 1e-9));
+          }
+        }
+      }
+    }
+  });
+
+  test('drawing translation rejects malformed geometry and log overflow', () {
+    const log = ChartPriceScale(100, 1000, 440, logarithmic: true);
+    expect(log.translatedPrice(0, 10), isNull);
+    expect(log.translatedPrice(-1, 10), isNull);
+    expect(log.translatedPrice(100, double.nan), isNull);
+    expect(log.translatedPrice(double.infinity, 10), isNull);
+    expect(log.translatedPrice(100, -1e300), isNull);
+    expect(log.translatedPrice(100, 1e300), isNull);
+    expect(const ChartPriceScale(100, 100, 440).translatedPrice(100, 10), isNull);
+    expect(const ChartPriceScale(100, 1000, 0).translatedPrice(100, 10), isNull);
+  });
+
   test('right-price-axis drag zooms prices around touch without time pan', () {
     const scale = ChartPriceScale(100, 200, 400);
     const viewport = ChartViewport(barWidth: 12, scrollBars: 21);
