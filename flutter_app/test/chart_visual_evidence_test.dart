@@ -1,10 +1,14 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:tradelab_flutter/theme/tradelab_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -13,7 +17,22 @@ import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/screens/chart_screen.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 
+Future<void> loadEvidenceFont(String family, String variable) async {
+  final path=Platform.environment[variable];
+  if(path==null || !File(path).existsSync()){
+    throw StateError('Missing evidence font $variable; do not render placeholder glyphs');
+  }
+  final bytes=File(path).readAsBytesSync();
+  await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+}
+
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    await loadEvidenceFont('Roboto','EVIDENCE_ROBOTO');
+    await loadEvidenceFont('Noto Sans Arabic','EVIDENCE_ARABIC');
+    await loadEvidenceFont('MaterialIcons','EVIDENCE_ICONS');
+  });
   for (final width in [320.0, 390.0]) {
     for (final dark in [false, true]) {
       testWidgets('capture actual chart render and touch states $width dark=$dark',
@@ -38,7 +57,19 @@ void main() {
         addTearDown(market.dispose);
         const key=Key('visual-evidence-root');
         await tester.pumpWidget(MaterialApp(
-          theme:dark?ThemeData.dark():ThemeData.light(),
+          debugShowCheckedModeBanner:false,
+          locale:const Locale('ar'),
+          supportedLocales:const [Locale('ar'),Locale('en')],
+          localizationsDelegates:const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme:(dark?TradeTheme.dark():TradeTheme.light()).copyWith(
+            textTheme:(dark?TradeTheme.dark():TradeTheme.light()).textTheme.apply(
+              fontFamily:'Roboto',fontFamilyFallback:['Noto Sans Arabic'])),
+          builder:(context,child)=>Directionality(textDirection:TextDirection.rtl,
+            child:child??const SizedBox.shrink()),
           home:RepaintBoundary(key:key,child:Scaffold(body:ChartScreen(
             controller:market,requestedSymbolCode:'BTCUSDT')))));
         await tester.pumpAndSettle();
@@ -96,6 +127,7 @@ void main() {
           'source':'actual TradeLab ChartScreen rendered by Flutter widget test',
           'market_data':'synthetic offline Binance-shaped fixture, not external quotes',
           'visual_parity_verified':false,'device_fps_verified':false,
+          'font_scope':'CI Roboto, Noto Sans Arabic and Flutter MaterialIcons; not native Android font verification',
           'captures':evidence,'git_sha':Platform.environment['GITHUB_SHA'],
         }));
       });
