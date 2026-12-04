@@ -6009,6 +6009,7 @@ class _ChartScreenState extends State<ChartScreen>
                 painter: _CandleChartPainter(
                   candles: candles,
                   rangeMode: _mode == ChartMode.range,
+                  timeframe: _timeframe,
                   timestamps: _mode == ChartMode.range
                       ? _rangeBarTimestamps : _actualTimestamps,
                   dark: Theme.of(context).brightness == Brightness.dark,
@@ -6586,6 +6587,7 @@ class _CandleChartPainter extends CustomPainter {
     required this.candles,
     required this.timestamps,
     required this.rangeMode,
+    required this.timeframe,
     required this.dark,
     required this.viewportSnapshot,
     required this.crosshairSnapshot,
@@ -6632,6 +6634,7 @@ class _CandleChartPainter extends CustomPainter {
   final List<TradeCandle> candles;
   final List<int> timestamps;
   final bool rangeMode;
+  final String timeframe;
   final ChartTextLayoutCache textCache;
   final bool dark;
   // Stable build-time values are for shouldRepaint comparisons. The getters
@@ -7206,24 +7209,27 @@ class _CandleChartPainter extends CustomPainter {
         final x = mark.x;
         final index = mark.index;
         final local = symbolSettings.timeZone.displayDate(timestamps[index]);
-        final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
         final isDayBoundary = ChartSourceTimeGrid.beginsDisplayedDay(
           sourceIndex: index,
           barWidth: viewport.barWidth,
           timestampsUtcMs: timestamps,
           zone: symbolSettings.timeZone,
         );
+        final calendarFrame = !rangeMode &&
+            const ['1D', '1W', '1M'].contains(timeframe);
         final isWeekdayLabel =
-            scaleSettings.weekdayOnLabels && isDayBoundary;
+            scaleSettings.weekdayOnLabels && isDayBoundary && !calendarFrame;
+        final ruler = ChartSourceTimeGrid.labelForDate(
+          displayed: local, timeframe: timeframe, rangeMode: rangeMode,
+          dayBoundary: isDayBoundary);
         final label = isWeekdayLabel
             ? ChartScaleSettings.weekdayForDisplayedDate(local)
-            : '${hour.toString().padLeft(2, '0')}:'
-              '${local.minute.toString().padLeft(2, '0')} '
-              '${local.hour < 12 ? 'AM' : 'PM'}';
+            : ruler.text;
         // Reuse text shaping on ordinary pan, pinch and momentum frames.
         // Width, RTL direction and the original 500 font weight are intact.
         final labelPainter = textCache.layout(
-          label, labelColor, fontSize, rtl: isWeekdayLabel);
+          label, labelColor, fontSize, rtl: isWeekdayLabel,
+          bold: isWeekdayLabel || ruler.major);
         if (timeAxisLayout.reserveCentered(
             centerX: x, width: labelPainter.width)) {
           labelPainter.paint(
@@ -7464,6 +7470,7 @@ class _CandleChartPainter extends CustomPainter {
       old.previousSessionClose != previousSessionClose ||
       old.sourceQuote != sourceQuote ||
       old.replayActive != replayActive || old.rangeMode != rangeMode ||
+      old.timeframe != timeframe ||
       old.crosshairSnapshot != crosshairSnapshot ||
       old.indicatorSeriesCache != indicatorSeriesCache ||
       !listEquals(old.indicators, indicators) ||
