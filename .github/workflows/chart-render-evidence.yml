@@ -1,0 +1,28 @@
+name: TradeLab chart rendered evidence
+on:
+  push:
+    branches: [test/tradelab-render-evidence-20261204]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --reporter expanded test/chart_visual_evidence_test.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tradelab-chart-render-evidence-${{ github.run_id }}
+          path: flutter_app/build/chart_visual_evidence/
+          if-no-files-found: error
