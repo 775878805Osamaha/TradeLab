@@ -26,5 +26,5 @@ jobs:
         if: ${{ always() }}
         with:
           name: TradeLab-full-reference-report
-          path: flutter_app/build/reference_full/report.json
+          path: flutter_app/build/reference_full/*.json
           if-no-files-found: error
