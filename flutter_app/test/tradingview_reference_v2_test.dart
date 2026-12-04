@@ -167,6 +167,56 @@ void main(){
         'last_row_excluded':true,'columns':reports,
         'scope':'actual built-in chart indicator, not all Pine programs or visual parity'}));
   });
+  test('actual chart Supertrend matches V2 price and direction without warmup sentinel',(){
+    const study=ChartIndicatorDefinition('supertrend-10','Supertrend 10',10);
+    final cache=ChartIndicatorSeriesCache();
+    final reports=<Map<String,Object?>>[];
+    for(final count in [5334,3000,1000,3000]){
+      final prefix=CandlePrefix(_Poison(data.bars,count),count);
+      final output=cache.get(prefix,study);
+      expect(output.plots.length,2);
+      expect(output.plots.every((p)=>p.values.length==count),isTrue);
+      var compared=0;
+      var upCount=0;
+      var downCount=0;
+      var maxError=0.0;
+      for(var i=0;i<count;i++){
+        final up=output.plots[0].values[i],down=output.plots[1].values[i];
+        if(i<9){
+          expect(up,isNull);
+          expect(down,isNull);
+          continue;
+        }
+        final expected=data.reference[i][6];
+        final direction=data.reference[i][7];
+        if(expected==null){
+          expect(up,isNull);
+          expect(down,isNull);
+          continue;
+        }
+        expect(direction,anyOf(-1.0,1.0));
+        final value=direction==-1?up:down;
+        expect(direction==-1?down:up,isNull,reason:'opposite line at bar $i');
+        expect(value,isNotNull,reason:'missing trend price at bar $i');
+        final error=(value!-expected).abs();
+        if(error>maxError)maxError=error;
+        expect(error,lessThanOrEqualTo(tolerance),reason:'trend price at bar $i');
+        compared++;
+        if(direction==-1){upCount++;}else{downCount++;}
+      }
+      expect(compared,count-9);
+      final report={'scope':'actual chart Supertrend overlay','prefix':count,
+        'compared_prices_and_directions':compared,'up':upCount,'down':downCount,
+        'warmup_hidden':9,'max_abs_error':maxError,'mismatches':0};
+      reports.add(report);
+      print('TV_CHART_SUPERTREND '+jsonEncode(report));
+      expect(cache.get(prefix,study),same(output));
+    }
+    File('build/pine_audit/chart_supertrend_v2_parity.json').writeAsStringSync(
+      jsonEncode({'fixture_sha256':fingerprint,'tolerance':tolerance,
+        'factor':3,'length':10,'last_row_excluded':true,'reports':reports,
+        'scope':'actual chart overlay values and direction; initial 9 warmup samples hidden; no visual parity claim'}));
+  });
   test('CSV exact reported warm-up and three low tie confirmation sites',(){
     expect([for(final c in [0,1,2,3,4,5,6,15,16,17,18])metrics[c]['first_actual']],
       [25,33,33,14,14,27,0,19,19,19,19]);

@@ -5,6 +5,8 @@ import '../data/tradelab_data.dart';
 import 'chart_indicator_library.dart';
 import 'pine_subset_program.dart';
 import 'pine_v6_language_runtime.dart';
+import 'pine_indicator_seed_candidates.dart';
+import 'pine_runtime_core.dart';
 
 /// Exact source-indexed indicator output; unsupported scripts never reach it.
 class ChartIndicatorPlot {
@@ -296,6 +298,33 @@ class ChartIndicatorEngine {
     return values;
   }
 
+  /// Display the same source-verified Supertrend (factor 3, ATR length).
+  /// The raw V2 first-bar sentinel 0 is not a price overlay: hide it and
+  /// all ATR warmup bars; leave gaps at each direction reversal.
+  static List<ChartIndicatorPlot> _supertrend(List<TradeCandle> candles, int period) {
+    final up = List<double?>.filled(candles.length, null);
+    final down = List<double?>.filled(candles.length, null);
+    final budget = PineRuntimeBudget();
+    try {
+      final state = PineSupertrendCandidate(budget, factor: 3, length: period);
+      for (var i = 0; i < candles.length; i++) {
+        final value = state.step(candles[i]);
+        if (i < period - 1 || value.value == null) continue;
+        if (value.direction == -1) {
+          up[i] = value.value;
+        } else {
+          down[i] = value.value;
+        }
+      }
+    } finally {
+      budget.stop();
+    }
+    return [
+      ChartIndicatorPlot('Up Trend', up, argbColor: 0xFF26A69A),
+      ChartIndicatorPlot('Down Trend', down, argbColor: 0xFFEF5350),
+    ];
+  }
+
   static ChartIndicatorOutput compute(
       List<TradeCandle> candles, ChartIndicatorDefinition indicator) {
     final length = indicator.period;
@@ -324,6 +353,7 @@ class ChartIndicatorEngine {
       ChartIndicatorKind.stochastic => _stochastic(candles, length),
       ChartIndicatorKind.roc =>
         [ChartIndicatorPlot('ROC', _roc(close, length))],
+      ChartIndicatorKind.supertrend => _supertrend(candles, length),
       ChartIndicatorKind.pine => [
         for (final plot in _evaluatePineLanguage(
             indicator.pineSource!, candles))
