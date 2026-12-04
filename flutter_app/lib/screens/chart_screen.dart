@@ -6971,12 +6971,14 @@ class _CandleChartPainter extends CustomPainter {
         scaleSettings.previousClose);
     }
     if (scaleSettings.highLow != ChartPriceLabelMode.hidden) {
+      final (statStart, statEnd) = viewport.visibleIndices(
+        plotWidth: plotWidth, candleCount: candles.length, overdraw: 0);
       final extremes = ChartAxisSourceLabels.visibleHighLowForPaint(
         source: actualPriceCandles,
         displayed: candles,
         scale: scale,
-        start: start,
-        end: ending,
+        start: statStart,
+        end: statEnd,
       );
       if (extremes != null) {
         annotate(extremes.$1, Color(scaleSettings.highColor), scaleSettings.highLow);
