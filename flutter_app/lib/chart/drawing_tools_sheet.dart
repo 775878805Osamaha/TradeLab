@@ -920,21 +920,25 @@ class DrawingToolTile extends StatelessWidget {
 /// Independent vector symbols for the tools visible in the reference.
 /// No TradingView-owned bitmap or glyph file is used.
 class DrawingToolGlyphPainter extends CustomPainter {
-  const DrawingToolGlyphPainter(this.tool);
+  const DrawingToolGlyphPainter(this.tool, {
+    this.ink = TradeColors.drawingInk,
+    this.surface = TradeColors.drawingTile,
+  });
   final DrawingCatalogKind tool;
+  final Color ink, surface;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / 52, size.height / 52);
     final linePaint = Paint()
-      ..color = TradeColors.drawingInk
+      ..color = ink
       ..strokeWidth = 3.1
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
       ..style = PaintingStyle.stroke;
     final thin = Paint()
-      ..color = TradeColors.drawingInk
+      ..color = ink
       ..strokeWidth = 2.3
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
@@ -947,7 +951,7 @@ class DrawingToolGlyphPainter extends CustomPainter {
     }
     void dot(double x,double y,[double radius=4]) {
       canvas.drawCircle(Offset(x,y),radius,
-          Paint()..color = TradeColors.drawingTile);
+          Paint()..color = surface);
       canvas.drawCircle(Offset(x,y),radius,linePaint);
     }
     void rectangle(double x,double y,double w,double h) =>
@@ -1086,22 +1090,24 @@ class DrawingToolGlyphPainter extends CustomPainter {
         line(8,15,46,15);line(8,34,46,34);
         dot(8,15,3);dot(8,34,3);
         final shortLabel = TextPainter(
-          text: const TextSpan(text: 'S', style: TextStyle(
+          text: TextSpan(text: 'S', style: TextStyle(
             fontSize: 15, fontWeight: FontWeight.w700,
-            color: TradeColors.drawingInk)),
+            color: ink)),
           textDirection: TextDirection.ltr,
         )..layout();
         shortLabel.paint(canvas, const Offset(29,18));
+        shortLabel.dispose();
       case DrawingCatalogKind.longPosition:
         line(8,15,46,15);line(8,34,46,34);
         dot(8,15,3);dot(8,34,3);
         final longLabel = TextPainter(
-          text: const TextSpan(text: 'L', style: TextStyle(
+          text: TextSpan(text: 'L', style: TextStyle(
             fontSize: 15, fontWeight: FontWeight.w700,
-            color: TradeColors.drawingInk)),
+            color: ink)),
           textDirection: TextDirection.ltr,
         )..layout();
         longLabel.paint(canvas, const Offset(29,18));
+        longLabel.dispose();
       case DrawingCatalogKind.fixedVolumeProfile:
         line(37,5,37,46);dot(37,5,3);dot(37,46,3);
         line(6,10,6,42);dot(6,42,3);
@@ -1123,5 +1129,6 @@ class DrawingToolGlyphPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(DrawingToolGlyphPainter old) => old.tool != tool;
+  bool shouldRepaint(DrawingToolGlyphPainter old) => old.tool != tool ||
+      old.ink != ink || old.surface != surface;
 }
