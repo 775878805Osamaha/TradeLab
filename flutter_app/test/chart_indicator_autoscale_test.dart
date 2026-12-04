@@ -49,6 +49,19 @@ void main() {
     expect(enlarged.height,base.height);
   });
 
+  test('Supertrend warmup never inserts its raw zero sentinel into price scale',(){
+    final source=prices(List<double>.generate(9,(i)=>4000+i.toDouble()));
+    const v=ChartViewport(barWidth:10,rightMarginBars:0);
+    final base=ChartPriceScale.visible(source,v,200,240);
+    final cache=ChartIndicatorSeriesCache();
+    const study=ChartIndicatorDefinition('supertrend-10','Supertrend 10',10);
+    final output=cache.get(source,study);
+    expect(output.plots.length,2);
+    expect(output.plots.every((p)=>p.values.every((v)=>v==null)),isTrue);
+    expect(ChartIndicatorAutoScale.include(base:base,candles:source,
+      viewport:v,plotWidth:200,indicators:[study],cache:cache),same(base));
+  });
+
   test('RSI and MACD have independent axes and do not stretch price ruler',(){
     final source = prices(List<double>.generate(40,(i)=>100+i.toDouble()));
     const v=ChartViewport(barWidth:10);
