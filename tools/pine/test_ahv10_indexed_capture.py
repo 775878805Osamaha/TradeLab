@@ -3,6 +3,7 @@ import io
 import hashlib
 import unittest
 from pathlib import Path
+from datetime import datetime, timezone
 
 from ahv10_indexed_capture import combine, BATCH_SIZE
 from tradingview_reference import AH, BOOL, INT
@@ -29,7 +30,10 @@ def batch(number=0, last=2, indexes=None, symbol="TVC:GOLD", meta=True):
     w = csv.writer(buf)
     w.writerow(["Date", "Message"])
     for msg in messages:
-        w.writerow(["", msg])
+        parts = msg.split("|")
+        stamp = int(parts[2])  # historical candle time or META last_time
+        date = datetime.fromtimestamp(stamp / 1000, timezone.utc).isoformat(timespec="milliseconds")
+        w.writerow([date, msg])
     return buf.getvalue().encode("utf-8")
 
 
@@ -59,6 +63,17 @@ class IndexedCaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "metadata changed"):
             combine([first, ("b.csv", batch(number=1, last=BATCH_SIZE, symbol="OTHER:GOLD"))])
         self.assertEqual(len(combine([first, second])["rows"]), BATCH_SIZE + 1)
+
+    def test_historical_log_date_matches_embedded_time(self):
+        raw = batch()
+        date = datetime.fromtimestamp(START / 1000, timezone.utc).isoformat(timespec="milliseconds").encode()
+        self.assertIn(date, raw)
+        for bad in (b"2026-01-01T00:00:00.001+00:00", b"2026-01-01T00:00:00.000", b"invalid", b""):
+            with self.subTest(date=bad), self.assertRaisesRegex(ValueError, "historical log Date|Historical log Date"):
+                combine([("bad.csv", raw.replace(date, bad, 1))])
+        # An equivalent timestamp with an explicit non-UTC offset is valid.
+        shifted = raw.replace(date, b"2026-01-01T03:00:00.000+03:00", 1)
+        self.assertEqual(len(combine([("shifted.csv", shifted)])["rows"]), 3)
 
     def test_real_owner_filtered_export_is_rejected(self):
         root = Path(__file__).resolve().parents[2]
