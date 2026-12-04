@@ -73,6 +73,60 @@ void main() {
     expect(result.plots[2].values[19],closeTo(10.5-2*sigma,1e-10));
   });
 
+  test('Bollinger retains tiny real deviations after a large price regime change', () {
+    final values = <double>[
+      ...List<double>.filled(25, 1.0),
+      for (var i=0; i<100; i++) 1000000.0 + (i%5)*.0001,
+      ...List<double>.filled(25, 200.0),
+    ];
+    for (final period in [1, 5, 20, 50]) {
+      final plots = ChartIndicatorEngine.compute(
+        candles(values), definition('bb-20', period)).plots;
+      for (var i=period-1; i<values.length; i++) {
+        final start=i-period+1;
+        final origin=values[start];
+        var sum=0.0;
+        for(var j=start;j<=i;j++) {
+          sum+=values[j]-origin;
+        }
+        final offset=sum/period;
+        var squared=0.0;
+        for(var j=start;j<=i;j++) {
+          final delta=(values[j]-origin)-offset;
+          squared+=delta*delta;
+        }
+        final mean=origin+offset;
+        final spread=2*math.sqrt(squared/period);
+        expect(plots[0].values[i],closeTo(mean,1e-7));
+        expect(plots[1].values[i],closeTo(mean+spread,1e-7));
+        expect(plots[2].values[i],closeTo(mean-spread,1e-7));
+      }
+    }
+  });
+
+  test('Bollinger 500 on 120k bars preserves historical and Replay prefix values', () {
+    final values=List<double>.generate(120000,(i)=>
+      4000+math.sin(i*.09)*3+(i%7)*.001);
+    final source=_CountedCandles(candles(values));
+    final study=definition('bb-20',500);
+    final cache=ChartIndicatorSeriesCache();
+    final output=cache.get(source,study);
+    expect(source.reads.length,120000);
+    expect(output.plots.every((p)=>p.values.length==120000),isTrue);
+    source.reads.clear();
+    final partial=CandlePrefix(source,23456);
+    final prefix=cache.get(partial,study);
+    expect(source.reads.every((i)=>i<23456),isTrue);
+    for(var j=0;j<3;j++){
+      expect(prefix.plots[j].values,output.plots[j].values.take(23456).toList());
+    }
+    source.reads.clear();
+    for(var i=0;i<60;i++){
+      expect(cache.get(partial,study),same(prefix));
+    }
+    expect(source.reads,isEmpty);
+  });
+
   test('RSI Wilder seed, rising/falling/oscillating values are deterministic',(){
     final up = List<double>.generate(18, (i)=>100+i.toDouble());
     final down = List<double>.generate(18, (i)=>100-i.toDouble());
