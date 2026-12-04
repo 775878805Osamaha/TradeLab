@@ -19,6 +19,9 @@ jobs:
         run: |
           flutter pub get
           flutter test test/reference_full_history_diagnostic_test.dart --reporter expanded
+      - name: Verify actual AHV10 Replay state and causality
+        working-directory: flutter_app
+        run: flutter test test/reference_real_replay_regression_test.dart --reporter expanded
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
