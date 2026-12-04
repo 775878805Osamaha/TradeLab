@@ -4269,7 +4269,8 @@ class _ChartScreenState extends State<ChartScreen>
     if (bar == null) return;
     ChartPriceRectangle? next;
     if (_rectangleDragHandle != null) {
-      next = original.withHandle(_rectangleDragHandle!, bar, price);
+      next = original.withHandle(_rectangleDragHandle!, bar, price,
+          inverted: scale.inverted);
     } else {
       final proposedBars = ((current.dx - _gestureFocalX) /
           _viewport.barWidth).round();
