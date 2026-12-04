@@ -170,6 +170,27 @@ void main() {
     }
   });
 
+  test('MACD custom lengths change actual outputs and cache identity', () {
+    final bars=candles(List<double>.generate(30,(i)=>10+i.toDouble()));
+    final cache=ChartIndicatorSeriesCache();
+    const study=ChartIndicatorDefinition('macd','MACD (3, 7, 2)',3,
+        macdSlow:7,macdSignal:2);
+    final output=cache.get(bars,study);
+    expect(output.plots[0].values.take(6),everyElement(isNull));
+    expect(output.plots[0].values[6],closeTo(2,1e-12));
+    expect(output.plots[1].values[6],isNull);
+    expect(output.plots[1].values[7],closeTo(2,1e-12));
+    expect(output.plots[2].values[7],closeTo(0,1e-12));
+    const changed=ChartIndicatorDefinition('macd','MACD (3, 9, 4)',3,
+        macdSlow:9,macdSignal:4);
+    final next=cache.get(bars,changed);
+    expect(next,isNot(same(output)));
+    expect(next.plots[0].values[8],closeTo(3,1e-12));
+    expect(next.plots[1].values[10],isNull);
+    expect(next.plots[1].values[11],closeTo(3,1e-12));
+    expect(cache.get(bars,study),same(output));
+  });
+
   test('ATR Wilder true range sees real session price gaps',(){
     final bars = [
       const TradeCandle(10,12,9,11),
