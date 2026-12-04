@@ -104,7 +104,7 @@ void main() {
         // source candles and panel margins, not an assumed market range.
         final dynamic painter = tester.widget<CustomPaint>(find.descendant(
           of: find.byKey(const Key('chart-gesture-area')),
-          matching: find.byType(CustomPaint))).first).painter;
+          matching: find.byType(CustomPaint)).first).painter;
         final scale = ChartPriceScale.visible(
           painter.candles as List<TradeCandle>, painter.viewport as ChartViewport,
           rect.width - 61, rect.height - 24,
