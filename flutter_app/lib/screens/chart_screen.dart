@@ -4899,8 +4899,11 @@ class _ChartScreenState extends State<ChartScreen>
       height: compactWidth ? 104 : 84,
       color: Theme.of(context).colorScheme.surface,
       child: Stack(children: [
-        Positioned(left: 8, top: 4, child: Row(children: [
+        Positioned(left: 8, top: 4, child: Row(
+          textDirection: TextDirection.ltr,
+          children: [
           Container(
+            key: const Key('chart-header-source-status'),
             height: 22, width: 22,
             decoration: BoxDecoration(
               color: const Color(0xFFDBF2EE),
@@ -4911,6 +4914,7 @@ class _ChartScreenState extends State<ChartScreen>
                     ? const Color(0xFF047660) : Colors.grey),
           ),
           Container(
+            key: const Key('chart-header-wave-badge'),
             height: 22, width: 23,
             decoration: const BoxDecoration(
               color: Color(0xFFFCE1ED),
@@ -4967,7 +4971,7 @@ class _ChartScreenState extends State<ChartScreen>
           )),
         // The previous '3' button was an inert mock control. All actions in
         // this compact row are functional and stay visible on small phones.
-        Positioned(left: 8, top: compactWidth ? 65 : 43, right: 6,
+        Positioned(left: 8, top: compactWidth ? 64 : 44, right: 6, bottom: 0,
           child: Row(children: [
             OutlinedButton.icon(
               key: const Key('chart-candle-settings-action'),
@@ -4975,6 +4979,7 @@ class _ChartScreenState extends State<ChartScreen>
               style: OutlinedButton.styleFrom(
                 foregroundColor: ink,
                 minimumSize: const Size(0, 37),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 side: BorderSide(color: Theme.of(context).dividerColor),
                 shape: RoundedRectangleBorder(

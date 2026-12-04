@@ -120,6 +120,18 @@ void main() {
         expect(contrast(provenance.style!.color!,
           (dark?TradeTheme.dark():TradeTheme.light()).colorScheme.surface),
           greaterThanOrEqualTo(4.5),reason:'Verified-source label must remain readable');
+        final headerRect=tester.getRect(find.byKey(const Key('chart-reference-header')));
+        for(final key in ['chart-candle-settings-action','chart-move-mode',
+          'chart-zoom-in','chart-zoom-out','chart-back-to-live','chart-quick-actions']){
+          final rect=tester.getRect(find.byKey(Key(key)));
+          expect(rect.top,greaterThanOrEqualTo(headerRect.top));
+          expect(rect.bottom,lessThanOrEqualTo(headerRect.bottom+0.001),
+              reason:'$key must not clip at the chart header boundary');
+        }
+        final statusRect=tester.getRect(find.byKey(const Key('chart-header-source-status')));
+        final waveRect=tester.getRect(find.byKey(const Key('chart-header-wave-badge')));
+        expect(statusRect.right,lessThanOrEqualTo(waveRect.left),
+            reason:'Reference status badge remains left of wave badge in RTL');
         await capture('initial');
         final rect=tester.getRect(chart);
         final center=Offset(rect.left+(rect.width-61)*.55,rect.center.dy);
