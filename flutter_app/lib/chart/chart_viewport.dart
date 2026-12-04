@@ -243,6 +243,23 @@ class ChartPriceScale {
         actualY / height * (math.log(maximum) - math.log(minimum)));
   }
 
+  /// Translate a source-anchored drawing by the same screen-space delta
+  /// at every anchor. On LOG this is multiplicative in market prices, not
+  /// additive; adding a common price difference would distort its height.
+  /// Return null rather than exposing invalid/overflowed coordinates.
+  double? translatedPrice(double marketPrice, double deltaY) {
+    if (!marketPrice.isFinite || !deltaY.isFinite ||
+        !height.isFinite || height <= 0 ||
+        !minimum.isFinite || !maximum.isFinite ||
+        maximum <= minimum || (usesLogarithmic && marketPrice <= 0)) {
+      return null;
+    }
+    if (deltaY == 0) return marketPrice;
+    final shifted = price(y(marketPrice) + deltaY);
+    return shifted.isFinite && (!usesLogarithmic || shifted > 0)
+        ? shifted : null;
+  }
+
   /// Read the price displayed by the crosshair from the *same* price scale
   /// that paints candles, levels, SL/TP and the right axis. Applying a
   /// separate minimum span (e.g. 0.00001) to only the crosshair label breaks
