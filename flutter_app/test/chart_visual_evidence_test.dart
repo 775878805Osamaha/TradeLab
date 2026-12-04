@@ -34,11 +34,15 @@ void main() {
     await loadEvidenceFont('Noto Sans Arabic','EVIDENCE_ARABIC');
     await loadEvidenceFont('MaterialIcons','EVIDENCE_ICONS');
   });
-  for (final width in [320.0, 390.0]) {
+  // 345.5 logical px corresponds to the documented 691px reference at 2x.
+  for (final width in [320.0, 345.5, 390.0]) {
     for (final dark in [false, true]) {
       testWidgets('capture actual chart render and touch states $width dark=$dark',
           (tester) async {
-        await tester.binding.setSurfaceSize(Size(width, 844));
+        // Reference height excludes estimated Android status/navigation areas.
+        // This crop is for layout diagnostics, not pixel-perfect acceptance.
+        final height=width==345.5?700.5:844.0;
+        await tester.binding.setSurfaceSize(Size(width, height));
         addTearDown(() => tester.binding.setSurfaceSize(null));
         final client = MockClient((request) async {
           if (request.url.path == '/api/v3/klines') {
@@ -82,7 +86,7 @@ void main() {
           return painter.viewport as ChartViewport;
         }
         final dir=Directory('build/chart_visual_evidence')..createSync(recursive:true);
-        final prefix='${width.toInt()}-${dark?"dark":"light"}';
+        final prefix='${width==345.5?"reference-crop":width.toInt()}-${dark?"dark":"light"}';
         final evidence=<Map<String,Object>>[];
         Future<void> capture(String phase) async {
           final v=viewport();
@@ -98,7 +102,7 @@ void main() {
           final name='$prefix-$phase.png';
           File('${dir.path}/$name').writeAsBytesSync(bytes!);
           evidence.add({'file':name,'phase':phase,'barWidth':v.barWidth,
-            'scrollBars':v.scrollBars,'logicalWidth':width,'logicalHeight':844,
+            'scrollBars':v.scrollBars,'logicalWidth':width,'logicalHeight':height,
             'pixelRatio':2,'theme':dark?'dark':'light'});
         }
         final railGlyphs=tester.widgetList<CustomPaint>(find.byType(CustomPaint))

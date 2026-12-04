@@ -201,6 +201,8 @@ void main() {
       'الإيقاف: 4,010.00', maxWidth: 155);
     for (final painter in <TextPainter>[axis, timezone, risk]) {
       final style = (painter.text as TextSpan).style;
+      expect(style?.fontFamilyFallback,
+          contains('Noto Sans Arabic'), reason: 'Canvas labels must support Arabic fallback');
       expect(style?.fontFamily, 'Roboto',
         reason: 'Chart CustomPaint does not inherit Theme typography; '
           'explicit Android Roboto avoids test Ahem boxes and axis drift');
