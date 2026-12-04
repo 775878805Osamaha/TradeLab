@@ -62,6 +62,7 @@ jobs:
       - name: Prepare machine-readable test evidence
         run: mkdir -p build/pine_audit
       - name: Verify historical tick archive and chart interactions
+        id: main_tests
         run: |
           flutter test --reporter expanded --file-reporter json:build/pine_audit/main.jsonl test/range_older_page_test.dart \
             test/range_bid_page_verifier_test.dart \
@@ -228,16 +229,21 @@ jobs:
       # than falsely failing CI on unrelated missing golden assets. Preserve
       # the original visual tests for environments with their true baselines.
       - name: Verify Long and Short catalog selection without missing goldens
+        if: ${{ !cancelled() && (steps.main_tests.outcome == 'success' || steps.main_tests.outcome == 'failure') }}
         run: flutter test --reporter expanded --file-reporter json:build/pine_audit/extra_1.jsonl test/drawing_tools_sheet_test.dart --plain-name 'risk/reward drawings support both real long and short tools'
       - name: Verify Crossline catalog choice without missing screenshot goldens
+        if: ${{ !cancelled() && (steps.main_tests.outcome == 'success' || steps.main_tests.outcome == 'failure') }}
         run: flutter test --reporter expanded --file-reporter json:build/pine_audit/extra_2.jsonl test/drawing_tools_sheet_test.dart --plain-name 'crossline is enabled as a single-touch trend drawing'
       - name: Verify Info Line selectable without unrelated missing Golden files
+        if: ${{ !cancelled() && (steps.main_tests.outcome == 'success' || steps.main_tests.outcome == 'failure') }}
         run: flutter test --reporter expanded --file-reporter json:build/pine_audit/extra_3.jsonl test/drawing_tools_sheet_test.dart --plain-name 'Info Line is selectable and trend-only, without false Gann support'
       - name: Verify Trend Angle is a selectable source drawing without missing Goldens
+        if: ${{ !cancelled() && (steps.main_tests.outcome == 'success' || steps.main_tests.outcome == 'failure') }}
         run: flutter test --reporter expanded --file-reporter json:build/pine_audit/extra_4.jsonl test/drawing_tools_sheet_test.dart --plain-name 'Trend Angle is selectable from the native two-anchor catalog'
       # The original bug appears on phones whose local timezone differs
       # from the selected chart timezone (e.g. New York on a Yemen device).
       - name: Verify chart weekdays under Yemen device timezone
+        if: ${{ !cancelled() && (steps.main_tests.outcome == 'success' || steps.main_tests.outcome == 'failure') }}
         env:
           TZ: Asia/Aden
         run: flutter test --reporter expanded --file-reporter json:build/pine_audit/extra_5.jsonl test/chart_scale_settings_test.dart
