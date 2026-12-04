@@ -101,7 +101,20 @@ void main() {
           expect(bytes,isNotNull);
           final name='$prefix-$phase.png';
           File('${dir.path}/$name').writeAsBytesSync(bytes!);
+          final chartRect=tester.getRect(chart);
+          final railRect=tester.getRect(find.byKey(const Key('chart-drawing-rail')));
+          final green=tester.getRect(find.byKey(const Key('chart-feed-status-badge')));
+          final pink=tester.getRect(find.byKey(const Key('chart-wave-badge')));
+          expect(green.right,closeTo(pink.left,0.01),
+            reason:'Fixed visual badge order is LTR even inside Arabic UI');
+          expect(railRect.bottom,lessThanOrEqualTo(chartRect.bottom-24),
+            reason:'Drawing rail must not obscure or intercept the time ruler');
+          expect(railRect.left,closeTo(chartRect.left,.01));
           evidence.add({'file':name,'phase':phase,'barWidth':v.barWidth,
+            'rail_clearance_dp':chartRect.bottom-24-railRect.bottom,
+            'rail_width_dp':railRect.width,
+            'status_badge_x_dp':green.left,
+            'wave_badge_x_dp':pink.left,
             'scrollBars':v.scrollBars,'logicalWidth':width,'logicalHeight':height,
             'pixelRatio':2,'theme':dark?'dark':'light'});
         }
