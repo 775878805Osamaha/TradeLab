@@ -97,7 +97,9 @@ void main() {
   });
 
   test('offscreen rectangle handles cannot steal visible chart touches', () {
-    const viewport = ChartViewport(barWidth: 10);
+    // Explicit four-bar margin is required by the expected -15/-5 px
+    // coordinates. The default viewport has zero right margin.
+    const viewport = ChartViewport(barWidth: 10, rightMarginBars: 4);
     const scale = ChartPriceScale(100, 120, 200);
     const hidden = ChartPriceRectangle(
         startIndex: 50, endIndex: 62, upper: 114, lower: 104);
