@@ -4914,7 +4914,9 @@ class _ChartScreenState extends State<ChartScreen>
                     color: fetchingRangeTicks
                         ? TradeColors.blue
                         : hasVerifiedPrices && (_replay || !_ctraderTimeCandlesStale)
-                            ? const Color(0xFF047660) : TradeColors.negative),
+                            ? (Theme.of(context).brightness == Brightness.dark
+                                ? const Color(0xFF5ED6B7) : const Color(0xFF047660))
+                            : TradeColors.negative),
               ),
             ),
           )),
