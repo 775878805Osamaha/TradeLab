@@ -1,7 +1,7 @@
 name: TradeLab chart rendered evidence
 on:
   push:
-    branches: [test/tradelab-pinch-response-20261204]
+    branches: [test/tradelab-log-drawing-motion-20261204]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,7 +28,15 @@ jobs:
           sdk="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
           echo "EVIDENCE_ICONS=$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf" >> "$GITHUB_ENV"
       - run: flutter analyze --no-fatal-infos
-      - run: flutter test --reporter expanded test/chart_viewport_test.dart test/chart_120k_viewport_workload_test.dart test/chart_paint_only_pan_test.dart
+      - name: Verify chart geometry and gestures (independent of missing external golden)
+        run: flutter test --reporter expanded test/chart_viewport_test.dart test/chart_120k_viewport_workload_test.dart test/chart_paint_only_pan_test.dart test/chart_position_paint_only_drag_test.dart test/chart_price_rectangle_test.dart test/chart_logarithmic_price_scale_test.dart test/chart_inverted_price_scale_test.dart --name '^(?!.*isolated painter renders selected rectangle without market data).*'
+      - name: Check rectangle golden only if genuine baseline is available
+        run: |
+          if [ -f test/goldens/selected_price_rectangle.png ]; then
+            flutter test --reporter expanded test/chart_price_rectangle_test.dart --plain-name 'isolated painter renders selected rectangle without market data'
+          else
+            echo "::warning::EXTERNAL_GOLDEN_MISSING: selected_price_rectangle.png; no pixel parity asserted"
+          fi
       - run: flutter test --reporter expanded test/chart_visual_evidence_test.dart
       - uses: actions/upload-artifact@v4
         if: always()
