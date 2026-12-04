@@ -4103,11 +4103,24 @@ class _ChartScreenState extends State<ChartScreen>
       final last = anchors.reduce(math.max);
       final deltaBars = bars.clamp(-first,
           math.max(0, candleCount - 1 - last)).toInt();
-      final deltaPrice = scale.price(
-          local.dy.clamp(0, scale.height).toDouble()) -
-          scale.price(_gestureFocalY.clamp(0, scale.height).toDouble());
-      if (!deltaPrice.isFinite) return false;
-      next = original.moved(deltaBars, deltaPrice);
+      final dy = local.dy.clamp(0.0, scale.height).toDouble() -
+          _gestureFocalY.clamp(0.0, scale.height).toDouble();
+      final start = scale.translatedPrice(original.start.price, dy);
+      final end = scale.translatedPrice(original.end.price, dy);
+      final offset = original.offsetAnchor;
+      final offsetPrice = offset == null ? null :
+          scale.translatedPrice(offset.price, dy);
+      if (start == null || end == null ||
+          (offset != null && offsetPrice == null)) return false;
+      next = ChartPattern(
+        tool: original.tool,
+        start: ChartAnchor(original.start.index + deltaBars, start),
+        end: ChartAnchor(original.end.index + deltaBars, end),
+        offsetAnchor: offset == null ? null :
+            ChartAnchor(offset.index + deltaBars, offsetPrice!),
+        colorValue: original.colorValue, strokeWidth: original.strokeWidth,
+        showLabels: original.showLabels,
+      );
     }
     _patterns[_selectedPattern!] = next;
     return true;
@@ -4285,9 +4298,15 @@ class _ChartScreenState extends State<ChartScreen>
           _viewport.barWidth).round();
       final deltaBars = proposedBars.clamp(-original.startIndex,
           math.max(0, count - 1 - original.endIndex)).toInt();
-      final initialPrice = scale.price(
-          _gestureFocalY.clamp(0.0, scale.height).toDouble());
-      next = original.moved(deltaBars, price - initialPrice);
+      final dy = current.dy.clamp(0.0, scale.height).toDouble() -
+          _gestureFocalY.clamp(0.0, scale.height).toDouble();
+      final upper = scale.translatedPrice(original.upper, dy);
+      final lower = scale.translatedPrice(original.lower, dy);
+      if (upper == null || lower == null) return;
+      next = original.edited(
+        startIndex: original.startIndex + deltaBars,
+        endIndex: original.endIndex + deltaBars,
+        upper: upper, lower: lower);
     }
     if (next != null) _rectangles[index] = next;
   }
@@ -4320,15 +4339,20 @@ class _ChartScreenState extends State<ChartScreen>
         if (bar != null) updated = original.edited(endIndex: bar);
         break;
       case ShortPositionHandle.body:
-        final priceDelta = price - scale.price(
-            _gestureFocalY.clamp(0, scale.height).toDouble());
+        final dy = current.dy.clamp(0.0, scale.height).toDouble() -
+            _gestureFocalY.clamp(0.0, scale.height).toDouble();
         final proposed = ((current.dx - _gestureFocalX) /
             _viewport.barWidth).round();
         final bars = proposed.clamp(-original.startIndex,
             math.max(0, count - 1 - original.endIndex)).toInt();
-        final moved = original.moved(bars, priceDelta);
-        if (moved.stop > 0 && moved.entry > 0 && moved.target > 0) {
-          updated = moved;
+        final stop = scale.translatedPrice(original.stop, dy);
+        final entry = scale.translatedPrice(original.entry, dy);
+        final target = scale.translatedPrice(original.target, dy);
+        if (stop != null && entry != null && target != null) {
+          updated = original.edited(
+            startIndex: original.startIndex + bars,
+            endIndex: original.endIndex + bars,
+            stop: stop, entry: entry, target: target);
         }
         break;
     }
