@@ -163,20 +163,15 @@ class ChartSavedIndicatorScript {
         PineV6LanguageProgram.compile(source);
         return null;
       } on PineRuntimeException catch(error) {
-        // Keep the pre-existing Arabic line/column editor contract even
-        // when the advanced runtime compiler rejects a script.
-        return 'السطر 1، العمود 1 (Stage 3a/'+error.code+
-            '): '+error.message;
+        // Runtime errors without a source span must not invent a location.
+        return '('+error.code+'): '+error.message;
       }
     }
-    final diagnostic = checked.diagnostics.isEmpty
-        ? null : checked.diagnostics.first;
-    if (diagnostic == null) return 'Pine: غير مدعوم بعد';
-    return 'السطر ' + diagnostic.line.toString() +
-        '، العمود ' + diagnostic.column.toString() +
-        ' (' + diagnostic.code + '): ' + diagnostic.message +
-        (diagnostic.code == 'not_yet_supported'
-            ? ' — غير مدعوم بعد' : '');
+    if (checked.diagnostics.isEmpty) return 'Pine: غير مدعوم بعد';
+    return checked.diagnostics.map((diagnostic) =>
+        'السطر '+diagnostic.line.toString()+
+        '، العمود '+diagnostic.column.toString()+
+        ' ('+diagnostic.code+'): '+diagnostic.message).join('\n');
   }
 
   int? get supportedSmaPeriod {

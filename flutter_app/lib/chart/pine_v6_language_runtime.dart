@@ -78,6 +78,30 @@ class PineV6LanguageProgram {
       brokerConfig.validate();
       PineBrokerDispatch.validateHeader(prepared.ast,brokerConfig);
     }
+    final supportedCallNames=<String>{
+      'indicator','plot','na','nz','input.int','input.float','int','time',
+      'math.abs','math.min','math.max','request.security','ticker.standard','ticker.heikinashi',
+      ...PineRuntimeMap.names,
+      ...PineScalarDispatch.names,
+      ...PineSeriesDispatch.names,
+      ...PineIndicatorDispatch.names,
+      ...PineExecutionContext.inputs,
+      ...PineFunctionRegistry.ta.values.where((s)=>!s.tupleResult).map((s)=>s.name),
+      ...functions.keys,
+      if(enableDisplay)...PineDisplayDispatch.calls,
+      if(brokerConfig!=null)...PineBrokerDispatch.calls,
+    };
+    String unsupportedFunctionDetails(PineCallExpression first) {
+      final calls=<PineCallExpression>{
+        first,
+        ...prepared.semantic.inferred.keys.whereType<PineCallExpression>()
+          .where((call)=>!supportedCallNames.contains(call.name)),
+      }.toList()..sort((a,b){
+        final line=a.span.line.compareTo(b.span.line);
+        return line==0?a.span.column.compareTo(b.span.column):line;
+      });
+      return calls.map((call)=>'${call.name??"unknown"} — السطر ${call.span.line}، العمود ${call.span.column}').join('\n');
+    }
     var usesNewTa=false;
     void validateExpr(PineExpression expr, {bool global=false}) {
       if(expr is PineLiteralExpression || expr is PineIdentifierExpression) {
@@ -228,7 +252,7 @@ class PineV6LanguageProgram {
           ...functions.keys,
         }).contains(name)) {
           throw PineRuntimeException('unsupported_function',
-              'Stage 3a runtime does not execute function: '+(name??'unknown'));
+              'Stage 3a runtime does not execute function: '+(name??'unknown')+'\n'+unsupportedFunctionDetails(expr));
         }
         if(name=='plot') {
           if(!global || plots.length>=8) {

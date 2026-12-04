@@ -233,6 +233,7 @@ class _ChartIndicatorLibrarySheetState
 
   Widget _scriptRow(ChartSavedIndicatorScript script) {
     final supported = script.supportedIndicator();
+    final diagnostic = supported == null ? script.compileError : null;
     return Column(mainAxisSize: MainAxisSize.min, children: [
       if (supported != null)
         _indicatorRow(supported)
@@ -241,9 +242,19 @@ class _ChartIndicatorLibrarySheetState
           key: Key('indicator-unsupported-' + script.id),
           title: Text(script.name),
           subtitle: Text('يتطلب دعم Pine Script للإضافة المباشرة · فحص المحرك المحدود القديم: ' +
-              (script.compileError ?? 'صيغة غير مدعومة'),
+              (diagnostic ?? 'صيغة غير مدعومة'),
               maxLines: 3, overflow: TextOverflow.ellipsis),
           leading: const Icon(Icons.code_outlined),
+        ),
+      if(diagnostic!=null)
+        TextButton.icon(
+          key:Key('indicator-diagnostic-'+script.id),
+          onPressed:()=>showDialog<void>(context:context,builder:(dialogContext)=>AlertDialog(
+            title:const Text('تشخيص الإضافة المباشرة'),
+            content:SingleChildScrollView(child:SelectableText(diagnostic)),
+            actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('إغلاق'))],
+          )),
+          icon:const Icon(Icons.info_outline),label:const Text('عرض جميع التشخيصات'),
         ),
       TextButton.icon(key:Key('indicator-pine-inputs-'+script.id),onPressed:()=>_editPineInputs(script),
         icon:const Icon(Icons.tune),label:const Text('إعدادات Pine')),
@@ -511,10 +522,12 @@ class _ChartPineSourceEditorDialogState
             ),
           ),
           const Text(
-            'الحفظ لا يعني نجاح التنفيذ. الإضافة المباشرة تستخدم المحرك '
-            'المحدود، أما المحرك العام فيعمل عبر المعاينة التاريخية على الشارت '
-            'العادي أو Replay المتوقف مؤقتًا. قد يرفض أوامر غير مدعومة؛ لا تُنشأ صفقات وهمية '
-            'أو نتائج بديلة عند الفشل.',
+            'الحفظ مستقل عن التشغيل. الإضافة المباشرة تقبل مؤشرات رقمية محددة. '
+            'المعاينة التاريخية بالمحرك العام تدعم جزءًا من Pine v6، بما فيه '
+            'إعدادات ودوال ومخرجات عرض محددة ومحاكاة استراتيجية مشروطة. '
+            'قد تتطلب بعض الأوامر سياق الرمز أو بيانات مرجعية غير متاحة. '
+            'ليست تشغيلًا حيًا ولا ضمانًا للمطابقة مع TradingView. '
+            'افتح جميع التشخيصات لمعرفة سبب الرفض.',
             key: Key('indicator-pine-capability'),
             style: TextStyle(fontSize: 12),
           ),
