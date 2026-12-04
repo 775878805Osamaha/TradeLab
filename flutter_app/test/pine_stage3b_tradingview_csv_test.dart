@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/chart/candle_prefix.dart';
+import 'package:tradelab_flutter/chart/chart_indicator_engine.dart';
+import 'package:tradelab_flutter/chart/chart_indicator_library.dart';
 import 'pine_stage3b_reference_test.dart' show libraryValues, program;
 import 'pine_stage3b_ta_test.dart' show GuardedBars, smaSeededEmaReference;
 
@@ -158,6 +161,48 @@ void main(){
       }finally{instance.close();}
     });
   }
+  test('actual chart EMA RSI ATR length 14 match fixed CSV and guarded Replay prefixes',(){
+    const studies={
+      'ta.ema':ChartIndicatorDefinition('ema-14','EMA 14',14),
+      'ta.rsi':ChartIndicatorDefinition('rsi-14','RSI 14',14),
+      'ta.atr':ChartIndicatorDefinition('atr-14','ATR 14',14),
+    };
+    final cache=ChartIndicatorSeriesCache();
+    final reports=<Map<String,Object?>>[];
+    final guarded=GuardedBars(closed,0);
+    final full=<String,List<double?>>{};
+    for(final count in [998,700,400,700]){
+      guarded.cutoff=count;
+      final prefix=CandlePrefix(guarded,count);
+      for(final entry in studies.entries){
+        final result=cache.get(prefix,entry.value);
+        final values=result.plots.single.values;
+        expect(values.length,count);
+        final ref=capture.references[entry.key]!;
+        final report=stats(values,ref,startIndex,count);
+        final record={'route':'actual chart engine','function':entry.key,
+          'length':14,'prefix':count,'stats':report};
+        reports.add(record);
+        print('TV_CHART_SCALAR '+jsonEncode(record));
+        expect(report['na'],0,reason:jsonEncode(record));
+        expect(report['overTolerance'],0,reason:jsonEncode(record));
+        expect(report['maxAbs'],lessThanOrEqualTo(tolerance));
+        if(count==998){
+          full[entry.key]=List<double?>.of(values);
+        }else{
+          expect(values,full[entry.key]!.take(count).toList(),
+            reason:'Replay prefix must equal the same causal full-series prefix');
+        }
+        expect(cache.get(prefix,entry.value),same(result));
+      }
+    }
+    final dir=Directory('build/pine_audit')..createSync(recursive:true);
+    File(dir.path+'/chart_scalar_reference.json').writeAsStringSync(jsonEncode({
+      'scope':scope,'source':capturePath,'last_indicative_row_excluded':true,
+      'warmup_diagnostic_only':300,'tolerance':tolerance,'reports':reports,
+      'git_sha':Platform.environment['GITHUB_SHA'],'run_id':Platform.environment['GITHUB_RUN_ID'],
+    }));
+  });
   test('external parity matrix scope cannot extend beyond the tested capture',(){
     final rows=jsonDecode(File('test/fixtures/pine_stage3b_support.json').readAsStringSync()) as List;
     for(final row in rows){
