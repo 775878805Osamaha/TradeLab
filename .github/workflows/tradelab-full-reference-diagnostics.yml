@@ -1,0 +1,27 @@
+name: TradeLab full reference diagnostics
+on:
+  push:
+    branches: [test/tradelab-full-reference-diagnostics-20261204]
+permissions:
+  contents: read
+jobs:
+  reference-history:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Run complete experimental reference
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          flutter test test/reference_full_history_diagnostic_test.dart --reporter expanded
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: TradeLab-full-reference-report
+          path: flutter_app/build/reference_full/report.json
+          if-no-files-found: error
