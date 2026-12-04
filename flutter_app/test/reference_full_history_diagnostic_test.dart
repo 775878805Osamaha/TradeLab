@@ -26,7 +26,9 @@ void main(){
     expect(r.completed,labCount,reason:'Experimental runtime must complete the historical input');
     expect(r.blocker,isNull);
     expect(r.expected,84);
-    // Keep mismatches as real observations, not guessed repairs. Strict
-    // acceptance is a separate failing test; this test cannot certify parity.
+    expect(r.matched,84,reason:'Regression against the observed experimental signal reference');
+    expect(r.differences,isEmpty,reason:jsonEncode(diff));
+    // This gate certifies the measured signal window only, not native fills.
+    // Strict acceptance remains independent and red.
   },timeout:const Timeout(Duration(minutes:3)));
 }
