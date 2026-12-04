@@ -332,6 +332,37 @@ class ChartIndicatorEngine {
     ];
   }
 
+  /// DMI with Wilder smoothing; the selected length controls DI and ADX.
+  /// Zero smoothed TR has no defined DI ratio. Keep it missing, and do
+  /// not seed ADX with invented data. This edge policy is not TV-verified.
+  static List<ChartIndicatorPlot> _dmi(List<TradeCandle> candles, int period) {
+    final plus = List<double?>.filled(candles.length, null);
+    final minus = List<double?>.filled(candles.length, null);
+    final adx = List<double?>.filled(candles.length, null);
+    final tr = _ChartWilder(period), p = _ChartWilder(period),
+        m = _ChartWilder(period), a = _ChartWilder(period);
+    for (var i = 1; i < candles.length; i++) {
+      final bar = candles[i], previous = candles[i - 1];
+      final up = bar.high - previous.high, down = previous.low - bar.low;
+      final t = tr.step(math.max(bar.high - bar.low,
+        math.max((bar.high - previous.close).abs(), (bar.low - previous.close).abs())));
+      final gain = p.step(up > down && up > 0 ? up : 0.0);
+      final loss = m.step(down > up && down > 0 ? down : 0.0);
+      if (t == null || t <= 0 || gain == null || loss == null) continue;
+      final diP = 100 * gain / t, diM = 100 * loss / t;
+      plus[i] = diP;
+      minus[i] = diM;
+      final total = diP + diM;
+      final smoothed = a.step(total == 0 ? 0.0 : (diP - diM).abs() / total);
+      if (smoothed != null) adx[i] = 100 * smoothed;
+    }
+    return [
+      ChartIndicatorPlot('+DI', plus, argbColor: 0xFF2962FF),
+      ChartIndicatorPlot('-DI', minus, argbColor: 0xFFFF9800),
+      ChartIndicatorPlot('ADX', adx, argbColor: 0xFFEF5350),
+    ];
+  }
+
   static ChartIndicatorOutput compute(
       List<TradeCandle> candles, ChartIndicatorDefinition indicator) {
     final length = indicator.period;
@@ -361,6 +392,7 @@ class ChartIndicatorEngine {
       ChartIndicatorKind.roc =>
         [ChartIndicatorPlot('ROC', _roc(close, length))],
       ChartIndicatorKind.supertrend => _supertrend(candles, length),
+      ChartIndicatorKind.dmi => _dmi(candles, length),
       ChartIndicatorKind.pine => [
         for (final plot in _evaluatePineLanguage(
             indicator.pineSource!, candles))
@@ -428,4 +460,23 @@ class _RollingMoments {
   _Moments get moments => _combine(
     _outgoing.isEmpty ? _empty : _outgoing.last.aggregate,
     _incoming.isEmpty ? _empty : _incoming.last.aggregate);
+}
+
+/// Constant-size causal Wilder accumulator, independent of broker execution.
+class _ChartWilder {
+  _ChartWilder(this.length);
+  final int length;
+  int _count = 0;
+  double _sum = 0;
+  double? _value;
+  double? step(double sample) {
+    final last = _value;
+    if (last == null) {
+      _sum += sample;
+      if (++_count == length) _value = _sum / length;
+    } else {
+      _value = (sample + (length - 1) * last) / length;
+    }
+    return _value;
+  }
 }
