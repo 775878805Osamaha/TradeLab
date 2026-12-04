@@ -6970,9 +6970,9 @@ class _CandleChartPainter extends CustomPainter {
       annotate(previousSessionClose!, Color(scaleSettings.previousCloseColor),
         scaleSettings.previousClose);
     }
+    final (statStart, statEnd) = viewport.visibleIndices(
+      plotWidth: axis, candleCount: candles.length, overdraw: 0);
     if (scaleSettings.highLow != ChartPriceLabelMode.hidden) {
-      final (statStart, statEnd) = viewport.visibleIndices(
-        plotWidth: plotWidth, candleCount: candles.length, overdraw: 0);
       final extremes = ChartAxisSourceLabels.visibleHighLowForPaint(
         source: actualPriceCandles,
         displayed: candles,
@@ -6985,14 +6985,16 @@ class _CandleChartPainter extends CustomPainter {
         annotate(extremes.$2, Color(scaleSettings.lowColor), scaleSettings.highLow);
       }
     }
-    if (indicators.isNotEmpty && start < ending &&
+    if (indicators.isNotEmpty && statStart < statEnd &&
         scaleSettings.indicatorLabels != ChartPriceLabelMode.hidden) {
       var overlaySlot = 0;
       for (final item in indicators) {
         if (item.separatePane) continue;
         final result = indicatorSeriesCache.get(candles, item);
         for (var line = 0; line < result.plots.length; line++) {
-          final value = result.plots[line].values[ending - 1];
+          final values = result.plots[line].values;
+          if (statEnd > values.length) continue;
+          final value = values[statEnd - 1];
           if (value == null || !value.isFinite) continue;
           final plot = result.plots[line];
           annotate(value, plot.argbColor == null
