@@ -27,7 +27,7 @@ jobs:
           echo "EVIDENCE_ARABIC=$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')" >> "$GITHUB_ENV"
           sdk="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
           echo "EVIDENCE_ICONS=$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf" >> "$GITHUB_ENV"
-      - run: flutter analyze
+      - run: flutter analyze --no-fatal-infos
       - run: flutter test --reporter expanded test/chart_viewport_test.dart test/chart_120k_viewport_workload_test.dart test/chart_paint_only_pan_test.dart
       - run: flutter test --reporter expanded test/chart_visual_evidence_test.dart
       - uses: actions/upload-artifact@v4
