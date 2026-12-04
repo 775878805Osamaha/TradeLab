@@ -16,6 +16,7 @@ import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/screens/chart_screen.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
+import 'package:tradelab_flutter/chart/drawing_tools_sheet.dart';
 
 Future<void> loadEvidenceFont(String family, String variable) async {
   final path=Platform.environment[variable];
@@ -100,6 +101,21 @@ void main() {
             'scrollBars':v.scrollBars,'logicalWidth':width,'logicalHeight':844,
             'pixelRatio':2,'theme':dark?'dark':'light'});
         }
+        final railGlyphs=tester.widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((widget)=>widget.painter).whereType<DrawingToolGlyphPainter>().toList();
+        expect(railGlyphs,isNotEmpty,reason:'Actual chart drawing shortcuts must render');
+        double contrast(Color a,Color b){
+          final x=a.computeLuminance(),y=b.computeLuminance();
+          return (math.max(x,y)+.05)/(math.min(x,y)+.05);
+        }
+        for(final glyph in railGlyphs){
+          expect(contrast(glyph.ink,glyph.surface),greaterThanOrEqualTo(3.0),
+            reason:'Drawing icon must remain distinguishable in either theme');
+        }
+        final provenance=tester.widget<Text>(find.byKey(const Key('chart-provenance-header')));
+        expect(contrast(provenance.style!.color!,
+          (dark?TradeTheme.dark():TradeTheme.light()).colorScheme.surface),
+          greaterThanOrEqualTo(4.5),reason:'Verified-source label must remain readable');
         await capture('initial');
         final rect=tester.getRect(chart);
         final center=Offset(rect.left+(rect.width-61)*.55,rect.center.dy);
