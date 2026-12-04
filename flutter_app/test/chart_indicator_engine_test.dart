@@ -227,6 +227,27 @@ void main() {
     expect(cache.get(bars,rsi),same(another));
   });
 
+  test('study cache evicts least recently used full-history arrays after edits',(){
+    final bars=_CountedCandles(candles([10,20,30,40,50]));
+    final cache=ChartIndicatorSeriesCache();
+    final first=definition('ema-9',1);
+    final second=definition('ema-9',2);
+    final kept=cache.get(bars,first);
+    final evicted=cache.get(bars,second);
+    for(var i=3;i<=ChartIndicatorSeriesCache.maxCachedStudies;i++){
+      cache.get(bars,definition('ema-9',i));
+    }
+    expect(cache.get(bars,first),same(kept));
+    cache.get(bars,definition('ema-9',ChartIndicatorSeriesCache.maxCachedStudies+1));
+    bars.reads.clear();
+    expect(cache.get(bars,first),same(kept));
+    expect(bars.reads,isEmpty);
+    expect(cache.get(bars,second),isNot(same(evicted)));
+    expect(bars.reads.length,bars.length);
+    final renamed=ChartIndicatorDefinition('ema-9','Renamed EMA',1);
+    expect(cache.get(bars,renamed).indicator.title,'Renamed EMA');
+  });
+
   test('Replay hidden future is never read, including MACD and RSI panes',(){
     final actual = _CountedCandles([
       const TradeCandle(100,101,99,100),
