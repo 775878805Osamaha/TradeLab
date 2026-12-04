@@ -5,6 +5,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/chart/chart_heikin_ashi.dart';
+import 'package:tradelab_flutter/chart/chart_indicator_engine.dart';
+import 'package:tradelab_flutter/chart/chart_indicator_library.dart';
 import 'package:tradelab_flutter/chart/pine_function_registry.dart';
 import 'package:tradelab_flutter/chart/pine_indicator_seed_candidates.dart';
 import 'package:tradelab_flutter/chart/pine_runtime_core.dart';
@@ -139,6 +141,32 @@ void main(){
       expect(m['first_actual'],m['first_expected']);
     });
   }
+  test('actual displayed chart MACD compares all V2 bars and guarded Replay prefixes',(){
+    const study=ChartIndicatorDefinition('macd','MACD (12, 26, 9)',12);
+    final cache=ChartIndicatorSeriesCache();
+    final reports=<Map<String,Object?>>[];
+    for(final count in [5334,3000,1000,3000]){
+      final prefix=CandlePrefix(_Poison(data.bars,count),count);
+      final output=cache.get(prefix,study);
+      expect(output.plots.length,3);
+      expect(output.plots.every((p)=>p.values.length==count),isTrue);
+      final plotted=[for(var i=0;i<count;i++)[for(final p in output.plots)p.values[i]]];
+      for(var c=0;c<3;c++){
+        final m=compareColumn(plotted,data.reference,c);
+        final report={'scope':'actual chart MACD','prefix':count,...m};
+        reports.add(report);
+        print('TV_CHART_MACD '+jsonEncode(report));
+        expect(m['na_mismatches'],0,reason:jsonEncode(report));
+        expect(m['numeric_mismatches'],0,reason:jsonEncode(report));
+        expect(m['first_actual'],m['first_expected']);
+      }
+      expect(cache.get(prefix,study),same(output));
+    }
+    File('build/pine_audit/chart_macd_v2_parity.json').writeAsStringSync(
+      jsonEncode({'fixture_sha256':fingerprint,'tolerance':tolerance,
+        'last_row_excluded':true,'columns':reports,
+        'scope':'actual built-in chart indicator, not all Pine programs or visual parity'}));
+  });
   test('CSV exact reported warm-up and three low tie confirmation sites',(){
     expect([for(final c in [0,1,2,3,4,5,6,15,16,17,18])metrics[c]['first_actual']],
       [25,33,33,14,14,27,0,19,19,19,19]);
