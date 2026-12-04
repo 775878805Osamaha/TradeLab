@@ -30,3 +30,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - test/fixtures/tradingview/pine-logs-TradeLab Reference Logs V2.csv
+    - test/fixtures/tradingview/pine-logs-TradeLab Security Reference Capture V1.csv
+    - test/fixtures/tradingview/pine-logs-AHV10.csv
+    - test/fixtures/pine/ahv10.pine

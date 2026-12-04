@@ -1,0 +1,115 @@
+name: TradeLab isolated reference lab APK
+on:
+  push:
+    branches: [test/tradelab-offline-parity-lab-20261204]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  strict-acceptance:
+    if: github.ref == 'refs/heads/test/tradelab-offline-parity-lab-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Strict acceptance must remain visible
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          flutter test test/pine_ahv10_signal_acceptance_test.dart --reporter expanded
+  build-test-apk:
+    if: github.ref == 'refs/heads/test/tradelab-offline-parity-lab-20261204'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      APK_ID: com.example.tradelab_flutter.paritylab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate isolated Flutter Android host
+        working-directory: flutter_app
+        run: flutter create --platforms android --project-name tradelab_flutter . --no-pub
+      - name: Configure isolated package, label, backup and OAuth
+        working-directory: flutter_app
+        run: |
+          set -euo pipefail
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            rm -f "android/app/src/main/res/mipmap-${density}/ic_launcher.png"
+          done
+          cp -r ../app/src/main/res/mipmap-* android/app/src/main/res/
+          cp ../app/src/main/res/drawable/ic_launcher_*.xml android/app/src/main/res/drawable/
+          python3 tool/configure_android_host.py
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          scripts=[p for p in (Path("android/app/build.gradle.kts"),Path("android/app/build.gradle")) if p.exists()]
+          assert len(scripts)==1
+          p=scripts[0]; source=p.read_text()
+          old='applicationId = "com.example.tradelab_flutter"' if p.suffix=='.kts' else 'applicationId "com.example.tradelab_flutter"'
+          assert source.count(old)==1
+          p.write_text(source.replace(old,old.replace("com.example.tradelab_flutter",os.environ["APK_ID"])))
+          manifest=Path("android/app/src/main/AndroidManifest.xml")
+          ns="{http://schemas.android.com/apk/res/android}"
+          ET.register_namespace("android",ns[1:-1])
+          tree=ET.parse(manifest); root=tree.getroot(); app=root.find("application")
+          assert app is not None and ns+"sharedUserId" not in root.attrib
+          app.set(ns+"label","TradeLab Parity Lab")
+          app.set(ns+"allowBackup","false")
+          app.set(ns+"fullBackupContent","false")
+          tree.write(manifest,encoding="utf-8",xml_declaration=True)
+          PY
+      - name: Fetch and analyze
+        working-directory: flutter_app
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+      - name: Verify source and representative Pine/Replay tests again
+        working-directory: flutter_app
+        run: |
+          flutter test test/pine_ahv10_audit_test.dart test/pine_security_real_reference_test.dart test/pine_broker_emulator_test.dart test/pine_display_runtime_test.dart test/pine_chart_execution_session_test.dart test/pine_general_runtime_performance_test.dart test/pine_large_source_storage_test.dart test/chart_indicator_library_sheet_test.dart test/replay_training_session_test.dart test/reference_parity_lab_test.dart
+      - name: Build explicit debug-signed APK without disabling lint or tests
+        working-directory: flutter_app
+        run: flutter build apk --debug --dart-define=TRADELAB_REFERENCE_LAB=true
+      - name: Verify actual APK signature, package, label and manifest
+        working-directory: flutter_app
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          test -s "$apk"
+          unzip -t "$apk" >/dev/null
+          tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$tools_dir/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
+          grep -i 'CN=Android Debug' "$RUNNER_TEMP/apk-signature.txt"
+          "$tools_dir/aapt" dump badging "$apk" | tee "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "package: name='$APK_ID'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "application-label:'TradeLab Parity Lab'" "$RUNNER_TEMP/apk-badging.txt"
+          "$tools_dir/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/apk-manifest.txt"
+          if grep -q 'android:sharedUserId' "$RUNNER_TEMP/apk-manifest.txt"; then exit 1; fi
+          grep -E 'android:allowBackup.*0x0' "$RUNNER_TEMP/apk-manifest.txt"
+          mkdir -p build/parity-lab
+          cp "$apk" build/parity-lab/TradeLab-Parity-Lab.apk
+          (cd build/parity-lab && sha256sum TradeLab-Parity-Lab.apk > TradeLab-Parity-Lab.apk.sha256)
+          cp "$RUNNER_TEMP/apk-signature.txt" "$RUNNER_TEMP/apk-badging.txt" "$RUNNER_TEMP/apk-manifest.txt" build/parity-lab/
+          python3 - <<'PY'
+          import os,json,pathlib,hashlib
+          p=pathlib.Path("build/parity-lab/TradeLab-Parity-Lab.apk")
+          info={"commit":os.environ["GITHUB_SHA"],"ci_run":os.environ["GITHUB_RUN_ID"],"applicationId":os.environ["APK_ID"],"label":"TradeLab Parity Lab","signing":"CI Android debug","profile":"debug","sha256":hashlib.sha256(p.read_bytes()).hexdigest(),"bytes":p.stat().st_size,"ahv10_full_execution":"experimental reference lab only; strict acceptance intentionally separate; no parity certification"}
+          pathlib.Path("build/parity-lab/build-info.json").write_text(json.dumps(info,indent=2)+"\n")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TradeLab-Parity-Lab-APK
+          path: flutter_app/build/parity-lab/
+          if-no-files-found: error
