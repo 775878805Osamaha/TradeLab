@@ -3,6 +3,18 @@ import 'package:tradelab_flutter/chart/chart_historical_time_zone.dart';
 import 'package:tradelab_flutter/chart/chart_symbol_settings.dart';
 
 void main() {
+  test('compact footer follows the visible historical UTC offset', () {
+    final times=[DateTime.utc(2026,1,15).millisecondsSinceEpoch,
+      DateTime.utc(2026,7,15).millisecondsSinceEpoch];
+    String label(ChartTimeZone zone,int i)=>
+      ChartHistoricalTimeZone.compactLabelAtVisibleBar(
+        zone:zone,timestampsUtcMs:times,lastVisibleIndex:i);
+    expect(label(ChartTimeZone.newYork,0),'UTC-5');
+    expect(label(ChartTimeZone.newYork,1),'UTC-4');
+    expect(label(ChartTimeZone.utc,0),'UTC');
+    expect(()=>label(ChartTimeZone.utc,2),throwsRangeError);
+  });
+
   test('Replay date label follows visible candle across New York DST', () {
     final winter = DateTime.utc(2026, 1, 15).millisecondsSinceEpoch;
     final summer = DateTime.utc(2026, 7, 15).millisecondsSinceEpoch;
