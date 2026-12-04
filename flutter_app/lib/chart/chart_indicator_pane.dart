@@ -199,9 +199,12 @@ class ChartIndicatorPanePainter extends CustomPainter {
     final output = cache.get(candles, indicator);
     if (output.plots.isEmpty) return;
 
+    final (domainStart, domainEnd) = v.visibleIndices(
+        plotWidth: plotWidth, candleCount: candles.length, overdraw: 0);
+    if (domainStart >= domainEnd) return;
     final range = ChartIndicatorPaneScale.domain(
       indicator: indicator, plots: output.plots,
-      start: start, end: end);
+      start: domainStart, end: domainEnd);
     if (range == null) return;
     final (minimum, maximum) = range;
 
