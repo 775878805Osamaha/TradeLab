@@ -81,8 +81,19 @@ class ChartPriceRectangle {
       upper: upper + priceDelta,
       lower: lower + priceDelta);
 
+  // Handles are named by their screen positions, not by market-price
+  // direction. An inverted ruler swaps the visual top and bottom.
   ChartPriceRectangle? withHandle(PriceRectangleHandle handle,
-      int bar, double price) => switch (handle) {
+      int bar, double price, {bool inverted = false}) => switch (
+        inverted ? switch (handle) {
+          PriceRectangleHandle.topLeft => PriceRectangleHandle.bottomLeft,
+          PriceRectangleHandle.topCenter => PriceRectangleHandle.bottomCenter,
+          PriceRectangleHandle.topRight => PriceRectangleHandle.bottomRight,
+          PriceRectangleHandle.bottomLeft => PriceRectangleHandle.topLeft,
+          PriceRectangleHandle.bottomCenter => PriceRectangleHandle.topCenter,
+          PriceRectangleHandle.bottomRight => PriceRectangleHandle.topRight,
+          _ => handle,
+        } : handle) {
     PriceRectangleHandle.topLeft => edited(startIndex: bar, upper: price),
     PriceRectangleHandle.topCenter => edited(upper: price),
     PriceRectangleHandle.topRight => edited(endIndex: bar, upper: price),
@@ -144,14 +155,22 @@ abstract final class PriceRectangleGeometry {
   }
 
   static Rect rect(ChartPriceRectangle drawing, ChartViewport viewport,
-      ChartPriceScale scale, int count, double plotWidth) => Rect.fromLTRB(
+      ChartPriceScale scale, int count, double plotWidth) => projectedRect(
+        drawing, scale,
         viewport.chartX(index: drawing.startIndex,
             candleCount: count, plotWidth: plotWidth),
-        scale.y(drawing.upper),
         viewport.chartX(index: drawing.endIndex,
-            candleCount: count, plotWidth: plotWidth),
-        scale.y(drawing.lower),
-      );
+            candleCount: count, plotWidth: plotWidth));
+
+  /// One normalized projection for paint, hit testing and handles.
+  /// Market upper/lower prices are never swapped in the stored drawing.
+  static Rect projectedRect(ChartPriceRectangle drawing,
+      ChartPriceScale scale, double left, double right) {
+    final upperY = scale.y(drawing.upper);
+    final lowerY = scale.y(drawing.lower);
+    return Rect.fromLTRB(left, math.min(upperY, lowerY),
+        right, math.max(upperY, lowerY));
+  }
 
   static Map<PriceRectangleHandle, Offset> handles(Rect area) {
     final center = area.center.dx;
@@ -185,9 +204,8 @@ abstract final class PriceRectangleGeometry {
       final visibleX = visibleHorizontalSpan(
           drawing, viewport, count, plotWidth);
       if (visibleX == null) continue;
-      final area = Rect.fromLTRB(
-          visibleX.left, scale.y(drawing.upper),
-          visibleX.right, scale.y(drawing.lower));
+      final area = projectedRect(
+          drawing, scale, visibleX.left, visibleX.right);
       // Most historical drawings are beyond the visible candle viewport.
       // Reject their bounds before creating all eight handle positions.
       // The painter clips rectangles at the plot's left/right edges.
@@ -195,6 +213,8 @@ abstract final class PriceRectangleGeometry {
           area.bottom < -11.5 ||
           area.top > scale.height + 11.5 ||
           !area.inflate(23).contains(point)) continue;
+      PriceRectangleHandle? nearest;
+      var nearestDistance = 23.0;
       for (final entry in handles(area).entries) {
         final center = entry.value;
         // Hit radius is intentionally 23px for accessibility, but a handle
@@ -204,8 +224,15 @@ abstract final class PriceRectangleGeometry {
             center.dy < -11.5 || center.dy > scale.height + 11.5) {
           continue;
         }
-        if ((center - point).distance <= 23) return (i, entry.key);
+        final distance = (center - point).distance;
+        // When several handle hit regions overlap at deep zoom, choose
+        // the closest visible handle, rather than enum declaration order.
+        if (distance <= 23 && (nearest == null || distance < nearestDistance)) {
+          nearest = entry.key;
+          nearestDistance = distance;
+        }
       }
+      if (nearest != null) return (i, nearest);
       if (area.inflate(4).contains(point)) return (i, null);
     }
     return null;
@@ -268,9 +295,8 @@ class ChartPriceRectanglePainter extends CustomPainter {
       final visibleX = PriceRectangleGeometry.visibleHorizontalSpan(
           drawing, viewport, candleCount, plotWidth);
       if (visibleX == null) continue;
-      final area = Rect.fromLTRB(
-          visibleX.left, scale.y(drawing.upper),
-          visibleX.right, scale.y(drawing.lower));
+      final area = PriceRectangleGeometry.projectedRect(
+          drawing, scale, visibleX.left, visibleX.right);
       // A source-anchored rectangle which is wholly beyond the viewport's
       // price range needs no clipping, fill, border, or handle allocations
       // on every pan/pinch frame. Selected handles may show 11.5px of bleed

@@ -28,7 +28,7 @@ class ChartIndicatorAutoScale {
     final overlays = indicators.where((item) => !item.separatePane).toList();
     if (overlays.isEmpty) return base;
     final (start, end) = viewport.visibleIndices(
-        plotWidth: plotWidth, candleCount: candles.length);
+        plotWidth: plotWidth, candleCount: candles.length, overdraw: 0);
     if (start >= end) return base;
     var minimum = base.minimum;
     var maximum = base.maximum;

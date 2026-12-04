@@ -35,6 +35,33 @@ void main() {
     expect((bottomRight.endIndex, bottomRight.lower), (98, 103));
   });
 
+  test('inverted LOG and linear axes preserve real rectangle prices and handles', () {
+    const viewport = ChartViewport(barWidth: 10);
+    for (final log in [false, true]) {
+      final scale = ChartPriceScale(100, 120, 200,
+          inverted: true, logarithmic: log);
+      final rect = PriceRectangleGeometry.rect(
+          rectangle, viewport, scale, 100, 400);
+      expect(rect.top, closeTo(scale.y(rectangle.lower), 1e-9));
+      expect(rect.bottom, closeTo(scale.y(rectangle.upper), 1e-9));
+      expect(rect.height, greaterThan(0));
+      expect(PriceRectangleGeometry.visibleInPlot(rect, 400, 200), isTrue);
+      final hit = PriceRectangleGeometry.hitTest(rect.topLeft,
+          [rectangle], viewport, scale, 100, 400);
+      expect(hit?.$2, PriceRectangleHandle.topLeft);
+      final moved = rectangle.withHandle(hit!.$2!, 80, 102, inverted: true)!;
+      expect((moved.startIndex, moved.endIndex), (80, 94));
+      expect((moved.upper, moved.lower), (114, 102));
+      final bottom = rectangle.withHandle(PriceRectangleHandle.bottomCenter,
+          82, 118, inverted: true)!;
+      expect((bottom.upper, bottom.lower), (118, 104));
+      expect(rectangle.withHandle(PriceRectangleHandle.topCenter,
+          82, 115, inverted: true), isNull);
+      expect(PriceRectangleGeometry.hitTest(rect.topLeft,
+          [rectangle], viewport, scale, 94, 400), isNull);
+    }
+  });
+
   test('crossed prices and crossed bar indices are rejected', () {
     expect(rectangle.withHandle(PriceRectangleHandle.topLeft, 95, 115), isNull);
     expect(rectangle.withHandle(PriceRectangleHandle.topCenter, 90, 100), isNull);
@@ -148,9 +175,9 @@ void main() {
     final selected = PriceRectangleGeometry.hitTest(
       target.topRight, drawings, viewport, scale, 1000, 300);
     expect(selected?.$1, 998);
-    // At only 3px/bar the two visible corner handles overlap; the
-    // existing accessible hit priority picks the left corner first.
-    expect(selected?.$2, PriceRectangleHandle.topLeft);
+    // Even when hit regions overlap, tapping the right corner must edit
+    // that nearest corner rather than the left corner.
+    expect(selected?.$2, PriceRectangleHandle.topRight);
     expect(PriceRectangleGeometry.hitTest(
         const Offset(20, 198), drawings,
         viewport, scale, 1000, 300), isNull,

@@ -20,6 +20,7 @@ class ChartIndicatorPane extends StatelessWidget {
     required this.onRemove,
     required this.onScaleStart,
     required this.onScaleUpdate,
+    this.onScaleEnd,
     this.onMoveUp,
     this.onMoveDown,
     this.onResize,
@@ -35,6 +36,7 @@ class ChartIndicatorPane extends StatelessWidget {
   final VoidCallback onRemove;
   final GestureScaleStartCallback onScaleStart;
   final GestureScaleUpdateCallback onScaleUpdate;
+  final GestureScaleEndCallback? onScaleEnd;
   final VoidCallback? onMoveUp;
   final VoidCallback? onMoveDown;
   final VoidCallback? onResize;
@@ -49,6 +51,7 @@ class ChartIndicatorPane extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onScaleStart: onScaleStart,
         onScaleUpdate: onScaleUpdate,
+        onScaleEnd: onScaleEnd,
         child: RepaintBoundary(
           child: CustomPaint(
             painter: ChartIndicatorPanePainter(
@@ -199,9 +202,12 @@ class ChartIndicatorPanePainter extends CustomPainter {
     final output = cache.get(candles, indicator);
     if (output.plots.isEmpty) return;
 
+    final (domainStart, domainEnd) = v.visibleIndices(
+        plotWidth: plotWidth, candleCount: candles.length, overdraw: 0);
+    if (domainStart >= domainEnd) return;
     final range = ChartIndicatorPaneScale.domain(
       indicator: indicator, plots: output.plots,
-      start: start, end: end);
+      start: domainStart, end: domainEnd);
     if (range == null) return;
     final (minimum, maximum) = range;
 

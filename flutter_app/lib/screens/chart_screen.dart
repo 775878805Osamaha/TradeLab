@@ -4156,30 +4156,36 @@ class _ChartScreenState extends State<ChartScreen>
       scale.y(pattern.end.price),
     );
     final channelOffset = pattern.offsetAnchor;
-    if (channelOffset != null) {
-      final offsetHandle = Offset(
-        _viewport.chartX(index: channelOffset.index,
-            candleCount: visibleCount, plotWidth: width),
-        scale.y(channelOffset.price),
-      );
-      if ((position - offsetHandle).distance <= 22) {
-        return ChartAnchorEndpoint.offset;
-      }
-    }
-    // Make the displayed selection handles accessible to a finger.
-    if ((position - start).distance <= 22) return ChartAnchorEndpoint.start;
-    if (pattern.tool.oneAnchor) return null;
-    if ((position - end).distance <= 22) return ChartAnchorEndpoint.end;
-    return null;
+    return ChartDrawingHitTest.nearestVisibleHandle(
+      point: position,
+      handles: <(ChartAnchorEndpoint, Offset)>[
+        (ChartAnchorEndpoint.start, start),
+        if (!pattern.tool.oneAnchor) (ChartAnchorEndpoint.end, end),
+        if (channelOffset != null)
+          (ChartAnchorEndpoint.offset, Offset(
+            _viewport.chartX(index: channelOffset.index,
+                candleCount: visibleCount, plotWidth: width),
+            scale.y(channelOffset.price))),
+      ],
+      plotWidth: width, plotHeight: scale.height,
+      touchRadius: 22, paintedRadius: 4.2,
+    );
   }
 
   /// Price/viewport geometry is shared with the painter; only the small
   /// hit-target tolerance is expressed in logical screen units.
   (int, ShortPositionHandle)? _hitShortPosition(Offset point,
       ChartPriceScale scale, double plotWidth, int count) {
+    if (!point.dx.isFinite || !point.dy.isFinite ||
+        !plotWidth.isFinite || plotWidth <= 0 ||
+        !scale.height.isFinite || scale.height <= 0 ||
+        point.dx < 0 || point.dx >= plotWidth ||
+        point.dy < 0 || point.dy >= scale.height) return null;
     for (var i = _shortPositions.length - 1; i >= 0; i--) {
       final item = _shortPositions[i];
-      if (!item.visibleAt(count)) continue;
+      if (!ChartPositionViewportVisibility.overlapsPlot(
+          position: item, viewport: _viewport,
+          candleCount: count, plotWidth: plotWidth)) continue;
       final left = _viewport.chartX(index: item.startIndex,
           candleCount: count, plotWidth: plotWidth);
       final right = _viewport.chartX(index: item.endIndex,
@@ -4195,9 +4201,12 @@ class _ChartScreenState extends State<ChartScreen>
         (ShortPositionHandle.entry, Offset(left, entry)),
         (ShortPositionHandle.end, Offset(right, entry)),
       ];
-      for (final target in targets) {
-        if ((point - target.$2).distance <= 22) return (i, target.$1);
-      }
+      final handle = ChartDrawingHitTest.nearestVisibleHandle(
+        point: point, handles: targets,
+        plotWidth: plotWidth, plotHeight: scale.height,
+        touchRadius: 22, paintedRadius: 11.5,
+      );
+      if (handle != null) return (i, handle);
       if (point.dx >= left - 12 && point.dx <= right + 12 &&
           point.dy >= top && point.dy <= bottom) {
         return (i, ShortPositionHandle.body);
@@ -4269,7 +4278,8 @@ class _ChartScreenState extends State<ChartScreen>
     if (bar == null) return;
     ChartPriceRectangle? next;
     if (_rectangleDragHandle != null) {
-      next = original.withHandle(_rectangleDragHandle!, bar, price);
+      next = original.withHandle(_rectangleDragHandle!, bar, price,
+          inverted: scale.inverted);
     } else {
       final proposedBars = ((current.dx - _gestureFocalX) /
           _viewport.barWidth).round();
@@ -6300,8 +6310,17 @@ class _ChartScreenState extends State<ChartScreen>
               _touchGesture = ChartTouchGesture();
             },
             onScaleUpdate: (details) {
-              final plot = math.max(
-                  1.0, MediaQuery.sizeOf(context).width - 61);
+              // The candle chart and panes occupy the same measured layout.
+              // A screen-wide MediaQuery can differ in constrained layouts.
+              final plot = _momentumPlotWidth;
+              _frameProfiler.beginInteraction(
+                interaction: details.pointerCount > 1
+                    ? ChartFrameInteraction.pinch : ChartFrameInteraction.pan,
+                chartMode: _mode.name,
+                replay: _replay || _replaySelectingStart,
+                displayedCandles: candles.length,
+                rangeBidTicks: _mode == ChartMode.range ? _rangeHistoryTicks.length : 0,
+              );
               final next = _touchGesture.update(
                 viewport: _viewport,
                 pointerCount: details.pointerCount,
@@ -6313,9 +6332,35 @@ class _ChartScreenState extends State<ChartScreen>
               );
               if (_touchGesture.ignoredPointerTransition ||
                   next == _viewport) return;
-              _viewport = next;
-              _chartRepaint.value++;
+              if (chartCanUsePaintOnlyViewportUpdate(
+                selectingReplayStart: _replaySelectingStart,
+                crosshairVisible: _crosshair != null,
+                movingDrawing: false,
+                visiblePriceRectangles: _drawingsVisible && _rectangles.isNotEmpty,
+                priceRectanglesFollowViewport: true,
+                replayTradeLevelsVisible: _replay && _training.trades.isNotEmpty,
+                replayTradeLevelsFollowViewport: true,
+              )) {
+                _viewport = next;
+                _chartRepaint.value++;
+              } else {
+                setState(() => _viewport = next);
+              }
               _prefetchOlderAtEdge(plot, candles.length);
+            },
+            onScaleEnd: (details) {
+              _frameProfiler.endInteraction();
+              final velocity = details.velocity.pixelsPerSecond.dx;
+              if (chartShouldFling(
+                horizontalVelocity: velocity,
+                horizontalTravel: _touchGesture.horizontalTravel,
+                candleCount: candles.length,
+                multiTouch: _touchGesture.hadMultiTouch,
+                editingDrawing: _drawing || _replaySelectingStart || _crosshair != null,
+                reducedMotion: MediaQuery.disableAnimationsOf(context),
+              )) {
+                _startMomentum(velocity, _momentumPlotWidth);
+              }
             },
           ),
       ])),
@@ -6970,27 +7015,31 @@ class _CandleChartPainter extends CustomPainter {
       annotate(previousSessionClose!, Color(scaleSettings.previousCloseColor),
         scaleSettings.previousClose);
     }
+    final (statStart, statEnd) = viewport.visibleIndices(
+      plotWidth: axis, candleCount: candles.length, overdraw: 0);
     if (scaleSettings.highLow != ChartPriceLabelMode.hidden) {
       final extremes = ChartAxisSourceLabels.visibleHighLowForPaint(
         source: actualPriceCandles,
         displayed: candles,
         scale: scale,
-        start: start,
-        end: ending,
+        start: statStart,
+        end: statEnd,
       );
       if (extremes != null) {
         annotate(extremes.$1, Color(scaleSettings.highColor), scaleSettings.highLow);
         annotate(extremes.$2, Color(scaleSettings.lowColor), scaleSettings.highLow);
       }
     }
-    if (indicators.isNotEmpty && start < ending &&
+    if (indicators.isNotEmpty && statStart < statEnd &&
         scaleSettings.indicatorLabels != ChartPriceLabelMode.hidden) {
       var overlaySlot = 0;
       for (final item in indicators) {
         if (item.separatePane) continue;
         final result = indicatorSeriesCache.get(candles, item);
         for (var line = 0; line < result.plots.length; line++) {
-          final value = result.plots[line].values[ending - 1];
+          final values = result.plots[line].values;
+          if (statEnd > values.length) continue;
+          final value = values[statEnd - 1];
           if (value == null || !value.isFinite) continue;
           final plot = result.plots[line];
           annotate(value, plot.argbColor == null

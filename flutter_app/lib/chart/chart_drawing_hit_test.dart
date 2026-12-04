@@ -16,6 +16,42 @@ import 'chart_line_geometry.dart';
 class ChartDrawingHitTest {
   const ChartDrawingHitTest._();
 
+  /// Select the nearest actually visible handle, even when multiple touch
+  /// targets overlap at deep zoom. The visible radius is deliberately
+  /// smaller than the accessible touch radius. Clipped invisible handles
+  /// cannot steal a swipe or tap from the chart.
+  static T? nearestVisibleHandle<T>({
+    required Offset point,
+    required Iterable<(T, Offset)> handles,
+    required double plotWidth,
+    required double plotHeight,
+    required double touchRadius,
+    required double paintedRadius,
+  }) {
+    if (!point.dx.isFinite || !point.dy.isFinite ||
+        !plotWidth.isFinite || !plotHeight.isFinite ||
+        plotWidth <= 0 || plotHeight <= 0 ||
+        !touchRadius.isFinite || touchRadius < 0 ||
+        !paintedRadius.isFinite || paintedRadius < 0 ||
+        point.dx < 0 || point.dx >= plotWidth ||
+        point.dy < 0 || point.dy >= plotHeight) return null;
+    T? nearest;
+    var best = touchRadius * touchRadius;
+    for (final (handle, center) in handles) {
+      if (!center.dx.isFinite || !center.dy.isFinite ||
+          center.dx < -paintedRadius ||
+          center.dx > plotWidth + paintedRadius ||
+          center.dy < -paintedRadius ||
+          center.dy > plotHeight + paintedRadius) continue;
+      final distance = (center - point).distanceSquared;
+      if (distance <= best && (nearest == null || distance < best)) {
+        nearest = handle;
+        best = distance;
+      }
+    }
+    return nearest;
+  }
+
   static int? hit({
     required Offset position,
     required List<ChartPattern> patterns,
