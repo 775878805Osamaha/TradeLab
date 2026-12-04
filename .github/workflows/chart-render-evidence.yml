@@ -1,7 +1,7 @@
 name: TradeLab chart rendered evidence
 on:
   push:
-    branches: [test/tradelab-drawing-grab-offset-20261205]
+    branches: [test/tradelab-header-visual-20261205]
   workflow_dispatch:
 permissions:
   contents: read
