@@ -40,7 +40,8 @@ class ChartIndicatorSeriesCache {
     final key = indicator.id + ':' + indicator.kind.name +
         ':' + indicator.period.toString() +
         ':' + (indicator.pineSource ?? '') +
-        ':' + indicator.pineOverlay.toString();
+        ':' + indicator.pineOverlay.toString() +
+        ':' + indicator.macdSlow.toString() + ':' + indicator.macdSignal.toString();
     return _outputs.putIfAbsent(
         key, () => ChartIndicatorEngine.compute(candles, indicator));
   }
@@ -167,12 +168,13 @@ class ChartIndicatorEngine {
     return output;
   }
 
-  static List<ChartIndicatorPlot> _macd(List<double> close) {
-    final fast = _macdSeededEma(close, 12);
-    final slow = _macdSeededEma(close, 26);
+  static List<ChartIndicatorPlot> _macd(List<double> close, int fastLength,
+      int slowLength, int signalLength) {
+    final fast = _macdSeededEma(close, fastLength);
+    final slow = _macdSeededEma(close, slowLength);
     final macd = List<double?>.generate(close.length, (i) =>
       fast[i] == null || slow[i] == null ? null : fast[i]! - slow[i]!);
-    final signal = _macdSeededEma(macd, 9);
+    final signal = _macdSeededEma(macd, signalLength);
     final histogram = List<double?>.generate(close.length, (i) =>
       macd[i] == null || signal[i] == null ? null : macd[i]! - signal[i]!);
     return [
@@ -298,7 +300,10 @@ class ChartIndicatorEngine {
       List<TradeCandle> candles, ChartIndicatorDefinition indicator) {
     final length = indicator.period;
     if (length < 1 || length > 500 ||
-        (indicator.kind == ChartIndicatorKind.rsi && length < 2)) {
+        (indicator.kind == ChartIndicatorKind.rsi && length < 2) ||
+        (indicator.kind == ChartIndicatorKind.macd &&
+          !ChartIndicatorLibraryState.validMacdLengths(length,
+            indicator.macdSlow, indicator.macdSignal))) {
       return ChartIndicatorOutput(indicator, const []);
     }
     // Replay CandlePrefix clamps all reads to already-revealed bars.
@@ -312,7 +317,8 @@ class ChartIndicatorEngine {
       ChartIndicatorKind.bollinger => _bollinger(close, length),
       ChartIndicatorKind.rsi =>
         [ChartIndicatorPlot('RSI', _rsi(close, length))],
-      ChartIndicatorKind.macd => _macd(close),
+      ChartIndicatorKind.macd => _macd(close, length,
+          indicator.macdSlow, indicator.macdSignal),
       ChartIndicatorKind.atr =>
         [ChartIndicatorPlot('ATR', _atr(candles, length))],
       ChartIndicatorKind.stochastic => _stochastic(candles, length),
