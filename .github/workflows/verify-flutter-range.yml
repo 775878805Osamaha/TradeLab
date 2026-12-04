@@ -35,6 +35,7 @@ jobs:
           python3 -m unittest discover -s tools/pine -p 'test_verify_reference_syntax.py' -v
           python3 tools/pine/verify_reference_syntax.py
           python3 -m unittest discover -s tools/pine -p 'test_tradingview_reference.py' -v
+          python3 -m unittest discover -s tools/pine -p 'test_ahv10_indexed_capture.py' -v
           python3 tools/pine/verify_ahv10_capture.py
           python3 tools/pine/verify_broker_fractional_capture.py
       - name: Verify original TradingView capture SHA-256
