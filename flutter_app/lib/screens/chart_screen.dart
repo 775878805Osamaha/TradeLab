@@ -4156,30 +4156,36 @@ class _ChartScreenState extends State<ChartScreen>
       scale.y(pattern.end.price),
     );
     final channelOffset = pattern.offsetAnchor;
-    if (channelOffset != null) {
-      final offsetHandle = Offset(
-        _viewport.chartX(index: channelOffset.index,
-            candleCount: visibleCount, plotWidth: width),
-        scale.y(channelOffset.price),
-      );
-      if ((position - offsetHandle).distance <= 22) {
-        return ChartAnchorEndpoint.offset;
-      }
-    }
-    // Make the displayed selection handles accessible to a finger.
-    if ((position - start).distance <= 22) return ChartAnchorEndpoint.start;
-    if (pattern.tool.oneAnchor) return null;
-    if ((position - end).distance <= 22) return ChartAnchorEndpoint.end;
-    return null;
+    return ChartDrawingHitTest.nearestVisibleHandle(
+      point: position,
+      handles: <(ChartAnchorEndpoint, Offset)>[
+        (ChartAnchorEndpoint.start, start),
+        if (!pattern.tool.oneAnchor) (ChartAnchorEndpoint.end, end),
+        if (channelOffset != null)
+          (ChartAnchorEndpoint.offset, Offset(
+            _viewport.chartX(index: channelOffset.index,
+                candleCount: visibleCount, plotWidth: width),
+            scale.y(channelOffset.price))),
+      ],
+      plotWidth: width, plotHeight: scale.height,
+      touchRadius: 22, paintedRadius: 4.2,
+    );
   }
 
   /// Price/viewport geometry is shared with the painter; only the small
   /// hit-target tolerance is expressed in logical screen units.
   (int, ShortPositionHandle)? _hitShortPosition(Offset point,
       ChartPriceScale scale, double plotWidth, int count) {
+    if (!point.dx.isFinite || !point.dy.isFinite ||
+        !plotWidth.isFinite || plotWidth <= 0 ||
+        !scale.height.isFinite || scale.height <= 0 ||
+        point.dx < 0 || point.dx >= plotWidth ||
+        point.dy < 0 || point.dy >= scale.height) return null;
     for (var i = _shortPositions.length - 1; i >= 0; i--) {
       final item = _shortPositions[i];
-      if (!item.visibleAt(count)) continue;
+      if (!ChartPositionViewportVisibility.overlapsPlot(
+          position: item, viewport: _viewport,
+          candleCount: count, plotWidth: plotWidth)) continue;
       final left = _viewport.chartX(index: item.startIndex,
           candleCount: count, plotWidth: plotWidth);
       final right = _viewport.chartX(index: item.endIndex,
@@ -4195,9 +4201,12 @@ class _ChartScreenState extends State<ChartScreen>
         (ShortPositionHandle.entry, Offset(left, entry)),
         (ShortPositionHandle.end, Offset(right, entry)),
       ];
-      for (final target in targets) {
-        if ((point - target.$2).distance <= 22) return (i, target.$1);
-      }
+      final handle = ChartDrawingHitTest.nearestVisibleHandle(
+        point: point, handles: targets,
+        plotWidth: plotWidth, plotHeight: scale.height,
+        touchRadius: 22, paintedRadius: 11.5,
+      );
+      if (handle != null) return (i, handle);
       if (point.dx >= left - 12 && point.dx <= right + 12 &&
           point.dy >= top && point.dy <= bottom) {
         return (i, ShortPositionHandle.body);
