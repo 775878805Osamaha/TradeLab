@@ -99,7 +99,20 @@ void main() {
             reason: 'The actual market-anchored guide must exist first');
         await chooseDrawing();
 
-        final finger = await tester.startGesture(contact);
+        // Grabbing a horizontal line 10dp below its center must not
+        // shift it by the grab offset. Measure against the actual painter's
+        // source candles and panel margins, not an assumed market range.
+        final dynamic painter = tester.widget<CustomPaint>(find.descendant(
+          of: find.byKey(const Key('chart-gesture-area')),
+          matching: find.byType(CustomPaint))).first).painter;
+        final scale = ChartPriceScale.visible(
+          painter.candles as List<TradeCandle>, painter.viewport as ChartViewport,
+          rect.width - 61, rect.height - 24,
+          topMarginPercent: painter.panel.topMarginPercent as int,
+          bottomMarginPercent: painter.panel.bottomMarginPercent as int);
+        final originalPrice = created.levelValue as double?;
+        final grab = kind == 'horizontal' ? contact + const Offset(0, 10) : contact;
+        final finger = await tester.startGesture(grab);
         await finger.moveBy(const Offset(0, -24));
         await tester.pump();
         final grabbing = state.debugGuideDragSelection;
@@ -130,6 +143,12 @@ void main() {
         expect(finalPrice, isNot(firstPrice),
             reason: 'The source-anchored guide itself must move, not '
                 'just the pointer or header state');
+        if (kind == 'horizontal') {
+          expect(originalPrice, isNotNull);
+          expect(scale.y(finalPrice as double) - scale.y(originalPrice!),
+              closeTo(-59, 0.00001),
+              reason: 'The line moves by actual finger travel, not travel plus the 10dp grab offset');
+        }
         await finger.up();
         await tester.pumpAndSettle();
         final completed = state.debugGuideDragSelection;
