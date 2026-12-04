@@ -1097,6 +1097,7 @@ class DrawingToolGlyphPainter extends CustomPainter {
         )..layout();
         shortLabel.paint(canvas, const Offset(29,18));
         shortLabel.dispose();
+        shortLabel.dispose();
       case DrawingCatalogKind.longPosition:
         line(8,15,46,15);line(8,34,46,34);
         dot(8,15,3);dot(8,34,3);
@@ -1107,6 +1108,7 @@ class DrawingToolGlyphPainter extends CustomPainter {
           textDirection: TextDirection.ltr,
         )..layout();
         longLabel.paint(canvas, const Offset(29,18));
+        longLabel.dispose();
         longLabel.dispose();
       case DrawingCatalogKind.fixedVolumeProfile:
         line(37,5,37,46);dot(37,5,3);dot(37,46,3);
