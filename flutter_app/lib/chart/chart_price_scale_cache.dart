@@ -45,10 +45,10 @@ class ChartPriceScaleCache {
     required int bottomMarginPercent,
   }) {
     // This O(1) interval check avoids scanning every visible OHLC on each
-    // sub-candle pixel pan. The painter and source scale use the very same
+    // sub-candle pixel pan. The source scale uses the unpadded
     // ChartViewport.visibleIndices; no historical future can enter the cache.
     final (visibleStart, visibleEnd) = viewport.visibleIndices(
-      plotWidth: plotWidth, candleCount: candles.length);
+      plotWidth: plotWidth, candleCount: candles.length, overdraw: 0);
     final cached = _scale;
     // Keep the last AUTO price interval when the user deliberately pans
     // past all loaded candles. The viewport is blank, not the market:
