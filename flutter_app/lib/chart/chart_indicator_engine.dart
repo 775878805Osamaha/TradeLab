@@ -56,7 +56,7 @@ class ChartIndicatorSeriesCache {
 /// EMA: first close seed, alpha 2/(period+1).
 /// BB: SMA basis, population deviation *2.
 /// RSI: Wilder average gain/loss, period-delta initial SMA.
-/// MACD: EMA(12)-EMA(26), EMA(9) signal, oscillator histogram.
+/// MACD: V2-verified SMA-seeded EMA(12)-EMA(26), EMA(9) signal.
 /// ATR: Wilder RMA of true range, first-period SMA seed.
 class ChartIndicatorEngine {
   const ChartIndicatorEngine._();
@@ -143,14 +143,38 @@ class ChartIndicatorEngine {
     return result;
   }
 
+  /// The actual TVC:GOLD V2 TradingView capture verifies SMA-seeded
+  /// EMA(12), EMA(26), then EMA(9) of the available MACD line. Keep
+  /// standalone EMA/legacy Pine semantics unchanged. No oracle values
+  /// enter the calculation, and unavailable samples stay null.
+  static List<double?> _macdSeededEma(List<double?> source, int period) {
+    final output = List<double?>.filled(source.length, null);
+    var sum = 0.0;
+    var count = 0;
+    double? previous;
+    final alpha = 2.0 / (period + 1);
+    for (var i = 0; i < source.length; i++) {
+      final value = source[i];
+      if (value == null) continue;
+      if (previous == null) {
+        sum += value;
+        if (++count == period) previous = sum / period;
+      } else {
+        previous = alpha * value + (1 - alpha) * previous;
+      }
+      output[i] = previous;
+    }
+    return output;
+  }
+
   static List<ChartIndicatorPlot> _macd(List<double> close) {
-    final fast = ema(close, 12);
-    final slow = ema(close, 26);
-    final macd = List<double>.generate(
-        close.length, (i) => fast[i]! - slow[i]!);
-    final signal = ema(macd, 9);
-    final histogram = List<double?>.generate(
-        close.length, (i) => macd[i] - signal[i]!);
+    final fast = _macdSeededEma(close, 12);
+    final slow = _macdSeededEma(close, 26);
+    final macd = List<double?>.generate(close.length, (i) =>
+      fast[i] == null || slow[i] == null ? null : fast[i]! - slow[i]!);
+    final signal = _macdSeededEma(macd, 9);
+    final histogram = List<double?>.generate(close.length, (i) =>
+      macd[i] == null || signal[i] == null ? null : macd[i]! - signal[i]!);
     return [
       ChartIndicatorPlot('MACD', macd),
       ChartIndicatorPlot('Signal', signal),

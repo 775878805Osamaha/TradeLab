@@ -146,26 +146,28 @@ void main() {
     }
   });
 
-  test('MACD has canonical 12/26/9 moving averages and zero histogram',(){
+  test('MACD V2 warmup and SMA-seeded 12/26/9 averages',(){
     final flat = ChartIndicatorEngine.compute(
       candles(List<double>.filled(60,100)),definition('macd',12));
     expect(flat.plots.map((p)=>p.title),
       ['MACD','Signal','Histogram']);
     expect(flat.plots.last.histogram,isTrue);
-    for(final plot in flat.plots){
-      expect(plot.values.whereType<double>().every((n)=>n.abs()<1e-12),
-        isTrue);
+    for(var c=0;c<3;c++){
+      final first=c==0?25:33;
+      final series=flat.plots[c].values;
+      expect(series.take(first).every((n)=>n==null),isTrue);
+      expect(series.skip(first).every((n)=>n==0.0),isTrue);
     }
-    final rising = ChartIndicatorEngine.compute(
+    final rising=ChartIndicatorEngine.compute(
       candles(List<double>.generate(40,(i)=>10+i.toDouble())),
       definition('macd',12));
-    final bar = rising.plots;
-    final expectedLine = 2/13 - 2/27;
-    final expectedSignal = expectedLine * (2/10);
-    expect(bar[0].values[1],closeTo(expectedLine,1e-12));
-    expect(bar[1].values[1],closeTo(expectedSignal,1e-12));
-    expect(bar[2].values[1],
-        closeTo(expectedLine-expectedSignal,1e-12));
+    for(var i=25;i<40;i++){
+      expect(rising.plots[0].values[i],closeTo(7.0,1e-12));
+      if(i>=33){
+        expect(rising.plots[1].values[i],closeTo(7.0,1e-12));
+        expect(rising.plots[2].values[i],closeTo(0.0,1e-12));
+      }
+    }
   });
 
   test('ATR Wilder true range sees real session price gaps',(){
