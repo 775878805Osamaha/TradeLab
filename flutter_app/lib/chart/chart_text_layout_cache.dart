@@ -64,6 +64,7 @@ class ChartTextLayoutCache {
         text: value,
         style: TextStyle(
           fontFamily: 'Roboto',
+          fontFamilyFallback: const ['Noto Sans Arabic', 'Noto Naskh Arabic'],
           fontSize: size,
           color: color,
           fontWeight: weight,
@@ -104,6 +105,7 @@ class ChartTextLayoutCache {
     final painter = TextPainter(
       text: TextSpan(text: value, style: TextStyle(
         fontFamily: 'Roboto',
+          fontFamilyFallback: const ['Noto Sans Arabic', 'Noto Naskh Arabic'],
         color: color, fontSize: size, fontWeight: FontWeight.w500,
       )),
       textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
@@ -139,6 +141,7 @@ class ChartTextLayoutCache {
     final painter = TextPainter(
       text: TextSpan(text: value, style: const TextStyle(
         fontFamily: 'Roboto',
+        fontFamilyFallback: ['Noto Sans Arabic', 'Noto Naskh Arabic'],
         fontSize: 11, color: Colors.white, height: 1.18)),
       textDirection: TextDirection.rtl,
       textAlign: TextAlign.center,
