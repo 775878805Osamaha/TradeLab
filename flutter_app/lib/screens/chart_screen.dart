@@ -2151,6 +2151,93 @@ class _ChartScreenState extends State<ChartScreen>
     });
   }
 
+  /// Numeric edit preserves source anchors and full double precision.
+  Future<void> _editObjectPrices(int kind, int index) async {
+    if (_drawingsLocked) return;
+    final original = switch (kind) {
+      0 => _levels[index] as Object,
+      1 => _patterns[index] as Object,
+      2 => _shortPositions[index] as Object,
+      _ => _rectangles[index] as Object,
+    };
+    final fields = switch (original) {
+      double price => [('السعر', price)],
+      ChartPattern p => [
+        ('سعر البداية', p.start.price),
+        if (!p.tool.oneAnchor) ('سعر النهاية', p.end.price),
+        if (p.offsetAnchor != null) ('سعر النقطة الثالثة', p.offsetAnchor!.price),
+      ],
+      ChartShortPosition p => [('الدخول', p.entry), ('وقف الخسارة', p.stop), ('الهدف', p.target)],
+      ChartPriceRectangle p => [('الحد الأعلى', p.upper), ('الحد الأدنى', p.lower)],
+      _ => <(String, double)>[],
+    };
+    if (fields.isEmpty) return;
+    final values = fields.map<double?>((f) => f.$2).toList();
+    bool valid() {
+      if (values.any((v) => v == null || !v.isFinite)) return false;
+      if (original is ChartShortPosition) {
+        final e = values[0]!, stop = values[1]!, target = values[2]!;
+        return e > 0 && stop > 0 && target > 0 &&
+          (original.isLong ? stop < e && e < target : target < e && e < stop);
+      }
+      if (original is ChartPriceRectangle) return values[0]! > values[1]! && values[1]! > 0;
+      return true;
+    }
+    final revision = _loadRevision, replay = _replay;
+    final confirmed = await showDialog<bool>(context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, update) => AlertDialog(
+        title: const Text('تعديل الأسعار الدقيقة'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < fields.length; i++)
+              TextFormField(key: Key('drawing-exact-price-$i'),
+                initialValue: fields[i].$2.toString(),
+                textDirection: TextDirection.ltr,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                decoration: InputDecoration(labelText: fields[i].$1),
+                onChanged: (text) => update(() => values[i] = double.tryParse(text))),
+            if (!valid()) const Text('تحقق من ترتيب الأسعار والقيم المدخلة.'),
+          ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(key: const Key('drawing-exact-price-apply'),
+            onPressed: valid() ? () => Navigator.pop(dialogContext, true) : null,
+            child: const Text('تطبيق')),
+        ],
+      )));
+    if (confirmed != true || !mounted || !valid() || _drawingsLocked ||
+        revision != _loadRevision || replay != _replay) return;
+    final current = switch (kind) {
+      0 => index < _levels.length ? _levels[index] : null,
+      1 => index < _patterns.length ? _patterns[index] : null,
+      2 => index < _shortPositions.length ? _shortPositions[index] : null,
+      _ => index < _rectangles.length ? _rectangles[index] : null,
+    };
+    if (current != original) {
+      _drawingNotice('تغيرت مواضع الرسومات أثناء التحرير. أعد المحاولة.');
+      return;
+    }
+    setState(() {
+      _saveDrawingUndo();
+      switch (original) {
+        case double _:
+          _levels[index] = values[0]!;
+        case ChartPattern p:
+          final start = ChartAnchor(p.start.index, values[0]!);
+          final end = p.tool.oneAnchor ? start : ChartAnchor(p.end.index, values[1]!);
+          final offset = p.offsetAnchor == null ? null :
+            ChartAnchor(p.offsetAnchor!.index, values.last!);
+          _patterns[index] = ChartPattern(tool: p.tool, start: start, end: end,
+            offsetAnchor: offset, colorValue: p.colorValue, strokeWidth: p.strokeWidth,
+            showLabels: p.showLabels);
+        case ChartShortPosition p:
+          _shortPositions[index] = p.edited(entry: values[0], stop: values[1], target: values[2])!;
+        case ChartPriceRectangle p:
+          _rectangles[index] = p.edited(upper: values[0], lower: values[1])!;
+      }
+    });
+  }
+
   Future<void> _showObjectTree() async {
     _momentum.stop();
     final objects = <({int kind, int index, String title, String detail, int? bar})>[
@@ -2199,10 +2286,16 @@ class _ChartScreenState extends State<ChartScreen>
                 onTap: item.bar != null && item.bar! >= _displayCandles.length ? null :
                   () => Navigator.pop(sheetContext,
                     (action: 'focus', kind: item.kind, index: item.index, bar: item.bar)),
-                trailing: IconButton(key: Key('drawing-object-delete-${item.kind}-${item.index}'),
-                  tooltip: 'حذف الرسم', icon: const Icon(Icons.delete_outline),
-                  onPressed: _drawingsLocked ? null : () => Navigator.pop(sheetContext,
-                    (action: 'delete', kind: item.kind, index: item.index, bar: item.bar))),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(key: Key('drawing-object-edit-${item.kind}-${item.index}'),
+                    tooltip: 'تعديل الأسعار', icon: const Icon(Icons.edit_outlined),
+                    onPressed: _drawingsLocked ? null : () => Navigator.pop(sheetContext,
+                      (action: 'edit', kind: item.kind, index: item.index, bar: item.bar))),
+                  IconButton(key: Key('drawing-object-delete-${item.kind}-${item.index}'),
+                    tooltip: 'حذف الرسم', icon: const Icon(Icons.delete_outline),
+                    onPressed: _drawingsLocked ? null : () => Navigator.pop(sheetContext,
+                      (action: 'delete', kind: item.kind, index: item.index, bar: item.bar))),
+                ]),
               );
             })),
         ]),
@@ -2217,6 +2310,7 @@ class _ChartScreenState extends State<ChartScreen>
       3 => _rectangles.length, _ => 0,
     };
     if (result.index < 0 || result.index >= size) return;
+    if (result.action == 'edit') { await _editObjectPrices(result.kind, result.index); return; }
     if (result.action == 'focus') {
       // Re-read the current object's index after any history prepend
       // that occurred while the sheet was open.
@@ -3392,7 +3486,7 @@ class _ChartScreenState extends State<ChartScreen>
     }
     final index = _selectedLine;
     if (index == null || index >= _levels.length) return;
-    final field = TextEditingController(text: _levels[index].toStringAsFixed(3));
+    final field = TextEditingController(text: _levels[index].toString());
     try {
       await showModalBottomSheet<void>(
         context: context, showDragHandle: true,
