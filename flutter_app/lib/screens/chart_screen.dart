@@ -16,6 +16,8 @@ import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
 import '../chart/chart_sma.dart';
 import '../chart/chart_ema.dart';
+import '../chart/chart_study_engine.dart';
+import '../chart/chart_study_pane.dart';
 import '../chart/chart_source_time_grid.dart';
 import '../chart/chart_time_axis_label_layout.dart';
 import '../chart/chart_crosshair_time_label.dart';
@@ -153,6 +155,8 @@ class _ChartScreenState extends State<ChartScreen>
   ChartMagnetMode _magnetMode = ChartMagnetMode.off;
   bool _showIndicators = false;
   bool _showEma = false;
+  ChartStudy? _activeStudy;
+  final ChartStudyCache _studyCache = ChartStudyCache();
   final ChartEmaCache _emaCache = ChartEmaCache();
   List<TradeCandle>? _displayPrefixSource;
   int? _displayPrefixThrough;
@@ -1624,6 +1628,22 @@ class _ChartScreenState extends State<ChartScreen>
                 updateSheet(() {});
               },
             ),
+            DropdownButton<String>(
+              key: const Key('analysis-native-study-picker'),
+              isExpanded: true,
+              value: _activeStudy?.name ?? 'none',
+              items: [
+                const DropdownMenuItem(value: 'none', child: Text('بدون مؤشر مستقل')),
+                for (final study in ChartStudy.values)
+                  DropdownMenuItem(value: study.name, child: Text(study.title)),
+              ],
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _activeStudy = value == 'none'
+                    ? null : ChartStudy.values.byName(value));
+                updateSheet(() {});
+              },
+            ),
           ]),
         ),
       )),
@@ -2915,7 +2935,7 @@ class _ChartScreenState extends State<ChartScreen>
         _iconAction(icon: Icons.tune_outlined,
             label: 'محور التحليل', onPressed: _showAnalysisHub),
         _iconAction(icon: Icons.functions, label: 'المؤشرات',
-            active: _showIndicators || _showEma,
+            active: _showIndicators || _showEma || _activeStudy != null,
             onPressed: _showIndicatorCatalog),
         if (_panelSettings.paneButtons == ChartButtonVisibility.always ||
             (_panelSettings.paneButtons == ChartButtonVisibility.onTap &&
@@ -3008,6 +3028,7 @@ class _ChartScreenState extends State<ChartScreen>
     final candles = _displayCandles;
     final surface = colors.surface;
     final chartHint = _activeChartHint;
+    final study = _activeStudy;
     return Column(children: [
       _referenceChartHeader(candles),
       if (_mode == ChartMode.range)
@@ -3041,6 +3062,7 @@ class _ChartScreenState extends State<ChartScreen>
           ]),
         ),
       Expanded(
+        flex: 4,
         child: LayoutBuilder(builder: (context, constraints) {
           final plotWidth = math.max(1.0, constraints.maxWidth - 61);
           _momentumPlotWidth = plotWidth;
@@ -3495,6 +3517,11 @@ class _ChartScreenState extends State<ChartScreen>
           ]);
         }),
       ),
+      if (study != null && candles.isNotEmpty)
+        Expanded(flex: 1, child: ChartStudyPane(
+          key: const Key('chart-native-study-pane'), study: study,
+          lines: _studyCache.valuesFor(candles, study),
+          viewport: _viewport, candleCount: candles.length)),
       // The chart stays the dominant surface; its tool strip sits below the
       // time axis, as in the supplied mobile reference.
       // No broker-info or drawing-hint footer: chart tools meet navigation.
