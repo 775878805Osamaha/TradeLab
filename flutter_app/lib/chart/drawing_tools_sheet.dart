@@ -56,7 +56,8 @@ enum DrawingCatalogKind {
     fibonacciRetracement || fibonacciExtension || trendLine || infoLine ||
       ray || extendedLine || horizontal || horizontalRay || verticalLine ||
       crossLine || parallelChannel || shortPosition || longPosition ||
-      priceRectangle || magnet => true,
+      priceRectangle || ellipse || fibonacciTimeZone || fibonacciChannel ||
+      flatTopBottom || disjointChannel || pitchfork || magnet => true,
     _ => false,
   };
 }
