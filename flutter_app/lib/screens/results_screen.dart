@@ -191,9 +191,18 @@ class _ResultsScreenState extends State<ResultsScreen> {
                   label: const Text('قيد جديد'),
                 ),
             ]),
+            const SizedBox(height: 8),
+            TradeStatusChip(
+              key: const Key('results-ctrader-connection'),
+              label: widget.controller.ctraderConnected
+                ? 'cTrader متصل' : 'لا توجد حسابات متصلة',
+              connected: widget.controller.ctraderConnected,
+            ),
             const SizedBox(height: 6),
             Text(journal == null
-              ? 'حساب cTrader متصل لقراءة أسعار السوق. نتائج التداول التجريبي تحتاج إلى نقل سجل Room من تطبيق Android القديم أو تسجيل الصفقات في قاعدة Flutter مستقلة. لن نعرض أرصدة أو أرباحًا مفترضة.'
+              ? '${widget.controller.ctraderConnected
+                  ? "حساب cTrader متصل لقراءة أسعار السوق."
+                  : "يمكن ربط cTrader لقراءة أسعار السوق."} نتائج التداول التجريبي تحتاج إلى نقل سجل Room من تطبيق Android القديم أو تسجيل الصفقات في قاعدة Flutter مستقلة. لن نعرض أرصدة أو أرباحًا مفترضة.'
               : 'سجل محلي مستقل · لا تُرسل أوامر إلى الوسيط.',
               style: Theme.of(context).textTheme.bodySmall),
             if (journal?.busy == true) const LinearProgressIndicator(),
@@ -240,14 +249,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
     ]);
   }
 
-  Widget _summary(LedgerReport report) => GridView.count(
-        physics: const NeverScrollableScrollPhysics(),
-        shrinkWrap: true,
-        crossAxisCount: 2,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
-        mainAxisExtent: 126,
-        children: [
+  Widget _summary(LedgerReport report) {
+    final metrics = [
           _metric('صافي الربح', Icons.trending_up, TradeColors.positive,
             report.trades.isEmpty ? null : _money(report.netProfit, signed: true)),
           _metric('إجمالي الإيداعات', Icons.south_west, TradeColors.blue,
@@ -256,27 +259,46 @@ class _ResultsScreenState extends State<ResultsScreen> {
             widget.journal?.entries.isEmpty != false ? null : _money(report.openingBalance)),
           _metric('الرصيد النهائي', Icons.account_balance_outlined, TradeColors.gold,
             widget.journal?.entries.isEmpty != false ? null : _money(report.closingBalance)),
-        ],
-      );
+    ];
+    // Use the measured content height rather than a fixed grid extent.
+    // Default Card margins, font metrics and accessibility scaling differ
+    // across themes; each row grows to fit both cards without clipping.
+    return Column(children: [
+      for (var i = 0; i < metrics.length; i += 2) ...[
+        if (i > 0) const SizedBox(height: 10),
+        IntrinsicHeight(child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: metrics[i]),
+            const SizedBox(width: 10),
+            Expanded(child: metrics[i + 1]),
+          ],
+        )),
+      ],
+    ]);
+  }
 
   Widget _metric(String title, IconData icon, Color color, String? value) => TradeSurface(
         padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 102),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text(title, maxLines: 2,
+            Expanded(child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
             Icon(icon, color: color, size: 19),
           ]),
-          const Spacer(),
+          const SizedBox(height: 12),
           FittedBox(fit: BoxFit.scaleDown,
             child: Text(value ?? '—', textDirection: TextDirection.ltr,
               style: TextStyle(fontSize: 21, color: title == 'صافي الربح' && value != null
                 ? (value.startsWith('-') ? TradeColors.negative : TradeColors.positive)
                 : Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w700))),
+          const SizedBox(height: 4),
           Text(value == null ? 'لا توجد بيانات' : 'سجل محلي محقق',
               style: TextStyle(fontSize: 11,
               color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ]),
+        ])),
       );
 
   Widget _curve(LedgerReport report) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -333,7 +355,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: constraints.maxWidth >= 420 ? 3 : 2,
             mainAxisSpacing: 8, crossAxisSpacing: 8,
-            mainAxisExtent: 110,
+            mainAxisExtent: math.max(118.0,
+              35 + MediaQuery.textScalerOf(context).scale(83)),
           ),
           itemBuilder: (context, index) => TradeSurface(
             padding: const EdgeInsets.all(8),

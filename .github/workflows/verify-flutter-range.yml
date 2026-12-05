@@ -96,4 +96,13 @@ jobs:
             test/chart_comparison_test.dart \
             test/chart_price_alerts_test.dart \
             test/chart_closed_refresh_test.dart \
-            test/chart_revealed_cache_test.dart
+            test/chart_revealed_cache_test.dart \
+            test/chart_short_position_test.dart \
+            test/chart_panel_settings_test.dart \
+            test/chart_symbol_settings_test.dart \
+            test/chart_line_geometry_test.dart \
+            test/candle_prefix_test.dart \
+            test/results_connection_test.dart \
+            test/paper_ledger_test.dart \
+            test/paper_journal_controller_test.dart \
+            test/paper_trade_service_test.dart

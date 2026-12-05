@@ -1,6 +1,6 @@
 {
-  "request": "TradeLab professional interface and chart APK",
-  "source_head": "0535f892f384ca73f7468a7e7ab16f4d7c540e0e",
-  "pr": 731,
+  "request": "Retry Android APK after fixing results connection and layout regression",
+  "source_head": "70a7badca9442e55ee6d57eb4437d90a24bebabb",
+  "previous_run": 47559718586,
   "date": "2026-12-05"
 }

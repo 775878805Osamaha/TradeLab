@@ -22,7 +22,31 @@ void main() {
     expect(find.text('cTrader متصل'), findsOneWidget);
     expect(find.text('لا توجد حسابات متصلة'), findsNothing);
     expect(find.textContaining('لن نعرض أرصدة أو أرباحًا مفترضة'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
+  });
+
+  testWidgets('disconnected results report actual broker state and fit narrow cards',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 800);
+    addTearDown(tester.view.reset);
+    final controller = MarketController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: MediaQuery(
+        data: const MediaQueryData(size: Size(320, 800),
+          textScaler: TextScaler.linear(1.25)),
+        child: Scaffold(body: ResultsScreen(controller: controller)),
+      ),
+    ));
+    await tester.pump();
+    expect(find.text('لا توجد حسابات متصلة'), findsOneWidget);
+    expect(find.text('cTrader متصل'), findsNothing);
+    expect(find.textContaining('حساب cTrader متصل لقراءة'), findsNothing);
+    expect(find.text('صافي الربح'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
