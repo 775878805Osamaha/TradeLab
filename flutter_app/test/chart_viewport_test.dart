@@ -408,6 +408,19 @@ void main() {
       plotWidth: 300, candleCount: 90).index, isNull);
   });
 
+  test('time ruler gives major marks priority without covering inspection', () {
+    final layout = ChartTimeAxisLabelLayout(plotWidth: 300, leftInset: 0);
+    expect(layout.reserve(left: 200, right: 260), isTrue);
+    final selected = layout.reservePrioritized([
+      (centerX: 65.0, width: 60.0, major: false),
+      (centerX: 102.0, width: 64.0, major: true),
+      (centerX: 230.0, width: 64.0, major: true),
+      (centerX: 165.0, width: 30.0, major: false),
+      (centerX: 5.0, width: 30.0, major: true),
+    ]);
+    expect(selected, [1, 3]);
+  });
+
   test('time labels use measured spacing and stay inside the plot', () {
     final layout = ChartTimeAxisLabelLayout(plotWidth: 300, leftInset: 0);
     expect(layout.reserveCentered(centerX: 5, width: 40), isFalse);
