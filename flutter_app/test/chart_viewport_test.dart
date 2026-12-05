@@ -1,3 +1,4 @@
+import 'package:tradelab_flutter/chart/chart_drawing_drag.dart';
 import 'dart:async';
 import 'package:tradelab_flutter/chart/chart_indicator_preferences.dart';
 import 'dart:convert';
@@ -18,6 +19,47 @@ import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('off-center horizontal guide grab preserves price at rest and moves only by finger delta', () {
+    const scale = ChartPriceScale(100, 200, 400);
+    const price = 150.0;
+    final initialY = scale.y(price) + 10;
+    expect(ChartDrawingDrag.translatedPrice(price, initialY, initialY, scale), price);
+    final moved = ChartDrawingDrag.translatedPrice(price, initialY, initialY + 59, scale);
+    expect(moved, closeTo(135.25, 1e-9));
+    expect(scale.y(moved!) - scale.y(price), closeTo(59, 1e-9));
+    expect(ChartDrawingDrag.translatedPrice(price, initialY, initialY - 1000, scale), 200);
+    expect(ChartDrawingDrag.translatedPrice(price, initialY, double.nan, scale), isNull);
+  });
+
+  test('pattern and rectangle handles preserve their exact grab offsets', () {
+    const center = Offset(90, 120);
+    const finger = Offset(102, 113);
+    expect(ChartDrawingDrag.translatedHandle(center, finger, finger), center);
+    expect(ChartDrawingDrag.translatedHandle(center, finger, finger + const Offset(30, -25)),
+      const Offset(120, 95));
+    expect(ChartDrawingDrag.translatedHandle(center, finger, const Offset(double.infinity, 0)),
+      isNull);
+  });
+
+  test('pinch permanently transfers drawing gesture to navigation without centroid jump', () {
+    final gesture = ChartTouchGesture();
+    const initial = ChartViewport(barWidth: 10);
+    final pinchStart = gesture.update(viewport: initial, pointerCount: 2,
+      focalX: 170, scale: 1, deltaX: 70, plotWidth: 300, candleCount: 200);
+    expect(pinchStart, initial);
+    expect(gesture.ignoredPointerTransition, isTrue);
+    expect(ChartDrawingDrag.yieldsToNavigation(2, gesture.hadMultiTouch), isTrue);
+    final zoomed = gesture.update(viewport: initial, pointerCount: 2,
+      focalX: 170, scale: 1.4, deltaX: 0, plotWidth: 300, candleCount: 200);
+    expect(zoomed.barWidth, greaterThan(initial.barWidth));
+    final released = gesture.update(viewport: zoomed, pointerCount: 1,
+      focalX: 90, scale: 1, deltaX: -80, plotWidth: 300, candleCount: 200);
+    expect(released, zoomed);
+    expect(gesture.ignoredPointerTransition, isTrue);
+    expect(ChartDrawingDrag.yieldsToNavigation(1, gesture.hadMultiTouch), isTrue);
+    expect(ChartDrawingDrag.yieldsToNavigation(1, false), isFalse);
+  });
+
   test('indicator preferences round-trip, retain order and reject damaged fields', () {
     final settings = ChartIndicatorPreferences(
       sma: true, ema: true, supertrend: true, smaLength: 20,
