@@ -2289,6 +2289,18 @@ class _ChartScreenState extends State<ChartScreen>
         _selectDrawingMode(tool: ChartDrawingTool.crossLine);
       case DrawingCatalogKind.fibonacciExtension:
         _selectDrawingMode(tool: ChartDrawingTool.fibonacciExtension);
+      case DrawingCatalogKind.ellipse:
+        _selectDrawingMode(tool: ChartDrawingTool.ellipse);
+      case DrawingCatalogKind.fibonacciTimeZone:
+        _selectDrawingMode(tool: ChartDrawingTool.fibonacciTimeZone);
+      case DrawingCatalogKind.fibonacciChannel:
+        _selectDrawingMode(tool: ChartDrawingTool.fibonacciChannel);
+      case DrawingCatalogKind.flatTopBottom:
+        _selectDrawingMode(tool: ChartDrawingTool.flatTopBottom);
+      case DrawingCatalogKind.disjointChannel:
+        _selectDrawingMode(tool: ChartDrawingTool.disjointChannel);
+      case DrawingCatalogKind.pitchfork:
+        _selectDrawingMode(tool: ChartDrawingTool.pitchfork);
       case DrawingCatalogKind.ray:
         _selectDrawingMode(tool: ChartDrawingTool.ray);
       case DrawingCatalogKind.extendedLine:
@@ -2581,10 +2593,15 @@ class _ChartScreenState extends State<ChartScreen>
           ? _viewport.chartX(index: offset.index, candleCount: visibleCount, plotWidth: width)
           : math.min(x1, x2);
         final left = from - 15;
-        if (position.dx < left || position.dx > width) continue;
-        if (pattern.ratios.any((ratio) =>
-            (scale.y(pattern.fibonacciPrice(ratio)) - position.dy).abs() < 17)) {
-          return i;
+        if (position.dx >= left && position.dx <= width &&
+            pattern.ratios.any((ratio) =>
+              (scale.y(pattern.fibonacciPrice(ratio)) - position.dy).abs() < 17)) return i;
+        if (pattern.tool == ChartDrawingTool.fibonacciExtension && offset != null) {
+          final third = Offset(from, scale.y(offset.price));
+          if (ChartLineGeometry.distanceToStroke(position,
+            (start: Offset(x1, y1), end: Offset(x2, y2))) <= 17 ||
+              ChartLineGeometry.distanceToStroke(position,
+            (start: Offset(x2, y2), end: third)) <= 17) return i;
         }
       } else {
         final offset = pattern.offsetAnchor == null ? null : Offset(
@@ -3188,9 +3205,9 @@ class _ChartScreenState extends State<ChartScreen>
                     },
                   ),
                 ),
-                if (pattern.tool.fibonacciTool)
+                if (pattern.tool.hasRatioLabels || pattern.tool == ChartDrawingTool.infoLine)
                   SwitchListTile(
-                    title: const Text('إظهار تسميات مستويات فيبوناتشي'),
+                    title: const Text('إظهار تسميات الرسم'),
                     value: _patterns[selected].showLabels,
                     onChanged: (value) {
                       setState(() {
@@ -3389,7 +3406,7 @@ class _ChartScreenState extends State<ChartScreen>
       return _secondChannelAnchor != null
           ? (_drawingTool == ChartDrawingTool.fibonacciExtension
               ? 'امتداد فيبوناتشي: حدد نقطة بداية الإسقاط'
-              : 'القناة المتوازية: حدد النقطة الثالثة لضبط عرض القناة')
+              : 'حدد النقطة الثالثة للرسم')
           : 'المس الشارت لتحديد النقطة الثانية للرسم';
     }
     if (_drawing && _selectedPattern != null) {
@@ -4632,6 +4649,27 @@ class _CandleChartPainter extends CustomPainter {
         );
         for (final stroke in strokes) {
           canvas.drawLine(stroke.start, stroke.end, drawingPaint);
+        }
+        if (drawing.tool == ChartDrawingTool.fibonacciTimeZone && drawing.showLabels) {
+          for (final ratio in ChartLineGeometry.timeZoneRatios) {
+            final tx = x1 + (x2 - x1) * ratio;
+            if (tx < 0 || tx > axis - 18) continue;
+            _text(canvas, '$ratio', Offset(tx + 3, 20), color, 10);
+          }
+        }
+        if (drawing.tool == ChartDrawingTool.fibonacciChannel &&
+            drawing.showLabels && offset != null) {
+          final dx = x2 - x1, dy = y2 - y1;
+          final displacement = dx.abs() > 1e-8
+            ? Offset(0, offset.dy - (y1 + dy * (offset.dx - x1) / dx))
+            : Offset(offset.dx - x1, 0);
+          for (final ratio in ChartLineGeometry.channelRatios) {
+            final labelPoint = Offset(x1, y1) + displacement * ratio;
+            if (labelPoint.dx < 0 || labelPoint.dx > axis - 25 ||
+                labelPoint.dy < 14 || labelPoint.dy > chartHeight) continue;
+            _text(canvas, '${(ratio * 100).toStringAsFixed(1)}%',
+              labelPoint + const Offset(3, -14), color, 9);
+          }
         }
         if (drawing.tool == ChartDrawingTool.infoLine && drawing.showLabels) {
           final percent = drawing.percentChange;
