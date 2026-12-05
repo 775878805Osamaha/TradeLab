@@ -16,6 +16,7 @@ import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
 import '../chart/chart_sma.dart';
 import '../chart/chart_ema.dart';
+import '../chart/chart_supertrend.dart';
 import '../chart/chart_study_engine.dart';
 import '../chart/chart_study_pane.dart';
 import '../chart/chart_source_time_grid.dart';
@@ -155,6 +156,8 @@ class _ChartScreenState extends State<ChartScreen>
   ChartMagnetMode _magnetMode = ChartMagnetMode.off;
   bool _showIndicators = false;
   bool _showEma = false;
+  bool _showSupertrend = false;
+  final ChartSupertrendCache _supertrendCache = ChartSupertrendCache();
   ChartStudy? _activeStudy;
   final ChartStudyCache _studyCache = ChartStudyCache();
   final ChartEmaCache _emaCache = ChartEmaCache();
@@ -174,6 +177,8 @@ class _ChartScreenState extends State<ChartScreen>
 
   List<double?>? _emaFor(List<TradeCandle> candles) =>
       _showEma ? _emaCache.valuesFor(candles, 14) : null;
+  ChartSupertrendValues? _supertrendFor(List<TradeCandle> candles) =>
+      _showSupertrend ? _supertrendCache.valuesFor(candles) : null;
   bool _showShortLabels = true;
   int _visibleThrough = 60;
   ChartViewport _viewport = const ChartViewport(
@@ -1602,7 +1607,7 @@ class _ChartScreenState extends State<ChartScreen>
     await showModalBottomSheet<void>(context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(child: StatefulBuilder(
-        builder: (context, updateSheet) => Padding(
+        builder: (context, updateSheet) => SingleChildScrollView(child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const TradeSectionTitle('المؤشرات'),
@@ -1628,6 +1633,15 @@ class _ChartScreenState extends State<ChartScreen>
                 updateSheet(() {});
               },
             ),
+            SwitchListTile(
+              key: const Key('analysis-supertrend-toggle'),
+              title: const Text('Supertrend (3, 10)'),
+              value: _showSupertrend,
+              onChanged: (value) {
+                setState(() => _showSupertrend = value);
+                updateSheet(() {});
+              },
+            ),
             DropdownButton<String>(
               key: const Key('analysis-native-study-picker'),
               isExpanded: true,
@@ -1645,7 +1659,7 @@ class _ChartScreenState extends State<ChartScreen>
               },
             ),
           ]),
-        ),
+        )),
       )),
     );
   }
@@ -2095,7 +2109,9 @@ class _ChartScreenState extends State<ChartScreen>
       ChartPriceScale.visible(candles, _viewport, width, math.max(1, height - 24),
         topMarginPercent: _panelSettings.topMarginPercent,
         bottomMarginPercent: _panelSettings.bottomMarginPercent,
-        includeSma: _showIndicators, emaValues: _emaFor(candles));
+        includeSma: _showIndicators, emaValues: _emaFor(candles),
+        overlays: [if (_supertrendFor(candles) case final value?)
+          ...[value.up, value.down]]);
 
   int? _hitLine(double y, ChartPriceScale scale) {
     for (var index = _levels.length - 1; index >= 0; index--) {
@@ -2935,7 +2951,7 @@ class _ChartScreenState extends State<ChartScreen>
         _iconAction(icon: Icons.tune_outlined,
             label: 'محور التحليل', onPressed: _showAnalysisHub),
         _iconAction(icon: Icons.functions, label: 'المؤشرات',
-            active: _showIndicators || _showEma || _activeStudy != null,
+            active: _showIndicators || _showEma || _showSupertrend || _activeStudy != null,
             onPressed: _showIndicatorCatalog),
         if (_panelSettings.paneButtons == ChartButtonVisibility.always ||
             (_panelSettings.paneButtons == ChartButtonVisibility.onTap &&
@@ -3426,6 +3442,7 @@ class _ChartScreenState extends State<ChartScreen>
                   showShortLabels: _showShortLabels,
                   indicator: _showIndicators,
                   emaValues: _emaFor(candles),
+                  supertrend: _supertrendFor(candles),
                   panel: _panelSettings,
                   scaleSettings: _scaleSettings,
                   symbolSettings: _symbolSettings,
@@ -3668,6 +3685,7 @@ class _CandleChartPainter extends CustomPainter {
     required this.showShortLabels,
     required this.indicator,
     required this.emaValues,
+    required this.supertrend,
     required this.panel,
     required this.scaleSettings,
     required this.symbolSettings,
@@ -3693,6 +3711,7 @@ class _CandleChartPainter extends CustomPainter {
   final bool showShortLabels;
   final bool indicator;
   final List<double?>? emaValues;
+  final ChartSupertrendValues? supertrend;
   final ChartPanelSettings panel;
   final ChartScaleSettings scaleSettings;
   final ChartSymbolSettings symbolSettings;
@@ -3717,7 +3736,8 @@ class _CandleChartPainter extends CustomPainter {
     final scale = ChartPriceScale.visible(candles, viewport, axis, chartHeight,
       topMarginPercent: panel.topMarginPercent,
       bottomMarginPercent: panel.bottomMarginPercent,
-      includeSma: indicator, emaValues: emaValues);
+      includeSma: indicator, emaValues: emaValues,
+      overlays: [if (supertrend case final value?) ...[value.up, value.down]]);
     final maximum = scale.maximum;
     final minimum = scale.minimum;
     double y(double price) => scale.y(price);
@@ -3842,6 +3862,34 @@ class _CandleChartPainter extends CustomPainter {
       }
       canvas.drawPath(path, Paint()..color = const Color(0xFFF59E0B)
         ..strokeWidth = 1.6..style = PaintingStyle.stroke);
+    }
+    final st = supertrend;
+    if (st != null) {
+      for (final (values, color) in [
+        (st.up, const Color(0xFF26A69A)),
+        (st.down, const Color(0xFFEF5350)),
+      ]) {
+        if (values.length != candles.length) continue;
+        final path = Path();
+        var started = false;
+        for (var i = start; i < ending; i++) {
+          final value = values[i];
+          if (value == null || !value.isFinite) {
+            started = false;
+            continue;
+          }
+          final x = viewport.chartX(index: i,
+            candleCount: candles.length, plotWidth: axis);
+          if (started) {
+            path.lineTo(x, y(value));
+          } else {
+            path.moveTo(x, y(value));
+            started = true;
+          }
+        }
+        canvas.drawPath(path, Paint()..color = color
+          ..strokeWidth = 1.6..style = PaintingStyle.stroke);
+      }
     }
     for (var index = 0; index < levels.length; index++) {
       final levelY = y(levels[index]);
@@ -3981,6 +4029,15 @@ class _CandleChartPainter extends CustomPainter {
     }
     if (ema != null && ema.isNotEmpty && ema.last != null) {
       annotate(ema.last!, const Color(0xFFF59E0B), scaleSettings.indicatorLabels);
+    }
+    if (st != null && st.up.isNotEmpty && st.down.isNotEmpty) {
+      final up = st.up.last, down = st.down.last;
+      if (up != null) {
+        annotate(up, const Color(0xFF26A69A), scaleSettings.indicatorLabels);
+      }
+      if (down != null) {
+        annotate(down, const Color(0xFFEF5350), scaleSettings.indicatorLabels);
+      }
     }
     // Only a fresh verified quote received by an existing market request.
     // Replay does not display contemporary BID/ASK over historical candles.
@@ -4238,6 +4295,7 @@ class _CandleChartPainter extends CustomPainter {
       old.replayActive != replayActive ||
       old.crosshair != crosshair || old.indicator != indicator ||
       !identical(old.emaValues, emaValues) ||
+      !identical(old.supertrend, supertrend) ||
       !listEquals(old.levels, levels) ||
       !listEquals(old.patterns, patterns) ||
       !listEquals(old.shortPositions, shortPositions) ||

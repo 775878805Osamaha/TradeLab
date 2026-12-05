@@ -374,6 +374,12 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('analysis-action-indicators')));
     await tester.tap(find.byKey(const Key('analysis-action-indicators')));
     await tester.pumpAndSettle();
+    final trendToggle = find.byKey(const Key('analysis-supertrend-toggle'));
+    expect(trendToggle, findsOneWidget);
+    await tester.ensureVisible(trendToggle);
+    await tester.tap(trendToggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(trendToggle).value, isTrue);
     final picker = find.byKey(const Key('analysis-native-study-picker'));
     expect(picker, findsOneWidget);
     await tester.tap(picker);
