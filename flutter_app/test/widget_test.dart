@@ -614,6 +614,33 @@ void main() {
     await tester.pumpAndSettle();
     expect((painter().priceScale as ChartPriceScale).inverted, isTrue);
     expect(find.byKey(const Key('chart-ohlc-readout')), findsOneWidget);
+    final longTool = find.byKey(const Key('drawing-rail-favorite-longPosition'));
+    expect(longTool, findsOneWidget);
+    await tester.ensureVisible(longTool);
+    await tester.tap(longTool);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('مركز شراء: المس الشارت'), findsOneWidget);
+    Offset sourcePoint(int index, double price) {
+      final bounds = tester.getRect(chart);
+      final v = painter().viewport as ChartViewport;
+      final scale = painter().priceScale as ChartPriceScale;
+      return Offset(bounds.left + v.chartX(index: index,
+        candleCount: original.length as int, plotWidth: bounds.width - 61),
+        bounds.top + scale.y(price));
+    }
+    await tester.tapAt(sourcePoint(77, 35080));
+    await tester.pumpAndSettle();
+    expect(find.text('حدد وقف الخسارة أسفل سعر الدخول'), findsOneWidget);
+    await tester.tapAt(sourcePoint(81, 35070));
+    await tester.pumpAndSettle();
+    expect(find.text('حدد الهدف فوق سعر الدخول'), findsOneWidget);
+    await tester.tapAt(sourcePoint(87, 35095));
+    await tester.pumpAndSettle();
+    final positions = painter().shortPositions as List;
+    expect(positions.length, 1);
+    expect(positions.single.isLong, isTrue);
+    expect(positions.single.risk, closeTo(10, .001));
+    expect(positions.single.reward, closeTo(15, .001));
     expect(historyRequests, 1);
     expect(tester.takeException(), isNull);
   });
