@@ -1,8 +1,9 @@
 import 'dart:math' as math;
 
 import '../data/tradelab_data.dart';
+import 'chart_rolling_extrema.dart';
 
-enum ChartStudy { rsi, atr, macd, dmi, stochastic, roc, cci }
+enum ChartStudy { rsi, atr, macd, dmi, stochastic, roc, cci, williamsR, momentum, awesomeOscillator, choppiness }
 
 typedef ChartStudyParameters = ({int length, int slow, int signal});
 
@@ -13,6 +14,8 @@ extension ChartStudyTitle on ChartStudy {
     ChartStudy.stochastic => (length: 14, slow: 3, signal: 3),
     ChartStudy.roc => (length: 9, slow: 0, signal: 0),
     ChartStudy.cci => (length: 20, slow: 0, signal: 0),
+    ChartStudy.momentum => (length: 10, slow: 0, signal: 0),
+    ChartStudy.awesomeOscillator => (length: 5, slow: 34, signal: 0),
     _ => (length: 14, slow: 0, signal: 0),
   };
 
@@ -27,6 +30,10 @@ extension ChartStudyTitle on ChartStudy {
     ChartStudy.stochastic => 'Stochastic ${p.length}/${p.slow}/${p.signal}',
     ChartStudy.roc => 'ROC ${p.length}',
     ChartStudy.cci => 'CCI ${p.length}',
+    ChartStudy.williamsR => 'Williams %R ${p.length}',
+    ChartStudy.momentum => 'Momentum ${p.length}',
+    ChartStudy.awesomeOscillator => 'AO ${p.length}/${p.slow}',
+    ChartStudy.choppiness => 'CHOP ${p.length}',
   };
 
   bool accepts(ChartStudyParameters p) {
@@ -40,7 +47,9 @@ extension ChartStudyTitle on ChartStudy {
       ChartStudy.dmi => bounded(p.signal),
       ChartStudy.stochastic => bounded(p.slow) && bounded(p.signal),
       ChartStudy.roc => true,
-      ChartStudy.cci => p.length >= 2,
+      ChartStudy.cci || ChartStudy.choppiness => p.length >= 2,
+      ChartStudy.williamsR || ChartStudy.momentum => true,
+      ChartStudy.awesomeOscillator => bounded(p.slow) && p.length < p.slow,
     };
   }
 }
@@ -77,6 +86,10 @@ class ChartStudyEngine {
       ChartStudy.stochastic => _stochastic(candles, p),
       ChartStudy.roc => [ChartStudyLine('ROC', _roc(close, p.length), 0xFF2962FF)],
       ChartStudy.cci => [ChartStudyLine('CCI', _cci(candles, p.length), 0xFF7E57C2)],
+      ChartStudy.williamsR => [ChartStudyLine('%R', _rangeOscillator(candles, p.length, williams: true), 0xFF7E57C2)],
+      ChartStudy.momentum => [ChartStudyLine('MOM', _momentum(close, p.length), 0xFF2962FF)],
+      ChartStudy.awesomeOscillator => [ChartStudyLine('AO', _awesome(candles, p.length, p.slow), 0xFF26A69A, histogram: true)],
+      ChartStudy.choppiness => [ChartStudyLine('CHOP', _choppiness(candles, p.length), 0xFF2962FF)],
     });
   }
 
@@ -98,22 +111,65 @@ class ChartStudyEngine {
 
   static List<ChartStudyLine> _stochastic(
       List<TradeCandle> candles, ChartStudyParameters p) {
-    final raw = List<double?>.filled(candles.length, null);
-    for (var i = p.length - 1; i < candles.length; i++) {
-      var low = double.infinity, high = double.negativeInfinity;
-      for (var j = i - p.length + 1; j <= i; j++) {
-        low = math.min(low, candles[j].low);
-        high = math.max(high, candles[j].high);
-      }
-      if (high.isFinite && low.isFinite && high > low &&
-          candles[i].close.isFinite) {
-        raw[i] = 100 * (candles[i].close - low) / (high - low);
-      }
-    }
+    final raw = _rangeOscillator(candles, p.length);
     final k = _smooth(raw, p.slow);
     final d = _smooth(k, p.signal);
     return [ChartStudyLine('%K', k, 0xFF2962FF),
       ChartStudyLine('%D', d, 0xFFFF9800)];
+  }
+
+  static List<double?> _rangeOscillator(List<TradeCandle> candles, int length,
+      {bool williams = false}) {
+    final window = ChartRollingExtrema(length);
+    final out = List<double?>.filled(candles.length, null);
+    for (var i = 0; i < candles.length; i++) {
+      final c = candles[i];
+      final range = window.add(c.high, c.low);
+      if (range == null || range.high <= range.low || !c.close.isFinite) continue;
+      out[i] = williams ? -100 * (range.high - c.close) / (range.high - range.low)
+          : 100 * (c.close - range.low) / (range.high - range.low);
+    }
+    return out;
+  }
+
+  static List<double?> _momentum(List<double> close, int length) {
+    final out = List<double?>.filled(close.length, null);
+    for (var i = length; i < close.length; i++) {
+      final change = close[i] - close[i - length];
+      if (change.isFinite) out[i] = change;
+    }
+    return out;
+  }
+
+  static List<double?> _awesome(List<TradeCandle> candles, int fast, int slow) {
+    final median = candles.map<double?>((b) => (b.high + b.low) / 2).toList();
+    final a = _smooth(median, fast), b = _smooth(median, slow);
+    return List<double?>.generate(candles.length, (i) =>
+      a[i] == null || b[i] == null ? null : a[i]! - b[i]!);
+  }
+
+  static List<double?> _choppiness(List<TradeCandle> candles, int length) {
+    final out = List<double?>.filled(candles.length, null);
+    final window = ChartRollingExtrema(length);
+    final tr = List<double?>.filled(candles.length, null);
+    var total = 0.0, valid = 0;
+    for (var i = 0; i < candles.length; i++) {
+      final c = candles[i];
+      final range = window.add(c.high, c.low);
+      final previous = i == 0 ? c.close : candles[i - 1].close;
+      final value = i == 0 ? c.high - c.low : math.max(c.high - c.low,
+          math.max((c.high - previous).abs(), (c.low - previous).abs()));
+      if (value.isFinite && value >= 0 && c.high >= c.low) {
+        tr[i] = value; total += value; valid++;
+      }
+      if (i >= length && tr[i - length] != null) {
+        total -= tr[i - length]!; valid--;
+      }
+      if (range == null || valid != length || range.high <= range.low || total <= 0) continue;
+      final ratio = total / (range.high - range.low);
+      if (ratio.isFinite && ratio > 0) out[i] = 100 * math.log(ratio) / math.log(length);
+    }
+    return out;
   }
 
   static List<double?> _roc(List<double> close, int length) {
