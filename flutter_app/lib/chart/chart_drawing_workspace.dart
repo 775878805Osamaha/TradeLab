@@ -32,6 +32,48 @@ abstract final class ChartDrawingWorkspace {
     value.$4.map((p) => p.shifted(earlier)).toList(),
   );
 
+  /// Rebuild a complete snapshot against a new Range event mapping. A
+  /// partially mapped snapshot is not safe for undo/redo.
+  static ChartDrawingSnapshot? remap(ChartDrawingSnapshot value,
+      int? Function(ChartAnchor) resolve) {
+    final patterns = <ChartPattern>[];
+    final positions = <ChartShortPosition>[];
+    final rectangles = <ChartPriceRectangle>[];
+    for (final p in value.$2) {
+      final first = resolve(p.start), last = resolve(p.end);
+      final offset = p.offsetAnchor == null ? null : resolve(p.offsetAnchor!);
+      if (first == null || last == null || (p.offsetAnchor != null && offset == null)) return null;
+      if (first < 0 || last < 0 || (offset != null && offset < 0)) return null;
+      patterns.add(p.reanchored(first, last, offsetIndex: offset));
+    }
+    for (final p in value.$3) {
+      final first = resolve(ChartAnchor(p.startIndex, p.entry));
+      final last = resolve(ChartAnchor(p.endIndex, p.entry));
+      if (first == null || last == null || first < 0 || last < 0) return null;
+      positions.add(p.reanchored(first, last));
+    }
+    for (final p in value.$4) {
+      final first = resolve(ChartAnchor(p.startIndex, p.upper));
+      final last = resolve(ChartAnchor(p.endIndex, p.upper));
+      if (first == null || last == null || first == last || first < 0 || last < 0) return null;
+      rectangles.add(p.reanchored(first, last));
+    }
+    return (List<double>.of(value.$1), patterns, positions, rectangles);
+  }
+
+  /// Keep only the contiguous tail of undo/redo snapshots that can still
+  /// be mapped completely. Do not skip an ambiguous intermediate edit.
+  static List<ChartDrawingSnapshot> remapStack(List<ChartDrawingSnapshot> stack,
+      int? Function(ChartAnchor) resolve) {
+    final result = <ChartDrawingSnapshot>[];
+    for (final snapshot in stack.reversed) {
+      final mapped = remap(snapshot, resolve);
+      if (mapped == null) break;
+      result.add(mapped);
+    }
+    return result.reversed.toList();
+  }
+
   static Map<int, int> _index(List<int> timestamps) {
     final result = <int, int>{};
     for (var i = 0; i < timestamps.length; i++) {
