@@ -60,7 +60,6 @@ import '../data/range_tick_store.dart';
 import '../data/tradelab_data.dart';
 import '../data/market_api.dart';
 import '../data/market_candle_store.dart';
-import '../data/ctrader_candle_stitcher.dart';
 import '../data/market_controller.dart';
 import '../paper/paper_journal_controller.dart';
 import '../paper/paper_ledger.dart';
@@ -388,8 +387,8 @@ class _ChartScreenState extends State<ChartScreen>
     _accountBefore = widget.controller.accountId;
     widget.controller.addListener(_onMarketUpdate);
     widget.symbolRequest?.addListener(_onSymbolRequest);
-    // Poll only broker-closed candles. Never update Replay or request
-    // synthetic OHLC from non-cTrader sources.
+    // Poll only verified closed candles for the selected provider.
+    // Never update Replay, background tabs or tick-based Range history.
     _closedCandleTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) => unawaited(_refreshClosedCandles()),

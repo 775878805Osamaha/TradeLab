@@ -965,6 +965,57 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('closed Binance refresh works without alerts and recovers without clearing history', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    var requests = 0, count = 3;
+    var fail = false;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]',200);
+      requests++;
+      if (fail) return http.Response('unavailable',503);
+      return http.Response(jsonEncode(List.generate(count,(i) {
+        final t = 1700000000000+i*60000;
+        return [t,'35000','35200','34700','35100','1',t+59999];
+      })),200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390,844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller:controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')),'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    dynamic painter() => tester.widget<CustomPaint>(find.descendant(
+      of:chart,matching:find.byType(CustomPaint)).first).painter;
+    expect(painter().candles.length,3);
+    expect(requests,1);
+    count = 4;
+    await tester.pump(const Duration(seconds:31));
+    await tester.pumpAndSettle();
+    expect(requests,2);
+    expect(painter().candles.length,4);
+    fail = true;
+    await tester.pump(const Duration(seconds:30));
+    await tester.pumpAndSettle();
+    expect(requests,3);
+    expect(find.byKey(const Key('chart-refresh-warning')),findsOneWidget);
+    expect(painter().candles.length,4);
+    fail = false;
+    count = 5;
+    await tester.tap(find.text('إعادة الاتصال'));
+    await tester.pumpAndSettle();
+    expect(requests,4);
+    expect(find.byKey(const Key('chart-refresh-warning')),findsNothing);
+    expect(painter().candles.length,5);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('comparison and price alert pages execute with verified source fixtures',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
