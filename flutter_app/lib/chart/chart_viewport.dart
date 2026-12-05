@@ -205,7 +205,10 @@ class ChartViewport {
   /// future whitespace to the last candle (important for Replay correctness).
   int? indexAt({required double x, required double plotWidth,
       required int candleCount}) {
-    if (candleCount <= 0 || x < 0 || x > plotWidth) return null;
+    if (candleCount <= 0 || !x.isFinite || !plotWidth.isFinite ||
+        plotWidth <= 0 || !barWidth.isFinite || barWidth <= 0 ||
+        !scrollBars.isFinite || !rightMarginBars.isFinite ||
+        x < 0 || x > plotWidth) return null;
     final index = ((x - plotWidth) / barWidth +
         candleCount - scrollBars - .5 + rightMarginBars).round();
     return index < 0 || index >= candleCount ? null : index;
@@ -249,6 +252,20 @@ class ChartViewport {
       rightMarginBars: rightMarginBars,
       scrollBars: _boundedScroll(anchoredScroll, plotWidth, candleCount, width),
     );
+  }
+
+  /// A drag on the bottom ruler adjusts bar spacing independently from
+  /// the price scale. The source bar at the initial finger x stays fixed
+  /// unless history/whitespace bounds make that position unreachable.
+  ChartViewport dragTimeAxis({required double deltaX, required double anchorX,
+      required double plotWidth, required int candleCount}) {
+    if (!deltaX.isFinite || !anchorX.isFinite || !plotWidth.isFinite ||
+        plotWidth <= 0 || candleCount <= 0 || !barWidth.isFinite ||
+        barWidth <= 0 || deltaX == 0) return this;
+    final anchor = anchorX.clamp(0.0, plotWidth).toDouble();
+    final factor = math.exp(deltaX.clamp(-120.0, 120.0) / 180);
+    return pinch(scale: factor, initialFocalX: anchor,
+      currentFocalX: anchor, plotWidth: plotWidth, candleCount: candleCount);
   }
 
   /// Keep the same historical candle under the same x-coordinate after
