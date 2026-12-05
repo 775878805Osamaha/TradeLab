@@ -1,8 +1,70 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
+import 'package:tradelab_flutter/chart/chart_sma.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('autoscale excludes padded offscreen candle cells', () {
+    const viewport = ChartViewport(barWidth: 10, scrollBars: 10);
+    expect(viewport.visibleIndices(plotWidth: 300, candleCount: 100),
+        (58, 92));
+    expect(viewport.visibleIndices(
+        plotWidth: 300, candleCount: 100, overdraw: 0), (60, 90));
+    final candles = List.generate(100, (i) =>
+        i == 59 || i == 90
+            ? TradeCandle(100, 10000, 1, 100)
+            : TradeCandle(100, 102, 98, 101));
+    final scale = ChartPriceScale.visible(candles, viewport, 300, 400);
+    expect(scale.maximum, lessThan(103));
+    expect(scale.minimum, greaterThan(97));
+    expect(viewport.visibleIndices(plotWidth: double.nan, candleCount: 100),
+        (0, 0));
+  });
+
+  test('pinch immediately reverses at both zoom limits', () {
+    for (final zoomIn in [true, false]) {
+      final gesture = ChartTouchGesture();
+      var viewport = const ChartViewport(barWidth: 10, scrollBars: 30);
+      void update(double scale) {
+        viewport = gesture.update(viewport: viewport, pointerCount: 2,
+          focalX: 150, scale: scale, deltaX: 0,
+          plotWidth: 300, candleCount: 1000);
+      }
+      update(1);
+      update(zoomIn ? 100 : .01);
+      expect(viewport.barWidth, zoomIn
+          ? ChartViewport.maxBarWidth : ChartViewport.minBarWidth);
+      update(zoomIn ? 90 : .011);
+      expect(viewport.barWidth, zoomIn
+          ? lessThan(ChartViewport.maxBarWidth)
+          : greaterThan(ChartViewport.minBarWidth));
+    }
+  });
+
+  test('clamped drag does not accumulate imaginary momentum', () {
+    final gesture = ChartTouchGesture();
+    const viewport = ChartViewport(scrollBars: 99);
+    final result = gesture.update(viewport: viewport, pointerCount: 1,
+        focalX: 150, scale: 1, deltaX: 100,
+        plotWidth: 300, candleCount: 100);
+    expect(result, viewport);
+    expect(gesture.horizontalTravel, 0);
+  });
+
+  test('SMA12 has full-window warmup and stable causal values', () {
+    final candles = List.generate(25, (i) {
+      final p = i.toDouble() + 1;
+      return TradeCandle(p, p, p, p);
+    });
+    expect(ChartSma.at(candles, 10, 12), isNull);
+    expect(ChartSma.at(candles, 11, 12), 6.5);
+    expect(ChartSma.at(candles, 12, 12), 7.5);
+    expect(ChartSma.at(candles, 24, 12), 19.5);
+    final prefix = candles.take(13).toList();
+    expect(ChartSma.at(prefix, 12, 12), ChartSma.at(candles, 12, 12));
+    expect(ChartSma.at(prefix, 13, 12), isNull);
+  });
+
   test('a left drag creates right-side whitespace and centers the last bar', () {
     const initial = ChartViewport();
     final next = initial.pan(deltaX: -150, plotWidth: 300, candleCount: 90);
