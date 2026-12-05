@@ -294,6 +294,17 @@ class ChartViewport {
     );
   }
 
+  /// Center a confirmed candle without changing zoom, source or replay count.
+  ChartViewport focusBar({required int index, required double plotWidth,
+      required int candleCount}) {
+    if (index < 0 || index >= candleCount || !plotWidth.isFinite ||
+        plotWidth <= 0 || !barWidth.isFinite || barWidth <= 0) return this;
+    final proposed = candleCount - index - .5 + rightMarginBars -
+        plotWidth / (2 * barWidth);
+    return ChartViewport(barWidth: barWidth, rightMarginBars: rightMarginBars,
+      scrollBars: _boundedScroll(proposed, plotWidth, candleCount, barWidth));
+  }
+
   ChartViewport jumpToLatest() => ChartViewport(
     barWidth: barWidth, rightMarginBars: rightMarginBars);
 
