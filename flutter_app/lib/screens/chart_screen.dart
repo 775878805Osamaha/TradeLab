@@ -613,6 +613,7 @@ class _ChartScreenState extends State<ChartScreen>
         }
       },
       onLongPressStart: (details) {
+        if (candles.isEmpty || details.localPosition.dx > plotWidth) return;
         _momentum.stop();
         setState(() {
           _crosshair = null;
@@ -620,8 +621,9 @@ class _ChartScreenState extends State<ChartScreen>
         });
       },
       onLongPressMoveUpdate: (details) {
-        if (details.localPosition.isFinite) {
-          setState(() => _studyCrosshairX = details.localPosition.dx);
+        if (_studyCrosshairX != null && details.localPosition.isFinite) {
+          setState(() => _studyCrosshairX =
+            details.localPosition.dx.clamp(0.0, plotWidth).toDouble());
         }
       },
       // Like TradingView mobile, lifting the finger retains inspection.
@@ -629,9 +631,6 @@ class _ChartScreenState extends State<ChartScreen>
         if (_sharedCrosshairX != null) {
           setState(() { _crosshair = null; _studyCrosshairX = null; });
         }
-      },
-      onLongPressCancel: () {
-        if (_studyCrosshairX != null) setState(() => _studyCrosshairX = null);
       },
       child: ChartStudyPane(
         key: Key('chart-native-study-pane-${study.name}'),
@@ -4247,9 +4246,6 @@ class _ChartScreenState extends State<ChartScreen>
               setState(() => _crosshair = Offset(
                 details.localPosition.dx.clamp(0.0, plotWidth).toDouble(),
                 details.localPosition.dy.clamp(0.0, priceScale.height).toDouble()));
-            },
-            onLongPressCancel: () {
-              if (_crosshair != null) setState(() => _crosshair = null);
             },
             onTapUp: (details) {
               // Inspection is dismissed by an explicit tap, not finger lift.
