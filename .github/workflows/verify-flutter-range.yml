@@ -88,4 +88,8 @@ jobs:
             test/chart_navigation_drawing_upgrade_test.dart \
             test/drawing_tools_sheet_test.dart \
             test/chart_drawing_workspace_test.dart \
-            test/chart_layout_library_test.dart
+            test/chart_layout_library_test.dart \
+            test/chart_navigation_test.dart \
+            test/chart_axis_ticks_test.dart \
+            test/watchlist_controller_test.dart \
+            test/chart_study_visual_style_test.dart

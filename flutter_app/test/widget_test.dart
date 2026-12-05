@@ -455,6 +455,45 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('go to date uses only loaded timestamps and keeps chart source', (tester) async {
+    final first = DateTime.utc(2026, 1, 1, 12).millisecondsSinceEpoch;
+    var requests = 0;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      requests++;
+      return http.Response(jsonEncode(List.generate(120, (i) {
+        final time = first + i * 60000;
+        return [time, '35000', '35200', '34700', '35100', '1', time + 59999];
+      })), 200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    final go = find.byTooltip('الانتقال إلى تاريخ');
+    await tester.ensureVisible(go);
+    await tester.tap(go);
+    await tester.pumpAndSettle();
+    expect(find.text('الانتقال إلى تاريخ (UTC)'), findsOneWidget);
+    await tester.tap(find.text('انتقال'));
+    await tester.pumpAndSettle();
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    final dynamic painter = tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    final viewport = painter.viewport as ChartViewport;
+    expect(viewport.scrollBars, greaterThan(0));
+    expect(requests, 1);
+    expect(find.text('شموع Binance'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('watchlist opens chart and never retains another instrument candles', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
