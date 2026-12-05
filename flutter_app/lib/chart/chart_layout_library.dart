@@ -25,12 +25,25 @@ class ChartLayoutPreset {
     },
   };
 
+  static bool _equal(Object? a, Object? b) {
+    if (a is Map && b is Map) {
+      return a.length == b.length && a.keys.every((k) => b.containsKey(k) && _equal(a[k], b[k]));
+    }
+    if (a is List && b is List) {
+      return a.length == b.length && List.generate(a.length, (i) => i)
+        .every((i) => _equal(a[i], b[i]));
+    }
+    return a == b;
+  }
+
+  static bool _sameEncoding(String a, String b) => _equal(jsonDecode(a), jsonDecode(b));
+
   static ChartLayoutPreset decode(Object? raw) {
     if (raw is! Map<String, dynamic> || raw['indicators'] is! String) {
       throw const FormatException('Invalid preset');
     }
     final indicators = ChartIndicatorPreferences.decode(raw['indicators'] as String);
-    if (jsonEncode(jsonDecode(raw['indicators'] as String)) != indicators.encode()) {
+    if (!_sameEncoding(raw['indicators'] as String, indicators.encode())) {
       throw const FormatException('Invalid or unsupported indicator settings');
     }
     if (!raw.containsKey('kind')) {
@@ -45,8 +58,9 @@ class ChartLayoutPreset {
     final panel = ChartPanelSettings.decode(raw['panel'] as String);
     final scale = ChartScaleSettings.decode(raw['scale'] as String);
     final symbol = ChartSymbolSettings.decode(raw['symbol'] as String);
-    if (panel.encode() != raw['panel'] || scale.encode() != raw['scale'] ||
-        symbol.encode() != raw['symbol']) throw const FormatException('Invalid settings');
+    if (!_sameEncoding(panel.encode(), raw['panel'] as String) ||
+        !_sameEncoding(scale.encode(), raw['scale'] as String) ||
+        !_sameEncoding(symbol.encode(), raw['symbol'] as String)) throw const FormatException('Invalid settings');
     return ChartLayoutPreset(indicators: indicators, kind: kind,
       panel: panel, scale: scale, symbol: symbol);
   }
