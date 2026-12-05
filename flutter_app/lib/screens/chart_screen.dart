@@ -145,6 +145,7 @@ class _ChartScreenState extends State<ChartScreen>
   final _drawingFavoritesStorage = const FlutterSecureStorage();
   bool _showFavoriteShortcuts = true;
   bool _placingShort = false;
+  bool _placingLongPosition = false;
   bool _placingRectangle = false;
   ChartAnchor? _rectangleFirstCorner;
   final List<ChartPriceRectangle> _rectangles = [];
@@ -2031,7 +2032,8 @@ class _ChartScreenState extends State<ChartScreen>
       ('الخطوط الأفقية', _levels.length),
       ('رسومات الاتجاه وفيبوناتشي', _patterns.length),
       ('مناطق السعر', _rectangles.length),
-      ('مراكز البيع التجريبية', _shortPositions.length),
+      ('مراكز البيع التجريبية', _shortPositions.where((p) => !p.isLong).length),
+      ('مراكز الشراء التجريبية', _shortPositions.where((p) => p.isLong).length),
     ];
     await showModalBottomSheet<void>(context: context,
       showDragHandle: true,
@@ -2253,6 +2255,12 @@ class _ChartScreenState extends State<ChartScreen>
         _selectDrawingMode(tool: ChartDrawingTool.fibonacci);
       case DrawingCatalogKind.trendLine:
         _selectDrawingMode(tool: ChartDrawingTool.trendLine);
+      case DrawingCatalogKind.infoLine:
+        _selectDrawingMode(tool: ChartDrawingTool.infoLine);
+      case DrawingCatalogKind.crossLine:
+        _selectDrawingMode(tool: ChartDrawingTool.crossLine);
+      case DrawingCatalogKind.fibonacciExtension:
+        _selectDrawingMode(tool: ChartDrawingTool.fibonacciExtension);
       case DrawingCatalogKind.ray:
         _selectDrawingMode(tool: ChartDrawingTool.ray);
       case DrawingCatalogKind.extendedLine:
@@ -2267,6 +2275,8 @@ class _ChartScreenState extends State<ChartScreen>
         _selectDrawingMode(tool: ChartDrawingTool.parallelChannel);
       case DrawingCatalogKind.shortPosition:
         _selectDrawingMode(short: true);
+      case DrawingCatalogKind.longPosition:
+        _selectDrawingMode(short: true, longPosition: true);
       case DrawingCatalogKind.priceRectangle:
         _selectDrawingMode(rectangle: true);
       case DrawingCatalogKind.magnet:
@@ -2537,10 +2547,14 @@ class _ChartScreenState extends State<ChartScreen>
           candleCount: visibleCount, plotWidth: width);
       final y1 = scale.y(pattern.start.price);
       final y2 = scale.y(pattern.end.price);
-      if (pattern.tool == ChartDrawingTool.fibonacci) {
-        final left = math.min(x1, x2) - 15;
+      if (pattern.tool.fibonacciTool) {
+        final offset = pattern.offsetAnchor;
+        final from = pattern.tool == ChartDrawingTool.fibonacciExtension && offset != null
+          ? _viewport.chartX(index: offset.index, candleCount: visibleCount, plotWidth: width)
+          : math.min(x1, x2);
+        final left = from - 15;
         if (position.dx < left || position.dx > width) continue;
-        if (ChartPattern.fibonacciRatios.any((ratio) =>
+        if (pattern.ratios.any((ratio) =>
             (scale.y(pattern.fibonacciPrice(ratio)) - position.dy).abs() < 17)) {
           return i;
         }
@@ -2631,20 +2645,25 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _placeShortAt(ChartAnchor anchor) {
     if (_shortEntryAnchor == null) {
+      if (!anchor.price.isFinite || anchor.price <= 0) return;
       _shortEntryAnchor = anchor;
       _shortStopPrice = null;
     } else if (_shortStopPrice == null) {
-      if (anchor.price <= _shortEntryAnchor!.price) return;
+      if (anchor.price <= 0 || (_placingLongPosition
+          ? anchor.price >= _shortEntryAnchor!.price
+          : anchor.price <= _shortEntryAnchor!.price)) return;
       _shortStopPrice = anchor.price;
     } else {
-      if (anchor.price >= _shortEntryAnchor!.price) return;
+      if (anchor.price <= 0 || (_placingLongPosition
+          ? anchor.price <= _shortEntryAnchor!.price
+          : anchor.price >= _shortEntryAnchor!.price)) return;
       _saveDrawingUndo();
       _shortPositions.add(ChartShortPosition(
         startIndex: math.min(_shortEntryAnchor!.index, anchor.index),
         endIndex: math.max(_shortEntryAnchor!.index, anchor.index),
         entry: _shortEntryAnchor!.price,
         stop: _shortStopPrice!,
-        target: anchor.price,
+        target: anchor.price, isLong: _placingLongPosition,
       ));
       _selectedShort = _shortPositions.length - 1;
       _placingShort = false;
@@ -2783,13 +2802,14 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _selectDrawingMode({ChartDrawingTool? tool, bool short = false,
-      bool rectangle = false}) {
+      bool rectangle = false, bool longPosition = false}) {
     setState(() {
       _drawing = true;
       _eraserMode = false;
       _rulerMode = false;
       _measureStart = null;
       _placingShort = short;
+      _placingLongPosition = short && longPosition;
       _placingRectangle = rectangle;
       if (tool != null) _drawingTool = tool;
       _shortEntryAnchor = null;
@@ -3013,7 +3033,7 @@ class _ChartScreenState extends State<ChartScreen>
       builder: (sheetContext) => SafeArea(child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const TradeSectionTitle('خصائص مركز البيع'),
+          TradeSectionTitle(_shortPositions[index].isLong ? 'خصائص مركز الشراء' : 'خصائص مركز البيع'),
           const SizedBox(height: 8),
           Text('الدخول: ${_shortPositions[index].entry.toStringAsFixed(5)}',
             textDirection: TextDirection.ltr),
@@ -3024,7 +3044,7 @@ class _ChartScreenState extends State<ChartScreen>
           Text('العائد / المخاطرة: ${_shortPositions[index].rewardRisk.toStringAsFixed(2)}',
             textDirection: TextDirection.ltr),
           const SizedBox(height: 8),
-          const Text('هذه أداة رسم تحليلية، وليست أمر بيع أو نتيجة صفقة منفّذة.',
+          const Text('هذه أداة رسم تحليلية، وليست أمر تداول أو نتيجة صفقة منفّذة.',
             textAlign: TextAlign.center),
           TextButton.icon(onPressed: () {
             setState(() => _showShortLabels = !_showShortLabels);
@@ -3050,7 +3070,7 @@ class _ChartScreenState extends State<ChartScreen>
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         _shortToolbarButton(Icons.more_horiz, 'خصائص المركز', _shortProperties),
-        _shortToolbarButton(Icons.delete_outline, 'حذف مركز البيع', _deleteSelectedShort),
+        _shortToolbarButton(Icons.delete_outline, 'حذف المركز المحدد', _deleteSelectedShort),
         _shortToolbarButton(Icons.format_color_fill_outlined,
             'تفاصيل وقف الخسارة', _shortProperties,
             color: TradeColors.shortLabelRed),
@@ -3060,8 +3080,9 @@ class _ChartScreenState extends State<ChartScreen>
         _shortToolbarButton(Icons.text_fields,
             _showShortLabels ? 'إخفاء التسميات' : 'إظهار التسميات',
             () => setState(() => _showShortLabels = !_showShortLabels)),
-        _shortToolbarButton(Icons.add_box_outlined, 'إضافة مركز بيع',
-            () => _selectDrawingMode(short: true)),
+        _shortToolbarButton(Icons.add_box_outlined, 'إضافة مركز مماثل',
+            () => _selectDrawingMode(short: true,
+              longPosition: _selectedShort != null && _shortPositions[_selectedShort!].isLong)),
         _shortToolbarButton(Icons.more_vert, 'المزيد', _shortProperties),
       ]),
     ),
@@ -3139,7 +3160,7 @@ class _ChartScreenState extends State<ChartScreen>
                     },
                   ),
                 ),
-                if (pattern.tool == ChartDrawingTool.fibonacci)
+                if (pattern.tool.fibonacciTool)
                   SwitchListTile(
                     title: const Text('إظهار تسميات مستويات فيبوناتشي'),
                     value: _patterns[selected].showLabels,
@@ -3326,10 +3347,10 @@ class _ChartScreenState extends State<ChartScreen>
   String? get _activeChartHint {
     if (_placingShort) {
       return _shortEntryAnchor == null
-          ? 'مركز بيع: المس الشارت لتحديد سعر الدخول'
+          ? '${_placingLongPosition ? "مركز شراء" : "مركز بيع"}: المس الشارت لتحديد سعر الدخول'
           : _shortStopPrice == null
-              ? 'حدد وقف الخسارة فوق سعر الدخول'
-              : 'حدد الهدف أسفل سعر الدخول';
+              ? (_placingLongPosition ? 'حدد وقف الخسارة أسفل سعر الدخول' : 'حدد وقف الخسارة فوق سعر الدخول')
+              : (_placingLongPosition ? 'حدد الهدف فوق سعر الدخول' : 'حدد الهدف أسفل سعر الدخول');
     }
     if (_placingRectangle) {
       return _rectangleFirstCorner == null
@@ -3338,7 +3359,9 @@ class _ChartScreenState extends State<ChartScreen>
     }
     if (_pendingAnchor != null && _drawing) {
       return _secondChannelAnchor != null
-          ? 'القناة المتوازية: حدد النقطة الثالثة لضبط عرض القناة'
+          ? (_drawingTool == ChartDrawingTool.fibonacciExtension
+              ? 'امتداد فيبوناتشي: حدد نقطة بداية الإسقاط'
+              : 'القناة المتوازية: حدد النقطة الثالثة لضبط عرض القناة')
           : 'المس الشارت لتحديد النقطة الثانية للرسم';
     }
     if (_drawing && _selectedPattern != null) {
@@ -4528,9 +4551,17 @@ class _CandleChartPainter extends CustomPainter {
         ..color = color
         ..strokeWidth = drawing.strokeWidth + (selected ? 1 : 0)
         ..style = PaintingStyle.stroke;
-      if (drawing.tool == ChartDrawingTool.fibonacci) {
-        final fromX = math.min(x1, x2);
-        for (final ratio in ChartPattern.fibonacciRatios) {
+      if (drawing.tool.fibonacciTool) {
+        final extension = drawing.tool == ChartDrawingTool.fibonacciExtension;
+        final offset = drawing.offsetAnchor;
+        final fromX = extension && offset != null ? viewport.chartX(index: offset.index,
+          candleCount: candles.length, plotWidth: axis) : math.min(x1, x2);
+        if (extension && offset != null) {
+          final ox = viewport.chartX(index: offset.index, candleCount: candles.length, plotWidth: axis);
+          canvas.drawLine(Offset(x1, y1), Offset(x2, y2), drawingPaint);
+          canvas.drawLine(Offset(x2, y2), Offset(ox, y(offset.price)), drawingPaint);
+        }
+        for (final ratio in drawing.ratios) {
           final price = drawing.fibonacciPrice(ratio);
           final levelY = y(price);
           canvas.drawLine(Offset(fromX, levelY),
@@ -4556,6 +4587,14 @@ class _CandleChartPainter extends CustomPainter {
         );
         for (final stroke in strokes) {
           canvas.drawLine(stroke.start, stroke.end, drawingPaint);
+        }
+        if (drawing.tool == ChartDrawingTool.infoLine && drawing.showLabels) {
+          final percent = drawing.percentChange;
+          final label = '${drawing.priceChange >= 0 ? "+" : ""}${_price(drawing.priceChange, decimals)}'
+            '${percent == null ? "" : " (${percent.toStringAsFixed(2)}%)"} · ${drawing.barsBetween} bars';
+          final lx = math.max(4.0, math.min(x1, x2));
+          final ly = math.max(2.0, math.min(y1, y2) - 17);
+          _axisText(canvas, label, Offset(lx, ly), color, 10, math.max(1, axis - lx - 4));
         }
       }
       if (selected) {
@@ -4795,7 +4834,7 @@ class _CandleChartPainter extends CustomPainter {
       final reward = _price(item.reward, decimals);
       _shortPill(canvas,
           'الإيقاف: \u2066$risk\u2069 (\u2066${item.riskPercent.toStringAsFixed(3)}%\u2069)',
-          Offset(axis - 8, yStop - 39), TradeColors.shortLabelRed,
+          Offset(axis - 8, yStop < yEntry ? yStop - 39 : yStop + 19), TradeColors.shortLabelRed,
           axis, scale.height);
       _shortPill(canvas,
           'العائد المحتمل: \u2066$reward\u2069   نسبة العائد/المخاطرة: '
@@ -4805,7 +4844,7 @@ class _CandleChartPainter extends CustomPainter {
           twoLines: true);
       _shortPill(canvas,
           'الهدف: \u2066$reward\u2069 (\u2066${item.rewardPercent.toStringAsFixed(3)}%\u2069)',
-          Offset(axis - 8, yTarget + 19), TradeColors.shortLabelBlue,
+          Offset(axis - 8, yTarget < yEntry ? yTarget - 39 : yTarget + 19), TradeColors.shortLabelBlue,
           axis, scale.height);
     }
   }
