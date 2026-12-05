@@ -147,35 +147,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         color: colors.surface,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text('النتائج والتحليلات',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ))),
-            TradeStatusChip(
-              label: widget.controller.ctraderConnected
-                  ? 'cTrader متصل'
-                  : 'لا يوجد سجل تداول',
-              connected: widget.controller.ctraderConnected,
-            ),
-          ]),
+          const TradePageHeading(title: 'النتائج والتحليلات',
+            subtitle: 'أداء التداول التجريبي · السجل المحلي'),
           const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              for (var i = 0; i < _pages.length; i++)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: ChoiceChip(
-                    label: Text(_pages[i]),
-                    selected: _page == i,
-                    onSelected: (_) => setState(() => _page = i),
-                  ),
-                ),
-            ]),
-          ),
+          TradeTextTabs(labels: _pages, selected: _page,
+            onSelect: (index) => setState(() => _page = index)),
         ]),
       ),
+      const Divider(height: 1),
       Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -197,7 +176,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
         TradeSurface(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              const Icon(Icons.lock_outline, color: TradeColors.blue, size: 20),
+              const Icon(Icons.account_balance_wallet_outlined, color: TradeColors.blue, size: 20),
               const SizedBox(width: 8),
               const Expanded(child: Text('دفتر التداول التجريبي المحلي',
                 style: TextStyle(fontWeight: FontWeight.w800))),
@@ -215,7 +194,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
             const SizedBox(height: 6),
             Text(journal == null
               ? 'حساب cTrader متصل لقراءة أسعار السوق. نتائج التداول التجريبي تحتاج إلى نقل سجل Room من تطبيق Android القديم أو تسجيل الصفقات في قاعدة Flutter مستقلة. لن نعرض أرصدة أو أرباحًا مفترضة.'
-              : 'بيانات محفوظة على هذا الهاتف فقط، منفصلة عن Room وcTrader. أضف صفقة مغلقة أو إيداعًا أو سحبًا من سجلاتك. لا تُرسل أوامر إلى الوسيط.',
+              : 'سجل محلي مستقل · لا تُرسل أوامر إلى الوسيط.',
               style: Theme.of(context).textTheme.bodySmall),
             if (journal?.busy == true) const LinearProgressIndicator(),
             if (journal?.error != null)
@@ -224,10 +203,10 @@ class _ResultsScreenState extends State<ResultsScreen> {
         )),
         const SizedBox(height: 14),
         if (_page == 0) ...[
-          _openPositions(),
-          const SizedBox(height: 16),
           const TradeSectionTitle('ملخص الحساب'),
           _summary(report),
+          const SizedBox(height: 16),
+          _openPositions(),
           const SizedBox(height: 20),
           _curve(report),
           const SizedBox(height: 20),
@@ -283,7 +262,9 @@ class _ResultsScreenState extends State<ResultsScreen> {
           const Spacer(),
           FittedBox(fit: BoxFit.scaleDown,
             child: Text(value ?? '—', textDirection: TextDirection.ltr,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900))),
+              style: TextStyle(fontSize: 21, color: title == 'صافي الربح' && value != null
+                ? (value.startsWith('-') ? TradeColors.negative : TradeColors.positive)
+                : Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w700))),
           Text(value == null ? 'لا توجد بيانات' : 'سجل محلي محقق',
               style: TextStyle(fontSize: 11,
               color: Theme.of(context).colorScheme.onSurfaceVariant)),
