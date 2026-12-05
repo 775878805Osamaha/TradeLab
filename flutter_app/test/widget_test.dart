@@ -549,11 +549,12 @@ void main() {
     expect(tester.widget<ChartStudyPane>(rsiPane).crosshairX, x);
     await press.moveBy(const Offset(18, 0));
     await tester.pump();
-    expect(tester.widget<ChartStudyPane>(macdPane).crosshairX, closeTo(x! + 18, .01));
+    final movedX = x! + 18;
+    expect(tester.widget<ChartStudyPane>(macdPane).crosshairX, closeTo(movedX, .01));
     await press.up();
     await tester.pumpAndSettle();
-    expect(tester.widget<ChartStudyPane>(macdPane).crosshairX, closeTo(x! + 18, .01));
-    expect(tester.widget<ChartStudyPane>(rsiPane).crosshairX, closeTo(x! + 18, .01));
+    expect(tester.widget<ChartStudyPane>(macdPane).crosshairX, closeTo(movedX, .01));
+    expect(tester.widget<ChartStudyPane>(rsiPane).crosshairX, closeTo(movedX, .01));
     await tester.tapAt(studyBounds.center);
     await tester.pumpAndSettle();
     expect(tester.widget<ChartStudyPane>(macdPane).crosshairX, isNull);
