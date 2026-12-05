@@ -8,6 +8,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../chart/chart_annotations.dart';
 import '../chart/chart_drawing_workspace.dart';
+import '../chart/chart_layout_library.dart';
 import '../chart/chart_line_geometry.dart';
 import '../chart/chart_short_position.dart';
 import '../chart/chart_price_rectangle.dart';
@@ -486,34 +487,33 @@ class _ChartScreenState extends State<ChartScreen>
       final stored = await _panelSettingsStorage.read(key: _indicatorSettingsKey);
       if (stored == null || !mounted || revision != _indicatorRevision) return;
       final settings = ChartIndicatorPreferences.decode(stored);
-      setState(() {
-        _showIndicators = settings.sma;
-        _showEma = settings.ema;
-        _showSupertrend = settings.supertrend;
-        _showBollinger = settings.bollinger;
-        _bollingerLength = settings.bollingerLength;
-        _bollingerFactor = settings.bollingerFactor;
-        _studyFraction = settings.studyFraction;
-        _smaLength = settings.smaLength;
-        _emaLength = settings.emaLength;
-        _trendLength = settings.trendLength;
-        _trendFactor = settings.trendFactor;
-        _activeStudies
-          ..clear()
-          ..addAll(settings.active);
-        _studyParameters
-          ..clear()
-          ..addAll(settings.parameters);
-      });
+      setState(() => _applyIndicatorPreferences(settings));
     } catch (_) {
       // Keep the current session usable when local storage is unavailable.
     }
   }
 
-  void _indicatorChanged(VoidCallback change) {
-    _indicatorRevision++;
-    setState(change);
-    final settings = ChartIndicatorPreferences(
+  void _applyIndicatorPreferences(ChartIndicatorPreferences settings) {
+    _showIndicators = settings.sma;
+    _showEma = settings.ema;
+    _showSupertrend = settings.supertrend;
+    _showBollinger = settings.bollinger;
+    _bollingerLength = settings.bollingerLength;
+    _bollingerFactor = settings.bollingerFactor;
+    _studyFraction = settings.studyFraction;
+    _smaLength = settings.smaLength;
+    _emaLength = settings.emaLength;
+    _trendLength = settings.trendLength;
+    _trendFactor = settings.trendFactor;
+    _activeStudies
+      ..clear()
+      ..addAll(settings.active);
+    _studyParameters
+      ..clear()
+      ..addAll(settings.parameters);
+  }
+
+  ChartIndicatorPreferences _captureIndicatorPreferences() => ChartIndicatorPreferences(
       sma: _showIndicators, ema: _showEma, supertrend: _showSupertrend,
       bollinger: _showBollinger, bollingerLength: _bollingerLength,
       bollingerFactor: _bollingerFactor,
@@ -522,7 +522,11 @@ class _ChartScreenState extends State<ChartScreen>
       active: _activeStudies, parameters: _studyParameters,
       studyFraction: _studyFraction,
     );
-    unawaited(_indicatorWriter.save(settings, (encoded) =>
+
+  void _indicatorChanged(VoidCallback change) {
+    _indicatorRevision++;
+    setState(change);
+    unawaited(_indicatorWriter.save(_captureIndicatorPreferences(), (encoded) =>
       _panelSettingsStorage.write(key: _indicatorSettingsKey, value: encoded)));
   }
 
@@ -1738,6 +1742,7 @@ class _ChartScreenState extends State<ChartScreen>
       backgroundColor: Colors.transparent,
       barrierColor: Colors.transparent,
       builder: (sheetContext) => AnalysisHubSheet(
+        saveLayoutEnabled: _mode != ChartMode.range,
         onAction: (selection) => Navigator.pop(sheetContext, selection),
       ),
     );
@@ -1770,15 +1775,147 @@ class _ChartScreenState extends State<ChartScreen>
           await _showUnavailableAnalysisAction(action);
         }
       case AnalysisHubAction.saveLayout:
-        // This tile is disabled in the reference and has no callback.
-        break;
-      case AnalysisHubAction.layoutManager:
       case AnalysisHubAction.newLayout:
+        await _showPresetLibrary(templates: false, startWithSave: true);
+      case AnalysisHubAction.layoutManager:
       case AnalysisHubAction.openLayout:
+        await _showPresetLibrary(templates: false);
+      case AnalysisHubAction.indicatorTemplates:
+        await _showPresetLibrary(templates: true);
       case AnalysisHubAction.compare:
       case AnalysisHubAction.alerts:
-      case AnalysisHubAction.indicatorTemplates:
         await _showUnavailableAnalysisAction(action);
+    }
+  }
+
+  bool _presetLibraryBusy = false;
+
+  ChartLayoutPreset _capturePreset(bool templates) => ChartLayoutPreset(
+    indicators: _captureIndicatorPreferences(),
+    kind: templates ? null : _chartKind,
+    panel: templates ? null : _panelSettings,
+    scale: templates ? null : _scaleSettings,
+    symbol: templates ? null : _symbolSettings,
+  );
+
+  void _applyPreset(ChartLayoutPreset preset) {
+    if (!preset.indicatorOnly && _mode == ChartMode.range) return;
+    _momentum.stop();
+    _indicatorChanged(() {
+      _applyIndicatorPreferences(preset.indicators);
+      if (!preset.indicatorOnly) {
+        _chartKind = preset.kind!;
+        _mode = _chartKind == ChartKind.heikinAshi ? ChartMode.heikinAshi : ChartMode.candles;
+        _panelSettings = preset.panel!;
+        _scaleSettings = preset.scale!;
+        _symbolSettings = preset.symbol!;
+        _manualPriceScale = null;
+        _viewport = _viewport.withRightMarginBars(_panelSettings.rightMarginBars.toDouble());
+      }
+    });
+    if (!preset.indicatorOnly) {
+      unawaited(_savePanelSettings(_panelSettings));
+      unawaited(_saveScaleSettings(_scaleSettings));
+      unawaited(_saveSymbolSettings(_symbolSettings));
+    }
+  }
+
+  Future<String?> _presetName({String initial = ''}) async {
+    var name = initial;
+    return showDialog<String>(context: context, builder: (dialogContext) =>
+      StatefulBuilder(builder: (_, update) => AlertDialog(
+        title: const Text('اسم القالب'),
+        content: TextFormField(key: const Key('chart-preset-name'),
+          initialValue: initial, maxLength: 48, autofocus: true,
+          decoration: const InputDecoration(hintText: 'اسم مميز'),
+          onChanged: (value) => update(() => name = value)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+          FilledButton(key: const Key('chart-preset-name-confirm'),
+            onPressed: ChartLayoutLibrary.validName(name) ?
+              () => Navigator.pop(dialogContext, name.trim()) : null,
+            child: const Text('تأكيد')),
+        ],
+      )));
+  }
+
+  Future<void> _showPresetLibrary({required bool templates, bool startWithSave = false}) async {
+    if (_presetLibraryBusy) return;
+    if (!templates && _mode == ChartMode.range) {
+      _drawingNotice('التخطيطات الزمنية غير متاحة في وضع المدى؛ قوالب المؤشرات متاحة.');
+      return;
+    }
+    _presetLibraryBusy = true;
+    try {
+      var library = ChartLayoutLibrary.decode(
+        await _panelSettingsStorage.read(key: ChartLayoutLibrary.storageKey));
+      if (!mounted) return;
+      Future<void> save(String? oldName) async {
+        final name = await _presetName(initial: oldName ?? '');
+        if (name == null || !mounted) return;
+        if (oldName != null) {
+          library = library.rename(oldName, name);
+        } else {
+          final exists = library.items.containsKey(name);
+          if (exists && !await _confirmWorkspaceAction('استبدال القالب', 'استبدال القالب المحفوظ بهذا الاسم؟')) return;
+          if (!mounted || (!templates && _mode == ChartMode.range)) return;
+          library = library.put(name, _capturePreset(templates), replace: exists);
+        }
+        await _panelSettingsStorage.write(key: ChartLayoutLibrary.storageKey, value: library.encode());
+        if (mounted) _drawingNotice('حُفظ القالب محليًا');
+      }
+      if (startWithSave) { await save(null); return; }
+      final names = library.items.entries.where((e) => e.value.indicatorOnly == templates).toList();
+      final result = await showModalBottomSheet<({String action, String name})>(
+        context: context, isScrollControlled: true, showDragHandle: true,
+        builder: (sheetContext) => SafeArea(child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * .65,
+          child: Column(children: [
+            TradeSectionTitle(templates ? 'قوالب المؤشرات' : 'التخطيطات المحلية'),
+            Padding(padding: const EdgeInsets.all(8), child: FilledButton.icon(
+              key: const Key('chart-preset-save'),
+              icon: const Icon(Icons.add), label: const Text('حفظ الإعدادات الحالية'),
+              onPressed: () => Navigator.pop(sheetContext, (action: 'save', name: '')))),
+            Expanded(child: names.isEmpty ? const Center(child: Text('لا توجد قوالب محفوظة')) :
+              ListView.builder(itemCount: names.length, itemBuilder: (_, i) {
+                final item = names[i];
+                return ListTile(key: Key('chart-preset-item-${item.key}'),
+                  title: Text(item.key),
+                  subtitle: Text(item.value.indicatorOnly ? 'المؤشرات فقط' : item.value.kind!.label),
+                  onTap: () => Navigator.pop(sheetContext, (action: 'apply', name: item.key)),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(tooltip: 'إعادة تسمية القالب', icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => Navigator.pop(sheetContext, (action: 'rename', name: item.key))),
+                    IconButton(tooltip: 'حذف القالب', icon: const Icon(Icons.delete_outline),
+                      onPressed: () => Navigator.pop(sheetContext, (action: 'delete', name: item.key))),
+                  ]));
+              })),
+          ]),
+        )),
+      );
+      if (!mounted || result == null) return;
+      switch (result.action) {
+        case 'save':
+          await save(null);
+        case 'rename':
+          await save(result.name);
+        case 'delete':
+          if (await _confirmWorkspaceAction('حذف القالب', 'حذف هذا القالب المحلي فقط؟')) {
+            library = library.remove(result.name);
+            await _panelSettingsStorage.write(key: ChartLayoutLibrary.storageKey, value: library.encode());
+            if (mounted) _drawingNotice('حُذف القالب');
+          }
+        case 'apply':
+          final preset = library.items[result.name];
+          if (preset != null && (preset.indicatorOnly || _mode != ChartMode.range)) {
+            _applyPreset(preset);
+            _drawingNotice('تم تطبيق القالب دون تغيير بيانات السوق');
+          }
+      }
+    } catch (_) {
+      if (mounted) _drawingNotice('تعذر تنفيذ العملية؛ تحقق من الاسم والتخزين المحلي.');
+    } finally {
+      _presetLibraryBusy = false;
     }
   }
 
