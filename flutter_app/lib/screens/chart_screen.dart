@@ -2169,6 +2169,7 @@ class _ChartScreenState extends State<ChartScreen>
     ];
     final revision = _loadRevision;
     final replay = _replay;
+    final rangeSource = _actualRange;
     final result = await showModalBottomSheet<({String action, int kind, int index, int? bar})>(
       context: context, showDragHandle: true, isScrollControlled: true,
       builder: (sheetContext) => SafeArea(child: SizedBox(
@@ -2207,9 +2208,15 @@ class _ChartScreenState extends State<ChartScreen>
         ]),
       )),
     );
-    if (result == null || !mounted || revision != _loadRevision || replay != _replay) return;
+    if (result == null || !mounted || revision != _loadRevision || replay != _replay ||
+        (_mode == ChartMode.range && !identical(rangeSource, _actualRange))) return;
     if (result.action == 'save') { await _saveDrawingWorkspace(); return; }
     if (result.action == 'restore') { await _restoreDrawingWorkspace(); return; }
+    final size = switch (result.kind) {
+      0 => _levels.length, 1 => _patterns.length, 2 => _shortPositions.length,
+      3 => _rectangles.length, _ => 0,
+    };
+    if (result.index < 0 || result.index >= size) return;
     if (result.action == 'focus') {
       // Re-read the current object's index after any history prepend
       // that occurred while the sheet was open.
@@ -3303,17 +3310,19 @@ class _ChartScreenState extends State<ChartScreen>
 
   ChartAnchor? _anchorAt(Offset point, ChartPriceScale scale,
       double plotWidth, int count) {
+    if (!point.isFinite || point.dy < 0 || point.dy > scale.height) return null;
     final index = _viewport.indexAt(
         x: point.dx, plotWidth: plotWidth, candleCount: count);
     if (index == null) return null;
-    final rawPrice = scale.price(point.dy.clamp(0, scale.height).toDouble());
+    final rawPrice = scale.price(point.dy);
+    if (!rawPrice.isFinite) return null;
     final bar = _displayCandles[index];
-    return ChartAnchor(index, snapDrawingPrice(
+    return ChartAnchor(index, snapDrawingPriceByProjection(
       requestedPrice: rawPrice,
       ohlc: [bar.open, bar.high, bar.low, bar.close],
       mode: _magnetMode,
-      weakPriceTolerance: (scale.maximum - scale.minimum) /
-          scale.height * 12,
+      projectY: scale.y,
+      weakPixelTolerance: 12,
     ));
   }
 
