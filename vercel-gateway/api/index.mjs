@@ -5,6 +5,7 @@ import { randomToken, hash, constantTimeMatch, sealedCodec } from '../session.mj
 import { CTraderGateway, PERIODS } from '../ctrader.mjs';
 import { encodeTickResponse } from '../tick-response.mjs';
 import { authPage } from '../auth-page.mjs';
+import { getSpot } from '../spot-snapshot.mjs';
 
 // Vercel's single free-tier web service. It keeps no database of user credentials:
 // broker tokens are encrypted with a SERVER-ONLY key and retained in the Android Keystore.
@@ -135,30 +136,6 @@ function intArg(url,key,min,max){
   if(!Number.isSafeInteger(n)||n<min||n>max)throw Error('invalid_'+key);
   return n;
 }
-async function getSpot(channel,id,access,symbol){
-  let unsub=()=>{}, finished=false;
-  try {
-    return await new Promise(async(resolve,reject)=>{
-      const timer=setTimeout(()=>{finished=true;reject(Error('quote_timeout'));},16000);
-      let bid=null,ask=null,lastTimestamp=null;
-      const callback=p=>{
-        if(finished)return;
-        if(p.bid!=null)bid=Number(p.bid);
-        if(p.ask!=null)ask=Number(p.ask);
-        if(p.timestamp!=null)lastTimestamp=Number(p.timestamp);
-        // Never substitute the server's clock for a missing broker timestamp.
-        // A single-sided spot event is insufficient to price a paper trade.
-        if(Number.isFinite(bid)&&Number.isFinite(ask)&&bid>0&&ask>=bid&&
-          Number.isSafeInteger(lastTimestamp)&&lastTimestamp>0){
-          finished=true;clearTimeout(timer);
-          resolve({bid,ask,timestamp:lastTimestamp});
-        }
-      };
-      try {unsub=await channel.subscribe(id,access,symbol,callback);}
-      catch(e){clearTimeout(timer);finished=true;reject(e);}
-    });
-  } finally {unsub();}
-}
 async function handler(req,res){
   const {path,url}=route(req);
   if(req.method==='GET' && path==='/healthz')return reply(res,200,{
@@ -283,11 +260,11 @@ async function handler(req,res){
 async function stage(name,fn){
   try{return await fn();}catch(error){error.stage=name;throw error;}
 }
-function safeDiagnostic(error){
+export function safeDiagnostic(error){
   const category=String(error?.message||'');
   return {
     stage:['accounts','symbols','candles','ticks','spot'].includes(error?.stage)?error.stage:'other',
-    category:/^(ctrader_[a-z_]+|cTrader connection closed|not_authenticated|invalid_session|account_not_authorized|broker_exchange_failed|invalid_tick_data|invalid_tick_timestamp|invalid_tick_price|tick_timestamp_out_of_range|tick_account_mismatch|ambiguous_tick_pagination_boundary|empty_tick_page_with_more|symbol_account_mismatch|invalid_symbol_metadata|invalid_ctrader_trendbar|invalid_ctrader_trendbar_timestamps|ctrader_candle_history_unusable)$/.test(category)
+    category:/^(ctrader_[a-z_]+|quote_timeout|cTrader is offline|cTrader send failed|Account mismatch|cTrader connection closed|not_authenticated|invalid_session|account_not_authorized|broker_exchange_failed|invalid_tick_data|invalid_tick_timestamp|invalid_tick_price|tick_timestamp_out_of_range|tick_account_mismatch|ambiguous_tick_pagination_boundary|empty_tick_page_with_more|symbol_account_mismatch|invalid_symbol_metadata|invalid_ctrader_trendbar|invalid_ctrader_trendbar_timestamps|ctrader_candle_history_unusable)$/.test(category)
       ?category:'unclassified',
     brokerCode:/^[A-Z0-9_]{1,64}$/.test(error?.brokerCode||'')?error.brokerCode:undefined,
     operation:Number.isInteger(error?.operation)?error.operation:undefined
@@ -336,7 +313,8 @@ const server=createServer((req,res)=>{
     if(error.message==='ctrader_view_only_required')return fail(res,403,'ctrader_view_only_required');
     // Public, bounded error categories: never disclose tokens, credentials or upstream URLs.
     if(error.message==='ctrader_socket_connection_failed' ||
-       error.message==='cTrader connection closed')
+       error.message==='cTrader connection closed' ||
+       error.message==='cTrader is offline' || error.message==='cTrader send failed')
       return fail(res,503,'ctrader_connection_failed');
     if(error.message==='ctrader_request_timeout' || error.message==='quote_timeout')
       return fail(res,503,'ctrader_response_timeout');
