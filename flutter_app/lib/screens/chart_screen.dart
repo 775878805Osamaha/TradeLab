@@ -4841,7 +4841,7 @@ class _CandleChartPainter extends CustomPainter {
   static void _axisText(Canvas canvas, String value, Offset offset,
       Color color, double size, double width, {bool bold = false}) {
     final painter = TextPainter(
-      text: TextSpan(text: value, style: TextStyle(fontSize: size, color: color,
+      text: TextSpan(text: value, style: TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], fontSize: size, color: color,
         fontWeight: bold ? FontWeight.w800 : FontWeight.w500)),
       textDirection: TextDirection.ltr, maxLines: 1,
     )..layout();
@@ -4859,7 +4859,7 @@ class _CandleChartPainter extends CustomPainter {
       double size, {bool bold = false, bool rtl = false}) {
     final painter = TextPainter(
       text: TextSpan(text: value,
-          style: TextStyle(fontSize: size, color: color,
+          style: TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], fontSize: size, color: color,
               fontWeight: bold ? FontWeight.w800 : FontWeight.w500)),
       textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
       maxLines: 1,
@@ -4934,7 +4934,7 @@ class _CandleChartPainter extends CustomPainter {
 
   static void _shortPill(Canvas canvas, String value, Offset location,
       Color fill, double axis, double chartHeight, {bool twoLines = false}) {
-    final span = TextSpan(text: value, style: const TextStyle(
+    final span = TextSpan(text: value, style: const TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], 
       fontSize: 11, color: Colors.white, height: 1.18));
     final painter = TextPainter(
       text: span, textDirection: TextDirection.rtl,
@@ -4950,6 +4950,7 @@ class _CandleChartPainter extends CustomPainter {
       Rect.fromLTWH(left, top, rectWidth, painter.height + 8),
       const Radius.circular(4)), Paint()..color = fill);
     painter.paint(canvas, Offset(left + 6, top + 4));
+    painter.dispose();
   }
 
   static void _configuredLine(Canvas canvas, Offset from, Offset to,
