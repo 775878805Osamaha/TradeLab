@@ -587,7 +587,18 @@ class _ChartScreenState extends State<ChartScreen>
           focalX: details.localFocalPoint.dx, scale: details.scale,
           deltaX: details.focalPointDelta.dx, plotWidth: plotWidth,
           candleCount: candles.length);
-        if (_touchGesture.ignoredPointerTransition || next == _viewport) return;
+        if (details.pointerCount > 1 && _sharedCrosshairX != null) {
+          setState(() { _crosshair = null; _studyCrosshairX = null; });
+        }
+        if (_touchGesture.ignoredPointerTransition) return;
+        if (details.pointerCount == 1 && _sharedCrosshairX != null) {
+          setState(() {
+            _crosshair = null;
+            _studyCrosshairX = details.localFocalPoint.dx.clamp(0.0, plotWidth).toDouble();
+          });
+          return;
+        }
+        if (next == _viewport) return;
         setState(() => _viewport = next);
         _prefetchOlderAtEdge(plotWidth, candles.length);
       },
@@ -613,7 +624,12 @@ class _ChartScreenState extends State<ChartScreen>
           setState(() => _studyCrosshairX = details.localPosition.dx);
         }
       },
-      onLongPressEnd: (_) => setState(() => _studyCrosshairX = null),
+      // Like TradingView mobile, lifting the finger retains inspection.
+      onTap: () {
+        if (_sharedCrosshairX != null) {
+          setState(() { _crosshair = null; _studyCrosshairX = null; });
+        }
+      },
       onLongPressCancel: () {
         if (_studyCrosshairX != null) setState(() => _studyCrosshairX = null);
       },
@@ -4096,8 +4112,21 @@ class _ChartScreenState extends State<ChartScreen>
                   details.pointerCount, _touchGesture.hadMultiTouch)) {
                 _finishDrawingDrag();
               }
+              if (details.pointerCount > 1 && _sharedCrosshairX != null) {
+                setState(() { _crosshair = null; _studyCrosshairX = null; });
+              }
               if (_touchGesture.ignoredPointerTransition ||
                   !details.localFocalPoint.isFinite) return;
+              if (!_editingDrawing && !_drawing && details.pointerCount == 1 &&
+                  _sharedCrosshairX != null) {
+                setState(() {
+                  _studyCrosshairX = null;
+                  _crosshair = Offset(
+                    details.localFocalPoint.dx.clamp(0.0, plotWidth).toDouble(),
+                    details.localFocalPoint.dy.clamp(0.0, priceScale.height).toDouble());
+                });
+                return;
+              }
               final movingDrawing = _editingDrawing;
               if (!movingDrawing && nextViewport == _viewport) return;
               setState(() {
@@ -4171,7 +4200,7 @@ class _ChartScreenState extends State<ChartScreen>
                       showLabels: original.showLabels);
                   }
                 }
-              } else if (details.pointerCount > 1 || _crosshair == null) {
+              } else if (details.pointerCount > 1 || _sharedCrosshairX == null || _drawing) {
                 // Rebased, incremental touch transform; chart geometry and
                 // source OHLC remain untouched.
                 _viewport = nextViewport;
@@ -4192,7 +4221,7 @@ class _ChartScreenState extends State<ChartScreen>
                   horizontalTravel: _touchGesture.horizontalTravel,
                   candleCount: candles.length,
                   multiTouch: _touchGesture.hadMultiTouch,
-                  editingDrawing: editing || _crosshair != null,
+                  editingDrawing: editing || _sharedCrosshairX != null,
                   reducedMotion: MediaQuery.disableAnimationsOf(context))) {
                 _startMomentum(velocity, plotWidth);
               }
@@ -4202,15 +4231,32 @@ class _ChartScreenState extends State<ChartScreen>
             // nearby intentional anchors as a zoom reset.
             onDoubleTap: _drawing ? null : () {
               _momentum.stop();
-              setState(() { _viewport = _freshViewport(); _crosshair = null; });
+              setState(() { _viewport = _freshViewport(); _crosshair = null; _studyCrosshairX = null; });
             },
             onLongPressStart: (details) {
+              if (candles.isEmpty || details.localPosition.dx > plotWidth ||
+                  details.localPosition.dy > priceScale.height) return;
               _momentum.stop();
-              setState(() => _crosshair = details.localPosition);
+              setState(() {
+                _studyCrosshairX = null;
+                _crosshair = details.localPosition;
+              });
             },
-            onLongPressMoveUpdate: (details) => setState(() => _crosshair = details.localPosition),
-            onLongPressEnd: (_) => setState(() => _crosshair = null),
+            onLongPressMoveUpdate: (details) {
+              if (_crosshair == null || !details.localPosition.isFinite) return;
+              setState(() => _crosshair = Offset(
+                details.localPosition.dx.clamp(0.0, plotWidth).toDouble(),
+                details.localPosition.dy.clamp(0.0, priceScale.height).toDouble()));
+            },
+            onLongPressCancel: () {
+              if (_crosshair != null) setState(() => _crosshair = null);
+            },
             onTapUp: (details) {
+              // Inspection is dismissed by an explicit tap, not finger lift.
+              if (_sharedCrosshairX != null) {
+                setState(() { _crosshair = null; _studyCrosshairX = null; });
+                if (!_drawing) return;
+              }
               if (!_drawing || _drawingsLocked ||
                   details.localPosition.dx > plotWidth) return;
               final scale = _priceScale(candles, plotWidth, constraints.maxHeight);
