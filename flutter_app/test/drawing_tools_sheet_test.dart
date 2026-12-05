@@ -19,7 +19,7 @@ void main() {
       DrawingCatalogKind.gannFan,
     ]);
     expect(gann.where((t) => t.implemented),
-        [DrawingCatalogKind.fibonacciRetracement]);
+        [DrawingCatalogKind.fibonacciRetracement, DrawingCatalogKind.fibonacciExtension]);
   });
 
   test('trend tools preserve the exact 17-card RTL order and support flags', () {
@@ -47,10 +47,12 @@ void main() {
     expect(trend.where((tool) => tool.implemented).toList(), [
       DrawingCatalogKind.trendLine,
       DrawingCatalogKind.ray,
+      DrawingCatalogKind.infoLine,
       DrawingCatalogKind.extendedLine,
       DrawingCatalogKind.horizontal,
       DrawingCatalogKind.horizontalRay,
       DrawingCatalogKind.verticalLine,
+      DrawingCatalogKind.crossLine,
       DrawingCatalogKind.parallelChannel,
     ]);
   });
@@ -198,8 +200,14 @@ void main() {
         findsNothing);
     await tester.tap(find.byKey(const Key('drawing-tool-fibonacciExtension')));
     await tester.pump();
+    expect(unavailable, 0);
+    expect(selected, 1);
+    await tester.enterText(find.byKey(const Key('drawing-tools-search')), 'قناة فيبوناتشي');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('drawing-tool-fibonacciChannel')));
+    await tester.pump();
     expect(unavailable, 1);
-    expect(selected, 0);
+    expect(selected, 1);
     expect(tester.takeException(), isNull);
   });
 
