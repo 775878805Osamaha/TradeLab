@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import '../data/tradelab_data.dart';
+import 'chart_value_prefix.dart';
 
 /// Population standard deviation (Pine ta.stdev's default biased mode).
 /// All values derive from the supplied source prefix only.
@@ -7,6 +8,11 @@ class ChartBollingerValues {
   ChartBollingerValues(List<double?> basis, List<double?> upper, List<double?> lower)
     : basis = List.unmodifiable(basis), upper = List.unmodifiable(upper),
       lower = List.unmodifiable(lower);
+  ChartBollingerValues._prefix(ChartBollingerValues source, int count)
+    : basis = ChartValuePrefix(source.basis, count),
+      upper = ChartValuePrefix(source.upper, count),
+      lower = ChartValuePrefix(source.lower, count);
+  ChartBollingerValues prefix(int count) => ChartBollingerValues._prefix(this, count);
   final List<double?> basis, upper, lower;
   List<List<double?>> get lines => [basis, upper, lower];
 }

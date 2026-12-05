@@ -95,4 +95,5 @@ jobs:
             test/chart_study_visual_style_test.dart \
             test/chart_comparison_test.dart \
             test/chart_price_alerts_test.dart \
-            test/chart_closed_refresh_test.dart
+            test/chart_closed_refresh_test.dart \
+            test/chart_revealed_cache_test.dart

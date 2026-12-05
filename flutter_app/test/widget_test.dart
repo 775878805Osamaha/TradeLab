@@ -600,7 +600,7 @@ void main() {
     expect(find.text('شموع Binance'), findsOneWidget);
     // Source details remain accessible in the chart-header tooltip, rather
     // than occupying the deleted footer below the drawing toolbar.
-    expect(find.byTooltip('شموع Binance · آخر بيانات مصدر موثق'), findsOneWidget);
+    expect(find.byTooltip('شموع Binance · آخر شمعة 22:28 UTC'), findsOneWidget);
     expect(find.textContaining('شموع Binance ·'), findsNothing);
     expect(find.textContaining('جارِ تحميل شموع'), findsNothing);
     expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);
@@ -961,7 +961,9 @@ void main() {
     expect((painter().priceScale as ChartPriceScale).inverted, isTrue);
     expect(identical(painter().candles, original), isTrue);
     expect(painter().shortPositions.single.entry, 35080.123456789);
-    expect(historyRequests, 1);
+    // This long interaction sequence crosses the 30-second refresh tick.
+    // The single scheduled refresh must preserve the original OHLC object.
+    expect(historyRequests, 2);
     expect(tester.takeException(), isNull);
   });
 
