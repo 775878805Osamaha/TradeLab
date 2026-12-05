@@ -1110,6 +1110,8 @@ class _ChartScreenState extends State<ChartScreen>
             'لن نعرض شمعة تحتاج تيكات مستقبلية. أوقف Replay لتحميلها.';
         return;
       }
+      final rebasedUndo = ChartDrawingWorkspace.remapStack(_lineUndo, rebaseAnchor);
+      final rebasedRedo = ChartDrawingWorkspace.remapStack(_lineRedo, rebaseAnchor);
       setState(() {
         final nextDisplayCount = _replay
             ? safeReplayBars! : timeline.bars.length;
@@ -1150,8 +1152,8 @@ class _ChartScreenState extends State<ChartScreen>
               : ChartAnchor(rectangleFirstIndex, _rectangleFirstCorner!.price);
         }
         _selectedPattern = null;
-        _lineUndo.clear(); // Undo entries use the previous Range bar indices.
-        _lineRedo.clear();
+        _lineUndo..clear()..addAll(rebasedUndo);
+        _lineRedo..clear()..addAll(rebasedRedo);
         if (_replay && replayCutoffTick != null) {
           _stopPlayback();
           _training.clear(); // Rebuilt Range indices need a fresh cutoff.
@@ -2240,17 +2242,21 @@ class _ChartScreenState extends State<ChartScreen>
 
   Future<void> _showObjectTree() async {
     _momentum.stop();
+    final revealedCount = _displayCandles.length;
     final objects = <({int kind, int index, String title, String detail, int? bar})>[
       for (var i = 0; i < _levels.length; i++)
         (kind: 0, index: i, title: 'خط أفقي', detail: _levels[i].toString(), bar: null),
       for (var i = 0; i < _patterns.length; i++)
+        if (_patterns[i].visibleAt(revealedCount))
         (kind: 1, index: i, title: _patterns[i].tool.name,
           detail: '${_patterns[i].start.price} — ${_patterns[i].end.price}',
           bar: _patterns[i].start.index),
       for (var i = 0; i < _shortPositions.length; i++)
+        if (_shortPositions[i].visibleAt(revealedCount))
         (kind: 2, index: i, title: _shortPositions[i].isLong ? 'مركز شراء' : 'مركز بيع',
           detail: 'دخول ${_shortPositions[i].entry}', bar: _shortPositions[i].startIndex),
       for (var i = 0; i < _rectangles.length; i++)
+        if (_rectangles[i].visibleAt(revealedCount))
         (kind: 3, index: i, title: 'مستطيل سعري',
           detail: '${_rectangles[i].lower} — ${_rectangles[i].upper}', bar: _rectangles[i].startIndex),
     ];
@@ -2310,6 +2316,13 @@ class _ChartScreenState extends State<ChartScreen>
       3 => _rectangles.length, _ => 0,
     };
     if (result.index < 0 || result.index >= size) return;
+    final stillVisible = switch (result.kind) {
+      1 => _patterns[result.index].visibleAt(_displayCandles.length),
+      2 => _shortPositions[result.index].visibleAt(_displayCandles.length),
+      3 => _rectangles[result.index].visibleAt(_displayCandles.length),
+      _ => true,
+    };
+    if (!stillVisible) return;
     if (result.action == 'edit') { await _editObjectPrices(result.kind, result.index); return; }
     if (result.action == 'focus') {
       // Re-read the current object's index after any history prepend
@@ -2715,6 +2728,9 @@ class _ChartScreenState extends State<ChartScreen>
     _pendingAnchor = null;
     _secondChannelAnchor = null;
     _rectangleFirstCorner = null;
+    _shortEntryAnchor = null;
+    _shortStopPrice = null;
+    _finishDrawingDrag();
   }
 
   void _saveDrawingUndo() {
@@ -2724,7 +2740,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _undoDrawing() {
-    if (_lineUndo.isEmpty) return;
+    if (_drawingsLocked || _lineUndo.isEmpty) return;
     setState(() {
       _lineRedo.add(_snapshotDrawings());
       _restoreDrawings(_lineUndo.removeLast());
@@ -2732,7 +2748,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _redoDrawing() {
-    if (_lineRedo.isEmpty) return;
+    if (_drawingsLocked || _lineRedo.isEmpty) return;
     setState(() {
       _lineUndo.add(_snapshotDrawings());
       _restoreDrawings(_lineRedo.removeLast());
