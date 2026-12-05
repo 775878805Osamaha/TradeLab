@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -456,6 +457,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chart-symbol-option-BTCUSDT')), findsNothing);
     await tester.tap(find.byKey(const Key('chart-symbol-option-XAUUSD')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chart-source-empty')), findsOneWidget);
+    expect(find.text('شموع Binance'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('late Binance history cannot repaint unlinked gold chart', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final delayed = Completer<http.Response>();
+    var requests = 0;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) {
+      if (request.url.path == '/api/v3/klines') {
+        requests++;
+        return delayed.future;
+      }
+      return Future.value(http.Response('[]', 200));
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(requests, 1);
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.byKey(const Key('chart-symbol-option-XAUUSD')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    delayed.complete(http.Response(jsonEncode([
+      [1700000000000, '35000', '35200', '34700', '35100', '1', 1700000899999],
+      [1700000900000, '35100', '35300', '35000', '35250', '1', 1700001799999],
+    ]), 200));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chart-source-empty')), findsOneWidget);
     expect(find.text('شموع Binance'), findsNothing);

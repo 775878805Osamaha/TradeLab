@@ -117,7 +117,11 @@ void main() {
       }
       await tester.tap(find.byKey(const Key('symbol-picker')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('BTCUSDT').last);
+      await capture('symbol-picker');
+      await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+      await tester.pumpAndSettle();
+      await capture('symbol-search');
+      await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
       await tester.pumpAndSettle();
       await capture('chart');
       for (final (label, screen) in [('قائمة المراقبة', 'watchlist'), ('النتائج', 'results'), ('الحساب', 'account')]) {
