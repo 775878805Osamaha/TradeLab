@@ -79,7 +79,9 @@ class ChartPriceScale {
     for (var i = start; i < end; i++) {
       include(candles[i].low);
       include(candles[i].high);
-      if (includeSma && smaValues == null) include(ChartSma.at(candles, i, 12));
+      if (includeSma && (smaValues == null || smaValues.length != candles.length)) {
+        include(ChartSma.at(candles, i, 12));
+      }
       for (final line in series) { include(line[i]); }
     }
     if (!minPrice.isFinite || !maxPrice.isFinite) {
