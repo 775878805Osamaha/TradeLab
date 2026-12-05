@@ -77,7 +77,11 @@ void main() {
           builder:(context,child)=>Directionality(textDirection:TextDirection.rtl,
             child:child??const SizedBox.shrink()),
           home:RepaintBoundary(key:key,child:Scaffold(body:ChartScreen(
-            controller:market,requestedSymbolCode:'BTCUSDT')))));
+            controller:market)))));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('symbol-picker')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('BTCUSDT').last);
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('chart-source-empty')),findsNothing);
         final chart=find.byKey(const Key('chart-gesture-area'));
