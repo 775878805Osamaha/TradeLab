@@ -15,6 +15,7 @@ import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/screens/chart_screen.dart';
+import 'package:tradelab_flutter/main.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:tradelab_flutter/chart/drawing_tools_sheet.dart';
@@ -38,6 +39,64 @@ void main() {
     await loadEvidenceFont('Noto Sans Arabic','EVIDENCE_ARABIC');
     await loadEvidenceFont('MaterialIcons','EVIDENCE_ICONS');
   });
+  for (final dark in [false, true]) {
+    testWidgets('capture complete redesigned application shell dark=$dark', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final market = MarketController(api: MarketApi(client: MockClient((request) async {
+        if (request.url.path == '/api/v3/klines') {
+          return http.Response(jsonEncode(List.generate(120, (i) {
+            final ms = 1700000000000 + i * 900000;
+            final open = 35000 + 60 * math.sin(i * .2) + i;
+            final close = open + (i.isEven ? 15 : -12);
+            return [ms, open.toStringAsFixed(2), (math.max(open, close) + 8).toStringAsFixed(2),
+              (math.min(open, close) - 8).toStringAsFixed(2), close.toStringAsFixed(2), '1', ms + 899999];
+          })), 200);
+        }
+        return http.Response('{"error":"offline test fixture"}', 503);
+      })));
+      addTearDown(market.dispose);
+      const key = Key('full-shell-evidence');
+      final theme = dark ? TradeTheme.dark() : TradeTheme.light();
+      await tester.pumpWidget(MaterialApp(debugShowCheckedModeBanner: false,
+        locale: const Locale('ar'), supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
+        theme: theme.copyWith(textTheme: theme.textTheme.apply(
+          fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'])),
+        builder: (context, child) => Directionality(textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink()),
+        home: RepaintBoundary(key: key, child: TradeLabShell(controller: market,
+          darkMode: dark, onDarkModeChanged: (_) {})),
+      ));
+      await tester.pumpAndSettle();
+      final dir = Directory('build/chart_visual_evidence')..createSync(recursive: true);
+      Future<void> capture(String screen) async {
+        expect(tester.takeException(), isNull);
+        final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+        final bytes = await tester.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 2);
+          try {
+            final data = await image.toByteData(format: ui.ImageByteFormat.png);
+            return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+          } finally { image.dispose(); }
+        });
+        File('${dir.path}/shell-${dark ? "dark" : "light"}-$screen.png').writeAsBytesSync(bytes!);
+      }
+      await tester.tap(find.byKey(const Key('symbol-picker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('BTCUSDT').last);
+      await tester.pumpAndSettle();
+      await capture('chart');
+      for (final (label, screen) in [('قائمة المراقبة', 'watchlist'), ('النتائج', 'results'), ('الحساب', 'account')]) {
+        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+        await tester.pumpAndSettle();
+        await capture(screen);
+      }
+    }, skip: !enabled);
+  }
   for (final width in [320.0, 390.0]) {
     for (final dark in [false, true]) {
       testWidgets('capture actual chart render and touch states $width dark=$dark',
