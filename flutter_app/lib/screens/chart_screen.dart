@@ -4953,21 +4953,19 @@ class _CandleChartPainter extends CustomPainter {
     // Reference: no visible candle-area grid. Labels derive from the actual
     // visible price interval, never from screenshot numbers or fake candles.
     final lowAxis = scale.axisValue(minimum), highAxis = scale.axisValue(maximum);
-    final step = ChartAxisTicks.interval(lowAxis, highAxis);
+    final desiredIntervals = ChartAxisTicks.intervalsForHeight(
+      chartHeight, panel.axisTextSize.toDouble());
+    final step = ChartAxisTicks.interval(lowAxis, highAxis,
+      desiredIntervals: desiredIntervals);
     final decimals = scale.usesRelativeScale ? math.max(2, ChartAxisTicks.decimals(step))
       : symbolSettings.digitsForTickStep(ChartAxisTicks.decimals(step));
-    final ticks = ChartAxisTicks.forScale(scale);
-    final tickLabels = ChartPriceLabelReservations(chartHeight);
+    final ticks = ChartAxisTicks.forScale(scale,
+      desiredIntervals: desiredIntervals).toList(growable: false);
+    // Draw the price grid now, but defer ordinary labels until the
+    // crosshair, latest quote, indicators and drawing badges reserve space.
     for (final tick in ticks) {
       final py = y(tick);
-      final normalized = scale.axisValue(tick) / (step * 5);
-      final important = (normalized - normalized.round()).abs() < 0.000001;
-      if (py >= 8 && py <= chartHeight - 8 && tickLabels.reserve(py, 16) != null) {
-        _axisText(canvas, scale.axisLabel(tick, decimals),
-          Offset(axis + 6, py - 8), axisInk,
-          panel.axisTextSize.toDouble(), 53, bold: important);
-      }
-      if (panel.horizontalGridVisible && py >= 0 && py < chartHeight) {
+      if (panel.horizontalGridVisible && py.isFinite && py >= 0 && py < chartHeight) {
         _configuredLine(canvas, Offset(0, py), Offset(axis, py),
           Color(panel.horizontalGridColor), panel.horizontalGridStroke, .55);
       }
@@ -5336,6 +5334,26 @@ class _CandleChartPainter extends CustomPainter {
       if (!item.visibleAt(candles.length)) continue;
       annotate(item.stop, TradeColors.shortLabelRed, ChartPriceLabelMode.value);
       annotate(item.target, TradeColors.shortLabelBlue, ChartPriceLabelMode.value);
+    }
+    final tickHeight = math.max(16.0, panel.axisTextSize + 4.0);
+    final tickMarks = <({double y, double price, bool major})>[];
+    for (final tick in ticks) {
+      final py = y(tick);
+      if (!py.isFinite || py < tickHeight / 2 || py > chartHeight - tickHeight / 2) continue;
+      final normalized = scale.axisValue(tick) / (step * 5);
+      final major = normalized.isFinite &&
+        (normalized - normalized.round()).abs() < 0.000001;
+      tickMarks.add((y: py, price: tick, major: major));
+    }
+    for (final major in [true, false]) {
+      for (final mark in tickMarks) {
+        if (mark.major != major) continue;
+        final top = occupiedAxis.reserve(mark.y, tickHeight);
+        if (top == null) continue;
+        _axisText(canvas, scale.axisLabel(mark.price, decimals),
+          Offset(axis + 6, top + (tickHeight - panel.axisTextSize) / 2),
+          axisInk, panel.axisTextSize.toDouble(), 53, bold: major);
+      }
     }
     if (crosshair != null) {
       final selected = ChartCrosshairSnap.resolve(

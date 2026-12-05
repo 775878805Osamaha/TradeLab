@@ -212,7 +212,10 @@ void main() {
           final wave = tester.getRect(find.byKey(const Key('chart-wave-badge')));
           final shared = find.byKey(const Key('chart-shared-time-ruler'));
           final hasStudies = shared.evaluate().isNotEmpty;
-          expect(pricePane.bottom - rail.bottom, greaterThanOrEqualTo(hasStudies ? 8 : 32));
+          // Flutter layout uses doubles; accept rounding noise only,
+          // not a measurable reduction of the required clearance.
+          expect(pricePane.bottom - rail.bottom + 1e-9,
+            greaterThanOrEqualTo(hasStudies ? 8 : 32));
           expect(status.right, lessThanOrEqualTo(wave.left));
           evidence.add({'file':name,'phase':phase,'barWidth':v.barWidth,
             'rail_clearance_dp':pricePane.bottom-rail.bottom,

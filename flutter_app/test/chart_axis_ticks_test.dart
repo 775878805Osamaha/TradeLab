@@ -16,6 +16,25 @@ void main() {
     expect(ChartAxisTicks.interval(50000, 51200), 100);
   });
 
+  test('axis density adapts to actual pane height and text size', () {
+    expect(ChartAxisTicks.intervalsForHeight(600, 12), 17);
+    expect(ChartAxisTicks.intervalsForHeight(200, 12), 5);
+    expect(ChartAxisTicks.intervalsForHeight(200, 24), 3);
+    expect(ChartAxisTicks.intervalsForHeight(20, 24), 2);
+    expect(ChartAxisTicks.intervalsForHeight(double.infinity, 12), 2);
+    final compact = ChartAxisTicks.ticks(4020, 4072, desiredIntervals: 5).length;
+    final tall = ChartAxisTicks.ticks(4020, 4072, desiredIntervals: 17).length;
+    expect(tall, greaterThan(compact));
+  });
+
+  test('extreme or invalid tick inputs cannot throw or loop', () {
+    expect(ChartAxisTicks.interval(0, 1, desiredIntervals: 0), greaterThan(0));
+    expect(ChartAxisTicks.ticks(-double.maxFinite, double.maxFinite).length,
+      lessThanOrEqualTo(100));
+    expect(ChartAxisTicks.ticks(0, double.minPositive).length,
+      lessThanOrEqualTo(100));
+  });
+
   test('invalid price ranges cannot loop forever', () {
     expect(ChartAxisTicks.ticks(20, 19).toList(), isEmpty);
     expect(ChartAxisTicks.interval(20, 20), 1);
