@@ -3493,6 +3493,7 @@ class _ChartScreenState extends State<ChartScreen>
         onApply: (updated) {
           setState(() {
             _panelSettings = updated;
+            _manualPriceScale = null;
             _viewport = _viewport.withRightMarginBars(
               updated.rightMarginBars.toDouble());
             _panelSettingsOpen = false;
