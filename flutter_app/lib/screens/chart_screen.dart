@@ -214,6 +214,8 @@ class _ChartScreenState extends State<ChartScreen>
   double _momentumPlotWidth = 1;
   double _gestureFocalX = 0;
   Offset? _crosshair;
+  double? _studyCrosshairX;
+  double? get _sharedCrosshairX => _crosshair?.dx ?? _studyCrosshairX;
   Timer? _replayTimer;
   ReplayPlaybackSpeed _replaySpeed = ReplayPlaybackSpeed.normal;
   final ReplayTrainingSession _training = ReplayTrainingSession();
@@ -531,6 +533,66 @@ class _ChartScreenState extends State<ChartScreen>
     }
     setState(() => _viewport = next);
     _prefetchOlderAtEdge(_momentumPlotWidth, count);
+  }
+
+  Widget _interactiveStudyPane({
+    required ChartStudy study,
+    required ChartStudyParameters parameters,
+    required List<TradeCandle> candles,
+    required double plotWidth,
+  }) {
+    return GestureDetector(
+      key: Key('chart-study-gesture-${study.name}'),
+      behavior: HitTestBehavior.opaque,
+      onScaleStart: (_) {
+        _momentum.stop();
+        _touchGesture = ChartTouchGesture();
+      },
+      onScaleUpdate: (details) {
+        if (!details.localFocalPoint.isFinite) return;
+        final next = _touchGesture.update(
+          viewport: _viewport, pointerCount: details.pointerCount,
+          focalX: details.localFocalPoint.dx, scale: details.scale,
+          deltaX: details.focalPointDelta.dx, plotWidth: plotWidth,
+          candleCount: candles.length);
+        if (_touchGesture.ignoredPointerTransition || next == _viewport) return;
+        setState(() => _viewport = next);
+        _prefetchOlderAtEdge(plotWidth, candles.length);
+      },
+      onScaleEnd: (details) {
+        final velocity = details.velocity.pixelsPerSecond.dx;
+        if (chartShouldFling(horizontalVelocity: velocity,
+            horizontalTravel: _touchGesture.horizontalTravel,
+            candleCount: candles.length, multiTouch: _touchGesture.hadMultiTouch,
+            editingDrawing: _sharedCrosshairX != null,
+            reducedMotion: MediaQuery.disableAnimationsOf(context))) {
+          _startMomentum(velocity, plotWidth);
+        }
+      },
+      onLongPressStart: (details) {
+        _momentum.stop();
+        setState(() {
+          _crosshair = null;
+          _studyCrosshairX = details.localPosition.dx;
+        });
+      },
+      onLongPressMoveUpdate: (details) {
+        if (details.localPosition.isFinite) {
+          setState(() => _studyCrosshairX = details.localPosition.dx);
+        }
+      },
+      onLongPressEnd: (_) => setState(() => _studyCrosshairX = null),
+      onLongPressCancel: () {
+        if (_studyCrosshairX != null) setState(() => _studyCrosshairX = null);
+      },
+      child: ChartStudyPane(
+        key: Key('chart-native-study-pane-${study.name}'),
+        study: study, parameters: parameters,
+        lines: _studyCache.valuesFor(candles, study, parameters: parameters),
+        viewport: _viewport, candleCount: candles.length,
+        crosshairX: _sharedCrosshairX, panel: _panelSettings,
+      ),
+    );
   }
 
   void _startMomentum(double horizontalVelocity, double plotWidth) {
@@ -1432,6 +1494,7 @@ class _ChartScreenState extends State<ChartScreen>
         }
         _viewport = _freshViewport();
         _crosshair = null;
+        _studyCrosshairX = null;
         _selectedLine = null;
         _selectedPattern = null;
         _selectedShort = null;
@@ -3719,6 +3782,7 @@ class _ChartScreenState extends State<ChartScreen>
                   dark: Theme.of(context).brightness == Brightness.dark,
                   viewport: _viewport,
                   crosshair: _crosshair,
+                  studyCrosshairX: _studyCrosshairX,
                   levels: _drawingsVisible ? List<double>.unmodifiable(_levels) : const [],
                   patterns: _drawingsVisible ? List<ChartPattern>.unmodifiable(_patterns) : const [],
                   shortPositions: _drawingsVisible ? List<ChartShortPosition>.unmodifiable(_shortPositions) : const [],
@@ -3834,13 +3898,9 @@ class _ChartScreenState extends State<ChartScreen>
               itemBuilder: (context, index) {
                 final study = studies[index];
                 final parameters = _parametersFor(study);
-                return ChartStudyPane(
-                  key: Key('chart-native-study-pane-${study.name}'),
-                  study: study, parameters: parameters,
-                  lines: _studyCache.valuesFor(candles, study,
-                    parameters: parameters),
-                  viewport: _viewport, candleCount: candles.length,
-                  crosshairX: _crosshair?.dx, panel: _panelSettings);
+                return _interactiveStudyPane(study: study,
+                  parameters: parameters, candles: candles,
+                  plotWidth: math.max(1.0, constraints.maxWidth - 61));
               },
             );
           })),
@@ -3855,7 +3915,7 @@ class _ChartScreenState extends State<ChartScreen>
               panel: _panelSettings, scaleSettings: _scaleSettings,
               symbolSettings: _symbolSettings,
               dark: Theme.of(context).brightness == Brightness.dark,
-              crosshairX: _crosshair?.dx,
+              crosshairX: _sharedCrosshairX,
               rectangleEndIndex: selectedRectangle?.endIndex,
               rectangleCenterIndex: selectedRectangle == null ? null :
                 (selectedRectangle.startIndex + selectedRectangle.endIndex) / 2,
@@ -3999,6 +4059,7 @@ class _CandleChartPainter extends CustomPainter {
     required this.dark,
     required this.viewport,
     required this.crosshair,
+    required this.studyCrosshairX,
     required this.levels,
     required this.patterns,
     required this.shortPositions,
@@ -4026,6 +4087,7 @@ class _CandleChartPainter extends CustomPainter {
   final bool dark;
   final ChartViewport viewport;
   final Offset? crosshair;
+  final double? studyCrosshairX;
   final List<double> levels;
   final List<ChartPattern> patterns;
   final List<ChartShortPosition> shortPositions;
@@ -4401,6 +4463,13 @@ class _CandleChartPainter extends CustomPainter {
       _axisText(canvas, crossPrice.toStringAsFixed(decimals),
           Offset(axis + 3, markerY + 2), Colors.white, 10, 55);
     }
+    if (crosshair == null && studyCrosshairX != null) {
+      final selected = ChartCrosshairSnap.resolve(viewport: viewport,
+        touchX: studyCrosshairX!, plotWidth: axis, candleCount: candles.length);
+      _configuredLine(canvas, Offset(selected.x, 0),
+        Offset(selected.x, chartHeight), Color(panel.crosshairColor),
+        panel.crosshairStroke, 1);
+    }
     if (showTimeRuler) {
       canvas.save();
       canvas.translate(0, chartHeight);
@@ -4565,7 +4634,8 @@ class _CandleChartPainter extends CustomPainter {
       old.previousSessionClose != previousSessionClose ||
       old.sourceQuote != sourceQuote ||
       old.replayActive != replayActive ||
-      old.crosshair != crosshair || !identical(old.smaValues, smaValues) ||
+      old.crosshair != crosshair || old.studyCrosshairX != studyCrosshairX ||
+      !identical(old.smaValues, smaValues) ||
       !identical(old.emaValues, emaValues) ||
       !identical(old.supertrend, supertrend) ||
       !listEquals(old.levels, levels) ||
