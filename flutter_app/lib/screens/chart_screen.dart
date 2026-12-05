@@ -3029,7 +3029,6 @@ class _ChartScreenState extends State<ChartScreen>
     final surface = colors.surface;
     final chartHint = _activeChartHint;
     final study = _activeStudy;
-    final showStudy = study != null && candles.isNotEmpty;
     return Column(children: [
       _referenceChartHeader(candles),
       if (_mode == ChartMode.range)
@@ -3518,7 +3517,7 @@ class _ChartScreenState extends State<ChartScreen>
           ]);
         }),
       ),
-      if (showStudy && study != null)
+      if (study != null && candles.isNotEmpty)
         Expanded(flex: 1, child: ChartStudyPane(
           key: const Key('chart-native-study-pane'), study: study,
           lines: _studyCache.valuesFor(candles, study),
