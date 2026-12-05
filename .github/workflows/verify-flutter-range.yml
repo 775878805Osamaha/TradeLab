@@ -92,4 +92,6 @@ jobs:
             test/chart_navigation_test.dart \
             test/chart_axis_ticks_test.dart \
             test/watchlist_controller_test.dart \
-            test/chart_study_visual_style_test.dart
+            test/chart_study_visual_style_test.dart \
+            test/chart_comparison_test.dart \
+            test/chart_price_alerts_test.dart

@@ -81,11 +81,9 @@ class _ChartComparisonPageState extends State<ChartComparisonPage> {
       final chosen = tradeSymbols.where((s) => _selected.contains(s.code)).toList();
       final primary = _cache[widget.primary.code]!;
       if (primary.isEmpty || chosen.isEmpty) return;
-      // Bound the requested history to the last loaded source timestamp.
-      // Use the latest verified historical page and intersect exact opens.
-      final last = DateTime.fromMillisecondsSinceEpoch(primary.last.timestamp, isUtc: true);
-      final end = DateTime.now().toUtc();
-      final before = last.isBefore(end) ? end : last;
+      // Fetch the latest verified closed page. Only exact intersections
+      // with the parent's immutable snapshot enter the comparison.
+      final before = DateTime.now().toUtc();
       final fetched = await Future.wait(chosen.map((s) async {
         final bars = _cache[s.code] ?? await widget.controller.history(
           s, widget.timeframe, before: before);

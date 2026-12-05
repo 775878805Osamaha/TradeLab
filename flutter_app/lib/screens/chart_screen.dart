@@ -16,6 +16,8 @@ import '../chart/chart_type_sheet.dart';
 import '../chart/chart_symbol_picker.dart';
 import '../chart/chart_navigation.dart';
 import '../chart/chart_comparison_page.dart';
+import '../chart/chart_price_alerts.dart';
+import '../chart/chart_price_alerts_page.dart';
 import '../chart/chart_timeframe_sheet.dart';
 import '../data/watchlist_controller.dart';
 import '../chart/chart_series_renderer.dart';
@@ -257,6 +259,9 @@ class _ChartScreenState extends State<ChartScreen>
   Future<void> _trainingSaveQueue = Future<void>.value();
   Timer? _closedCandleTimer;
   bool _refreshingClosedCandles = false;
+  bool _refreshingBinanceAlerts = false;
+  final ChartAlertBook _priceAlerts = ChartAlertBook();
+  String get _alertScope => '${_selectedSymbol.source.name}:${_selectedSymbol.source == TradeSource.ctrader ? widget.controller.accountId : "public"}:$_symbol:$_timeframe';
   bool _playing = false;
   final List<double> _levels = [];
   final List<ChartPattern> _patterns = [];
@@ -379,7 +384,10 @@ class _ChartScreenState extends State<ChartScreen>
     // synthetic OHLC from non-cTrader sources.
     _closedCandleTimer = Timer.periodic(
       const Duration(seconds: 30),
-      (_) => unawaited(_refreshClosedCTraderCandles()),
+      (_) {
+        unawaited(_refreshClosedCTraderCandles());
+        unawaited(_refreshBinanceAlerts());
+      },
     );
     // Binance does not require a cTrader session. Load its chart immediately
     // when selected, even on a device that has never linked a broker.
@@ -950,6 +958,7 @@ class _ChartScreenState extends State<ChartScreen>
         // and OHLC. Do not sort or deduplicate again in the UI: doing so
         // would conceal a source/protocol defect behind plausible candles.
         final merged = MarketCandleStore.mergeVerified(cached, bars);
+        _observePriceAlerts(bars);
         _actualBars = merged;
         _actualCandles = merged.map((bar) => bar.candle).toList(growable: false);
         _actualTimestamps =
@@ -974,6 +983,33 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
+  void _observePriceAlerts(List<MarketBar> bars) {
+    if (!mounted || _replay || _mode == ChartMode.range || bars.isEmpty) return;
+    final fired = _priceAlerts.observe(_alertScope, bars);
+    for (final alert in fired) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text('تنبيه $_symbol: عبور ${alert.target} عند إغلاق ${alert.triggeredPrice}')));
+    }
+  }
+
+  Future<void> _refreshBinanceAlerts() async {
+    if (!mounted || _refreshingBinanceAlerts || _loading || _olderLoading ||
+        _replay || _mode == ChartMode.range || _selectedSymbol.source != TradeSource.binance ||
+        !_priceAlerts.hasActive(_alertScope)) return;
+    final revision = _loadRevision;
+    final scope = _alertScope;
+    _refreshingBinanceAlerts = true;
+    try {
+      final bars = await widget.controller.history(_selectedSymbol, _timeframe);
+      if (!mounted || revision != _loadRevision || scope != _alertScope || _replay) return;
+      _observePriceAlerts(bars);
+    } catch (_) {
+      // An unavailable feed must not fire an alert using cached or invented prices.
+    } finally {
+      _refreshingBinanceAlerts = false;
+    }
+  }
+
   Future<void> _refreshClosedCTraderCandles() async {
     if (!mounted || _refreshingClosedCandles || _loading || _olderLoading ||
         _replay || _editingDrawing ||
@@ -993,6 +1029,7 @@ class _ChartScreenState extends State<ChartScreen>
         return;
       }
       final combined = CTraderCandleStitcher.append(_actualBars, recent);
+      _observePriceAlerts(recent);
       final appended = combined.length - _actualBars.length;
       if (appended == 0) {
         // Update the freshness label even when the broker has no new candle.
@@ -1378,6 +1415,7 @@ class _ChartScreenState extends State<ChartScreen>
   void dispose() {
     _recordTraining();
     _frameProfiler.detach();
+    _priceAlerts.dispose();
     widget.controller.removeListener(_onMarketUpdate);
     widget.symbolRequest?.removeListener(_onSymbolRequest);
     _loadRevision++;
@@ -1970,7 +2008,17 @@ class _ChartScreenState extends State<ChartScreen>
           ChartComparisonPage(controller: widget.controller, primary: _selectedSymbol,
             timeframe: _timeframe, primaryBars: List.of(_actualBars))));
       case AnalysisHubAction.alerts:
-        await _showUnavailableAnalysisAction(action);
+        if (_replay || _mode == ChartMode.range || _actualBars.isEmpty || _loading) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('حمّل شموعًا زمنية حقيقية خارج Replay لإنشاء تنبيه.')));
+          return;
+        }
+        final scope = _alertScope;
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+          ChartPriceAlertsPage(book: _priceAlerts, scope: scope, symbol: _symbol,
+            timeframe: _timeframe, baseline: () =>
+              mounted && !_replay && !_loading && _mode != ChartMode.range &&
+              _alertScope == scope && _actualBars.isNotEmpty ? _actualBars.last : null)));
     }
   }
 
