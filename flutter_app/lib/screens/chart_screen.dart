@@ -15,6 +15,7 @@ import '../chart/chart_price_rectangle.dart';
 import '../chart/chart_type_sheet.dart';
 import '../chart/chart_symbol_picker.dart';
 import '../chart/chart_navigation.dart';
+import '../chart/chart_comparison_page.dart';
 import '../chart/chart_timeframe_sheet.dart';
 import '../data/watchlist_controller.dart';
 import '../chart/chart_series_renderer.dart';
@@ -1960,6 +1961,14 @@ class _ChartScreenState extends State<ChartScreen>
       case AnalysisHubAction.indicatorTemplates:
         await _showPresetLibrary(templates: true);
       case AnalysisHubAction.compare:
+        if (_replay || _mode == ChartMode.range || _actualBars.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('المقارنة متاحة للشموع الزمنية المحملة خارج Replay.')));
+          return;
+        }
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) =>
+          ChartComparisonPage(controller: widget.controller, primary: _selectedSymbol,
+            timeframe: _timeframe, primaryBars: List.of(_actualBars))));
       case AnalysisHubAction.alerts:
         await _showUnavailableAnalysisAction(action);
     }
