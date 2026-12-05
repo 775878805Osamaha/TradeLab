@@ -3143,7 +3143,8 @@ class _ChartScreenState extends State<ChartScreen>
                     color: fetchingRangeTicks
                         ? TradeColors.blue
                         : hasVerifiedPrices && !_ctraderTimeCandlesStale
-                            ? const Color(0xFF047660) : TradeColors.negative),
+                            ? (isDark ? const Color(0xFF5ED6B7) : const Color(0xFF047660))
+                            : TradeColors.negative),
               ),
             ),
           )),
@@ -3235,8 +3236,8 @@ class _ChartScreenState extends State<ChartScreen>
             Text(_selectedSymbol.kind == InstrumentKind.gold
                 ? 'GOLD' : _symbol,
                 textDirection: TextDirection.ltr,
-                style: const TextStyle(fontSize: 16,
-                    color: Color(0xFF101010), fontWeight: FontWeight.w800)),
+                style: TextStyle(fontSize: 16,
+                    color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w800)),
             Text(_symbol, textDirection: TextDirection.ltr,
                 style: const TextStyle(fontSize: 10,
                     color: Color(0xFF9B9B9B))),
@@ -3249,9 +3250,9 @@ class _ChartScreenState extends State<ChartScreen>
             padding: const EdgeInsets.symmetric(horizontal: 4),
             minimumSize: const Size(0, 48)),
           child: Text(_timeframe == '1m' ? '1 دق' : _timeframe,
-            style: const TextStyle(fontSize: 17,
+            style: TextStyle(fontSize: 17,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF333333))),
+                color: Theme.of(context).colorScheme.onSurface)),
         ),
         // Most used controls remain in the first 390dp; extra tools scroll.
         _iconAction(icon: Icons.more_horiz,
@@ -4111,6 +4112,8 @@ class _CandleChartPainter extends CustomPainter {
     final background = dark && panel.backgroundColor == 0xFFFFFFFF
         ? const Color(0xFF000D16) : Color(panel.backgroundColor);
     canvas.drawRect(Offset.zero & size, Paint()..color = background);
+    final axisInk = dark && panel.axisTextColor == 0xFF000000
+        ? Colors.white70 : Color(panel.axisTextColor);
     final axis = size.width - 61;
     if (axis < 30 || size.height < 60 || candles.isEmpty) return;
     final chartHeight = size.height - (showTimeRuler ? ChartTimeRulerPainter.height : 0);
@@ -4138,7 +4141,7 @@ class _CandleChartPainter extends CustomPainter {
           (tick / (step * 5)).round()).abs() < 0.000001;
       if (py >= 8 && py <= chartHeight - 8) {
         _axisText(canvas, _price(tick, decimals),
-          Offset(axis + 6, py - 8), Color(panel.axisTextColor),
+          Offset(axis + 6, py - 8), axisInk,
           panel.axisTextSize.toDouble(), 53, bold: important);
       }
       if (panel.horizontalGridVisible && py >= 0 && py < chartHeight) {
