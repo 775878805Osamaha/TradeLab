@@ -3761,7 +3761,10 @@ class _ChartScreenState extends State<ChartScreen>
                 _startMomentum(velocity, plotWidth);
               }
             },
-            onDoubleTap: () {
+            // Drawing points must be committed immediately. A reset
+            // double-tap recognizer delays ordinary taps and can consume two
+            // nearby intentional anchors as a zoom reset.
+            onDoubleTap: _drawing ? null : () {
               _momentum.stop();
               setState(() { _viewport = _freshViewport(); _crosshair = null; });
             },
