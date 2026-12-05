@@ -55,6 +55,23 @@ void main() {
     expect(unchanged.encode(),isNot(contains('paneHeights')));
   });
 
+  test('hidden panes keep their order, parameters and height through saved presets', () {
+    final p = ChartIndicatorPreferences(active:[ChartStudy.rsi, ChartStudy.macd],
+      hiddenStudies:{ChartStudy.macd, ChartStudy.atr},
+      paneHeights:{ChartStudy.macd:1.5},
+      parameters:{ChartStudy.macd:(length:8,slow:21,signal:5)});
+    final saved=ChartLayoutLibrary().put('hidden',ChartLayoutPreset(indicators:p));
+    final decoded=ChartLayoutLibrary.decode(saved.encode()).items['hidden']!.indicators;
+    expect(decoded.active,[ChartStudy.rsi,ChartStudy.macd]);
+    expect(decoded.hiddenStudies,{ChartStudy.macd});
+    expect(decoded.visibleStudies,[ChartStudy.rsi]);
+    expect(decoded.paneHeights[ChartStudy.macd],1.5);
+    expect(decoded.parameters[ChartStudy.macd],(length:8,slow:21,signal:5));
+    expect(decoded.encode(),p.encode());
+    expect(ChartIndicatorPreferences.decode('{"version":1,"active":["rsi"],"hiddenStudies":["atr","unknown"]}').hiddenStudies,isEmpty);
+    expect(ChartIndicatorPreferences(active:[ChartStudy.rsi]).encode(),isNot(contains('hiddenStudies')));
+  });
+
   test('rename, deletion, overwrite guard and maximum count', () {
     final library = ChartLayoutLibrary().put(' A ', template).put('B', full);
     expect(library.items.keys, ['A', 'B']);

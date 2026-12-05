@@ -196,7 +196,10 @@ class _ChartScreenState extends State<ChartScreen>
   double? _studyFraction;
   double _studyResizeExtent = 1;
   bool _resizingStudies = false;
-  double get _effectiveStudyFraction => _studyFraction ?? (_activeStudies.length <= 1 ? .2 : 1 / 3);
+  double get _effectiveStudyFraction => _studyFraction ?? (_visibleStudies.length <= 1 ? .2 : 1 / 3);
+  final Set<ChartStudy> _hiddenStudies = {};
+  List<ChartStudy> get _visibleStudies =>
+    _activeStudies.where((study) => !_hiddenStudies.contains(study)).toList(growable: false);
   final Map<ChartStudy, ChartStudyParameters> _studyParameters = {};
   final Map<ChartStudy, double> _studyVerticalZoom = {};
   final Map<ChartStudy, double> _studyPaneHeights = {};
@@ -570,6 +573,9 @@ class _ChartScreenState extends State<ChartScreen>
     _studyPaneHeights
       ..clear()
       ..addAll(settings.paneHeights);
+    _hiddenStudies
+      ..clear()
+      ..addAll(settings.hiddenStudies);
     _studyVerticalZoom.clear();
   }
 
@@ -581,6 +587,7 @@ class _ChartScreenState extends State<ChartScreen>
       trendLength: _trendLength, trendFactor: _trendFactor,
       active: _activeStudies, parameters: _studyParameters,
       studyFraction: _studyFraction, paneHeights: _studyPaneHeights,
+      hiddenStudies: _hiddenStudies,
     );
 
   void _indicatorChanged(VoidCallback change) {
@@ -641,6 +648,15 @@ class _ChartScreenState extends State<ChartScreen>
               borderRadius: BorderRadius.circular(3)))),
       ),
     );
+  }
+
+  void _changeStudyVisibility(VoidCallback change) {
+    _momentum.stop();
+    _indicatorChanged(() {
+      change();
+      _crosshair = null;
+      _studyCrosshairX = null;
+    });
   }
 
   double _paneHeightFactor(ChartStudy study) => _studyPaneHeights[study] ?? 1;
@@ -2481,12 +2497,51 @@ class _ChartScreenState extends State<ChartScreen>
                   }),
                 trailing: Text('${(_effectiveStudyFraction * 100).round()}%'),
               ),
+            if (_activeStudies.isNotEmpty)
+              Align(alignment: AlignmentDirectional.centerStart,
+                child: Wrap(spacing: 6, runSpacing: 0, children: [
+                  TextButton.icon(key: const Key('study-show-all'),
+                    onPressed: _hiddenStudies.isEmpty ? null : () {
+                      _changeStudyVisibility(_hiddenStudies.clear);
+                      updateSheet(() {});
+                    }, icon: const Icon(Icons.visibility_outlined, size: 17),
+                    label: const Text('إظهار الكل')),
+                  TextButton.icon(key: const Key('study-hide-all'),
+                    onPressed: _visibleStudies.isEmpty ? null : () {
+                      _changeStudyVisibility(() => _hiddenStudies.addAll(_activeStudies));
+                      updateSheet(() {});
+                    }, icon: const Icon(Icons.visibility_off_outlined, size: 17),
+                    label: const Text('إخفاء الكل')),
+                  TextButton.icon(key: const Key('study-reset-layout'),
+                    onPressed: () {
+                      _changeStudyVisibility(() {
+                        _studyFraction = null;
+                        _studyPaneHeights.clear();
+                        _studyVerticalZoom.clear();
+                      });
+                      updateSheet(() {});
+                    }, icon: const Icon(Icons.restart_alt, size: 17),
+                    label: const Text('إعادة أحجام اللوحات')),
+                ])),
             for (final study in _activeStudies)
               ListTile(
                 key: Key('study-row-${study.name}'),
                 title: Text(study.titleFor(_parametersFor(study)), maxLines: 2,
                   overflow: TextOverflow.ellipsis),
-                subtitle: Text('ارتفاع ${(_paneHeightFactor(study)*100).round()}%'),
+                subtitle: Text(_hiddenStudies.contains(study) ? 'مخفي · الإعدادات محفوظة'
+                  : 'ارتفاع ${(_paneHeightFactor(study)*100).round()}%'),
+                leading: IconButton(key: Key('study-visibility-${study.name}'),
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+                  padding: const EdgeInsets.all(6),
+                  tooltip: _hiddenStudies.contains(study) ? 'إظهار المؤشر' : 'إخفاء المؤشر',
+                  icon: Icon(_hiddenStudies.contains(study) ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                    size: 20),
+                  onPressed: () {
+                    _changeStudyVisibility(() {
+                      if (!_hiddenStudies.add(study)) _hiddenStudies.remove(study);
+                    });
+                    updateSheet(() {});
+                  }),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   if (_activeStudies.length > 1)
                     IconButton(key: Key('study-up-${study.name}'),
@@ -2536,6 +2591,7 @@ class _ChartScreenState extends State<ChartScreen>
                         _activeStudies.remove(study);
                         _studyVerticalZoom.remove(study);
                         _studyPaneHeights.remove(study);
+                        _hiddenStudies.remove(study);
                       });
                       updateSheet(() {});
                     }),
@@ -3314,7 +3370,7 @@ class _ChartScreenState extends State<ChartScreen>
     );
   }
 
-  bool get _sharedRuler => _activeStudies.isNotEmpty && _displayCandles.isNotEmpty;
+  bool get _sharedRuler => _visibleStudies.isNotEmpty && _displayCandles.isNotEmpty;
 
   ChartPriceScale _priceScale(List<TradeCandle> candles, double width, double height) {
     final h = math.max(1.0, height - (_sharedRuler ? 0 : ChartTimeRulerPainter.height));
@@ -4046,7 +4102,7 @@ class _ChartScreenState extends State<ChartScreen>
       _refreshState.message == null && _loadError == null;
     final statusColor = fetchingRangeTicks ? TradeColors.blue : verified
       ? (isDark ? const Color(0xFF5ED6B7) : const Color(0xFF047660)) : TradeColors.negative;
-    final active = _activeStudies.length + (_showIndicators ? 1 : 0) +
+    final active = _visibleStudies.length + (_showIndicators ? 1 : 0) +
       (_showEma ? 1 : 0) + (_showSupertrend ? 1 : 0) + (_showBollinger ? 1 : 0);
     return Container(
       key: const Key('chart-reference-header'),
@@ -4329,7 +4385,7 @@ class _ChartScreenState extends State<ChartScreen>
     final candles = _displayCandles;
     final surface = colors.surface;
     final chartHint = _activeChartHint;
-    final studies = List<ChartStudy>.of(_activeStudies);
+    final studies = _visibleStudies;
     final sharedRuler = studies.isNotEmpty && candles.isNotEmpty;
     final rectangleIndex = _selectedRectangle;
     final selectedRectangle = _drawing && _drawingsVisible &&

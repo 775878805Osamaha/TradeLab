@@ -14,7 +14,9 @@ class ChartIndicatorPreferences {
     List<ChartStudy> active = const [],
     Map<ChartStudy, ChartStudyParameters> parameters = const {},
     Map<ChartStudy, double> paneHeights = const {},
+    Set<ChartStudy> hiddenStudies = const {},
   }) : active = List.unmodifiable(active),
+       hiddenStudies = Set.unmodifiable(active.where(hiddenStudies.contains)),
        parameters = Map.unmodifiable(parameters),
        paneHeights = Map.unmodifiable({
          for (final entry in paneHeights.entries)
@@ -31,6 +33,9 @@ class ChartIndicatorPreferences {
   final List<ChartStudy> active;
   final Map<ChartStudy, ChartStudyParameters> parameters;
   final Map<ChartStudy, double> paneHeights;
+  final Set<ChartStudy> hiddenStudies;
+  List<ChartStudy> get visibleStudies =>
+    List.unmodifiable(active.where((study) => !hiddenStudies.contains(study)));
 
   static const minPaneHeight = .65;
   static const maxPaneHeight = 2.5;
@@ -53,6 +58,8 @@ class ChartIndicatorPreferences {
     // exactly their previous encoding.
     if (paneHeights.isNotEmpty)
       'paneHeights': {for (final e in paneHeights.entries) e.key.name: e.value},
+    if (hiddenStudies.isNotEmpty)
+      'hiddenStudies': hiddenStudies.map((s) => s.name).toList(),
     'active': active.map((s) => s.name).toList(),
     'parameters': {
       for (final entry in parameters.entries)
@@ -89,9 +96,11 @@ class ChartIndicatorPreferences {
         }
       }
       if (savedParameters is Map) {
-        for (final study in ChartStudy.values) {
-          final entry = savedParameters[study.name];
-          if (entry is! Map) continue;
+        // Preserve valid input map ordering across an exact legacy round trip.
+        for (final saved in savedParameters.entries) {
+          final study = ChartStudy.values.where((s) => s.name == saved.key).firstOrNull;
+          final entry = saved.value;
+          if (study == null || entry is! Map) continue;
           final length = entry['length'], slow = entry['slow'], signal = entry['signal'];
           if (length is! int || slow is! int || signal is! int) continue;
           final p = (length: length, slow: slow, signal: signal);
@@ -101,13 +110,17 @@ class ChartIndicatorPreferences {
       final paneHeights = <ChartStudy,double>{};
       final savedHeights = raw['paneHeights'];
       if (savedHeights is Map) {
-        for (final study in active) {
-          final height = savedHeights[study.name];
-          if (height is num && validPaneHeight(height.toDouble()) && height != 1) {
+        for (final saved in savedHeights.entries) {
+          final study = active.where((s) => s.name == saved.key).firstOrNull;
+          final height = saved.value;
+          if (study != null && height is num && validPaneHeight(height.toDouble()) && height != 1) {
             paneHeights[study] = height.toDouble();
           }
         }
       }
+      final hidden = raw['hiddenStudies'];
+      final hiddenStudies = hidden is List
+        ? active.where((s) => hidden.contains(s.name)).toSet() : <ChartStudy>{};
       return ChartIndicatorPreferences(
         sma: raw['sma'] == true, ema: raw['ema'] == true,
         supertrend: raw['supertrend'] == true,
@@ -122,6 +135,7 @@ class ChartIndicatorPreferences {
         studyFraction: fraction is num && fraction.isFinite && fraction >= .15 && fraction <= .5
             ? fraction.toDouble() : null,
         active: active, parameters: parameters, paneHeights: paneHeights,
+        hiddenStudies: hiddenStudies,
       );
     } catch (_) {
       return ChartIndicatorPreferences();
