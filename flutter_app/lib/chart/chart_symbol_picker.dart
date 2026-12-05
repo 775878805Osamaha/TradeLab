@@ -73,7 +73,7 @@ class _ChartSymbolPickerState extends State<ChartSymbolPicker> {
                 ? const Padding(padding: EdgeInsets.all(20),
                     child: Center(child: Text('لا توجد رموز مطابقة')))
                 : ListView.separated(shrinkWrap: true, itemCount: symbols.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
+                    separatorBuilder: (context, index) => const Divider(height: 1),
                     itemBuilder: (context, index) {
                       final item = symbols[index];
                       return ListTile(

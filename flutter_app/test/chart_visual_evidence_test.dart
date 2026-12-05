@@ -90,7 +90,7 @@ void main() {
       addTearDown(journal.dispose);
       const key = Key('full-shell-evidence');
       final theme = dark ? TradeTheme.dark() : TradeTheme.light();
-      await tester.pumpWidget(MaterialApp(debugShowCheckedModeBanner: false,
+      await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(debugShowCheckedModeBanner: false,
         locale: const Locale('ar'), supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: const [GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
@@ -98,9 +98,9 @@ void main() {
           fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'])),
         builder: (context, child) => Directionality(textDirection: TextDirection.rtl,
           child: child ?? const SizedBox.shrink()),
-        home: RepaintBoundary(key: key, child: TradeLabShell(controller: market, journal: journal,
-          darkMode: dark, onDarkModeChanged: (_) {})),
-      ));
+        home: TradeLabShell(controller: market, journal: journal,
+          darkMode: dark, onDarkModeChanged: (_) {}),
+      )));
       await tester.pumpAndSettle();
       final dir = Directory('build/chart_visual_evidence')..createSync(recursive: true);
       Future<void> capture(String screen) async {
