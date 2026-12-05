@@ -1,11 +1,69 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
+import 'package:tradelab_flutter/chart/chart_source_time_grid.dart';
+import 'package:tradelab_flutter/chart/chart_time_axis_label_layout.dart';
+import 'package:tradelab_flutter/chart/chart_crosshair_time_label.dart';
+import 'package:tradelab_flutter/chart/chart_symbol_settings.dart';
 import 'package:tradelab_flutter/chart/chart_sma.dart';
 import 'package:tradelab_flutter/chart/chart_ema.dart';
 import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('time ruler and vertical grid follow the same source candle on pan', () {
+    const viewport = ChartViewport(barWidth: 10);
+    final before = ChartSourceTimeGrid.visible(
+      viewport: viewport, plotWidth: 320, candleCount: 200);
+    final moved = viewport.pan(deltaX: 45, plotWidth: 320, candleCount: 200);
+    final after = ChartSourceTimeGrid.visible(
+      viewport: moved, plotWidth: 320, candleCount: 200);
+    expect(before.map((mark) => mark.index), [170, 180, 190]);
+    for (final mark in before) {
+      final next = after.singleWhere((item) => item.index == mark.index);
+      expect(next.x - mark.x, closeTo(45, 1e-9));
+    }
+  });
+
+  test('calendar labels and Range seconds retain their real source time', () {
+    final date = DateTime.utc(2026, 12, 5, 0, 0, 7, 321);
+    final daily = ChartSourceTimeGrid.labelForDate(
+      displayed: date, timeframe: '1D', rangeMode: false, dayBoundary: true);
+    expect(daily.text, '5 Dec');
+    final monthly = ChartSourceTimeGrid.labelForDate(
+      displayed: date, timeframe: '1M', rangeMode: false, dayBoundary: true);
+    expect(monthly.text, 'Dec 2026');
+    expect(ChartSourceTimeGrid.usesWeekdayLabel(timeframe: '1m',
+      rangeMode: true, dayBoundary: true, weekdayOnLabels: true), isFalse);
+    expect(ChartSourceTimeGrid.labelForDate(displayed: date, timeframe: '1m',
+      rangeMode: true, dayBoundary: true).text, '12:00:07 AM');
+    expect(ChartCrosshairTimeLabel.fromSource(
+      utcTimestampMs: date.millisecondsSinceEpoch,
+      zone: ChartTimeZone.utc, rangeMode: true), '05/12 00:00:07.321');
+    expect(ChartTimeZone.newYorkOffset(DateTime.utc(2026, 7, 1)).inHours, -4);
+    expect(ChartTimeZone.newYorkOffset(DateTime.utc(2026, 12, 1)).inHours, -5);
+  });
+
+  test('crosshair is pinned to visible candle center, never future whitespace', () {
+    const viewport = ChartViewport(barWidth: 10, scrollBars: -10);
+    final x = viewport.chartX(index: 89, candleCount: 90, plotWidth: 300);
+    final selection = ChartCrosshairSnap.resolve(viewport: viewport,
+      touchX: x + 3, plotWidth: 300, candleCount: 90);
+    expect(selection.index, 89);
+    expect(selection.x, x);
+    expect(ChartCrosshairSnap.resolve(viewport: viewport, touchX: 290,
+      plotWidth: 300, candleCount: 90).index, isNull);
+  });
+
+  test('time labels use measured spacing and stay inside the plot', () {
+    final layout = ChartTimeAxisLabelLayout(plotWidth: 300, leftInset: 0);
+    expect(layout.reserveCentered(centerX: 5, width: 40), isFalse);
+    expect(layout.reserveCentered(centerX: 60, width: 60), isTrue);
+    expect(layout.reserveCentered(centerX: 100, width: 60), isFalse);
+    expect(layout.reserveCentered(centerX: 150, width: 60), isTrue);
+    expect(ChartCrosshairTimeLabel.badgeWidth(measuredTextWidth: 140,
+      plotWidth: 100), 100);
+  });
+
   test('EMA is first-close seeded and respects the Replay prefix', () {
     final source = List.generate(40, (i) {
       final p = (i + 1).toDouble();
