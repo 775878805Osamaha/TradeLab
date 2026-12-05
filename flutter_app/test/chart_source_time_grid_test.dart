@@ -4,6 +4,26 @@ import 'package:tradelab_flutter/chart/chart_symbol_settings.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 
 void main() {
+  test('weekday preference never hides authentic Range tick seconds', () {
+    bool weekday(String frame, {bool range = false, bool boundary = true,
+        bool enabled = true}) => ChartSourceTimeGrid.usesWeekdayLabel(
+          timeframe: frame, rangeMode: range, dayBoundary: boundary,
+          weekdayOnLabels: enabled);
+    for (final frame in ['1m', '1D', '1W', '1M']) {
+      expect(weekday(frame, range: true), isFalse);
+      expect(ChartSourceTimeGrid.labelForDate(
+        displayed: DateTime.utc(2026, 12, 5, 0, 0, 7),
+        timeframe: frame, rangeMode: true, dayBoundary: true).text,
+        '12:00:07 AM');
+    }
+    expect(weekday('1m'), isTrue);
+    expect(weekday('15m', boundary: false), isFalse);
+    expect(weekday('1m', enabled: false), isFalse);
+    for (final frame in ['1D', '1W', '1M']) {
+      expect(weekday(frame), isFalse);
+    }
+  });
+
   test('calendar candles show source dates instead of repeated midnight times', () {
     ({String text,bool major}) label(DateTime date,String frame,
         {bool range=false,bool boundary=false}) =>
