@@ -1,9 +1,44 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/chart/chart_sma.dart';
+import 'package:tradelab_flutter/chart/chart_ema.dart';
+import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('EMA is first-close seeded and respects the Replay prefix', () {
+    final source = List.generate(40, (i) {
+      final p = (i + 1).toDouble();
+      return TradeCandle(p, p, p, p);
+    });
+    final ema = ChartEma.calculate(source, 3);
+    expect(ema[0], 1);
+    expect(ema[1], 1.5);
+    expect(ema[2], 2.25);
+    expect(ema[3], 3.125);
+    final prefix = CandlePrefix(source, 7);
+    expect(ChartEma.calculate(prefix, 3), ema.take(7).toList());
+    final cache = ChartEmaCache();
+    final first = cache.valuesFor(prefix, 14);
+    expect(identical(first, cache.valuesFor(prefix, 14)), isTrue);
+    expect(cache.valuesFor(CandlePrefix(source, 3), 14).length, 3);
+    expect(cache.valuesFor(prefix, 14), first);
+    expect(ChartEma.calculate(source, 0), everyElement(isNull));
+  });
+
+  test('visible EMA scale includes overlay without offscreen leakage', () {
+    final candles = List.generate(100, (_) => TradeCandle(100, 102, 98, 101));
+    final ema = List<double?>.filled(100, 101);
+    ema[59] = 10000;
+    ema[80] = 120;
+    const viewport = ChartViewport(scrollBars: 10);
+    final scale = ChartPriceScale.visible(candles, viewport, 300, 400,
+      emaValues: ema);
+    expect(scale.maximum, greaterThan(120));
+    expect(scale.maximum, lessThan(130));
+    expect(scale.price(scale.y(120)), closeTo(120, 1e-9));
+  });
+
   test('autoscale excludes padded offscreen candle cells', () {
     const viewport = ChartViewport(barWidth: 10, scrollBars: 10);
     expect(viewport.visibleIndices(plotWidth: 300, candleCount: 100),
