@@ -23,8 +23,7 @@ import '../chart/chart_supertrend.dart';
 import '../chart/chart_study_engine.dart';
 import '../chart/chart_study_pane.dart';
 import '../chart/chart_source_time_grid.dart';
-import '../chart/chart_time_axis_label_layout.dart';
-import '../chart/chart_crosshair_time_label.dart';
+import '../chart/chart_time_ruler.dart';
 import '../chart/chart_frame_profiler.dart';
 import '../chart/chart_panel_settings.dart';
 import '../chart/chart_panel_settings_page.dart';
@@ -2327,8 +2326,11 @@ class _ChartScreenState extends State<ChartScreen>
     _rectangleFirstCorner = null;
   }
 
+  bool get _sharedRuler => _activeStudies.isNotEmpty && _displayCandles.isNotEmpty;
+
   ChartPriceScale _priceScale(List<TradeCandle> candles, double width, double height) =>
-      ChartPriceScale.visible(candles, _viewport, width, math.max(1, height - 24),
+      ChartPriceScale.visible(candles, _viewport, width,
+        math.max(1, height - (_sharedRuler ? 0 : ChartTimeRulerPainter.height)),
         topMarginPercent: _panelSettings.topMarginPercent,
         bottomMarginPercent: _panelSettings.bottomMarginPercent,
         smaValues: _smaFor(candles), emaValues: _emaFor(candles),
@@ -2612,7 +2614,8 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   Widget _buildDrawingRail(double height) => Positioned(
-    left: 0, top: math.min(56.0, height * .11), bottom: 32, width: 38,
+    left: 0, top: math.min(56.0, height * .11),
+    bottom: _sharedRuler ? 8 : 32, width: 38,
     child: Container(
       key: const Key('chart-drawing-rail'),
       decoration: BoxDecoration(
@@ -3310,6 +3313,13 @@ class _ChartScreenState extends State<ChartScreen>
     final surface = colors.surface;
     final chartHint = _activeChartHint;
     final studies = List<ChartStudy>.of(_activeStudies);
+    final sharedRuler = studies.isNotEmpty && candles.isNotEmpty;
+    final rectangleIndex = _selectedRectangle;
+    final selectedRectangle = _drawing && _drawingsVisible &&
+        rectangleIndex != null && rectangleIndex >= 0 &&
+        rectangleIndex < _rectangles.length &&
+        _rectangles[rectangleIndex].visibleAt(candles.length)
+        ? _rectangles[rectangleIndex] : null;
     return Column(children: [
       _referenceChartHeader(candles),
       if (_mode == ChartMode.range)
@@ -3703,6 +3713,7 @@ class _ChartScreenState extends State<ChartScreen>
                   candles: candles,
                   timeframe: _timeframe,
                   rangeMode: _mode == ChartMode.range,
+                  showTimeRuler: !sharedRuler,
                   timestamps: _mode == ChartMode.range
                       ? _rangeBarTimestamps : _actualTimestamps,
                   dark: Theme.of(context).brightness == Brightness.dark,
@@ -3746,6 +3757,7 @@ class _ChartScreenState extends State<ChartScreen>
                   candleCount: candles.length,
                   plotWidth: plotWidth,
                   dark: Theme.of(context).brightness == Brightness.dark,
+                  showTimeTag: !sharedRuler,
                   timestamps: _mode == ChartMode.range
                       ? _rangeBarTimestamps : _actualTimestamps,
                 ),
@@ -3827,10 +3839,28 @@ class _ChartScreenState extends State<ChartScreen>
                   study: study, parameters: parameters,
                   lines: _studyCache.valuesFor(candles, study,
                     parameters: parameters),
-                  viewport: _viewport, candleCount: candles.length);
+                  viewport: _viewport, candleCount: candles.length,
+                  crosshairX: _crosshair?.dx, panel: _panelSettings);
               },
             );
           })),
+      if (sharedRuler)
+        SizedBox(height: ChartTimeRulerPainter.height, width: double.infinity,
+          key: const Key('chart-shared-time-ruler'),
+          child: RepaintBoundary(child: CustomPaint(
+            painter: ChartTimeRulerPainter(
+              viewport: _viewport, candleCount: candles.length,
+              timestamps: _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps,
+              timeframe: _timeframe, rangeMode: _mode == ChartMode.range,
+              panel: _panelSettings, scaleSettings: _scaleSettings,
+              symbolSettings: _symbolSettings,
+              dark: Theme.of(context).brightness == Brightness.dark,
+              crosshairX: _crosshair?.dx,
+              rectangleEndIndex: selectedRectangle?.endIndex,
+              rectangleCenterIndex: selectedRectangle == null ? null :
+                (selectedRectangle.startIndex + selectedRectangle.endIndex) / 2,
+            ),
+          ))),
       // The chart stays the dominant surface; its tool strip sits below the
       // time axis, as in the supplied mobile reference.
       // No broker-info or drawing-hint footer: chart tools meet navigation.
@@ -3964,6 +3994,7 @@ class _CandleChartPainter extends CustomPainter {
     required this.candles,
     required this.timeframe,
     required this.rangeMode,
+    required this.showTimeRuler,
     required this.timestamps,
     required this.dark,
     required this.viewport,
@@ -3991,6 +4022,7 @@ class _CandleChartPainter extends CustomPainter {
   final List<int> timestamps;
   final String timeframe;
   final bool rangeMode;
+  final bool showTimeRuler;
   final bool dark;
   final ChartViewport viewport;
   final Offset? crosshair;
@@ -4019,7 +4051,7 @@ class _CandleChartPainter extends CustomPainter {
     canvas.drawRect(Offset.zero & size, Paint()..color = background);
     final axis = size.width - 61;
     if (axis < 30 || size.height < 60 || candles.isEmpty) return;
-    final chartHeight = size.height - 24;
+    final chartHeight = size.height - (showTimeRuler ? ChartTimeRulerPainter.height : 0);
     final (start, ending) = viewport.visibleIndices(
       plotWidth: axis,
       candleCount: candles.length,
@@ -4350,31 +4382,6 @@ class _CandleChartPainter extends CustomPainter {
       annotate(item.stop, TradeColors.shortLabelRed, ChartPriceLabelMode.value);
       annotate(item.target, TradeColors.shortLabelBlue, ChartPriceLabelMode.value);
     }
-    final rulerLayout = ChartTimeAxisLabelLayout(plotWidth: axis, leftInset: 0);
-    for (final mark in sourceTimeMarks) {
-      final local = symbolSettings.timeZone.displayDate(timestamps[mark.index]);
-      final dayBoundary = ChartSourceTimeGrid.beginsDisplayedDay(
-        sourceIndex: mark.index, barWidth: viewport.barWidth,
-        timestampsUtcMs: timestamps, zone: symbolSettings.timeZone);
-      final weekday = ChartSourceTimeGrid.usesWeekdayLabel(
-        timeframe: timeframe, rangeMode: rangeMode, dayBoundary: dayBoundary,
-        weekdayOnLabels: scaleSettings.weekdayOnLabels);
-      final label = ChartSourceTimeGrid.labelForDate(displayed: local,
-        timeframe: timeframe, rangeMode: rangeMode, dayBoundary: dayBoundary);
-      final painter = TextPainter(
-        text: TextSpan(text: weekday
-            ? ChartScaleSettings.weekdays[local.weekday - 1] : label.text,
-          style: TextStyle(color: Color(panel.axisTextColor),
-            fontSize: math.max(9, panel.axisTextSize - 2).toDouble(),
-            fontWeight: weekday || label.major ? FontWeight.w800 : FontWeight.w500)),
-        textDirection: weekday ? TextDirection.rtl : TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
-      if (rulerLayout.reserveCentered(centerX: mark.x, width: painter.width)) {
-        painter.paint(canvas, Offset(mark.x - painter.width / 2, chartHeight + 4));
-      }
-      painter.dispose();
-    }
     if (crosshair != null) {
       final selected = ChartCrosshairSnap.resolve(
         viewport: viewport, touchX: crosshair!.dx, plotWidth: axis,
@@ -4393,56 +4400,17 @@ class _CandleChartPainter extends CustomPainter {
           Paint()..color = TradeColors.blue);
       _axisText(canvas, crossPrice.toStringAsFixed(decimals),
           Offset(axis + 3, markerY + 2), Colors.white, 10, 55);
-      final index = selected.index;
-      if (timestamps.length >= candles.length && index != null &&
-          timestamps[index] > 0) {
-        final label = ChartCrosshairTimeLabel.fromSource(
-          utcTimestampMs: timestamps[index], zone: symbolSettings.timeZone,
-          rangeMode: rangeMode);
-        final painter = TextPainter(text: TextSpan(text: label,
-          style: const TextStyle(color: Colors.white, fontSize: 9)),
-          textDirection: TextDirection.ltr, maxLines: 1)..layout();
-        final width = ChartCrosshairTimeLabel.badgeWidth(
-          measuredTextWidth: painter.width, plotWidth: axis);
-        final startX = (location.dx - width / 2)
-            .clamp(0.0, math.max(0.0, axis - width)).toDouble();
-        final bounds = Rect.fromLTWH(startX, chartHeight, width, 20);
-        canvas.drawRect(bounds, Paint()..color = TradeColors.blue);
-        canvas.save();
-        canvas.clipRect(bounds);
-        painter.paint(canvas, Offset(startX + 5, chartHeight + 4));
-        canvas.restore();
-        painter.dispose();
-      }
     }
-    // A separate LTR price axis keeps digits and decimal points predictable in RTL.
-    if (timestamps.length < candles.length) {
-      _text(canvas, 'شموع مدى',
-          Offset(axis / 2 - 18, chartHeight + 3),
-          Color(panel.axisTextColor),
-          math.max(9, panel.axisTextSize - 2).toDouble());
-    } else {
-      // Use a displayed historical timestamp rather than the current DST.
-      final (first, end) = viewport.visibleIndices(
-        plotWidth: axis, candleCount: candles.length, overdraw: 0);
-      if (first < end && timestamps[end - 1] > 0) {
-        final zone = symbolSettings.timeZone;
-        final instant = DateTime.fromMillisecondsSinceEpoch(
-          timestamps[end - 1], isUtc: true);
-        final offset = zone == ChartTimeZone.newYork
-            ? ChartTimeZone.newYorkOffset(instant)
-            : zone == ChartTimeZone.device
-                ? instant.toLocal().timeZoneOffset : Duration.zero;
-        final minutes = offset.inMinutes;
-        final hours = minutes.abs() ~/ 60;
-        final remainder = minutes.abs() % 60;
-        final suffix = remainder == 0 ? '' : ':'
-            '${remainder.toString().padLeft(2, '0')}';
-        final label = minutes == 0 ? 'UTC' :
-            'UTC${minutes < 0 ? '-' : '+'}$hours$suffix';
-        _text(canvas, label, Offset(axis + 3, chartHeight + 4),
-          Color(panel.axisTextColor), 9);
-      }
+    if (showTimeRuler) {
+      canvas.save();
+      canvas.translate(0, chartHeight);
+      ChartTimeRulerPainter(
+        viewport: viewport, candleCount: candles.length, timestamps: timestamps,
+        timeframe: timeframe, rangeMode: rangeMode, panel: panel,
+        scaleSettings: scaleSettings, symbolSettings: symbolSettings,
+        dark: dark, crosshairX: crosshair?.dx,
+      ).paint(canvas, Size(size.width, ChartTimeRulerPainter.height));
+      canvas.restore();
     }
   }
 
@@ -4589,6 +4557,7 @@ class _CandleChartPainter extends CustomPainter {
       old.candles != candles || old.timestamps != timestamps ||
       old.dark != dark || old.viewport != viewport ||
       old.timeframe != timeframe || old.rangeMode != rangeMode ||
+      old.showTimeRuler != showTimeRuler ||
       old.panel != panel ||
       old.scaleSettings != scaleSettings ||
       old.symbolSettings != symbolSettings ||

@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:tradelab_flutter/chart/chart_study_pane.dart';
+import 'package:tradelab_flutter/chart/chart_time_ruler.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:tradelab_flutter/chart/chart_indicator_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -473,6 +475,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chart-native-study-pane-macd')), findsOneWidget);
     expect(find.byKey(const Key('chart-native-study-pane-rsi')), findsOneWidget);
+    final stack = tester.getRect(find.byKey(const Key('chart-study-stack')));
+    final sharedRuler = find.byKey(const Key('chart-shared-time-ruler'));
+    expect(sharedRuler, findsOneWidget);
+    final ruler = tester.getRect(sharedRuler);
+    final pricePane = tester.getRect(find.byKey(const Key('chart-gesture-area')));
+    expect(ruler.height, 24);
+    expect(ruler.top, greaterThanOrEqualTo(stack.bottom - .01));
+    expect(stack.top, greaterThanOrEqualTo(pricePane.bottom - .01));
+    expect(ruler.left, closeTo(pricePane.left, .01));
+    expect(ruler.width, closeTo(pricePane.width, .01));
+    final gesture = await tester.startGesture(pricePane.center);
+    await tester.pump(const Duration(milliseconds: 650));
+    final studyPane = tester.widget<ChartStudyPane>(
+      find.byKey(const Key('chart-native-study-pane-macd')));
+    expect(studyPane.crosshairX, isNotNull);
+    final rulerPainter = tester.widget<CustomPaint>(
+      find.descendant(of: sharedRuler, matching: find.byType(CustomPaint))).painter
+      as ChartTimeRulerPainter;
+    expect(rulerPainter.crosshairX, studyPane.crosshairX);
+    await gesture.up();
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'Multiple native indicator pane layout');
     await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
     await tester.pumpAndSettle();
