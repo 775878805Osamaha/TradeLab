@@ -227,12 +227,19 @@ class ChartViewport {
     required double deltaX,
     required double plotWidth,
     required int candleCount,
-  }) => ChartViewport(
-        barWidth: barWidth,
-        rightMarginBars: rightMarginBars,
-        scrollBars: _boundedScroll(
-          scrollBars + deltaX / barWidth, plotWidth, candleCount, barWidth),
-      );
+  }) {
+    if (!_canNavigate(plotWidth, candleCount) || !deltaX.isFinite ||
+        deltaX == 0) return this;
+    return ChartViewport(
+      barWidth: barWidth, rightMarginBars: rightMarginBars,
+      scrollBars: _boundedScroll(scrollBars + deltaX / barWidth,
+        plotWidth, candleCount, barWidth));
+  }
+
+  bool _canNavigate(double plotWidth, int candleCount) =>
+      plotWidth.isFinite && plotWidth > 0 && candleCount > 0 &&
+      barWidth.isFinite && barWidth > 0 &&
+      scrollBars.isFinite && rightMarginBars.isFinite;
 
   /// Keeps the sample under the initial pinch focal point anchored while
   /// zooming. Moving both fingers together also pans the chart naturally.
@@ -243,6 +250,8 @@ class ChartViewport {
     required double plotWidth,
     required int candleCount,
   }) {
+    if (!_canNavigate(plotWidth, candleCount) || !scale.isFinite || scale <= 0 ||
+        !initialFocalX.isFinite || !currentFocalX.isFinite) return this;
     final width = (barWidth * scale).clamp(minBarWidth, maxBarWidth).toDouble();
     final anchoredScroll = scrollBars +
         (plotWidth - initialFocalX) * (1 / barWidth - 1 / width) +
@@ -319,6 +328,18 @@ class ChartViewport {
       rightMarginBars: rightMarginBars,
       scrollBars: scrollBars + appended,
     );
+  }
+
+  /// Replay's revealed history is a prefix, not a new market-data series.
+  /// Follow the live edge when it was followed before. Otherwise preserve
+  /// the screen x of previously visible history, clamped to the new prefix.
+  ChartViewport afterReplaySeek({required int oldCount, required int newCount,
+      required double plotWidth}) {
+    if (!_canNavigate(plotWidth, newCount) || oldCount <= 0 ||
+        oldCount == newCount || scrollBars == 0) return this;
+    return ChartViewport(barWidth: barWidth, rightMarginBars: rightMarginBars,
+      scrollBars: _boundedScroll(scrollBars + newCount - oldCount,
+        plotWidth, newCount, barWidth));
   }
 
   /// Inclusive first and exclusive last candidate indices, with a small

@@ -285,6 +285,10 @@ void main() {
         expect(macd, findsOneWidget);
         expect(find.byKey(const Key('chart-shared-time-ruler')), findsOneWidget);
         await capture('studies');
+        final handle = find.byKey(const Key('chart-study-resize-handle'));
+        await tester.drag(handle, const Offset(0, -30));
+        await tester.pumpAndSettle();
+        await capture('studies-resized');
         final gesture = await tester.startGesture(tester.getCenter(macd));
         await tester.pump(const Duration(milliseconds: 650));
         expect(tester.widget<ChartStudyPane>(macd).crosshairX, isNotNull);

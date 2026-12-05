@@ -183,6 +183,8 @@ class _ChartScreenState extends State<ChartScreen>
   final ChartSupertrendCache _supertrendCache = ChartSupertrendCache();
   final List<ChartStudy> _activeStudies = [];
   double? _studyFraction;
+  double _studyResizeExtent = 1;
+  bool _resizingStudies = false;
   double get _effectiveStudyFraction => _studyFraction ?? (_activeStudies.length <= 1 ? .2 : 1 / 3);
   final Map<ChartStudy, ChartStudyParameters> _studyParameters = {};
   ChartStudyParameters _parametersFor(ChartStudy study) =>
@@ -531,8 +533,61 @@ class _ChartScreenState extends State<ChartScreen>
   void _indicatorChanged(VoidCallback change) {
     _indicatorRevision++;
     setState(change);
+    _persistIndicators();
+  }
+
+  void _persistIndicators() {
     unawaited(_indicatorWriter.save(_captureIndicatorPreferences(), (encoded) =>
       _panelSettingsStorage.write(key: _indicatorSettingsKey, value: encoded)));
+  }
+
+  Widget _studyResizeHandle() {
+    final colors = Theme.of(context).colorScheme;
+    void finish() {
+      if (!_resizingStudies) return;
+      setState(() => _resizingStudies = false);
+      _persistIndicators();
+    }
+    return Semantics(
+      label: 'تغيير ارتفاع لوحات المؤشرات',
+      hint: 'اسحب للأعلى أو الأسفل، أو انقر مرتين لإعادة الحجم',
+      onIncrease: () => _indicatorChanged(() => _studyFraction =
+        (_effectiveStudyFraction + .05).clamp(.15, .5).toDouble()),
+      onDecrease: () => _indicatorChanged(() => _studyFraction =
+        (_effectiveStudyFraction - .05).clamp(.15, .5).toDouble()),
+      child: GestureDetector(
+        key: const Key('chart-study-resize-handle'),
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: (_) {
+          _momentum.stop();
+          _indicatorRevision++;
+          setState(() {
+            _resizingStudies = true;
+            _crosshair = null;
+            _studyCrosshairX = null;
+          });
+        },
+        onVerticalDragUpdate: (details) {
+          if (!details.delta.dy.isFinite || _studyResizeExtent <= 1) return;
+          final next = (_effectiveStudyFraction -
+            details.delta.dy / _studyResizeExtent).clamp(.15, .5).toDouble();
+          if (next != _effectiveStudyFraction) {
+            setState(() => _studyFraction = next);
+          }
+        },
+        onVerticalDragEnd: (_) => finish(),
+        onVerticalDragCancel: finish,
+        onDoubleTap: () => _indicatorChanged(() => _studyFraction = null),
+        child: Container(height: 14, width: double.infinity,
+          decoration: BoxDecoration(color: colors.surface,
+            border: Border(top: BorderSide(color: colors.outlineVariant))),
+          alignment: Alignment.center,
+          child: Container(width: 36, height: 3,
+            decoration: BoxDecoration(
+              color: _resizingStudies ? TradeColors.blue : colors.onSurfaceVariant,
+              borderRadius: BorderRadius.circular(3)))),
+      ),
+    );
   }
 
   ChartViewport _freshViewport() {
@@ -1370,10 +1425,16 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _seekReplay(int requestedCount) {
     if (!_replay) return;
+    if (_totalBars < 1) return;
     final next = requestedCount.clamp(1, _totalBars).toInt();
+    _momentum.stop();
     setState(() {
       _stopPlayback();
       _training.moveTo(_replayMarketCandles, next);
+      _viewport = _viewport.afterReplaySeek(oldCount: _visibleThrough,
+        newCount: next, plotWidth: _momentumPlotWidth);
+      _crosshair = null;
+      _studyCrosshairX = null;
       _visibleThrough = next;
     });
     _scheduleTrainingSave();
@@ -1616,6 +1677,10 @@ class _ChartScreenState extends State<ChartScreen>
       final openBefore = _training.openTradeCount;
       setState(() {
         _training.moveTo(_replayMarketCandles, _visibleThrough + 1);
+        _viewport = _viewport.afterReplaySeek(oldCount: _visibleThrough,
+          newCount: _visibleThrough + 1, plotWidth: _momentumPlotWidth);
+        _crosshair = null;
+        _studyCrosshairX = null;
         _visibleThrough++;
       });
       if (openBefore != _training.openTradeCount) _recordTraining();
@@ -3931,7 +3996,11 @@ class _ChartScreenState extends State<ChartScreen>
           _iconAction(icon: Icons.last_page, label: 'العودة إلى أحدث شمعة',
               onPressed: () {
                 _momentum.stop();
-                setState(() => _viewport = _viewport.jumpToLatest());
+                setState(() {
+                  _viewport = _viewport.jumpToLatest();
+                  _crosshair = null;
+                  _studyCrosshairX = null;
+                });
               }),
         if (widget.journal != null && !_replay)
           _iconAction(icon: Icons.add_chart, label: 'صفقة تجريبية',
@@ -4055,6 +4124,10 @@ class _ChartScreenState extends State<ChartScreen>
         child: LayoutBuilder(builder: (context, constraints) {
           final plotWidth = math.max(1.0, constraints.maxWidth - 61);
           _momentumPlotWidth = plotWidth;
+          if (sharedRuler) {
+            _studyResizeExtent = constraints.maxHeight /
+              (1 - _effectiveStudyFraction);
+          }
           final priceScale = _priceScale(candles, plotWidth, constraints.maxHeight);
           final readout = ChartCandleReadout.resolve(candles, _viewport, plotWidth,
             touchX: _sharedCrosshairX);
@@ -4629,6 +4702,7 @@ class _ChartScreenState extends State<ChartScreen>
           ]);
         }),
       ),
+      if (sharedRuler) _studyResizeHandle(),
       if (studies.isNotEmpty && candles.isNotEmpty)
         Expanded(flex: (_effectiveStudyFraction * 100).round(),
           child: LayoutBuilder(builder: (context, constraints) {

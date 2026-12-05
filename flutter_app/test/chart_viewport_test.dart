@@ -20,6 +20,33 @@ import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('invalid gesture samples do not alter the viewport', () {
+    const v = ChartViewport(barWidth: 10, scrollBars: 12);
+    expect(v.pan(deltaX: double.nan, plotWidth: 320, candleCount: 100), same(v));
+    expect(v.pan(deltaX: 30, plotWidth: 0, candleCount: 100), same(v));
+    expect(v.pan(deltaX: 30, plotWidth: 320, candleCount: 0), same(v));
+    for (final scale in [0.0, -1.0, double.nan, double.infinity]) {
+      expect(v.pinch(scale: scale, initialFocalX: 100, currentFocalX: 100,
+        plotWidth: 320, candleCount: 100), same(v));
+    }
+    expect(v.pinch(scale: 2, initialFocalX: double.nan, currentFocalX: 100,
+      plotWidth: 320, candleCount: 100), same(v));
+  });
+
+  test('Replay seeking preserves historical screen anchors and clamps bounds', () {
+    const v = ChartViewport(barWidth: 10, scrollBars: 20);
+    final x = v.chartX(index: 70, candleCount: 100, plotWidth: 320);
+    final forward = v.afterReplaySeek(oldCount: 100, newCount: 108, plotWidth: 320);
+    expect(forward.chartX(index: 70, candleCount: 108, plotWidth: 320), x);
+    final back = forward.afterReplaySeek(oldCount: 108, newCount: 90, plotWidth: 320);
+    expect(back.chartX(index: 70, candleCount: 90, plotWidth: 320), x);
+    final far = back.afterReplaySeek(oldCount: 90, newCount: 1, plotWidth: 320);
+    expect(far.scrollBars, greaterThanOrEqualTo(-320 / 10 * .68));
+    expect(far.scrollBars, lessThanOrEqualTo(0));
+    const latest = ChartViewport();
+    expect(latest.afterReplaySeek(oldCount: 100, newCount: 120, plotWidth: 320), same(latest));
+  });
+
   test('price-axis badges reserve actual clamped intervals, not center distances', () {
     final layout = ChartPriceLabelReservations(300);
     expect(layout.reserve(3, 30), 0);
