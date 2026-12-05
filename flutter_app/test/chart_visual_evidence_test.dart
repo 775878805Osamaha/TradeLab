@@ -16,6 +16,9 @@ import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/screens/chart_screen.dart';
 import 'package:tradelab_flutter/main.dart';
+import 'package:tradelab_flutter/paper/paper_journal_controller.dart';
+import 'package:tradelab_flutter/paper/paper_journal_store.dart';
+import 'package:tradelab_flutter/paper/paper_ledger.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:tradelab_flutter/chart/drawing_tools_sheet.dart';
@@ -28,6 +31,31 @@ Future<void> loadEvidenceFont(String family, String variable) async {
   }
   final bytes=File(path).readAsBytesSync();
   await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+}
+
+// Test-only store: deliberately isolated from the user's database.
+class _EvidenceJournalStore implements PaperJournalStore {
+  @override
+  Future<List<LedgerEntry>> list(String key) async => [
+    LedgerEntry(id: 1, accountKey: key, kind: LedgerKind.deposit,
+      timestampMs: 1700000000000, amount: 1000),
+    LedgerEntry(id: 2, accountKey: key, kind: LedgerKind.closedTrade,
+      timestampMs: 1700003600000, symbol: 'XAUUSD', side: PaperSide.buy,
+      quantity: 2, entryPrice: 2000, exitPrice: 2020),
+    LedgerEntry(id: 3, accountKey: key, kind: LedgerKind.closedTrade,
+      timestampMs: 1700007200000, symbol: 'XAUUSD', side: PaperSide.sell,
+      quantity: 1, entryPrice: 2020, exitPrice: 2030),
+  ];
+  @override
+  Future<void> add(LedgerEntry entry) async => throw UnsupportedError('capture only');
+  @override
+  Future<void> delete(String accountKey, int id) async => throw UnsupportedError('capture only');
+  @override
+  Future<void> closeTrade(String accountKey, int id,
+      {required double exitPrice, required int timestampMs}) async =>
+      throw UnsupportedError('capture only');
+  @override
+  Future<void> close() async {}
 }
 
 void main() {
@@ -58,6 +86,8 @@ void main() {
         return http.Response('{"error":"offline test fixture"}', 503);
       })));
       addTearDown(market.dispose);
+      final journal = PaperJournalController(store: _EvidenceJournalStore());
+      addTearDown(journal.dispose);
       const key = Key('full-shell-evidence');
       final theme = dark ? TradeTheme.dark() : TradeTheme.light();
       await tester.pumpWidget(MaterialApp(debugShowCheckedModeBanner: false,
@@ -68,7 +98,7 @@ void main() {
           fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'])),
         builder: (context, child) => Directionality(textDirection: TextDirection.rtl,
           child: child ?? const SizedBox.shrink()),
-        home: RepaintBoundary(key: key, child: TradeLabShell(controller: market,
+        home: RepaintBoundary(key: key, child: TradeLabShell(controller: market, journal: journal,
           darkMode: dark, onDarkModeChanged: (_) {})),
       ));
       await tester.pumpAndSettle();
@@ -93,6 +123,10 @@ void main() {
       for (final (label, screen) in [('قائمة المراقبة', 'watchlist'), ('النتائج', 'results'), ('الحساب', 'account')]) {
         await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
         await tester.pumpAndSettle();
+        if (screen == 'results') {
+          expect(journal.error, isNull);
+          expect(find.text('+30.00 USD'), findsWidgets);
+        }
         await capture(screen);
       }
     }, skip: !enabled);
