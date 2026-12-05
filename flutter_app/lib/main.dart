@@ -186,7 +186,7 @@ class _TradeLabShellState extends State<TradeLabShell> {
                       _symbolRequest.value = null;
                       setState(() => _selectedIndex = 1);
                     }),
-                  ChartScreen(controller: _market, journal: _journal,
+                  ChartScreen(controller: _market, journal: _journal, active: _selectedIndex == 1,
                     watchlist: _watchlist, symbolRequest: _symbolRequest,
                     onOpenAccount: () => setState(() => _selectedIndex = 3)),
                   ResultsScreen(controller: _market, journal: _journal),

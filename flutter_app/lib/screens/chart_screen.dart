@@ -15,6 +15,7 @@ import '../chart/chart_price_rectangle.dart';
 import '../chart/chart_type_sheet.dart';
 import '../chart/chart_symbol_picker.dart';
 import '../chart/chart_navigation.dart';
+import '../chart/chart_closed_refresh.dart';
 import '../chart/chart_comparison_page.dart';
 import '../chart/chart_price_alerts.dart';
 import '../chart/chart_price_alerts_page.dart';
@@ -83,8 +84,9 @@ typedef _DrawingSnapshot = ChartDrawingSnapshot;
 
 class ChartScreen extends StatefulWidget {
   const ChartScreen({required this.controller, this.journal,
-    this.onOpenAccount, this.watchlist, this.symbolRequest, super.key});
+    this.onOpenAccount, this.watchlist, this.symbolRequest, this.active = true, super.key});
   final MarketController controller;
+  final bool active;
   final PaperJournalController? journal;
   final VoidCallback? onOpenAccount;
   final WatchlistController? watchlist;
@@ -259,7 +261,7 @@ class _ChartScreenState extends State<ChartScreen>
   Future<void> _trainingSaveQueue = Future<void>.value();
   Timer? _closedCandleTimer;
   bool _refreshingClosedCandles = false;
-  bool _refreshingBinanceAlerts = false;
+  final _refreshState = ChartRefreshState();
   late final ChartAlertBook _priceAlerts = ChartAlertBook(
     read: () => _panelSettingsStorage.read(key: 'tradelab-price-alerts-v1'),
     write: (value) => _panelSettingsStorage.write(key: 'tradelab-price-alerts-v1', value: value));
@@ -339,6 +341,7 @@ class _ChartScreenState extends State<ChartScreen>
     if (!_liveRequested) return 'اربط حساب cTrader لعرض شموع الذهب والفوركس الحقيقية';
     if (_loading) return 'جار تحميل الأسعار من المصدر';
     if (_loadError != null) return 'تعذر التحقق من مصدر الأسعار';
+    if (_refreshState.message != null) return 'عرض آخر تاريخ موثق · ${_refreshState.message}';
     if (_selectedSymbol.source == TradeSource.ctrader) {
       final account = _selectedBrokerAccount;
       final broker = account?.broker.isNotEmpty == true
@@ -355,7 +358,8 @@ class _ChartScreenState extends State<ChartScreen>
       }
       return 'لم تصل شموع موثقة من cTrader لهذا الرمز';
     }
-    return 'شموع Binance · آخر بيانات مصدر موثق';
+    return _actualTimestamps.isEmpty ? 'لم تصل شموع موثقة من Binance' :
+      'شموع Binance · آخر شمعة ${_utcMinuteLabel(_actualTimestamps.last)}';
   }
   int get _totalBars {
     if (!_liveRequested) return 0;
@@ -388,10 +392,7 @@ class _ChartScreenState extends State<ChartScreen>
     // synthetic OHLC from non-cTrader sources.
     _closedCandleTimer = Timer.periodic(
       const Duration(seconds: 30),
-      (_) {
-        unawaited(_refreshClosedCTraderCandles());
-        unawaited(_refreshBinanceAlerts());
-      },
+      (_) => unawaited(_refreshClosedCandles()),
     );
     // Binance does not require a cTrader session. Load its chart immediately
     // when selected, even on a device that has never linked a broker.
@@ -812,6 +813,7 @@ class _ChartScreenState extends State<ChartScreen>
         _olderLoading = false;
         _olderLoadError = null;
         _loadError = null;
+        _refreshState.reset();
         _loading = false;
         if (mounted) setState(() {});
       }
@@ -843,6 +845,7 @@ class _ChartScreenState extends State<ChartScreen>
       // intentionally ignores stale revisions, so reset the spinner here.
       _olderLoading = false;
       _loadError = null;
+      _refreshState.reset();
       _historyExhausted = false;
       _olderCursorMs = null;
       _olderLoadError = null;
@@ -1005,91 +1008,57 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
-  Future<void> _refreshBinanceAlerts() async {
-    if (!mounted || !_alertForeground || _refreshingBinanceAlerts || _loading || _olderLoading ||
-        _replay || _mode == ChartMode.range || _selectedSymbol.source != TradeSource.binance ||
-        !_priceAlerts.hasActive(_alertScope)) return;
-    final revision = _loadRevision;
-    final scope = _alertScope;
-    _refreshingBinanceAlerts = true;
-    try {
-      final bars = await widget.controller.history(_selectedSymbol, _timeframe);
-      if (!mounted || revision != _loadRevision || scope != _alertScope || _replay ||
-          _loading || _olderLoading || _editingDrawing || !_alertForeground) return;
-      // Validate every overlapping closed candle. A historical disagreement
-      // must never replace a candle or trigger an alert against it.
-      final combined = MarketCandleStore.mergeVerified(_actualBars, bars,
-        maxCount: 200000);
-      final latest = _actualBars.isEmpty ? 0 : _actualBars.last.timestamp;
-      final appendedBars = combined.where((b) => b.timestamp > latest).toList();
-      if (_actualBars.isNotEmpty && combined.length != _actualBars.length + appendedBars.length) {
-        throw const MarketDataException('تغير تاريخ Binance المحمّل؛ أعد تحميل الشارت للتحقق.');
-      }
-      _observePriceAlerts(bars);
-      if (appendedBars.isEmpty) return;
-      setState(() {
-        _actualBars = combined;
-        _actualCandles = combined.map((b) => b.candle).toList(growable: false);
-        _actualTimestamps = combined.map((b) => b.timestamp).toList(growable: false);
-        _viewport = _viewport.afterAppending(appendedBars.length);
-      });
-      unawaited(MarketCandleStore.archive(_selectedSymbol, _timeframe,
-        null, bars, markFresh: true).catchError((Object _) {}));
-    } catch (_) {
-      // An unavailable feed must not fire an alert using cached or invented prices.
-    } finally {
-      _refreshingBinanceAlerts = false;
-    }
-  }
+  bool get _canRefreshClosedCandles => mounted && widget.active &&
+    _alertForeground && !_loading && !_olderLoading && !_replay &&
+    !_editingDrawing && _liveRequested && _loadError == null &&
+    _mode != ChartMode.range && _actualBars.isNotEmpty;
 
-  Future<void> _refreshClosedCTraderCandles() async {
-    if (!mounted || _refreshingClosedCandles || _loading || _olderLoading ||
-        _replay || _editingDrawing ||
-        !_liveRequested || _loadError != null ||
-        _selectedSymbol.source != TradeSource.ctrader ||
-        _mode == ChartMode.range || _actualBars.isEmpty) return;
+  Future<void> _refreshClosedCandles({bool manual = false}) async {
+    if (!_canRefreshClosedCandles || _refreshingClosedCandles ||
+        _refreshState.blocked ||
+        (!manual && !_refreshState.canAttempt(DateTime.now().toUtc()))) return;
     final revision = _loadRevision;
     final symbol = _selectedSymbol;
     final timeframe = _timeframe;
+    final scope = _alertScope;
+    final account = symbol.source == TradeSource.ctrader
+      ? widget.controller.accountId : null;
     final lastTimestamp = _actualBars.last.timestamp;
     _refreshingClosedCandles = true;
+    bool stillCurrent() => _canRefreshClosedCandles &&
+      revision == _loadRevision && scope == _alertScope &&
+      _actualBars.last.timestamp == lastTimestamp;
     try {
-      final recent = await widget.controller.closedCandlesSince(
-          symbol, timeframe, lastTimestamp);
-      if (!mounted || revision != _loadRevision || _replay || _editingDrawing ||
-          _selectedSymbol.code != symbol.code || _timeframe != timeframe) {
-        return;
-      }
-      final combined = CTraderCandleStitcher.append(_actualBars, recent);
-      _observePriceAlerts(recent);
+      final recent = symbol.source == TradeSource.ctrader
+        ? await widget.controller.closedCandlesSince(symbol, timeframe, lastTimestamp)
+        : await widget.controller.history(symbol, timeframe);
+      if (!stillCurrent()) return;
+      final combined = ChartClosedRefresh.append(_actualBars, recent,
+        requireOverlap: symbol.source == TradeSource.binance);
       final appended = combined.length - _actualBars.length;
-      if (appended == 0) {
-        // Update the freshness label even when the broker has no new candle.
-        setState(() {});
-        return;
-      }
+      _observePriceAlerts(recent);
       setState(() {
-        _actualBars = combined;
-        _actualCandles =
-            combined.map((bar) => bar.candle).toList(growable: false);
-        _actualTimestamps =
-            combined.map((bar) => bar.timestamp).toList(growable: false);
-        // Keep the visible candle anchored during historical inspection or
-        // deliberate right-side whitespace; follow new bars at the live edge.
-        _viewport = _viewport.afterAppending(appended);
+        _refreshState.succeeded(DateTime.now().toUtc());
+        if (appended > 0) {
+          _actualBars = combined;
+          _actualCandles = combined.map((b) => b.candle).toList(growable: false);
+          _actualTimestamps = combined.map((b) => b.timestamp).toList(growable: false);
+          _viewport = _viewport.afterAppending(appended);
+        }
       });
-      unawaited(MarketCandleStore.archive(symbol, timeframe,
-          widget.controller.accountId, recent, markFresh: true)
-          .catchError((Object _) {}));
+      if (recent.isNotEmpty) {
+        unawaited(MarketCandleStore.archive(symbol, timeframe,
+          account, recent, markFresh: true).catchError((Object _) {}));
+      }
+    } on ChartRefreshIntegrityException catch (error) {
+      if (stillCurrent()) setState(() => _refreshState.failed(
+        DateTime.now().toUtc(), error.message, integrity: true));
     } on MarketDataException catch (error) {
-      if (mounted && revision == _loadRevision) {
-        setState(() => _loadError = error.message);
-      }
+      if (stillCurrent()) setState(() => _refreshState.failed(
+        DateTime.now().toUtc(), error.message));
     } catch (_) {
-      if (mounted && revision == _loadRevision) {
-        setState(() => _loadError =
-            'فشل تحديث شموع cTrader المغلقة. اضغط تحديث لإعادة المحاولة.');
-      }
+      if (stillCurrent()) setState(() => _refreshState.failed(
+        DateTime.now().toUtc(), 'تعذر تحديث الشموع المغلقة من المصدر.'));
     } finally {
       _refreshingClosedCandles = false;
     }
@@ -1863,6 +1832,7 @@ class _ChartScreenState extends State<ChartScreen>
       _olderLoading = false;
       _historyExhausted = false;
       _loadError = null;
+      _refreshState.reset();
       _olderLoadError = null;
       _loading = false;
       _manualPriceScale = null;
@@ -3952,7 +3922,8 @@ class _ChartScreenState extends State<ChartScreen>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final source = _selectedSymbol.source == TradeSource.ctrader ? 'cTrader' : 'Binance';
     final quoteCurrency = _selectedSymbol.source == TradeSource.binance ? 'USDT' : 'USD';
-    final verified = hasVerifiedPrices && !_ctraderTimeCandlesStale;
+    final verified = hasVerifiedPrices && !_ctraderTimeCandlesStale &&
+      _refreshState.message == null && _loadError == null;
     final statusColor = fetchingRangeTicks ? TradeColors.blue : verified
       ? (isDark ? const Color(0xFF5ED6B7) : const Color(0xFF047660)) : TradeColors.negative;
     final active = _activeStudies.length + (_showIndicators ? 1 : 0) +
@@ -4263,6 +4234,19 @@ class _ChartScreenState extends State<ChartScreen>
         MaterialBanner(content: Text(_loadError!), actions: [
           TextButton(onPressed: _loadRealHistory, child: const Text('إعادة المحاولة')),
         ]),
+      if (_refreshState.message != null && _loadError == null && !_replay)
+        Container(
+          key: const Key('chart-refresh-warning'),
+          color: Theme.of(context).colorScheme.errorContainer,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(children: [
+            Expanded(child: Text(_refreshState.message!, maxLines: 2,
+              overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11))),
+            TextButton(onPressed: _refreshState.blocked ? _loadRealHistory :
+              () => _refreshClosedCandles(manual: true),
+              child: Text(_refreshState.blocked ? 'إعادة تحميل التاريخ' : 'إعادة الاتصال')),
+          ]),
+        ),
       if (_olderLoading) const LinearProgressIndicator(minHeight: 2),
       if (_olderLoadError != null)
         Container(
