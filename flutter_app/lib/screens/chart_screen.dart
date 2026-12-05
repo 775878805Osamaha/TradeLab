@@ -983,8 +983,13 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
+  bool get _alertForeground {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
   void _observePriceAlerts(List<MarketBar> bars) {
-    if (!mounted || _replay || _mode == ChartMode.range || bars.isEmpty) return;
+    if (!mounted || !_alertForeground || _replay || _mode == ChartMode.range || bars.isEmpty) return;
     final fired = _priceAlerts.observe(_alertScope, bars);
     for (final alert in fired) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
@@ -993,7 +998,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   Future<void> _refreshBinanceAlerts() async {
-    if (!mounted || _refreshingBinanceAlerts || _loading || _olderLoading ||
+    if (!mounted || !_alertForeground || _refreshingBinanceAlerts || _loading || _olderLoading ||
         _replay || _mode == ChartMode.range || _selectedSymbol.source != TradeSource.binance ||
         !_priceAlerts.hasActive(_alertScope)) return;
     final revision = _loadRevision;

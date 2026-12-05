@@ -965,6 +965,60 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('comparison and price alert pages execute with verified source fixtures',
+      (tester) async {
+    var btcRequests = 0, ethRequests = 0;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      final eth = request.url.queryParameters['symbol'] == 'ETHUSDT';
+      if (eth) { ethRequests++; } else { btcRequests++; }
+      final p = eth ? 2000 : 35000;
+      return http.Response(jsonEncode(List.generate(3, (i) {
+        final time = 1700000000000 + i * 60000;
+        return [time, '${p + i * 10}', '${p + i * 10 + 20}',
+          '${p + i * 10 - 5}', '${p + i * 10 + 5}', '1', time + 59999];
+      })), 200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    Future<void> open(String action) async {
+      await tester.tap(find.byTooltip('محور التحليل'));
+      await tester.pumpAndSettle();
+      final tile = find.byKey(Key('analysis-action-$action'));
+      await tester.ensureVisible(tile);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+    }
+    await open('compare');
+    await tester.tap(find.byKey(const Key('compare-symbol-ETHUSDT')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('compare-chart-gesture')), findsOneWidget);
+    expect(find.byKey(const Key('compare-range')), findsOneWidget);
+    expect(ethRequests, 1);
+    expect(btcRequests, 1);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await open('alerts');
+    await tester.enterText(find.byKey(const Key('price-alert-target')), '36000');
+    await tester.tap(find.byKey(const Key('price-alert-arm')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('price-alert-1')), findsOneWidget);
+    expect(find.text('مسلّح · ينتظر إغلاقًا جديدًا'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('شموع Binance'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('analysis hub retains Binance candles and starts Replay without refetch',
       (tester) async {
     var historyRequests = 0;

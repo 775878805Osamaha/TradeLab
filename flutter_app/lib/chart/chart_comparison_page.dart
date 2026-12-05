@@ -31,11 +31,12 @@ class _ChartComparisonPageState extends State<ChartComparisonPage> {
   int _revision = 0;
   int? _cursor;
   RangeValues _range = const RangeValues(0, 1);
-  late final String? _account = widget.controller.accountId;
+  late final String? _account;
 
   @override
   void initState() {
     super.initState();
+    _account = widget.controller.accountId;
     _cache[widget.primary.code] = List.unmodifiable(widget.primaryBars);
     widget.controller.addListener(_accountChanged);
   }
