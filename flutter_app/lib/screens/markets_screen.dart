@@ -57,12 +57,8 @@ class _MarketsScreenState extends State<MarketsScreen> {
         color: colors.surface,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text('الأسواق',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w800))),
-            TradeStatusChip(label: widget.controller.binanceConnected
-                ? 'Binance متصل' : 'بانتظار الأسعار',
-                connected: widget.controller.binanceConnected),
+            const Expanded(child: TradePageHeading(title: 'الأسواق',
+                subtitle: 'قائمة المراقبة وأسعار السوق')),
             IconButton(
               tooltip: 'تحديث أسعار Binance',
               onPressed: widget.controller.loadingQuotes ? null : widget.controller.refreshQuotes,
@@ -81,28 +77,28 @@ class _MarketsScreenState extends State<MarketsScreen> {
           TextField(
             controller: _search,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              hintText: 'ابحث عن الذهب، العملات أو الكريبتو',
-              prefixIcon: Icon(Icons.search),
+            decoration: InputDecoration(
+              hintText: 'البحث عن رمز',
+              prefixIcon: const Icon(Icons.search, size: 20),
+              suffixIcon: _search.text.isEmpty ? null : IconButton(
+                tooltip: 'مسح البحث', icon: const Icon(Icons.close, size: 18),
+                onPressed: () => setState(_search.clear)),
             ),
           ),
           const SizedBox(height: 14),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              for (final filter in const ['الكل', 'الذهب', 'فوركس', 'كريبتو'])
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: ChoiceChip(
-                    label: Text(filter),
-                    selected: _filter == filter,
-                    onSelected: (_) => setState(() => _filter = filter),
-                  ),
-                ),
-            ]),
-          ),
+          TradeTextTabs(labels: const ['الكل', 'الذهب', 'فوركس', 'كريبتو'],
+            selected: const ['الكل', 'الذهب', 'فوركس', 'كريبتو'].indexOf(_filter),
+            onSelect: (index) => setState(() => _filter =
+              const ['الكل', 'الذهب', 'فوركس', 'كريبتو'][index])),
         ]),
       ),
+      const Divider(height: 1),
+      Container(color: colors.surface, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(children: [
+          Expanded(child: Text('الرمز', style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant))),
+          Text('آخر سعر موثّق', style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+          const SizedBox(width: 42),
+        ])),
       const Divider(height: 1),
       Expanded(
         child: _visible.isEmpty
@@ -112,31 +108,26 @@ class _MarketsScreenState extends State<MarketsScreen> {
                 description: 'غيّر كلمات البحث أو نوع السوق.',
               )
             : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-                itemCount: _visible.length + 1,
-                separatorBuilder: (context, index) => const SizedBox(height: 8),
+                padding: const EdgeInsets.only(bottom: 20),
+                itemCount: _visible.length,
+                separatorBuilder: (context, index) => const Divider(height: 1, indent: 16, endIndent: 16),
                 itemBuilder: (context, index) {
-                  if (index == 0) {
-                    return const Padding(
-                      padding: EdgeInsets.only(bottom: 6),
-                      child: Text('الذهب والفوركس: cTrader · الكريبتو: Binance',
-                          style: TextStyle(fontSize: 12)),
-                    );
-                  }
-                  final symbol = _visible[index - 1];
-                  return TradeSurface(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  final symbol = _visible[index];
+                  return Container(
+                    key: Key('watchlist-row-${symbol.code}'),
+                    color: colors.surface,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     child: Row(children: [
                       Container(
-                        width: 42,
-                        height: 42,
+                        width: 36,
+                        height: 36,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: (symbol.kind == InstrumentKind.gold
                                   ? TradeColors.gold
                                   : TradeColors.blue)
                               .withValues(alpha: .1),
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(8),
                         ),
                         child: Icon(
                           symbol.kind == InstrumentKind.gold
