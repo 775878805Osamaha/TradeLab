@@ -13,7 +13,8 @@ class ChartPriceScale {
   factory ChartPriceScale.visible(List<TradeCandle> candles, ChartViewport viewport,
       double width, double height, {
       int topMarginPercent = 8, int bottomMarginPercent = 8,
-      bool includeSma = false, List<double?>? emaValues}) {
+      bool includeSma = false, List<double?>? emaValues,
+      List<List<double?>> overlays = const []}) {
     if (candles.isEmpty) return ChartPriceScale(0, 1, height);
     final (start, end) = viewport.visibleIndices(
       plotWidth: width, candleCount: candles.length, overdraw: 0);
@@ -26,7 +27,10 @@ class ChartPriceScale {
       final sma = includeSma ? ChartSma.at(candles, i, 12) : null;
       final ema = emaValues != null && emaValues.length == candles.length
           ? emaValues[i] : null;
-      for (final value in [sma, ema]) {
+      for (final value in [sma, ema,
+        for (final line in overlays)
+          if (line.length == candles.length) line[i],
+      ]) {
         if (value == null || !value.isFinite) continue;
         minPrice = math.min(minPrice, value);
         maxPrice = math.max(maxPrice, value);
