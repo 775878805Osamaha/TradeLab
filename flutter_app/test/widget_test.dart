@@ -482,6 +482,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('symbol-picker')));
     await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
@@ -522,7 +524,9 @@ void main() {
     await tester.tap(find.byKey(const Key('symbol-picker')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'symbol picker layout');
-    await tester.tap(find.text('BTCUSDT').last);
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'Binance chart layout');
     expect(find.text('شموع Binance'), findsOneWidget);
@@ -699,7 +703,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('symbol-picker')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BTCUSDT').last);
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pumpAndSettle();
     expect(historyRequests, 1);
     final chart = find.byKey(const Key('chart-gesture-area'));
@@ -899,7 +905,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('symbol-picker')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BTCUSDT').last);
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pumpAndSettle();
     expect(historyRequests, 1);
     expect(find.text('شموع Binance'), findsOneWidget);

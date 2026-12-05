@@ -5,6 +5,8 @@ import 'chart_study_engine.dart';
 import 'chart_viewport.dart';
 import 'chart_source_time_grid.dart';
 import 'chart_panel_settings.dart';
+import 'chart_price_label_layout.dart';
+import 'chart_study_visual_style.dart';
 
 /// Independent study scale, based strictly on visible candle cells.
 class ChartStudyDomain {
@@ -112,13 +114,44 @@ class _StudyPainter extends CustomPainter {
       : study == ChartStudy.dmi ? <double>[25, 50, 75]
       : <double>[domain.minimum, (domain.minimum + domain.maximum) / 2,
           domain.maximum];
+    final cross = crosshairX;
+    final snap = cross != null && cross.isFinite
+      ? ChartCrosshairSnap.resolve(viewport: viewport,
+          touchX: cross, plotWidth: width, candleCount: count)
+      : null;
+    final index = cross != null ? (snap?.index ?? -1) : count - 1;
+    final reservations = ChartPriceLabelReservations(size.height);
+    // Indicator value badges take precedence over ordinary axis ticks.
+    final badges = <({double top, String text, Color color})>[];
+    for (final line in lines) {
+      if (index < 0 || index >= line.values.length) continue;
+      final value = line.values[index];
+      if (value == null || !value.isFinite ||
+          value < domain.minimum || value > domain.maximum) continue;
+      final at = reservations.reserve(y(value), 16);
+      if (at == null) continue;
+      badges.add((top: at, text: ChartStudyVisualStyle.valueText(value),
+        color: Color(ChartStudyVisualStyle.lineColor(study, line, index))));
+    }
     for (final tick in ticks) {
       final py = y(tick);
-      canvas.drawLine(Offset(0, py), Offset(width, py), grid);
-      final digits = tick.abs() >= 100 ? 1 : tick.abs() >= 1 ? 2 : 4;
-      _label(canvas, tick.toStringAsFixed(digits), Offset(width + 3,
-        (py - 6).clamp(0.0, math.max(0.0, size.height - 12)).toDouble()),
-        foreground, 9, 55);
+      if (preferences == null || preferences.horizontalGridVisible) {
+        final paint = Paint()
+          ..color = preferences == null ? border : Color(preferences.horizontalGridColor)
+          ..strokeWidth = .6;
+        if (preferences?.horizontalGridStroke == ChartGridStroke.dashed) {
+          for (var x = 0.0; x < width; x += 8) {
+            canvas.drawLine(Offset(x, py), Offset(math.min(x + 4, width), py), paint);
+          }
+        } else {
+          canvas.drawLine(Offset(0, py), Offset(width, py), paint);
+        }
+      }
+      final at = reservations.reserve(py, 12);
+      if (at != null) {
+        _label(canvas, ChartStudyVisualStyle.valueText(tick),
+          Offset(width + 3, at), foreground, 9, 55);
+      }
     }
     final (start, end) = viewport.visibleIndices(
       plotWidth: width, candleCount: count);
@@ -127,16 +160,16 @@ class _StudyPainter extends CustomPainter {
     // Histograms first, then overlay lines. All x values use candle centers.
     for (final line in lines.where((line) => line.histogram)) {
       final zero = y(0);
+      final paint = Paint();
       for (var i = start; i < end && i < line.values.length; i++) {
         final value = line.values[i];
         if (value == null || !value.isFinite) continue;
         final x = viewport.chartX(index: i, candleCount: count, plotWidth: width);
         final py = y(value);
+        paint.color = Color(ChartStudyVisualStyle.lineColor(study, line, i));
         canvas.drawRect(Rect.fromLTRB(x - viewport.barWidth * .32,
           math.min(zero, py), x + viewport.barWidth * .32,
-          math.max(zero, py)), Paint()..color = (study == ChartStudy.awesomeOscillator
-            ? i == 0 || line.values[i - 1] == null || value >= line.values[i - 1]!
-            : value >= 0) ? Color(line.argb) : const Color(0xFFF23645));
+          math.max(zero, py)), paint);
       }
     }
     for (final line in lines.where((line) => !line.histogram)) {
@@ -160,24 +193,31 @@ class _StudyPainter extends CustomPainter {
         ..strokeWidth = 1.25..style = PaintingStyle.stroke);
     }
     canvas.restore();
-    final cross = crosshairX;
-    int? selected;
-    if (cross != null && cross.isFinite) {
-      final snap = ChartCrosshairSnap.resolve(viewport: viewport,
-        touchX: cross, plotWidth: width, candleCount: count);
-      selected = snap.index;
+    if (snap != null) {
       _vertical(canvas, snap.x, 0, size.height,
         Color(preferences?.crosshairColor ?? 0xFF9E9E9E),
         preferences?.crosshairStroke ?? ChartGridStroke.dashed);
     }
-    final index = cross != null ? (selected ?? -1) : count - 1;
-    final labels = <String>[title];
+    for (final badge in badges) {
+      final rect = Rect.fromLTWH(width + 1, badge.top, 59, 16);
+      canvas.drawRect(rect, Paint()..color = badge.color);
+      final ink = badge.color.computeLuminance() > .45 ? Colors.black : Colors.white;
+      _label(canvas, badge.text, Offset(width + 4, badge.top + 2), ink, 10, 54);
+    }
+    final spans = <TextSpan>[TextSpan(text: title, style: TextStyle(color: foreground))];
     for (final line in lines) {
       if (index < 0 || index >= line.values.length) continue;
       final v = line.values[index];
-      if (v != null && v.isFinite) labels.add('${line.name} ${v.toStringAsFixed(2)}');
+      if (v == null || !v.isFinite) continue;
+      spans.add(TextSpan(text: '  ${line.name} ${ChartStudyVisualStyle.valueText(v)}',
+        style: TextStyle(color: Color(ChartStudyVisualStyle.lineColor(study, line, index)))));
     }
-    _label(canvas, labels.join('  ·  '), const Offset(5, 2), foreground, 11, width - 10);
+    final legend = TextPainter(text: TextSpan(
+      style: const TextStyle(fontFamily: 'Roboto', fontSize: 11), children: spans),
+      textDirection: TextDirection.ltr, maxLines: 1, ellipsis: '…')
+      ..layout(maxWidth: width - 10);
+    legend.paint(canvas, const Offset(5, 2));
+    legend.dispose();
   }
 
   static void _vertical(Canvas canvas, double x, double top, double bottom,

@@ -36,7 +36,7 @@ class _ChartSymbolPickerState extends State<ChartSymbolPicker> {
       padding: EdgeInsets.fromLTRB(16, 0, 16,
         MediaQuery.viewInsetsOf(context).bottom + 12),
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .68),
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * .82),
         child: AnimatedBuilder(animation: _watchlist, builder: (context, _) {
           final symbols = _watchlist.visible(query: _search.text,
             category: _category, favoritesOnly: _onlyFavorites);
@@ -72,11 +72,13 @@ class _ChartSymbolPickerState extends State<ChartSymbolPicker> {
               Flexible(child: symbols.isEmpty
                 ? const Padding(padding: EdgeInsets.all(20),
                     child: Center(child: Text('لا توجد رموز مطابقة')))
-                : ListView.separated(shrinkWrap: true, itemCount: symbols.length,
-                    separatorBuilder: (context, index) => const Divider(height: 1),
-                    itemBuilder: (context, index) {
-                      final item = symbols[index];
-                      return ListTile(
+                : SingleChildScrollView(
+                    key: const Key('chart-symbol-list'),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      for (final item in symbols) ...[
+                        ListTile(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
                         key: Key('chart-symbol-option-${item.code}'),
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(item.code == widget.selected
@@ -96,8 +98,10 @@ class _ChartSymbolPickerState extends State<ChartSymbolPicker> {
                               ? TradeColors.gold : colors.onSurfaceVariant),
                           onPressed: () => _watchlist.toggleFavorite(item.code)),
                         onTap: () => Navigator.pop(context, item),
-                      );
-                    })),
+                        ),
+                        const Divider(height: 1),
+                      ],
+                    ]))),
             ]);
         }),
       ),
