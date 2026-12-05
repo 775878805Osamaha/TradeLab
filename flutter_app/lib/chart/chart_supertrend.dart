@@ -17,9 +17,12 @@ class ChartSupertrendValues {
 class ChartSupertrend {
   const ChartSupertrend._();
 
-  static ChartSupertrendValues calculate(List<TradeCandle> candles) {
-    const length = 10;
-    const factor = 3.0;
+  static ChartSupertrendValues calculate(List<TradeCandle> candles,
+      {int length = 10, double factor = 3.0}) {
+    if (length < 1 || length > 500 || !factor.isFinite ||
+        factor <= 0 || factor > 100) {
+      throw ArgumentError('Invalid Supertrend settings');
+    }
     final up = List<double?>.filled(candles.length, null);
     final down = List<double?>.filled(candles.length, null);
     var samples = 0;
@@ -73,11 +76,17 @@ class ChartSupertrend {
 class ChartSupertrendCache {
   List<TradeCandle>? _source;
   ChartSupertrendValues? _result;
+  int? _length;
+  double? _factor;
 
-  ChartSupertrendValues valuesFor(List<TradeCandle> candles) {
-    if (!identical(candles, _source)) {
+  ChartSupertrendValues valuesFor(List<TradeCandle> candles,
+      {int length = 10, double factor = 3.0}) {
+    if (!identical(candles, _source) || _length != length || _factor != factor) {
+      final result = ChartSupertrend.calculate(candles, length: length, factor: factor);
       _source = candles;
-      _result = ChartSupertrend.calculate(candles);
+      _length = length;
+      _factor = factor;
+      _result = result;
     }
     return _result!;
   }
