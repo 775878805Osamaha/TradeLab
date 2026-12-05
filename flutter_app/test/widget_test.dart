@@ -425,6 +425,43 @@ void main() {
     expect(find.byKey(const Key('dark-mode-switch')), findsOneWidget);
   });
 
+  testWidgets('watchlist opens chart and never retains another instrument candles', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final client = MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      expect(request.url.queryParameters['symbol'], 'BTCUSDT');
+      return http.Response(jsonEncode([
+        [1700000000000, '35000', '35200', '34700', '35100', '1', 1700000899999],
+        [1700000900000, '35100', '35300', '35000', '35250', '1', 1700001799999],
+      ]), 200);
+    });
+    final controller = MarketController(api: MarketApi(client: client));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('قائمة المراقبة').last);
+    await tester.pumpAndSettle();
+    final btc = find.byKey(const Key('watchlist-row-BTCUSDT'));
+    await tester.ensureVisible(btc);
+    await tester.tap(btc);
+    await tester.pumpAndSettle();
+    expect(find.text('شموع Binance'), findsOneWidget);
+    expect(find.byKey(const Key('chart-source-empty')), findsNothing);
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'XAU');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chart-symbol-option-BTCUSDT')), findsNothing);
+    await tester.tap(find.byKey(const Key('chart-symbol-option-XAUUSD')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chart-source-empty')), findsOneWidget);
+    expect(find.text('شموع Binance'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('switching to Binance loads verified candles, not design fixtures', (tester) async {
     final client = MockClient((request) async {
       expect(request.url.host, 'api.binance.com');

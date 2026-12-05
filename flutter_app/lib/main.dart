@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'dart:async';
+
 import 'data/market_controller.dart';
+import 'data/tradelab_data.dart';
+import 'data/watchlist_controller.dart';
 import 'paper/paper_journal_controller.dart';
 import 'paper/paper_journal_store.dart';
 
@@ -108,6 +112,8 @@ class _TradeLabShellState extends State<TradeLabShell> {
   // TradingView community/discovery screens to fill a five-tab reference.
   // Chart opens in ANALYSIS mode, never an implicit Replay session.
   int _selectedIndex = 1;
+  final _watchlist = WatchlistController();
+  final _symbolRequest = ValueNotifier<TradeSymbol?>(null);
   late final MarketController _market = widget.controller ?? MarketController();
   late final PaperJournalController _journal = widget.journal ??
       PaperJournalController(store: SqlitePaperJournalStore());
@@ -115,6 +121,7 @@ class _TradeLabShellState extends State<TradeLabShell> {
   @override
   void initState() {
     super.initState();
+    unawaited(_watchlist.load());
     _market.addListener(_onAccountChanged);
     _journal.useAccount(_market.accountId);
     if (widget.controller == null) _market.initialize();
@@ -129,6 +136,8 @@ class _TradeLabShellState extends State<TradeLabShell> {
   @override
   void dispose() {
     _market.removeListener(_onAccountChanged);
+    _watchlist.dispose();
+    _symbolRequest.dispose();
     if (widget.controller == null) _market.dispose();
     if (widget.journal == null) _journal.dispose();
     super.dispose();
@@ -171,8 +180,14 @@ class _TradeLabShellState extends State<TradeLabShell> {
               child: IndexedStack(
                 index: _selectedIndex,
                 children: [
-                  MarketsScreen(controller: _market),
+                  MarketsScreen(controller: _market, watchlist: _watchlist,
+                    onOpenSymbol: (symbol) {
+                      _symbolRequest.value = symbol;
+                      _symbolRequest.value = null;
+                      setState(() => _selectedIndex = 1);
+                    }),
                   ChartScreen(controller: _market, journal: _journal,
+                    watchlist: _watchlist, symbolRequest: _symbolRequest,
                     onOpenAccount: () => setState(() => _selectedIndex = 3)),
                   ResultsScreen(controller: _market, journal: _journal),
                   AccountScreen(

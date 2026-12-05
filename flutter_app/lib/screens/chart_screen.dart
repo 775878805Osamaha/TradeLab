@@ -13,6 +13,8 @@ import '../chart/chart_line_geometry.dart';
 import '../chart/chart_short_position.dart';
 import '../chart/chart_price_rectangle.dart';
 import '../chart/chart_type_sheet.dart';
+import '../chart/chart_symbol_picker.dart';
+import '../data/watchlist_controller.dart';
 import '../chart/chart_series_renderer.dart';
 import '../chart/chart_candle_readout.dart';
 import '../chart/analysis_hub_sheet.dart';
@@ -76,10 +78,12 @@ typedef _DrawingSnapshot = ChartDrawingSnapshot;
 
 class ChartScreen extends StatefulWidget {
   const ChartScreen({required this.controller, this.journal,
-    this.onOpenAccount, super.key});
+    this.onOpenAccount, this.watchlist, this.symbolRequest, super.key});
   final MarketController controller;
   final PaperJournalController? journal;
   final VoidCallback? onOpenAccount;
+  final WatchlistController? watchlist;
+  final ValueNotifier<TradeSymbol?>? symbolRequest;
 
   @override
   State<ChartScreen> createState() => _ChartScreenState();
@@ -360,6 +364,7 @@ class _ChartScreenState extends State<ChartScreen>
     _linkedBefore = widget.controller.ctraderConnected;
     _accountBefore = widget.controller.accountId;
     widget.controller.addListener(_onMarketUpdate);
+    widget.symbolRequest?.addListener(_onSymbolRequest);
     // Poll only broker-closed candles. Never update Replay or request
     // synthetic OHLC from non-cTrader sources.
     _closedCandleTimer = Timer.periodic(
@@ -1311,6 +1316,7 @@ class _ChartScreenState extends State<ChartScreen>
     _recordTraining();
     _frameProfiler.detach();
     widget.controller.removeListener(_onMarketUpdate);
+    widget.symbolRequest?.removeListener(_onSymbolRequest);
     _loadRevision++;
     _replayTimer?.cancel();
     _closedCandleTimer?.cancel();
@@ -1679,41 +1685,64 @@ class _ChartScreenState extends State<ChartScreen>
     return result;
   }
 
+  void _onSymbolRequest() {
+    final symbol = widget.symbolRequest?.value;
+    if (symbol != null) _changeChartContext(symbol: symbol.code);
+  }
+
+  /// One atomic transition for watchlist, search and timeframe selection.
+  /// Invalidate old requests even when the next feed cannot be accessed.
+  void _changeChartContext({String? symbol, String? timeframe}) {
+    if ((symbol == null || symbol == _symbol) &&
+        (timeframe == null || timeframe == _timeframe)) return;
+    _momentum.stop();
+    if (_replay) _recordTraining();
+    setState(() {
+      _loadRevision++;
+      _stopPlayback();
+      _replay = false;
+      _training.clear();
+      _trainingEverTraded = false;
+      _trainingSessionId = '';
+      _trainingSourceKey = '';
+      _symbol = symbol ?? _symbol;
+      _timeframe = timeframe ?? _timeframe;
+      _actualBars = [];
+      _actualCandles = [];
+      _actualTimestamps = [];
+      _actualRange = [];
+      _rangeHistoryTicks = [];
+      _rangeBarEndTickIndices = [];
+      _rangeBarTimestamps = [];
+      _rangeOlderCursorMs = null;
+      _olderCursorMs = null;
+      _olderLoading = false;
+      _historyExhausted = false;
+      _loadError = null;
+      _olderLoadError = null;
+      _loading = false;
+      _manualPriceScale = null;
+      _crosshair = null;
+      _studyCrosshairX = null;
+      _drawing = false;
+      _eraserMode = false;
+      _rulerMode = false;
+      _measureStart = null;
+      _finishDrawingDrag();
+      _resetDrawingObjects();
+      _viewport = _freshViewport();
+    });
+    if (_liveRequested) unawaited(_loadRealHistory());
+  }
+
   Future<void> _showSymbolPicker() async {
     _momentum.stop();
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const TradeSectionTitle('تغيير الرمز'),
-            ...tradeSymbols.map((item) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(item.code, textDirection: TextDirection.ltr,
-                      textAlign: TextAlign.right,
-                      style: const TextStyle(fontWeight: FontWeight.w800)),
-                  subtitle: Text(item.title),
-                  trailing: item.code == _symbol
-                      ? const Icon(Icons.check_circle, color: TradeColors.blue)
-                      : const Icon(Icons.chevron_left),
-                  onTap: () {
-                    setState(() {
-                      _stopPlayback();
-                      _symbol = item.code;
-                      _viewport = _freshViewport();
-                      _resetDrawingObjects();
-                    });
-                    Navigator.pop(sheetContext);
-                    if (_liveRequested) _loadRealHistory();
-                  },
-                )),
-          ]),
-        ),
-      ),
+    final selected = await showModalBottomSheet<TradeSymbol>(
+      context: context, showDragHandle: true, isScrollControlled: true,
+      builder: (_) => ChartSymbolPicker(selected: _symbol, watchlist: widget.watchlist),
     );
+    if (!mounted || selected == null) return;
+    _changeChartContext(symbol: selected.code);
   }
 
   Future<void> _showTimeframePicker() async {
@@ -1732,13 +1761,14 @@ class _ChartScreenState extends State<ChartScreen>
                     label: Text(frame, textDirection: TextDirection.ltr),
                     selected: _timeframe == frame,
                     onSelected: (_) {
-                      setState(() {
-                        _timeframe = frame;
-                        _viewport = _freshViewport();
-                        _resetDrawingObjects();
-                      });
                       Navigator.pop(sheetContext);
-                      if (_liveRequested && _mode != ChartMode.range) _loadRealHistory();
+                      if (_mode == ChartMode.range) {
+                        // Range is tick-based; a time-frame choice does not
+                        // change its underlying provider data.
+                        setState(() => _timeframe = frame);
+                      } else {
+                        _changeChartContext(timeframe: frame);
+                      }
                     },
                   )).toList()),
             const SizedBox(height: 16),

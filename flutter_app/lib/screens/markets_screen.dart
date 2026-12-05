@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../data/tradelab_data.dart';
 import '../data/market_controller.dart';
+import '../data/watchlist_controller.dart';
 import '../theme/tradelab_theme.dart';
 import '../widgets/trade_components.dart';
 
 class MarketsScreen extends StatefulWidget {
-  const MarketsScreen({required this.controller, super.key});
+  const MarketsScreen({required this.controller, this.watchlist, this.onOpenSymbol, super.key});
   final MarketController controller;
+  final WatchlistController? watchlist;
+  final ValueChanged<TradeSymbol>? onOpenSymbol;
 
   @override
   State<MarketsScreen> createState() => _MarketsScreenState();
@@ -15,7 +18,7 @@ class MarketsScreen extends StatefulWidget {
 
 class _MarketsScreenState extends State<MarketsScreen> {
   final _search = TextEditingController();
-  final _favorites = <String>{'XAUUSD', 'EURUSD'};
+  late final _watchlist = widget.watchlist ?? WatchlistController();
   String _filter = 'الكل';
   bool _favoritesOnly = false;
 
@@ -23,6 +26,7 @@ class _MarketsScreenState extends State<MarketsScreen> {
   void initState() {
     super.initState();
     widget.controller.addListener(_rebuild);
+    _watchlist.addListener(_rebuild);
   }
 
   void _rebuild() {if (mounted) setState(() {});}
@@ -30,23 +34,20 @@ class _MarketsScreenState extends State<MarketsScreen> {
   @override
   void dispose() {
     widget.controller.removeListener(_rebuild);
+    _watchlist.removeListener(_rebuild);
+    if (widget.watchlist == null) _watchlist.dispose();
     _search.dispose();
     super.dispose();
   }
 
-  List<TradeSymbol> get _visible => tradeSymbols.where((symbol) {
-        final category = switch (_filter) {
-          'الذهب' => symbol.kind == InstrumentKind.gold,
-          'فوركس' => symbol.kind == InstrumentKind.forex,
-          'كريبتو' => symbol.kind == InstrumentKind.crypto,
-          _ => true,
-        };
-        final query = _search.text.trim().toLowerCase();
-        return category &&
-            (!_favoritesOnly || _favorites.contains(symbol.code)) &&
-            (symbol.code.toLowerCase().contains(query) ||
-                symbol.title.toLowerCase().contains(query));
-      }).toList(growable: false);
+  List<TradeSymbol> get _visible => _watchlist.visible(
+    query: _search.text, favoritesOnly: _favoritesOnly,
+    category: switch (_filter) {
+      'الذهب' => InstrumentKind.gold,
+      'فوركس' => InstrumentKind.forex,
+      'كريبتو' => InstrumentKind.crypto,
+      _ => null,
+    });
 
   @override
   Widget build(BuildContext context) {
@@ -93,9 +94,23 @@ class _MarketsScreenState extends State<MarketsScreen> {
         ]),
       ),
       const Divider(height: 1),
-      Container(color: colors.surface, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      Container(color: colors.surface, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: Row(children: [
-          Expanded(child: Text('الرمز', style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant))),
+          Expanded(child: PopupMenuButton<WatchlistSort>(
+            key: const Key('watchlist-sort'),
+            tooltip: 'ترتيب قائمة المراقبة',
+            initialValue: _watchlist.sort,
+            onSelected: _watchlist.setSort,
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: WatchlistSort.sourceOrder, child: Text('الترتيب الأصلي')),
+              PopupMenuItem(value: WatchlistSort.alphabetical, child: Text('أبجديًا')),
+              PopupMenuItem(value: WatchlistSort.favoritesFirst, child: Text('المفضلة أولًا')),
+            ],
+            child: Row(children: [
+              Text('الرمز', style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+              const SizedBox(width: 4), const Icon(Icons.sort, size: 16),
+            ]),
+          )),
           Text('آخر سعر موثّق', style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
           const SizedBox(width: 42),
         ])),
@@ -113,9 +128,10 @@ class _MarketsScreenState extends State<MarketsScreen> {
                 separatorBuilder: (context, index) => const Divider(height: 1, indent: 16, endIndent: 16),
                 itemBuilder: (context, index) {
                   final symbol = _visible[index];
-                  return Container(
+                  return Material(color: colors.surface, child: InkWell(
                     key: Key('watchlist-row-${symbol.code}'),
-                    color: colors.surface,
+                    onTap: widget.onOpenSymbol == null ? null : () => widget.onOpenSymbol!(symbol),
+                    child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                     child: Row(children: [
                       Container(
@@ -174,20 +190,16 @@ class _MarketsScreenState extends State<MarketsScreen> {
                                 color: colors.onSurfaceVariant)),
                       ])),
                       IconButton(
-                        tooltip: _favorites.contains(symbol.code)
+                        tooltip: _watchlist.isFavorite(symbol.code)
                             ? 'إزالة من المفضلة' : 'إضافة للمفضلة',
-                        icon: Icon(_favorites.contains(symbol.code)
+                        icon: Icon(_watchlist.isFavorite(symbol.code)
                             ? Icons.star : Icons.star_border,
-                            color: _favorites.contains(symbol.code)
+                            color: _watchlist.isFavorite(symbol.code)
                                 ? TradeColors.gold : colors.onSurfaceVariant),
-                        onPressed: () => setState(() {
-                          if (!_favorites.add(symbol.code)) {
-                            _favorites.remove(symbol.code);
-                          }
-                        }),
+                        onPressed: () => _watchlist.toggleFavorite(symbol.code),
                       ),
                     ]),
-                  );
+                  )));
                 },
               ),
       ),
