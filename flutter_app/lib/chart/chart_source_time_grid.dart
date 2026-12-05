@@ -65,6 +65,16 @@ class ChartSourceTimeGrid {
         current.month != previous.month || current.day != previous.day;
   }
 
+  /// Weekday labels are an intraday time-candle preference only. Range
+  /// candles must preserve their actual tick time, even across midnight.
+  static bool usesWeekdayLabel({
+    required String timeframe,
+    required bool rangeMode,
+    required bool dayBoundary,
+    required bool weekdayOnLabels,
+  }) => weekdayOnLabels && dayBoundary && !rangeMode &&
+      !const ['1D', '1W', '1M'].contains(timeframe);
+
   /// Format a ruler mark from its authentic source timestamp, in the
   /// selected display timezone. Calendar candles need dates, not identical
   /// midnight clock labels. Range bars retain their actual tick seconds.
