@@ -1,0 +1,153 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/chart/chart_annotations.dart';
+import 'package:tradelab_flutter/chart/chart_drawing_workspace.dart';
+import 'package:tradelab_flutter/chart/chart_price_rectangle.dart';
+import 'package:tradelab_flutter/chart/chart_short_position.dart';
+import 'package:tradelab_flutter/chart/chart_viewport.dart';
+
+void main() {
+  final times = List.generate(50, (i) => 1700000000000 + i * 60000);
+  final scope = ChartDrawingWorkspace.storageKey(provider: 'ctrader',
+    symbol: 'XAUUSD', timeframe: '1m', account: 'test-account');
+  final snapshot = (
+    <double>[1932.123456789, 1940.2],
+    <ChartPattern>[
+      const ChartPattern(tool: ChartDrawingTool.pitchfork,
+        start: ChartAnchor(1, 1932.123456789), end: ChartAnchor(8, 1940.123456789),
+        offsetAnchor: ChartAnchor(9, 1935), colorValue: 0xFF123456,
+        strokeWidth: 2.5, showLabels: false),
+      const ChartPattern(tool: ChartDrawingTool.crossLine,
+        start: ChartAnchor(10, 1950), end: ChartAnchor(10, 1950)),
+    ],
+    <ChartShortPosition>[
+      const ChartShortPosition(startIndex: 5, endIndex: 20,
+        entry: 1933.123456789, stop: 1930.123456789,
+        target: 1940.123456789, isLong: true),
+      const ChartShortPosition(startIndex: 5, endIndex: 20,
+        entry: 1933, stop: 1940, target: 1930),
+    ],
+    <ChartPriceRectangle>[
+      const ChartPriceRectangle(startIndex: 4, endIndex: 12,
+        upper: 1950.123456789, lower: 1930, borderColorValue: 0xFF123456,
+        fillColorValue: 0xFF654321, strokeWidth: 2.5),
+    ],
+  );
+
+  test('roundtrip all drawing families exactly, even after prepending old history', () {
+    final raw = ChartDrawingWorkspace.encode(snapshot, times, scope: scope);
+    final newTimes = [times.first - 120000, times.first - 60000, ...times,
+      times.last + 60000];
+    final restored = ChartDrawingWorkspace.decode(raw, newTimes, scope: scope);
+    expect(ChartDrawingWorkspace.count(restored), 7);
+    expect(restored.$1, snapshot.$1);
+    expect(restored.$2.first.start.index, 3);
+    expect(restored.$2.first.offsetAnchor!.index, 11);
+    expect(restored.$2.first.colorValue, 0xFF123456);
+    expect(restored.$2.first.showLabels, isFalse);
+    expect(restored.$3.first.startIndex, 7);
+    expect(restored.$3.first.entry, 1933.123456789);
+    expect(restored.$3.first.isLong, isTrue);
+    expect(restored.$3.last.isLong, isFalse);
+    expect(restored.$4.first.endIndex, 14);
+    expect(restored.$4.first.strokeWidth, 2.5);
+    expect(ChartDrawingWorkspace.encode(restored, newTimes, scope: scope), raw);
+  });
+
+  test('a missing timestamp prevents partial restore instead of nearest-bar guesses', () {
+    final raw = ChartDrawingWorkspace.encode(snapshot, times, scope: scope);
+    final gap = [...times]..removeAt(8);
+    expect(() => ChartDrawingWorkspace.decode(raw, gap, scope: scope),
+      throwsA(isA<MissingDrawingTimestamp>().having((e) => e.timestamp, 'timestamp', times[8])));
+    expect(() => ChartDrawingWorkspace.decode(raw, times.take(5).toList(), scope: scope),
+      throwsA(isA<MissingDrawingTimestamp>()));
+    expect(() => ChartDrawingWorkspace.decode(raw, [times[0], ...times], scope: scope),
+      throwsFormatException);
+    expect(() => ChartDrawingWorkspace.decode(raw, times.reversed.toList(), scope: scope),
+      throwsFormatException);
+  });
+
+  test('scope distinguishes account, timeframe, symbol and provider', () {
+    final raw = ChartDrawingWorkspace.encode(snapshot, times, scope: scope);
+    for (final other in [
+      ChartDrawingWorkspace.storageKey(provider: 'ctrader', symbol: 'XAUUSD',
+        timeframe: '1m', account: 'other'),
+      ChartDrawingWorkspace.storageKey(provider: 'ctrader', symbol: 'XAUUSD',
+        timeframe: '3m', account: 'test-account'),
+      ChartDrawingWorkspace.storageKey(provider: 'ctrader', symbol: 'EURUSD',
+        timeframe: '1m', account: 'test-account'),
+      ChartDrawingWorkspace.storageKey(provider: 'binance', symbol: 'XAUUSD',
+        timeframe: '1m'),
+    ]) {
+      expect(other, isNot(scope));
+      expect(() => ChartDrawingWorkspace.decode(raw, times, scope: other),
+        throwsFormatException);
+    }
+    expect(ChartDrawingWorkspace.storageKey(provider: 'binance', symbol: 'BTCUSDT',
+      timeframe: '1m', account: 'other'),
+      ChartDrawingWorkspace.storageKey(provider: 'binance', symbol: 'BTCUSDT', timeframe: '1m'));
+    expect(() => ChartDrawingWorkspace.storageKey(provider: 'ctrader',
+      symbol: 'XAUUSD', timeframe: '1m'), throwsArgumentError);
+  });
+
+  test('invalid serialized tools, direction, styles and bounds cannot mutate drawings', () {
+    final raw = ChartDrawingWorkspace.encode(snapshot, times, scope: scope);
+    void corrupt(void Function(Map<String, dynamic>) change) {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      change(decoded);
+      expect(() => ChartDrawingWorkspace.decode(jsonEncode(decoded), times, scope: scope),
+        throwsFormatException);
+    }
+    corrupt((d) => d['version'] = 9);
+    corrupt((d) => d['patterns'][0]['tool'] = 'unknown');
+    corrupt((d) => d['patterns'][0].remove('offset'));
+    corrupt((d) => d['patterns'][0]['width'] = -1);
+    corrupt((d) => d['patterns'][1]['end'][1] = 123);
+    corrupt((d) => d['positions'][0]['long'] = false);
+    corrupt((d) => d['rectangles'][0]['lower'] = 9999);
+    corrupt((d) => d['levels'] = List.filled(501, 100));
+    expect(() => ChartDrawingWorkspace.decode('{invalid', times, scope: scope),
+      throwsFormatException);
+  });
+
+  test('undo/redo snapshot shift preserves all prices and original identity', () {
+    final shifted = ChartDrawingWorkspace.shifted(snapshot, 123);
+    expect(shifted.$1, snapshot.$1);
+    expect(shifted.$2.first.start.index, 124);
+    expect(shifted.$2.first.offsetAnchor!.index, 132);
+    expect(shifted.$3.first.startIndex, 128);
+    expect(shifted.$3.first.entry, snapshot.$3.first.entry);
+    expect(shifted.$4.first.startIndex, 127);
+    expect(snapshot.$2.first.start.index, 1);
+    expect(snapshot.$3.first.startIndex, 5);
+  });
+
+  test('focus source index keeps zoom and centers real historical candle', () {
+    const v = ChartViewport(barWidth: 10, rightMarginBars: 4);
+    final next = v.focusBar(index: 100, candleCount: 500, plotWidth: 300);
+    expect(next.barWidth, v.barWidth);
+    expect(next.rightMarginBars, 4);
+    expect(next.chartX(index: 100, candleCount: 500, plotWidth: 300), 150);
+    expect(v.focusBar(index: 500, candleCount: 500, plotWidth: 300), same(v));
+  });
+
+  test('magnet uses real 12 pixel tolerance at linear/log/inverted scales', () {
+    for (final scale in [
+      const ChartPriceScale(10, 1000, 400),
+      const ChartPriceScale(10, 1000, 400, logarithmic: true),
+      const ChartPriceScale(10, 1000, 400, logarithmic: true, inverted: true),
+    ]) {
+      final y = scale.y(100);
+      final near = scale.price(y + 11), far = scale.price(y + 13);
+      double snap(double price, ChartMagnetMode mode) =>
+        snapDrawingPriceByProjection(requestedPrice: price,
+          ohlc: [100, double.nan], mode: mode, projectY: scale.y,
+          weakPixelTolerance: 12);
+      expect(snap(near, ChartMagnetMode.weak), 100);
+      expect(snap(far, ChartMagnetMode.weak), far);
+      expect(snap(far, ChartMagnetMode.strong), 100);
+      expect(snap(near, ChartMagnetMode.off), near);
+    }
+  });
+}
