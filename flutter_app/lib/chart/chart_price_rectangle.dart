@@ -62,15 +62,15 @@ class ChartPriceRectangle {
       lower: lower + priceDelta);
 
   ChartPriceRectangle? withHandle(PriceRectangleHandle handle,
-      int bar, double price) => switch (handle) {
-    PriceRectangleHandle.topLeft => edited(startIndex: bar, upper: price),
-    PriceRectangleHandle.topCenter => edited(upper: price),
-    PriceRectangleHandle.topRight => edited(endIndex: bar, upper: price),
+      int bar, double price, {bool inverted = false}) => switch (handle) {
+    PriceRectangleHandle.topLeft => inverted ? edited(startIndex: bar, lower: price) : edited(startIndex: bar, upper: price),
+    PriceRectangleHandle.topCenter => inverted ? edited(lower: price) : edited(upper: price),
+    PriceRectangleHandle.topRight => inverted ? edited(endIndex: bar, lower: price) : edited(endIndex: bar, upper: price),
     PriceRectangleHandle.middleLeft => edited(startIndex: bar),
     PriceRectangleHandle.middleRight => edited(endIndex: bar),
-    PriceRectangleHandle.bottomLeft => edited(startIndex: bar, lower: price),
-    PriceRectangleHandle.bottomCenter => edited(lower: price),
-    PriceRectangleHandle.bottomRight => edited(endIndex: bar, lower: price),
+    PriceRectangleHandle.bottomLeft => inverted ? edited(startIndex: bar, upper: price) : edited(startIndex: bar, lower: price),
+    PriceRectangleHandle.bottomCenter => inverted ? edited(upper: price) : edited(lower: price),
+    PriceRectangleHandle.bottomRight => inverted ? edited(endIndex: bar, upper: price) : edited(endIndex: bar, lower: price),
   };
 
   bool visibleAt(int count) => startIndex < count && endIndex < count;
@@ -89,10 +89,10 @@ abstract final class PriceRectangleGeometry {
       ChartPriceScale scale, int count, double plotWidth) => Rect.fromLTRB(
         viewport.chartX(index: drawing.startIndex,
             candleCount: count, plotWidth: plotWidth),
-        scale.y(drawing.upper),
+        math.min(scale.y(drawing.upper), scale.y(drawing.lower)),
         viewport.chartX(index: drawing.endIndex,
             candleCount: count, plotWidth: plotWidth),
-        scale.y(drawing.lower),
+        math.max(scale.y(drawing.upper), scale.y(drawing.lower)),
       );
 
   static Map<PriceRectangleHandle, Offset> handles(Rect area) {
@@ -219,7 +219,7 @@ class ChartPriceRectanglePainter extends CustomPainter {
     if (y < 0 || y > scale.height) return;
     final span = scale.maximum - scale.minimum;
     final decimals = span < .05 ? 5 : span < 1 ? 4 : span < 20 ? 2 : 1;
-    final label = _price(value, decimals);
+    final label = scale.axisLabel(value, scale.usesRelativeScale ? 2 : decimals);
     const height = 19.0;
     final top = (y - height / 2)
         .clamp(0.0, math.max(0.0, scale.height - height)).toDouble();
@@ -233,19 +233,14 @@ class ChartPriceRectanglePainter extends CustomPainter {
     painter.paint(canvas, Offset(plotWidth + 3, top + 2));
   }
 
-  static String _price(double number, int decimals) {
-    final parts = number.toStringAsFixed(decimals).split('.');
-    final integer = parts.first.replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
-    return decimals == 0 ? integer : '$integer.${parts.last}';
-  }
-
   @override
   bool shouldRepaint(covariant ChartPriceRectanglePainter old) =>
       old.drawings != drawings || old.selectedIndex != selectedIndex ||
       old.showTimeTag != showTimeTag ||
       old.viewport != viewport || old.scale.minimum != scale.minimum ||
       old.scale.maximum != scale.maximum || old.scale.height != scale.height ||
+      old.scale.inverted != scale.inverted || old.scale.logarithmic != scale.logarithmic ||
+      old.scale.referenceMode != scale.referenceMode || old.scale.referencePrice != scale.referencePrice ||
       old.candleCount != candleCount || old.plotWidth != plotWidth ||
       old.dark != dark || old.timestamps != timestamps;
 }

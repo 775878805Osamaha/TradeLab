@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import '../data/tradelab_data.dart';
 
-enum ChartStudy { rsi, atr, macd, dmi }
+enum ChartStudy { rsi, atr, macd, dmi, stochastic, roc, cci }
 
 typedef ChartStudyParameters = ({int length, int slow, int signal});
 
@@ -10,6 +10,9 @@ extension ChartStudyTitle on ChartStudy {
   ChartStudyParameters get defaults => switch (this) {
     ChartStudy.macd => (length: 12, slow: 26, signal: 9),
     ChartStudy.dmi => (length: 14, slow: 0, signal: 14),
+    ChartStudy.stochastic => (length: 14, slow: 3, signal: 3),
+    ChartStudy.roc => (length: 9, slow: 0, signal: 0),
+    ChartStudy.cci => (length: 20, slow: 0, signal: 0),
     _ => (length: 14, slow: 0, signal: 0),
   };
 
@@ -21,6 +24,9 @@ extension ChartStudyTitle on ChartStudy {
     ChartStudy.macd => 'MACD ${p.length}/${p.slow}/${p.signal}',
     ChartStudy.dmi => p.length == p.signal
       ? 'DMI / ADX ${p.length}' : 'DMI / ADX ${p.length}/${p.signal}',
+    ChartStudy.stochastic => 'Stochastic ${p.length}/${p.slow}/${p.signal}',
+    ChartStudy.roc => 'ROC ${p.length}',
+    ChartStudy.cci => 'CCI ${p.length}',
   };
 
   bool accepts(ChartStudyParameters p) {
@@ -32,6 +38,9 @@ extension ChartStudyTitle on ChartStudy {
       ChartStudy.macd => bounded(p.slow) && bounded(p.signal) &&
         p.length < p.slow,
       ChartStudy.dmi => bounded(p.signal),
+      ChartStudy.stochastic => bounded(p.slow) && bounded(p.signal),
+      ChartStudy.roc => true,
+      ChartStudy.cci => p.length >= 2,
     };
   }
 }
@@ -65,7 +74,77 @@ class ChartStudyEngine {
       ChartStudy.atr => [ChartStudyLine('ATR', _atr(candles, p.length), 0xFFB71C1C)],
       ChartStudy.macd => _macd(close, p),
       ChartStudy.dmi => _dmi(candles, p.length, p.signal),
+      ChartStudy.stochastic => _stochastic(candles, p),
+      ChartStudy.roc => [ChartStudyLine('ROC', _roc(close, p.length), 0xFF2962FF)],
+      ChartStudy.cci => [ChartStudyLine('CCI', _cci(candles, p.length), 0xFF7E57C2)],
     });
+  }
+
+  static List<double?> _smooth(List<double?> source, int length) {
+    final out = List<double?>.filled(source.length, null);
+    var sum = 0.0;
+    var count = 0;
+    for (var i = 0; i < source.length; i++) {
+      final value = source[i];
+      if (value != null && value.isFinite) { sum += value; count++; }
+      if (i >= length) {
+        final old = source[i - length];
+        if (old != null && old.isFinite) { sum -= old; count--; }
+      }
+      if (count == length) out[i] = sum / length;
+    }
+    return out;
+  }
+
+  static List<ChartStudyLine> _stochastic(
+      List<TradeCandle> candles, ChartStudyParameters p) {
+    final raw = List<double?>.filled(candles.length, null);
+    for (var i = p.length - 1; i < candles.length; i++) {
+      var low = double.infinity, high = double.negativeInfinity;
+      for (var j = i - p.length + 1; j <= i; j++) {
+        low = math.min(low, candles[j].low);
+        high = math.max(high, candles[j].high);
+      }
+      if (high.isFinite && low.isFinite && high > low &&
+          candles[i].close.isFinite) {
+        raw[i] = 100 * (candles[i].close - low) / (high - low);
+      }
+    }
+    final k = _smooth(raw, p.slow);
+    final d = _smooth(k, p.signal);
+    return [ChartStudyLine('%K', k, 0xFF2962FF),
+      ChartStudyLine('%D', d, 0xFFFF9800)];
+  }
+
+  static List<double?> _roc(List<double> close, int length) {
+    final out = List<double?>.filled(close.length, null);
+    for (var i = length; i < close.length; i++) {
+      final base = close[i - length];
+      if (base.isFinite && base != 0 && close[i].isFinite) {
+        out[i] = 100 * (close[i] - base) / base;
+      }
+    }
+    return out;
+  }
+
+  static List<double?> _cci(List<TradeCandle> candles, int length) {
+    final typical = candles.map((b) => (b.high + b.low + b.close) / 3).toList();
+    final out = List<double?>.filled(candles.length, null);
+    for (var i = length - 1; i < typical.length; i++) {
+      var sum = 0.0;
+      final first = i - length + 1;
+      for (var j = first; j <= i; j++) { sum += typical[j]; }
+      final mean = sum / length;
+      var deviation = 0.0;
+      for (var j = first; j <= i; j++) {
+        deviation += (typical[j] - mean).abs();
+      }
+      deviation /= length;
+      if (deviation.isFinite && deviation > 0 && mean.isFinite) {
+        out[i] = (typical[i] - mean) / (.015 * deviation);
+      }
+    }
+    return out;
   }
 
   static List<double?> _rsi(List<double> close, int period) {

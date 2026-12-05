@@ -40,6 +40,13 @@ class ChartLineGeometry {
       return (start: a + direction * minT, end: a + direction * maxT);
     }
 
+    if (tool == ChartDrawingTool.crossLine) {
+      final vertical = segment(start, start + const Offset(0, 1),
+        low: double.negativeInfinity, high: double.infinity);
+      final horizontal = segment(start, start + const Offset(1, 0),
+        low: double.negativeInfinity, high: double.infinity);
+      return [if (vertical != null) vertical, if (horizontal != null) horizontal];
+    }
     if (tool == ChartDrawingTool.verticalLine) {
       final stroke = segment(start, start + const Offset(0, 1),
           low: double.negativeInfinity, high: double.infinity);

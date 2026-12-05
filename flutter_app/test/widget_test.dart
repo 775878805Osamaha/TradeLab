@@ -5,6 +5,8 @@ import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:tradelab_flutter/chart/chart_time_ruler.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:tradelab_flutter/chart/chart_indicator_preferences.dart';
+import 'package:tradelab_flutter/chart/chart_type_sheet.dart';
+import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -536,6 +538,114 @@ void main() {
     await tester.tap(find.byTooltip('إغلاق Replay'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('replay-play-pause')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('major upgrade changes chart kind and price scale without fetching different OHLC',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    var historyRequests = 0;
+    final client = MockClient((request) async {
+      expect(request.url.host, 'api.binance.com');
+      expect(request.url.path, '/api/v3/klines');
+      historyRequests++;
+      return http.Response(jsonEncode(List.generate(100, (i) {
+        final p = 35000 + i;
+        return [1700000000000 + i * 900000, '$p', '${p+10}',
+          '${p-10}', '${p+3}', '1', 1700000899999 + i * 900000];
+      })), 200);
+    });
+    final controller = MarketController(api: MarketApi(client: client));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('BTCUSDT').last);
+    await tester.pumpAndSettle();
+    expect(historyRequests, 1);
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    dynamic painter() => tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    final original = painter().candles;
+    final beforeViewport = painter().viewport as ChartViewport;
+    for (final kind in [ChartKind.line, ChartKind.area, ChartKind.bars,
+        ChartKind.hollowCandles, ChartKind.steppedLine, ChartKind.highLow,
+        ChartKind.hlcArea, ChartKind.markedLine, ChartKind.candles]) {
+      await tester.tap(find.byTooltip('نوع الشموع'));
+      await tester.pumpAndSettle();
+      final option = find.byKey(Key('chart-kind-${kind.name}'));
+      if (option.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(option, 120,
+          scrollable: find.descendant(of: find.byKey(const Key('chart-type-grid')),
+            matching: find.byType(Scrollable)).first);
+      }
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+      expect(painter().kind, kind);
+      expect(identical(painter().candles, original), isTrue);
+      expect(painter().viewport, beforeViewport);
+      expect(historyRequests, 1);
+      expect(tester.takeException(), isNull);
+    }
+    final axis = find.byKey(const Key('chart-price-axis-gesture'));
+    await tester.longPress(axis);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('price-mode-لوغاريتمي')));
+    await tester.pumpAndSettle();
+    final initialScale = painter().priceScale as ChartPriceScale;
+    expect(initialScale.usesLogarithmic, isTrue);
+    await tester.drag(axis, const Offset(0, -65));
+    await tester.pumpAndSettle();
+    final zoomedScale = painter().priceScale as ChartPriceScale;
+    expect(zoomedScale.maximum - zoomedScale.minimum,
+      lessThan(initialScale.maximum - initialScale.minimum));
+    expect(find.byKey(const Key('chart-reset-price-scale')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('chart-reset-price-scale')));
+    await tester.pumpAndSettle();
+    expect((painter().priceScale as ChartPriceScale).minimum, initialScale.minimum);
+    await tester.longPress(axis);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('price-mode-invert')));
+    await tester.pumpAndSettle();
+    expect((painter().priceScale as ChartPriceScale).inverted, isTrue);
+    expect(find.byKey(const Key('chart-ohlc-readout')), findsOneWidget);
+    final longTool = find.byKey(const Key('drawing-rail-favorite-longPosition'));
+    expect(longTool, findsOneWidget);
+    await tester.ensureVisible(longTool);
+    await tester.tap(longTool);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('مركز شراء: المس الشارت'), findsOneWidget);
+    Offset sourcePoint(int index, double price) {
+      final bounds = tester.getRect(chart);
+      final v = painter().viewport as ChartViewport;
+      final scale = painter().priceScale as ChartPriceScale;
+      return Offset(bounds.left + v.chartX(index: index,
+        candleCount: original.length as int, plotWidth: bounds.width - 61),
+        bounds.top + scale.y(price));
+    }
+    // Keep actual touch targets inside the exposed plot: the first visible
+    // columns can be covered by the floating drawing rail.
+    final entryPoint = sourcePoint(84, 35080);
+    expect(entryPoint.dx, greaterThan(tester.getRect(longTool).right));
+    await tester.tapAt(entryPoint);
+    await tester.pumpAndSettle();
+    expect(find.text('حدد وقف الخسارة أسفل سعر الدخول'), findsOneWidget);
+    await tester.tapAt(sourcePoint(88, 35070));
+    await tester.pumpAndSettle();
+    expect(find.text('حدد الهدف فوق سعر الدخول'), findsOneWidget);
+    await tester.tapAt(sourcePoint(93, 35095));
+    await tester.pumpAndSettle();
+    final positions = painter().shortPositions as List;
+    expect(positions.length, 1);
+    expect(positions.single.isLong, isTrue);
+    expect(positions.single.risk, closeTo(10, .001));
+    expect(positions.single.reward, closeTo(15, .001));
+    expect(historyRequests, 1);
     expect(tester.takeException(), isNull);
   });
 

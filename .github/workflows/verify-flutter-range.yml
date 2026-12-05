@@ -57,4 +57,6 @@ jobs:
             test/replay_training_archive_test.dart \
             test/replay_training_widget_test.dart \
             test/replay_training_order_dialog_test.dart \
-            test/chart_frame_profiler_test.dart
+            test/chart_frame_profiler_test.dart \
+            test/chart_major_upgrade_test.dart \
+            test/chart_scale_settings_test.dart

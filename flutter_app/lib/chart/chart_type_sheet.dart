@@ -32,7 +32,10 @@ enum ChartKind {
 
   // Never advertise an unimplemented chart engine as a working selection.
   bool get implemented =>
-      this == candles || this == heikinAshi || this == range;
+      this == candles || this == heikinAshi || this == range ||
+      this == bars || this == hollowCandles || this == line ||
+      this == markedLine || this == steppedLine || this == area ||
+      this == hlcArea || this == highLow;
 }
 
 /// Only a bottom-sheet presentation. Market, Replay and viewport state remain

@@ -7,16 +7,21 @@ import 'chart_study_engine.dart';
 class ChartIndicatorPreferences {
   ChartIndicatorPreferences({
     this.sma = false, this.ema = false, this.supertrend = false,
+    this.bollinger = false, this.bollingerLength = 20, this.bollingerFactor = 2,
     this.smaLength = 12, this.emaLength = 14,
     this.trendLength = 10, this.trendFactor = 3,
+    this.studyFraction,
     List<ChartStudy> active = const [],
     Map<ChartStudy, ChartStudyParameters> parameters = const {},
   }) : active = List.unmodifiable(active),
        parameters = Map.unmodifiable(parameters);
 
-  final bool sma, ema, supertrend;
+  final bool sma, ema, supertrend, bollinger;
+  final int bollingerLength;
+  final double bollingerFactor;
   final int smaLength, emaLength, trendLength;
   final double trendFactor;
+  final double? studyFraction;
   final List<ChartStudy> active;
   final Map<ChartStudy, ChartStudyParameters> parameters;
 
@@ -27,8 +32,11 @@ class ChartIndicatorPreferences {
   String encode() => jsonEncode({
     'version': 1,
     'sma': sma, 'ema': ema, 'supertrend': supertrend,
+    'bollinger': bollinger, 'bollingerLength': bollingerLength,
+    'bollingerFactor': bollingerFactor,
     'smaLength': smaLength, 'emaLength': emaLength,
     'trendLength': trendLength, 'trendFactor': trendFactor,
+    'studyFraction': studyFraction,
     'active': active.map((s) => s.name).toList(),
     'parameters': {
       for (final entry in parameters.entries)
@@ -50,6 +58,9 @@ class ChartIndicatorPreferences {
         return value is int && validLength(value) ? value : fallback;
       }
       final factor = raw['trendFactor'];
+      final bandFactor = raw['bollingerFactor'];
+      final bandLength = length('bollingerLength', 20);
+      final fraction = raw['studyFraction'];
       final active = <ChartStudy>[];
       final parameters = <ChartStudy, ChartStudyParameters>{};
       final savedActive = raw['active'];
@@ -74,10 +85,16 @@ class ChartIndicatorPreferences {
       return ChartIndicatorPreferences(
         sma: raw['sma'] == true, ema: raw['ema'] == true,
         supertrend: raw['supertrend'] == true,
+        bollinger: raw['bollinger'] == true,
+        bollingerLength: bandLength >= 2 ? bandLength : 20,
+        bollingerFactor: bandFactor is num && validFactor(bandFactor.toDouble())
+            ? bandFactor.toDouble() : 2.0,
         smaLength: length('smaLength', 12), emaLength: length('emaLength', 14),
         trendLength: length('trendLength', 10),
         trendFactor: factor is num && validFactor(factor.toDouble())
             ? factor.toDouble() : 3.0,
+        studyFraction: fraction is num && fraction.isFinite && fraction >= .15 && fraction <= .5
+            ? fraction.toDouble() : null,
         active: active, parameters: parameters,
       );
     } catch (_) {

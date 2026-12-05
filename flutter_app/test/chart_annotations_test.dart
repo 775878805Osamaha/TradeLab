@@ -1,7 +1,82 @@
+import 'dart:ui';
+import 'package:tradelab_flutter/chart/chart_short_position.dart';
+import 'package:tradelab_flutter/chart/chart_line_geometry.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_annotations.dart';
 
 void main() {
+  test('long and short drawings share valid risk/reward geometry without orders', () {
+    const long = ChartShortPosition(startIndex: 8, endIndex: 20,
+      entry: 100, stop: 95, target: 115, isLong: true);
+    const short = ChartShortPosition(startIndex: 8, endIndex: 20,
+      entry: 100, stop: 105, target: 85);
+    for (final item in [long, short]) {
+      expect(item.risk, 5);
+      expect(item.reward, 15);
+      expect(item.rewardRisk, 3);
+      expect(item.riskPercent, 5);
+      expect(item.rewardPercent, 15);
+      expect(item.shifted(100).isLong, item.isLong);
+      expect(item.reanchored(6, 30).isLong, item.isLong);
+      expect(item.moved(2, 10).isLong, item.isLong);
+      expect(item.visibleAt(20), isFalse);
+      expect(item.visibleAt(21), isTrue);
+    }
+    expect(long.edited(stop: 101), isNull);
+    expect(long.edited(target: 99), isNull);
+    expect(long.edited(stop: 96)!.isLong, isTrue);
+    expect(short.edited(stop: 99), isNull);
+    expect(short.edited(target: 101), isNull);
+  });
+
+  test('cross line projects a single source anchor to both plot edges', () {
+    const point = Offset(75, 40);
+    final strokes = ChartLineGeometry.strokes(tool: ChartDrawingTool.crossLine,
+      start: point, end: point, bounds: const Rect.fromLTWH(0, 0, 200, 100));
+    expect(strokes.length, 2);
+    expect(strokes[0].start, const Offset(75, 0));
+    expect(strokes[0].end, const Offset(75, 100));
+    expect(strokes[1].start, const Offset(0, 40));
+    expect(strokes[1].end, const Offset(200, 40));
+    expect(ChartLineGeometry.distanceToStroke(const Offset(78, 80), strokes[0]), 3);
+    const original = ChartPattern(tool: ChartDrawingTool.crossLine,
+      start: ChartAnchor(10, 100), end: ChartAnchor(10, 100));
+    const anchor = ChartAnchor(15, 110);
+    final changed = original.withEndpoint(ChartAnchorEndpoint.start, anchor);
+    expect(changed.start, same(anchor));
+    expect(changed.end, same(anchor));
+  });
+
+  test('three-point Fibonacci extension uses only the projected past anchors', () {
+    const up = ChartPattern(tool: ChartDrawingTool.fibonacciExtension,
+      start: ChartAnchor(10, 100), end: ChartAnchor(20, 120),
+      offsetAnchor: ChartAnchor(30, 110));
+    const down = ChartPattern(tool: ChartDrawingTool.fibonacciExtension,
+      start: ChartAnchor(10, 120), end: ChartAnchor(20, 100),
+      offsetAnchor: ChartAnchor(30, 110));
+    expect(up.tool.threeAnchors, isTrue);
+    expect(up.visibleAt(30), isFalse);
+    expect(up.visibleAt(31), isTrue);
+    expect(up.fibonacciPrice(0), 110);
+    expect(up.fibonacciPrice(1), 130);
+    expect(up.fibonacciPrice(1.618), closeTo(142.36, 1e-9));
+    expect(down.fibonacciPrice(1.618), closeTo(77.64, 1e-9));
+    expect(up.ratios, contains(4.236));
+    final edited = up.withEndpoint(ChartAnchorEndpoint.offset, const ChartAnchor(32, 115));
+    expect(edited.fibonacciPrice(1), 135);
+    expect(edited.shifted(100).offsetAnchor!.index, 132);
+  });
+
+  test('information line measures source prices and exact candle distance', () {
+    const line = ChartPattern(tool: ChartDrawingTool.infoLine,
+      start: ChartAnchor(4, 100), end: ChartAnchor(14, 85));
+    expect(line.priceChange, -15);
+    expect(line.percentChange, -15);
+    expect(line.barsBetween, 10);
+    expect(line.shifted(100).barsBetween, 10);
+    expect(line.shifted(100).priceChange, -15);
+  });
+
   test('older pages preserve the same market-price drawing anchors', () {
     const drawing = ChartPattern(
       tool: ChartDrawingTool.trendLine,

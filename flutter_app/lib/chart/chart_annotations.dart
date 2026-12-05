@@ -2,11 +2,13 @@
 /// coordinates. Historical pagination shifts indices but never prices.
 enum ChartDrawingTool {
   horizontal, trendLine, fibonacci,
-  ray, extendedLine, horizontalRay, verticalLine, parallelChannel;
+  ray, extendedLine, horizontalRay, verticalLine, parallelChannel,
+  crossLine, infoLine, fibonacciExtension;
 
   bool get oneAnchor =>
-      this == horizontalRay || this == verticalLine;
-  bool get threeAnchors => this == parallelChannel;
+      this == horizontalRay || this == verticalLine || this == crossLine;
+  bool get threeAnchors => this == parallelChannel || this == fibonacciExtension;
+  bool get fibonacciTool => this == fibonacci || this == fibonacciExtension;
 }
 enum ChartAnchorEndpoint { start, end, offset }
 
@@ -73,8 +75,17 @@ class ChartPattern {
     0, .236, .382, .5, .618, .786, 1,
   ];
 
+  static const extensionRatios = <double>[0, .382, .618, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236];
+  List<double> get ratios => tool == ChartDrawingTool.fibonacciExtension
+      ? extensionRatios : fibonacciRatios;
+
   double fibonacciPrice(double ratio) =>
-      start.price + (end.price - start.price) * ratio;
+      (tool == ChartDrawingTool.fibonacciExtension ? (offsetAnchor?.price ?? start.price) : start.price) +
+      (end.price - start.price) * ratio;
+
+  double get priceChange => end.price - start.price;
+  double? get percentChange => start.price == 0 ? null : priceChange / start.price * 100;
+  int get barsBetween => (end.index - start.index).abs();
 
   ChartPattern shifted(int olderCount) => ChartPattern(
       tool: tool,

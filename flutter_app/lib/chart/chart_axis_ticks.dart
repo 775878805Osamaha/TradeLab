@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'chart_viewport.dart';
 
 /// Choose legible major price ticks from the *visible provider OHLC range*.
 /// This module never manufactures candle data or changes any market price.
@@ -28,6 +29,28 @@ class ChartAxisTicks {
     final last = (maximum / step).floor();
     for (var i = first; i <= last && i < first + 100; i++) {
       yield i * step;
+    }
+  }
+
+  /// Relative scales use round display values, and logarithmic scales
+  /// use 1/2/5 price decades across broad price ranges. Narrow log ranges
+  /// retain regular price ticks, projected through the true log transform.
+  static Iterable<double> forScale(ChartPriceScale scale) sync* {
+    if (scale.usesLogarithmic && scale.maximum / scale.minimum >= 3) {
+      final from = (math.log(scale.minimum) / math.ln10).floor();
+      final to = (math.log(scale.maximum) / math.ln10).ceil();
+      for (var power = from; power <= to && power < from + 100; power++) {
+        final magnitude = math.pow(10, power).toDouble();
+        for (final multiplier in [1.0, 2.0, 5.0]) {
+          final price = multiplier * magnitude;
+          if (price >= scale.minimum && price <= scale.maximum) yield price;
+        }
+      }
+      return;
+    }
+    for (final value in ticks(scale.axisValue(scale.minimum),
+        scale.axisValue(scale.maximum))) {
+      yield scale.marketPriceForAxisValue(value);
     }
   }
 

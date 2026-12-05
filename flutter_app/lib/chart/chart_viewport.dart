@@ -1,55 +1,177 @@
 import 'dart:math' as math;
 import '../data/tradelab_data.dart';
 import 'chart_sma.dart';
+import 'chart_price_text_formatter.dart';
 
-/// Stable price coordinates shared by drawing gestures and chart painting.
-/// Drawings are anchored to market prices, not screen-height fractions.
+enum ChartPriceReferenceMode { price, percent, indexed100 }
+
+/// One authoritative transform for candles, overlays, drawing geometry and
+/// pointer hit tests. Normalization affects display labels, never OHLC.
 class ChartPriceScale {
-  const ChartPriceScale(this.minimum, this.maximum, this.height);
-  final double minimum;
-  final double maximum;
-  final double height;
+  const ChartPriceScale(this.minimum, this.maximum, this.height, {
+    this.logarithmic = false, this.inverted = false,
+    this.referenceMode = ChartPriceReferenceMode.price, this.referencePrice,
+  });
+  final double minimum, maximum, height;
+  final bool logarithmic, inverted;
+  final ChartPriceReferenceMode referenceMode;
+  final double? referencePrice;
+
+  bool get usesLogarithmic => logarithmic && minimum > 0 &&
+      maximum > minimum && minimum.isFinite && maximum.isFinite;
+  bool get usesRelativeScale => !usesLogarithmic &&
+      referenceMode != ChartPriceReferenceMode.price &&
+      referencePrice != null && referencePrice!.isFinite && referencePrice! > 0;
+
+  double axisValue(double marketPrice) {
+    if (!usesRelativeScale) return marketPrice;
+    final index = marketPrice / referencePrice! * 100;
+    return referenceMode == ChartPriceReferenceMode.percent ? index - 100 : index;
+  }
+
+  double marketPriceForAxisValue(double value) => !usesRelativeScale ? value :
+      referencePrice! * (referenceMode == ChartPriceReferenceMode.percent
+        ? 1 + value / 100 : value / 100);
+
+  String axisLabel(double marketPrice, int digits) {
+    final value = axisValue(marketPrice);
+    if (!value.isFinite) return '—';
+    final text = ChartPriceTextFormatter.price(value, digits.clamp(0, 12).toInt());
+    return usesRelativeScale && referenceMode == ChartPriceReferenceMode.percent
+      ? '$text%' : text;
+  }
 
   factory ChartPriceScale.visible(List<TradeCandle> candles, ChartViewport viewport,
       double width, double height, {
       int topMarginPercent = 8, int bottomMarginPercent = 8,
       bool includeSma = false, List<double?>? smaValues, List<double?>? emaValues,
-      List<List<double?>> overlays = const []}) {
-    if (candles.isEmpty) return ChartPriceScale(0, 1, height);
-    final (start, end) = viewport.visibleIndices(
+      List<List<double?>> overlays = const [],
+      bool logarithmic = false, bool inverted = false,
+      ChartPriceReferenceMode referenceMode = ChartPriceReferenceMode.price}) {
+    if (candles.isEmpty || !width.isFinite || width <= 0 ||
+        !viewport.barWidth.isFinite || viewport.barWidth <= 0 ||
+        !viewport.scrollBars.isFinite || !viewport.rightMarginBars.isFinite) {
+      return ChartPriceScale(0, 1, height, inverted: inverted);
+    }
+    var (start, end) = viewport.visibleIndices(
       plotWidth: width, candleCount: candles.length, overdraw: 0);
-    if (start >= end) return ChartPriceScale(0, 1, height);
-    var minPrice = double.infinity;
-    var maxPrice = double.negativeInfinity;
+    if (start >= end) {
+      // Preserve a source-derived price span even when the plot is entirely
+      // whitespace. Never manufacture candles or expose future Replay bars.
+      final columns = math.min(candles.length,
+        math.max(1, (width / viewport.barWidth).ceil()));
+      final latest = candles.length - viewport.scrollBars + viewport.rightMarginBars
+          >= candles.length;
+      start = latest ? candles.length - columns : 0;
+      end = latest ? candles.length : columns;
+    }
+    var minPrice = double.infinity, maxPrice = double.negativeInfinity;
+    final series = <List<double?>>[
+      if (smaValues != null && smaValues.length == candles.length) smaValues,
+      if (emaValues != null && emaValues.length == candles.length) emaValues,
+      for (final line in overlays) if (line.length == candles.length) line,
+    ];
+    void include(double? value) {
+      if (value == null || !value.isFinite) return;
+      minPrice = math.min(minPrice, value);
+      maxPrice = math.max(maxPrice, value);
+    }
     for (var i = start; i < end; i++) {
-      minPrice = math.min(minPrice, candles[i].low);
-      maxPrice = math.max(maxPrice, candles[i].high);
-      final sma = smaValues != null && smaValues.length == candles.length
-          ? smaValues[i] : includeSma ? ChartSma.at(candles, i, 12) : null;
-      final ema = emaValues != null && emaValues.length == candles.length
-          ? emaValues[i] : null;
-      for (final value in [sma, ema,
-        for (final line in overlays)
-          if (line.length == candles.length) line[i],
-      ]) {
-        if (value == null || !value.isFinite) continue;
-        minPrice = math.min(minPrice, value);
-        maxPrice = math.max(maxPrice, value);
+      include(candles[i].low);
+      include(candles[i].high);
+      if (includeSma && (smaValues == null || smaValues.length != candles.length)) {
+        include(ChartSma.at(candles, i, 12));
+      }
+      for (final line in series) { include(line[i]); }
+    }
+    if (!minPrice.isFinite || !maxPrice.isFinite) {
+      return ChartPriceScale(0, 1, height, inverted: inverted);
+    }
+    final visibleFraction = (1 - (topMarginPercent + bottomMarginPercent) / 100)
+      .clamp(.2, 1.0);
+    final lowerMargin = inverted ? topMarginPercent : bottomMarginPercent;
+    final upperMargin = inverted ? bottomMarginPercent : topMarginPercent;
+    if (logarithmic && minPrice > 0 && maxPrice > 0) {
+      final low = math.log(minPrice), high = math.log(maxPrice);
+      final span = math.max(high - low, 1e-5) / visibleFraction;
+      final lower = math.exp(low - span * lowerMargin / 100);
+      final upper = math.exp(high + span * upperMargin / 100);
+      if (lower > 0 && upper > lower && upper.isFinite) {
+        return ChartPriceScale(lower, upper, height, logarithmic: true,
+          inverted: inverted);
       }
     }
-    // Margins are actual price-axis viewport space, not a decorative Padding
-    // around the canvas. All drawing hit-tests use this same scale.
-    final span = math.max(maxPrice - minPrice, maxPrice.abs() * .00001);
-    final visibleFraction = (1 - (topMarginPercent + bottomMarginPercent) / 100)
-        .clamp(.2, 1.0);
-    final fullSpan = span / visibleFraction;
-    return ChartPriceScale(
-      minPrice - fullSpan * bottomMarginPercent / 100,
-      maxPrice + fullSpan * topMarginPercent / 100, height);
+    final span = math.max(maxPrice - minPrice,
+      math.max(maxPrice.abs() * .00001, 1e-12)) / visibleFraction;
+    final base = candles[start].close;
+    return ChartPriceScale(minPrice - span * lowerMargin / 100,
+      maxPrice + span * upperMargin / 100, height, inverted: inverted,
+      referenceMode: referenceMode,
+      referencePrice: base.isFinite && base > 0 ? base : null);
   }
 
-  double y(double price) => (maximum - price) / (maximum - minimum) * height;
-  double price(double y) => maximum - y / height * (maximum - minimum);
+  double Function(double) prepareYForFrame() {
+    if (!usesLogarithmic) return y;
+    final high = math.log(maximum), span = high - math.log(minimum);
+    return (double p) {
+      if (p <= 0) return inverted ? -height * 2 : height * 3;
+      final v = (high - math.log(p)) / span * height;
+      return inverted ? height - v : v;
+    };
+  }
+
+  double y(double price) {
+    if (usesLogarithmic && price <= 0) return inverted ? -height * 2 : height * 3;
+    final v = usesLogarithmic
+      ? (math.log(maximum) - math.log(price)) /
+        (math.log(maximum) - math.log(minimum)) * height
+      : (maximum - price) / (maximum - minimum) * height;
+    return inverted ? height - v : v;
+  }
+
+  double price(double y) {
+    final f = (inverted ? height - y : y) / height;
+    return usesLogarithmic ? math.exp(math.log(maximum) -
+      f * (math.log(maximum) - math.log(minimum))) :
+      maximum - f * (maximum - minimum);
+  }
+
+  double? translatedPrice(double marketPrice, double deltaY) {
+    if (!marketPrice.isFinite || !deltaY.isFinite || height <= 0 ||
+        !height.isFinite || maximum <= minimum ||
+        (usesLogarithmic && marketPrice <= 0)) return null;
+    if (deltaY == 0) return marketPrice;
+    final next = price(y(marketPrice) + deltaY);
+    return next.isFinite && (!usesLogarithmic || next > 0) ? next : null;
+  }
+
+  ChartPriceScale withHeight(double value) => ChartPriceScale(minimum, maximum,
+    value, logarithmic: logarithmic, inverted: inverted,
+    referenceMode: referenceMode, referencePrice: referencePrice);
+
+  /// Dragging the right axis zooms vertically about the touched source price.
+  ChartPriceScale dragPriceAxis({required double deltaY, required double focalY}) {
+    if (!deltaY.isFinite || !focalY.isFinite || !height.isFinite ||
+        height <= 0 || deltaY == 0) return this;
+    final log = usesLogarithmic;
+    final low = log ? math.log(minimum) : minimum;
+    final high = log ? math.log(maximum) : maximum;
+    final span = high - low;
+    if (!span.isFinite || span <= 0) return this;
+    final nextSpan = (span * math.exp(deltaY.clamp(-120.0, 120.0) / 240))
+      .clamp(log ? 1e-8 : math.max(1e-12, maximum.abs() * 1e-11),
+        log ? 100.0 : 1e15).toDouble();
+    final anchor = focalY.clamp(0.0, height).toDouble();
+    final p = price(anchor);
+    final coordinate = log ? math.log(p) : p;
+    final fraction = inverted ? 1 - anchor / height : anchor / height;
+    final a = coordinate - (1 - fraction) * nextSpan;
+    final b = coordinate + fraction * nextSpan;
+    final min = log ? math.exp(a) : a, max = log ? math.exp(b) : b;
+    if (!min.isFinite || !max.isFinite || max <= min || (log && min <= 0)) return this;
+    return ChartPriceScale(min, max, height, logarithmic: log,
+      inverted: inverted, referenceMode: referenceMode, referencePrice: referencePrice);
+  }
 }
 
 /// Price-chart horizontal viewport. Zero means the newest bar is at the right

@@ -15,13 +15,14 @@ class ChartStudyDomain {
   static ChartStudyDomain visible(ChartStudy study,
       List<ChartStudyLine> lines, ChartViewport viewport,
       double width, int count) {
-    if (study == ChartStudy.rsi || study == ChartStudy.dmi) {
+    if (study == ChartStudy.rsi || study == ChartStudy.dmi || study == ChartStudy.stochastic) {
       return const ChartStudyDomain(0, 100);
     }
     final (start, end) = viewport.visibleIndices(
       plotWidth: width, candleCount: count, overdraw: 0);
-    var low = study == ChartStudy.macd ? 0.0 : double.infinity;
-    var high = study == ChartStudy.macd ? 0.0 : double.negativeInfinity;
+    final zeroBased = study == ChartStudy.macd || study == ChartStudy.roc || study == ChartStudy.cci;
+    var low = zeroBased ? 0.0 : double.infinity;
+    var high = zeroBased ? 0.0 : double.negativeInfinity;
     for (final line in lines) {
       for (var i = start; i < end && i < line.values.length; i++) {
         final v = line.values[i];
@@ -100,6 +101,7 @@ class _StudyPainter extends CustomPainter {
       }
     }
     final ticks = study == ChartStudy.rsi ? <double>[30, 50, 70]
+      : study == ChartStudy.stochastic ? <double>[20, 50, 80]
       : study == ChartStudy.dmi ? <double>[25, 50, 75]
       : <double>[domain.minimum, (domain.minimum + domain.maximum) / 2,
           domain.maximum];

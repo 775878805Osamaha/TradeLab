@@ -13,7 +13,10 @@ void main() {
       ChartKind.kagi, ChartKind.pointAndFigure, ChartKind.range,
     ]);
     expect(ChartKind.values.where((k) => k.implemented).toList(), [
-      ChartKind.candles, ChartKind.heikinAshi, ChartKind.range,
+      ChartKind.bars, ChartKind.candles, ChartKind.hollowCandles,
+      ChartKind.line, ChartKind.markedLine, ChartKind.steppedLine,
+      ChartKind.area, ChartKind.hlcArea, ChartKind.highLow,
+      ChartKind.heikinAshi, ChartKind.range,
     ]);
   });
 

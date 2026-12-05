@@ -11,6 +11,8 @@ import '../chart/chart_line_geometry.dart';
 import '../chart/chart_short_position.dart';
 import '../chart/chart_price_rectangle.dart';
 import '../chart/chart_type_sheet.dart';
+import '../chart/chart_series_renderer.dart';
+import '../chart/chart_candle_readout.dart';
 import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
@@ -20,6 +22,8 @@ import '../chart/chart_drawing_drag.dart';
 import '../chart/chart_indicator_preferences.dart';
 import '../chart/chart_ema.dart';
 import '../chart/chart_supertrend.dart';
+import '../chart/chart_bollinger.dart';
+import '../chart/chart_price_text_formatter.dart';
 import '../chart/chart_study_engine.dart';
 import '../chart/chart_study_pane.dart';
 import '../chart/chart_source_time_grid.dart';
@@ -110,6 +114,7 @@ class _ChartScreenState extends State<ChartScreen>
   String _symbol = 'XAUUSD';
   String _timeframe = '1m';
   ChartMode _mode = ChartMode.candles;
+  ChartKind _chartKind = ChartKind.candles;
   int _rangeTicks = 1000;
   bool _replay = false;
   bool _drawing = false;
@@ -140,6 +145,7 @@ class _ChartScreenState extends State<ChartScreen>
   final _drawingFavoritesStorage = const FlutterSecureStorage();
   bool _showFavoriteShortcuts = true;
   bool _placingShort = false;
+  bool _placingLongPosition = false;
   bool _placingRectangle = false;
   ChartAnchor? _rectangleFirstCorner;
   final List<ChartPriceRectangle> _rectangles = [];
@@ -159,6 +165,10 @@ class _ChartScreenState extends State<ChartScreen>
   bool _showIndicators = false;
   bool _showEma = false;
   bool _showSupertrend = false;
+  bool _showBollinger = false;
+  int _bollingerLength = 20;
+  double _bollingerFactor = 2;
+  final ChartBollingerCache _bollingerCache = ChartBollingerCache();
   int _smaLength = 12, _emaLength = 14, _trendLength = 10;
   double _trendFactor = 3;
   final ChartSmaCache _smaCache = ChartSmaCache();
@@ -166,6 +176,8 @@ class _ChartScreenState extends State<ChartScreen>
   int _indicatorRevision = 0;
   final ChartSupertrendCache _supertrendCache = ChartSupertrendCache();
   final List<ChartStudy> _activeStudies = [];
+  double? _studyFraction;
+  double get _effectiveStudyFraction => _studyFraction ?? (_activeStudies.length <= 1 ? .2 : 1 / 3);
   final Map<ChartStudy, ChartStudyParameters> _studyParameters = {};
   ChartStudyParameters _parametersFor(ChartStudy study) =>
       _studyParameters[study] ?? study.defaults;
@@ -192,6 +204,8 @@ class _ChartScreenState extends State<ChartScreen>
   ChartSupertrendValues? _supertrendFor(List<TradeCandle> candles) =>
       _showSupertrend ? _supertrendCache.valuesFor(candles,
         length: _trendLength, factor: _trendFactor) : null;
+  ChartBollingerValues? _bollingerFor(List<TradeCandle> candles) =>
+      _showBollinger ? _bollingerCache.valuesFor(candles, _bollingerLength, _bollingerFactor) : null;
   bool _showShortLabels = true;
   int _visibleThrough = 60;
   ChartViewport _viewport = const ChartViewport(
@@ -200,6 +214,7 @@ class _ChartScreenState extends State<ChartScreen>
   bool _panelSettingsOpen = false;
   bool _scaleSettingsOpen = false;
   ChartScaleSettings _scaleSettings = const ChartScaleSettings();
+  ChartPriceScale? _manualPriceScale;
   bool _symbolSettingsOpen = false;
   ChartSymbolSettings _symbolSettings = const ChartSymbolSettings();
   bool _panelChartTouched = false;
@@ -425,7 +440,10 @@ class _ChartScreenState extends State<ChartScreen>
     try {
       final stored = await _panelSettingsStorage.read(key: _scaleSettingsKey);
       if (stored != null && mounted) {
-        setState(() => _scaleSettings = ChartScaleSettings.decode(stored));
+        setState(() {
+          _scaleSettings = ChartScaleSettings.decode(stored);
+          _manualPriceScale = null;
+        });
       }
     } catch (_) {
       // Invalid/older local preferences must never block a real chart.
@@ -471,6 +489,10 @@ class _ChartScreenState extends State<ChartScreen>
         _showIndicators = settings.sma;
         _showEma = settings.ema;
         _showSupertrend = settings.supertrend;
+        _showBollinger = settings.bollinger;
+        _bollingerLength = settings.bollingerLength;
+        _bollingerFactor = settings.bollingerFactor;
+        _studyFraction = settings.studyFraction;
         _smaLength = settings.smaLength;
         _emaLength = settings.emaLength;
         _trendLength = settings.trendLength;
@@ -492,16 +514,21 @@ class _ChartScreenState extends State<ChartScreen>
     setState(change);
     final settings = ChartIndicatorPreferences(
       sma: _showIndicators, ema: _showEma, supertrend: _showSupertrend,
+      bollinger: _showBollinger, bollingerLength: _bollingerLength,
+      bollingerFactor: _bollingerFactor,
       smaLength: _smaLength, emaLength: _emaLength,
       trendLength: _trendLength, trendFactor: _trendFactor,
       active: _activeStudies, parameters: _studyParameters,
+      studyFraction: _studyFraction,
     );
     unawaited(_indicatorWriter.save(settings, (encoded) =>
       _panelSettingsStorage.write(key: _indicatorSettingsKey, value: encoded)));
   }
 
-  ChartViewport _freshViewport() => ChartViewport(
-    rightMarginBars: _panelSettings.rightMarginBars.toDouble());
+  ChartViewport _freshViewport() {
+    _manualPriceScale = null;
+    return ChartViewport(rightMarginBars: _panelSettings.rightMarginBars.toDouble());
+  }
 
   @override
   void didChangeDependencies() {
@@ -1763,12 +1790,12 @@ class _ChartScreenState extends State<ChartScreen>
                 field('study-length', study == ChartStudy.macd
                   ? 'الفترة السريعة' : 'الفترة', initial.length,
                   (value) => length = value),
-                if (study == ChartStudy.macd)
-                  field('study-slow', 'الفترة البطيئة', initial.slow,
+                if (study == ChartStudy.macd || study == ChartStudy.stochastic)
+                  field('study-slow', study == ChartStudy.stochastic ? 'تنعيم %K' : 'الفترة البطيئة', initial.slow,
                     (value) => slow = value),
-                if (study == ChartStudy.macd || study == ChartStudy.dmi)
+                if (study == ChartStudy.macd || study == ChartStudy.dmi || study == ChartStudy.stochastic)
                   field('study-signal', study == ChartStudy.dmi
-                    ? 'تنعيم ADX' : 'فترة الإشارة', initial.signal,
+                    ? 'تنعيم ADX' : study == ChartStudy.stochastic ? 'تنعيم %D' : 'فترة الإشارة', initial.signal,
                     (value) => signal = value),
                 if (!study.accepts(proposed))
                   const Text('الفترات من 1 إلى 500؛ RSI من 2، والسريعة أقل من البطيئة.',
@@ -1791,14 +1818,14 @@ class _ChartScreenState extends State<ChartScreen>
 
   Future<({int length, double factor})?> _editOverlay(
       BuildContext sheetContext, String name, int initialLength,
-      {double? initialFactor}) {
+      {double? initialFactor, int minimumLength = 1}) {
     var length = initialLength;
     var factor = initialFactor ?? 3.0;
     return showDialog<({int length, double factor})>(
       context: sheetContext,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, updateDialog) {
-          final valid = ChartIndicatorPreferences.validLength(length) &&
+          final valid = length >= minimumLength && ChartIndicatorPreferences.validLength(length) &&
               ChartIndicatorPreferences.validFactor(factor);
           return AlertDialog(
             title: Text(name),
@@ -1807,7 +1834,7 @@ class _ChartScreenState extends State<ChartScreen>
                 key: const Key('overlay-length'),
                 initialValue: '$initialLength',
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'الفترة (1–500)'),
+                decoration: InputDecoration(labelText: 'الفترة ($minimumLength–500)'),
                 onChanged: (value) => updateDialog(() =>
                     length = int.tryParse(value) ?? 0),
               ),
@@ -1902,6 +1929,27 @@ class _ChartScreenState extends State<ChartScreen>
                 updateSheet(() {});
               },
             ),
+            SwitchListTile(
+              key: const Key('analysis-bollinger-toggle'),
+              title: Text('Bollinger Bands ($_bollingerLength, $_bollingerFactor)'),
+              secondary: IconButton(key: const Key('bollinger-settings'),
+                icon: const Icon(Icons.settings_outlined), tooltip: 'إعدادات Bollinger',
+                onPressed: () async {
+                  final result = await _editOverlay(sheetContext, 'Bollinger Bands',
+                    _bollingerLength, initialFactor: _bollingerFactor, minimumLength: 2);
+                  if (!mounted || result == null) return;
+                  _indicatorChanged(() {
+                    _bollingerLength = result.length;
+                    _bollingerFactor = result.factor;
+                  });
+                  if (sheetContext.mounted) updateSheet(() {});
+                }),
+              value: _showBollinger,
+              onChanged: (value) {
+                _indicatorChanged(() => _showBollinger = value);
+                updateSheet(() {});
+              },
+            ),
             DropdownButton<String>(
               key: const Key('analysis-native-study-picker'),
               isExpanded: true,
@@ -1921,11 +1969,35 @@ class _ChartScreenState extends State<ChartScreen>
                 updateSheet(() {});
               },
             ),
+            if (_activeStudies.isNotEmpty)
+              ListTile(
+                title: const Text('ارتفاع لوحات المؤشرات'),
+                subtitle: Slider(key: const Key('study-pane-height'),
+                  min: .15, max: .5, divisions: 7,
+                  label: '${(_effectiveStudyFraction * 100).round()}%',
+                  value: _effectiveStudyFraction,
+                  onChanged: (value) {
+                    _indicatorChanged(() => _studyFraction = value);
+                    updateSheet(() {});
+                  }),
+                trailing: Text('${(_effectiveStudyFraction * 100).round()}%'),
+              ),
             for (final study in _activeStudies)
               ListTile(
                 key: Key('study-row-${study.name}'),
                 title: Text(study.titleFor(_parametersFor(study))),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (_activeStudies.length > 1)
+                    IconButton(key: Key('study-up-${study.name}'),
+                      tooltip: 'نقل المؤشر للأعلى', icon: const Icon(Icons.arrow_upward, size: 18),
+                      onPressed: _activeStudies.first == study ? null : () {
+                        _indicatorChanged(() {
+                          final i = _activeStudies.indexOf(study);
+                          _activeStudies.removeAt(i);
+                          _activeStudies.insert(i - 1, study);
+                        });
+                        updateSheet(() {});
+                      }),
                   IconButton(key: Key('study-settings-${study.name}'),
                     tooltip: 'إعدادات المؤشر', icon: const Icon(Icons.settings_outlined),
                     onPressed: () async {
@@ -1960,7 +2032,8 @@ class _ChartScreenState extends State<ChartScreen>
       ('الخطوط الأفقية', _levels.length),
       ('رسومات الاتجاه وفيبوناتشي', _patterns.length),
       ('مناطق السعر', _rectangles.length),
-      ('مراكز البيع التجريبية', _shortPositions.length),
+      ('مراكز البيع التجريبية', _shortPositions.where((p) => !p.isLong).length),
+      ('مراكز الشراء التجريبية', _shortPositions.where((p) => p.isLong).length),
     ];
     await showModalBottomSheet<void>(context: context,
       showDragHandle: true,
@@ -2008,11 +2081,7 @@ class _ChartScreenState extends State<ChartScreen>
       // undimmed above this nearly full-height bottom sheet.
       barrierColor: Colors.transparent,
       builder: (sheetContext) => ChartTypeSheet(
-        selected: switch (_mode) {
-          ChartMode.candles => ChartKind.candles,
-          ChartMode.heikinAshi => ChartKind.heikinAshi,
-          ChartMode.range => ChartKind.range,
-        },
+        selected: _chartKind,
         onUnavailable: (kind) => showDialog<void>(
           context: sheetContext,
           builder: (dialogContext) => AlertDialog(
@@ -2037,9 +2106,11 @@ class _ChartScreenState extends State<ChartScreen>
             _ => ChartMode.candles,
           };
           final reload = _mode.requiresHistoryReload(nextMode);
-          if (nextMode != _mode) {
+          if (nextMode != _mode || kind != _chartKind) {
             setState(() {
+              _chartKind = kind;
               _mode = nextMode;
+              _manualPriceScale = null;
               if (reload) {
                 // Range has different bar identities; merely opening or
                 // dismissing this sheet never resets zoom, Replay or cache.
@@ -2184,6 +2255,12 @@ class _ChartScreenState extends State<ChartScreen>
         _selectDrawingMode(tool: ChartDrawingTool.fibonacci);
       case DrawingCatalogKind.trendLine:
         _selectDrawingMode(tool: ChartDrawingTool.trendLine);
+      case DrawingCatalogKind.infoLine:
+        _selectDrawingMode(tool: ChartDrawingTool.infoLine);
+      case DrawingCatalogKind.crossLine:
+        _selectDrawingMode(tool: ChartDrawingTool.crossLine);
+      case DrawingCatalogKind.fibonacciExtension:
+        _selectDrawingMode(tool: ChartDrawingTool.fibonacciExtension);
       case DrawingCatalogKind.ray:
         _selectDrawingMode(tool: ChartDrawingTool.ray);
       case DrawingCatalogKind.extendedLine:
@@ -2198,6 +2275,8 @@ class _ChartScreenState extends State<ChartScreen>
         _selectDrawingMode(tool: ChartDrawingTool.parallelChannel);
       case DrawingCatalogKind.shortPosition:
         _selectDrawingMode(short: true);
+      case DrawingCatalogKind.longPosition:
+        _selectDrawingMode(short: true, longPosition: true);
       case DrawingCatalogKind.priceRectangle:
         _selectDrawingMode(rectangle: true);
       case DrawingCatalogKind.magnet:
@@ -2389,16 +2468,66 @@ class _ChartScreenState extends State<ChartScreen>
     _rectangleFirstCorner = null;
   }
 
+  Future<void> _showPriceAxisMenu() async {
+    _momentum.stop();
+    await showModalBottomSheet<void>(context: context, showDragHandle: true,
+      builder: (sheetContext) => SafeArea(child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const TradeSectionTitle('مقياس السعر'),
+          for (final mode in ChartScaleSettings.scaleModes)
+            ListTile(
+              key: Key('price-mode-$mode'),
+              title: Text(mode),
+              trailing: mode == _scaleSettings.scaleMode
+                ? const Icon(Icons.check) : null,
+              onTap: () {
+                final updated = _scaleSettings.copyWith(scaleMode: mode);
+                setState(() { _scaleSettings = updated; _manualPriceScale = null; });
+                unawaited(_saveScaleSettings(updated));
+                Navigator.pop(sheetContext);
+              }),
+          ListTile(
+            key: const Key('price-mode-invert'),
+            title: const Text('عكس المقياس'),
+            trailing: _scaleSettings.inverted ? const Icon(Icons.check) : null,
+            onTap: () {
+              final updated = _scaleSettings.copyWith(inverted: !_scaleSettings.inverted);
+              setState(() { _scaleSettings = updated; _manualPriceScale = null; });
+              unawaited(_saveScaleSettings(updated));
+              Navigator.pop(sheetContext);
+            }),
+          ListTile(title: const Text('إعادة التحجيم التلقائي'),
+            onTap: () {
+              setState(() => _manualPriceScale = null);
+              Navigator.pop(sheetContext);
+            }),
+        ]),
+      )),
+    );
+  }
+
   bool get _sharedRuler => _activeStudies.isNotEmpty && _displayCandles.isNotEmpty;
 
-  ChartPriceScale _priceScale(List<TradeCandle> candles, double width, double height) =>
-      ChartPriceScale.visible(candles, _viewport, width,
-        math.max(1, height - (_sharedRuler ? 0 : ChartTimeRulerPainter.height)),
-        topMarginPercent: _panelSettings.topMarginPercent,
-        bottomMarginPercent: _panelSettings.bottomMarginPercent,
-        smaValues: _smaFor(candles), emaValues: _emaFor(candles),
-        overlays: [if (_supertrendFor(candles) case final value?)
-          ...[value.up, value.down]]);
+  ChartPriceScale _priceScale(List<TradeCandle> candles, double width, double height) {
+    final h = math.max(1.0, height - (_sharedRuler ? 0 : ChartTimeRulerPainter.height));
+    final manual = _manualPriceScale;
+    if (manual != null && candles.isNotEmpty) return manual.withHeight(h);
+    return ChartPriceScale.visible(candles, _viewport, width, h,
+      topMarginPercent: _panelSettings.topMarginPercent,
+      bottomMarginPercent: _panelSettings.bottomMarginPercent,
+      smaValues: _smaFor(candles), emaValues: _emaFor(candles),
+      overlays: [
+        if (_supertrendFor(candles) case final value?) ...[value.up, value.down],
+        if (_bollingerFor(candles) case final bands?) ...bands.lines,
+      ],
+      logarithmic: _scaleSettings.scaleMode == 'لوغاريتمي',
+      inverted: _scaleSettings.inverted,
+      referenceMode: switch (_scaleSettings.scaleMode) {
+        'النسبة المئوية' => ChartPriceReferenceMode.percent,
+        'مؤشر 100' => ChartPriceReferenceMode.indexed100,
+        _ => ChartPriceReferenceMode.price,
+      });
+  }
 
   int? _hitLine(double y, ChartPriceScale scale) {
     for (var index = _levels.length - 1; index >= 0; index--) {
@@ -2418,10 +2547,14 @@ class _ChartScreenState extends State<ChartScreen>
           candleCount: visibleCount, plotWidth: width);
       final y1 = scale.y(pattern.start.price);
       final y2 = scale.y(pattern.end.price);
-      if (pattern.tool == ChartDrawingTool.fibonacci) {
-        final left = math.min(x1, x2) - 15;
+      if (pattern.tool.fibonacciTool) {
+        final offset = pattern.offsetAnchor;
+        final from = pattern.tool == ChartDrawingTool.fibonacciExtension && offset != null
+          ? _viewport.chartX(index: offset.index, candleCount: visibleCount, plotWidth: width)
+          : math.min(x1, x2);
+        final left = from - 15;
         if (position.dx < left || position.dx > width) continue;
-        if (ChartPattern.fibonacciRatios.any((ratio) =>
+        if (pattern.ratios.any((ratio) =>
             (scale.y(pattern.fibonacciPrice(ratio)) - position.dy).abs() < 17)) {
           return i;
         }
@@ -2503,7 +2636,7 @@ class _ChartScreenState extends State<ChartScreen>
         if ((point - target.$2).distance <= 22) return (i, target.$1);
       }
       if (point.dx >= left - 12 && point.dx <= right + 12 &&
-          point.dy >= top && point.dy <= bottom) {
+          point.dy >= math.min(top, bottom) && point.dy <= math.max(top, bottom)) {
         return (i, ShortPositionHandle.body);
       }
     }
@@ -2512,20 +2645,25 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _placeShortAt(ChartAnchor anchor) {
     if (_shortEntryAnchor == null) {
+      if (!anchor.price.isFinite || anchor.price <= 0) return;
       _shortEntryAnchor = anchor;
       _shortStopPrice = null;
     } else if (_shortStopPrice == null) {
-      if (anchor.price <= _shortEntryAnchor!.price) return;
+      if (anchor.price <= 0 || (_placingLongPosition
+          ? anchor.price >= _shortEntryAnchor!.price
+          : anchor.price <= _shortEntryAnchor!.price)) return;
       _shortStopPrice = anchor.price;
     } else {
-      if (anchor.price >= _shortEntryAnchor!.price) return;
+      if (anchor.price <= 0 || (_placingLongPosition
+          ? anchor.price <= _shortEntryAnchor!.price
+          : anchor.price >= _shortEntryAnchor!.price)) return;
       _saveDrawingUndo();
       _shortPositions.add(ChartShortPosition(
         startIndex: math.min(_shortEntryAnchor!.index, anchor.index),
         endIndex: math.max(_shortEntryAnchor!.index, anchor.index),
         entry: _shortEntryAnchor!.price,
         stop: _shortStopPrice!,
-        target: anchor.price,
+        target: anchor.price, isLong: _placingLongPosition,
       ));
       _selectedShort = _shortPositions.length - 1;
       _placingShort = false;
@@ -2578,16 +2716,20 @@ class _ChartScreenState extends State<ChartScreen>
         plotWidth: plotWidth, candleCount: count);
       final price = scale.price(target.dy.clamp(0.0, scale.height).toDouble());
       if (bar == null) return;
-      next = original.withHandle(handle, bar, price);
+      next = original.withHandle(handle, bar, price, inverted: scale.inverted);
     } else {
-      final price = scale.price(current.dy.clamp(0.0, scale.height).toDouble());
       final proposedBars = ((current.dx - _gestureFocalX) /
           _viewport.barWidth).round();
       final deltaBars = proposedBars.clamp(-original.startIndex,
           math.max(0, count - 1 - original.endIndex)).toInt();
-      final initialPrice = scale.price(
-          _gestureFocalY.clamp(0.0, scale.height).toDouble());
-      next = original.moved(deltaBars, price - initialPrice);
+      final dy = current.dy.clamp(0.0, scale.height).toDouble() -
+          _gestureFocalY.clamp(0.0, scale.height).toDouble();
+      final upper = scale.translatedPrice(original.upper, dy);
+      final lower = scale.translatedPrice(original.lower, dy);
+      if (upper != null && lower != null) {
+        next = original.edited(startIndex: original.startIndex + deltaBars,
+          endIndex: original.endIndex + deltaBars, upper: upper, lower: lower);
+      }
     }
     if (next != null) _rectangles[index] = next;
   }
@@ -2641,27 +2783,33 @@ class _ChartScreenState extends State<ChartScreen>
         if (bar != null) updated = original.edited(endIndex: bar);
         break;
       case ShortPositionHandle.body:
-        final priceDelta = price - scale.price(
-            _gestureFocalY.clamp(0, scale.height).toDouble());
+        final dy = current.dy.clamp(0.0, scale.height).toDouble() -
+            _gestureFocalY.clamp(0.0, scale.height).toDouble();
         final proposed = ((current.dx - _gestureFocalX) /
             _viewport.barWidth).round();
         final bars = proposed.clamp(-original.startIndex,
             math.max(0, count - 1 - original.endIndex)).toInt();
-        final moved = original.moved(bars, priceDelta);
-        if (moved.target > 0) updated = moved;
+        final entry = scale.translatedPrice(original.entry, dy);
+        final stop = scale.translatedPrice(original.stop, dy);
+        final target = scale.translatedPrice(original.target, dy);
+        if (entry != null && stop != null && target != null) {
+          updated = original.edited(startIndex: original.startIndex + bars,
+            endIndex: original.endIndex + bars, entry: entry, stop: stop, target: target);
+        }
         break;
     }
     if (updated != null) _shortPositions[index] = updated;
   }
 
   void _selectDrawingMode({ChartDrawingTool? tool, bool short = false,
-      bool rectangle = false}) {
+      bool rectangle = false, bool longPosition = false}) {
     setState(() {
       _drawing = true;
       _eraserMode = false;
       _rulerMode = false;
       _measureStart = null;
       _placingShort = short;
+      _placingLongPosition = short && longPosition;
       _placingRectangle = rectangle;
       if (tool != null) _drawingTool = tool;
       _shortEntryAnchor = null;
@@ -2885,7 +3033,7 @@ class _ChartScreenState extends State<ChartScreen>
       builder: (sheetContext) => SafeArea(child: Padding(
         padding: const EdgeInsets.all(18),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const TradeSectionTitle('خصائص مركز البيع'),
+          TradeSectionTitle(_shortPositions[index].isLong ? 'خصائص مركز الشراء' : 'خصائص مركز البيع'),
           const SizedBox(height: 8),
           Text('الدخول: ${_shortPositions[index].entry.toStringAsFixed(5)}',
             textDirection: TextDirection.ltr),
@@ -2896,7 +3044,7 @@ class _ChartScreenState extends State<ChartScreen>
           Text('العائد / المخاطرة: ${_shortPositions[index].rewardRisk.toStringAsFixed(2)}',
             textDirection: TextDirection.ltr),
           const SizedBox(height: 8),
-          const Text('هذه أداة رسم تحليلية، وليست أمر بيع أو نتيجة صفقة منفّذة.',
+          const Text('هذه أداة رسم تحليلية، وليست أمر تداول أو نتيجة صفقة منفّذة.',
             textAlign: TextAlign.center),
           TextButton.icon(onPressed: () {
             setState(() => _showShortLabels = !_showShortLabels);
@@ -2922,7 +3070,7 @@ class _ChartScreenState extends State<ChartScreen>
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         _shortToolbarButton(Icons.more_horiz, 'خصائص المركز', _shortProperties),
-        _shortToolbarButton(Icons.delete_outline, 'حذف مركز البيع', _deleteSelectedShort),
+        _shortToolbarButton(Icons.delete_outline, 'حذف المركز المحدد', _deleteSelectedShort),
         _shortToolbarButton(Icons.format_color_fill_outlined,
             'تفاصيل وقف الخسارة', _shortProperties,
             color: TradeColors.shortLabelRed),
@@ -2932,8 +3080,9 @@ class _ChartScreenState extends State<ChartScreen>
         _shortToolbarButton(Icons.text_fields,
             _showShortLabels ? 'إخفاء التسميات' : 'إظهار التسميات',
             () => setState(() => _showShortLabels = !_showShortLabels)),
-        _shortToolbarButton(Icons.add_box_outlined, 'إضافة مركز بيع',
-            () => _selectDrawingMode(short: true)),
+        _shortToolbarButton(Icons.add_box_outlined, 'إضافة مركز مماثل',
+            () => _selectDrawingMode(short: true,
+              longPosition: _selectedShort != null && _shortPositions[_selectedShort!].isLong)),
         _shortToolbarButton(Icons.more_vert, 'المزيد', _shortProperties),
       ]),
     ),
@@ -3011,7 +3160,7 @@ class _ChartScreenState extends State<ChartScreen>
                     },
                   ),
                 ),
-                if (pattern.tool == ChartDrawingTool.fibonacci)
+                if (pattern.tool.fibonacciTool)
                   SwitchListTile(
                     title: const Text('إظهار تسميات مستويات فيبوناتشي'),
                     value: _patterns[selected].showLabels,
@@ -3161,7 +3310,7 @@ class _ChartScreenState extends State<ChartScreen>
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(5))),
             icon: const Icon(Icons.functions, size: 16),
-            label: Text('المؤشرات (${_activeStudies.length + (_showIndicators ? 1 : 0) + (_showEma ? 1 : 0) + (_showSupertrend ? 1 : 0)})',
+            label: Text('المؤشرات (${_activeStudies.length + (_showIndicators ? 1 : 0) + (_showEma ? 1 : 0) + (_showSupertrend ? 1 : 0) + (_showBollinger ? 1 : 0)})',
               style: const TextStyle(fontSize: 11)),
           )),
         ),
@@ -3198,10 +3347,10 @@ class _ChartScreenState extends State<ChartScreen>
   String? get _activeChartHint {
     if (_placingShort) {
       return _shortEntryAnchor == null
-          ? 'مركز بيع: المس الشارت لتحديد سعر الدخول'
+          ? '${_placingLongPosition ? "مركز شراء" : "مركز بيع"}: المس الشارت لتحديد سعر الدخول'
           : _shortStopPrice == null
-              ? 'حدد وقف الخسارة فوق سعر الدخول'
-              : 'حدد الهدف أسفل سعر الدخول';
+              ? (_placingLongPosition ? 'حدد وقف الخسارة أسفل سعر الدخول' : 'حدد وقف الخسارة فوق سعر الدخول')
+              : (_placingLongPosition ? 'حدد الهدف فوق سعر الدخول' : 'حدد الهدف أسفل سعر الدخول');
     }
     if (_placingRectangle) {
       return _rectangleFirstCorner == null
@@ -3210,7 +3359,9 @@ class _ChartScreenState extends State<ChartScreen>
     }
     if (_pendingAnchor != null && _drawing) {
       return _secondChannelAnchor != null
-          ? 'القناة المتوازية: حدد النقطة الثالثة لضبط عرض القناة'
+          ? (_drawingTool == ChartDrawingTool.fibonacciExtension
+              ? 'امتداد فيبوناتشي: حدد نقطة بداية الإسقاط'
+              : 'القناة المتوازية: حدد النقطة الثالثة لضبط عرض القناة')
           : 'المس الشارت لتحديد النقطة الثانية للرسم';
     }
     if (_drawing && _selectedPattern != null) {
@@ -3283,7 +3434,7 @@ class _ChartScreenState extends State<ChartScreen>
         _iconAction(icon: Icons.tune_outlined,
             label: 'محور التحليل', onPressed: _showAnalysisHub),
         _iconAction(icon: Icons.functions, label: 'المؤشرات',
-            active: _showIndicators || _showEma || _showSupertrend || _activeStudies.isNotEmpty,
+            active: _showIndicators || _showEma || _showSupertrend || _showBollinger || _activeStudies.isNotEmpty,
             onPressed: _showIndicatorCatalog),
         if (_panelSettings.paneButtons == ChartButtonVisibility.always ||
             (_panelSettings.paneButtons == ChartButtonVisibility.onTap &&
@@ -3342,6 +3493,7 @@ class _ChartScreenState extends State<ChartScreen>
           // Presentation only: keep downloaded OHLC, viewport and Replay.
           setState(() {
             _scaleSettings = updated;
+            _manualPriceScale = null;
             _scaleSettingsOpen = false;
             _panelSettingsOpen = false;
           });
@@ -3364,6 +3516,7 @@ class _ChartScreenState extends State<ChartScreen>
         onApply: (updated) {
           setState(() {
             _panelSettings = updated;
+            _manualPriceScale = null;
             _viewport = _viewport.withRightMarginBars(
               updated.rightMarginBars.toDouble());
             _panelSettingsOpen = false;
@@ -3417,10 +3570,13 @@ class _ChartScreenState extends State<ChartScreen>
           ]),
         ),
       Expanded(
-        flex: 4,
+        flex: sharedRuler ? ((1 - _effectiveStudyFraction) * 100).round() : 100,
         child: LayoutBuilder(builder: (context, constraints) {
           final plotWidth = math.max(1.0, constraints.maxWidth - 61);
           _momentumPlotWidth = plotWidth;
+          final priceScale = _priceScale(candles, plotWidth, constraints.maxHeight);
+          final readout = ChartCandleReadout.resolve(candles, _viewport, plotWidth,
+            touchX: _sharedCrosshairX);
           return Stack(children: [
           Positioned.fill(child: GestureDetector(
             key: const Key('chart-gesture-area'),
@@ -3564,10 +3720,20 @@ class _ChartScreenState extends State<ChartScreen>
                   final maxIndex = indices.reduce(math.max);
                   final barDelta = proposedBars.clamp(-minIndex,
                       math.max(0, candles.length - 1 - maxIndex));
-                  final change = scale.price(
-                      details.localFocalPoint.dy.clamp(0, scale.height).toDouble()) -
-                      scale.price(_gestureFocalY.clamp(0, scale.height).toDouble());
-                  _patterns[_selectedPattern!] = original.moved(barDelta.toInt(), change);
+                  final dy = details.localFocalPoint.dy.clamp(0.0, scale.height).toDouble() -
+                      _gestureFocalY.clamp(0.0, scale.height).toDouble();
+                  ChartAnchor? shift(ChartAnchor anchor) {
+                    final p = scale.translatedPrice(anchor.price, dy);
+                    return p == null ? null : ChartAnchor(anchor.index + barDelta.toInt(), p);
+                  }
+                  final start = shift(original.start), end = shift(original.end);
+                  final offset = original.offsetAnchor == null ? null : shift(original.offsetAnchor!);
+                  if (start != null && end != null && (original.offsetAnchor == null || offset != null)) {
+                    _patterns[_selectedPattern!] = ChartPattern(tool: original.tool,
+                      start: start, end: end, offsetAnchor: offset,
+                      colorValue: original.colorValue, strokeWidth: original.strokeWidth,
+                      showLabels: original.showLabels);
+                  }
                 }
               } else if (details.pointerCount > 1 || _crosshair == null) {
                 // Rebased, incremental touch transform; chart geometry and
@@ -3595,7 +3761,10 @@ class _ChartScreenState extends State<ChartScreen>
                 _startMomentum(velocity, plotWidth);
               }
             },
-            onDoubleTap: () {
+            // Drawing points must be committed immediately. A reset
+            // double-tap recognizer delays ordinary taps and can consume two
+            // nearby intentional anchors as a zoom reset.
+            onDoubleTap: _drawing ? null : () {
               _momentum.stop();
               setState(() { _viewport = _freshViewport(); _crosshair = null; });
             },
@@ -3775,6 +3944,7 @@ class _ChartScreenState extends State<ChartScreen>
                 size: Size.infinite,
                 painter: _CandleChartPainter(
                   candles: candles,
+                  kind: _chartKind,
                   timeframe: _timeframe,
                   rangeMode: _mode == ChartMode.range,
                   showTimeRuler: !sharedRuler,
@@ -3794,6 +3964,7 @@ class _ChartScreenState extends State<ChartScreen>
                   smaValues: _smaFor(candles),
                   emaValues: _emaFor(candles),
                   supertrend: _supertrendFor(candles),
+                  bollinger: _bollingerFor(candles), priceScale: priceScale,
                   panel: _panelSettings,
                   scaleSettings: _scaleSettings,
                   symbolSettings: _symbolSettings,
@@ -3818,7 +3989,7 @@ class _ChartScreenState extends State<ChartScreen>
                   drawings: List<ChartPriceRectangle>.unmodifiable(_rectangles),
                   selectedIndex: _drawing ? _selectedRectangle : null,
                   viewport: _viewport,
-                  scale: _priceScale(candles, plotWidth, constraints.maxHeight),
+                  scale: priceScale,
                   candleCount: candles.length,
                   plotWidth: plotWidth,
                   dark: Theme.of(context).brightness == Brightness.dark,
@@ -3847,6 +4018,64 @@ class _ChartScreenState extends State<ChartScreen>
                 ]),
               ),
             ))),
+          if (candles.isNotEmpty)
+            Positioned(right: 0, top: 0,
+              bottom: (sharedRuler ? 0 : ChartTimeRulerPainter.height) +
+                (_manualPriceScale != null ? 36 : 0), width: 61,
+              child: GestureDetector(
+                key: const Key('chart-price-axis-gesture'),
+                behavior: HitTestBehavior.opaque,
+                onVerticalDragStart: (_) => _momentum.stop(),
+                onVerticalDragUpdate: (details) {
+                  final current = _priceScale(candles, plotWidth, constraints.maxHeight);
+                  final next = current.dragPriceAxis(deltaY: details.delta.dy,
+                    focalY: details.localPosition.dy);
+                  if (identical(current, next)) return;
+                  setState(() => _manualPriceScale = next);
+                },
+                onDoubleTap: () => setState(() => _manualPriceScale = null),
+                onLongPress: _showPriceAxisMenu,
+                child: const SizedBox.expand(),
+              )),
+          // Keep Auto a sibling, not a descendant of the double-tap
+          // recognizer. A reset tap must commit immediately.
+          if (candles.isNotEmpty && _manualPriceScale != null)
+            Positioned(right: 0, width: 61,
+              bottom: sharedRuler ? 0 : ChartTimeRulerPainter.height,
+              height: 36,
+              child: TextButton(
+                key: const Key('chart-reset-price-scale'),
+                onPressed: () => setState(() => _manualPriceScale = null),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero,
+                  minimumSize: const Size(48, 24)),
+                child: const Text('Auto', style: TextStyle(fontSize: 10)),
+              )),
+          if (readout != null && chartHint == null && constraints.maxHeight >= 100)
+            Positioned(left: 45, top: 5, right: 65, child: IgnorePointer(
+              child: Container(
+                key: const Key('chart-ohlc-readout'),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                decoration: BoxDecoration(
+                  color: surface.withValues(alpha: .88),
+                  borderRadius: BorderRadius.circular(3)),
+                child: Builder(builder: (context) {
+                  final c = readout.candle;
+                  final digits = _symbolSettings.digitsForTickStep(
+                    ChartAxisTicks.decimals(ChartAxisTicks.interval(priceScale.minimum, priceScale.maximum)));
+                  String f(double value) => ChartPriceTextFormatter.price(value, digits);
+                  final change = readout.change;
+                  final percent = readout.percent;
+                  return Text('O ${f(c.open)}  H ${f(c.high)}  L ${f(c.low)}  C ${f(c.close)}'
+                    '${change == null || percent == null ? "" : "  ${change >= 0 ? '+' : ''}${f(change)} (${percent.toStringAsFixed(2)}%)"}',
+                    textDirection: TextDirection.ltr, maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 9, color: c.positive
+                      ? (Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xFF5ED6B7) : const Color(0xFF047660))
+                      : TradeColors.negative));
+                }),
+              ),
+            )),
           if (candles.isNotEmpty && constraints.maxHeight >= 90)
             _buildDrawingRail(constraints.maxHeight),
           if (candles.isNotEmpty && chartHint != null)
@@ -3887,7 +4116,7 @@ class _ChartScreenState extends State<ChartScreen>
         }),
       ),
       if (studies.isNotEmpty && candles.isNotEmpty)
-        Expanded(flex: studies.length == 1 ? 1 : 2,
+        Expanded(flex: (_effectiveStudyFraction * 100).round(),
           child: LayoutBuilder(builder: (context, constraints) {
             final paneHeight = math.max(84.0,
               constraints.maxHeight / math.min(studies.length, 2));
@@ -4053,6 +4282,7 @@ class _RectangleAnglePainter extends CustomPainter {
 class _CandleChartPainter extends CustomPainter {
   _CandleChartPainter({
     required this.candles,
+    required this.kind,
     required this.timeframe,
     required this.rangeMode,
     required this.showTimeRuler,
@@ -4071,6 +4301,8 @@ class _CandleChartPainter extends CustomPainter {
     required this.smaValues,
     required this.emaValues,
     required this.supertrend,
+    required this.bollinger,
+    required this.priceScale,
     required this.panel,
     required this.scaleSettings,
     required this.symbolSettings,
@@ -4081,6 +4313,7 @@ class _CandleChartPainter extends CustomPainter {
   });
 
   final List<TradeCandle> candles;
+  final ChartKind kind;
   final List<int> timestamps;
   final String timeframe;
   final bool rangeMode;
@@ -4099,6 +4332,8 @@ class _CandleChartPainter extends CustomPainter {
   final List<double?>? smaValues;
   final List<double?>? emaValues;
   final ChartSupertrendValues? supertrend;
+  final ChartBollingerValues? bollinger;
+  final ChartPriceScale priceScale;
   final ChartPanelSettings panel;
   final ChartScaleSettings scaleSettings;
   final ChartSymbolSettings symbolSettings;
@@ -4121,26 +4356,24 @@ class _CandleChartPainter extends CustomPainter {
       plotWidth: axis,
       candleCount: candles.length,
     );
-    if (start >= ending) return;
-    final scale = ChartPriceScale.visible(candles, viewport, axis, chartHeight,
-      topMarginPercent: panel.topMarginPercent,
-      bottomMarginPercent: panel.bottomMarginPercent,
-      smaValues: smaValues, emaValues: emaValues,
-      overlays: [if (supertrend case final value?) ...[value.up, value.down]]);
+    final scale = priceScale.withHeight(chartHeight);
     final maximum = scale.maximum;
     final minimum = scale.minimum;
-    double y(double price) => scale.y(price);
+    final y = scale.prepareYForFrame();
     // Reference: no visible candle-area grid. Labels derive from the actual
     // visible price interval, never from screenshot numbers or fake candles.
-    final step = ChartAxisTicks.interval(minimum, maximum);
-    final decimals = symbolSettings.digitsForTickStep(
-      ChartAxisTicks.decimals(step));
-    for (final tick in ChartAxisTicks.ticks(minimum, maximum)) {
+    final lowAxis = scale.axisValue(minimum), highAxis = scale.axisValue(maximum);
+    final step = ChartAxisTicks.interval(lowAxis, highAxis);
+    final decimals = scale.usesRelativeScale ? math.max(2, ChartAxisTicks.decimals(step))
+      : symbolSettings.digitsForTickStep(ChartAxisTicks.decimals(step));
+    final ticks = ChartAxisTicks.forScale(scale);
+    final tickLabels = ChartPriceLabelReservations(chartHeight);
+    for (final tick in ticks) {
       final py = y(tick);
-      final important = (tick / (step * 5) -
-          (tick / (step * 5)).round()).abs() < 0.000001;
-      if (py >= 8 && py <= chartHeight - 8) {
-        _axisText(canvas, _price(tick, decimals),
+      final normalized = scale.axisValue(tick) / (step * 5);
+      final important = (normalized - normalized.round()).abs() < 0.000001;
+      if (py >= 8 && py <= chartHeight - 8 && tickLabels.reserve(py, 16) != null) {
+        _axisText(canvas, scale.axisLabel(tick, decimals),
           Offset(axis + 6, py - 8), axisInk,
           panel.axisTextSize.toDouble(), 53, bold: important);
       }
@@ -4189,7 +4422,10 @@ class _CandleChartPainter extends CustomPainter {
       ..color = Color(symbolSettings.borderBear)
       ..strokeWidth = 1.0
       ..style = PaintingStyle.stroke;
-    for (var i = start; i < ending; i++) {
+    if (ChartSeriesRenderer.handles(kind)) {
+      ChartSeriesRenderer.paint(canvas, kind, candles, viewport, scale,
+        symbolSettings, axis, start, ending);
+    } else for (var i = start; i < ending; i++) {
       final candle = candles[i];
       final rising = symbolSettings.colorByPreviousClose && i > 0
           ? candle.close >= candles[i - 1].close : candle.positive;
@@ -4254,6 +4490,26 @@ class _CandleChartPainter extends CustomPainter {
       canvas.drawPath(path, Paint()..color = const Color(0xFFF59E0B)
         ..strokeWidth = 1.6..style = PaintingStyle.stroke);
     }
+    final bands = bollinger;
+    if (bands != null) {
+      for (final (values, color) in [
+        (bands.basis, const Color(0xFFFF9800)),
+        (bands.upper, const Color(0xFF2962FF)),
+        (bands.lower, const Color(0xFF2962FF)),
+      ]) {
+        final path = Path();
+        var begun = false;
+        for (var i = start; i < ending; i++) {
+          final value = values[i];
+          if (value == null || !value.isFinite) { begun = false; continue; }
+          final x = viewport.chartX(index: i, candleCount: candles.length, plotWidth: axis);
+          if (begun) { path.lineTo(x, y(value)); }
+          else { path.moveTo(x, y(value)); begun = true; }
+        }
+        canvas.drawPath(path, Paint()..color = color
+          ..style = PaintingStyle.stroke..strokeWidth = 1.25);
+      }
+    }
     final st = supertrend;
     if (st != null) {
       for (final (values, color) in [
@@ -4305,9 +4561,17 @@ class _CandleChartPainter extends CustomPainter {
         ..color = color
         ..strokeWidth = drawing.strokeWidth + (selected ? 1 : 0)
         ..style = PaintingStyle.stroke;
-      if (drawing.tool == ChartDrawingTool.fibonacci) {
-        final fromX = math.min(x1, x2);
-        for (final ratio in ChartPattern.fibonacciRatios) {
+      if (drawing.tool.fibonacciTool) {
+        final extension = drawing.tool == ChartDrawingTool.fibonacciExtension;
+        final offset = drawing.offsetAnchor;
+        final fromX = extension && offset != null ? viewport.chartX(index: offset.index,
+          candleCount: candles.length, plotWidth: axis) : math.min(x1, x2);
+        if (extension && offset != null) {
+          final ox = viewport.chartX(index: offset.index, candleCount: candles.length, plotWidth: axis);
+          canvas.drawLine(Offset(x1, y1), Offset(x2, y2), drawingPaint);
+          canvas.drawLine(Offset(x2, y2), Offset(ox, y(offset.price)), drawingPaint);
+        }
+        for (final ratio in drawing.ratios) {
           final price = drawing.fibonacciPrice(ratio);
           final levelY = y(price);
           canvas.drawLine(Offset(fromX, levelY),
@@ -4333,6 +4597,14 @@ class _CandleChartPainter extends CustomPainter {
         );
         for (final stroke in strokes) {
           canvas.drawLine(stroke.start, stroke.end, drawingPaint);
+        }
+        if (drawing.tool == ChartDrawingTool.infoLine && drawing.showLabels) {
+          final percent = drawing.percentChange;
+          final label = '${drawing.priceChange >= 0 ? "+" : ""}${_price(drawing.priceChange, decimals)}'
+            '${percent == null ? "" : " (${percent.toStringAsFixed(2)}%)"} · ${drawing.barsBetween} bars';
+          final lx = math.max(4.0, math.min(x1, x2));
+          final ly = math.max(2.0, math.min(y1, y2) - 17);
+          _axisText(canvas, label, Offset(lx, ly), color, 10, math.max(1, axis - lx - 4));
         }
       }
       if (selected) {
@@ -4370,7 +4642,7 @@ class _CandleChartPainter extends CustomPainter {
       }
       canvas.drawRect(Rect.fromLTWH(axis, top, 61, 22),
         Paint()..color = color);
-      _axisText(canvas, _price(price, decimals), Offset(axis + 3, top + 4),
+      _axisText(canvas, scale.axisLabel(price, decimals), Offset(axis + 3, top + 4),
         Colors.white, math.max(9, panel.axisTextSize - 2).toDouble(), 55);
     }
     // A source-derived last-close marker, not a simulated tick or countdown.
@@ -4393,7 +4665,7 @@ class _CandleChartPainter extends CustomPainter {
       if (tagY != null) {
         canvas.drawRect(Rect.fromLTWH(axis, tagY, 61, 30),
           Paint()..color = lastColor);
-        _axisText(canvas, _price(lastClose, decimals),
+        _axisText(canvas, scale.axisLabel(lastClose, decimals),
           Offset(axis + 3, tagY + 7), Colors.white,
           panel.axisTextSize.toDouble(), 55);
       }
@@ -4432,6 +4704,13 @@ class _CandleChartPainter extends CustomPainter {
         annotate(down, const Color(0xFFEF5350), scaleSettings.indicatorLabels);
       }
     }
+    if (bands != null && bands.basis.isNotEmpty) {
+      for (final (values, color) in [(bands.basis, const Color(0xFFFF9800)),
+        (bands.upper, const Color(0xFF2962FF)), (bands.lower, const Color(0xFF2962FF))]) {
+        final value = values.last;
+        if (value != null) annotate(value, color, scaleSettings.indicatorLabels);
+      }
+    }
     // Only a fresh verified quote received by an existing market request.
     // Replay does not display contemporary BID/ASK over historical candles.
     if (!replayActive && sourceQuote != null &&
@@ -4463,7 +4742,7 @@ class _CandleChartPainter extends CustomPainter {
       final markerY = (location.dy - 9).clamp(0, chartHeight - 18).toDouble();
       canvas.drawRect(Rect.fromLTWH(axis, markerY, 61, 18),
           Paint()..color = TradeColors.blue);
-      _axisText(canvas, crossPrice.toStringAsFixed(decimals),
+      _axisText(canvas, scale.axisLabel(crossPrice, decimals),
           Offset(axis + 3, markerY + 2), Colors.white, 10, 55);
     }
     if (crosshair == null && studyCrosshairX != null) {
@@ -4531,9 +4810,9 @@ class _CandleChartPainter extends CustomPainter {
       final yEntry = scale.y(item.entry);
       final yTarget = scale.y(item.target);
       if (right < 0 || left > axis) continue;
-      canvas.drawRect(Rect.fromLTRB(left, yStop, right, yEntry),
+      canvas.drawRect(Rect.fromLTRB(left, math.min(yStop, yEntry), right, math.max(yStop, yEntry)),
         Paint()..color = TradeColors.shortStopFill.withValues(alpha: .75));
-      canvas.drawRect(Rect.fromLTRB(left, yEntry, right, yTarget),
+      canvas.drawRect(Rect.fromLTRB(left, math.min(yEntry, yTarget), right, math.max(yEntry, yTarget)),
         Paint()..color = TradeColors.shortTargetFill.withValues(alpha: .75));
       canvas.drawLine(Offset(left, yEntry), Offset(right, yEntry),
           Paint()..color = TradeColors.shortHandle..strokeWidth = 1.4);
@@ -4542,7 +4821,7 @@ class _CandleChartPainter extends CustomPainter {
           ..color = TradeColors.shortHandle
           ..strokeWidth = 2
           ..style = PaintingStyle.stroke;
-        canvas.drawRect(Rect.fromLTRB(left, yStop, right, yTarget), outline);
+        canvas.drawRect(Rect.fromLTRB(left, math.min(yStop, yTarget), right, math.max(yStop, yTarget)), outline);
         for (final handle in <(Offset, bool)>[
           (Offset(left, yStop), false),
           (Offset(left, yEntry), true),
@@ -4565,7 +4844,7 @@ class _CandleChartPainter extends CustomPainter {
       final reward = _price(item.reward, decimals);
       _shortPill(canvas,
           'الإيقاف: \u2066$risk\u2069 (\u2066${item.riskPercent.toStringAsFixed(3)}%\u2069)',
-          Offset(axis - 8, yStop - 39), TradeColors.shortLabelRed,
+          Offset(axis - 8, yStop < yEntry ? yStop - 39 : yStop + 19), TradeColors.shortLabelRed,
           axis, scale.height);
       _shortPill(canvas,
           'العائد المحتمل: \u2066$reward\u2069   نسبة العائد/المخاطرة: '
@@ -4575,7 +4854,7 @@ class _CandleChartPainter extends CustomPainter {
           twoLines: true);
       _shortPill(canvas,
           'الهدف: \u2066$reward\u2069 (\u2066${item.rewardPercent.toStringAsFixed(3)}%\u2069)',
-          Offset(axis - 8, yTarget + 19), TradeColors.shortLabelBlue,
+          Offset(axis - 8, yTarget < yEntry ? yTarget - 39 : yTarget + 19), TradeColors.shortLabelBlue,
           axis, scale.height);
     }
   }
@@ -4617,16 +4896,12 @@ class _CandleChartPainter extends CustomPainter {
     }
   }
 
-  static String _price(double value, int digits) {
-    final parts = value.toStringAsFixed(digits).split('.');
-    final integer = parts.first.replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
-    return digits == 0 ? integer : '$integer.${parts.last}';
-  }
+  static String _price(double value, int digits) =>
+      ChartPriceTextFormatter.price(value, digits);
 
   @override
   bool shouldRepaint(covariant _CandleChartPainter old) =>
-      old.candles != candles || old.timestamps != timestamps ||
+      old.candles != candles || old.timestamps != timestamps || old.kind != kind ||
       old.dark != dark || old.viewport != viewport ||
       old.timeframe != timeframe || old.rangeMode != rangeMode ||
       old.showTimeRuler != showTimeRuler ||
@@ -4640,7 +4915,11 @@ class _CandleChartPainter extends CustomPainter {
       old.crosshair != crosshair || old.studyCrosshairX != studyCrosshairX ||
       !identical(old.smaValues, smaValues) ||
       !identical(old.emaValues, emaValues) ||
-      !identical(old.supertrend, supertrend) ||
+      !identical(old.supertrend, supertrend) || !identical(old.bollinger, bollinger) ||
+      old.priceScale.minimum != priceScale.minimum || old.priceScale.maximum != priceScale.maximum ||
+      old.priceScale.height != priceScale.height || old.priceScale.inverted != priceScale.inverted ||
+      old.priceScale.logarithmic != priceScale.logarithmic ||
+      old.priceScale.referenceMode != priceScale.referenceMode || old.priceScale.referencePrice != priceScale.referencePrice ||
       !listEquals(old.levels, levels) ||
       !listEquals(old.patterns, patterns) ||
       !listEquals(old.shortPositions, shortPositions) ||

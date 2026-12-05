@@ -28,6 +28,7 @@ class ChartScaleSettings {
     this.scaleButtons = ChartScaleVisibility.onTap,
     this.lockPriceToBar = false,
     this.scaleMode = 'تلقائي',
+    this.inverted = false,
     this.avoidOverlappingLabels = true,
     this.plusButton = true,
     this.countdown = true,
@@ -50,7 +51,9 @@ class ChartScaleSettings {
   final ChartScaleVisibility currencyUnit;
   final ChartScaleVisibility scaleButtons;
   final bool lockPriceToBar;
+  static const scaleModes = ['تلقائي', 'لوغاريتمي', 'النسبة المئوية', 'مؤشر 100'];
   final String scaleMode;
+  final bool inverted;
   final bool avoidOverlappingLabels;
   final bool plusButton;
   final bool countdown;
@@ -74,6 +77,7 @@ class ChartScaleSettings {
     ChartScaleVisibility? scaleButtons,
     bool? lockPriceToBar,
     String? scaleMode,
+    bool? inverted,
     bool? avoidOverlappingLabels,
     bool? plusButton,
     bool? countdown,
@@ -96,6 +100,7 @@ class ChartScaleSettings {
     scaleButtons: scaleButtons ?? this.scaleButtons,
     lockPriceToBar: lockPriceToBar ?? this.lockPriceToBar,
     scaleMode: scaleMode ?? this.scaleMode,
+    inverted: inverted ?? this.inverted,
     avoidOverlappingLabels: avoidOverlappingLabels ?? this.avoidOverlappingLabels,
     plusButton: plusButton ?? this.plusButton,
     countdown: countdown ?? this.countdown,
@@ -120,6 +125,7 @@ class ChartScaleSettings {
     'scaleButtons': scaleButtons.name,
     'lockPriceToBar': lockPriceToBar,
     'scaleMode': scaleMode,
+    'inverted': inverted,
     'avoidOverlappingLabels': avoidOverlappingLabels,
     'plusButton': plusButton,
     'countdown': countdown,
@@ -156,7 +162,8 @@ class ChartScaleSettings {
       currencyUnit: selected(ChartScaleVisibility.values, 'currencyUnit', defaults.currencyUnit),
       scaleButtons: selected(ChartScaleVisibility.values, 'scaleButtons', defaults.scaleButtons),
       lockPriceToBar: flag('lockPriceToBar', defaults.lockPriceToBar),
-      scaleMode: data['scaleMode'] is String ? data['scaleMode'] as String : defaults.scaleMode,
+      scaleMode: scaleModes.contains(data['scaleMode']) ? data['scaleMode'] as String : defaults.scaleMode,
+      inverted: flag('inverted', defaults.inverted),
       avoidOverlappingLabels: flag('avoidOverlappingLabels', defaults.avoidOverlappingLabels),
       plusButton: flag('plusButton', defaults.plusButton),
       countdown: flag('countdown', defaults.countdown),
