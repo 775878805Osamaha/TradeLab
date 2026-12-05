@@ -674,16 +674,23 @@ void main() {
     await tester.tapAt(Offset(rulerBounds.left + 90, rulerBounds.center.dy));
     await tester.pumpAndSettle();
     expect((painter().viewport as ChartViewport).barWidth, closeTo(10, 1e-9));
-    Future<void> openTree() async {
+    Future<void> openHubAction(String action) async {
+      if (find.byType(SnackBar).evaluate().isNotEmpty) {
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+      }
       final hub = find.byTooltip('محور التحليل');
       await tester.ensureVisible(hub);
       await tester.pumpAndSettle();
       await tester.tap(hub);
       await tester.pumpAndSettle();
-      final tree = find.byKey(const Key('analysis-action-objectTree'));
+      final tree = find.byKey(Key('analysis-action-$action'));
       await tester.ensureVisible(tree);
       await tester.tap(tree);
       await tester.pumpAndSettle();
+    }
+    Future<void> openTree() async {
+      await openHubAction('objectTree');
       expect(find.byKey(const Key('drawing-workspace-save')), findsOneWidget);
     }
     await openTree();
@@ -720,6 +727,31 @@ void main() {
     await tester.tap(find.byKey(const Key('drawing-object-2-0')));
     await tester.pumpAndSettle();
     expect(painter().selectedShort, 0);
+    await openHubAction('saveLayout');
+    await tester.enterText(find.byKey(const Key('chart-preset-name')), 'Gold test');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-preset-name-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('حُفظ القالب محليًا'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    final type = find.byTooltip('نوع الشموع');
+    await tester.ensureVisible(type);
+    await tester.pumpAndSettle();
+    await tester.tap(type);
+    await tester.pumpAndSettle();
+    final line = find.byKey(const Key('chart-kind-line'));
+    await tester.ensureVisible(line);
+    await tester.tap(line);
+    await tester.pumpAndSettle();
+    expect(painter().kind, ChartKind.line);
+    await openHubAction('openLayout');
+    await tester.tap(find.byKey(const Key('chart-preset-item-Gold test')));
+    await tester.pumpAndSettle();
+    expect(painter().kind, ChartKind.candles);
+    expect((painter().priceScale as ChartPriceScale).inverted, isTrue);
+    expect(identical(painter().candles, original), isTrue);
+    expect(painter().shortPositions.single.entry, 35080.123456789);
     expect(historyRequests, 1);
     expect(tester.takeException(), isNull);
   });
