@@ -1,0 +1,190 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:tradelab_flutter/theme/tradelab_theme.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tradelab_flutter/data/market_api.dart';
+import 'package:tradelab_flutter/data/market_controller.dart';
+import 'package:tradelab_flutter/screens/chart_screen.dart';
+import 'package:tradelab_flutter/chart/chart_viewport.dart';
+import 'package:tradelab_flutter/chart/chart_study_pane.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+Future<void> loadEvidenceFont(String family, String variable) async {
+  final path=Platform.environment[variable];
+  if(path==null || !File(path).existsSync()){
+    throw StateError('Missing evidence font $variable; do not render placeholder glyphs');
+  }
+  final bytes=File(path).readAsBytesSync();
+  await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final enabled = Platform.environment['TRADELAB_CAPTURE_EVIDENCE'] == '1';
+  setUpAll(() async {
+    if (!enabled) return;
+    await loadEvidenceFont('Roboto','EVIDENCE_ROBOTO');
+    await loadEvidenceFont('Noto Sans Arabic','EVIDENCE_ARABIC');
+    await loadEvidenceFont('MaterialIcons','EVIDENCE_ICONS');
+  });
+  for (final width in [320.0, 390.0]) {
+    for (final dark in [false, true]) {
+      testWidgets('capture actual chart render and touch states $width dark=$dark',
+          (tester) async {
+        FlutterSecureStorage.setMockInitialValues({});
+        addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+        await tester.binding.setSurfaceSize(Size(width, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final client = MockClient((request) async {
+          if (request.url.path == '/api/v3/klines') {
+            return http.Response(jsonEncode(List.generate(120, (i) {
+              final ms = 1700000000000 + i * 900000;
+              final open = 35000 + 60 * math.sin(i * .2) + i;
+              final close = open + (i.isEven ? 15 : -12);
+              return [ms, open.toStringAsFixed(2),
+                (math.max(open,close)+8).toStringAsFixed(2),
+                (math.min(open,close)-8).toStringAsFixed(2),
+                close.toStringAsFixed(2), '1', ms+899999];
+            })), 200);
+          }
+          return http.Response('{"error":"offline test fixture"}',503);
+        });
+        final market = MarketController(api: MarketApi(client:client));
+        addTearDown(market.dispose);
+        const key=Key('visual-evidence-root');
+        await tester.pumpWidget(MaterialApp(
+          debugShowCheckedModeBanner:false,
+          locale:const Locale('ar'),
+          supportedLocales:const [Locale('ar'),Locale('en')],
+          localizationsDelegates:const [
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          theme:(dark?TradeTheme.dark():TradeTheme.light()).copyWith(
+            textTheme:(dark?TradeTheme.dark():TradeTheme.light()).textTheme.apply(
+              fontFamily:'Roboto',fontFamilyFallback:['Noto Sans Arabic'])),
+          builder:(context,child)=>Directionality(textDirection:TextDirection.rtl,
+            child:child??const SizedBox.shrink()),
+          home:RepaintBoundary(key:key,child:Scaffold(body:ChartScreen(
+            controller:market)))));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('symbol-picker')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('BTCUSDT').last);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('chart-source-empty')),findsNothing);
+        final chart=find.byKey(const Key('chart-gesture-area'));
+        ChartViewport viewport(){
+          final dynamic painter=tester.widget<CustomPaint>(find.descendant(
+              of:chart,matching:find.byType(CustomPaint)).first).painter;
+          return painter.viewport as ChartViewport;
+        }
+        final dir=Directory('build/chart_visual_evidence')..createSync(recursive:true);
+        final prefix='${width.toInt()}-${dark?"dark":"light"}';
+        final evidence=<Map<String,Object>>[];
+        Future<void> capture(String phase) async {
+          final v=viewport();
+          final boundary=tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+          final bytes=await tester.runAsync(() async {
+            final image=await boundary.toImage(pixelRatio:2);
+            try {
+              final data=await image.toByteData(format:ui.ImageByteFormat.png);
+              return data!.buffer.asUint8List(data.offsetInBytes,data.lengthInBytes);
+            } finally {image.dispose();}
+          });
+          expect(bytes,isNotNull);
+          final name='$prefix-$phase.png';
+          File('${dir.path}/$name').writeAsBytesSync(bytes!);
+          final pricePane = tester.getRect(chart);
+          final rail = tester.getRect(find.byKey(const Key('chart-drawing-rail')));
+          final status = tester.getRect(find.byKey(const Key('chart-feed-status-badge')));
+          final wave = tester.getRect(find.byKey(const Key('chart-wave-badge')));
+          final shared = find.byKey(const Key('chart-shared-time-ruler'));
+          final hasStudies = shared.evaluate().isNotEmpty;
+          expect(pricePane.bottom - rail.bottom, greaterThanOrEqualTo(hasStudies ? 8 : 32));
+          expect(status.right, lessThanOrEqualTo(wave.left));
+          evidence.add({'file':name,'phase':phase,'barWidth':v.barWidth,
+            'rail_clearance_dp':pricePane.bottom-rail.bottom,
+            'status_left_dp':status.left,'wave_left_dp':wave.left,
+            'shared_ruler':hasStudies,
+            'scrollBars':v.scrollBars,'logicalWidth':width,'logicalHeight':844,
+            'pixelRatio':2,'theme':dark?'dark':'light'});
+        }
+        double contrast(Color a,Color b){
+          final x=a.computeLuminance(),y=b.computeLuminance();
+          return (math.max(x,y)+.05)/(math.min(x,y)+.05);
+        }
+        final provenance=tester.widget<Text>(find.byKey(const Key('chart-provenance-header')));
+        expect(contrast(provenance.style!.color!,
+          (dark?TradeTheme.dark():TradeTheme.light()).colorScheme.surface),
+          greaterThanOrEqualTo(4.5),reason:'Verified-source label must remain readable');
+        await capture('initial');
+        final rect=tester.getRect(chart);
+        final center=Offset(rect.left+(rect.width-61)*.55,rect.center.dy);
+        final first=viewport();
+        await tester.timedDragFrom(center,const Offset(85,0),
+          const Duration(milliseconds:700));
+        await tester.pumpAndSettle();
+        expect(viewport().scrollBars,isNot(first.scrollBars));
+        await capture('pan');
+        final beforeZoom=viewport().barWidth;
+        final left=await tester.startGesture(center-const Offset(30,0),pointer:1);
+        final right=await tester.startGesture(center+const Offset(30,0),pointer:2);
+        await tester.pump();
+        for(var i=0;i<8;i++){
+          await left.moveBy(const Offset(-5,0));
+          await right.moveBy(const Offset(5,0));
+          await tester.pump(const Duration(milliseconds:16));
+        }
+        await left.up();await right.up();
+        await tester.pumpAndSettle();
+        expect(viewport().barWidth,greaterThan(beforeZoom));
+        await capture('pinch');
+        await tester.tap(find.byKey(const Key('chart-header-indicator-action')));
+        await tester.pumpAndSettle();
+        final picker = find.byKey(const Key('analysis-native-study-picker'));
+        await tester.ensureVisible(picker);
+        await tester.tap(picker);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('MACD 12/26/9').last);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(picker);
+        await tester.tap(picker);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('RSI 14').last);
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        final macd = find.byKey(const Key('chart-native-study-pane-macd'));
+        expect(macd, findsOneWidget);
+        expect(find.byKey(const Key('chart-shared-time-ruler')), findsOneWidget);
+        await capture('studies');
+        final gesture = await tester.startGesture(tester.getCenter(macd));
+        await tester.pump(const Duration(milliseconds: 650));
+        expect(tester.widget<ChartStudyPane>(macd).crosshairX, isNotNull);
+        await capture('study-crosshair');
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(),isNull);
+        File('${dir.path}/$prefix.json').writeAsStringSync(jsonEncode({
+          'source':'actual TradeLab ChartScreen rendered by Flutter widget test',
+          'market_data':'synthetic offline Binance-shaped fixture, not external quotes',
+          'visual_parity_verified':false,'device_fps_verified':false,
+          'font_scope':'CI Roboto, Noto Sans Arabic and Flutter MaterialIcons; not native Android font verification',
+          'captures':evidence,'git_sha':Platform.environment['GITHUB_SHA'],
+        }));
+      }, skip: !enabled);
+    }
+  }
+}
