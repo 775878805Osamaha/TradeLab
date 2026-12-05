@@ -7215,10 +7215,12 @@ class _CandleChartPainter extends CustomPainter {
           timestampsUtcMs: timestamps,
           zone: symbolSettings.timeZone,
         );
-        final calendarFrame = !rangeMode &&
-            const ['1D', '1W', '1M'].contains(timeframe);
-        final isWeekdayLabel =
-            scaleSettings.weekdayOnLabels && isDayBoundary && !calendarFrame;
+        final isWeekdayLabel = ChartSourceTimeGrid.usesWeekdayLabel(
+          timeframe: timeframe,
+          rangeMode: rangeMode,
+          dayBoundary: isDayBoundary,
+          weekdayOnLabels: scaleSettings.weekdayOnLabels,
+        );
         final ruler = ChartSourceTimeGrid.labelForDate(
           displayed: local, timeframe: timeframe, rangeMode: rangeMode,
           dayBoundary: isDayBoundary);
