@@ -144,15 +144,15 @@ class _MarketsScreenState extends State<MarketsScreen> {
                       Expanded(child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(symbol.code, textDirection: TextDirection.ltr,
+                          Text(symbol.code, textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 15,
                                   fontWeight: FontWeight.w800)),
-                          Text(symbol.title,
+                          Text(symbol.title, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: colors.onSurfaceVariant,
                                   fontSize: 12)),
                         ],
                       )),
-                      Column(crossAxisAlignment: CrossAxisAlignment.end,
+                      Expanded(flex: 2, child: Column(crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
                         Text((symbol.source == TradeSource.ctrader
                             ? widget.controller.forexPrices[symbol.code]
@@ -161,7 +161,7 @@ class _MarketsScreenState extends State<MarketsScreen> {
                             ? widget.controller.forexPrices[symbol.code]!
                             : widget.controller.cryptoPrices[symbol.code]!).toStringAsFixed(
                                 symbol.code == 'USDJPY' ? 3 : symbol.kind == InstrumentKind.forex ? 5 : 2),
-                            textDirection: TextDirection.ltr,
+                            textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
                         Text(symbol.source == TradeSource.ctrader
                             ? widget.controller.forexPrices.containsKey(symbol.code)
@@ -169,9 +169,10 @@ class _MarketsScreenState extends State<MarketsScreen> {
                               : widget.controller.ctraderConnected ? 'cTrader · اضغط تحديث' : 'cTrader · يتطلب الربط'
                             : widget.controller.cryptoPrices.containsKey(symbol.code)
                                 ? 'Binance · سعر فعلي' : 'Binance · اضغط تحديث',
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 10,
                                 color: colors.onSurfaceVariant)),
-                      ]),
+                      ])),
                       IconButton(
                         tooltip: _favorites.contains(symbol.code)
                             ? 'إزالة من المفضلة' : 'إضافة للمفضلة',
