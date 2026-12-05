@@ -12,6 +12,7 @@ import '../chart/chart_short_position.dart';
 import '../chart/chart_price_rectangle.dart';
 import '../chart/chart_type_sheet.dart';
 import '../chart/chart_series_renderer.dart';
+import '../chart/chart_candle_readout.dart';
 import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
@@ -174,6 +175,8 @@ class _ChartScreenState extends State<ChartScreen>
   int _indicatorRevision = 0;
   final ChartSupertrendCache _supertrendCache = ChartSupertrendCache();
   final List<ChartStudy> _activeStudies = [];
+  double? _studyFraction;
+  double get _effectiveStudyFraction => _studyFraction ?? (_activeStudies.length <= 1 ? .2 : 1 / 3);
   final Map<ChartStudy, ChartStudyParameters> _studyParameters = {};
   ChartStudyParameters _parametersFor(ChartStudy study) =>
       _studyParameters[study] ?? study.defaults;
@@ -488,6 +491,7 @@ class _ChartScreenState extends State<ChartScreen>
         _showBollinger = settings.bollinger;
         _bollingerLength = settings.bollingerLength;
         _bollingerFactor = settings.bollingerFactor;
+        _studyFraction = settings.studyFraction;
         _smaLength = settings.smaLength;
         _emaLength = settings.emaLength;
         _trendLength = settings.trendLength;
@@ -514,6 +518,7 @@ class _ChartScreenState extends State<ChartScreen>
       smaLength: _smaLength, emaLength: _emaLength,
       trendLength: _trendLength, trendFactor: _trendFactor,
       active: _activeStudies, parameters: _studyParameters,
+      studyFraction: _studyFraction,
     );
     unawaited(_indicatorWriter.save(settings, (encoded) =>
       _panelSettingsStorage.write(key: _indicatorSettingsKey, value: encoded)));
@@ -1963,11 +1968,35 @@ class _ChartScreenState extends State<ChartScreen>
                 updateSheet(() {});
               },
             ),
+            if (_activeStudies.isNotEmpty)
+              ListTile(
+                title: const Text('ارتفاع لوحات المؤشرات'),
+                subtitle: Slider(key: const Key('study-pane-height'),
+                  min: .15, max: .5, divisions: 7,
+                  label: '${(_effectiveStudyFraction * 100).round()}%',
+                  value: _effectiveStudyFraction,
+                  onChanged: (value) {
+                    _indicatorChanged(() => _studyFraction = value);
+                    updateSheet(() {});
+                  }),
+                trailing: Text('${(_effectiveStudyFraction * 100).round()}%'),
+              ),
             for (final study in _activeStudies)
               ListTile(
                 key: Key('study-row-${study.name}'),
                 title: Text(study.titleFor(_parametersFor(study))),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (_activeStudies.length > 1)
+                    IconButton(key: Key('study-up-${study.name}'),
+                      tooltip: 'نقل المؤشر للأعلى', icon: const Icon(Icons.arrow_upward, size: 18),
+                      onPressed: _activeStudies.first == study ? null : () {
+                        _indicatorChanged(() {
+                          final i = _activeStudies.indexOf(study);
+                          _activeStudies.removeAt(i);
+                          _activeStudies.insert(i - 1, study);
+                        });
+                        updateSheet(() {});
+                      }),
                   IconButton(key: Key('study-settings-${study.name}'),
                     tooltip: 'إعدادات المؤشر', icon: const Icon(Icons.settings_outlined),
                     onPressed: () async {
@@ -2427,6 +2456,44 @@ class _ChartScreenState extends State<ChartScreen>
     _shortStopPrice = null;
     _placingRectangle = false;
     _rectangleFirstCorner = null;
+  }
+
+  Future<void> _showPriceAxisMenu() async {
+    _momentum.stop();
+    await showModalBottomSheet<void>(context: context, showDragHandle: true,
+      builder: (sheetContext) => SafeArea(child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const TradeSectionTitle('مقياس السعر'),
+          for (final mode in ChartScaleSettings.scaleModes)
+            ListTile(
+              key: Key('price-mode-$mode'),
+              title: Text(mode),
+              trailing: mode == _scaleSettings.scaleMode
+                ? const Icon(Icons.check) : null,
+              onTap: () {
+                final updated = _scaleSettings.copyWith(scaleMode: mode);
+                setState(() { _scaleSettings = updated; _manualPriceScale = null; });
+                unawaited(_saveScaleSettings(updated));
+                Navigator.pop(sheetContext);
+              }),
+          ListTile(
+            key: const Key('price-mode-invert'),
+            title: const Text('عكس المقياس'),
+            trailing: _scaleSettings.inverted ? const Icon(Icons.check) : null,
+            onTap: () {
+              final updated = _scaleSettings.copyWith(inverted: !_scaleSettings.inverted);
+              setState(() { _scaleSettings = updated; _manualPriceScale = null; });
+              unawaited(_saveScaleSettings(updated));
+              Navigator.pop(sheetContext);
+            }),
+          ListTile(title: const Text('إعادة التحجيم التلقائي'),
+            onTap: () {
+              setState(() => _manualPriceScale = null);
+              Navigator.pop(sheetContext);
+            }),
+        ]),
+      )),
+    );
   }
 
   bool get _sharedRuler => _activeStudies.isNotEmpty && _displayCandles.isNotEmpty;
@@ -3479,11 +3546,13 @@ class _ChartScreenState extends State<ChartScreen>
           ]),
         ),
       Expanded(
-        flex: 4,
+        flex: sharedRuler ? ((1 - _effectiveStudyFraction) * 100).round() : 100,
         child: LayoutBuilder(builder: (context, constraints) {
           final plotWidth = math.max(1.0, constraints.maxWidth - 61);
           _momentumPlotWidth = plotWidth;
           final priceScale = _priceScale(candles, plotWidth, constraints.maxHeight);
+          final readout = ChartCandleReadout.resolve(candles, _viewport, plotWidth,
+            touchX: _sharedCrosshairX);
           return Stack(children: [
           Positioned.fill(child: GestureDetector(
             key: const Key('chart-gesture-area'),
@@ -3937,6 +4006,7 @@ class _ChartScreenState extends State<ChartScreen>
                   setState(() => _manualPriceScale = next);
                 },
                 onDoubleTap: () => setState(() => _manualPriceScale = null),
+                onLongPress: _showPriceAxisMenu,
                 child: Align(alignment: Alignment.bottomCenter,
                   child: _manualPriceScale != null ? TextButton(
                     key: const Key('chart-reset-price-scale'),
@@ -3946,6 +4016,32 @@ class _ChartScreenState extends State<ChartScreen>
                     child: const Text('Auto', style: TextStyle(fontSize: 10)),
                   ) : const SizedBox.shrink()),
               )),
+          if (readout != null && chartHint == null && constraints.maxHeight >= 100)
+            Positioned(left: 45, top: 5, right: 65, child: IgnorePointer(
+              child: Container(
+                key: const Key('chart-ohlc-readout'),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                decoration: BoxDecoration(
+                  color: surface.withValues(alpha: .88),
+                  borderRadius: BorderRadius.circular(3)),
+                child: Builder(builder: (context) {
+                  final c = readout.candle;
+                  final digits = _symbolSettings.digitsForTickStep(
+                    ChartAxisTicks.decimals(ChartAxisTicks.interval(priceScale.minimum, priceScale.maximum)));
+                  String f(double value) => ChartPriceTextFormatter.price(value, digits);
+                  final change = readout.change;
+                  final percent = readout.percent;
+                  return Text('O ${f(c.open)}  H ${f(c.high)}  L ${f(c.low)}  C ${f(c.close)}'
+                    '${change == null || percent == null ? "" : "  ${change >= 0 ? '+' : ''}${f(change)} (${percent.toStringAsFixed(2)}%)"}',
+                    textDirection: TextDirection.ltr, maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 9, color: c.positive
+                      ? (Theme.of(context).brightness == Brightness.dark
+                        ? const Color(0xFF5ED6B7) : const Color(0xFF047660))
+                      : TradeColors.negative));
+                }),
+              ),
+            )),
           if (candles.isNotEmpty && constraints.maxHeight >= 90)
             _buildDrawingRail(constraints.maxHeight),
           if (candles.isNotEmpty && chartHint != null)
@@ -3986,7 +4082,7 @@ class _ChartScreenState extends State<ChartScreen>
         }),
       ),
       if (studies.isNotEmpty && candles.isNotEmpty)
-        Expanded(flex: studies.length == 1 ? 1 : 2,
+        Expanded(flex: (_effectiveStudyFraction * 100).round(),
           child: LayoutBuilder(builder: (context, constraints) {
             final paneHeight = math.max(84.0,
               constraints.maxHeight / math.min(studies.length, 2));
