@@ -238,7 +238,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
         crossAxisCount: 2,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        childAspectRatio: 1.35,
+        mainAxisExtent: 116,
         children: [
           _metric('صافي الربح', Icons.trending_up, TradeColors.positive,
             report.trades.isEmpty ? null : _money(report.netProfit, signed: true)),
