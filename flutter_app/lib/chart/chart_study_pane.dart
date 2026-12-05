@@ -18,9 +18,11 @@ class ChartStudyDomain {
     if (study == ChartStudy.rsi || study == ChartStudy.dmi || study == ChartStudy.stochastic) {
       return const ChartStudyDomain(0, 100);
     }
+    if (study == ChartStudy.williamsR) return const ChartStudyDomain(-100, 0);
     final (start, end) = viewport.visibleIndices(
       plotWidth: width, candleCount: count, overdraw: 0);
-    final zeroBased = study == ChartStudy.macd || study == ChartStudy.roc || study == ChartStudy.cci;
+    final zeroBased = study == ChartStudy.macd || study == ChartStudy.roc || study == ChartStudy.cci ||
+      study == ChartStudy.momentum || study == ChartStudy.awesomeOscillator;
     var low = zeroBased ? 0.0 : double.infinity;
     var high = zeroBased ? 0.0 : double.negativeInfinity;
     for (final line in lines) {
@@ -30,6 +32,9 @@ class ChartStudyDomain {
         low = math.min(low, v);
         high = math.max(high, v);
       }
+    }
+    if (study == ChartStudy.choppiness) {
+      low = math.min(low, 0); high = math.max(high, 100);
     }
     if (!low.isFinite || !high.isFinite) return const ChartStudyDomain(0, 1);
     final padding = math.max((high - low) * .08, math.max(high.abs() * .00001, .000001));
@@ -102,6 +107,8 @@ class _StudyPainter extends CustomPainter {
     }
     final ticks = study == ChartStudy.rsi ? <double>[30, 50, 70]
       : study == ChartStudy.stochastic ? <double>[20, 50, 80]
+      : study == ChartStudy.williamsR ? <double>[-80, -50, -20]
+      : study == ChartStudy.choppiness ? <double>[38.2, 50, 61.8]
       : study == ChartStudy.dmi ? <double>[25, 50, 75]
       : <double>[domain.minimum, (domain.minimum + domain.maximum) / 2,
           domain.maximum];
@@ -127,8 +134,9 @@ class _StudyPainter extends CustomPainter {
         final py = y(value);
         canvas.drawRect(Rect.fromLTRB(x - viewport.barWidth * .32,
           math.min(zero, py), x + viewport.barWidth * .32,
-          math.max(zero, py)), Paint()..color = value >= 0
-            ? Color(line.argb) : const Color(0xFFF23645));
+          math.max(zero, py)), Paint()..color = (study == ChartStudy.awesomeOscillator
+            ? i == 0 || line.values[i - 1] == null || value >= line.values[i - 1]!
+            : value >= 0) ? Color(line.argb) : const Color(0xFFF23645));
       }
     }
     for (final line in lines.where((line) => !line.histogram)) {
