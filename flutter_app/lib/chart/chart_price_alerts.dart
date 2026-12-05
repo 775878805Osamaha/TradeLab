@@ -133,6 +133,12 @@ class ChartAlertBook extends ChangeNotifier {
       _items.where((a) => a.scope == scope).toList(growable: false);
   bool hasActive(String scope) => _items.any((a) => a.scope == scope && a.active);
 
+  /// Presentation snapshot independent of the mutable alert lifecycle.
+  /// Multiple rules at the same price need only one chart guide.
+  List<double> levels(String scope) => List.unmodifiable(
+    _items.where((a) => a.scope == scope && a.active)
+      .map((a) => a.target).toSet().toList()..sort());
+
   bool arm(String scope, double target, ChartAlertDirection direction, MarketBar baseline) {
     if (!_ready || _disposed || scope.isEmpty || !target.isFinite || target <= 0 ||
         !baseline.candle.close.isFinite || baseline.candle.close <= 0 ||

@@ -967,6 +967,8 @@ void main() {
 
   testWidgets('comparison and price alert pages execute with verified source fixtures',
       (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     var btcRequests = 0, ethRequests = 0;
     final controller = MarketController(api: MarketApi(client: MockClient((request) async {
       if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
@@ -1008,14 +1010,26 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await open('alerts');
-    await tester.enterText(find.byKey(const Key('price-alert-target')), '36000');
+    await tester.enterText(find.byKey(const Key('price-alert-target')), '35010');
     await tester.tap(find.byKey(const Key('price-alert-arm')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('price-alert-1')), findsOneWidget);
     expect(find.text('مسلّح · ينتظر إغلاقًا جديدًا'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('price-alert-state-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('متوقف مؤقتًا'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('price-alert-state-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('مسلّح · ينتظر إغلاقًا جديدًا'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('شموع Binance'), findsOneWidget);
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    final dynamic painter = tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    expect(painter.alertLevels, [35010.0]);
+    final stored = await const FlutterSecureStorage().read(key: 'tradelab-price-alerts-v1');
+    expect(stored, contains('35010'));
     expect(tester.takeException(), isNull);
   });
 

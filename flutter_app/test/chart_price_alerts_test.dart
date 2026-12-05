@@ -31,6 +31,21 @@ void main() {
     await restored.pendingWrites;
   });
 
+  test('chart guides are unique, sorted, scoped and absent when paused or triggered', () {
+    final book = ChartAlertBook();
+    addTearDown(book.dispose);
+    book.arm('A',120,ChartAlertDirection.above,bar(1,90));
+    book.arm('A',100,ChartAlertDirection.above,bar(1,90));
+    book.arm('A',100,ChartAlertDirection.above,bar(1,90));
+    book.arm('B',80,ChartAlertDirection.below,bar(1,90));
+    expect(book.levels('A'),[100.0,120.0]);
+    book.pause(1,'A');
+    expect(book.levels('A'),[100.0]);
+    expect(book.observe('A',[bar(2,105)]).length,2);
+    expect(book.levels('A'),isEmpty);
+    expect(book.levels('B'),[80.0]);
+  });
+
   test('pause and rearm never trigger using paused history or another scope', () {
     final book = ChartAlertBook();
     addTearDown(book.dispose);

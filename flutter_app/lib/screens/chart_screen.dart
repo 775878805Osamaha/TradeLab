@@ -370,6 +370,7 @@ class _ChartScreenState extends State<ChartScreen>
   void initState() {
     super.initState();
     _frameProfiler.attach();
+    _priceAlerts.addListener(_onAlertBookChanged);
     unawaited(_priceAlerts.restore());
     unawaited(_loadDrawingFavorites());
     unawaited(_loadPanelSettings());
@@ -986,6 +987,10 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
+  void _onAlertBookChanged() {
+    if (mounted) setState(() {});
+  }
+
   bool get _alertForeground {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     return lifecycle == null || lifecycle == AppLifecycleState.resumed;
@@ -1442,6 +1447,7 @@ class _ChartScreenState extends State<ChartScreen>
   void dispose() {
     _recordTraining();
     _frameProfiler.detach();
+    _priceAlerts.removeListener(_onAlertBookChanged);
     _priceAlerts.dispose();
     widget.controller.removeListener(_onMarketUpdate);
     widget.symbolRequest?.removeListener(_onSymbolRequest);
@@ -4690,6 +4696,8 @@ class _ChartScreenState extends State<ChartScreen>
                   crosshair: _crosshair,
                   studyCrosshairX: _studyCrosshairX,
                   levels: _drawingsVisible ? List<double>.unmodifiable(_levels) : const [],
+                  alertLevels: _replay || _mode == ChartMode.range
+                    ? const [] : _priceAlerts.levels(_alertScope),
                   patterns: _drawingsVisible ? List<ChartPattern>.unmodifiable(_patterns) : const [],
                   shortPositions: _drawingsVisible ? List<ChartShortPosition>.unmodifiable(_shortPositions) : const [],
                   selectedLine: _drawing && _drawingsVisible ? _selectedLine : null,
@@ -5035,6 +5043,7 @@ class _CandleChartPainter extends CustomPainter {
     required this.crosshair,
     required this.studyCrosshairX,
     required this.levels,
+    required this.alertLevels,
     required this.patterns,
     required this.shortPositions,
     required this.selectedLine,
@@ -5066,6 +5075,7 @@ class _CandleChartPainter extends CustomPainter {
   final Offset? crosshair;
   final double? studyCrosshairX;
   final List<double> levels;
+  final List<double> alertLevels;
   final List<ChartPattern> patterns;
   final List<ChartShortPosition> shortPositions;
   final int? selectedLine;
@@ -5488,6 +5498,22 @@ class _CandleChartPainter extends CustomPainter {
       annotate(item.stop, TradeColors.shortLabelRed, ChartPriceLabelMode.value);
       annotate(item.target, TradeColors.shortLabelBlue, ChartPriceLabelMode.value);
     }
+    // Alert guides do not change the autoscale or the drawing workspace.
+    // Render only in-range active targets, and reserve axis badge space
+    // after the current-price/crosshair and other market annotations.
+    const alertInk = Color(0xFFB45309);
+    for (final price in alertLevels) {
+      if (!price.isFinite || price < minimum || price > maximum) continue;
+      final py = y(price);
+      if (!py.isFinite || py < 0 || py > chartHeight) continue;
+      _configuredLine(canvas, Offset(0, py), Offset(axis, py),
+        alertInk, ChartGridStroke.dashed, .85);
+      final at = occupiedAxis.reserve(py, 20);
+      if (at == null) continue;
+      canvas.drawRect(Rect.fromLTWH(axis, at, 61, 20), Paint()..color = alertInk);
+      _axisText(canvas, scale.axisLabel(price, decimals),
+        Offset(axis + 3, at + 3), Colors.white, 11, 55);
+    }
     final tickHeight = math.max(16.0, panel.axisTextSize + 4.0);
     final tickMarks = <({double y, double price, bool major})>[];
     for (final tick in ticks) {
@@ -5704,6 +5730,7 @@ class _CandleChartPainter extends CustomPainter {
       old.priceScale.logarithmic != priceScale.logarithmic ||
       old.priceScale.referenceMode != priceScale.referenceMode || old.priceScale.referencePrice != priceScale.referencePrice ||
       !listEquals(old.levels, levels) ||
+      !listEquals(old.alertLevels, alertLevels) ||
       !listEquals(old.patterns, patterns) ||
       !listEquals(old.shortPositions, shortPositions) ||
       old.selectedLine != selectedLine || old.selectedPattern != selectedPattern ||
