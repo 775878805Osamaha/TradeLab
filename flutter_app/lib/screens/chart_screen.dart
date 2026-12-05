@@ -7,6 +7,8 @@ import 'package:flutter/physics.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../chart/chart_annotations.dart';
+import '../chart/chart_drawing_workspace.dart';
+import '../chart/chart_layout_library.dart';
 import '../chart/chart_line_geometry.dart';
 import '../chart/chart_short_position.dart';
 import '../chart/chart_price_rectangle.dart';
@@ -70,8 +72,7 @@ enum ChartMode {
       (this == ChartMode.range) != (next == ChartMode.range);
 }
 
-typedef _DrawingSnapshot = (List<double>, List<ChartPattern>,
-    List<ChartShortPosition>, List<ChartPriceRectangle>);
+typedef _DrawingSnapshot = ChartDrawingSnapshot;
 
 class ChartScreen extends StatefulWidget {
   const ChartScreen({required this.controller, this.journal,
@@ -486,34 +487,33 @@ class _ChartScreenState extends State<ChartScreen>
       final stored = await _panelSettingsStorage.read(key: _indicatorSettingsKey);
       if (stored == null || !mounted || revision != _indicatorRevision) return;
       final settings = ChartIndicatorPreferences.decode(stored);
-      setState(() {
-        _showIndicators = settings.sma;
-        _showEma = settings.ema;
-        _showSupertrend = settings.supertrend;
-        _showBollinger = settings.bollinger;
-        _bollingerLength = settings.bollingerLength;
-        _bollingerFactor = settings.bollingerFactor;
-        _studyFraction = settings.studyFraction;
-        _smaLength = settings.smaLength;
-        _emaLength = settings.emaLength;
-        _trendLength = settings.trendLength;
-        _trendFactor = settings.trendFactor;
-        _activeStudies
-          ..clear()
-          ..addAll(settings.active);
-        _studyParameters
-          ..clear()
-          ..addAll(settings.parameters);
-      });
+      setState(() => _applyIndicatorPreferences(settings));
     } catch (_) {
       // Keep the current session usable when local storage is unavailable.
     }
   }
 
-  void _indicatorChanged(VoidCallback change) {
-    _indicatorRevision++;
-    setState(change);
-    final settings = ChartIndicatorPreferences(
+  void _applyIndicatorPreferences(ChartIndicatorPreferences settings) {
+    _showIndicators = settings.sma;
+    _showEma = settings.ema;
+    _showSupertrend = settings.supertrend;
+    _showBollinger = settings.bollinger;
+    _bollingerLength = settings.bollingerLength;
+    _bollingerFactor = settings.bollingerFactor;
+    _studyFraction = settings.studyFraction;
+    _smaLength = settings.smaLength;
+    _emaLength = settings.emaLength;
+    _trendLength = settings.trendLength;
+    _trendFactor = settings.trendFactor;
+    _activeStudies
+      ..clear()
+      ..addAll(settings.active);
+    _studyParameters
+      ..clear()
+      ..addAll(settings.parameters);
+  }
+
+  ChartIndicatorPreferences _captureIndicatorPreferences() => ChartIndicatorPreferences(
       sma: _showIndicators, ema: _showEma, supertrend: _showSupertrend,
       bollinger: _showBollinger, bollingerLength: _bollingerLength,
       bollingerFactor: _bollingerFactor,
@@ -522,7 +522,11 @@ class _ChartScreenState extends State<ChartScreen>
       active: _activeStudies, parameters: _studyParameters,
       studyFraction: _studyFraction,
     );
-    unawaited(_indicatorWriter.save(settings, (encoded) =>
+
+  void _indicatorChanged(VoidCallback change) {
+    _indicatorRevision++;
+    setState(change);
+    unawaited(_indicatorWriter.save(_captureIndicatorPreferences(), (encoded) =>
       _panelSettingsStorage.write(key: _indicatorSettingsKey, value: encoded)));
   }
 
@@ -1110,6 +1114,8 @@ class _ChartScreenState extends State<ChartScreen>
             'لن نعرض شمعة تحتاج تيكات مستقبلية. أوقف Replay لتحميلها.';
         return;
       }
+      final rebasedUndo = ChartDrawingWorkspace.remapStack(_lineUndo, rebaseAnchor);
+      final rebasedRedo = ChartDrawingWorkspace.remapStack(_lineRedo, rebaseAnchor);
       setState(() {
         final nextDisplayCount = _replay
             ? safeReplayBars! : timeline.bars.length;
@@ -1150,8 +1156,8 @@ class _ChartScreenState extends State<ChartScreen>
               : ChartAnchor(rectangleFirstIndex, _rectangleFirstCorner!.price);
         }
         _selectedPattern = null;
-        _lineUndo.clear(); // Undo entries use the previous Range bar indices.
-        _lineRedo.clear();
+        _lineUndo..clear()..addAll(rebasedUndo);
+        _lineRedo..clear()..addAll(rebasedRedo);
         if (_replay && replayCutoffTick != null) {
           _stopPlayback();
           _training.clear(); // Rebuilt Range indices need a fresh cutoff.
@@ -1258,10 +1264,14 @@ class _ChartScreenState extends State<ChartScreen>
           _secondChannelAnchor =
               _secondChannelAnchor!.shifted(unique.length);
         }
-        // Undo snapshots contain bar indices from before historical prepend.
-        // Keep current drawings but never replay an obsolete anchor snapshot.
-        _lineUndo.clear();
-        _lineRedo.clear();
+        // Time bars have stable timestamps and uniform index shifts.
+        // Preserve both undo and redo after an older history page arrives.
+        for (var i = 0; i < _lineUndo.length; i++) {
+          _lineUndo[i] = ChartDrawingWorkspace.shifted(_lineUndo[i], unique.length);
+        }
+        for (var i = 0; i < _lineRedo.length; i++) {
+          _lineRedo[i] = ChartDrawingWorkspace.shifted(_lineRedo[i], unique.length);
+        }
         // The Replay cutoff must stay at the SAME historical candle when
         // older candles are prepended. Never reveal new future candles.
         if (_replay) {
@@ -1732,6 +1742,7 @@ class _ChartScreenState extends State<ChartScreen>
       backgroundColor: Colors.transparent,
       barrierColor: Colors.transparent,
       builder: (sheetContext) => AnalysisHubSheet(
+        saveLayoutEnabled: _mode != ChartMode.range,
         onAction: (selection) => Navigator.pop(sheetContext, selection),
       ),
     );
@@ -1764,15 +1775,147 @@ class _ChartScreenState extends State<ChartScreen>
           await _showUnavailableAnalysisAction(action);
         }
       case AnalysisHubAction.saveLayout:
-        // This tile is disabled in the reference and has no callback.
-        break;
-      case AnalysisHubAction.layoutManager:
       case AnalysisHubAction.newLayout:
+        await _showPresetLibrary(templates: false, startWithSave: true);
+      case AnalysisHubAction.layoutManager:
       case AnalysisHubAction.openLayout:
+        await _showPresetLibrary(templates: false);
+      case AnalysisHubAction.indicatorTemplates:
+        await _showPresetLibrary(templates: true);
       case AnalysisHubAction.compare:
       case AnalysisHubAction.alerts:
-      case AnalysisHubAction.indicatorTemplates:
         await _showUnavailableAnalysisAction(action);
+    }
+  }
+
+  bool _presetLibraryBusy = false;
+
+  ChartLayoutPreset _capturePreset(bool templates) => ChartLayoutPreset(
+    indicators: _captureIndicatorPreferences(),
+    kind: templates ? null : _chartKind,
+    panel: templates ? null : _panelSettings,
+    scale: templates ? null : _scaleSettings,
+    symbol: templates ? null : _symbolSettings,
+  );
+
+  void _applyPreset(ChartLayoutPreset preset) {
+    if (!preset.indicatorOnly && _mode == ChartMode.range) return;
+    _momentum.stop();
+    _indicatorChanged(() {
+      _applyIndicatorPreferences(preset.indicators);
+      if (!preset.indicatorOnly) {
+        _chartKind = preset.kind!;
+        _mode = _chartKind == ChartKind.heikinAshi ? ChartMode.heikinAshi : ChartMode.candles;
+        _panelSettings = preset.panel!;
+        _scaleSettings = preset.scale!;
+        _symbolSettings = preset.symbol!;
+        _manualPriceScale = null;
+        _viewport = _viewport.withRightMarginBars(_panelSettings.rightMarginBars.toDouble());
+      }
+    });
+    if (!preset.indicatorOnly) {
+      unawaited(_savePanelSettings(_panelSettings));
+      unawaited(_saveScaleSettings(_scaleSettings));
+      unawaited(_saveSymbolSettings(_symbolSettings));
+    }
+  }
+
+  Future<String?> _presetName({String initial = ''}) async {
+    var name = initial;
+    return showDialog<String>(context: context, builder: (dialogContext) =>
+      StatefulBuilder(builder: (_, update) => AlertDialog(
+        title: const Text('اسم القالب'),
+        content: TextFormField(key: const Key('chart-preset-name'),
+          initialValue: initial, maxLength: 48, autofocus: true,
+          decoration: const InputDecoration(hintText: 'اسم مميز'),
+          onChanged: (value) => update(() => name = value)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+          FilledButton(key: const Key('chart-preset-name-confirm'),
+            onPressed: ChartLayoutLibrary.validName(name) ?
+              () => Navigator.pop(dialogContext, name.trim()) : null,
+            child: const Text('تأكيد')),
+        ],
+      )));
+  }
+
+  Future<void> _showPresetLibrary({required bool templates, bool startWithSave = false}) async {
+    if (_presetLibraryBusy) return;
+    if (!templates && _mode == ChartMode.range) {
+      _drawingNotice('التخطيطات الزمنية غير متاحة في وضع المدى؛ قوالب المؤشرات متاحة.');
+      return;
+    }
+    _presetLibraryBusy = true;
+    try {
+      var library = ChartLayoutLibrary.decode(
+        await _panelSettingsStorage.read(key: ChartLayoutLibrary.storageKey));
+      if (!mounted) return;
+      Future<void> save(String? oldName) async {
+        final name = await _presetName(initial: oldName ?? '');
+        if (name == null || !mounted) return;
+        if (oldName != null) {
+          library = library.rename(oldName, name);
+        } else {
+          final exists = library.items.containsKey(name);
+          if (exists && !await _confirmWorkspaceAction('استبدال القالب', 'استبدال القالب المحفوظ بهذا الاسم؟')) return;
+          if (!mounted || (!templates && _mode == ChartMode.range)) return;
+          library = library.put(name, _capturePreset(templates), replace: exists);
+        }
+        await _panelSettingsStorage.write(key: ChartLayoutLibrary.storageKey, value: library.encode());
+        if (mounted) _drawingNotice('حُفظ القالب محليًا');
+      }
+      if (startWithSave) { await save(null); return; }
+      final names = library.items.entries.where((e) => e.value.indicatorOnly == templates).toList();
+      final result = await showModalBottomSheet<({String action, String name})>(
+        context: context, isScrollControlled: true, showDragHandle: true,
+        builder: (sheetContext) => SafeArea(child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * .65,
+          child: Column(children: [
+            TradeSectionTitle(templates ? 'قوالب المؤشرات' : 'التخطيطات المحلية'),
+            Padding(padding: const EdgeInsets.all(8), child: FilledButton.icon(
+              key: const Key('chart-preset-save'),
+              icon: const Icon(Icons.add), label: const Text('حفظ الإعدادات الحالية'),
+              onPressed: () => Navigator.pop(sheetContext, (action: 'save', name: '')))),
+            Expanded(child: names.isEmpty ? const Center(child: Text('لا توجد قوالب محفوظة')) :
+              ListView.builder(itemCount: names.length, itemBuilder: (_, i) {
+                final item = names[i];
+                return ListTile(key: Key('chart-preset-item-${item.key}'),
+                  title: Text(item.key),
+                  subtitle: Text(item.value.indicatorOnly ? 'المؤشرات فقط' : item.value.kind!.label),
+                  onTap: () => Navigator.pop(sheetContext, (action: 'apply', name: item.key)),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(tooltip: 'إعادة تسمية القالب', icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => Navigator.pop(sheetContext, (action: 'rename', name: item.key))),
+                    IconButton(tooltip: 'حذف القالب', icon: const Icon(Icons.delete_outline),
+                      onPressed: () => Navigator.pop(sheetContext, (action: 'delete', name: item.key))),
+                  ]));
+              })),
+          ]),
+        )),
+      );
+      if (!mounted || result == null) return;
+      switch (result.action) {
+        case 'save':
+          await save(null);
+        case 'rename':
+          await save(result.name);
+        case 'delete':
+          if (await _confirmWorkspaceAction('حذف القالب', 'حذف هذا القالب المحلي فقط؟')) {
+            library = library.remove(result.name);
+            await _panelSettingsStorage.write(key: ChartLayoutLibrary.storageKey, value: library.encode());
+            if (mounted) _drawingNotice('حُذف القالب');
+          }
+        case 'apply':
+          final preset = library.items[result.name];
+          if (preset != null && (preset.indicatorOnly || _mode != ChartMode.range)) {
+            _applyPreset(preset);
+            _drawingNotice('تم تطبيق القالب دون تغيير بيانات السوق');
+          }
+      }
+    } catch (_) {
+      if (mounted) _drawingNotice('تعذر تنفيذ العملية؛ تحقق من الاسم والتخزين المحلي.');
+    } finally {
+      _presetLibraryBusy = false;
     }
   }
 
@@ -2055,29 +2198,291 @@ class _ChartScreenState extends State<ChartScreen>
     setState(() => _panelSettingsOpen = true);
   }
 
+  String? get _drawingWorkspaceKey {
+    if (_replay || _mode == ChartMode.range || _loading ||
+        _actualTimestamps.isEmpty || _actualTimestamps.length != _actualCandles.length) return null;
+    final source = _selectedSymbol.source;
+    final account = widget.controller.accountId;
+    if (source == TradeSource.ctrader && (account == null || account.isEmpty)) return null;
+    return ChartDrawingWorkspace.storageKey(provider: source.name, symbol: _symbol,
+      timeframe: _timeframe, account: account);
+  }
+
+  Future<bool> _confirmWorkspaceAction(String title, String message) async =>
+    await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
+      title: Text(title), content: Text(message),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+        FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('تأكيد')),
+      ],
+    )) ?? false;
+
+  Future<void> _saveDrawingWorkspace() async {
+    final key = _drawingWorkspaceKey;
+    if (key == null) return;
+    final revision = _loadRevision;
+    try {
+      final existing = await _drawingFavoritesStorage.read(key: key);
+      if (!mounted || revision != _loadRevision || key != _drawingWorkspaceKey) return;
+      if (existing != null && !await _confirmWorkspaceAction('استبدال الرسومات المحفوظة',
+          'سيتم استبدال النسخة المحلية المحفوظة لهذا الرمز والإطار فقط.')) return;
+      if (!mounted || revision != _loadRevision || key != _drawingWorkspaceKey) return;
+      final encoded = ChartDrawingWorkspace.encode(_snapshotDrawings(), _actualTimestamps, scope: key);
+      await _drawingFavoritesStorage.write(key: key, value: encoded);
+      if (mounted) _drawingNotice('حُفظت نسخة محلية من الرسومات');
+    } catch (_) {
+      if (mounted) _drawingNotice('تعذر حفظ الرسومات؛ لم نغيّر بيانات الشارت.');
+    }
+  }
+
+  Future<void> _restoreDrawingWorkspace() async {
+    final key = _drawingWorkspaceKey;
+    if (key == null || _drawingsLocked) return;
+    final revision = _loadRevision;
+    try {
+      final raw = await _drawingFavoritesStorage.read(key: key);
+      if (!mounted || revision != _loadRevision || key != _drawingWorkspaceKey) return;
+      if (raw == null) {
+        _drawingNotice('لا توجد نسخة محفوظة لهذا الرمز والإطار');
+        return;
+      }
+      if (_drawingObjectCount > 0 && !await _confirmWorkspaceAction('استعادة الرسومات',
+          'ستُستبدل الرسومات الحالية بالنسخة المحفوظة. يمكنك التراجع.')) return;
+      if (!mounted || revision != _loadRevision || key != _drawingWorkspaceKey || _drawingsLocked) return;
+      // Resolve against the current verified source after any paging and
+      // after confirmation. No closest-timestamp substitution.
+      final restored = ChartDrawingWorkspace.decode(raw, _actualTimestamps, scope: key);
+      setState(() {
+        _saveDrawingUndo();
+        _restoreDrawings(restored);
+        _drawingsVisible = true;
+      });
+      _drawingNotice('تمت استعادة الرسومات المحفوظة');
+    } on MissingDrawingTimestamp catch (_) {
+      if (mounted) _drawingNotice('بعض الشموع الأصلية غير محمّلة. حمّل تاريخًا أقدم ثم أعد الاستعادة.');
+    } catch (_) {
+      if (mounted) _drawingNotice('تعذر استعادة النسخة دون تغيير الرسومات الحالية.');
+    }
+  }
+
+  void _focusDrawing(int kind, int index, int? bar) {
+    _momentum.stop();
+    setState(() {
+      _selectedLine = kind == 0 ? index : null;
+      _selectedPattern = kind == 1 ? index : null;
+      _selectedShort = kind == 2 ? index : null;
+      _selectedRectangle = kind == 3 ? index : null;
+      _drawingsVisible = true;
+      _drawing = true;
+      _pendingAnchor = null;
+      _secondChannelAnchor = null;
+      _placingShort = false;
+      _placingRectangle = false;
+      _eraserMode = false;
+      _rulerMode = false;
+      _crosshair = null;
+      _studyCrosshairX = null;
+      _manualPriceScale = null;
+      if (bar != null) {
+        _viewport = _viewport.focusBar(index: bar, plotWidth: _momentumPlotWidth,
+          candleCount: _displayCandles.length);
+      }
+    });
+  }
+
+  /// Numeric edit preserves source anchors and full double precision.
+  Future<void> _editObjectPrices(int kind, int index) async {
+    if (_drawingsLocked) return;
+    final original = switch (kind) {
+      0 => _levels[index] as Object,
+      1 => _patterns[index] as Object,
+      2 => _shortPositions[index] as Object,
+      _ => _rectangles[index] as Object,
+    };
+    final fields = switch (original) {
+      double price => [('السعر', price)],
+      ChartPattern p => [
+        ('سعر البداية', p.start.price),
+        if (!p.tool.oneAnchor) ('سعر النهاية', p.end.price),
+        if (p.offsetAnchor != null) ('سعر النقطة الثالثة', p.offsetAnchor!.price),
+      ],
+      ChartShortPosition p => [('الدخول', p.entry), ('وقف الخسارة', p.stop), ('الهدف', p.target)],
+      ChartPriceRectangle p => [('الحد الأعلى', p.upper), ('الحد الأدنى', p.lower)],
+      _ => <(String, double)>[],
+    };
+    if (fields.isEmpty) return;
+    final values = fields.map<double?>((f) => f.$2).toList();
+    bool valid() {
+      if (values.any((v) => v == null || !v.isFinite)) return false;
+      if (original is ChartShortPosition) {
+        final e = values[0]!, stop = values[1]!, target = values[2]!;
+        return e > 0 && stop > 0 && target > 0 &&
+          (original.isLong ? stop < e && e < target : target < e && e < stop);
+      }
+      if (original is ChartPriceRectangle) return values[0]! > values[1]! && values[1]! > 0;
+      return true;
+    }
+    final revision = _loadRevision, replay = _replay;
+    final confirmed = await showDialog<bool>(context: context,
+      builder: (dialogContext) => StatefulBuilder(builder: (context, update) => AlertDialog(
+        title: const Text('تعديل الأسعار الدقيقة'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < fields.length; i++)
+              TextFormField(key: Key('drawing-exact-price-$i'),
+                initialValue: fields[i].$2.toString(),
+                textDirection: TextDirection.ltr,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+                decoration: InputDecoration(labelText: fields[i].$1),
+                onChanged: (text) => update(() => values[i] = double.tryParse(text))),
+            if (!valid()) const Text('تحقق من ترتيب الأسعار والقيم المدخلة.'),
+          ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('إلغاء')),
+          FilledButton(key: const Key('drawing-exact-price-apply'),
+            onPressed: valid() ? () => Navigator.pop(dialogContext, true) : null,
+            child: const Text('تطبيق')),
+        ],
+      )));
+    if (confirmed != true || !mounted || !valid() || _drawingsLocked ||
+        revision != _loadRevision || replay != _replay) return;
+    final current = switch (kind) {
+      0 => index < _levels.length ? _levels[index] : null,
+      1 => index < _patterns.length ? _patterns[index] : null,
+      2 => index < _shortPositions.length ? _shortPositions[index] : null,
+      _ => index < _rectangles.length ? _rectangles[index] : null,
+    };
+    if (current != original) {
+      _drawingNotice('تغيرت مواضع الرسومات أثناء التحرير. أعد المحاولة.');
+      return;
+    }
+    setState(() {
+      _saveDrawingUndo();
+      switch (original) {
+        case double _:
+          _levels[index] = values[0]!;
+        case ChartPattern p:
+          final start = ChartAnchor(p.start.index, values[0]!);
+          final end = p.tool.oneAnchor ? start : ChartAnchor(p.end.index, values[1]!);
+          final offset = p.offsetAnchor == null ? null :
+            ChartAnchor(p.offsetAnchor!.index, values.last!);
+          _patterns[index] = ChartPattern(tool: p.tool, start: start, end: end,
+            offsetAnchor: offset, colorValue: p.colorValue, strokeWidth: p.strokeWidth,
+            showLabels: p.showLabels);
+        case ChartShortPosition p:
+          _shortPositions[index] = p.edited(entry: values[0], stop: values[1], target: values[2])!;
+        case ChartPriceRectangle p:
+          _rectangles[index] = p.edited(upper: values[0], lower: values[1])!;
+      }
+    });
+  }
+
   Future<void> _showObjectTree() async {
-    final objects = <(String, int)>[
-      ('الخطوط الأفقية', _levels.length),
-      ('رسومات الاتجاه وفيبوناتشي', _patterns.length),
-      ('مناطق السعر', _rectangles.length),
-      ('مراكز البيع التجريبية', _shortPositions.where((p) => !p.isLong).length),
-      ('مراكز الشراء التجريبية', _shortPositions.where((p) => p.isLong).length),
+    _momentum.stop();
+    final revealedCount = _displayCandles.length;
+    final objects = <({int kind, int index, String title, String detail, int? bar})>[
+      for (var i = 0; i < _levels.length; i++)
+        (kind: 0, index: i, title: 'خط أفقي', detail: _levels[i].toString(), bar: null),
+      for (var i = 0; i < _patterns.length; i++)
+        if (_patterns[i].visibleAt(revealedCount))
+        (kind: 1, index: i, title: _patterns[i].tool.name,
+          detail: '${_patterns[i].start.price} — ${_patterns[i].end.price}',
+          bar: _patterns[i].start.index),
+      for (var i = 0; i < _shortPositions.length; i++)
+        if (_shortPositions[i].visibleAt(revealedCount))
+        (kind: 2, index: i, title: _shortPositions[i].isLong ? 'مركز شراء' : 'مركز بيع',
+          detail: 'دخول ${_shortPositions[i].entry}', bar: _shortPositions[i].startIndex),
+      for (var i = 0; i < _rectangles.length; i++)
+        if (_rectangles[i].visibleAt(revealedCount))
+        (kind: 3, index: i, title: 'مستطيل سعري',
+          detail: '${_rectangles[i].lower} — ${_rectangles[i].upper}', bar: _rectangles[i].startIndex),
     ];
-    await showModalBottomSheet<void>(context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+    final revision = _loadRevision;
+    final replay = _replay;
+    final rangeSource = _actualRange;
+    final result = await showModalBottomSheet<({String action, int kind, int index, int? bar})>(
+      context: context, showDragHandle: true, isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(child: SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * .68,
+        child: Column(children: [
           const TradeSectionTitle('شجرة الكائنات'),
-          for (final object in objects)
-            ListTile(
-              title: Text(object.$1, textDirection: TextDirection.rtl),
-              leading: const Icon(Icons.layers_outlined),
-              trailing: Text('${object.$2}'),
-            ),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
+            Expanded(child: OutlinedButton.icon(key: const Key('drawing-workspace-save'),
+              onPressed: _drawingWorkspaceKey == null ? null :
+                () => Navigator.pop(sheetContext, (action: 'save', kind: 0, index: 0, bar: null)),
+              icon: const Icon(Icons.save_outlined), label: const Text('حفظ'))),
+            const SizedBox(width: 8),
+            Expanded(child: OutlinedButton.icon(key: const Key('drawing-workspace-restore'),
+              onPressed: _drawingWorkspaceKey == null || _drawingsLocked ? null :
+                () => Navigator.pop(sheetContext, (action: 'restore', kind: 0, index: 0, bar: null)),
+              icon: const Icon(Icons.restore), label: const Text('استعادة'))),
+          ])),
+          if (_drawingWorkspaceKey == null)
+            const Padding(padding: EdgeInsets.all(8), child: Text(
+              'حفظ الرسومات متاح بعد تحميل الشموع الزمنية، خارج Replay والرينج.')),
+          Expanded(child: objects.isEmpty ? const Center(child: Text('لا توجد رسومات')) :
+            ListView.builder(itemCount: objects.length, itemBuilder: (_, i) {
+              final item = objects[i];
+              return ListTile(key: Key('drawing-object-${item.kind}-${item.index}'),
+                title: Text(item.title), subtitle: Text(item.detail, textDirection: TextDirection.ltr),
+                leading: const Icon(Icons.layers_outlined),
+                onTap: item.bar != null && item.bar! >= _displayCandles.length ? null :
+                  () => Navigator.pop(sheetContext,
+                    (action: 'focus', kind: item.kind, index: item.index, bar: item.bar)),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(key: Key('drawing-object-edit-${item.kind}-${item.index}'),
+                    tooltip: 'تعديل الأسعار', icon: const Icon(Icons.edit_outlined),
+                    onPressed: _drawingsLocked ? null : () => Navigator.pop(sheetContext,
+                      (action: 'edit', kind: item.kind, index: item.index, bar: item.bar))),
+                  IconButton(key: Key('drawing-object-delete-${item.kind}-${item.index}'),
+                    tooltip: 'حذف الرسم', icon: const Icon(Icons.delete_outline),
+                    onPressed: _drawingsLocked ? null : () => Navigator.pop(sheetContext,
+                      (action: 'delete', kind: item.kind, index: item.index, bar: item.bar))),
+                ]),
+              );
+            })),
         ]),
       )),
     );
+    if (result == null || !mounted || revision != _loadRevision || replay != _replay ||
+        (_mode == ChartMode.range && !identical(rangeSource, _actualRange))) return;
+    if (result.action == 'save') { await _saveDrawingWorkspace(); return; }
+    if (result.action == 'restore') { await _restoreDrawingWorkspace(); return; }
+    final size = switch (result.kind) {
+      0 => _levels.length, 1 => _patterns.length, 2 => _shortPositions.length,
+      3 => _rectangles.length, _ => 0,
+    };
+    if (result.index < 0 || result.index >= size) return;
+    final stillVisible = switch (result.kind) {
+      1 => _patterns[result.index].visibleAt(_displayCandles.length),
+      2 => _shortPositions[result.index].visibleAt(_displayCandles.length),
+      3 => _rectangles[result.index].visibleAt(_displayCandles.length),
+      _ => true,
+    };
+    if (!stillVisible) return;
+    if (result.action == 'edit') { await _editObjectPrices(result.kind, result.index); return; }
+    if (result.action == 'focus') {
+      // Re-read the current object's index after any history prepend
+      // that occurred while the sheet was open.
+      final bar = switch (result.kind) {
+        1 => _patterns[result.index].start.index,
+        2 => _shortPositions[result.index].startIndex,
+        3 => _rectangles[result.index].startIndex,
+        _ => null,
+      };
+      _focusDrawing(result.kind, result.index, bar);
+    } else if (result.action == 'delete' && !_drawingsLocked) {
+      setState(() {
+        _saveDrawingUndo();
+        switch (result.kind) {
+          case 0: _levels.removeAt(result.index);
+          case 1: _patterns.removeAt(result.index);
+          case 2: _shortPositions.removeAt(result.index);
+          case 3: _rectangles.removeAt(result.index);
+        }
+        _restoreDrawings(_snapshotDrawings());
+      });
+    }
   }
 
   Future<void> _showMarketInformation() async {
@@ -2460,6 +2865,9 @@ class _ChartScreenState extends State<ChartScreen>
     _pendingAnchor = null;
     _secondChannelAnchor = null;
     _rectangleFirstCorner = null;
+    _shortEntryAnchor = null;
+    _shortStopPrice = null;
+    _finishDrawingDrag();
   }
 
   void _saveDrawingUndo() {
@@ -2469,7 +2877,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _undoDrawing() {
-    if (_lineUndo.isEmpty) return;
+    if (_drawingsLocked || _lineUndo.isEmpty) return;
     setState(() {
       _lineRedo.add(_snapshotDrawings());
       _restoreDrawings(_lineUndo.removeLast());
@@ -2477,7 +2885,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _redoDrawing() {
-    if (_lineRedo.isEmpty) return;
+    if (_drawingsLocked || _lineRedo.isEmpty) return;
     setState(() {
       _lineUndo.add(_snapshotDrawings());
       _restoreDrawings(_lineRedo.removeLast());
@@ -3149,17 +3557,19 @@ class _ChartScreenState extends State<ChartScreen>
 
   ChartAnchor? _anchorAt(Offset point, ChartPriceScale scale,
       double plotWidth, int count) {
+    if (!point.isFinite) return null;
     final index = _viewport.indexAt(
         x: point.dx, plotWidth: plotWidth, candleCount: count);
     if (index == null) return null;
-    final rawPrice = scale.price(point.dy.clamp(0, scale.height).toDouble());
+    final rawPrice = scale.price(point.dy.clamp(0.0, scale.height).toDouble());
+    if (!rawPrice.isFinite) return null;
     final bar = _displayCandles[index];
-    return ChartAnchor(index, snapDrawingPrice(
+    return ChartAnchor(index, snapDrawingPriceByProjection(
       requestedPrice: rawPrice,
       ohlc: [bar.open, bar.high, bar.low, bar.close],
       mode: _magnetMode,
-      weakPriceTolerance: (scale.maximum - scale.minimum) /
-          scale.height * 12,
+      projectY: scale.y,
+      weakPixelTolerance: 12,
     ));
   }
 
@@ -3229,7 +3639,7 @@ class _ChartScreenState extends State<ChartScreen>
     }
     final index = _selectedLine;
     if (index == null || index >= _levels.length) return;
-    final field = TextEditingController(text: _levels[index].toStringAsFixed(3));
+    final field = TextEditingController(text: _levels[index].toString());
     try {
       await showModalBottomSheet<void>(
         context: context, showDragHandle: true,
@@ -3825,6 +4235,7 @@ class _ChartScreenState extends State<ChartScreen>
               if (!_drawing || _drawingsLocked ||
                   details.localPosition.dx > plotWidth) return;
               final scale = _priceScale(candles, plotWidth, constraints.maxHeight);
+              if (details.localPosition.dy > scale.height) return;
               if (_rulerMode) {
                 final anchor = _anchorAt(details.localPosition,
                     scale, plotWidth, candles.length);

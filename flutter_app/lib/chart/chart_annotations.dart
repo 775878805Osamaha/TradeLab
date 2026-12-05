@@ -39,6 +39,30 @@ double snapDrawingPrice({
   return nearest;
 }
 
+/// Magnet tolerance is measured in display pixels, not a linear price
+/// delta. This preserves the same touch behavior on log/inverted axes.
+double snapDrawingPriceByProjection({
+  required double requestedPrice,
+  required List<double> ohlc,
+  required ChartMagnetMode mode,
+  required double Function(double) projectY,
+  required double weakPixelTolerance,
+}) {
+  if (mode == ChartMagnetMode.off || !requestedPrice.isFinite) return requestedPrice;
+  final y = projectY(requestedPrice);
+  if (!y.isFinite) return requestedPrice;
+  double? nearest;
+  var distance = double.infinity;
+  for (final price in ohlc) {
+    if (!price.isFinite) continue;
+    final d = (projectY(price) - y).abs();
+    if (d.isFinite && d < distance) { distance = d; nearest = price; }
+  }
+  if (nearest == null || mode == ChartMagnetMode.weak &&
+      (!weakPixelTolerance.isFinite || distance > weakPixelTolerance)) return requestedPrice;
+  return nearest;
+}
+
 class ChartAnchor {
   const ChartAnchor(this.index, this.price);
 

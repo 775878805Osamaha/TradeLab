@@ -33,9 +33,10 @@ enum AnalysisHubAction {
 /// Pixel-reference command surface, presented with showModalBottomSheet.
 /// It is intentionally distinct from the app-wide Material theme.
 class AnalysisHubSheet extends StatelessWidget {
-  const AnalysisHubSheet({required this.onAction, super.key});
+  const AnalysisHubSheet({required this.onAction, this.saveLayoutEnabled = false, super.key});
 
   final ValueChanged<AnalysisHubAction> onAction;
+  final bool saveLayoutEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -66,7 +67,8 @@ class AnalysisHubSheet extends StatelessWidget {
                 actions[i] != AnalysisHubAction.newLayout &&
                 actions[i] != AnalysisHubAction.saveLayout &&
                 actions[i] != AnalysisHubAction.openLayout,
-            onTap: actions[i].enabled ? () => onAction(actions[i]) : null,
+            onTap: (actions[i].enabled || actions[i] == AnalysisHubAction.saveLayout && saveLayoutEnabled)
+                ? () => onAction(actions[i]) : null,
           )),
         ],
       ]);
