@@ -628,13 +628,17 @@ void main() {
         candleCount: original.length as int, plotWidth: bounds.width - 61),
         bounds.top + scale.y(price));
     }
-    await tester.tapAt(sourcePoint(77, 35080));
+    // Keep actual touch targets inside the exposed plot: the first visible
+    // columns can be covered by the floating drawing rail.
+    final entryPoint = sourcePoint(84, 35080);
+    expect(entryPoint.dx, greaterThan(tester.getRect(longTool).right));
+    await tester.tapAt(entryPoint);
     await tester.pumpAndSettle();
     expect(find.text('حدد وقف الخسارة أسفل سعر الدخول'), findsOneWidget);
-    await tester.tapAt(sourcePoint(81, 35070));
+    await tester.tapAt(sourcePoint(88, 35070));
     await tester.pumpAndSettle();
     expect(find.text('حدد الهدف فوق سعر الدخول'), findsOneWidget);
-    await tester.tapAt(sourcePoint(87, 35095));
+    await tester.tapAt(sourcePoint(93, 35095));
     await tester.pumpAndSettle();
     final positions = painter().shortPositions as List;
     expect(positions.length, 1);
