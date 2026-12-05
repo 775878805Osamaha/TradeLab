@@ -15,6 +15,7 @@ import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
 import '../chart/chart_sma.dart';
+import '../chart/chart_price_label_layout.dart';
 import '../chart/chart_drawing_drag.dart';
 import '../chart/chart_indicator_preferences.dart';
 import '../chart/chart_ema.dart';
@@ -2611,19 +2612,21 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   Widget _buildDrawingRail(double height) => Positioned(
-    left: 0, top: math.min(56.0, height * .11), bottom: 12, width: 38,
+    left: 0, top: math.min(56.0, height * .11), bottom: 32, width: 38,
     child: Container(
+      key: const Key('chart-drawing-rail'),
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surface,
         borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
-        border: Border.all(color: const Color(0xFFF0F0F0)),
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
         boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 6)],
       ),
       child: SingleChildScrollView(
         child: Column(children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 5),
-            child: Icon(Icons.drag_indicator, size: 18, color: Color(0xFFB8B8B8)),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Icon(Icons.drag_indicator, size: 18,
+              color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
           IconButton(
             key: const Key('drawing-rail-cursor'),
@@ -3014,8 +3017,9 @@ class _ChartScreenState extends State<ChartScreen>
       height: 72,
       color: Theme.of(context).colorScheme.surface,
       child: Stack(children: [
-        Positioned(left: 8, top: 4, child: Row(children: [
+        Positioned(left: 8, top: 4, child: Row(textDirection: TextDirection.ltr, children: [
           Container(
+            key: const Key('chart-feed-status-badge'),
             height: 22, width: 22,
             decoration: BoxDecoration(
               color: const Color(0xFFDBF2EE),
@@ -3026,6 +3030,7 @@ class _ChartScreenState extends State<ChartScreen>
                     ? const Color(0xFF047660) : Colors.grey),
           ),
           Container(
+            key: const Key('chart-wave-badge'),
             height: 22, width: 23,
             decoration: const BoxDecoration(
               color: Color(0xFFFCE1ED),
@@ -3039,6 +3044,7 @@ class _ChartScreenState extends State<ChartScreen>
           onPressed: _showSymbolPicker,
           style: OutlinedButton.styleFrom(
             foregroundColor: ink,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             padding: const EdgeInsets.symmetric(horizontal: 9),
             minimumSize: const Size(54, 28),
             side: const BorderSide(color: Color(0xFFE6E6E6)),
@@ -3075,19 +3081,23 @@ class _ChartScreenState extends State<ChartScreen>
               ),
             ),
           )),
-        Positioned(left: 8, top: 43, child: OutlinedButton.icon(
-          // The screenshot does not establish what the button labelled 3
-          // does. Keep it visibly disabled until its meaning is verified.
-          onPressed: null,
-          style: OutlinedButton.styleFrom(
-            minimumSize: const Size(42, 28),
-            padding: const EdgeInsets.symmetric(horizontal: 5),
-            side: const BorderSide(color: Color(0xFFE4E4E4)),
-            shape: RoundedRectangleBorder(
+        Positioned(left: 8, top: 43, right: 8, bottom: 2,
+          child: Align(alignment: Alignment.centerLeft, child: OutlinedButton.icon(
+            key: const Key('chart-header-indicator-action'),
+            onPressed: _showIndicatorCatalog,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: ink,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: const Size(42, 26),
+              padding: const EdgeInsets.symmetric(horizontal: 7),
+              side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(5))),
-          icon: Icon(Icons.keyboard_arrow_down, size: 18, color: ink),
-          label: Text('3', style: TextStyle(fontSize: 14, color: ink)),
-        )),
+            icon: const Icon(Icons.functions, size: 16),
+            label: Text('المؤشرات (${_activeStudies.length + (_showIndicators ? 1 : 0) + (_showEma ? 1 : 0) + (_showSupertrend ? 1 : 0)})',
+              style: const TextStyle(fontSize: 11)),
+          )),
+        ),
       ]),
     );
   }
@@ -3760,7 +3770,7 @@ class _ChartScreenState extends State<ChartScreen>
                 ]),
               ),
             ))),
-          if (candles.isNotEmpty)
+          if (candles.isNotEmpty && constraints.maxHeight >= 90)
             _buildDrawingRail(constraints.maxHeight),
           if (candles.isNotEmpty && chartHint != null)
             Positioned(
@@ -4032,10 +4042,11 @@ class _CandleChartPainter extends CustomPainter {
       final py = y(tick);
       final important = (tick / (step * 5) -
           (tick / (step * 5)).round()).abs() < 0.000001;
-      _text(canvas, _price(tick, decimals),
+      if (py >= 8 && py <= chartHeight - 8) {
+        _axisText(canvas, _price(tick, decimals),
           Offset(axis + 6, py - 8), Color(panel.axisTextColor),
-          panel.axisTextSize.toDouble(),
-          bold: important);
+          panel.axisTextSize.toDouble(), 53, bold: important);
+      }
       if (panel.horizontalGridVisible && py >= 0 && py < chartHeight) {
         _configuredLine(canvas, Offset(0, py), Offset(axis, py),
           Color(panel.horizontalGridColor), panel.horizontalGridStroke, .55);
@@ -4246,30 +4257,32 @@ class _CandleChartPainter extends CustomPainter {
     canvas.restore();
     // All axis annotations are sourced from broker/market history already in
     // memory. Toggling settings never requests an additional OHLC candle.
-    final occupiedAxis = <double>[];
+    final occupiedAxis = ChartPriceLabelReservations(chartHeight);
+    if (crosshair != null) {
+      occupiedAxis.reserve(crosshair!.dy.clamp(0.0, chartHeight).toDouble(), 18);
+    }
     void annotate(double price, Color color, ChartPriceLabelMode mode) {
       if (mode == ChartPriceLabelMode.hidden || !price.isFinite) return;
       final py = y(price);
-      if (py < 4 || py > chartHeight - 18) return;
-      if (scaleSettings.avoidOverlappingLabels &&
-          occupiedAxis.any((other) => (other - py).abs() < 23)) return;
-      occupiedAxis.add(py);
+      final top = occupiedAxis.reserve(py, 22,
+        allowOverlap: !scaleSettings.avoidOverlappingLabels);
+      if (top == null) return;
       if (mode == ChartPriceLabelMode.valueAndLine) {
         canvas.drawLine(Offset(0, py), Offset(axis, py),
           Paint()..color = color.withValues(alpha: .75)..strokeWidth = .7);
       }
-      final top = (py - 11).clamp(0, chartHeight - 22).toDouble();
       canvas.drawRect(Rect.fromLTWH(axis, top, 61, 22),
         Paint()..color = color);
-      _text(canvas, _price(price, decimals), Offset(axis + 3, top + 4),
-        Colors.white, math.max(9, panel.axisTextSize - 2).toDouble());
+      _axisText(canvas, _price(price, decimals), Offset(axis + 3, top + 4),
+        Colors.white, math.max(9, panel.axisTextSize - 2).toDouble(), 55);
     }
     // A source-derived last-close marker, not a simulated tick or countdown.
     final lastClose = candles.last.close;
     final lastY = y(lastClose);
     if (scaleSettings.symbolLabel != ChartPriceLabelMode.hidden &&
         lastY >= 0 && lastY <= chartHeight) {
-      occupiedAxis.add(lastY);
+      final tagY = occupiedAxis.reserve(lastY, 30,
+        allowOverlap: !scaleSettings.avoidOverlappingLabels);
       final lastColor = candles.last.positive
           ? Color(scaleSettings.symbolLabelColor)
           : Color(scaleSettings.symbolNegativeColor);
@@ -4280,12 +4293,13 @@ class _CandleChartPainter extends CustomPainter {
               Offset(math.min(axis, x + 2.2), lastY), marker);
         }
       }
-      final tagY = (lastY - 14).clamp(0, chartHeight - 30).toDouble();
-      canvas.drawRect(Rect.fromLTWH(axis, tagY, 61, 30),
+      if (tagY != null) {
+        canvas.drawRect(Rect.fromLTWH(axis, tagY, 61, 30),
           Paint()..color = lastColor);
-      _text(canvas, _price(lastClose, decimals),
+        _axisText(canvas, _price(lastClose, decimals),
           Offset(axis + 3, tagY + 7), Colors.white,
-          panel.axisTextSize.toDouble());
+          panel.axisTextSize.toDouble(), 55);
+      }
     }
     if (previousSessionClose != null) {
       annotate(previousSessionClose!, Color(scaleSettings.previousCloseColor),
@@ -4333,10 +4347,8 @@ class _CandleChartPainter extends CustomPainter {
     for (var i = 0; i < shortPositions.length; i++) {
       final item = shortPositions[i];
       if (!item.visibleAt(candles.length)) continue;
-      _shortAxisTag(canvas, axis, chartHeight, scale.y(item.stop),
-          _price(item.stop, decimals), TradeColors.shortLabelRed);
-      _shortAxisTag(canvas, axis, chartHeight, scale.y(item.target),
-          _price(item.target, decimals), TradeColors.shortLabelBlue);
+      annotate(item.stop, TradeColors.shortLabelRed, ChartPriceLabelMode.value);
+      annotate(item.target, TradeColors.shortLabelBlue, ChartPriceLabelMode.value);
     }
     final rulerLayout = ChartTimeAxisLabelLayout(plotWidth: axis, leftInset: 0);
     for (final mark in sourceTimeMarks) {
@@ -4379,8 +4391,8 @@ class _CandleChartPainter extends CustomPainter {
       final markerY = (location.dy - 9).clamp(0, chartHeight - 18).toDouble();
       canvas.drawRect(Rect.fromLTWH(axis, markerY, 61, 18),
           Paint()..color = TradeColors.blue);
-      _text(canvas, crossPrice.toStringAsFixed(decimals),
-          Offset(axis + 3, markerY + 2), Colors.white, 10);
+      _axisText(canvas, crossPrice.toStringAsFixed(decimals),
+          Offset(axis + 3, markerY + 2), Colors.white, 10, 55);
       final index = selected.index;
       if (timestamps.length >= candles.length && index != null &&
           timestamps[index] > 0) {
@@ -4432,6 +4444,23 @@ class _CandleChartPainter extends CustomPainter {
           Color(panel.axisTextColor), 9);
       }
     }
+  }
+
+  static void _axisText(Canvas canvas, String value, Offset offset,
+      Color color, double size, double width, {bool bold = false}) {
+    final painter = TextPainter(
+      text: TextSpan(text: value, style: TextStyle(fontSize: size, color: color,
+        fontWeight: bold ? FontWeight.w800 : FontWeight.w500)),
+      textDirection: TextDirection.ltr, maxLines: 1,
+    )..layout();
+    if (painter.width > 0) {
+      canvas.save();
+      canvas.translate(offset.dx, offset.dy);
+      canvas.scale(math.min(1.0, width / painter.width), 1.0);
+      painter.paint(canvas, Offset.zero);
+      canvas.restore();
+    }
+    painter.dispose();
   }
 
   static void _text(Canvas canvas, String value, Offset offset, Color color,
@@ -4509,14 +4538,6 @@ class _CandleChartPainter extends CustomPainter {
           Offset(axis - 8, yTarget + 19), TradeColors.shortLabelBlue,
           axis, scale.height);
     }
-  }
-
-  static void _shortAxisTag(Canvas canvas, double axis, double height,
-      double y, String value, Color color) {
-    if (y < 0 || y > height) return;
-    final top = (y - 9).clamp(0, height - 18).toDouble();
-    canvas.drawRect(Rect.fromLTWH(axis, top, 61, 18), Paint()..color = color);
-    _text(canvas, value, Offset(axis + 2, top + 2), Colors.white, 10);
   }
 
   static void _shortPill(Canvas canvas, String value, Offset location,
