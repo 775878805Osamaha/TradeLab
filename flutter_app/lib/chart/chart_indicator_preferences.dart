@@ -1,0 +1,106 @@
+import 'dart:convert';
+
+import 'chart_study_engine.dart';
+
+/// Local display preferences only. No broker credentials, market data or
+/// Replay state is included. Unknown/corrupt fields keep safe defaults.
+class ChartIndicatorPreferences {
+  ChartIndicatorPreferences({
+    this.sma = false, this.ema = false, this.supertrend = false,
+    this.smaLength = 12, this.emaLength = 14,
+    this.trendLength = 10, this.trendFactor = 3,
+    List<ChartStudy> active = const [],
+    Map<ChartStudy, ChartStudyParameters> parameters = const {},
+  }) : active = List.unmodifiable(active),
+       parameters = Map.unmodifiable(parameters);
+
+  final bool sma, ema, supertrend;
+  final int smaLength, emaLength, trendLength;
+  final double trendFactor;
+  final List<ChartStudy> active;
+  final Map<ChartStudy, ChartStudyParameters> parameters;
+
+  static bool validLength(int value) => value >= 1 && value <= 500;
+  static bool validFactor(double value) =>
+      value.isFinite && value > 0 && value <= 100;
+
+  String encode() => jsonEncode({
+    'version': 1,
+    'sma': sma, 'ema': ema, 'supertrend': supertrend,
+    'smaLength': smaLength, 'emaLength': emaLength,
+    'trendLength': trendLength, 'trendFactor': trendFactor,
+    'active': active.map((s) => s.name).toList(),
+    'parameters': {
+      for (final entry in parameters.entries)
+        entry.key.name: {
+          'length': entry.value.length, 'slow': entry.value.slow,
+          'signal': entry.value.signal,
+        },
+    },
+  });
+
+  static ChartIndicatorPreferences decode(String encoded) {
+    try {
+      final raw = jsonDecode(encoded);
+      if (raw is! Map<String, dynamic> || raw['version'] != 1) {
+        return ChartIndicatorPreferences();
+      }
+      int length(String key, int fallback) {
+        final value = raw[key];
+        return value is int && validLength(value) ? value : fallback;
+      }
+      final factor = raw['trendFactor'];
+      final active = <ChartStudy>[];
+      final parameters = <ChartStudy, ChartStudyParameters>{};
+      final savedActive = raw['active'];
+      final savedParameters = raw['parameters'];
+      if (savedActive is List) {
+        for (final name in savedActive) {
+          for (final study in ChartStudy.values) {
+            if (study.name == name && !active.contains(study)) active.add(study);
+          }
+        }
+      }
+      if (savedParameters is Map) {
+        for (final study in ChartStudy.values) {
+          final entry = savedParameters[study.name];
+          if (entry is! Map) continue;
+          final length = entry['length'], slow = entry['slow'], signal = entry['signal'];
+          if (length is! int || slow is! int || signal is! int) continue;
+          final p = (length: length, slow: slow, signal: signal);
+          if (study.accepts(p)) parameters[study] = p;
+        }
+      }
+      return ChartIndicatorPreferences(
+        sma: raw['sma'] == true, ema: raw['ema'] == true,
+        supertrend: raw['supertrend'] == true,
+        smaLength: length('smaLength', 12), emaLength: length('emaLength', 14),
+        trendLength: length('trendLength', 10),
+        trendFactor: factor is num && validFactor(factor.toDouble())
+            ? factor.toDouble() : 3.0,
+        active: active, parameters: parameters,
+      );
+    } catch (_) {
+      return ChartIndicatorPreferences();
+    }
+  }
+}
+
+/// Serialize async writes so an older slow completion cannot overwrite
+/// the latest user selection. Storage failure never blocks later writes.
+class ChartIndicatorPreferenceWriter {
+  Future<void> _tail = Future.value();
+
+  Future<void> save(ChartIndicatorPreferences settings,
+      Future<void> Function(String) write) {
+    final snapshot = settings.encode();
+    _tail = _tail.then((_) async {
+      try {
+        await write(snapshot);
+      } catch (_) {
+        // In-memory preferences remain usable if device storage is locked.
+      }
+    });
+    return _tail;
+  }
+}
