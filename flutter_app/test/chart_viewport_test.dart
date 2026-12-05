@@ -11,10 +11,69 @@ import 'package:tradelab_flutter/chart/chart_crosshair_time_label.dart';
 import 'package:tradelab_flutter/chart/chart_symbol_settings.dart';
 import 'package:tradelab_flutter/chart/chart_sma.dart';
 import 'package:tradelab_flutter/chart/chart_ema.dart';
+import 'package:tradelab_flutter/chart/chart_supertrend.dart';
 import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('native Supertrend matches 5325 closed TradingView prices and directions', () {
+    final rows = const LineSplitter().convert(File(
+      'test/fixtures/tradingview/pine-logs-TradeLab Reference Logs V2.csv')
+      .readAsStringSync());
+    expect(rows.length, 5336);
+    final candles = <TradeCandle>[];
+    final oracle = <(double?, double?)>[];
+    for (final row in rows.skip(1).take(5334)) {
+      final fields = row.substring(row.indexOf(',"') + 2, row.length - 1).split(',');
+      expect(fields.length, 26);
+      expect(fields.first, 'TVC:GOLD');
+      final v = fields.skip(2).map((x) => x == 'NaN' ? null : double.parse(x)).toList();
+      candles.add(TradeCandle(v[0]!, v[1]!, v[2]!, v[3]!));
+      oracle.add((v[11], v[12]));
+    }
+    final cache = ChartSupertrendCache();
+    final full = ChartSupertrend.calculate(candles);
+    for (final count in [5334, 3000, 1000, 3000]) {
+      final prefix = CandlePrefix(candles, count);
+      final actual = cache.valuesFor(prefix);
+      expect(identical(actual, cache.valuesFor(prefix)), isTrue);
+      expect(actual.up, full.up.take(count).toList());
+      expect(actual.down, full.down.take(count).toList());
+      var compared = 0;
+      for (var i = 0; i < count; i++) {
+        final (price, direction) = oracle[i];
+        if (i < 9 || price == null) {
+          expect(actual.up[i], isNull);
+          expect(actual.down[i], isNull);
+          continue;
+        }
+        expect(direction, anyOf(-1.0, 1.0));
+        final rising = direction == -1;
+        expect(rising ? actual.up[i] : actual.down[i], closeTo(price, 1e-6),
+          reason: 'Supertrend candle $i');
+        expect(rising ? actual.down[i] : actual.up[i], isNull);
+        compared++;
+      }
+      expect(compared, count - 9);
+    }
+  });
+
+  test('Supertrend scale includes only visible finite trend segments', () {
+    final candles = List.generate(100, (_) => TradeCandle(100, 102, 98, 101));
+    final up = List<double?>.filled(100, null);
+    final down = List<double?>.filled(100, null);
+    up[59] = 10000;
+    up[80] = 120;
+    down[85] = 90;
+    const viewport = ChartViewport(scrollBars: 10);
+    final scale = ChartPriceScale.visible(candles, viewport, 300, 400,
+      overlays: [up, down]);
+    expect(scale.maximum, greaterThan(120));
+    expect(scale.maximum, lessThan(130));
+    expect(scale.minimum, lessThan(90));
+    expect(scale.price(scale.y(120)), closeTo(120, 1e-9));
+  });
+
   test('native EMA RSI ATR match 698 closed TradingView reference rows', () {
     final rows = const LineSplitter().convert(File(
       'test/fixtures/tradingview/4_5778588908598075071.csv').readAsStringSync());
