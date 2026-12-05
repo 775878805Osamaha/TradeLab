@@ -10,6 +10,7 @@ class ChartIndicatorPreferences {
     this.bollinger = false, this.bollingerLength = 20, this.bollingerFactor = 2,
     this.smaLength = 12, this.emaLength = 14,
     this.trendLength = 10, this.trendFactor = 3,
+    this.studyFraction,
     List<ChartStudy> active = const [],
     Map<ChartStudy, ChartStudyParameters> parameters = const {},
   }) : active = List.unmodifiable(active),
@@ -20,6 +21,7 @@ class ChartIndicatorPreferences {
   final double bollingerFactor;
   final int smaLength, emaLength, trendLength;
   final double trendFactor;
+  final double? studyFraction;
   final List<ChartStudy> active;
   final Map<ChartStudy, ChartStudyParameters> parameters;
 
@@ -34,6 +36,7 @@ class ChartIndicatorPreferences {
     'bollingerFactor': bollingerFactor,
     'smaLength': smaLength, 'emaLength': emaLength,
     'trendLength': trendLength, 'trendFactor': trendFactor,
+    'studyFraction': studyFraction,
     'active': active.map((s) => s.name).toList(),
     'parameters': {
       for (final entry in parameters.entries)
@@ -57,6 +60,7 @@ class ChartIndicatorPreferences {
       final factor = raw['trendFactor'];
       final bandFactor = raw['bollingerFactor'];
       final bandLength = length('bollingerLength', 20);
+      final fraction = raw['studyFraction'];
       final active = <ChartStudy>[];
       final parameters = <ChartStudy, ChartStudyParameters>{};
       final savedActive = raw['active'];
@@ -89,6 +93,8 @@ class ChartIndicatorPreferences {
         trendLength: length('trendLength', 10),
         trendFactor: factor is num && validFactor(factor.toDouble())
             ? factor.toDouble() : 3.0,
+        studyFraction: fraction is num && fraction.isFinite && fraction >= .15 && fraction <= .5
+            ? fraction.toDouble() : null,
         active: active, parameters: parameters,
       );
     } catch (_) {
