@@ -53,8 +53,9 @@ enum DrawingCatalogKind {
   final DrawingCategory category;
 
   bool get implemented => switch (this) {
-    fibonacciRetracement || trendLine || ray || extendedLine || horizontal ||
-      horizontalRay || verticalLine || parallelChannel || shortPosition ||
+    fibonacciRetracement || fibonacciExtension || trendLine || infoLine ||
+      ray || extendedLine || horizontal || horizontalRay || verticalLine ||
+      crossLine || parallelChannel || shortPosition || longPosition ||
       priceRectangle || magnet => true,
     _ => false,
   };
