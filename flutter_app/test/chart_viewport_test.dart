@@ -16,6 +16,49 @@ import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('custom indicator inputs preserve warmup, independent cache and Replay', () {
+    final candles = List.generate(100, (i) {
+      final p = 100 + i.toDouble();
+      return TradeCandle(p, p + 2, p - 2, p);
+    });
+    const macd = (length: 3, slow: 5, signal: 2);
+    const rsi = (length: 5, slow: 0, signal: 0);
+    const atr = (length: 3, slow: 0, signal: 0);
+    const dmi = (length: 4, slow: 0, signal: 7);
+    final cache = ChartStudyCache();
+    final m = cache.valuesFor(candles, ChartStudy.macd, parameters: macd);
+    expect(m[0].values[3], isNull);
+    expect(m[0].values[4], closeTo(1, 1e-9));
+    expect(m[1].values[4], isNull);
+    expect(m[1].values[5], closeTo(1, 1e-9));
+    expect(m[2].values[5], closeTo(0, 1e-9));
+    final r = cache.valuesFor(candles, ChartStudy.rsi, parameters: rsi);
+    expect(r.single.values[4], isNull);
+    expect(r.single.values[5], 100);
+    expect(identical(m, cache.valuesFor(candles, ChartStudy.macd,
+      parameters: macd)), isTrue);
+    final a = cache.valuesFor(candles, ChartStudy.atr, parameters: atr);
+    expect(a.single.values[1], isNull);
+    expect(a.single.values[2], closeTo(4, 1e-9));
+    final d = cache.valuesFor(candles, ChartStudy.dmi, parameters: dmi);
+    expect(d[0].values[3], isNull);
+    expect(d[0].values[4], closeTo(25, 1e-9));
+    expect(d[2].values[9], isNull);
+    expect(d[2].values[10], closeTo(100, 1e-9));
+    final prefix = CandlePrefix(candles, 30);
+    final replay = cache.valuesFor(prefix, ChartStudy.macd, parameters: macd);
+    expect(replay[0].values, m[0].values.take(30).toList());
+    final standard = cache.valuesFor(candles, ChartStudy.macd);
+    expect(standard[0].values[4], isNull);
+    expect(ChartStudy.macd.titleFor(macd), 'MACD 3/5/2');
+    expect(() => ChartStudyEngine.calculate(candles, ChartStudy.macd,
+      parameters: (length: 26, slow: 12, signal: 9)), throwsArgumentError);
+    expect(() => ChartStudyEngine.calculate(candles, ChartStudy.rsi,
+      parameters: (length: 1, slow: 0, signal: 0)), throwsArgumentError);
+    expect(() => ChartStudyEngine.calculate(candles, ChartStudy.atr,
+      parameters: (length: 501, slow: 0, signal: 0)), throwsArgumentError);
+  });
+
   test('native Supertrend matches 5325 closed TradingView prices and directions', () {
     final rows = const LineSplitter().convert(File(
       'test/fixtures/tradingview/pine-logs-TradeLab Reference Logs V2.csv')
