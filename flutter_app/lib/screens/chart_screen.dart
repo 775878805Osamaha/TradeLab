@@ -15,6 +15,7 @@ import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
 import '../chart/chart_sma.dart';
+import '../chart/chart_indicator_preferences.dart';
 import '../chart/chart_ema.dart';
 import '../chart/chart_supertrend.dart';
 import '../chart/chart_study_engine.dart';
@@ -157,6 +158,11 @@ class _ChartScreenState extends State<ChartScreen>
   bool _showIndicators = false;
   bool _showEma = false;
   bool _showSupertrend = false;
+  int _smaLength = 12, _emaLength = 14, _trendLength = 10;
+  double _trendFactor = 3;
+  final ChartSmaCache _smaCache = ChartSmaCache();
+  final ChartIndicatorPreferenceWriter _indicatorWriter = ChartIndicatorPreferenceWriter();
+  int _indicatorRevision = 0;
   final ChartSupertrendCache _supertrendCache = ChartSupertrendCache();
   final List<ChartStudy> _activeStudies = [];
   final Map<ChartStudy, ChartStudyParameters> _studyParameters = {};
@@ -178,10 +184,13 @@ class _ChartScreenState extends State<ChartScreen>
     return _displayPrefix!;
   }
 
+  List<double?>? _smaFor(List<TradeCandle> candles) =>
+      _showIndicators ? _smaCache.valuesFor(candles, _smaLength) : null;
   List<double?>? _emaFor(List<TradeCandle> candles) =>
-      _showEma ? _emaCache.valuesFor(candles, 14) : null;
+      _showEma ? _emaCache.valuesFor(candles, _emaLength) : null;
   ChartSupertrendValues? _supertrendFor(List<TradeCandle> candles) =>
-      _showSupertrend ? _supertrendCache.valuesFor(candles) : null;
+      _showSupertrend ? _supertrendCache.valuesFor(candles,
+        length: _trendLength, factor: _trendFactor) : null;
   bool _showShortLabels = true;
   int _visibleThrough = 60;
   ChartViewport _viewport = const ChartViewport(
@@ -196,6 +205,7 @@ class _ChartScreenState extends State<ChartScreen>
   static const _panelSettingsKey = 'tradelab-chart-panel-settings-v1';
   static const _scaleSettingsKey = 'tradelab-chart-scale-settings-v1';
   static const _symbolSettingsKey = 'tradelab-chart-symbol-settings-v1';
+  static const _indicatorSettingsKey = 'tradelab-chart-indicator-settings-v1';
   final _panelSettingsStorage = const FlutterSecureStorage();
   ChartTouchGesture _touchGesture = ChartTouchGesture();
   late final AnimationController _momentum;
@@ -308,6 +318,7 @@ class _ChartScreenState extends State<ChartScreen>
     unawaited(_loadPanelSettings());
     unawaited(_loadScaleSettings());
     unawaited(_loadSymbolSettings());
+    unawaited(_loadIndicatorSettings());
     _momentum = AnimationController.unbounded(vsync: this)
       ..addListener(_tickMomentum);
     _linkedBefore = widget.controller.ctraderConnected;
@@ -429,6 +440,45 @@ class _ChartScreenState extends State<ChartScreen>
     } catch (_) {
       // A committed in-memory setting remains valid for this chart session.
     }
+  }
+
+  Future<void> _loadIndicatorSettings() async {
+    final revision = _indicatorRevision;
+    try {
+      final stored = await _panelSettingsStorage.read(key: _indicatorSettingsKey);
+      if (stored == null || !mounted || revision != _indicatorRevision) return;
+      final settings = ChartIndicatorPreferences.decode(stored);
+      setState(() {
+        _showIndicators = settings.sma;
+        _showEma = settings.ema;
+        _showSupertrend = settings.supertrend;
+        _smaLength = settings.smaLength;
+        _emaLength = settings.emaLength;
+        _trendLength = settings.trendLength;
+        _trendFactor = settings.trendFactor;
+        _activeStudies
+          ..clear()
+          ..addAll(settings.active);
+        _studyParameters
+          ..clear()
+          ..addAll(settings.parameters);
+      });
+    } catch (_) {
+      // Keep the current session usable when local storage is unavailable.
+    }
+  }
+
+  void _indicatorChanged(VoidCallback change) {
+    _indicatorRevision++;
+    setState(change);
+    final settings = ChartIndicatorPreferences(
+      sma: _showIndicators, ema: _showEma, supertrend: _showSupertrend,
+      smaLength: _smaLength, emaLength: _emaLength,
+      trendLength: _trendLength, trendFactor: _trendFactor,
+      active: _activeStudies, parameters: _studyParameters,
+    );
+    unawaited(_indicatorWriter.save(settings, (encoded) =>
+      _panelSettingsStorage.write(key: _indicatorSettingsKey, value: encoded)));
   }
 
   ChartViewport _freshViewport() => ChartViewport(
@@ -1659,6 +1709,52 @@ class _ChartScreenState extends State<ChartScreen>
     );
   }
 
+  Future<({int length, double factor})?> _editOverlay(
+      BuildContext sheetContext, String name, int initialLength,
+      {double? initialFactor}) {
+    var length = initialLength;
+    var factor = initialFactor ?? 3.0;
+    return showDialog<({int length, double factor})>(
+      context: sheetContext,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, updateDialog) {
+          final valid = ChartIndicatorPreferences.validLength(length) &&
+              ChartIndicatorPreferences.validFactor(factor);
+          return AlertDialog(
+            title: Text(name),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextFormField(
+                key: const Key('overlay-length'),
+                initialValue: '$initialLength',
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'الفترة (1–500)'),
+                onChanged: (value) => updateDialog(() =>
+                    length = int.tryParse(value) ?? 0),
+              ),
+              if (initialFactor != null)
+                TextFormField(
+                  key: const Key('overlay-factor'),
+                  initialValue: '$initialFactor',
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(labelText: 'المعامل'),
+                  onChanged: (value) => updateDialog(() =>
+                    factor = double.tryParse(value) ?? 0),
+                ),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء')),
+              FilledButton(key: const Key('overlay-apply'),
+                onPressed: valid ? () => Navigator.pop(dialogContext,
+                  (length: length, factor: factor)) : null,
+                child: const Text('تطبيق')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _showIndicatorCatalog() async {
     await showModalBottomSheet<void>(context: context,
       showDragHandle: true,
@@ -1669,32 +1765,60 @@ class _ChartScreenState extends State<ChartScreen>
             const TradeSectionTitle('المؤشرات'),
             SwitchListTile(
               key: const Key('analysis-sma12-toggle'),
-              title: const Text('المتوسط المتحرك البسيط (12)',
+              title: Text('المتوسط المتحرك البسيط ($_smaLength)',
                 textDirection: TextDirection.rtl),
               subtitle: const Text('مُحتسب من شموع السوق المعروضة فقط',
                 textDirection: TextDirection.rtl),
+              secondary: IconButton(key: const Key('sma-settings'),
+                icon: const Icon(Icons.settings_outlined), tooltip: 'إعدادات SMA',
+                onPressed: () async {
+                  final result = await _editOverlay(sheetContext, 'SMA', _smaLength);
+                  if (!mounted || result == null) return;
+                  _indicatorChanged(() => _smaLength = result.length);
+                  if (sheetContext.mounted) updateSheet(() {});
+                }),
               value: _showIndicators,
               onChanged: (value) {
-                setState(() => _showIndicators = value);
+                _indicatorChanged(() => _showIndicators = value);
                 updateSheet(() {});
               },
             ),
             SwitchListTile(
               key: const Key('analysis-ema14-toggle'),
-              title: const Text('المتوسط المتحرك الأسي (EMA 14)',
+              title: Text('المتوسط المتحرك الأسي (EMA $_emaLength)',
                 textDirection: TextDirection.rtl),
+              secondary: IconButton(key: const Key('ema-settings'),
+                icon: const Icon(Icons.settings_outlined), tooltip: 'إعدادات EMA',
+                onPressed: () async {
+                  final result = await _editOverlay(sheetContext, 'EMA', _emaLength);
+                  if (!mounted || result == null) return;
+                  _indicatorChanged(() => _emaLength = result.length);
+                  if (sheetContext.mounted) updateSheet(() {});
+                }),
               value: _showEma,
               onChanged: (value) {
-                setState(() => _showEma = value);
+                _indicatorChanged(() => _showEma = value);
                 updateSheet(() {});
               },
             ),
             SwitchListTile(
               key: const Key('analysis-supertrend-toggle'),
-              title: const Text('Supertrend (3, 10)'),
+              title: Text('Supertrend (${_trendFactor.toStringAsFixed(_trendFactor == _trendFactor.roundToDouble() ? 0 : 2)}, $_trendLength)'),
+              secondary: IconButton(key: const Key('supertrend-settings'),
+                icon: const Icon(Icons.settings_outlined), tooltip: 'إعدادات Supertrend',
+                onPressed: () async {
+                  final result = await _editOverlay(sheetContext, 'Supertrend', _trendLength,
+                    initialFactor: _trendFactor);
+                  if (!mounted || result == null) return;
+                  _indicatorChanged(() {
+                    _trendLength = result.length;
+                    _trendFactor = result.factor;
+                  });
+                  if (sheetContext.mounted) updateSheet(() {});
+                }),
               value: _showSupertrend,
               onChanged: (value) {
-                setState(() => _showSupertrend = value);
+                _indicatorChanged(() => _showSupertrend = value);
                 updateSheet(() {});
               },
             ),
@@ -1713,7 +1837,7 @@ class _ChartScreenState extends State<ChartScreen>
                 if (value == null || value == 'none') return;
                 final study = ChartStudy.values.byName(value);
                 if (_activeStudies.contains(study)) return;
-                setState(() => _activeStudies.add(study));
+                _indicatorChanged(() => _activeStudies.add(study));
                 updateSheet(() {});
               },
             ),
@@ -1727,13 +1851,13 @@ class _ChartScreenState extends State<ChartScreen>
                     onPressed: () async {
                       final settings = await _editStudyParameters(sheetContext, study);
                       if (!mounted || settings == null) return;
-                      setState(() => _studyParameters[study] = settings);
+                      _indicatorChanged(() => _studyParameters[study] = settings);
                       if (sheetContext.mounted) updateSheet(() {});
                     }),
                   IconButton(key: Key('study-remove-${study.name}'),
                     tooltip: 'حذف المؤشر', icon: const Icon(Icons.close),
                     onPressed: () {
-                      setState(() => _activeStudies.remove(study));
+                      _indicatorChanged(() => _activeStudies.remove(study));
                       updateSheet(() {});
                     }),
                 ]),
@@ -2189,7 +2313,7 @@ class _ChartScreenState extends State<ChartScreen>
       ChartPriceScale.visible(candles, _viewport, width, math.max(1, height - 24),
         topMarginPercent: _panelSettings.topMarginPercent,
         bottomMarginPercent: _panelSettings.bottomMarginPercent,
-        includeSma: _showIndicators, emaValues: _emaFor(candles),
+        smaValues: _smaFor(candles), emaValues: _emaFor(candles),
         overlays: [if (_supertrendFor(candles) case final value?)
           ...[value.up, value.down]]);
 
@@ -3520,7 +3644,7 @@ class _ChartScreenState extends State<ChartScreen>
                   selectedPattern: _drawing && _drawingsVisible ? _selectedPattern : null,
                   selectedShort: _drawing && _drawingsVisible ? _selectedShort : null,
                   showShortLabels: _showShortLabels,
-                  indicator: _showIndicators,
+                  smaValues: _smaFor(candles),
                   emaValues: _emaFor(candles),
                   supertrend: _supertrendFor(candles),
                   panel: _panelSettings,
@@ -3780,7 +3904,7 @@ class _CandleChartPainter extends CustomPainter {
     required this.selectedPattern,
     required this.selectedShort,
     required this.showShortLabels,
-    required this.indicator,
+    required this.smaValues,
     required this.emaValues,
     required this.supertrend,
     required this.panel,
@@ -3806,7 +3930,7 @@ class _CandleChartPainter extends CustomPainter {
   final int? selectedPattern;
   final int? selectedShort;
   final bool showShortLabels;
-  final bool indicator;
+  final List<double?>? smaValues;
   final List<double?>? emaValues;
   final ChartSupertrendValues? supertrend;
   final ChartPanelSettings panel;
@@ -3833,7 +3957,7 @@ class _CandleChartPainter extends CustomPainter {
     final scale = ChartPriceScale.visible(candles, viewport, axis, chartHeight,
       topMarginPercent: panel.topMarginPercent,
       bottomMarginPercent: panel.bottomMarginPercent,
-      includeSma: indicator, emaValues: emaValues,
+      smaValues: smaValues, emaValues: emaValues,
       overlays: [if (supertrend case final value?) ...[value.up, value.down]]);
     final maximum = scale.maximum;
     final minimum = scale.minimum;
@@ -3920,11 +4044,12 @@ class _CandleChartPainter extends CustomPainter {
         canvas.drawRect(bodyRect, rising ? positiveBorder : negativeBorder);
       }
     }
-    if (indicator) {
+    final sma = smaValues;
+    if (sma != null && sma.length == candles.length) {
       final linePath = Path();
       var started = false;
       for (var i = start; i < ending; i++) {
-        final average = ChartSma.at(candles, i, 12);
+        final average = sma[i];
         if (average == null) continue;
         final x = viewport.chartX(
           index: i, candleCount: candles.length, plotWidth: axis);
@@ -4115,11 +4240,10 @@ class _CandleChartPainter extends CustomPainter {
         annotate(extremes.$2, Color(scaleSettings.lowColor), scaleSettings.highLow);
       }
     }
-    if (indicator && scaleSettings.indicatorLabels != ChartPriceLabelMode.hidden &&
-        candles.isNotEmpty) {
+    if (sma != null && sma.isNotEmpty && scaleSettings.indicatorLabels != ChartPriceLabelMode.hidden) {
       // The label must equal the SMA12 actually painted above, including
       // Heikin Ashi / Range presentations, never an unrelated raw series.
-      final average = ChartSma.at(candles, candles.length - 1, 12);
+      final average = sma.last;
       if (average != null) {
         annotate(average, TradeColors.blue, scaleSettings.indicatorLabels);
       }
@@ -4390,7 +4514,7 @@ class _CandleChartPainter extends CustomPainter {
       old.previousSessionClose != previousSessionClose ||
       old.sourceQuote != sourceQuote ||
       old.replayActive != replayActive ||
-      old.crosshair != crosshair || old.indicator != indicator ||
+      old.crosshair != crosshair || !identical(old.smaValues, smaValues) ||
       !identical(old.emaValues, emaValues) ||
       !identical(old.supertrend, supertrend) ||
       !listEquals(old.levels, levels) ||
