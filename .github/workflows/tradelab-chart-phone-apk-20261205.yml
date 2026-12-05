@@ -1,0 +1,161 @@
+name: TradeLab chart phone test APK (2026-12-05)
+
+# Explicitly requested one-off Android test build. No main or PR auto builds.
+on:
+  push:
+    branches: [test/tradelab-chart-phone-apk-20261205]
+    paths:
+      - '.github/workflows/tradelab-chart-phone-apk-20261205.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  one-time-phone-test-apk:
+    if: github.ref == 'refs/heads/test/tradelab-chart-phone-apk-20261205'
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    defaults:
+      run:
+        working-directory: flutter_app
+    env:
+      SOURCE_SHA: 34a8121a087e99a759484540948d0984303635aa
+    steps:
+      - name: Checkout the precise reviewed test source
+        uses: actions/checkout@v4
+        with:
+          ref: 34a8121a087e99a759484540948d0984303635aa
+          persist-credentials: false
+
+      - name: Set up Android Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate separate Flutter Android host
+        run: flutter create --platforms android --project-name tradelab_flutter . --no-pub
+
+      - name: Preserve launcher and configure OAuth callback
+        run: |
+          set -euo pipefail
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            rm -f "android/app/src/main/res/mipmap-${density}/ic_launcher.png"
+          done
+          cp -r ../app/src/main/res/mipmap-* android/app/src/main/res/
+          cp ../app/src/main/res/drawable/ic_launcher_*.xml android/app/src/main/res/drawable/
+          python3 tool/configure_android_host.py
+
+      - name: Isolate APK from existing TradeLab installs
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+          scripts = [p for p in [Path('android/app/build.gradle.kts'), Path('android/app/build.gradle')] if p.exists()]
+          if len(scripts) != 1:
+              raise SystemExit('Android app build script missing or ambiguous')
+          script = scripts[0]
+          source = script.read_text()
+          old = ('applicationId = "com.example.tradelab_flutter"' if script.suffix == '.kts'
+                 else 'applicationId "com.example.tradelab_flutter"')
+          if source.count(old) != 1:
+              raise SystemExit('Unexpected applicationId; refuse to overwrite original app')
+          script.write_text(source.replace(
+              old, old.replace('com.example.tradelab_flutter', 'com.example.tradelab_flutter.charttest20261205')))
+          manifest = Path('android/app/src/main/AndroidManifest.xml')
+          ns = 'http://schemas.android.com/apk/res/android'
+          ET.register_namespace('android', ns)
+          tree = ET.parse(manifest)
+          app = tree.getroot().find('application')
+          if app is None:
+              raise SystemExit('Missing Android manifest application element')
+          app.set('{' + ns + '}label', 'TradeLab Chart Test')
+          tree.write(manifest, encoding='utf-8', xml_declaration=True)
+          PY
+
+      - name: Fetch Flutter dependencies
+        run: flutter pub get
+
+      - name: Analyze Dart source
+        run: flutter analyze --no-fatal-infos
+
+      - name: Verify latest chart, workspace, indicators and Replay
+        run: |
+          flutter test \
+            test/chart_viewport_test.dart \
+            test/chart_frame_profiler_test.dart \
+            test/range_bar_timeline_test.dart \
+            test/chart_major_upgrade_test.dart \
+            test/chart_navigation_drawing_upgrade_test.dart \
+            test/chart_drawing_workspace_test.dart \
+            test/chart_layout_library_test.dart \
+            test/widget_test.dart \
+            test/replay_training_widget_test.dart
+
+      - name: Verify OAuth contract
+        run: node --test ../vercel-gateway/test/flutter-handoff.test.mjs
+
+      - name: Isolate known url_launcher Android Lint engine issue
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          deps = json.loads(Path('.flutter-plugins-dependencies').read_text())
+          dirs = [Path(p['path']) / 'android'
+                  for p in deps['plugins']['android']
+                  if p['name'] == 'url_launcher_android']
+          if len(dirs) != 1 or not dirs[0].is_dir():
+              raise SystemExit('url_launcher_android layout changed; review required')
+          scripts = [p for p in [dirs[0]/'build.gradle', dirs[0]/'build.gradle.kts'] if p.is_file()]
+          if len(scripts) != 1:
+              raise SystemExit('Unexpected Android plugin Gradle layout')
+          with scripts[0].open('a', encoding='utf-8') as out:
+              out.write('\n' + 'tasks.matching { it.name == "lintVitalAnalyzeRelease" }.configureEach { enabled = false }' + '\n')
+          PY
+
+      - name: Compile universal Android test APK
+        run: flutter build apk --release
+
+      - name: Verify signed package, APK integrity and SHA256
+        run: |
+          set -euo pipefail
+          apk="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$apk"
+          unzip -t "$apk" >/dev/null
+          tools_dir="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1)"
+          "$tools_dir/apksigner" verify --verbose "$apk"
+          "$tools_dir/aapt" dump badging "$apk" | grep -F "package: name='com.example.tradelab_flutter.charttest20261205'"
+          cp "$apk" "build/app/outputs/flutter-apk/TradeLab-Chart-Test-20261205.apk"
+          sha256sum "build/app/outputs/flutter-apk/TradeLab-Chart-Test-20261205.apk" > "build/app/outputs/flutter-apk/TradeLab-Chart-Test-20261205.apk.sha256"
+          ls -lh "build/app/outputs/flutter-apk/TradeLab-Chart-Test-20261205.apk"
+
+      - name: Preserve downloadable APK and checksum in GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: TradeLab-Chart-Test-APK-20261205
+          path: |
+            flutter_app/build/app/outputs/flutter-apk/TradeLab-Chart-Test-20261205.apk
+            flutter_app/build/app/outputs/flutter-apk/TradeLab-Chart-Test-20261205.apk.sha256
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Publish direct Android download as test prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="tradelab-chart-test-${SOURCE_SHA:0:12}"
+          gh release create "$tag" \
+            "build/app/outputs/flutter-apk/TradeLab-Chart-Test-20261205.apk#TradeLab-Chart-Test-20261205.apk" \
+            "build/app/outputs/flutter-apk/TradeLab-Chart-Test-20261205.apk.sha256#TradeLab-Chart-Test-20261205.apk.sha256" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$SOURCE_SHA" \
+            --prerelease \
+            --title "TradeLab Chart Test 2026-12-05 ${SOURCE_SHA:0:12}" \
+            --notes "One-time owner-requested test APK from reviewed main commit 34a8121a087e99a759484540948d0984303635aa. Includes PR 728, 729 and 730. Independent package com.example.tradelab_flutter.charttest20261205. Test signed, not Play Store signed. The Flutter OAuth scheme is unchanged; Android may ask which installed app should open it. CI verifies source, APK archive, package ID and signature; physical-device FPS and TradingView parity remain unverified."
