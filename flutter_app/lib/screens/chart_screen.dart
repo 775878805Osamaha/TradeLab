@@ -4017,7 +4017,8 @@ class _ChartScreenState extends State<ChartScreen>
             ))),
           if (candles.isNotEmpty)
             Positioned(right: 0, top: 0,
-              bottom: sharedRuler ? 0 : ChartTimeRulerPainter.height, width: 61,
+              bottom: (sharedRuler ? 0 : ChartTimeRulerPainter.height) +
+                (_manualPriceScale != null ? 36 : 0), width: 61,
               child: GestureDetector(
                 key: const Key('chart-price-axis-gesture'),
                 behavior: HitTestBehavior.opaque,
@@ -4031,14 +4032,20 @@ class _ChartScreenState extends State<ChartScreen>
                 },
                 onDoubleTap: () => setState(() => _manualPriceScale = null),
                 onLongPress: _showPriceAxisMenu,
-                child: Align(alignment: Alignment.bottomCenter,
-                  child: _manualPriceScale != null ? TextButton(
-                    key: const Key('chart-reset-price-scale'),
-                    onPressed: () => setState(() => _manualPriceScale = null),
-                    style: TextButton.styleFrom(padding: EdgeInsets.zero,
-                      minimumSize: const Size(48, 24)),
-                    child: const Text('Auto', style: TextStyle(fontSize: 10)),
-                  ) : const SizedBox.shrink()),
+                child: const SizedBox.expand(),
+              )),
+          // Keep Auto a sibling, not a descendant of the double-tap
+          // recognizer. A reset tap must commit immediately.
+          if (candles.isNotEmpty && _manualPriceScale != null)
+            Positioned(right: 0, width: 61,
+              bottom: sharedRuler ? 0 : ChartTimeRulerPainter.height,
+              height: 36,
+              child: TextButton(
+                key: const Key('chart-reset-price-scale'),
+                onPressed: () => setState(() => _manualPriceScale = null),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero,
+                  minimumSize: const Size(48, 24)),
+                child: const Text('Auto', style: TextStyle(fontSize: 10)),
               )),
           if (readout != null && chartHint == null && constraints.maxHeight >= 100)
             Positioned(left: 45, top: 5, right: 65, child: IgnorePointer(
