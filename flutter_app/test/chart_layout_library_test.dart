@@ -37,6 +37,24 @@ void main() {
     expect(decoded.items['قالب']!.symbol, isNull);
   });
 
+  test('independent pane heights roundtrip and legacy presets keep their exact encoding', () {
+    final old = ChartLayoutLibrary().put('legacy',template).encode();
+    expect(old, isNot(contains('paneHeights')));
+    expect(ChartLayoutLibrary.decode(old).encode(),old);
+    final p=ChartIndicatorPreferences(active:[ChartStudy.rsi,ChartStudy.macd],
+      paneHeights:{ChartStudy.rsi:1.5,ChartStudy.macd:.8,ChartStudy.atr:2});
+    final saved=ChartLayoutLibrary().put('new',ChartLayoutPreset(indicators:p));
+    final decoded=ChartLayoutLibrary.decode(saved.encode());
+    expect(decoded.items['new']!.indicators.paneHeights,
+      {ChartStudy.rsi:1.5,ChartStudy.macd:.8});
+    final raw=jsonDecode(p.encode()) as Map<String,dynamic>;
+    raw['paneHeights']={'rsi':-2,'macd':99,'atr':2};
+    expect(ChartIndicatorPreferences.decode(jsonEncode(raw)).paneHeights,isEmpty);
+    final unchanged=ChartIndicatorPreferences(active:[ChartStudy.rsi],
+      paneHeights:{ChartStudy.rsi:1});
+    expect(unchanged.encode(),isNot(contains('paneHeights')));
+  });
+
   test('rename, deletion, overwrite guard and maximum count', () {
     final library = ChartLayoutLibrary().put(' A ', template).put('B', full);
     expect(library.items.keys, ['A', 'B']);

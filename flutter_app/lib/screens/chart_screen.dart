@@ -199,6 +199,7 @@ class _ChartScreenState extends State<ChartScreen>
   double get _effectiveStudyFraction => _studyFraction ?? (_activeStudies.length <= 1 ? .2 : 1 / 3);
   final Map<ChartStudy, ChartStudyParameters> _studyParameters = {};
   final Map<ChartStudy, double> _studyVerticalZoom = {};
+  final Map<ChartStudy, double> _studyPaneHeights = {};
   ChartStudyParameters _parametersFor(ChartStudy study) =>
       _studyParameters[study] ?? study.defaults;
   final ChartStudyCache _studyCache = ChartStudyCache();
@@ -566,6 +567,10 @@ class _ChartScreenState extends State<ChartScreen>
     _studyParameters
       ..clear()
       ..addAll(settings.parameters);
+    _studyPaneHeights
+      ..clear()
+      ..addAll(settings.paneHeights);
+    _studyVerticalZoom.clear();
   }
 
   ChartIndicatorPreferences _captureIndicatorPreferences() => ChartIndicatorPreferences(
@@ -575,7 +580,7 @@ class _ChartScreenState extends State<ChartScreen>
       smaLength: _smaLength, emaLength: _emaLength,
       trendLength: _trendLength, trendFactor: _trendFactor,
       active: _activeStudies, parameters: _studyParameters,
-      studyFraction: _studyFraction,
+      studyFraction: _studyFraction, paneHeights: _studyPaneHeights,
     );
 
   void _indicatorChanged(VoidCallback change) {
@@ -634,6 +639,52 @@ class _ChartScreenState extends State<ChartScreen>
             decoration: BoxDecoration(
               color: _resizingStudies ? TradeColors.blue : colors.onSurfaceVariant,
               borderRadius: BorderRadius.circular(3)))),
+      ),
+    );
+  }
+
+  double _paneHeightFactor(ChartStudy study) => _studyPaneHeights[study] ?? 1;
+
+  void _setPaneHeight(ChartStudy study, double value) {
+    if (!_activeStudies.contains(study) || !value.isFinite) return;
+    final factor = value.clamp(ChartIndicatorPreferences.minPaneHeight,
+      ChartIndicatorPreferences.maxPaneHeight).toDouble();
+    if ((factor - 1).abs() < .001) {
+      _studyPaneHeights.remove(study);
+    } else {
+      _studyPaneHeights[study] = factor;
+    }
+  }
+
+  Widget _individualStudyHandle(ChartStudy study, double baseHeight) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      label: 'ارتفاع ${study.title}',
+      hint: 'اسحب رأسيًا أو انقر مرتين لإعادة الحجم',
+      onIncrease: () => _indicatorChanged(() =>
+        _setPaneHeight(study, _paneHeightFactor(study) + .15)),
+      onDecrease: () => _indicatorChanged(() =>
+        _setPaneHeight(study, _paneHeightFactor(study) - .15)),
+      child: GestureDetector(
+        key: Key('study-pane-resize-${study.name}'),
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: (_) {
+          _momentum.stop();
+          _indicatorRevision++;
+          setState(() { _crosshair = null; _studyCrosshairX = null; });
+        },
+        onVerticalDragUpdate: (d) {
+          if (!d.delta.dy.isFinite || baseHeight <= 0) return;
+          setState(() => _setPaneHeight(study,
+            _paneHeightFactor(study) + d.delta.dy / baseHeight));
+        },
+        onVerticalDragEnd: (_) => _persistIndicators(),
+        onVerticalDragCancel: _persistIndicators,
+        onDoubleTap: () => _indicatorChanged(() => _studyPaneHeights.remove(study)),
+        child: SizedBox(height: 14, width: 72,
+          child: Center(child: Container(width: 28, height: 3,
+            decoration: BoxDecoration(color: colors.onSurfaceVariant.withValues(alpha: .55),
+              borderRadius: BorderRadius.circular(3))))),
       ),
     );
   }
@@ -2433,10 +2484,14 @@ class _ChartScreenState extends State<ChartScreen>
             for (final study in _activeStudies)
               ListTile(
                 key: Key('study-row-${study.name}'),
-                title: Text(study.titleFor(_parametersFor(study))),
+                title: Text(study.titleFor(_parametersFor(study)), maxLines: 2,
+                  overflow: TextOverflow.ellipsis),
+                subtitle: Text('ارتفاع ${(_paneHeightFactor(study)*100).round()}%'),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   if (_activeStudies.length > 1)
                     IconButton(key: Key('study-up-${study.name}'),
+                      constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+                      padding: const EdgeInsets.all(6),
                       tooltip: 'نقل المؤشر للأعلى', icon: const Icon(Icons.arrow_upward, size: 18),
                       onPressed: _activeStudies.first == study ? null : () {
                         _indicatorChanged(() {
@@ -2446,7 +2501,22 @@ class _ChartScreenState extends State<ChartScreen>
                         });
                         updateSheet(() {});
                       }),
+                  if (_activeStudies.length > 1)
+                    IconButton(key: Key('study-down-${study.name}'),
+                      constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+                      padding: const EdgeInsets.all(6),
+                      tooltip: 'نقل المؤشر للأسفل', icon: const Icon(Icons.arrow_downward, size: 18),
+                      onPressed: _activeStudies.last == study ? null : () {
+                        _indicatorChanged(() {
+                          final i = _activeStudies.indexOf(study);
+                          _activeStudies.removeAt(i);
+                          _activeStudies.insert(i + 1, study);
+                        });
+                        updateSheet(() {});
+                      }),
                   IconButton(key: Key('study-settings-${study.name}'),
+                    constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+                    padding: const EdgeInsets.all(6),
                     tooltip: 'إعدادات المؤشر', icon: const Icon(Icons.settings_outlined),
                     onPressed: () async {
                       final settings = await _editStudyParameters(sheetContext, study);
@@ -2458,11 +2528,14 @@ class _ChartScreenState extends State<ChartScreen>
                       if (sheetContext.mounted) updateSheet(() {});
                     }),
                   IconButton(key: Key('study-remove-${study.name}'),
+                    constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+                    padding: const EdgeInsets.all(6),
                     tooltip: 'حذف المؤشر', icon: const Icon(Icons.close),
                     onPressed: () {
                       _indicatorChanged(() {
                         _activeStudies.remove(study);
                         _studyVerticalZoom.remove(study);
+                        _studyPaneHeights.remove(study);
                       });
                       updateSheet(() {});
                     }),
@@ -4903,14 +4976,21 @@ class _ChartScreenState extends State<ChartScreen>
             return ListView.builder(
               key: const Key('chart-study-stack'),
               padding: EdgeInsets.zero,
-              itemExtent: paneHeight,
               itemCount: studies.length,
               itemBuilder: (context, index) {
                 final study = studies[index];
                 final parameters = _parametersFor(study);
-                return _interactiveStudyPane(study: study,
-                  parameters: parameters, candles: candles,
-                  plotWidth: math.max(1.0, constraints.maxWidth - 61));
+                final height = math.max(84.0, paneHeight * _paneHeightFactor(study));
+                return SizedBox(key: Key('study-pane-frame-${study.name}'), height: height,
+                  child: Stack(fit: StackFit.expand, children: [
+                    _interactiveStudyPane(study: study,
+                      parameters: parameters, candles: candles,
+                      plotWidth: math.max(1.0, constraints.maxWidth - 61)),
+                    if (studies.length > 1)
+                      Positioned(bottom: 0, left: 0, right: 61,
+                        child: Align(alignment: Alignment.bottomCenter,
+                          child: _individualStudyHandle(study, paneHeight))),
+                  ]));
               },
             );
           })),

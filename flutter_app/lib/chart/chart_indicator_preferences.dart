@@ -13,8 +13,14 @@ class ChartIndicatorPreferences {
     this.studyFraction,
     List<ChartStudy> active = const [],
     Map<ChartStudy, ChartStudyParameters> parameters = const {},
+    Map<ChartStudy, double> paneHeights = const {},
   }) : active = List.unmodifiable(active),
-       parameters = Map.unmodifiable(parameters);
+       parameters = Map.unmodifiable(parameters),
+       paneHeights = Map.unmodifiable({
+         for (final entry in paneHeights.entries)
+           if (active.contains(entry.key) && validPaneHeight(entry.value) && entry.value != 1)
+             entry.key: entry.value,
+       });
 
   final bool sma, ema, supertrend, bollinger;
   final int bollingerLength;
@@ -24,6 +30,12 @@ class ChartIndicatorPreferences {
   final double? studyFraction;
   final List<ChartStudy> active;
   final Map<ChartStudy, ChartStudyParameters> parameters;
+  final Map<ChartStudy, double> paneHeights;
+
+  static const minPaneHeight = .65;
+  static const maxPaneHeight = 2.5;
+  static bool validPaneHeight(double value) => value.isFinite &&
+    value >= minPaneHeight && value <= maxPaneHeight;
 
   static bool validLength(int value) => value >= 1 && value <= 500;
   static bool validFactor(double value) =>
@@ -37,6 +49,10 @@ class ChartIndicatorPreferences {
     'smaLength': smaLength, 'emaLength': emaLength,
     'trendLength': trendLength, 'trendFactor': trendFactor,
     'studyFraction': studyFraction,
+    // Omit default heights so existing strict v1 layout presets retain
+    // exactly their previous encoding.
+    if (paneHeights.isNotEmpty)
+      'paneHeights': {for (final e in paneHeights.entries) e.key.name: e.value},
     'active': active.map((s) => s.name).toList(),
     'parameters': {
       for (final entry in parameters.entries)
@@ -82,6 +98,16 @@ class ChartIndicatorPreferences {
           if (study.accepts(p)) parameters[study] = p;
         }
       }
+      final paneHeights = <ChartStudy,double>{};
+      final savedHeights = raw['paneHeights'];
+      if (savedHeights is Map) {
+        for (final study in active) {
+          final height = savedHeights[study.name];
+          if (height is num && validPaneHeight(height.toDouble()) && height != 1) {
+            paneHeights[study] = height.toDouble();
+          }
+        }
+      }
       return ChartIndicatorPreferences(
         sma: raw['sma'] == true, ema: raw['ema'] == true,
         supertrend: raw['supertrend'] == true,
@@ -95,7 +121,7 @@ class ChartIndicatorPreferences {
             ? factor.toDouble() : 3.0,
         studyFraction: fraction is num && fraction.isFinite && fraction >= .15 && fraction <= .5
             ? fraction.toDouble() : null,
-        active: active, parameters: parameters,
+        active: active, parameters: parameters, paneHeights: paneHeights,
       );
     } catch (_) {
       return ChartIndicatorPreferences();
