@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:tradelab_flutter/chart/chart_indicator_preferences.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -16,6 +18,86 @@ import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('indicator preferences round-trip, retain order and reject damaged fields', () {
+    final settings = ChartIndicatorPreferences(
+      sma: true, ema: true, supertrend: true, smaLength: 20,
+      emaLength: 50, trendLength: 7, trendFactor: 2.5,
+      active: [ChartStudy.macd, ChartStudy.rsi],
+      parameters: {ChartStudy.macd: (length: 8, slow: 21, signal: 5)},
+    );
+    final decoded = ChartIndicatorPreferences.decode(settings.encode());
+    expect(decoded.encode(), settings.encode());
+    final damaged = ChartIndicatorPreferences.decode(jsonEncode({
+      'version': 1, 'smaLength': 0, 'emaLength': 501,
+      'trendLength': 2.2, 'trendFactor': -1,
+      'active': ['macd', 'unknown', 'macd', 'rsi'],
+      'parameters': {'macd': {'length': 30, 'slow': 26, 'signal': 9}},
+    }));
+    expect(damaged.smaLength, 12);
+    expect(damaged.emaLength, 14);
+    expect(damaged.trendLength, 10);
+    expect(damaged.trendFactor, 3);
+    expect(damaged.active, [ChartStudy.macd, ChartStudy.rsi]);
+    expect(damaged.parameters, isEmpty);
+    expect(ChartIndicatorPreferences.decode('{broken').active, isEmpty);
+    expect(ChartIndicatorPreferences.decode('{"version":99,"sma":true}').sma, isFalse);
+  });
+
+  test('queued indicator writes cannot finish in reverse order', () async {
+    final writer = ChartIndicatorPreferenceWriter();
+    final gate = Completer<void>();
+    final started = Completer<void>();
+    final writes = <String>[];
+    final first = writer.save(ChartIndicatorPreferences(smaLength: 20),
+      (encoded) async {
+        started.complete();
+        await gate.future;
+        writes.add(encoded);
+      });
+    final second = writer.save(ChartIndicatorPreferences(smaLength: 50),
+      (encoded) async { writes.add(encoded); });
+    await started.future;
+    expect(writes, isEmpty);
+    gate.complete();
+    await Future.wait([first, second]);
+    expect(writes.map((s) => ChartIndicatorPreferences.decode(s).smaLength),
+      [20, 50]);
+    await writer.save(ChartIndicatorPreferences(),
+      (_) async { throw StateError('locked'); });
+    await writer.save(ChartIndicatorPreferences(smaLength: 100),
+      (encoded) async { writes.add(encoded); });
+    expect(ChartIndicatorPreferences.decode(writes.last).smaLength, 100);
+  });
+
+  test('custom SMA and Supertrend caches use only source prefix and actual parameters', () {
+    final candles = List.generate(120, (i) {
+      final p = 100 + i.toDouble();
+      return TradeCandle(p, p + 2, p - 2, p);
+    });
+    final sma = ChartSmaCache();
+    final full = sma.valuesFor(candles, 20);
+    expect(full[18], isNull);
+    expect(full[19], 109.5);
+    expect(identical(full, sma.valuesFor(candles, 20)), isTrue);
+    for (var i = 19; i < candles.length; i++) {
+      expect(full[i], closeTo(ChartSma.at(candles, i, 20)!, 1e-9));
+    }
+    expect(sma.valuesFor(CandlePrefix(candles, 40), 20), full.take(40).toList());
+    expect(sma.valuesFor(candles, 50)[19], isNull);
+    final st = ChartSupertrendCache();
+    final trend = st.valuesFor(candles, length: 5, factor: 2);
+    expect(trend.down.take(4), everyElement(isNull));
+    expect(trend.down[4], closeTo(112, 1e-9));
+    expect(identical(trend, st.valuesFor(candles, length: 5, factor: 2)), isTrue);
+    final prefix = st.valuesFor(CandlePrefix(candles, 40), length: 5, factor: 2);
+    expect(prefix.up, trend.up.take(40).toList());
+    expect(prefix.down, trend.down.take(40).toList());
+    expect(st.valuesFor(candles, length: 5, factor: 3).down[4],
+      closeTo(116, 1e-9));
+    expect(() => ChartSupertrend.calculate(candles, factor: double.nan),
+      throwsArgumentError);
+  });
+
   test('custom indicator inputs preserve warmup, independent cache and Replay', () {
     final candles = List.generate(100, (i) {
       final p = 100 + i.toDouble();
