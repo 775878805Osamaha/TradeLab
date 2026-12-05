@@ -378,6 +378,38 @@ void main() {
     expect(find.byKey(const Key('chart-source-empty')), findsOneWidget);
   });
 
+  testWidgets('professional shell and watchlist remain usable at 320 logical pixels', (tester) async {
+    final client = MockClient((request) async => http.Response('[]', 200));
+    final controller = MarketController(api: MarketApi(client: client));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(320, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    final header = tester.getRect(find.byKey(const Key('chart-reference-header')));
+    final indicator = tester.getRect(find.byKey(const Key('chart-header-indicator-action')));
+    expect(indicator.bottom, lessThanOrEqualTo(header.bottom));
+    expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);
+    await tester.tap(find.text('قائمة المراقبة').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('market-source-strip')), findsOneWidget);
+    expect(find.byKey(const Key('watchlist-row-XAUUSD')), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'BTC');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('watchlist-row-BTCUSDT')), findsOneWidget);
+    expect(find.byKey(const Key('watchlist-row-XAUUSD')), findsNothing);
+    await tester.tap(find.byTooltip('مسح البحث'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('watchlist-row-XAUUSD')), findsOneWidget);
+    await tester.tap(find.text('النتائج').last);
+    await tester.pumpAndSettle();
+    expect(find.text('النتائج والتحليلات'), findsOneWidget);
+    await tester.tap(find.text('الحساب').last);
+    await tester.pumpAndSettle();
+    expect(find.text('الحساب والإعدادات'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('navigation retains results and account screens', (tester) async {
     await openAtPhoneSize(tester);
     await tester.tap(find.text('النتائج').last);
