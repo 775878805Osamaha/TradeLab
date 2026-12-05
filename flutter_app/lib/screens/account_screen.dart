@@ -51,7 +51,7 @@ class AccountScreen extends StatelessWidget {
             connected: controller.ctraderConnected),
         ]),
       ),
-      const SizedBox(height: 24),
+      const SizedBox(height: 20),
       const TradeSectionTitle('مصادر البيانات'),
       TradeSurface(
         padding: EdgeInsets.zero,
@@ -84,11 +84,14 @@ class AccountScreen extends StatelessWidget {
       if (controller.ctraderConnected) ...[
         DropdownButtonFormField<String>(
           key: const Key('ctrader-account-selector'),
-          initialValue: controller.accountId,
+          initialValue: controller.accounts.any((account) => account.id == controller.accountId)
+              ? controller.accountId : null,
+          isExpanded: true,
           decoration: const InputDecoration(labelText: 'حساب وسيط cTrader'),
           items: controller.accounts.map((account) => DropdownMenuItem(
             value: account.id,
-            child: Text('${account.broker} · ${account.id} ${account.isLive ? '(Live)' : '(Demo)'}'),
+            child: Text('${account.broker} · ${account.id} ${account.isLive ? '(Live)' : '(Demo)'}',
+              maxLines: 1, overflow: TextOverflow.ellipsis),
           )).toList(),
           onChanged: (value) {if (value != null) controller.chooseAccount(value);},
         ),
@@ -97,7 +100,7 @@ class AccountScreen extends StatelessWidget {
       ],
       OutlinedButton.icon(onPressed: controller.loadingQuotes ? null : controller.refreshQuotes,
           icon: const Icon(Icons.refresh), label: const Text('جلب أحدث أسعار Binance')),
-      const SizedBox(height: 22),
+      const SizedBox(height: 20),
       const TradeSectionTitle('مظهر التطبيق'),
       TradeSurface(
         padding: EdgeInsets.zero,
@@ -140,7 +143,10 @@ class AccountScreen extends StatelessWidget {
         subtitle: Text(subtitle),
         trailing: Icon(title == 'cTrader' && controller.ctraderConnected ||
           title == 'Binance' && controller.binanceConnected
-            ? Icons.check_circle_outline : Icons.link_off, size: 18),
+            ? Icons.check_circle_outline : Icons.link_off, size: 20,
+          color: (title == 'cTrader' && controller.ctraderConnected ||
+            title == 'Binance' && controller.binanceConnected)
+              ? TradeColors.positive : Theme.of(context).colorScheme.onSurfaceVariant),
       );
 
   Widget _infoRow(BuildContext context, String title, String value) => Row(
