@@ -89,7 +89,8 @@ jobs:
             test/chart_closed_refresh_test.dart \
             test/chart_revealed_cache_test.dart \
             test/chart_study_pane_controls_test.dart \
-            test/chart_study_catalog_test.dart
+            test/chart_study_catalog_test.dart \
+            test/chart_data_window_test.dart
       - name: Verify native OAuth compatibility
         run: node --test ../vercel-gateway/test/flutter-handoff.test.mjs
       - name: Capture chart design snapshot

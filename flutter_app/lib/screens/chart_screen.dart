@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -23,6 +24,8 @@ import '../chart/chart_timeframe_sheet.dart';
 import '../data/watchlist_controller.dart';
 import '../chart/chart_series_renderer.dart';
 import '../chart/chart_candle_readout.dart';
+import '../chart/chart_data_window.dart';
+import '../chart/chart_data_window_page.dart';
 import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
@@ -2052,6 +2055,38 @@ class _ChartScreenState extends State<ChartScreen>
             _selectTimeframe(frame);
           })),
     );
+  }
+
+  Future<void> _showDataWindow() async {
+    _momentum.stop();
+    final candles=_displayCandles;
+    final readout=ChartCandleReadout.resolve(candles,_viewport,_momentumPlotWidth,
+      touchX:_sharedCrosshairX);
+    if(readout==null){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('حدد شمعة متاحة لعرض بياناتها.')));
+      return;
+    }
+    if(_playing)setState(_stopPlayback);
+    final series=<String,List<double?>>{};
+    final sma=_smaFor(candles),ema=_emaFor(candles);
+    final trend=_supertrendFor(candles),bands=_bollingerFor(candles);
+    if(sma!=null)series['SMA $_smaLength']=sma;
+    if(ema!=null)series['EMA $_emaLength']=ema;
+    if(trend!=null){series['Supertrend Up']=trend.up;series['Supertrend Down']=trend.down;}
+    if(bands!=null){series['BB Basis']=bands.basis;series['BB Upper']=bands.upper;series['BB Lower']=bands.lower;}
+    for(final study in _visibleStudies){
+      for(final line in _studyValues(candles,study,_parametersFor(study))){
+        series['${study.titleFor(_parametersFor(study))} · ${line.name}']=line.values;
+      }
+    }
+    final window=ChartDataWindow(candles:candles,
+      timestamps:_mode==ChartMode.range?_rangeBarTimestamps:_actualTimestamps,
+      series:series,symbol:_symbol,source:_selectedSymbol.source.name,
+      timeframe:_mode==ChartMode.range?'Range':_timeframe,replay:_replay,
+      selected:readout.index);
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder:(_)=>ChartDataWindowPage(data:window)));
   }
 
   Future<void> _goToChartDate() async {
@@ -4328,6 +4363,8 @@ class _ChartScreenState extends State<ChartScreen>
             onPressed: _showIndicatorCatalog),
         _iconAction(icon: Icons.calendar_month_outlined,
             label: 'الانتقال إلى تاريخ', onPressed: _goToChartDate),
+        _iconAction(icon: Icons.table_chart_outlined,
+            label: 'نافذة البيانات', onPressed: _showDataWindow),
         if (_hasSelectedDrawing)
           _iconAction(icon: Icons.tune,
               label: 'خصائص الرسم المحدد',
