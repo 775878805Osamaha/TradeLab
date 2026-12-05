@@ -2912,7 +2912,9 @@ class _ChartScreenState extends State<ChartScreen>
                   tooltip: tool.label,
                   onPressed: () => _activateCatalogDrawingTool(tool),
                   icon: SizedBox(width: 24, height: 24,
-                    child: CustomPaint(painter: DrawingToolGlyphPainter(tool))),
+                    child: CustomPaint(painter: DrawingToolGlyphPainter(tool,
+                      ink: Theme.of(context).colorScheme.onSurface,
+                      anchorFill: Theme.of(context).colorScheme.surface))),
                 ),
           IconButton(
             key: const Key('drawing-rail-open-catalog'),
