@@ -530,6 +530,13 @@ void main() {
     expect(rulerPainter.crosshairX, studyPane.crosshairX);
     await gesture.up();
     await tester.pumpAndSettle();
+    expect(tester.widget<ChartStudyPane>(
+      find.byKey(const Key('chart-native-study-pane-macd'))).crosshairX,
+      studyPane.crosshairX);
+    await tester.tapAt(pricePane.center);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChartStudyPane>(
+      find.byKey(const Key('chart-native-study-pane-macd'))).crosshairX, isNull);
 
     final studyGesture = find.byKey(const Key('chart-study-gesture-macd'));
     final macdPane = find.byKey(const Key('chart-native-study-pane-macd'));
@@ -545,7 +552,12 @@ void main() {
     expect(tester.widget<ChartStudyPane>(macdPane).crosshairX, closeTo(x! + 18, .01));
     await press.up();
     await tester.pumpAndSettle();
+    expect(tester.widget<ChartStudyPane>(macdPane).crosshairX, closeTo(x! + 18, .01));
+    expect(tester.widget<ChartStudyPane>(rsiPane).crosshairX, closeTo(x! + 18, .01));
+    await tester.tapAt(studyBounds.center);
+    await tester.pumpAndSettle();
     expect(tester.widget<ChartStudyPane>(macdPane).crosshairX, isNull);
+    expect(tester.widget<ChartStudyPane>(rsiPane).crosshairX, isNull);
 
     final initialWidth = tester.widget<ChartStudyPane>(macdPane).viewport.barWidth;
     final left = await tester.startGesture(studyBounds.center - const Offset(35, 0));
