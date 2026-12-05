@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../data/tradelab_data.dart';
 import 'chart_rolling_extrema.dart';
+import 'chart_value_prefix.dart';
 
 enum ChartStudy { rsi, atr, macd, dmi, stochastic, roc, cci, williamsR, momentum, awesomeOscillator, choppiness }
 
@@ -58,6 +59,11 @@ class ChartStudyLine {
   ChartStudyLine(this.name, List<double?> values, this.argb, {
     this.histogram = false,
   }) : values = List<double?>.unmodifiable(values);
+
+  ChartStudyLine._prefix(ChartStudyLine source, int count)
+      : name = source.name, argb = source.argb, histogram = source.histogram,
+        values = ChartValuePrefix(source.values, count);
+  ChartStudyLine prefix(int count) => ChartStudyLine._prefix(this, count);
 
   final String name;
   final List<double?> values;

@@ -39,7 +39,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('symbol-picker')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BTCUSDT').last);
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chart-source-empty')),findsNothing);
     final rect=tester.getRect(find.byKey(const Key('chart-gesture-area')));
@@ -59,14 +61,14 @@ void main() {
       }
       expect(frames.length,greaterThanOrEqualTo(120),
         reason:'Insufficient actual engine timings; cannot certify smoothness.');
-      int p95(Iterable<int> values)=>ChartFrameProfiler.percentileUs(values.toList(),.95);
       final build=[for(final f in frames)f.buildDuration.inMicroseconds];
       final raster=[for(final f in frames)f.rasterDuration.inMicroseconds];
       final total=[for(final f in frames)f.totalSpan.inMicroseconds];
-      final report={'sample_count':frames.length,'build_p95_us':p95(build),
-        'raster_p95_us':p95(raster),'latency_p95_us':p95(total),
-        'stage_over_16667':List.generate(frames.length,(i)=>build[i]>16667||raster[i]>16667).where((v)=>v).length,
-        'stage_over_8333':List.generate(frames.length,(i)=>build[i]>8333||raster[i]>8333).where((v)=>v).length,
+      final metrics=ChartFrameProfiler.summarize(buildUs:build,rasterUs:raster,totalUs:total);
+      final report={'sample_count':frames.length,'build_p95_us':metrics['buildP95Us'],
+        'raster_p95_us':metrics['rasterP95Us'],'latency_p95_us':metrics['frameP95Us'],
+        'stage_over_16667':metrics['stageOver60HzBudget'],
+        'stage_over_8333':metrics['stageOver120HzBudget'],
         'source':'actual Flutter FrameTiming; fixture; includes collected transition frames',
         'physical_device_confirmation_required':true};
       reports[name]=report;
@@ -125,6 +127,26 @@ void main() {
         await tester.pump(const Duration(milliseconds:16));
       }
       await left.up();await right.up();
+    });
+    await measure('crosshair_tracking',() async {
+      final finger=await tester.startGesture(studyCenter);
+      await tester.pump(const Duration(milliseconds:650));
+      for(var i=0;i<240;i++){
+        await finger.moveBy(Offset(i%40<20?2:-2,0));
+        await tester.pump(const Duration(milliseconds:16));
+      }
+      await finger.up();
+      await tester.tapAt(studyCenter);
+    });
+    final handle=find.byKey(const Key('chart-study-resize-handle'));
+    expect(handle,findsOneWidget);
+    await measure('study_resize',() async {
+      final finger=await tester.startGesture(tester.getCenter(handle));
+      for(var i=0;i<240;i++){
+        await finger.moveBy(Offset(0,i%40<20?-2:2));
+        await tester.pump(const Duration(milliseconds:16));
+      }
+      await finger.up();
     });
     binding.reportData ??= <String,dynamic>{};
     binding.reportData!['chart_engine_timings']=reports;

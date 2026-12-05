@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -378,6 +379,38 @@ void main() {
     expect(find.byKey(const Key('chart-source-empty')), findsOneWidget);
   });
 
+  testWidgets('professional shell and watchlist remain usable at 320 logical pixels', (tester) async {
+    final client = MockClient((request) async => http.Response('[]', 200));
+    final controller = MarketController(api: MarketApi(client: client));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(320, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    final header = tester.getRect(find.byKey(const Key('chart-reference-header')));
+    final indicator = tester.getRect(find.byKey(const Key('chart-header-indicator-action')));
+    expect(indicator.bottom, lessThanOrEqualTo(header.bottom));
+    expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);
+    await tester.tap(find.text('قائمة المراقبة').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('market-source-strip')), findsOneWidget);
+    expect(find.byKey(const Key('watchlist-row-XAUUSD')), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, 'BTC');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('watchlist-row-BTCUSDT')), findsOneWidget);
+    expect(find.byKey(const Key('watchlist-row-XAUUSD')), findsNothing);
+    await tester.tap(find.byTooltip('مسح البحث'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('watchlist-row-XAUUSD')), findsOneWidget);
+    await tester.tap(find.text('النتائج').last);
+    await tester.pumpAndSettle();
+    expect(find.text('النتائج والتحليلات'), findsOneWidget);
+    await tester.tap(find.text('الحساب').last);
+    await tester.pumpAndSettle();
+    expect(find.text('الحساب والإعدادات'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('navigation retains results and account screens', (tester) async {
     await openAtPhoneSize(tester);
     await tester.tap(find.text('النتائج').last);
@@ -391,6 +424,152 @@ void main() {
         180, scrollable: find.byType(Scrollable).last);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('dark-mode-switch')), findsOneWidget);
+  });
+
+  testWidgets('timeframe favorites update immediately and survive reopening picker', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final controller = MarketController(api: MarketApi(client: MockClient(
+      (_) async => http.Response('[]', 200))));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('timeframe-picker')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('favorite-timeframe-3m')), findsNothing);
+    final star = find.byKey(const Key('timeframe-star-3m'));
+    await tester.ensureVisible(star);
+    await tester.tap(star);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('favorite-timeframe-3m')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('timeframe-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('favorite-timeframe-3m')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const Key('timeframe-picker')),
+      matching: find.text('3m')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('go to date uses only loaded timestamps and keeps chart source', (tester) async {
+    final first = DateTime.utc(2026, 1, 1, 12).millisecondsSinceEpoch;
+    var requests = 0;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      requests++;
+      return http.Response(jsonEncode(List.generate(120, (i) {
+        final time = first + i * 60000;
+        return [time, '35000', '35200', '34700', '35100', '1', time + 59999];
+      })), 200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    final go = find.byTooltip('الانتقال إلى تاريخ');
+    await tester.ensureVisible(go);
+    await tester.tap(go);
+    await tester.pumpAndSettle();
+    expect(find.text('الانتقال إلى تاريخ (UTC)'), findsOneWidget);
+    await tester.tap(find.text('انتقال'));
+    await tester.pumpAndSettle();
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    final dynamic painter = tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    final viewport = painter.viewport as ChartViewport;
+    expect(viewport.scrollBars, greaterThan(0));
+    expect(requests, 1);
+    expect(find.text('شموع Binance'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('watchlist opens chart and never retains another instrument candles', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final client = MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      expect(request.url.queryParameters['symbol'], 'BTCUSDT');
+      return http.Response(jsonEncode([
+        [1700000000000, '35000', '35200', '34700', '35100', '1', 1700000899999],
+        [1700000900000, '35100', '35300', '35000', '35250', '1', 1700001799999],
+      ]), 200);
+    });
+    final controller = MarketController(api: MarketApi(client: client));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('قائمة المراقبة').last);
+    await tester.pumpAndSettle();
+    final btc = find.byKey(const Key('watchlist-row-BTCUSDT'));
+    await tester.ensureVisible(btc);
+    await tester.tap(btc);
+    await tester.pumpAndSettle();
+    expect(find.text('شموع Binance'), findsOneWidget);
+    expect(find.byKey(const Key('chart-source-empty')), findsNothing);
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'XAU');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chart-symbol-option-BTCUSDT')), findsNothing);
+    await tester.tap(find.byKey(const Key('chart-symbol-option-XAUUSD')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chart-source-empty')), findsOneWidget);
+    expect(find.text('شموع Binance'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('late Binance history cannot repaint unlinked gold chart', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final delayed = Completer<http.Response>();
+    var requests = 0;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) {
+      if (request.url.path == '/api/v3/klines') {
+        requests++;
+        return delayed.future;
+      }
+      return Future.value(http.Response('[]', 200));
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(requests, 1);
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.byKey(const Key('chart-symbol-option-XAUUSD')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    delayed.complete(http.Response(jsonEncode([
+      [1700000000000, '35000', '35200', '34700', '35100', '1', 1700000899999],
+      [1700000900000, '35100', '35300', '35000', '35250', '1', 1700001799999],
+    ]), 200));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chart-source-empty')), findsOneWidget);
+    expect(find.text('شموع Binance'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('switching to Binance loads verified candles, not design fixtures', (tester) async {
@@ -413,13 +592,15 @@ void main() {
     await tester.tap(find.byKey(const Key('symbol-picker')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'symbol picker layout');
-    await tester.tap(find.text('BTCUSDT').last);
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'Binance chart layout');
     expect(find.text('شموع Binance'), findsOneWidget);
     // Source details remain accessible in the chart-header tooltip, rather
     // than occupying the deleted footer below the drawing toolbar.
-    expect(find.byTooltip('شموع Binance · آخر بيانات مصدر موثق'), findsOneWidget);
+    expect(find.byTooltip('شموع Binance · آخر شمعة 22:28 UTC'), findsOneWidget);
     expect(find.textContaining('شموع Binance ·'), findsNothing);
     expect(find.textContaining('جارِ تحميل شموع'), findsNothing);
     expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);
@@ -477,7 +658,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chart-native-study-pane-macd')), findsOneWidget);
     expect(find.byKey(const Key('chart-native-study-pane-rsi')), findsOneWidget);
-    final stack = tester.getRect(find.byKey(const Key('chart-study-stack')));
+    final stackFinder = find.byKey(const Key('chart-study-stack'));
+    final resizeHandle = find.byKey(const Key('chart-study-resize-handle'));
+    final initialStack = tester.getRect(stackFinder);
+    expect(resizeHandle, findsOneWidget);
+    await tester.drag(resizeHandle, const Offset(0, -45));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(stackFinder).height, greaterThan(initialStack.height));
+    final resetAt = tester.getCenter(resizeHandle);
+    await tester.tapAt(resetAt);
+    await tester.pump(const Duration(milliseconds: 70));
+    await tester.tapAt(resetAt);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(stackFinder).height, closeTo(initialStack.height, 2));
+    final stack = tester.getRect(stackFinder);
     final sharedRuler = find.byKey(const Key('chart-shared-time-ruler'));
     expect(sharedRuler, findsOneWidget);
     final ruler = tester.getRect(sharedRuler);
@@ -498,6 +692,13 @@ void main() {
     expect(rulerPainter.crosshairX, studyPane.crosshairX);
     await gesture.up();
     await tester.pumpAndSettle();
+    expect(tester.widget<ChartStudyPane>(
+      find.byKey(const Key('chart-native-study-pane-macd'))).crosshairX,
+      studyPane.crosshairX);
+    await tester.tapAt(pricePane.center);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChartStudyPane>(
+      find.byKey(const Key('chart-native-study-pane-macd'))).crosshairX, isNull);
 
     final studyGesture = find.byKey(const Key('chart-study-gesture-macd'));
     final macdPane = find.byKey(const Key('chart-native-study-pane-macd'));
@@ -510,10 +711,16 @@ void main() {
     expect(tester.widget<ChartStudyPane>(rsiPane).crosshairX, x);
     await press.moveBy(const Offset(18, 0));
     await tester.pump();
-    expect(tester.widget<ChartStudyPane>(macdPane).crosshairX, closeTo(x! + 18, .01));
+    final movedX = x! + 18;
+    expect(tester.widget<ChartStudyPane>(macdPane).crosshairX, closeTo(movedX, .01));
     await press.up();
     await tester.pumpAndSettle();
+    expect(tester.widget<ChartStudyPane>(macdPane).crosshairX, closeTo(movedX, .01));
+    expect(tester.widget<ChartStudyPane>(rsiPane).crosshairX, closeTo(movedX, .01));
+    await tester.tapAt(studyBounds.center);
+    await tester.pumpAndSettle();
     expect(tester.widget<ChartStudyPane>(macdPane).crosshairX, isNull);
+    expect(tester.widget<ChartStudyPane>(rsiPane).crosshairX, isNull);
 
     final initialWidth = tester.widget<ChartStudyPane>(macdPane).viewport.barWidth;
     final left = await tester.startGesture(studyBounds.center - const Offset(35, 0));
@@ -577,7 +784,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('symbol-picker')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BTCUSDT').last);
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pumpAndSettle();
     expect(historyRequests, 1);
     final chart = find.byKey(const Key('chart-gesture-area'));
@@ -752,7 +961,128 @@ void main() {
     expect((painter().priceScale as ChartPriceScale).inverted, isTrue);
     expect(identical(painter().candles, original), isTrue);
     expect(painter().shortPositions.single.entry, 35080.123456789);
-    expect(historyRequests, 1);
+    // This long interaction sequence crosses the 30-second refresh tick.
+    // The single scheduled refresh must preserve the original OHLC object.
+    expect(historyRequests, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('closed Binance refresh works without alerts and recovers without clearing history', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    var requests = 0, count = 3;
+    var fail = false;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]',200);
+      requests++;
+      if (fail) return http.Response('unavailable',503);
+      return http.Response(jsonEncode(List.generate(count,(i) {
+        final t = 1700000000000+i*60000;
+        return [t,'35000','35200','34700','35100','1',t+59999];
+      })),200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390,844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller:controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')),'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    dynamic painter() => tester.widget<CustomPaint>(find.descendant(
+      of:chart,matching:find.byType(CustomPaint)).first).painter;
+    expect(painter().candles.length,3);
+    expect(requests,1);
+    count = 4;
+    await tester.pump(const Duration(seconds:31));
+    await tester.pumpAndSettle();
+    expect(requests,2);
+    expect(painter().candles.length,4);
+    fail = true;
+    await tester.pump(const Duration(seconds:30));
+    await tester.pumpAndSettle();
+    expect(requests,3);
+    expect(find.byKey(const Key('chart-refresh-warning')),findsOneWidget);
+    expect(painter().candles.length,4);
+    fail = false;
+    count = 5;
+    await tester.tap(find.text('إعادة الاتصال'));
+    await tester.pumpAndSettle();
+    expect(requests,4);
+    expect(find.byKey(const Key('chart-refresh-warning')),findsNothing);
+    expect(painter().candles.length,5);
+    expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('comparison and price alert pages execute with verified source fixtures',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    var btcRequests = 0, ethRequests = 0;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      final eth = request.url.queryParameters['symbol'] == 'ETHUSDT';
+      if (eth) { ethRequests++; } else { btcRequests++; }
+      final p = eth ? 2000 : 35000;
+      return http.Response(jsonEncode(List.generate(3, (i) {
+        final time = 1700000000000 + i * 60000;
+        return [time, '${p + i * 10}', '${p + i * 10 + 20}',
+          '${p + i * 10 - 5}', '${p + i * 10 + 5}', '1', time + 59999];
+      })), 200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    Future<void> open(String action) async {
+      await tester.tap(find.byTooltip('محور التحليل'));
+      await tester.pumpAndSettle();
+      final tile = find.byKey(Key('analysis-action-$action'));
+      await tester.ensureVisible(tile);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+    }
+    await open('compare');
+    await tester.tap(find.byKey(const Key('compare-symbol-ETHUSDT')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('compare-chart-gesture')), findsOneWidget);
+    expect(find.byKey(const Key('compare-range')), findsOneWidget);
+    expect(ethRequests, 1);
+    expect(btcRequests, 1);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await open('alerts');
+    await tester.enterText(find.byKey(const Key('price-alert-target')), '35010');
+    await tester.tap(find.byKey(const Key('price-alert-arm')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('price-alert-1')), findsOneWidget);
+    expect(find.text('مسلّح · ينتظر إغلاقًا جديدًا'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('price-alert-state-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('متوقف مؤقتًا'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('price-alert-state-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('مسلّح · ينتظر إغلاقًا جديدًا'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('شموع Binance'), findsOneWidget);
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    final dynamic painter = tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    expect(painter.alertLevels, [35010.0]);
+    final stored = await const FlutterSecureStorage().read(key: 'tradelab-price-alerts-v1');
+    expect(stored, contains('35010'));
     expect(tester.takeException(), isNull);
   });
 
@@ -777,7 +1107,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('symbol-picker')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BTCUSDT').last);
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pumpAndSettle();
     expect(historyRequests, 1);
     expect(find.text('شموع Binance'), findsOneWidget);

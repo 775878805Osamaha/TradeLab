@@ -13,6 +13,20 @@ void main() {
         throwsArgumentError);
   });
 
+  test('stage budgets and end-to-end latency are independent metrics', () {
+    final m = ChartFrameProfiler.summarize(
+      buildUs: [4000, 9000, 17000],
+      rasterUs: [6000, 3000, 18000],
+      totalUs: [12000, 14000, 40000]);
+    expect(m['count'], 3);
+    expect(m['stageOver60HzBudget'], 1);
+    expect(m['stageOver120HzBudget'], 2);
+    expect(m['framesOver8ms'], 3);
+    expect(m['frameP95Us'], 40000);
+    expect(() => ChartFrameProfiler.summarize(
+      buildUs: [10], rasterUs: [], totalUs: [15]), throwsArgumentError);
+  });
+
   test('profiler is opt-in by default in test and release', () {
     expect(ChartFrameProfiler.enabled, isFalse);
   });

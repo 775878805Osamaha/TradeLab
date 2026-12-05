@@ -16,7 +16,16 @@ abstract class PaperJournalStore {
 class SqlitePaperJournalStore implements PaperJournalStore {
   Future<Database>? _opening;
 
-  Future<Database> get _database => _opening ??= _open();
+  Future<Database> get _database async {
+    final opening = _opening ??= _open();
+    try {
+      return await opening;
+    } catch (_) {
+      // A failed open must not permanently poison subsequent retries.
+      if (identical(_opening, opening)) _opening = null;
+      rethrow;
+    }
+  }
 
   Future<Database> _open() async {
     final directory = await getDatabasesPath();

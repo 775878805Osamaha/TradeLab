@@ -1,11 +1,17 @@
 import 'dart:math' as math;
 
 import '../data/tradelab_data.dart';
+import 'chart_value_prefix.dart';
 
 class ChartSupertrendValues {
   ChartSupertrendValues(List<double?> up, List<double?> down)
       : up = List<double?>.unmodifiable(up),
         down = List<double?>.unmodifiable(down);
+
+  ChartSupertrendValues._prefix(ChartSupertrendValues source, int count)
+      : up = ChartValuePrefix(source.up, count),
+        down = ChartValuePrefix(source.down, count);
+  ChartSupertrendValues prefix(int count) => ChartSupertrendValues._prefix(this, count);
 
   final List<double?> up;
   final List<double?> down;

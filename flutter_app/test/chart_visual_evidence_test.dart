@@ -15,6 +15,10 @@ import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/screens/chart_screen.dart';
+import 'package:tradelab_flutter/main.dart';
+import 'package:tradelab_flutter/paper/paper_journal_controller.dart';
+import 'package:tradelab_flutter/paper/paper_journal_store.dart';
+import 'package:tradelab_flutter/paper/paper_ledger.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:tradelab_flutter/chart/drawing_tools_sheet.dart';
@@ -29,6 +33,31 @@ Future<void> loadEvidenceFont(String family, String variable) async {
   await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
 }
 
+// Test-only store: deliberately isolated from the user's database.
+class _EvidenceJournalStore implements PaperJournalStore {
+  @override
+  Future<List<LedgerEntry>> list(String key) async => [
+    LedgerEntry(id: 1, accountKey: key, kind: LedgerKind.deposit,
+      timestampMs: 1700000000000, amount: 1000),
+    LedgerEntry(id: 2, accountKey: key, kind: LedgerKind.closedTrade,
+      timestampMs: 1700003600000, symbol: 'XAUUSD', side: PaperSide.buy,
+      quantity: 2, entryPrice: 2000, exitPrice: 2020),
+    LedgerEntry(id: 3, accountKey: key, kind: LedgerKind.closedTrade,
+      timestampMs: 1700007200000, symbol: 'XAUUSD', side: PaperSide.sell,
+      quantity: 1, entryPrice: 2020, exitPrice: 2030),
+  ];
+  @override
+  Future<void> add(LedgerEntry entry) async => throw UnsupportedError('capture only');
+  @override
+  Future<void> delete(String accountKey, int id) async => throw UnsupportedError('capture only');
+  @override
+  Future<void> closeTrade(String accountKey, int id,
+      {required double exitPrice, required int timestampMs}) async =>
+      throw UnsupportedError('capture only');
+  @override
+  Future<void> close() async {}
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['TRADELAB_CAPTURE_EVIDENCE'] == '1';
@@ -38,6 +67,74 @@ void main() {
     await loadEvidenceFont('Noto Sans Arabic','EVIDENCE_ARABIC');
     await loadEvidenceFont('MaterialIcons','EVIDENCE_ICONS');
   });
+  for (final dark in [false, true]) {
+    testWidgets('capture complete redesigned application shell dark=$dark', (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      await tester.binding.setSurfaceSize(const Size(390, 844));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final market = MarketController(api: MarketApi(client: MockClient((request) async {
+        if (request.url.path == '/api/v3/klines') {
+          return http.Response(jsonEncode(List.generate(120, (i) {
+            final ms = 1700000000000 + i * 900000;
+            final open = 35000 + 60 * math.sin(i * .2) + i;
+            final close = open + (i.isEven ? 15 : -12);
+            return [ms, open.toStringAsFixed(2), (math.max(open, close) + 8).toStringAsFixed(2),
+              (math.min(open, close) - 8).toStringAsFixed(2), close.toStringAsFixed(2), '1', ms + 899999];
+          })), 200);
+        }
+        return http.Response('{"error":"offline test fixture"}', 503);
+      })));
+      addTearDown(market.dispose);
+      final journal = PaperJournalController(store: _EvidenceJournalStore());
+      addTearDown(journal.dispose);
+      const key = Key('full-shell-evidence');
+      final theme = dark ? TradeTheme.dark() : TradeTheme.light();
+      await tester.pumpWidget(RepaintBoundary(key: key, child: MaterialApp(debugShowCheckedModeBanner: false,
+        locale: const Locale('ar'), supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
+        theme: theme.copyWith(textTheme: theme.textTheme.apply(
+          fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'])),
+        builder: (context, child) => Directionality(textDirection: TextDirection.rtl,
+          child: child ?? const SizedBox.shrink()),
+        home: TradeLabShell(controller: market, journal: journal,
+          darkMode: dark, onDarkModeChanged: (_) {}),
+      )));
+      await tester.pumpAndSettle();
+      final dir = Directory('build/chart_visual_evidence')..createSync(recursive: true);
+      Future<void> capture(String screen) async {
+        expect(tester.takeException(), isNull);
+        final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+        final bytes = await tester.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 2);
+          try {
+            final data = await image.toByteData(format: ui.ImageByteFormat.png);
+            return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+          } finally { image.dispose(); }
+        });
+        File('${dir.path}/shell-${dark ? "dark" : "light"}-$screen.png').writeAsBytesSync(bytes!);
+      }
+      await tester.tap(find.byKey(const Key('symbol-picker')));
+      await tester.pumpAndSettle();
+      await capture('symbol-picker');
+      await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+      await tester.pumpAndSettle();
+      await capture('symbol-search');
+      await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+      await tester.pumpAndSettle();
+      await capture('chart');
+      for (final (label, screen) in [('قائمة المراقبة', 'watchlist'), ('النتائج', 'results'), ('الحساب', 'account')]) {
+        await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(label)));
+        await tester.pumpAndSettle();
+        if (screen == 'results') {
+          expect(journal.error, isNull);
+          expect(find.text('+30.00 USD'), findsWidgets);
+        }
+        await capture(screen);
+      }
+    }, skip: !enabled);
+  }
   for (final width in [320.0, 390.0]) {
     for (final dark in [false, true]) {
       testWidgets('capture actual chart render and touch states $width dark=$dark',
@@ -82,7 +179,9 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('symbol-picker')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('BTCUSDT').last);
+        await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('chart-source-empty')),findsNothing);
         final chart=find.byKey(const Key('chart-gesture-area'));
@@ -113,7 +212,10 @@ void main() {
           final wave = tester.getRect(find.byKey(const Key('chart-wave-badge')));
           final shared = find.byKey(const Key('chart-shared-time-ruler'));
           final hasStudies = shared.evaluate().isNotEmpty;
-          expect(pricePane.bottom - rail.bottom, greaterThanOrEqualTo(hasStudies ? 8 : 32));
+          // Flutter layout uses doubles; accept rounding noise only,
+          // not a measurable reduction of the required clearance.
+          expect(pricePane.bottom - rail.bottom + 1e-9,
+            greaterThanOrEqualTo(hasStudies ? 8 : 32));
           expect(status.right, lessThanOrEqualTo(wave.left));
           evidence.add({'file':name,'phase':phase,'barWidth':v.barWidth,
             'rail_clearance_dp':pricePane.bottom-rail.bottom,
@@ -186,12 +288,22 @@ void main() {
         expect(macd, findsOneWidget);
         expect(find.byKey(const Key('chart-shared-time-ruler')), findsOneWidget);
         await capture('studies');
+        final handle = find.byKey(const Key('chart-study-resize-handle'));
+        await tester.drag(handle, const Offset(0, -30));
+        await tester.pumpAndSettle();
+        await capture('studies-resized');
         final gesture = await tester.startGesture(tester.getCenter(macd));
         await tester.pump(const Duration(milliseconds: 650));
         expect(tester.widget<ChartStudyPane>(macd).crosshairX, isNotNull);
         await capture('study-crosshair');
         await gesture.up();
         await tester.pumpAndSettle();
+        expect(tester.widget<ChartStudyPane>(macd).crosshairX, isNotNull);
+        await capture('study-crosshair-retained');
+        await tester.tap(macd);
+        await tester.pumpAndSettle();
+        expect(tester.widget<ChartStudyPane>(macd).crosshairX, isNull);
+        await capture('study-crosshair-dismissed');
         expect(tester.takeException(),isNull);
         File('${dir.path}/$prefix.json').writeAsStringSync(jsonEncode({
           'source':'actual TradeLab ChartScreen rendered by Flutter widget test',

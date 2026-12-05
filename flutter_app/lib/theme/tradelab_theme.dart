@@ -54,11 +54,11 @@ abstract final class TradeColors {
   static const panelCheckerDark = Color(0xFFAAAAAF);
   static const gold = Color(0xFFF5A623);
 
-  static const lightCanvas = Color(0xFFF4F6FA);
+  static const lightCanvas = Color(0xFFF7F8FA);
   static const lightSurface = Colors.white;
   static const lightElevated = Color(0xFFE8ECF3);
-  static const lightBorder = Color(0xFFCBD2DF);
-  static const lightText = Color(0xFF192231);
+  static const lightBorder = Color(0xFFE2E5EA);
+  static const lightText = Color(0xFF161A23);
   static const lightSecondary = Color(0xFF526176);
 
   static const darkCanvas = Color(0xFF131722);
@@ -76,7 +76,7 @@ abstract final class TradeSpacing {
   static const md = 16.0;
   static const lg = 24.0;
   static const xl = 32.0;
-  static const radius = 14.0;
+  static const radius = 10.0;
 }
 
 abstract final class TradeTheme {
@@ -98,6 +98,8 @@ abstract final class TradeTheme {
       surface: surface,
       onSurface: foreground,
       outline: outline,
+      outlineVariant: outline,
+      onSurfaceVariant: dark ? TradeColors.darkSecondary : TradeColors.lightSecondary,
       error: TradeColors.negative,
     );
     return ThemeData(
@@ -124,28 +126,33 @@ abstract final class TradeTheme {
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: surface,
-        height: 60,
-        indicatorColor: const Color(0xFF101010),
+        height: 58,
+        elevation: 0,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: Colors.transparent,
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+          size: 23, color: states.contains(WidgetState.selected)
+            ? TradeColors.blue : (dark ? TradeColors.darkSecondary : TradeColors.lightSecondary))),
         labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
           fontSize: 12,
           fontWeight: states.contains(WidgetState.selected)
               ? FontWeight.w700
               : FontWeight.w500,
           color: states.contains(WidgetState.selected)
-              ? (dark ? Colors.white : const Color(0xFF101010))
+              ? TradeColors.blue
               : (dark ? TradeColors.darkSecondary : TradeColors.lightSecondary),
         )),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: dark ? TradeColors.darkElevated : Colors.white,
+        fillColor: dark ? TradeColors.darkElevated : const Color(0xFFF5F6F8),
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: outline),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(8),
           borderSide: BorderSide(color: outline),
         ),
       ),
@@ -156,7 +163,18 @@ abstract final class TradeTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
         labelStyle: TextStyle(color: foreground, fontSize: 12),
       ),
-      dividerColor: outline.withValues(alpha: .65),
+      dividerColor: outline,
+      filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
+        backgroundColor: TradeColors.blue, foregroundColor: Colors.white,
+        minimumSize: const Size(0, 44), elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
+        foregroundColor: foreground, side: BorderSide(color: outline),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)))),
+      bottomSheetTheme: BottomSheetThemeData(backgroundColor: surface,
+        surfaceTintColor: Colors.transparent, elevation: 0,
+        shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(18)))),
       splashFactory: InkRipple.splashFactory,
     );
   }

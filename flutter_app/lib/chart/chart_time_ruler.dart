@@ -85,6 +85,7 @@ class ChartTimeRulerPainter extends CustomPainter {
     }
 
     if (validTimes) {
+      final labels = <({double x, TextPainter painter, bool major})>[];
       for (final mark in ChartSourceTimeGrid.visible(viewport: viewport,
           plotWidth: axis, candleCount: candleCount)) {
         if (timestamps[mark.index] <= 0) continue;
@@ -106,10 +107,18 @@ class ChartTimeRulerPainter extends CustomPainter {
           textDirection: weekday ? TextDirection.rtl : TextDirection.ltr,
           maxLines: 1,
         )..layout();
-        if (layout.reserveCentered(centerX: mark.x, width: painter.width)) {
-          painter.paint(canvas, Offset(mark.x - painter.width / 2, 4));
-        }
-        painter.dispose();
+        labels.add((x: mark.x, painter: painter, major: weekday || label.major));
+      }
+      final accepted = layout.reservePrioritized([
+        for (final label in labels)
+          (centerX: label.x, width: label.painter.width, major: label.major),
+      ]);
+      for (final index in accepted) {
+        final label = labels[index];
+        label.painter.paint(canvas, Offset(label.x - label.painter.width / 2, 4));
+      }
+      for (final label in labels) {
+        label.painter.dispose();
       }
       final (first, end) = viewport.visibleIndices(
         plotWidth: axis, candleCount: candleCount, overdraw: 0);

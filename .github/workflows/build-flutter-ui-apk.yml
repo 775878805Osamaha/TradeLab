@@ -1,8 +1,11 @@
 name: TradeLab Flutter UI Preview APK
 
-# Cost-control: manually dispatch builds and tests only when requested.
+# Cost-control: build only on manual dispatch or an explicit release request on main.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['flutter_app/tool/apk-build-request.json']
 permissions:
   # A prerelease exposes the APK itself rather than forcing Android users to
   # extract the ZIP wrapper used for GitHub Actions artifacts.

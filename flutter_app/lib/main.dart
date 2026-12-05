@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'dart:async';
+
 import 'data/market_controller.dart';
+import 'data/tradelab_data.dart';
+import 'data/watchlist_controller.dart';
 import 'paper/paper_journal_controller.dart';
 import 'paper/paper_journal_store.dart';
 
@@ -108,6 +112,8 @@ class _TradeLabShellState extends State<TradeLabShell> {
   // TradingView community/discovery screens to fill a five-tab reference.
   // Chart opens in ANALYSIS mode, never an implicit Replay session.
   int _selectedIndex = 1;
+  final _watchlist = WatchlistController();
+  final _symbolRequest = ValueNotifier<TradeSymbol?>(null);
   late final MarketController _market = widget.controller ?? MarketController();
   late final PaperJournalController _journal = widget.journal ??
       PaperJournalController(store: SqlitePaperJournalStore());
@@ -115,6 +121,7 @@ class _TradeLabShellState extends State<TradeLabShell> {
   @override
   void initState() {
     super.initState();
+    unawaited(_watchlist.load());
     _market.addListener(_onAccountChanged);
     _journal.useAccount(_market.accountId);
     if (widget.controller == null) _market.initialize();
@@ -129,6 +136,8 @@ class _TradeLabShellState extends State<TradeLabShell> {
   @override
   void dispose() {
     _market.removeListener(_onAccountChanged);
+    _watchlist.dispose();
+    _symbolRequest.dispose();
     if (widget.controller == null) _market.dispose();
     if (widget.journal == null) _journal.dispose();
     super.dispose();
@@ -139,22 +148,22 @@ class _TradeLabShellState extends State<TradeLabShell> {
     final destinations = const [
       NavigationDestination(
         icon: Icon(Icons.bookmark_border),
-        selectedIcon: Icon(Icons.bookmark, color: Colors.white),
+        selectedIcon: Icon(Icons.bookmark, color: TradeColors.blue),
         label: 'قائمة المراقبة',
       ),
       NavigationDestination(
         icon: Icon(Icons.show_chart_outlined),
-        selectedIcon: Icon(Icons.show_chart, color: Colors.white),
+        selectedIcon: Icon(Icons.show_chart, color: TradeColors.blue),
         label: 'رسوم بيانية',
       ),
       NavigationDestination(
         icon: Icon(Icons.bar_chart_outlined),
-        selectedIcon: Icon(Icons.bar_chart, color: Colors.white),
+        selectedIcon: Icon(Icons.bar_chart, color: TradeColors.blue),
         label: 'النتائج',
       ),
       NavigationDestination(
         icon: Icon(Icons.account_balance_outlined),
-        selectedIcon: Icon(Icons.account_balance, color: Colors.white),
+        selectedIcon: Icon(Icons.account_balance, color: TradeColors.blue),
         label: 'الحساب',
       ),
     ];
@@ -171,8 +180,14 @@ class _TradeLabShellState extends State<TradeLabShell> {
               child: IndexedStack(
                 index: _selectedIndex,
                 children: [
-                  MarketsScreen(controller: _market),
-                  ChartScreen(controller: _market, journal: _journal,
+                  MarketsScreen(controller: _market, watchlist: _watchlist,
+                    onOpenSymbol: (symbol) {
+                      _symbolRequest.value = symbol;
+                      _symbolRequest.value = null;
+                      setState(() => _selectedIndex = 1);
+                    }),
+                  ChartScreen(controller: _market, journal: _journal, active: _selectedIndex == 1,
+                    watchlist: _watchlist, symbolRequest: _symbolRequest,
                     onOpenAccount: () => setState(() => _selectedIndex = 3)),
                   ResultsScreen(controller: _market, journal: _journal),
                   AccountScreen(
@@ -186,14 +201,16 @@ class _TradeLabShellState extends State<TradeLabShell> {
           ],
         ),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outline))),
+        child: NavigationBar(
         selectedIndex: _selectedIndex,
         destinations: destinations,
         onDestinationSelected: (index) {
           setState(() => _selectedIndex = index);
           if (index == 0) _market.refreshQuotes();
         },
-      ),
+      )),
     );
   }
 }
@@ -204,35 +221,30 @@ class MarketSourceNotice extends StatelessWidget {
   final MarketController controller;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        label: 'حالة ربط مصادر بيانات السوق',
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          color: TradeColors.blue.withValues(alpha: .08),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.link_outlined,
-                  size: 15, color: TradeColors.blue),
-              const SizedBox(width: 7),
-              Flexible(
-                child: Text(
-                  controller.ctraderConnected
-                    ? 'cTrader مرتبط للقراءة فقط · بيانات الرموز الأخرى حسب مصدرها'
-                    : controller.binanceConnected
-                      ? 'Binance متصل · cTrader يتطلب ربط حسابك'
-                      : 'cTrader غير مرتبط · لا تُعرض شموع الذهب والفوركس قبل تسجيل الدخول',
-                  maxLines: 2,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: TradeColors.blue,
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget status(String label, bool connected) => Expanded(
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Icon(Icons.circle, size: 7, color: connected ? TradeColors.positive : colors.onSurfaceVariant),
+        const SizedBox(width: 6),
+        Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant, fontWeight: FontWeight.w600))),
+      ]),
+    );
+    return Semantics(label: 'حالة ربط مصادر بيانات السوق',
+      child: Container(
+        key: const Key('market-source-strip'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(color: colors.surface,
+          border: Border(bottom: BorderSide(color: colors.outlineVariant))),
+        child: Row(children: [
+          status(controller.ctraderConnected ? 'cTrader · قراءة فقط' : 'cTrader · غير مرتبط',
+            controller.ctraderConnected),
+          Container(width: 1, height: 12, color: colors.outlineVariant),
+          status(controller.binanceConnected ? 'Binance · متصل' : 'Binance · لا أسعار بعد',
+            controller.binanceConnected),
+        ]),
+      ),
+    );
+  }
 }

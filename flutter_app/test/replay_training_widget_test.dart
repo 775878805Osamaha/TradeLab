@@ -37,7 +37,9 @@ void main() {
     expect(find.byKey(const Key('symbol-picker')), findsOneWidget);
     await tester.tap(find.byKey(const Key('symbol-picker')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BTCUSDT').last);
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pumpAndSettle();
     // Stop waiting once verified broker bars have actually been rendered.
     // A bounded readiness check produces a specific failure instead of

@@ -44,7 +44,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('symbol-picker')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('BTCUSDT').last);
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pumpAndSettle();
     expect(requests, 1);
     expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);

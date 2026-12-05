@@ -30,6 +30,24 @@ class ChartTimeAxisLabelLayout {
     return true;
   }
 
+  /// Reserve important calendar/session labels before ordinary clock marks.
+  /// Preserve source order within each priority and never displace a badge
+  /// that was reserved before this call.
+  List<int> reservePrioritized(
+      List<({double centerX, double width, bool major})> candidates) {
+    final accepted = <int>[];
+    for (final major in [true, false]) {
+      for (var i = 0; i < candidates.length; i++) {
+        final candidate = candidates[i];
+        if (candidate.major != major) continue;
+        if (reserveCentered(centerX: candidate.centerX, width: candidate.width)) {
+          accepted.add(i);
+        }
+      }
+    }
+    return accepted;
+  }
+
   /// Draw only when the complete measured label fits the available space.
   bool reserveCentered({required double centerX, required double width}) {
     if (!centerX.isFinite || !width.isFinite || width <= 0) {

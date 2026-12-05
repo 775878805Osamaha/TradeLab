@@ -33,7 +33,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
     'إحصائيات الصفقات', 'النتائج اليومية',
   ];
   static const _periods = [
-    'إجمالي', 'الكل', 'سنة', '6 أشهر', '3 أشهر', 'شهر', 'أسبوع', 'مخصص',
+    'إجمالي', 'سنة', '6 أشهر', '3 أشهر', 'شهر', 'أسبوع', 'مخصص',
   ];
   static const _stats = [
     ('نسبة الفوز', Icons.donut_small),
@@ -147,35 +147,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
         color: colors.surface,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text('النتائج والتحليلات',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ))),
-            TradeStatusChip(
-              label: widget.controller.ctraderConnected
-                  ? 'cTrader متصل'
-                  : 'لا يوجد سجل تداول',
-              connected: widget.controller.ctraderConnected,
-            ),
-          ]),
-          const SizedBox(height: 12),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              for (var i = 0; i < _pages.length; i++)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: ChoiceChip(
-                    label: Text(_pages[i]),
-                    selected: _page == i,
-                    onSelected: (_) => setState(() => _page = i),
-                  ),
-                ),
-            ]),
-          ),
+          const TradePageHeading(title: 'النتائج والتحليلات',
+            subtitle: 'أداء التداول التجريبي · السجل المحلي'),
+          const SizedBox(height: 8),
+          TradeTextTabs(labels: _pages, selected: _page,
+            onSelect: (index) => setState(() => _page = index)),
         ]),
       ),
+      const Divider(height: 1),
       Expanded(child: ListView(padding: const EdgeInsets.all(16), children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -197,7 +176,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
         TradeSurface(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(children: [
-              const Icon(Icons.lock_outline, color: TradeColors.blue, size: 20),
+              const Icon(Icons.account_balance_wallet_outlined, color: TradeColors.blue, size: 20),
               const SizedBox(width: 8),
               const Expanded(child: Text('دفتر التداول التجريبي المحلي',
                 style: TextStyle(fontWeight: FontWeight.w800))),
@@ -215,19 +194,27 @@ class _ResultsScreenState extends State<ResultsScreen> {
             const SizedBox(height: 6),
             Text(journal == null
               ? 'حساب cTrader متصل لقراءة أسعار السوق. نتائج التداول التجريبي تحتاج إلى نقل سجل Room من تطبيق Android القديم أو تسجيل الصفقات في قاعدة Flutter مستقلة. لن نعرض أرصدة أو أرباحًا مفترضة.'
-              : 'بيانات محفوظة على هذا الهاتف فقط، منفصلة عن Room وcTrader. أضف صفقة مغلقة أو إيداعًا أو سحبًا من سجلاتك. لا تُرسل أوامر إلى الوسيط.',
+              : 'سجل محلي مستقل · لا تُرسل أوامر إلى الوسيط.',
               style: Theme.of(context).textTheme.bodySmall),
             if (journal?.busy == true) const LinearProgressIndicator(),
-            if (journal?.error != null)
+            if (journal?.error != null) ...[
+              const SizedBox(height: 8),
               Text(journal!.error!, style: TextStyle(color: colors.error)),
+              TextButton.icon(
+                key: const Key('retry-paper-journal'),
+                onPressed: journal.busy ? null : () => journal.refresh(),
+                icon: const Icon(Icons.refresh, size: 18),
+                label: const Text('إعادة تحميل السجل'),
+              ),
+            ],
           ],
         )),
         const SizedBox(height: 14),
         if (_page == 0) ...[
-          _openPositions(),
-          const SizedBox(height: 16),
           const TradeSectionTitle('ملخص الحساب'),
           _summary(report),
+          const SizedBox(height: 16),
+          _openPositions(),
           const SizedBox(height: 20),
           _curve(report),
           const SizedBox(height: 20),
@@ -259,7 +246,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
         crossAxisCount: 2,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
-        childAspectRatio: 1.35,
+        mainAxisExtent: 126,
         children: [
           _metric('صافي الربح', Icons.trending_up, TradeColors.positive,
             report.trades.isEmpty ? null : _money(report.netProfit, signed: true)),
@@ -276,14 +263,16 @@ class _ResultsScreenState extends State<ResultsScreen> {
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            Expanded(child: Text(title, maxLines: 1,
+            Expanded(child: Text(title, maxLines: 2,
                 style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
             Icon(icon, color: color, size: 19),
           ]),
           const Spacer(),
           FittedBox(fit: BoxFit.scaleDown,
             child: Text(value ?? '—', textDirection: TextDirection.ltr,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900))),
+              style: TextStyle(fontSize: 21, color: title == 'صافي الربح' && value != null
+                ? (value.startsWith('-') ? TradeColors.negative : TradeColors.positive)
+                : Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w700))),
           Text(value == null ? 'لا توجد بيانات' : 'سجل محلي محقق',
               style: TextStyle(fontSize: 11,
               color: Theme.of(context).colorScheme.onSurfaceVariant)),
@@ -323,7 +312,8 @@ class _ResultsScreenState extends State<ResultsScreen> {
     final duration = report.averageTradeMinutes;
     final values = <String>[
       report.winRate == null ? '—' : '${report.winRate!.toStringAsFixed(1)}%',
-      '${report.tradeCount}',
+      widget.journal?.error != null || widget.journal?.busy == true || widget.journal == null
+          ? '—' : '${report.tradeCount}',
       report.profitFactor == null ? '—' : report.profitFactor!.isInfinite
           ? '∞' : report.profitFactor!.toStringAsFixed(2),
       report.trades.isEmpty ? '—' : _money(report.maxDrawdown),
@@ -336,13 +326,14 @@ class _ResultsScreenState extends State<ResultsScreen> {
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const TradeSectionTitle('إحصائيات الصفقات'),
-        GridView.builder(
+        LayoutBuilder(builder: (context, constraints) => GridView.builder(
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           itemCount: _stats.length,
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8,
-            childAspectRatio: .97,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: constraints.maxWidth >= 420 ? 3 : 2,
+            mainAxisSpacing: 8, crossAxisSpacing: 8,
+            mainAxisExtent: 110,
           ),
           itemBuilder: (context, index) => TradeSurface(
             padding: const EdgeInsets.all(8),
@@ -357,7 +348,7 @@ class _ResultsScreenState extends State<ResultsScreen> {
                   style: const TextStyle(fontSize: 10, height: 1.2)),
             ]),
           ),
-        ),
+        )),
       ]);
   }
 

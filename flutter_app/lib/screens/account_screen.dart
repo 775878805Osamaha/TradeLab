@@ -25,25 +25,20 @@ class AccountScreen extends StatelessWidget {
   Widget _content(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return ListView(padding: const EdgeInsets.all(16), children: [
-      Text('الحساب والإعدادات',
-          style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-            fontWeight: FontWeight.w800,
-          )),
-      const SizedBox(height: 8),
-      Text('إعدادات تجربة TradeLab الجديدة',
-          style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13)),
+      const TradePageHeading(title: 'الحساب والإعدادات',
+        subtitle: 'إدارة اتصال السوق وتفضيلات التطبيق'),
       const SizedBox(height: 20),
       TradeSurface(
         child: Row(children: [
           CircleAvatar(
-            radius: 26,
+            radius: 22,
             backgroundColor: TradeColors.blue.withValues(alpha: .1),
             child: const Icon(Icons.person_outline, color: TradeColors.blue, size: 28),
           ),
           const SizedBox(width: 12),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('الحساب الشخصي',
+                Text('TradeLab',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     )),
@@ -56,7 +51,7 @@ class AccountScreen extends StatelessWidget {
             connected: controller.ctraderConnected),
         ]),
       ),
-      const SizedBox(height: 24),
+      const SizedBox(height: 20),
       const TradeSectionTitle('مصادر البيانات'),
       TradeSurface(
         padding: EdgeInsets.zero,
@@ -89,11 +84,14 @@ class AccountScreen extends StatelessWidget {
       if (controller.ctraderConnected) ...[
         DropdownButtonFormField<String>(
           key: const Key('ctrader-account-selector'),
-          initialValue: controller.accountId,
+          initialValue: controller.accounts.any((account) => account.id == controller.accountId)
+              ? controller.accountId : null,
+          isExpanded: true,
           decoration: const InputDecoration(labelText: 'حساب وسيط cTrader'),
           items: controller.accounts.map((account) => DropdownMenuItem(
             value: account.id,
-            child: Text('${account.broker} · ${account.id} ${account.isLive ? '(Live)' : '(Demo)'}'),
+            child: Text('${account.broker} · ${account.id} ${account.isLive ? '(Live)' : '(Demo)'}',
+              maxLines: 1, overflow: TextOverflow.ellipsis),
           )).toList(),
           onChanged: (value) {if (value != null) controller.chooseAccount(value);},
         ),
@@ -102,7 +100,7 @@ class AccountScreen extends StatelessWidget {
       ],
       OutlinedButton.icon(onPressed: controller.loadingQuotes ? null : controller.refreshQuotes,
           icon: const Icon(Icons.refresh), label: const Text('جلب أحدث أسعار Binance')),
-      const SizedBox(height: 22),
+      const SizedBox(height: 20),
       const TradeSectionTitle('مظهر التطبيق'),
       TradeSurface(
         padding: EdgeInsets.zero,
@@ -118,21 +116,18 @@ class AccountScreen extends StatelessWidget {
       const SizedBox(height: 22),
       const TradeSectionTitle('حول TradeLab'),
       TradeSurface(child: Column(children: [
-        _infoRow(context, 'التطبيق', 'TradeLab Flutter'),
+        _infoRow(context, 'التطبيق', 'TradeLab'),
         const SizedBox(height: 12),
         _infoRow(context, 'حالة الإصدار', 'ربط بيانات تجريبي للقراءة فقط'),
         const SizedBox(height: 12),
         _infoRow(context, 'الوضع الافتراضي للشارت', 'التحليل'),
         const SizedBox(height: 12),
-        _infoRow(context, 'التداول والأرصدة', 'غير مفعّلة'),
+        _infoRow(context, 'تنفيذ أوامر الوسيط', 'غير مفعّل'),
       ])),
       const SizedBox(height: 24),
-      const Text(
-        'هذه النسخة لا تنقل بيانات Room أو أوامر التداول من تطبيق Android الحالي. '
-        'كل مستخدم يربط حساب cTrader بنفسه، وتظل النتائج والأرصدة غير مفعلة لحين ربط قاعدة البيانات.',
-        style: TextStyle(fontSize: 12, height: 1.6),
-        textAlign: TextAlign.center,
-      ),
+      Text('اتصال للقراءة فقط. سجل التداول التجريبي محفوظ محليًا، ولا تُرسل أوامر حقيقية.',
+        style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant, height: 1.6),
+        textAlign: TextAlign.center),
     ]);
   }
 
@@ -148,7 +143,10 @@ class AccountScreen extends StatelessWidget {
         subtitle: Text(subtitle),
         trailing: Icon(title == 'cTrader' && controller.ctraderConnected ||
           title == 'Binance' && controller.binanceConnected
-            ? Icons.check_circle_outline : Icons.link_off, size: 18),
+            ? Icons.check_circle_outline : Icons.link_off, size: 20,
+          color: (title == 'cTrader' && controller.ctraderConnected ||
+            title == 'Binance' && controller.binanceConnected)
+              ? TradeColors.positive : Theme.of(context).colorScheme.onSurfaceVariant),
       );
 
   Widget _infoRow(BuildContext context, String title, String value) => Row(
