@@ -285,6 +285,12 @@ void main() {
         await capture('study-crosshair');
         await gesture.up();
         await tester.pumpAndSettle();
+        expect(tester.widget<ChartStudyPane>(macd).crosshairX, isNotNull);
+        await capture('study-crosshair-retained');
+        await tester.tap(macd);
+        await tester.pumpAndSettle();
+        expect(tester.widget<ChartStudyPane>(macd).crosshairX, isNull);
+        await capture('study-crosshair-dismissed');
         expect(tester.takeException(),isNull);
         File('${dir.path}/$prefix.json').writeAsStringSync(jsonEncode({
           'source':'actual TradeLab ChartScreen rendered by Flutter widget test',
