@@ -132,7 +132,7 @@ class ChartPriceRectanglePainter extends CustomPainter {
   ChartPriceRectanglePainter({required this.drawings,
     required this.selectedIndex, required this.viewport, required this.scale,
     required this.candleCount, required this.plotWidth, required this.dark,
-    this.timestamps = const []});
+    this.timestamps = const [], this.showTimeTag = true});
 
   final List<ChartPriceRectangle> drawings;
   final int? selectedIndex;
@@ -142,6 +142,7 @@ class ChartPriceRectanglePainter extends CustomPainter {
   final double plotWidth;
   final bool dark;
   final List<int> timestamps;
+  final bool showTimeTag;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -187,7 +188,7 @@ class ChartPriceRectanglePainter extends CustomPainter {
       if (selectedIndex == i) {
         _priceTag(canvas, drawing.upper, scale.y(drawing.upper), size);
         _priceTag(canvas, drawing.lower, scale.y(drawing.lower), size);
-        if (timestamps.length >= candleCount) {
+        if (showTimeTag && timestamps.length >= candleCount) {
           _timeTag(canvas, drawing.endIndex, area.center.dx, size);
         }
       }
@@ -242,6 +243,7 @@ class ChartPriceRectanglePainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant ChartPriceRectanglePainter old) =>
       old.drawings != drawings || old.selectedIndex != selectedIndex ||
+      old.showTimeTag != showTimeTag ||
       old.viewport != viewport || old.scale.minimum != scale.minimum ||
       old.scale.maximum != scale.maximum || old.scale.height != scale.height ||
       old.candleCount != candleCount || old.plotWidth != plotWidth ||
