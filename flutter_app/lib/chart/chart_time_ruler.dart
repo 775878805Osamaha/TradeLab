@@ -57,7 +57,7 @@ class ChartTimeRulerPainter extends CustomPainter {
         utcTimestampMs: timestamps[index], zone: symbolSettings.timeZone,
         rangeMode: rangeMode);
       badge = TextPainter(text: TextSpan(text: text,
-        style: const TextStyle(color: Colors.white, fontSize: 9)),
+        style: const TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], color: Colors.white, fontSize: 9)),
         textDirection: TextDirection.ltr, maxLines: 1)..layout();
       badgeWidth = ChartCrosshairTimeLabel.badgeWidth(
         measuredTextWidth: badge!.width, plotWidth: axis);
@@ -100,7 +100,7 @@ class ChartTimeRulerPainter extends CustomPainter {
         final painter = TextPainter(
           text: TextSpan(text: weekday
               ? ChartScaleSettings.weekdays[local.weekday - 1] : label.text,
-            style: TextStyle(color: ink,
+            style: TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], color: ink,
               fontSize: math.max(9, panel.axisTextSize - 2).toDouble(),
               fontWeight: weekday || label.major ? FontWeight.w800 : FontWeight.w500)),
           textDirection: weekday ? TextDirection.rtl : TextDirection.ltr,
@@ -128,7 +128,7 @@ class ChartTimeRulerPainter extends CustomPainter {
         final label = minutes == 0 ? 'UTC' :
             'UTC${minutes < 0 ? '-' : '+'}$hours$suffix';
         final painter = TextPainter(text: TextSpan(text: label,
-          style: TextStyle(color: ink, fontSize: 9)),
+          style: TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], color: ink, fontSize: 9)),
           textDirection: TextDirection.ltr, maxLines: 1)..layout();
         painter.paint(canvas, Offset(axis + 3, 4));
         painter.dispose();
