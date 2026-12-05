@@ -1607,7 +1607,7 @@ class _ChartScreenState extends State<ChartScreen>
     await showModalBottomSheet<void>(context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(child: StatefulBuilder(
-        builder: (context, updateSheet) => Padding(
+        builder: (context, updateSheet) => SingleChildScrollView(child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             const TradeSectionTitle('المؤشرات'),
@@ -1659,7 +1659,7 @@ class _ChartScreenState extends State<ChartScreen>
               },
             ),
           ]),
-        ),
+        )),
       )),
     );
   }
