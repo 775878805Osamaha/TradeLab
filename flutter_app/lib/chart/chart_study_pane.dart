@@ -196,7 +196,7 @@ class _StudyPainter extends CustomPainter {
       Color color, double fontSize, double width) {
     if (width <= 0) return;
     final painter = TextPainter(text: TextSpan(text: label,
-      style: TextStyle(color: color, fontSize: fontSize)),
+      style: TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], color: color, fontSize: fontSize)),
       maxLines: 1, ellipsis: '…', textDirection: TextDirection.ltr)
       ..layout(maxWidth: width);
     painter.paint(canvas, point);
