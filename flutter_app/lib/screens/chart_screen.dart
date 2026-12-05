@@ -260,7 +260,9 @@ class _ChartScreenState extends State<ChartScreen>
   Timer? _closedCandleTimer;
   bool _refreshingClosedCandles = false;
   bool _refreshingBinanceAlerts = false;
-  final ChartAlertBook _priceAlerts = ChartAlertBook();
+  late final ChartAlertBook _priceAlerts = ChartAlertBook(
+    read: () => _panelSettingsStorage.read(key: 'tradelab-price-alerts-v1'),
+    write: (value) => _panelSettingsStorage.write(key: 'tradelab-price-alerts-v1', value: value));
   String get _alertScope => '${_selectedSymbol.source.name}:${_selectedSymbol.source == TradeSource.ctrader ? widget.controller.accountId : "public"}:$_symbol:$_timeframe';
   bool _playing = false;
   final List<double> _levels = [];
@@ -368,6 +370,7 @@ class _ChartScreenState extends State<ChartScreen>
   void initState() {
     super.initState();
     _frameProfiler.attach();
+    unawaited(_priceAlerts.restore());
     unawaited(_loadDrawingFavorites());
     unawaited(_loadPanelSettings());
     unawaited(_loadScaleSettings());
@@ -1006,8 +1009,27 @@ class _ChartScreenState extends State<ChartScreen>
     _refreshingBinanceAlerts = true;
     try {
       final bars = await widget.controller.history(_selectedSymbol, _timeframe);
-      if (!mounted || revision != _loadRevision || scope != _alertScope || _replay) return;
+      if (!mounted || revision != _loadRevision || scope != _alertScope || _replay ||
+          _loading || _olderLoading || _editingDrawing || !_alertForeground) return;
+      // Validate every overlapping closed candle. A historical disagreement
+      // must never replace a candle or trigger an alert against it.
+      final combined = MarketCandleStore.mergeVerified(_actualBars, bars,
+        maxCount: 200000);
+      final latest = _actualBars.isEmpty ? 0 : _actualBars.last.timestamp;
+      final appendedBars = combined.where((b) => b.timestamp > latest).toList();
+      if (_actualBars.isNotEmpty && combined.length != _actualBars.length + appendedBars.length) {
+        throw const MarketDataException('تغير تاريخ Binance المحمّل؛ أعد تحميل الشارت للتحقق.');
+      }
       _observePriceAlerts(bars);
+      if (appendedBars.isEmpty) return;
+      setState(() {
+        _actualBars = combined;
+        _actualCandles = combined.map((b) => b.candle).toList(growable: false);
+        _actualTimestamps = combined.map((b) => b.timestamp).toList(growable: false);
+        _viewport = _viewport.afterAppending(appendedBars.length);
+      });
+      unawaited(MarketCandleStore.archive(_selectedSymbol, _timeframe,
+        null, bars, markFresh: true).catchError((Object _) {}));
     } catch (_) {
       // An unavailable feed must not fire an alert using cached or invented prices.
     } finally {

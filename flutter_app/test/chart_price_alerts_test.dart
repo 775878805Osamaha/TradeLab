@@ -5,6 +5,56 @@ import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 MarketBar bar(int t, double p) => MarketBar(t, TradeCandle(p,p,p,p));
 void main() {
+  test('persisted alerts restore active, paused and triggered state without duplicate firing', () async {
+    String? saved;
+    final book = ChartAlertBook(write: (raw) async { saved = raw; });
+    book.arm('A', 100, ChartAlertDirection.above, bar(1,90));
+    book.arm('B', 80, ChartAlertDirection.below, bar(1,90));
+    book.arm('C', 100, ChartAlertDirection.above, bar(1,90));
+    expect(book.pause(2,'B'),isTrue);
+    expect(book.observe('C',[bar(2,105)]).single.triggeredAt,2);
+    await book.pendingWrites;
+    book.dispose();
+    final restored = ChartAlertBook(read: () async => saved, write: (raw) async { saved = raw; });
+    addTearDown(restored.dispose);
+    expect(restored.ready,isFalse);
+    expect(restored.arm('A',110,ChartAlertDirection.above,bar(1,90)),isFalse);
+    await restored.restore();
+    expect(restored.ready,isTrue);
+    expect(restored.items.map((a)=>a.id),[1,2,3]);
+    expect(restored.items[1].paused,isTrue);
+    expect(restored.items[2].triggered,isTrue);
+    expect(restored.observe('C',[bar(3,120)]),isEmpty);
+    expect(restored.observe('A',[bar(2,100)]).single.id,1);
+    expect(restored.arm('A',110,ChartAlertDirection.above,bar(2,100)),isTrue);
+    expect(restored.items.last.id,4);
+    await restored.pendingWrites;
+  });
+
+  test('pause and rearm never trigger using paused history or another scope', () {
+    final book = ChartAlertBook();
+    addTearDown(book.dispose);
+    book.arm('A',100,ChartAlertDirection.above,bar(1,90));
+    expect(book.pause(1,'B'),isFalse);
+    expect(book.pause(1,'A'),isTrue);
+    expect(book.observe('A',[bar(2,120)]),isEmpty);
+    expect(book.rearm(1,'A',bar(3,110)),isTrue);
+    expect(book.observe('A',[bar(2,90),bar(3,120),bar(4,130)]),isEmpty);
+    expect(book.observe('A',[bar(5,90),bar(6,100)]).single.triggeredAt,6);
+    expect(book.rearm(1,'A',bar(5,90)),isFalse);
+  });
+
+  test('unreadable storage is not overwritten with an empty alert book', () async {
+    var writes = 0;
+    final book = ChartAlertBook(read: () async => 'corrupt', write: (_) async { writes++; });
+    addTearDown(book.dispose);
+    await book.restore();
+    expect(book.storageAvailable,isFalse);
+    expect(book.arm('A',100,ChartAlertDirection.above,bar(1,90)),isTrue);
+    await book.pendingWrites;
+    expect(writes,0);
+  });
+
   test('one-shot upward alert ignores old bars and duplicate observations', () {
     final book = ChartAlertBook();
     addTearDown(book.dispose);

@@ -48,7 +48,11 @@ class _ChartPriceAlertsPageState extends State<ChartPriceAlertsPage> {
         Text('${widget.symbol} · ${widget.timeframe}',
           textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
-        const Text('تنبيه محلي لمرة واحدة عند عبور إغلاق شمعة للسعر. يعمل أثناء فتح التطبيق ومتابعة هذا الشارت فقط، ولا يعمل في الخلفية أو أثناء Replay.'),
+        const Text('تنبيه محلي عند عبور إغلاق شمعة للسعر. تُحفظ التنبيهات على الجهاز. لا يعمل في الخلفية أو أثناء Replay؛ عند فتح الشارت مجددًا يُراجع فقط ما توفر من شموع لاحقة موثقة.'),
+        if (!widget.book.ready) const LinearProgressIndicator(),
+        if (!widget.book.storageAvailable)
+          const Text('تعذر حفظ أو قراءة التنبيهات؛ قد لا تُستعاد تغييرات هذه الجلسة.'),
+        Text('نشطة: ${alerts.where((a) => a.active).length} · متوقفة: ${alerts.where((a) => a.paused).length} · تحققت: ${alerts.where((a) => a.triggered).length}'),
         const SizedBox(height: 16),
         TextField(key: const Key('price-alert-target'), controller: _target,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -61,7 +65,7 @@ class _ChartPriceAlertsPageState extends State<ChartPriceAlertsPage> {
             onSelected: (_) => setState(() => _direction = ChartAlertDirection.below)),
         ]),
         const SizedBox(height: 12),
-        FilledButton(key: const Key('price-alert-arm'), onPressed: _arm,
+        FilledButton(key: const Key('price-alert-arm'), onPressed: widget.book.ready ? _arm : null,
           child: const Text('إنشاء تنبيه')),
         const Divider(height: 32),
         if (alerts.isEmpty) const Center(child: Text('لا توجد تنبيهات لهذا الرمز والإطار.')),
@@ -71,9 +75,26 @@ class _ChartPriceAlertsPageState extends State<ChartPriceAlertsPage> {
             leading: Icon(alert.active ? Icons.notifications_active_outlined : Icons.check_circle_outline),
             title: Text('${alert.direction == ChartAlertDirection.above ? "↑" : "↓"} ${alert.target}'),
             subtitle: Text(alert.active ? 'مسلّح · ينتظر إغلاقًا جديدًا' :
+              alert.paused ? 'متوقف مؤقتًا' :
               'تحقق عند إغلاق ${alert.triggeredPrice} · ${DateTime.fromMillisecondsSinceEpoch(alert.triggeredAt!, isUtc: true).toIso8601String()}'),
-            trailing: IconButton(tooltip: 'حذف التنبيه', icon: const Icon(Icons.delete_outline),
-              onPressed: () => widget.book.remove(alert.id)),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(key: Key('price-alert-state-${alert.id}'),
+                tooltip: alert.active ? 'إيقاف مؤقت' : 'إعادة تفعيل',
+                icon: Icon(alert.active ? Icons.pause_circle_outline : Icons.play_circle_outline),
+                onPressed: () {
+                  if (alert.active) {
+                    widget.book.pause(alert.id, widget.scope);
+                  } else {
+                    final baseline = widget.baseline();
+                    if (baseline == null || !widget.book.rearm(alert.id, widget.scope, baseline)) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('يلزم إغلاق موثوق حديث لإعادة تفعيل التنبيه.')));
+                    }
+                  }
+                }),
+              IconButton(tooltip: 'حذف التنبيه', icon: const Icon(Icons.delete_outline),
+                onPressed: () => widget.book.remove(alert.id)),
+            ]),
           ),
       ]);
     })),
