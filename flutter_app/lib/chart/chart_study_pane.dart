@@ -92,11 +92,11 @@ class _StudyPainter extends CustomPainter {
     final grid = Paint()..color = border..strokeWidth = .6;
     canvas.drawLine(Offset.zero, Offset(size.width, 0), grid);
     canvas.drawLine(Offset(width, 0), Offset(width, size.height), grid);
-    if (preferences?.verticalGridVisible == true) {
+    if (preferences != null && preferences.verticalGridVisible) {
       for (final mark in ChartSourceTimeGrid.visible(viewport: viewport,
           plotWidth: width, candleCount: count)) {
         _vertical(canvas, mark.x, 0, size.height,
-          Color(preferences!.verticalGridColor), preferences.verticalGridStroke);
+          Color(preferences.verticalGridColor), preferences.verticalGridStroke);
       }
     }
     final ticks = study == ChartStudy.rsi ? <double>[30, 50, 70]
@@ -160,7 +160,7 @@ class _StudyPainter extends CustomPainter {
         Color(preferences?.crosshairColor ?? 0xFF9E9E9E),
         preferences?.crosshairStroke ?? ChartGridStroke.dashed);
     }
-    final index = selected ?? count - 1;
+    final index = cross != null ? (selected ?? -1) : count - 1;
     final labels = <String>[title];
     for (final line in lines) {
       if (index < 0 || index >= line.values.length) continue;
