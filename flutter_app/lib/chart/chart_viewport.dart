@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import '../data/tradelab_data.dart';
+import 'chart_sma.dart';
 
 /// Stable price coordinates shared by drawing gestures and chart painting.
 /// Drawings are anchored to market prices, not screen-height fractions.
@@ -11,7 +12,8 @@ class ChartPriceScale {
 
   factory ChartPriceScale.visible(List<TradeCandle> candles, ChartViewport viewport,
       double width, double height, {
-      int topMarginPercent = 8, int bottomMarginPercent = 8}) {
+      int topMarginPercent = 8, int bottomMarginPercent = 8,
+      bool includeSma = false, List<double?>? emaValues}) {
     if (candles.isEmpty) return ChartPriceScale(0, 1, height);
     final (start, end) = viewport.visibleIndices(
       plotWidth: width, candleCount: candles.length, overdraw: 0);
@@ -21,6 +23,14 @@ class ChartPriceScale {
     for (var i = start; i < end; i++) {
       minPrice = math.min(minPrice, candles[i].low);
       maxPrice = math.max(maxPrice, candles[i].high);
+      final sma = includeSma ? ChartSma.at(candles, i, 12) : null;
+      final ema = emaValues != null && emaValues.length == candles.length
+          ? emaValues[i] : null;
+      for (final value in [sma, ema]) {
+        if (value == null || !value.isFinite) continue;
+        minPrice = math.min(minPrice, value);
+        maxPrice = math.max(maxPrice, value);
+      }
     }
     // Margins are actual price-axis viewport space, not a decorative Padding
     // around the canvas. All drawing hit-tests use this same scale.

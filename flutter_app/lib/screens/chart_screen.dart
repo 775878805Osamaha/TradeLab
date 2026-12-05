@@ -15,6 +15,7 @@ import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
 import '../chart/chart_sma.dart';
+import '../chart/chart_ema.dart';
 import '../chart/chart_frame_profiler.dart';
 import '../chart/chart_panel_settings.dart';
 import '../chart/chart_panel_settings_page.dart';
@@ -148,6 +149,24 @@ class _ChartScreenState extends State<ChartScreen>
   ChartShortPosition? _shortAtDragStart;
   ChartMagnetMode _magnetMode = ChartMagnetMode.off;
   bool _showIndicators = false;
+  bool _showEma = false;
+  final ChartEmaCache _emaCache = ChartEmaCache();
+  List<TradeCandle>? _displayPrefixSource;
+  int? _displayPrefixThrough;
+  CandlePrefix? _displayPrefix;
+
+  List<TradeCandle> _stableDisplayPrefix(List<TradeCandle> source) {
+    if (!identical(source, _displayPrefixSource) ||
+        _displayPrefixThrough != _visibleThrough) {
+      _displayPrefixSource = source;
+      _displayPrefixThrough = _visibleThrough;
+      _displayPrefix = CandlePrefix(source, _visibleThrough);
+    }
+    return _displayPrefix!;
+  }
+
+  List<double?>? _emaFor(List<TradeCandle> candles) =>
+      _showEma ? _emaCache.valuesFor(candles, 14) : null;
   bool _showShortLabels = true;
   int _visibleThrough = 60;
   ChartViewport _viewport = const ChartViewport(
@@ -1403,11 +1422,11 @@ class _ChartScreenState extends State<ChartScreen>
     if (!_liveRequested) return const [];
     if (_mode == ChartMode.range) {
       return _replay
-          ? CandlePrefix(_actualRange, _visibleThrough) : _actualRange;
+          ? _stableDisplayPrefix(_actualRange) : _actualRange;
     }
     final source = _actualCandles;
     if (_mode != ChartMode.heikinAshi) {
-      return _replay ? CandlePrefix(source, _visibleThrough) : source;
+      return _replay ? _stableDisplayPrefix(source) : source;
     }
     // A Heikin-Ashi candle depends only on past candles. Compute the full
     // causal sequence once per source, then reveal a prefix in Replay.
@@ -1416,7 +1435,7 @@ class _ChartScreenState extends State<ChartScreen>
       _heikinCache = _buildHeikinAshi(source);
     }
     final smoothed = _heikinCache!;
-    return _replay ? CandlePrefix(smoothed, _visibleThrough) : smoothed;
+    return _replay ? _stableDisplayPrefix(smoothed) : smoothed;
   }
 
   static List<TradeCandle> _buildHeikinAshi(List<TradeCandle> raw) {
@@ -1589,6 +1608,16 @@ class _ChartScreenState extends State<ChartScreen>
               value: _showIndicators,
               onChanged: (value) {
                 setState(() => _showIndicators = value);
+                updateSheet(() {});
+              },
+            ),
+            SwitchListTile(
+              key: const Key('analysis-ema14-toggle'),
+              title: const Text('المتوسط المتحرك الأسي (EMA 14)',
+                textDirection: TextDirection.rtl),
+              value: _showEma,
+              onChanged: (value) {
+                setState(() => _showEma = value);
                 updateSheet(() {});
               },
             ),
@@ -2042,7 +2071,8 @@ class _ChartScreenState extends State<ChartScreen>
   ChartPriceScale _priceScale(List<TradeCandle> candles, double width, double height) =>
       ChartPriceScale.visible(candles, _viewport, width, math.max(1, height - 24),
         topMarginPercent: _panelSettings.topMarginPercent,
-        bottomMarginPercent: _panelSettings.bottomMarginPercent);
+        bottomMarginPercent: _panelSettings.bottomMarginPercent,
+        includeSma: _showIndicators, emaValues: _emaFor(candles));
 
   int? _hitLine(double y, ChartPriceScale scale) {
     for (var index = _levels.length - 1; index >= 0; index--) {
@@ -2882,8 +2912,8 @@ class _ChartScreenState extends State<ChartScreen>
         _iconAction(icon: Icons.tune_outlined,
             label: 'محور التحليل', onPressed: _showAnalysisHub),
         _iconAction(icon: Icons.functions, label: 'المؤشرات',
-            active: _showIndicators,
-            onPressed: () => setState(() => _showIndicators = !_showIndicators)),
+            active: _showIndicators || _showEma,
+            onPressed: _showIndicatorCatalog),
         if (_panelSettings.paneButtons == ChartButtonVisibility.always ||
             (_panelSettings.paneButtons == ChartButtonVisibility.onTap &&
               _panelChartTouched)) ...[
@@ -3368,6 +3398,7 @@ class _ChartScreenState extends State<ChartScreen>
                   selectedShort: _drawing && _drawingsVisible ? _selectedShort : null,
                   showShortLabels: _showShortLabels,
                   indicator: _showIndicators,
+                  emaValues: _emaFor(candles),
                   panel: _panelSettings,
                   scaleSettings: _scaleSettings,
                   symbolSettings: _symbolSettings,
@@ -3602,6 +3633,7 @@ class _CandleChartPainter extends CustomPainter {
     required this.selectedShort,
     required this.showShortLabels,
     required this.indicator,
+    required this.emaValues,
     required this.panel,
     required this.scaleSettings,
     required this.symbolSettings,
@@ -3624,6 +3656,7 @@ class _CandleChartPainter extends CustomPainter {
   final int? selectedShort;
   final bool showShortLabels;
   final bool indicator;
+  final List<double?>? emaValues;
   final ChartPanelSettings panel;
   final ChartScaleSettings scaleSettings;
   final ChartSymbolSettings symbolSettings;
@@ -3648,7 +3681,8 @@ class _CandleChartPainter extends CustomPainter {
     if (start >= ending) return;
     final scale = ChartPriceScale.visible(candles, viewport, axis, chartHeight,
       topMarginPercent: panel.topMarginPercent,
-      bottomMarginPercent: panel.bottomMarginPercent);
+      bottomMarginPercent: panel.bottomMarginPercent,
+      includeSma: indicator, emaValues: emaValues);
     final maximum = scale.maximum;
     final minimum = scale.minimum;
     final span = math.max(.00001, maximum - minimum);
@@ -3747,6 +3781,28 @@ class _CandleChartPainter extends CustomPainter {
       }
       canvas.drawPath(linePath, Paint()..color = TradeColors.blue..strokeWidth = 1.6
         ..style = PaintingStyle.stroke);
+    }
+    final ema = emaValues;
+    if (ema != null && ema.length == candles.length) {
+      final path = Path();
+      var started = false;
+      for (var i = start; i < ending; i++) {
+        final value = ema[i];
+        if (value == null || !value.isFinite) {
+          started = false;
+          continue;
+        }
+        final x = viewport.chartX(
+          index: i, candleCount: candles.length, plotWidth: axis);
+        if (!started) {
+          path.moveTo(x, y(value));
+          started = true;
+        } else {
+          path.lineTo(x, y(value));
+        }
+      }
+      canvas.drawPath(path, Paint()..color = const Color(0xFFF59E0B)
+        ..strokeWidth = 1.6..style = PaintingStyle.stroke);
     }
     for (var index = 0; index < levels.length; index++) {
       final levelY = y(levels[index]);
@@ -3883,6 +3939,9 @@ class _CandleChartPainter extends CustomPainter {
       if (average != null) {
         annotate(average, TradeColors.blue, scaleSettings.indicatorLabels);
       }
+    }
+    if (ema != null && ema.isNotEmpty && ema.last != null) {
+      annotate(ema.last!, const Color(0xFFF59E0B), scaleSettings.indicatorLabels);
     }
     // Only a fresh verified quote received by an existing market request.
     // Replay does not display contemporary BID/ASK over historical candles.
@@ -4116,6 +4175,7 @@ class _CandleChartPainter extends CustomPainter {
       old.sourceQuote != sourceQuote ||
       old.replayActive != replayActive ||
       old.crosshair != crosshair || old.indicator != indicator ||
+      !identical(old.emaValues, emaValues) ||
       !listEquals(old.levels, levels) ||
       !listEquals(old.patterns, patterns) ||
       !listEquals(old.shortPositions, shortPositions) ||

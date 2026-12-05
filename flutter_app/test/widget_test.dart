@@ -86,6 +86,11 @@ void main() {
     expect(find.byKey(const Key('analysis-sma12-toggle')), findsOneWidget);
     await tester.tap(find.byKey(const Key('analysis-sma12-toggle')));
     await tester.pumpAndSettle();
+    final emaToggle = find.byKey(const Key('analysis-ema14-toggle'));
+    expect(emaToggle, findsOneWidget);
+    await tester.tap(emaToggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(emaToggle).value, isTrue);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('محور التحليل'));
