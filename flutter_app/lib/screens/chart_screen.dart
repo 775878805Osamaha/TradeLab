@@ -3310,11 +3310,11 @@ class _ChartScreenState extends State<ChartScreen>
 
   ChartAnchor? _anchorAt(Offset point, ChartPriceScale scale,
       double plotWidth, int count) {
-    if (!point.isFinite || point.dy < 0 || point.dy > scale.height) return null;
+    if (!point.isFinite) return null;
     final index = _viewport.indexAt(
         x: point.dx, plotWidth: plotWidth, candleCount: count);
     if (index == null) return null;
-    final rawPrice = scale.price(point.dy);
+    final rawPrice = scale.price(point.dy.clamp(0.0, scale.height).toDouble());
     if (!rawPrice.isFinite) return null;
     final bar = _displayCandles[index];
     return ChartAnchor(index, snapDrawingPriceByProjection(
@@ -3988,6 +3988,7 @@ class _ChartScreenState extends State<ChartScreen>
               if (!_drawing || _drawingsLocked ||
                   details.localPosition.dx > plotWidth) return;
               final scale = _priceScale(candles, plotWidth, constraints.maxHeight);
+              if (details.localPosition.dy > scale.height) return;
               if (_rulerMode) {
                 final anchor = _anchorAt(details.localPosition,
                     scale, plotWidth, candles.length);
