@@ -675,7 +675,10 @@ void main() {
     await tester.pumpAndSettle();
     expect((painter().viewport as ChartViewport).barWidth, closeTo(10, 1e-9));
     Future<void> openTree() async {
-      await tester.tap(find.byTooltip('محور التحليل'));
+      final hub = find.byTooltip('محور التحليل');
+      await tester.ensureVisible(hub);
+      await tester.pumpAndSettle();
+      await tester.tap(hub);
       await tester.pumpAndSettle();
       final tree = find.byKey(const Key('analysis-action-objectTree'));
       await tester.ensureVisible(tree);
