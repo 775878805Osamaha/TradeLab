@@ -28,6 +28,7 @@ import '../chart/chart_study_engine.dart';
 import '../chart/chart_study_pane.dart';
 import '../chart/chart_source_time_grid.dart';
 import '../chart/chart_time_ruler.dart';
+import '../chart/chart_time_axis_gesture.dart';
 import '../chart/chart_frame_profiler.dart';
 import '../chart/chart_panel_settings.dart';
 import '../chart/chart_panel_settings_page.dart';
@@ -621,6 +622,33 @@ class _ChartScreenState extends State<ChartScreen>
       ),
     );
   }
+
+  Widget _timeAxisGesture(double plotWidth, int count, {required Widget child}) =>
+    ChartTimeAxisGesture(
+      key: const Key('chart-time-axis-gesture'),
+      onStart: () {
+        _momentum.stop();
+        if (_crosshair != null || _studyCrosshairX != null) {
+          setState(() { _crosshair = null; _studyCrosshairX = null; });
+        }
+      },
+      onZoom: (dx, anchorX) {
+        final next = _viewport.dragTimeAxis(deltaX: dx, anchorX: anchorX,
+          plotWidth: plotWidth, candleCount: count);
+        if (next == _viewport) return;
+        setState(() => _viewport = next);
+        _prefetchOlderAtEdge(plotWidth, count);
+      },
+      onReset: () {
+        _momentum.stop();
+        setState(() {
+          _viewport = _viewport.pinch(scale: 10 / _viewport.barWidth,
+            initialFocalX: plotWidth, currentFocalX: plotWidth,
+            plotWidth: plotWidth, candleCount: count);
+        });
+      },
+      child: child,
+    );
 
   void _startMomentum(double horizontalVelocity, double plotWidth) {
     _momentum.stop();
@@ -1787,10 +1815,10 @@ class _ChartScreenState extends State<ChartScreen>
             title: Text(study.titleFor(initial)),
             content: SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min, children: [
-                field('study-length', study == ChartStudy.macd
+                field('study-length', study == ChartStudy.macd || study == ChartStudy.awesomeOscillator
                   ? 'الفترة السريعة' : 'الفترة', initial.length,
                   (value) => length = value),
-                if (study == ChartStudy.macd || study == ChartStudy.stochastic)
+                if (study == ChartStudy.macd || study == ChartStudy.stochastic || study == ChartStudy.awesomeOscillator)
                   field('study-slow', study == ChartStudy.stochastic ? 'تنعيم %K' : 'الفترة البطيئة', initial.slow,
                     (value) => slow = value),
                 if (study == ChartStudy.macd || study == ChartStudy.dmi || study == ChartStudy.stochastic)
@@ -1798,7 +1826,7 @@ class _ChartScreenState extends State<ChartScreen>
                     ? 'تنعيم ADX' : study == ChartStudy.stochastic ? 'تنعيم %D' : 'فترة الإشارة', initial.signal,
                     (value) => signal = value),
                 if (!study.accepts(proposed))
-                  const Text('الفترات من 1 إلى 500؛ RSI من 2، والسريعة أقل من البطيئة.',
+                  const Text('تحقق من الفترات (1–500)، ومن أن السريعة أقل من البطيئة عند وجودهما.',
                     style: TextStyle(color: Colors.red)),
               ],
             )),
@@ -2261,6 +2289,18 @@ class _ChartScreenState extends State<ChartScreen>
         _selectDrawingMode(tool: ChartDrawingTool.crossLine);
       case DrawingCatalogKind.fibonacciExtension:
         _selectDrawingMode(tool: ChartDrawingTool.fibonacciExtension);
+      case DrawingCatalogKind.ellipse:
+        _selectDrawingMode(tool: ChartDrawingTool.ellipse);
+      case DrawingCatalogKind.fibonacciTimeZone:
+        _selectDrawingMode(tool: ChartDrawingTool.fibonacciTimeZone);
+      case DrawingCatalogKind.fibonacciChannel:
+        _selectDrawingMode(tool: ChartDrawingTool.fibonacciChannel);
+      case DrawingCatalogKind.flatTopBottom:
+        _selectDrawingMode(tool: ChartDrawingTool.flatTopBottom);
+      case DrawingCatalogKind.disjointChannel:
+        _selectDrawingMode(tool: ChartDrawingTool.disjointChannel);
+      case DrawingCatalogKind.pitchfork:
+        _selectDrawingMode(tool: ChartDrawingTool.pitchfork);
       case DrawingCatalogKind.ray:
         _selectDrawingMode(tool: ChartDrawingTool.ray);
       case DrawingCatalogKind.extendedLine:
@@ -2553,10 +2593,15 @@ class _ChartScreenState extends State<ChartScreen>
           ? _viewport.chartX(index: offset.index, candleCount: visibleCount, plotWidth: width)
           : math.min(x1, x2);
         final left = from - 15;
-        if (position.dx < left || position.dx > width) continue;
-        if (pattern.ratios.any((ratio) =>
-            (scale.y(pattern.fibonacciPrice(ratio)) - position.dy).abs() < 17)) {
-          return i;
+        if (position.dx >= left && position.dx <= width &&
+            pattern.ratios.any((ratio) =>
+              (scale.y(pattern.fibonacciPrice(ratio)) - position.dy).abs() < 17)) return i;
+        if (pattern.tool == ChartDrawingTool.fibonacciExtension && offset != null) {
+          final third = Offset(from, scale.y(offset.price));
+          if (ChartLineGeometry.distanceToStroke(position,
+            (start: Offset(x1, y1), end: Offset(x2, y2))) <= 17 ||
+              ChartLineGeometry.distanceToStroke(position,
+            (start: Offset(x2, y2), end: third)) <= 17) return i;
         }
       } else {
         final offset = pattern.offsetAnchor == null ? null : Offset(
@@ -2867,7 +2912,9 @@ class _ChartScreenState extends State<ChartScreen>
                   tooltip: tool.label,
                   onPressed: () => _activateCatalogDrawingTool(tool),
                   icon: SizedBox(width: 24, height: 24,
-                    child: CustomPaint(painter: DrawingToolGlyphPainter(tool))),
+                    child: CustomPaint(painter: DrawingToolGlyphPainter(tool,
+                      ink: Theme.of(context).colorScheme.onSurface,
+                      anchorFill: Theme.of(context).colorScheme.surface))),
                 ),
           IconButton(
             key: const Key('drawing-rail-open-catalog'),
@@ -3160,9 +3207,9 @@ class _ChartScreenState extends State<ChartScreen>
                     },
                   ),
                 ),
-                if (pattern.tool.fibonacciTool)
+                if (pattern.tool.hasRatioLabels || pattern.tool == ChartDrawingTool.infoLine)
                   SwitchListTile(
-                    title: const Text('إظهار تسميات مستويات فيبوناتشي'),
+                    title: const Text('إظهار تسميات الرسم'),
                     value: _patterns[selected].showLabels,
                     onChanged: (value) {
                       setState(() {
@@ -3361,7 +3408,7 @@ class _ChartScreenState extends State<ChartScreen>
       return _secondChannelAnchor != null
           ? (_drawingTool == ChartDrawingTool.fibonacciExtension
               ? 'امتداد فيبوناتشي: حدد نقطة بداية الإسقاط'
-              : 'القناة المتوازية: حدد النقطة الثالثة لضبط عرض القناة')
+              : 'حدد النقطة الثالثة للرسم')
           : 'المس الشارت لتحديد النقطة الثانية للرسم';
     }
     if (_drawing && _selectedPattern != null) {
@@ -4037,6 +4084,11 @@ class _ChartScreenState extends State<ChartScreen>
                 onLongPress: _showPriceAxisMenu,
                 child: const SizedBox.expand(),
               )),
+          if (candles.isNotEmpty && !sharedRuler)
+            Positioned(left: 0, right: 61, bottom: 0,
+              height: ChartTimeRulerPainter.height,
+              child: _timeAxisGesture(plotWidth, candles.length,
+                child: const SizedBox.expand())),
           // Keep Auto a sibling, not a descendant of the double-tap
           // recognizer. A reset tap must commit immediately.
           if (candles.isNotEmpty && _manualPriceScale != null)
@@ -4137,7 +4189,9 @@ class _ChartScreenState extends State<ChartScreen>
       if (sharedRuler)
         SizedBox(height: ChartTimeRulerPainter.height, width: double.infinity,
           key: const Key('chart-shared-time-ruler'),
-          child: RepaintBoundary(child: CustomPaint(
+          child: LayoutBuilder(builder: (context, constraints) =>
+            _timeAxisGesture(math.max(1.0, constraints.maxWidth - 61),
+              candles.length, child: RepaintBoundary(child: CustomPaint(
             painter: ChartTimeRulerPainter(
               viewport: _viewport, candleCount: candles.length,
               timestamps: _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps,
@@ -4150,7 +4204,7 @@ class _ChartScreenState extends State<ChartScreen>
               rectangleCenterIndex: selectedRectangle == null ? null :
                 (selectedRectangle.startIndex + selectedRectangle.endIndex) / 2,
             ),
-          ))),
+          ))))),
       // The chart stays the dominant surface; its tool strip sits below the
       // time axis, as in the supplied mobile reference.
       // No broker-info or drawing-hint footer: chart tools meet navigation.
@@ -4598,6 +4652,27 @@ class _CandleChartPainter extends CustomPainter {
         for (final stroke in strokes) {
           canvas.drawLine(stroke.start, stroke.end, drawingPaint);
         }
+        if (drawing.tool == ChartDrawingTool.fibonacciTimeZone && drawing.showLabels) {
+          for (final ratio in ChartLineGeometry.timeZoneRatios) {
+            final tx = x1 + (x2 - x1) * ratio;
+            if (tx < 0 || tx > axis - 18) continue;
+            _text(canvas, '$ratio', Offset(tx + 3, 20), color, 10);
+          }
+        }
+        if (drawing.tool == ChartDrawingTool.fibonacciChannel &&
+            drawing.showLabels && offset != null) {
+          final dx = x2 - x1, dy = y2 - y1;
+          final displacement = dx.abs() > 1e-8
+            ? Offset(0, offset.dy - (y1 + dy * (offset.dx - x1) / dx))
+            : Offset(offset.dx - x1, 0);
+          for (final ratio in ChartLineGeometry.channelRatios) {
+            final labelPoint = Offset(x1, y1) + displacement * ratio;
+            if (labelPoint.dx < 0 || labelPoint.dx > axis - 25 ||
+                labelPoint.dy < 14 || labelPoint.dy > chartHeight) continue;
+            _text(canvas, '${(ratio * 100).toStringAsFixed(1)}%',
+              labelPoint + const Offset(3, -14), color, 9);
+          }
+        }
         if (drawing.tool == ChartDrawingTool.infoLine && drawing.showLabels) {
           final percent = drawing.percentChange;
           final label = '${drawing.priceChange >= 0 ? "+" : ""}${_price(drawing.priceChange, decimals)}'
@@ -4768,7 +4843,7 @@ class _CandleChartPainter extends CustomPainter {
   static void _axisText(Canvas canvas, String value, Offset offset,
       Color color, double size, double width, {bool bold = false}) {
     final painter = TextPainter(
-      text: TextSpan(text: value, style: TextStyle(fontSize: size, color: color,
+      text: TextSpan(text: value, style: TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], fontSize: size, color: color,
         fontWeight: bold ? FontWeight.w800 : FontWeight.w500)),
       textDirection: TextDirection.ltr, maxLines: 1,
     )..layout();
@@ -4786,7 +4861,7 @@ class _CandleChartPainter extends CustomPainter {
       double size, {bool bold = false, bool rtl = false}) {
     final painter = TextPainter(
       text: TextSpan(text: value,
-          style: TextStyle(fontSize: size, color: color,
+          style: TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], fontSize: size, color: color,
               fontWeight: bold ? FontWeight.w800 : FontWeight.w500)),
       textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
       maxLines: 1,
@@ -4861,7 +4936,7 @@ class _CandleChartPainter extends CustomPainter {
 
   static void _shortPill(Canvas canvas, String value, Offset location,
       Color fill, double axis, double chartHeight, {bool twoLines = false}) {
-    final span = TextSpan(text: value, style: const TextStyle(
+    final span = TextSpan(text: value, style: const TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], 
       fontSize: 11, color: Colors.white, height: 1.18));
     final painter = TextPainter(
       text: span, textDirection: TextDirection.rtl,
@@ -4877,6 +4952,7 @@ class _CandleChartPainter extends CustomPainter {
       Rect.fromLTWH(left, top, rectWidth, painter.height + 8),
       const Radius.circular(4)), Paint()..color = fill);
     painter.paint(canvas, Offset(left + 6, top + 4));
+    painter.dispose();
   }
 
   static void _configuredLine(Canvas canvas, Offset from, Offset to,

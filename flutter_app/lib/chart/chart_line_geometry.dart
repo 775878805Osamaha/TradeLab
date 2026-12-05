@@ -9,6 +9,8 @@ typedef ChartStroke = ({Offset start, Offset end});
 /// the market candles. This module never invents OHLC or future chart points.
 class ChartLineGeometry {
   const ChartLineGeometry._();
+  static const timeZoneRatios = <int>[0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233];
+  static const channelRatios = <double>[0, .236, .382, .5, .618, .786, 1, 1.618, 2.618];
 
   static List<ChartStroke> strokes({
     required ChartDrawingTool tool,
@@ -40,6 +42,72 @@ class ChartLineGeometry {
       return (start: a + direction * minT, end: a + direction * maxT);
     }
 
+    if (!start.isFinite || !end.isFinite || (offset != null && !offset.isFinite)) return [];
+    if (tool == ChartDrawingTool.ellipse) {
+      final center = (start + end) / 2;
+      final rx = (end.dx - start.dx).abs() / 2;
+      final ry = (end.dy - start.dy).abs() / 2;
+      if (rx < 1e-8 || ry < 1e-8) {
+        final line = segment(start, end);
+        return line == null ? [] : [line];
+      }
+      // Hit testing and painting consume identical clipped strokes.
+      final steps = (math.max(rx, ry) / 2).ceil().clamp(48, 192).toInt();
+      Offset at(int n) {
+        final theta = n * 2 * math.pi / steps;
+        return center + Offset(rx * math.cos(theta), ry * math.sin(theta));
+      }
+      return [
+        for (var i = 0; i < steps; i++)
+          if (segment(at(i), at(i + 1)) case final line?) line,
+      ];
+    }
+    if (tool == ChartDrawingTool.fibonacciTimeZone) {
+      final dx = end.dx - start.dx;
+      if (dx.abs() < 1e-8) return [];
+      return [
+        for (final ratio in timeZoneRatios)
+          if (segment(Offset(start.dx + dx * ratio, 0),
+            Offset(start.dx + dx * ratio, 1),
+            low: double.negativeInfinity, high: double.infinity) case final line?) line,
+      ];
+    }
+    if (tool == ChartDrawingTool.pitchfork && offset != null) {
+      final middle = (end + offset) / 2;
+      final direction = middle - start;
+      if (direction.distanceSquared < 1e-10) return [];
+      return [
+        if (segment(start, middle, high: double.infinity) case final line?) line,
+        if (segment(end, end + direction, high: double.infinity) case final line?) line,
+        if (segment(offset, offset + direction, high: double.infinity) case final line?) line,
+      ];
+    }
+    if (tool == ChartDrawingTool.flatTopBottom && offset != null) {
+      return [
+        if (segment(start, end) case final line?) line,
+        if (segment(Offset(start.dx, offset.dy), Offset(end.dx, offset.dy))
+            case final line?) line,
+      ];
+    }
+    if (tool == ChartDrawingTool.disjointChannel && offset != null) {
+      final direction = end - start;
+      return [
+        if (segment(start, end) case final line?) line,
+        if (segment(offset, offset + direction) case final line?) line,
+      ];
+    }
+    if (tool == ChartDrawingTool.fibonacciChannel && offset != null) {
+      final dx = end.dx - start.dx;
+      final dy = end.dy - start.dy;
+      final displacement = dx.abs() > 1e-8
+        ? Offset(0, offset.dy - (start.dy + dy * (offset.dx - start.dx) / dx))
+        : Offset(offset.dx - start.dx, 0);
+      return [
+        for (final ratio in channelRatios)
+          if (segment(start + displacement * ratio, end + displacement * ratio,
+              high: double.infinity) case final line?) line,
+      ];
+    }
     if (tool == ChartDrawingTool.crossLine) {
       final vertical = segment(start, start + const Offset(0, 1),
         low: double.negativeInfinity, high: double.infinity);

@@ -204,7 +204,7 @@ class ChartPriceRectanglePainter extends CustomPainter {
         '${time.hour.toString().padLeft(2, '0')}:'
         '${time.minute.toString().padLeft(2, '0')} UTC';
     final painter = TextPainter(text: TextSpan(text: label,
-        style: const TextStyle(color: Colors.white, fontSize: 11.5)),
+        style: const TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], color: Colors.white, fontSize: 11.5)),
         maxLines: 1, textDirection: TextDirection.ltr)..layout();
     final left = (atX - painter.width / 2 - 8).clamp(0.0,
         math.max(0.0, plotWidth - painter.width - 16)).toDouble();
@@ -227,7 +227,7 @@ class ChartPriceRectanglePainter extends CustomPainter {
         math.max(0.0, size.width - plotWidth), height),
       Paint()..color = TradeColors.rectangleAxisTag);
     final painter = TextPainter(text: TextSpan(text: label,
-      style: const TextStyle(fontSize: 10.5, color: Colors.white,
+      style: const TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], fontSize: 10.5, color: Colors.white,
         fontWeight: FontWeight.w500)),
       textDirection: TextDirection.ltr, maxLines: 1)..layout();
     painter.paint(canvas, Offset(plotWidth + 3, top + 2));

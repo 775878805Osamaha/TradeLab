@@ -3,12 +3,15 @@
 enum ChartDrawingTool {
   horizontal, trendLine, fibonacci,
   ray, extendedLine, horizontalRay, verticalLine, parallelChannel,
-  crossLine, infoLine, fibonacciExtension;
+  crossLine, infoLine, fibonacciExtension,
+  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork;
 
   bool get oneAnchor =>
       this == horizontalRay || this == verticalLine || this == crossLine;
-  bool get threeAnchors => this == parallelChannel || this == fibonacciExtension;
+  bool get threeAnchors => this == parallelChannel || this == fibonacciExtension ||
+      this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork;
   bool get fibonacciTool => this == fibonacci || this == fibonacciExtension;
+  bool get hasRatioLabels => fibonacciTool || this == fibonacciTimeZone || this == fibonacciChannel;
 }
 enum ChartAnchorEndpoint { start, end, offset }
 
