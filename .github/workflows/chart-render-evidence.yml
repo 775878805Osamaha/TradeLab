@@ -1,0 +1,43 @@
+name: TradeLab chart rendered evidence
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'flutter_app/lib/chart/**'
+      - 'flutter_app/lib/screens/chart_screen.dart'
+      - 'flutter_app/test/chart_visual_evidence_test.dart'
+      - '.github/workflows/chart-render-evidence.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TRADELAB_CAPTURE_EVIDENCE: '1'
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Load real UI fonts for visual evidence
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-roboto fonts-noto-core
+          echo "EVIDENCE_ROBOTO=$(fc-match -f '%{file}' 'Roboto:style=Regular')" >> "$GITHUB_ENV"
+          echo "EVIDENCE_ARABIC=$(fc-match -f '%{file}' 'Noto Sans Arabic:style=Regular')" >> "$GITHUB_ENV"
+          sdk="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
+          echo "EVIDENCE_ICONS=$sdk/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf" >> "$GITHUB_ENV"
+      - run: flutter test --reporter expanded test/chart_visual_evidence_test.dart
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tradelab-chart-render-evidence-${{ github.run_id }}
+          path: flutter_app/build/chart_visual_evidence/
+          if-no-files-found: error
