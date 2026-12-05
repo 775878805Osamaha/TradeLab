@@ -4,13 +4,36 @@ import '../data/tradelab_data.dart';
 
 enum ChartStudy { rsi, atr, macd, dmi }
 
+typedef ChartStudyParameters = ({int length, int slow, int signal});
+
 extension ChartStudyTitle on ChartStudy {
-  String get title => switch (this) {
-    ChartStudy.rsi => 'RSI 14',
-    ChartStudy.atr => 'ATR 14',
-    ChartStudy.macd => 'MACD 12/26/9',
-    ChartStudy.dmi => 'DMI / ADX 14',
+  ChartStudyParameters get defaults => switch (this) {
+    ChartStudy.macd => (length: 12, slow: 26, signal: 9),
+    ChartStudy.dmi => (length: 14, slow: 0, signal: 14),
+    _ => (length: 14, slow: 0, signal: 0),
   };
+
+  String get title => titleFor(defaults);
+
+  String titleFor(ChartStudyParameters p) => switch (this) {
+    ChartStudy.rsi => 'RSI ${p.length}',
+    ChartStudy.atr => 'ATR ${p.length}',
+    ChartStudy.macd => 'MACD ${p.length}/${p.slow}/${p.signal}',
+    ChartStudy.dmi => p.length == p.signal
+      ? 'DMI / ADX ${p.length}' : 'DMI / ADX ${p.length}/${p.signal}',
+  };
+
+  bool accepts(ChartStudyParameters p) {
+    bool bounded(int n) => n >= 1 && n <= 500;
+    if (!bounded(p.length)) return false;
+    return switch (this) {
+      ChartStudy.rsi => p.length >= 2,
+      ChartStudy.atr => true,
+      ChartStudy.macd => bounded(p.slow) && bounded(p.signal) &&
+        p.length < p.slow,
+      ChartStudy.dmi => bounded(p.signal),
+    };
+  }
 }
 
 class ChartStudyLine {
@@ -30,13 +53,18 @@ class ChartStudyEngine {
   const ChartStudyEngine._();
 
   static List<ChartStudyLine> calculate(
-      List<TradeCandle> candles, ChartStudy study) {
+      List<TradeCandle> candles, ChartStudy study,
+      {ChartStudyParameters? parameters}) {
+    final p = parameters ?? study.defaults;
+    if (!study.accepts(p)) {
+      throw ArgumentError.value(p, 'parameters', 'Invalid study lengths');
+    }
     final close = candles.map((bar) => bar.close).toList(growable: false);
     return List<ChartStudyLine>.unmodifiable(switch (study) {
-      ChartStudy.rsi => [ChartStudyLine('RSI', _rsi(close, 14), 0xFF7E57C2)],
-      ChartStudy.atr => [ChartStudyLine('ATR', _atr(candles, 14), 0xFFB71C1C)],
-      ChartStudy.macd => _macd(close),
-      ChartStudy.dmi => _dmi(candles, 14),
+      ChartStudy.rsi => [ChartStudyLine('RSI', _rsi(close, p.length), 0xFF7E57C2)],
+      ChartStudy.atr => [ChartStudyLine('ATR', _atr(candles, p.length), 0xFFB71C1C)],
+      ChartStudy.macd => _macd(close, p),
+      ChartStudy.dmi => _dmi(candles, p.length, p.signal),
     });
   }
 
@@ -94,12 +122,12 @@ class ChartStudyEngine {
   }
 
 
-  static List<ChartStudyLine> _macd(List<double> close) {
-    final fast = _macdSeededEma(close, 12);
-    final slow = _macdSeededEma(close, 26);
+  static List<ChartStudyLine> _macd(List<double> close, ChartStudyParameters p) {
+    final fast = _macdSeededEma(close, p.length);
+    final slow = _macdSeededEma(close, p.slow);
     final line = List<double?>.generate(close.length, (i) =>
       fast[i] == null || slow[i] == null ? null : fast[i]! - slow[i]!);
-    final signal = _macdSeededEma(line, 9);
+    final signal = _macdSeededEma(line, p.signal);
     final histogram = List<double?>.generate(close.length, (i) =>
       line[i] == null || signal[i] == null ? null : line[i]! - signal[i]!);
     return [
@@ -135,12 +163,12 @@ class ChartStudyEngine {
     return values;
   }
 
-  static List<ChartStudyLine> _dmi(List<TradeCandle> candles, int period) {
+  static List<ChartStudyLine> _dmi(List<TradeCandle> candles, int period, int smoothing) {
     final plus = List<double?>.filled(candles.length, null);
     final minus = List<double?>.filled(candles.length, null);
     final adx = List<double?>.filled(candles.length, null);
     final tr = _ChartWilder(period), p = _ChartWilder(period),
-        m = _ChartWilder(period), a = _ChartWilder(period);
+        m = _ChartWilder(period), a = _ChartWilder(smoothing);
     for (var i = 1; i < candles.length; i++) {
       final bar = candles[i], previous = candles[i - 1];
       final up = bar.high - previous.high, down = previous.low - bar.low;
@@ -188,13 +216,19 @@ class _ChartWilder {
 /// ChartScreen supplies immutable-by-convention snapshots or read-only prefixes.
 class ChartStudyCache {
   List<TradeCandle>? _source;
-  final Map<ChartStudy, List<ChartStudyLine>> _values = {};
+  final Map<ChartStudy, (ChartStudyParameters, List<ChartStudyLine>)> _values = {};
 
-  List<ChartStudyLine> valuesFor(List<TradeCandle> candles, ChartStudy study) {
+  List<ChartStudyLine> valuesFor(List<TradeCandle> candles, ChartStudy study,
+      {ChartStudyParameters? parameters}) {
     if (!identical(candles, _source)) {
       _source = candles;
       _values.clear();
     }
-    return _values.putIfAbsent(study, () => ChartStudyEngine.calculate(candles, study));
+    final p = parameters ?? study.defaults;
+    final cached = _values[study];
+    if (cached != null && cached.$1 == p) return cached.$2;
+    final lines = ChartStudyEngine.calculate(candles, study, parameters: p);
+    _values[study] = (p, lines);
+    return lines;
   }
 }

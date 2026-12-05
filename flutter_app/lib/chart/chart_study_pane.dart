@@ -39,11 +39,12 @@ class ChartStudyDomain {
 
 class ChartStudyPane extends StatelessWidget {
   const ChartStudyPane({super.key, required this.study, required this.lines,
-    required this.viewport, required this.candleCount});
+    required this.viewport, required this.candleCount, this.parameters});
   final ChartStudy study;
   final List<ChartStudyLine> lines;
   final ChartViewport viewport;
   final int candleCount;
+  final ChartStudyParameters? parameters;
 
   @override
   Widget build(BuildContext context) {
@@ -52,19 +53,21 @@ class ChartStudyPane extends StatelessWidget {
       key: const Key('chart-native-study-paint'),
       size: Size.infinite,
       painter: _StudyPainter(study, lines, viewport, candleCount,
-        colors.surface, colors.onSurface, colors.outlineVariant),
+        colors.surface, colors.onSurface, colors.outlineVariant,
+        study.titleFor(parameters ?? study.defaults)),
     ));
   }
 }
 
 class _StudyPainter extends CustomPainter {
   _StudyPainter(this.study, this.lines, this.viewport, this.count,
-    this.background, this.foreground, this.border);
+    this.background, this.foreground, this.border, this.title);
   final ChartStudy study;
   final List<ChartStudyLine> lines;
   final ChartViewport viewport;
   final int count;
   final Color background, foreground, border;
+  final String title;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -129,7 +132,7 @@ class _StudyPainter extends CustomPainter {
         ..strokeWidth = 1.25..style = PaintingStyle.stroke);
     }
     canvas.restore();
-    _label(canvas, study.title, const Offset(5, 2), foreground, 11, width - 10);
+    _label(canvas, title, const Offset(5, 2), foreground, 11, width - 10);
   }
 
   static void _label(Canvas canvas, String label, Offset point,
@@ -145,7 +148,7 @@ class _StudyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _StudyPainter old) =>
-    old.study != study || !identical(old.lines, lines) ||
+    old.study != study || old.title != title || !identical(old.lines, lines) ||
     old.viewport != viewport || old.count != count ||
     old.background != background || old.foreground != foreground ||
     old.border != border;
