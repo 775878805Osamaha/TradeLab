@@ -1089,7 +1089,7 @@ class DrawingToolGlyphPainter extends CustomPainter {
         line(8,15,46,15);line(8,34,46,34);
         dot(8,15,3);dot(8,34,3);
         final shortLabel = TextPainter(
-          text: const TextSpan(text: 'S', style: TextStyle(
+          text: TextSpan(text: 'S', style: TextStyle(
             fontSize: 15, fontWeight: FontWeight.w700,
             color: ink)),
           textDirection: TextDirection.ltr,
@@ -1100,7 +1100,7 @@ class DrawingToolGlyphPainter extends CustomPainter {
         line(8,15,46,15);line(8,34,46,34);
         dot(8,15,3);dot(8,34,3);
         final longLabel = TextPainter(
-          text: const TextSpan(text: 'L', style: TextStyle(
+          text: TextSpan(text: 'L', style: TextStyle(
             fontSize: 15, fontWeight: FontWeight.w700,
             color: ink)),
           textDirection: TextDirection.ltr,
