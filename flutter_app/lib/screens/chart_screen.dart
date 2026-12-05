@@ -158,7 +158,10 @@ class _ChartScreenState extends State<ChartScreen>
   bool _showEma = false;
   bool _showSupertrend = false;
   final ChartSupertrendCache _supertrendCache = ChartSupertrendCache();
-  ChartStudy? _activeStudy;
+  final List<ChartStudy> _activeStudies = [];
+  final Map<ChartStudy, ChartStudyParameters> _studyParameters = {};
+  ChartStudyParameters _parametersFor(ChartStudy study) =>
+      _studyParameters[study] ?? study.defaults;
   final ChartStudyCache _studyCache = ChartStudyCache();
   final ChartEmaCache _emaCache = ChartEmaCache();
   List<TradeCandle>? _displayPrefixSource;
@@ -1603,6 +1606,59 @@ class _ChartScreenState extends State<ChartScreen>
       ));
   }
 
+  Future<ChartStudyParameters?> _editStudyParameters(
+      BuildContext sheetContext, ChartStudy study) {
+    final initial = _parametersFor(study);
+    var length = initial.length;
+    var slow = initial.slow;
+    var signal = initial.signal;
+    return showDialog<ChartStudyParameters>(
+      context: sheetContext,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, updateDialog) {
+          final proposed = (length: length, slow: slow, signal: signal);
+          Widget field(String id, String label, int value,
+              ValueChanged<int> onChanged) => TextFormField(
+            key: Key(id),
+            initialValue: '$value',
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(labelText: label),
+            onChanged: (text) => updateDialog(() =>
+              onChanged(int.tryParse(text) ?? 0)),
+          );
+          return AlertDialog(
+            title: Text(study.titleFor(initial)),
+            content: SingleChildScrollView(child: Column(
+              mainAxisSize: MainAxisSize.min, children: [
+                field('study-length', study == ChartStudy.macd
+                  ? 'الفترة السريعة' : 'الفترة', initial.length,
+                  (value) => length = value),
+                if (study == ChartStudy.macd)
+                  field('study-slow', 'الفترة البطيئة', initial.slow,
+                    (value) => slow = value),
+                if (study == ChartStudy.macd || study == ChartStudy.dmi)
+                  field('study-signal', study == ChartStudy.dmi
+                    ? 'تنعيم ADX' : 'فترة الإشارة', initial.signal,
+                    (value) => signal = value),
+                if (!study.accepts(proposed))
+                  const Text('الفترات من 1 إلى 500؛ RSI من 2، والسريعة أقل من البطيئة.',
+                    style: TextStyle(color: Colors.red)),
+              ],
+            )),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء')),
+              FilledButton(key: const Key('study-apply'),
+                onPressed: study.accepts(proposed)
+                  ? () => Navigator.pop(dialogContext, proposed) : null,
+                child: const Text('تطبيق')),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _showIndicatorCatalog() async {
     await showModalBottomSheet<void>(context: context,
       showDragHandle: true,
@@ -1645,19 +1701,43 @@ class _ChartScreenState extends State<ChartScreen>
             DropdownButton<String>(
               key: const Key('analysis-native-study-picker'),
               isExpanded: true,
-              value: _activeStudy?.name ?? 'none',
+              value: 'none',
               items: [
-                const DropdownMenuItem(value: 'none', child: Text('بدون مؤشر مستقل')),
+                const DropdownMenuItem(value: 'none', child: Text('إضافة مؤشر مستقل')),
                 for (final study in ChartStudy.values)
-                  DropdownMenuItem(value: study.name, child: Text(study.title)),
+                  DropdownMenuItem(value: study.name,
+                    enabled: !_activeStudies.contains(study),
+                    child: Text(study.title)),
               ],
               onChanged: (value) {
-                if (value == null) return;
-                setState(() => _activeStudy = value == 'none'
-                    ? null : ChartStudy.values.byName(value));
+                if (value == null || value == 'none') return;
+                final study = ChartStudy.values.byName(value);
+                if (_activeStudies.contains(study)) return;
+                setState(() => _activeStudies.add(study));
                 updateSheet(() {});
               },
             ),
+            for (final study in _activeStudies)
+              ListTile(
+                key: Key('study-row-${study.name}'),
+                title: Text(study.titleFor(_parametersFor(study))),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(key: Key('study-settings-${study.name}'),
+                    tooltip: 'إعدادات المؤشر', icon: const Icon(Icons.settings_outlined),
+                    onPressed: () async {
+                      final settings = await _editStudyParameters(sheetContext, study);
+                      if (!mounted || settings == null) return;
+                      setState(() => _studyParameters[study] = settings);
+                      if (sheetContext.mounted) updateSheet(() {});
+                    }),
+                  IconButton(key: Key('study-remove-${study.name}'),
+                    tooltip: 'حذف المؤشر', icon: const Icon(Icons.close),
+                    onPressed: () {
+                      setState(() => _activeStudies.remove(study));
+                      updateSheet(() {});
+                    }),
+                ]),
+              ),
           ]),
         )),
       )),
@@ -2951,7 +3031,7 @@ class _ChartScreenState extends State<ChartScreen>
         _iconAction(icon: Icons.tune_outlined,
             label: 'محور التحليل', onPressed: _showAnalysisHub),
         _iconAction(icon: Icons.functions, label: 'المؤشرات',
-            active: _showIndicators || _showEma || _showSupertrend || _activeStudy != null,
+            active: _showIndicators || _showEma || _showSupertrend || _activeStudies.isNotEmpty,
             onPressed: _showIndicatorCatalog),
         if (_panelSettings.paneButtons == ChartButtonVisibility.always ||
             (_panelSettings.paneButtons == ChartButtonVisibility.onTap &&
@@ -3044,7 +3124,7 @@ class _ChartScreenState extends State<ChartScreen>
     final candles = _displayCandles;
     final surface = colors.surface;
     final chartHint = _activeChartHint;
-    final study = _activeStudy;
+    final studies = List<ChartStudy>.of(_activeStudies);
     return Column(children: [
       _referenceChartHeader(candles),
       if (_mode == ChartMode.range)
@@ -3534,11 +3614,28 @@ class _ChartScreenState extends State<ChartScreen>
           ]);
         }),
       ),
-      if (study != null && candles.isNotEmpty)
-        Expanded(flex: 1, child: ChartStudyPane(
-          key: const Key('chart-native-study-pane'), study: study,
-          lines: _studyCache.valuesFor(candles, study),
-          viewport: _viewport, candleCount: candles.length)),
+      if (studies.isNotEmpty && candles.isNotEmpty)
+        Expanded(flex: studies.length == 1 ? 1 : 2,
+          child: LayoutBuilder(builder: (context, constraints) {
+            final paneHeight = math.max(84.0,
+              constraints.maxHeight / math.min(studies.length, 2));
+            return ListView.builder(
+              key: const Key('chart-study-stack'),
+              padding: EdgeInsets.zero,
+              itemExtent: paneHeight,
+              itemCount: studies.length,
+              itemBuilder: (context, index) {
+                final study = studies[index];
+                final parameters = _parametersFor(study);
+                return ChartStudyPane(
+                  key: Key('chart-native-study-pane-${study.name}'),
+                  study: study, parameters: parameters,
+                  lines: _studyCache.valuesFor(candles, study,
+                    parameters: parameters),
+                  viewport: _viewport, candleCount: candles.length);
+              },
+            );
+          })),
       // The chart stays the dominant surface; its tool strip sits below the
       // time axis, as in the supplied mobile reference.
       // No broker-info or drawing-hint footer: chart tools meet navigation.
