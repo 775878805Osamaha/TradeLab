@@ -14,6 +14,8 @@ import '../chart/chart_short_position.dart';
 import '../chart/chart_price_rectangle.dart';
 import '../chart/chart_type_sheet.dart';
 import '../chart/chart_symbol_picker.dart';
+import '../chart/chart_navigation.dart';
+import '../chart/chart_timeframe_sheet.dart';
 import '../data/watchlist_controller.dart';
 import '../chart/chart_series_renderer.dart';
 import '../chart/chart_candle_readout.dart';
@@ -119,6 +121,10 @@ class _ChartScreenState extends State<ChartScreen>
   String? _accountBefore;
   String _symbol = 'XAUUSD';
   String _timeframe = '1m';
+  List<String> _favoriteTimeframes = List.of(ChartNavigation.defaults);
+  int _timeframeFavoritesRevision = 0;
+  Future<void> _timeframeWrites = Future.value();
+  static const _timeframeFavoritesKey = 'tradelab-timeframe-favorites-v1';
   ChartMode _mode = ChartMode.candles;
   ChartKind _chartKind = ChartKind.candles;
   int _rangeTicks = 1000;
@@ -361,6 +367,7 @@ class _ChartScreenState extends State<ChartScreen>
     unawaited(_loadScaleSettings());
     unawaited(_loadSymbolSettings());
     unawaited(_loadIndicatorSettings());
+    unawaited(_loadTimeframeFavorites());
     _momentum = AnimationController.unbounded(vsync: this)
       ..addListener(_tickMomentum);
     _linkedBefore = widget.controller.ctraderConnected;
@@ -1810,37 +1817,97 @@ class _ChartScreenState extends State<ChartScreen>
     _changeChartContext(symbol: selected.code);
   }
 
+  Future<void> _loadTimeframeFavorites() async {
+    final revision = _timeframeFavoritesRevision;
+    try {
+      final raw = await _panelSettingsStorage.read(key: _timeframeFavoritesKey);
+      if (!mounted || revision != _timeframeFavoritesRevision) return;
+      setState(() => _favoriteTimeframes = ChartNavigation.decodeFavorites(raw));
+    } catch (_) {
+      // A storage failure never interrupts navigation.
+    }
+  }
+
+  void _toggleFavoriteTimeframe(String frame) {
+    if (!ChartNavigation.frames.contains(frame)) return;
+    _timeframeFavoritesRevision++;
+    setState(() {
+      final updated = _favoriteTimeframes.toSet();
+      if (!updated.add(frame)) updated.remove(frame);
+      _favoriteTimeframes = ChartNavigation.frames.where(updated.contains).toList();
+    });
+    final snapshot = ChartNavigation.encodeFavorites(_favoriteTimeframes);
+    _timeframeWrites = _timeframeWrites.then((_) async {
+      try {
+        await _panelSettingsStorage.write(key: _timeframeFavoritesKey, value: snapshot);
+      } catch (_) {
+        // Later writes can still succeed.
+      }
+    });
+  }
+
+  void _selectTimeframe(String frame) {
+    if (!ChartNavigation.frames.contains(frame)) return;
+    if (_mode == ChartMode.range) {
+      // Range candles use ticks, not time intervals.
+      setState(() => _timeframe = frame);
+    } else {
+      _changeChartContext(timeframe: frame);
+    }
+  }
+
   Future<void> _showTimeframePicker() async {
     _momentum.stop();
-    const frames = ['1m', '3m', '5m', '15m', '30m', '1h', '4h', '1D', '1W', '1M'];
     await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const TradeSectionTitle('الإطار الزمني'),
-            Wrap(spacing: 8, runSpacing: 8,
-              children: frames.map((frame) => ChoiceChip(
-                    label: Text(frame, textDirection: TextDirection.ltr),
-                    selected: _timeframe == frame,
-                    onSelected: (_) {
-                      Navigator.pop(sheetContext);
-                      if (_mode == ChartMode.range) {
-                        // Range is tick-based; a time-frame choice does not
-                        // change its underlying provider data.
-                        setState(() => _timeframe = frame);
-                      } else {
-                        _changeChartContext(timeframe: frame);
-                      }
-                    },
-                  )).toList()),
-            const SizedBox(height: 16),
-          ]),
-        ),
-      ),
+      context: context, showDragHandle: true, isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(builder: (_, updateSheet) =>
+        ChartTimeframeSheet(selected: _timeframe, favorites: _favoriteTimeframes,
+          onFavorite: (frame) {
+            _toggleFavoriteTimeframe(frame);
+            updateSheet(() {});
+          },
+          onSelect: (frame) {
+            Navigator.pop(sheetContext);
+            _selectTimeframe(frame);
+          })),
     );
+  }
+
+  Future<void> _goToChartDate() async {
+    _momentum.stop();
+    final timestamps = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+    final count = math.min(_displayCandles.length, timestamps.length);
+    if (count == 0 || timestamps.first <= 0 || timestamps[count - 1] <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('حمّل بيانات السوق أولًا للانتقال إلى تاريخ.')));
+      return;
+    }
+    final revision = _loadRevision;
+    final wasReplay = _replay;
+    final first = ChartNavigation.utcDay(timestamps.first);
+    final last = ChartNavigation.utcDay(timestamps[count - 1]);
+    final selected = await showDatePicker(context: context,
+      firstDate: first, lastDate: last, initialDate: last,
+      helpText: 'الانتقال إلى تاريخ (UTC)',
+      confirmText: 'انتقال', cancelText: 'إلغاء');
+    if (!mounted || selected == null || revision != _loadRevision || wasReplay != _replay) return;
+    final current = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+    final visibleCount = _displayCandles.length;
+    final index = ChartNavigation.firstOnDay(current, visibleCount, selected);
+    if (index == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('لا توجد شموع متاحة في هذا اليوم ضمن البيانات المحمّلة.')));
+      return;
+    }
+    _momentum.stop();
+    setState(() {
+      _stopPlayback();
+      _crosshair = null;
+      _studyCrosshairX = null;
+      _manualPriceScale = null;
+      _viewport = _viewport.focusBar(index: index,
+        plotWidth: _momentumPlotWidth, candleCount: visibleCount);
+    });
   }
 
   Future<void> _showAnalysisHub() async {
@@ -3965,6 +4032,8 @@ class _ChartScreenState extends State<ChartScreen>
         _iconAction(icon: Icons.functions, label: 'المؤشرات',
             active: _showIndicators || _showEma || _showSupertrend || _showBollinger || _activeStudies.isNotEmpty,
             onPressed: _showIndicatorCatalog),
+        _iconAction(icon: Icons.calendar_month_outlined,
+            label: 'الانتقال إلى تاريخ', onPressed: _goToChartDate),
         if (_hasSelectedDrawing)
           _iconAction(icon: Icons.tune,
               label: 'خصائص الرسم المحدد',

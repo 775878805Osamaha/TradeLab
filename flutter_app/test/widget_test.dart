@@ -426,6 +426,35 @@ void main() {
     expect(find.byKey(const Key('dark-mode-switch')), findsOneWidget);
   });
 
+  testWidgets('timeframe favorites update immediately and survive reopening picker', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final controller = MarketController(api: MarketApi(client: MockClient(
+      (_) async => http.Response('[]', 200))));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('timeframe-picker')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('favorite-timeframe-3m')), findsNothing);
+    final star = find.byKey(const Key('timeframe-star-3m'));
+    await tester.ensureVisible(star);
+    await tester.tap(star);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('favorite-timeframe-3m')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('timeframe-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('favorite-timeframe-3m')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: find.byKey(const Key('timeframe-picker')),
+      matching: find.text('3m')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('watchlist opens chart and never retains another instrument candles', (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
