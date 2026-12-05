@@ -827,6 +827,66 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('searchable catalog, study appearance and data inspection work from the actual chart', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(()=>FlutterSecureStorage.setMockInitialValues({}));
+    final controller=MarketController(api:MarketApi(client:MockClient((request)async{
+      if(request.url.path!='/api/v3/klines')return http.Response('[]',200);
+      return http.Response(jsonEncode(List.generate(90,(i){
+        final t=1700000000000+i*60000,p=35000+i;
+        return [t,'$p','${p+5}','${p-2}','${p+2}','1',t+59999];
+      })),200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390,844));
+    addTearDown(()=>tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller:controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')),'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-header-indicator-action')));
+    await tester.pumpAndSettle();
+    final library=find.byKey(const Key('study-open-search-catalog'));
+    await tester.ensureVisible(library);
+    await tester.tap(library);await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('study-catalog-search')),'RSI');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('study-catalog-star-rsi')));
+    await tester.tap(find.byKey(const Key('study-catalog-add-rsi')));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();await tester.pumpAndSettle();
+    final row=find.byKey(const Key('study-row-rsi'));
+    await tester.ensureVisible(row);
+    await tester.tap(find.descendant(of:row,matching:find.text('RSI 14')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('study-width-3.0')));
+    await tester.ensureVisible(find.byKey(const Key('study-guides-toggle')));
+    await tester.tap(find.byKey(const Key('study-guides-toggle')));
+    await tester.tap(find.byKey(const Key('study-appearance-apply')));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();await tester.pumpAndSettle();
+    final pane=tester.widget<ChartStudyPane>(find.byKey(const Key('chart-native-study-pane-rsi')));
+    expect(pane.appearance.width,3);
+    expect(pane.appearance.guides,isFalse);
+    expect(pane.lines.single.values.last,100);
+    final favorites=await const FlutterSecureStorage().read(key:'tradelab-study-favorites-v1');
+    expect(favorites,contains('rsi'));
+    final data=find.byTooltip('نافذة البيانات');
+    await tester.ensureVisible(data);
+    await tester.tap(data);await tester.pumpAndSettle();
+    expect(find.text('90 / 90'),findsOneWidget);
+    expect(tester.widget<SelectableText>(find.byKey(const ValueKey('chart-data-Close'))).data,'35091.0');
+    expect(find.byKey(const ValueKey('chart-data-RSI 14 · RSI')),findsOneWidget);
+    await tester.tap(find.byKey(const Key('chart-data-prev')));
+    await tester.pumpAndSettle();
+    expect(find.text('89 / 90'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('major upgrade changes chart kind and price scale without fetching different OHLC',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});

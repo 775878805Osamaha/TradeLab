@@ -55,7 +55,7 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
             Expanded(child:Text(e.key,textDirection:TextDirection.ltr)),
             Flexible(child:SelectableText(ChartDataWindow.format(e.value),
               key:ValueKey('chart-data-${e.key}'),textDirection:TextDirection.ltr,
-              style:const TextStyle(fontFeatures:[]))),
+              style:const TextStyle(fontWeight:FontWeight.w500))),
           ])),
         const SizedBox(height:16),
         const Text('— تعني أن القيمة غير متاحة أو أن المؤشر لم يستكمل فترة التهيئة.'),
