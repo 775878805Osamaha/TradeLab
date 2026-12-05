@@ -5266,7 +5266,7 @@ class _CandleChartPainter extends CustomPainter {
         viewport: viewport, candleCount: candles.length, timestamps: timestamps,
         timeframe: timeframe, rangeMode: rangeMode, panel: panel,
         scaleSettings: scaleSettings, symbolSettings: symbolSettings,
-        dark: dark, crosshairX: crosshair?.dx,
+        dark: dark, crosshairX: crosshair?.dx ?? studyCrosshairX,
       ).paint(canvas, Size(size.width, ChartTimeRulerPainter.height));
       canvas.restore();
     }
