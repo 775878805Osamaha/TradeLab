@@ -35,7 +35,11 @@ void main() {
     final market=MarketController(api:MarketApi(client:client));
     addTearDown(market.dispose);
     await tester.pumpWidget(MaterialApp(home:Scaffold(body:ChartScreen(
-      controller:market,requestedSymbolCode:'BTCUSDT'))));
+      controller:market))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('BTCUSDT').last);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('chart-source-empty')),findsNothing);
     final rect=tester.getRect(find.byKey(const Key('chart-gesture-area')));
