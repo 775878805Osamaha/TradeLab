@@ -26,6 +26,36 @@ class ChartFrameProfiler {
     return ordered[index];
   }
 
+  /// Pipeline stage overruns estimate missed frame budgets; end-to-end
+  /// latency is a distinct metric because build and raster are pipelined.
+  static Map<String, int> summarize({required List<int> buildUs,
+      required List<int> rasterUs, required List<int> totalUs}) {
+    if (buildUs.isEmpty || buildUs.length != rasterUs.length ||
+        buildUs.length != totalUs.length ||
+        [...buildUs, ...rasterUs, ...totalUs].any((v) => v < 0)) {
+      throw ArgumentError('Expected aligned nonnegative engine timing samples.');
+    }
+    int overBudget(int budget) {
+      var count = 0;
+      for (var i = 0; i < buildUs.length; i++) {
+        if (buildUs[i] > budget || rasterUs[i] > budget) count++;
+      }
+      return count;
+    }
+    return {
+      'count': buildUs.length,
+      'buildP50Us': percentileUs(buildUs, .50),
+      'buildP95Us': percentileUs(buildUs, .95),
+      'rasterP95Us': percentileUs(rasterUs, .95),
+      'frameP95Us': percentileUs(totalUs, .95),
+      'frameP99Us': percentileUs(totalUs, .99),
+      'stageOver60HzBudget': overBudget(16667),
+      'stageOver120HzBudget': overBudget(8333),
+      'framesOver16ms': totalUs.where((v) => v > 16667).length,
+      'framesOver8ms': totalUs.where((v) => v > 8333).length,
+    };
+  }
+
   void attach() {
     if (!enabled || _attached) return;
     SchedulerBinding.instance.addTimingsCallback(_collect);
@@ -46,14 +76,7 @@ class ChartFrameProfiler {
       if (_totalUs.length >= sampleSize) {
         final metrics = {
           'source': 'android-flutter-frame-timing',
-          'count': _totalUs.length,
-          'buildP50Us': percentileUs(_buildUs, .50),
-          'buildP95Us': percentileUs(_buildUs, .95),
-          'rasterP95Us': percentileUs(_rasterUs, .95),
-          'frameP95Us': percentileUs(_totalUs, .95),
-          'frameP99Us': percentileUs(_totalUs, .99),
-          'framesOver16ms': _totalUs.where((value) => value > 16667).length,
-          'framesOver8ms': _totalUs.where((value) => value > 8333).length,
+          ...summarize(buildUs: _buildUs, rasterUs: _rasterUs, totalUs: _totalUs),
         };
         // No token/account/price history leaves the device.
         debugPrint('TRADELAB_CHART_FRAME_METRICS ${jsonEncode(metrics)}');
