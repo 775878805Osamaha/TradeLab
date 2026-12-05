@@ -1,3 +1,4 @@
+import 'package:tradelab_flutter/chart/chart_price_label_layout.dart';
 import 'package:tradelab_flutter/chart/chart_drawing_drag.dart';
 import 'dart:async';
 import 'package:tradelab_flutter/chart/chart_indicator_preferences.dart';
@@ -19,6 +20,30 @@ import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('price-axis badges reserve actual clamped intervals, not center distances', () {
+    final layout = ChartPriceLabelReservations(300);
+    expect(layout.reserve(3, 30), 0);
+    expect(layout.reserve(25, 22), isNull);
+    expect(layout.reserve(45, 22), 34);
+    expect(layout.reserve(295, 18), 282);
+    expect(layout.reserve(275, 22), isNull);
+    expect(layout.reserve(275, 22, allowOverlap: true), 264);
+    expect(layout.reserve(double.nan, 22), isNull);
+    expect(layout.reserve(10, 301), isNull);
+    expect(layout.reserve(-1, 22), isNull);
+  });
+
+  test('crosshair priority and edge clamping preserve complete price labels', () {
+    final layout = ChartPriceLabelReservations(150);
+    expect(layout.reserve(147, 18), 132);
+    expect(layout.reserve(130, 30), isNull);
+    expect(layout.reserve(85, 30), 70);
+    expect(layout.reserve(108, 22), isNull);
+    expect(layout.reserve(112, 22), 101);
+    expect(ChartPriceLabelLayout.top(0, 18, 150), 0);
+    expect(ChartPriceLabelLayout.top(150, 18, 150), 132);
+  });
+
   test('off-center horizontal guide grab preserves price at rest and moves only by finger delta', () {
     const scale = ChartPriceScale(100, 200, 400);
     const price = 150.0;
