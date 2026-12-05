@@ -702,6 +702,10 @@ void main() {
     await openTree();
     await tester.tap(find.byKey(const Key('drawing-workspace-save')));
     await tester.pumpAndSettle();
+    // The save confirmation snackbar occupies the toolbar for two seconds.
+    expect(find.text('حُفظت نسخة محلية من الرسومات'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
     await openTree();
     await tester.tap(find.byKey(const Key('drawing-object-delete-2-0')));
     await tester.pumpAndSettle();
