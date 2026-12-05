@@ -17,6 +17,7 @@ import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/screens/chart_screen.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/chart/chart_study_pane.dart';
+import 'package:tradelab_flutter/chart/drawing_tools_sheet.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 Future<void> loadEvidenceFont(String family, String variable) async {
@@ -129,6 +130,14 @@ void main() {
         expect(contrast(provenance.style!.color!,
           (dark?TradeTheme.dark():TradeTheme.light()).colorScheme.surface),
           greaterThanOrEqualTo(4.5),reason:'Verified-source label must remain readable');
+        final railGlyphs = tester.widgetList<CustomPaint>(find.descendant(
+          of: find.byKey(const Key('chart-drawing-rail')), matching: find.byType(CustomPaint)))
+          .map((widget) => widget.painter).whereType<DrawingToolGlyphPainter>();
+        expect(railGlyphs, isNotEmpty);
+        for (final glyph in railGlyphs) {
+          expect(contrast(glyph.ink, glyph.anchorFill), greaterThanOrEqualTo(4.5),
+            reason: 'Drawing rail must stay readable in both themes');
+        }
         await capture('initial');
         final rect=tester.getRect(chart);
         final center=Offset(rect.left+(rect.width-61)*.55,rect.center.dy);
@@ -151,6 +160,13 @@ void main() {
         await tester.pumpAndSettle();
         expect(viewport().barWidth,greaterThan(beforeZoom));
         await capture('pinch');
+        final timeAxis = find.byKey(const Key('chart-time-axis-gesture'));
+        final timeRect = tester.getRect(timeAxis);
+        final preAxis = viewport().barWidth;
+        await tester.dragFrom(Offset(timeRect.left + 80, timeRect.center.dy), const Offset(-55, 0));
+        await tester.pumpAndSettle();
+        expect(viewport().barWidth, lessThan(preAxis));
+        await capture('time-axis-zoom');
         await tester.tap(find.byKey(const Key('chart-header-indicator-action')));
         await tester.pumpAndSettle();
         final picker = find.byKey(const Key('analysis-native-study-picker'));
