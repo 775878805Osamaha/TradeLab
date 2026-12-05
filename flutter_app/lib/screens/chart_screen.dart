@@ -2494,6 +2494,10 @@ class _ChartScreenState extends State<ChartScreen>
     if (!_draggingRectangle || index == null || original == null ||
         index >= _rectangles.length) return;
     if (!current.isFinite) return;
+    if (current == Offset(_gestureFocalX, _gestureFocalY)) {
+      _rectangles[index] = original;
+      return;
+    }
     ChartPriceRectangle? next;
     final handle = _rectangleDragHandle;
     if (handle != null) {
@@ -2530,6 +2534,10 @@ class _ChartScreenState extends State<ChartScreen>
     if (index == null || handle == null || original == null ||
         index >= _shortPositions.length) return;
     if (!current.isFinite) return;
+    if (current == Offset(_gestureFocalX, _gestureFocalY)) {
+      _shortPositions[index] = original;
+      return;
+    }
     final anchorIndex = handle == ShortPositionHandle.end
         ? original.endIndex : original.startIndex;
     final anchorPrice = switch (handle) {
@@ -3412,7 +3420,8 @@ class _ChartScreenState extends State<ChartScreen>
                   details.pointerCount, _touchGesture.hadMultiTouch)) {
                 _finishDrawingDrag();
               }
-              if (_touchGesture.ignoredPointerTransition) return;
+              if (_touchGesture.ignoredPointerTransition ||
+                  !details.localFocalPoint.isFinite) return;
               final movingDrawing = _editingDrawing;
               if (!movingDrawing && nextViewport == _viewport) return;
               setState(() {
@@ -3448,8 +3457,9 @@ class _ChartScreenState extends State<ChartScreen>
                       scale.y(grabbed.price));
                     final target = ChartDrawingDrag.translatedHandle(center,
                       Offset(_gestureFocalX, _gestureFocalY), details.localFocalPoint);
-                    if (target != null &&
-                        details.localFocalPoint != Offset(_gestureFocalX, _gestureFocalY)) {
+                    if (details.localFocalPoint == Offset(_gestureFocalX, _gestureFocalY)) {
+                      _patterns[_selectedPattern!] = original;
+                    } else if (target != null) {
                       final anchor = _anchorAt(target, scale, plotWidth, candles.length);
                       if (anchor != null) {
                         _patterns[_selectedPattern!] = original.withEndpoint(
