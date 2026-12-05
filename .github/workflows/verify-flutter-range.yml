@@ -36,6 +36,31 @@ jobs:
         run: flutter pub get
       - name: Analyze Dart and Flutter
         run: flutter analyze --no-fatal-infos
+      # The old drawing golden files were never committed. Reconstruct
+      # them from the immutable PRE-upgrade main source in a separate
+      # worktree, never from the PR under test. This checks regression
+      # against TradeLab, not external TradingView screenshot parity.
+      - name: Reconstruct pre-upgrade drawing visual baseline
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline=e5b2ae0598b43dd56d2367752043c2a03d71f51d
+          git fetch --no-tags origin "$baseline"
+          worktree="$RUNNER_TEMP/tradelab-drawing-baseline"
+          git worktree add --detach "$worktree" "$baseline"
+          target="$PWD/test/goldens"
+          mkdir -p "$target"
+          (
+            cd "$worktree/flutter_app"
+            flutter pub get
+            flutter test --update-goldens test/drawing_tools_sheet_test.dart \
+              --name 'reference-sized visual fixture|17 trend tiles golden reference|reference fixture golden|reference size golden'
+            for file in gann_fibonacci_drawing_tools.png trend_drawing_tools.png favorites_drawing_tools.png general_drawing_actions.png; do
+              test -s "test/goldens/$file"
+              cp "test/goldens/$file" "$target/$file"
+            done
+          )
+          git worktree remove --force "$worktree"
       - name: Verify historical tick archive and chart interactions
         run: |
           flutter test test/range_older_page_test.dart \
