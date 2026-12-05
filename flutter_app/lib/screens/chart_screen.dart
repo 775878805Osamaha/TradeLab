@@ -1815,10 +1815,10 @@ class _ChartScreenState extends State<ChartScreen>
             title: Text(study.titleFor(initial)),
             content: SingleChildScrollView(child: Column(
               mainAxisSize: MainAxisSize.min, children: [
-                field('study-length', study == ChartStudy.macd
+                field('study-length', study == ChartStudy.macd || study == ChartStudy.awesomeOscillator
                   ? 'الفترة السريعة' : 'الفترة', initial.length,
                   (value) => length = value),
-                if (study == ChartStudy.macd || study == ChartStudy.stochastic)
+                if (study == ChartStudy.macd || study == ChartStudy.stochastic || study == ChartStudy.awesomeOscillator)
                   field('study-slow', study == ChartStudy.stochastic ? 'تنعيم %K' : 'الفترة البطيئة', initial.slow,
                     (value) => slow = value),
                 if (study == ChartStudy.macd || study == ChartStudy.dmi || study == ChartStudy.stochastic)
@@ -1826,7 +1826,7 @@ class _ChartScreenState extends State<ChartScreen>
                     ? 'تنعيم ADX' : study == ChartStudy.stochastic ? 'تنعيم %D' : 'فترة الإشارة', initial.signal,
                     (value) => signal = value),
                 if (!study.accepts(proposed))
-                  const Text('الفترات من 1 إلى 500؛ RSI من 2، والسريعة أقل من البطيئة.',
+                  const Text('تحقق من الفترات (1–500)، ومن أن السريعة أقل من البطيئة عند وجودهما.',
                     style: TextStyle(color: Colors.red)),
               ],
             )),
