@@ -28,6 +28,7 @@ import '../chart/chart_study_engine.dart';
 import '../chart/chart_study_pane.dart';
 import '../chart/chart_source_time_grid.dart';
 import '../chart/chart_time_ruler.dart';
+import '../chart/chart_time_axis_gesture.dart';
 import '../chart/chart_frame_profiler.dart';
 import '../chart/chart_panel_settings.dart';
 import '../chart/chart_panel_settings_page.dart';
@@ -621,6 +622,33 @@ class _ChartScreenState extends State<ChartScreen>
       ),
     );
   }
+
+  Widget _timeAxisGesture(double plotWidth, int count, {required Widget child}) =>
+    ChartTimeAxisGesture(
+      key: const Key('chart-time-axis-gesture'),
+      onStart: () {
+        _momentum.stop();
+        if (_crosshair != null || _studyCrosshairX != null) {
+          setState(() { _crosshair = null; _studyCrosshairX = null; });
+        }
+      },
+      onZoom: (dx, anchorX) {
+        final next = _viewport.dragTimeAxis(deltaX: dx, anchorX: anchorX,
+          plotWidth: plotWidth, candleCount: count);
+        if (next == _viewport) return;
+        setState(() => _viewport = next);
+        _prefetchOlderAtEdge(plotWidth, count);
+      },
+      onReset: () {
+        _momentum.stop();
+        setState(() {
+          _viewport = _viewport.pinch(scale: 10 / _viewport.barWidth,
+            initialFocalX: plotWidth, currentFocalX: plotWidth,
+            plotWidth: plotWidth, candleCount: count);
+        });
+      },
+      child: child,
+    );
 
   void _startMomentum(double horizontalVelocity, double plotWidth) {
     _momentum.stop();
@@ -4037,6 +4065,11 @@ class _ChartScreenState extends State<ChartScreen>
                 onLongPress: _showPriceAxisMenu,
                 child: const SizedBox.expand(),
               )),
+          if (candles.isNotEmpty && !sharedRuler)
+            Positioned(left: 0, right: 61, bottom: 0,
+              height: ChartTimeRulerPainter.height,
+              child: _timeAxisGesture(plotWidth, candles.length,
+                child: const SizedBox.expand())),
           // Keep Auto a sibling, not a descendant of the double-tap
           // recognizer. A reset tap must commit immediately.
           if (candles.isNotEmpty && _manualPriceScale != null)
@@ -4137,7 +4170,9 @@ class _ChartScreenState extends State<ChartScreen>
       if (sharedRuler)
         SizedBox(height: ChartTimeRulerPainter.height, width: double.infinity,
           key: const Key('chart-shared-time-ruler'),
-          child: RepaintBoundary(child: CustomPaint(
+          child: LayoutBuilder(builder: (context, constraints) =>
+            _timeAxisGesture(math.max(1.0, constraints.maxWidth - 61),
+              candles.length, child: RepaintBoundary(child: CustomPaint(
             painter: ChartTimeRulerPainter(
               viewport: _viewport, candleCount: candles.length,
               timestamps: _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps,
@@ -4150,7 +4185,7 @@ class _ChartScreenState extends State<ChartScreen>
               rectangleCenterIndex: selectedRectangle == null ? null :
                 (selectedRectangle.startIndex + selectedRectangle.endIndex) / 2,
             ),
-          ))),
+          ))))),
       // The chart stays the dominant surface; its tool strip sits below the
       // time axis, as in the supplied mobile reference.
       // No broker-info or drawing-hint footer: chart tools meet navigation.
