@@ -2831,8 +2831,11 @@ class _ChartScreenState extends State<ChartScreen>
         constraints: const BoxConstraints(minWidth: 44, minHeight: 48),
         padding: EdgeInsets.zero,
         onPressed: onPressed,
-        icon: Icon(icon, size: 22,
-            color: active ? TradeColors.blue : Theme.of(context).colorScheme.onSurface),
+        icon: Container(width: 34, height: 34, alignment: Alignment.center,
+          decoration: BoxDecoration(color: active ? TradeColors.blue.withValues(alpha: .10) : Colors.transparent,
+            borderRadius: BorderRadius.circular(7)),
+          child: Icon(icon, size: 21,
+            color: active ? TradeColors.blue : Theme.of(context).colorScheme.onSurface)),
       );
 
   void _zoomBy(double factor) {
@@ -3678,99 +3681,74 @@ class _ChartScreenState extends State<ChartScreen>
     final hasVerifiedPrices = candles.isNotEmpty;
     final fetchingRangeTicks = _mode == ChartMode.range &&
         _loading && _liveRequested && !hasVerifiedPrices;
+    final scheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final ink = isDark ? Colors.white : const Color(0xFF101010);
-    final source = _selectedSymbol.source == TradeSource.ctrader
-        ? 'cTrader' : 'Binance';
-    final quoteCurrency = _selectedSymbol.source == TradeSource.binance
-        ? 'USDT' : 'USD';
+    final source = _selectedSymbol.source == TradeSource.ctrader ? 'cTrader' : 'Binance';
+    final quoteCurrency = _selectedSymbol.source == TradeSource.binance ? 'USDT' : 'USD';
+    final verified = hasVerifiedPrices && !_ctraderTimeCandlesStale;
+    final statusColor = fetchingRangeTicks ? TradeColors.blue : verified
+      ? (isDark ? const Color(0xFF5ED6B7) : const Color(0xFF047660)) : TradeColors.negative;
+    final active = _activeStudies.length + (_showIndicators ? 1 : 0) +
+      (_showEma ? 1 : 0) + (_showSupertrend ? 1 : 0) + (_showBollinger ? 1 : 0);
     return Container(
       key: const Key('chart-reference-header'),
       height: 72,
-      color: Theme.of(context).colorScheme.surface,
-      child: Stack(children: [
-        Positioned(left: 8, top: 4, child: Row(textDirection: TextDirection.ltr, children: [
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      decoration: BoxDecoration(color: scheme.surface,
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant))),
+      child: Column(children: [
+        Expanded(child: Row(textDirection: TextDirection.ltr, children: [
           Container(
             key: const Key('chart-feed-status-badge'),
             height: 22, width: 22,
-            decoration: BoxDecoration(
-              color: const Color(0xFFDBF2EE),
-              borderRadius: BorderRadius.circular(12)),
             alignment: Alignment.center,
-            child: Icon(Icons.circle, size: 10,
-                color: hasVerifiedPrices && !_ctraderTimeCandlesStale
-                    ? const Color(0xFF047660) : Colors.grey),
+            decoration: BoxDecoration(color: statusColor.withValues(alpha: .10),
+              borderRadius: BorderRadius.circular(5)),
+            child: Icon(Icons.circle, size: 9, color: verified ? statusColor : scheme.onSurfaceVariant),
           ),
-          Container(
-            key: const Key('chart-wave-badge'),
-            height: 22, width: 23,
-            decoration: const BoxDecoration(
-              color: Color(0xFFFCE1ED),
-              borderRadius: BorderRadius.horizontal(right: Radius.circular(13))),
-            alignment: Alignment.center,
-            child: const Icon(Icons.waves,
-                color: Color(0xFFAB2373), size: 19),
-          ),
+          const SizedBox(width: 4),
+          Container(key: const Key('chart-wave-badge'), width: 22, height: 22,
+            decoration: BoxDecoration(color: scheme.outlineVariant.withValues(alpha: .35),
+              borderRadius: BorderRadius.circular(5)),
+            child: Icon(Icons.waves, color: scheme.onSurfaceVariant, size: 17)),
+          const SizedBox(width: 7),
+          Expanded(child: GestureDetector(
+            onTap: !_liveRequested ? (widget.onOpenAccount ?? _notifyUnconnected) : null,
+            child: Tooltip(message: _marketEvidenceLabel, child: Text(
+              hasVerifiedPrices ? (_ctraderTimeCandlesStale ? 'شموع $source · بيانات متأخرة' : 'شموع $source')
+                : fetchingRangeTicks ? 'جارِ التحقق من تيكات BID · cTrader' : 'لا توجد أسعار موثقة · $source',
+              key: const Key('chart-provenance-header'), textDirection: TextDirection.rtl,
+              textAlign: TextAlign.left, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 11, color: statusColor, fontWeight: FontWeight.w600),
+            )))),
+          const SizedBox(width: 4),
+          OutlinedButton.icon(onPressed: _showSymbolPicker,
+            style: OutlinedButton.styleFrom(foregroundColor: scheme.onSurface,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: const Size(54, 28),
+              padding: const EdgeInsets.symmetric(horizontal: 7),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+            icon: const Icon(Icons.keyboard_arrow_down, size: 14),
+            label: Text(quoteCurrency, textDirection: TextDirection.ltr,
+              style: const TextStyle(fontSize: 11))),
         ])),
-        Positioned(right: 5, top: 4, child: OutlinedButton.icon(
-          onPressed: _showSymbolPicker,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: ink,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            padding: const EdgeInsets.symmetric(horizontal: 9),
-            minimumSize: const Size(54, 28),
-            side: const BorderSide(color: Color(0xFFE6E6E6)),
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(5)),
-          ),
-          icon: const Icon(Icons.keyboard_arrow_down, size: 15),
-          label: Text(quoteCurrency, textDirection: TextDirection.ltr,
-              style: const TextStyle(fontSize: 12)),
-        )),
-        Positioned(left: 8, top: 27, right: 66,
-          child: GestureDetector(
-            onTap: !_liveRequested
-                ? (widget.onOpenAccount ?? _notifyUnconnected) : null,
-            child: Tooltip(
-              message: _marketEvidenceLabel,
-              child: Text(
-                hasVerifiedPrices
-                    ? (_ctraderTimeCandlesStale
-                        ? 'شموع $source · بيانات متأخرة' : 'شموع $source')
-                    : fetchingRangeTicks
-                        ? 'جارِ التحقق من تيكات BID · cTrader'
-                        : 'لا توجد أسعار موثقة · $source',
-                key: const Key('chart-provenance-header'),
-                textDirection: TextDirection.rtl,
-                textAlign: TextAlign.left,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12,
-                    color: fetchingRangeTicks
-                        ? TradeColors.blue
-                        : hasVerifiedPrices && !_ctraderTimeCandlesStale
-                            ? (isDark ? const Color(0xFF5ED6B7) : const Color(0xFF047660))
-                            : TradeColors.negative),
-              ),
-            ),
-          )),
-        Positioned(left: 8, top: 43, right: 8, bottom: 2,
-          child: Align(alignment: Alignment.centerLeft, child: OutlinedButton.icon(
+        Expanded(child: Row(textDirection: TextDirection.ltr, children: [
+          OutlinedButton.icon(
             key: const Key('chart-header-indicator-action'),
             onPressed: _showIndicatorCatalog,
             style: OutlinedButton.styleFrom(
-              foregroundColor: ink,
+              foregroundColor: active > 0 ? TradeColors.blue : scheme.onSurface,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(42, 26),
-              padding: const EdgeInsets.symmetric(horizontal: 7),
-              side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(5))),
-            icon: const Icon(Icons.functions, size: 16),
-            label: Text('المؤشرات (${_activeStudies.length + (_showIndicators ? 1 : 0) + (_showEma ? 1 : 0) + (_showSupertrend ? 1 : 0) + (_showBollinger ? 1 : 0)})',
-              style: const TextStyle(fontSize: 11)),
-          )),
-        ),
+              minimumSize: const Size(42, 26), padding: const EdgeInsets.symmetric(horizontal: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+            icon: const Icon(Icons.functions, size: 15),
+            label: Text('المؤشرات ($active)', style: const TextStyle(fontSize: 11))),
+          const Spacer(),
+          Text(_replay ? 'REPLAY' : 'ANALYSIS',
+            textDirection: TextDirection.ltr,
+            style: TextStyle(fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700,
+              color: _replay ? TradeColors.blue : scheme.onSurfaceVariant)),
+        ])),
       ]),
     );
   }
@@ -3829,7 +3807,8 @@ class _ChartScreenState extends State<ChartScreen>
 
   Widget _referenceChartToolbar(Color surface) => Container(
     key: const Key('chart-reference-toolbar'),
-    color: surface,
+    decoration: BoxDecoration(color: surface,
+      border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))),
     height: 54,
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -3871,6 +3850,11 @@ class _ChartScreenState extends State<ChartScreen>
         _iconAction(icon: Icons.edit_outlined,
             label: 'أدوات الرسم', active: _drawing,
             onPressed: _showDrawingTools),
+        _iconAction(icon: Icons.tune_outlined,
+            label: 'محور التحليل', onPressed: _showAnalysisHub),
+        _iconAction(icon: Icons.functions, label: 'المؤشرات',
+            active: _showIndicators || _showEma || _showSupertrend || _showBollinger || _activeStudies.isNotEmpty,
+            onPressed: _showIndicatorCatalog),
         if (_hasSelectedDrawing)
           _iconAction(icon: Icons.tune,
               label: 'خصائص الرسم المحدد',
@@ -3888,11 +3872,6 @@ class _ChartScreenState extends State<ChartScreen>
             tooltip: 'إعادة الرسم',
             onPressed: _redoDrawing,
             icon: const Icon(Icons.redo, size: 22)),
-        _iconAction(icon: Icons.tune_outlined,
-            label: 'محور التحليل', onPressed: _showAnalysisHub),
-        _iconAction(icon: Icons.functions, label: 'المؤشرات',
-            active: _showIndicators || _showEma || _showSupertrend || _showBollinger || _activeStudies.isNotEmpty,
-            onPressed: _showIndicatorCatalog),
         if (_panelSettings.paneButtons == ChartButtonVisibility.always ||
             (_panelSettings.paneButtons == ChartButtonVisibility.onTap &&
               _panelChartTouched)) ...[
