@@ -14,6 +14,7 @@ import '../chart/chart_type_sheet.dart';
 import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
+import '../chart/chart_sma.dart';
 import '../chart/chart_frame_profiler.dart';
 import '../chart/chart_panel_settings.dart';
 import '../chart/chart_panel_settings_page.dart';
@@ -3731,17 +3732,18 @@ class _CandleChartPainter extends CustomPainter {
     }
     if (indicator) {
       final linePath = Path();
-      var rollingSum = 0.0;
-      for (var i = math.max(0, start - 11); i < start; i++) {
-        rollingSum += candles[i].close;
-      }
+      var started = false;
       for (var i = start; i < ending; i++) {
-        rollingSum += candles[i].close;
-        if (i > start && i >= 12) rollingSum -= candles[i - 12].close;
-        final average = rollingSum / math.min(12, i + 1);
+        final average = ChartSma.at(candles, i, 12);
+        if (average == null) continue;
         final x = viewport.chartX(
           index: i, candleCount: candles.length, plotWidth: axis);
-        if (i == start) { linePath.moveTo(x, y(average)); } else { linePath.lineTo(x, y(average)); }
+        if (!started) {
+          linePath.moveTo(x, y(average));
+          started = true;
+        } else {
+          linePath.lineTo(x, y(average));
+        }
       }
       canvas.drawPath(linePath, Paint()..color = TradeColors.blue..strokeWidth = 1.6
         ..style = PaintingStyle.stroke);
@@ -3864,8 +3866,10 @@ class _CandleChartPainter extends CustomPainter {
         scaleSettings.previousClose);
     }
     if (scaleSettings.highLow != ChartPriceLabelMode.hidden) {
+      final (visibleStart, visibleEnd) = viewport.visibleIndices(
+        plotWidth: axis, candleCount: actualPriceCandles.length, overdraw: 0);
       final extremes = ChartAxisSourceLabels.visibleHighLow(
-        actualPriceCandles, start, ending);
+        actualPriceCandles, visibleStart, visibleEnd);
       if (extremes != null) {
         annotate(extremes.$1, Color(scaleSettings.highColor), scaleSettings.highLow);
         annotate(extremes.$2, Color(scaleSettings.lowColor), scaleSettings.highLow);
@@ -3875,12 +3879,10 @@ class _CandleChartPainter extends CustomPainter {
         candles.isNotEmpty) {
       // The label must equal the SMA12 actually painted above, including
       // Heikin Ashi / Range presentations, never an unrelated raw series.
-      final count = math.min(12, candles.length);
-      var sum = 0.0;
-      for (var i = candles.length - count; i < candles.length; i++) {
-        sum += candles[i].close;
+      final average = ChartSma.at(candles, candles.length - 1, 12);
+      if (average != null) {
+        annotate(average, TradeColors.blue, scaleSettings.indicatorLabels);
       }
-      annotate(sum / count, TradeColors.blue, scaleSettings.indicatorLabels);
     }
     // Only a fresh verified quote received by an existing market request.
     // Replay does not display contemporary BID/ASK over historical candles.

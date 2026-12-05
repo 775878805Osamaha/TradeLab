@@ -14,7 +14,7 @@ class ChartPriceScale {
       int topMarginPercent = 8, int bottomMarginPercent = 8}) {
     if (candles.isEmpty) return ChartPriceScale(0, 1, height);
     final (start, end) = viewport.visibleIndices(
-      plotWidth: width, candleCount: candles.length);
+      plotWidth: width, candleCount: candles.length, overdraw: 0);
     if (start >= end) return ChartPriceScale(0, 1, height);
     var minPrice = double.infinity;
     var maxPrice = double.negativeInfinity;
@@ -161,11 +161,19 @@ class ChartViewport {
   (int, int) visibleIndices({
     required double plotWidth,
     required int candleCount,
+    int overdraw = 2,
   }) {
-    if (candleCount <= 0) return (0, 0);
+    if (overdraw < 0) return (0, 0);
+    if (candleCount <= 0 || !plotWidth.isFinite || plotWidth <= 0 ||
+        !barWidth.isFinite || barWidth <= 0 ||
+        !scrollBars.isFinite || !rightMarginBars.isFinite) return (0, 0);
     final edge = candleCount - scrollBars + rightMarginBars;
-    final from = (edge - plotWidth / barWidth - 2).floor().clamp(0, candleCount);
-    final to = (edge + 2).ceil().clamp(0, candleCount);
+    if (!edge.isFinite) return (0, 0);
+    // Candle cells intersect [0, plotWidth]; paint may request extra
+    // columns for line continuity, but price statistics must not.
+    final from = (edge - plotWidth / barWidth - overdraw)
+        .clamp(0.0, candleCount.toDouble()).floor();
+    final to = (edge + overdraw).clamp(0.0, candleCount.toDouble()).ceil();
     return (from, math.max(from, to));
   }
 
@@ -188,6 +196,10 @@ class ChartTouchGesture {
   double _pinchOriginFocalX = 0;
   double _pinchOriginScale = 1;
   bool _pinching = false;
+  int _multiPointerCount = 0;
+  ChartViewport? _lastPinchResult;
+  double? _lastPlotWidth;
+  int? _lastCandleCount;
 
   bool hadMultiTouch = false;
   bool ignoredPointerTransition = false;
@@ -205,36 +217,117 @@ class ChartTouchGesture {
     ignoredPointerTransition = false;
     if (pointerCount > 1) {
       hadMultiTouch = true;
-      if (!_pinching) {
+      // Flutter may reset its scale and move the centroid abruptly when a
+      // third finger joins a two-finger pinch, or when that finger leaves
+      // and TWO fingers remain. The old pinch origin belongs to a different
+      // pointer group and must never be reused after either transition.
+      // On a valid transition the current viewport becomes the new origin
+      // immediately, without swallowing an extra touch frame.
+      if (_multiPointerCount != pointerCount) {
+        _multiPointerCount = pointerCount;
+        _pinchOrigin = null;
+      }
+      // Android can briefly report an invalid focal centroid while the
+      // second pointer joins/leaves. Drop that *sample*, not the chart:
+      // the first subsequent valid sample rebases pinch at today's viewport.
+      if (!focalX.isFinite || !scale.isFinite || scale <= 0) {
+        // An invalid sample can arrive *during* a valid Android pinch, not
+        // only when the second finger first joins. Flutter's subsequent
+        // centroid/scale may be rebased, so abandon the old gesture origin.
+        // The next valid two-pointer sample must anchor to the viewport
+        // visible now instead of jumping back to the stale origin.
+        // Keep the active-pinching flag until the pointer count actually
+        // drops. A direct two-to-one transition must still suppress its
+        // first synthetic centroid delta, even after an invalid sample.
+        _pinchOrigin = null;
+        // Even when the *first* two-finger sample is corrupted, remember
+        // that a multi-touch session began. Otherwise an immediate lift
+        // falls through to one-finger pan and applies its synthetic centroid
+        // delta as a real swipe, jumping the chart.
+        _pinching = true;
+        ignoredPointerTransition = true;
+        return viewport;
+      }
+      // Source appends/prepends, orientation changes and other external
+      // viewport updates must not resurrect a stale pre-update origin.
+      if (_lastPinchResult != null && (_lastPinchResult != viewport ||
+          _lastPlotWidth != plotWidth || _lastCandleCount != candleCount)) {
+        _pinchOrigin = null;
+      }
+      if (!_pinching || _pinchOrigin == null) {
         _pinching = true;
         _pinchOrigin = viewport;
         _pinchOriginFocalX = focalX;
-        _pinchOriginScale = scale.isFinite && scale > 0 ? scale : 1;
+        _pinchOriginScale = scale;
+        _lastPinchResult = viewport;
+        _lastPlotWidth = plotWidth;
+        _lastCandleCount = candleCount;
         ignoredPointerTransition = true;
         return viewport;
       }
       if (!scale.isFinite || scale <= 0 || !focalX.isFinite) {
         return viewport;
       }
-      return _pinchOrigin!.pinch(
-        scale: scale / _pinchOriginScale,
+      final origin = _pinchOrigin!;
+      final ratio = scale / _pinchOriginScale;
+      final next = origin.pinch(
+        scale: ratio,
         initialFocalX: _pinchOriginFocalX,
         currentFocalX: focalX,
         plotWidth: plotWidth,
         candleCount: candleCount,
       );
+      _lastPinchResult = next;
+      _lastPlotWidth = plotWidth;
+      _lastCandleCount = candleCount;
+      // At a hard zoom/scroll limit, discard only the unreachable excess.
+      // Reversing fingers then changes the displayed zoom on the very
+      // next valid sample instead of unwinding invisible accumulated motion.
+      final requestedWidth = origin.barWidth * ratio;
+      final expectedScroll = origin.scrollBars +
+          (plotWidth - _pinchOriginFocalX) *
+              (1 / origin.barWidth - 1 / next.barWidth) +
+          (focalX - _pinchOriginFocalX) / next.barWidth;
+      if (requestedWidth < ChartViewport.minBarWidth ||
+          requestedWidth > ChartViewport.maxBarWidth ||
+          (expectedScroll - next.scrollBars).abs() > 1e-9) {
+        _pinchOrigin = next;
+        _pinchOriginFocalX = focalX;
+        _pinchOriginScale = scale;
+      }
+      return next;
     }
     if (_pinching) {
       _pinching = false;
       _pinchOrigin = null;
+      _multiPointerCount = 0;
+      _lastPinchResult = null;
+      _lastPlotWidth = null;
+      _lastCandleCount = null;
       ignoredPointerTransition = true;
       return viewport;
     }
     if (pointerCount != 1 || !deltaX.isFinite) return viewport;
-    horizontalTravel += deltaX.abs();
-    return viewport.pan(
+    final next = viewport.pan(
       deltaX: deltaX, plotWidth: plotWidth, candleCount: candleCount,
     );
+    // The finger may keep moving while the chart is clamped at oldest
+    // history or the farthest permitted right whitespace. Counting its
+    // raw delta as deliberate pan travel could start a pointless fling and
+    // schedule animation frames even when NO source candle moved.
+    //
+    // Measure actual displacement of the viewport in screen pixels.
+    // This also counts only the unblocked portion of a drag that hits a
+    // historical boundary mid-gesture.
+    final movedPixels =
+        ((next.scrollBars - viewport.scrollBars) * viewport.barWidth).abs();
+    // A clamped floating-point bound can differ from a serialized viewport
+    // by only ~3.55e-14 display pixels; this is arithmetic noise, not a
+    // gesture or a visible source-candle move. Do not start a fling from it.
+    if (movedPixels.isFinite && movedPixels > 1e-9) {
+      horizontalTravel += movedPixels;
+    }
+    return next;
   }
 }
 
