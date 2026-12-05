@@ -704,6 +704,18 @@ void main() {
     final macdPane = find.byKey(const Key('chart-native-study-pane-macd'));
     final rsiPane = find.byKey(const Key('chart-native-study-pane-rsi'));
     final studyBounds = tester.getRect(studyGesture);
+    final axisControl = find.byKey(const Key('study-axis-macd'));
+    final beforeStudyZoom = tester.widget<ChartStudyPane>(macdPane).viewport;
+    await tester.drag(axisControl, const Offset(0,-25));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChartStudyPane>(macdPane).verticalZoom, lessThan(1));
+    expect(tester.widget<ChartStudyPane>(rsiPane).verticalZoom, 1);
+    expect(tester.widget<ChartStudyPane>(macdPane).viewport, beforeStudyZoom);
+    await tester.tap(axisControl);
+    await tester.pump(const Duration(milliseconds:70));
+    await tester.tap(axisControl);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChartStudyPane>(macdPane).verticalZoom, 1);
     final press = await tester.startGesture(studyBounds.center);
     await tester.pump(const Duration(milliseconds: 650));
     final x = tester.widget<ChartStudyPane>(macdPane).crosshairX;

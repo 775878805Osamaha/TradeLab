@@ -50,6 +50,7 @@ class ChartStudyDomain {
   /// Axis-only vertical zoom. Bounds are derived from the auto domain,
   /// independently of the price viewport and other studies.
   ChartStudyDomain zoom(double factor) {
+    if (factor == 1) return this;
     if (!factor.isFinite || factor <= 0 || !minimum.isFinite ||
         !maximum.isFinite || maximum <= minimum) return this;
     final middle = minimum + (maximum - minimum) / 2;

@@ -2825,6 +2825,7 @@ class _ChartScreenState extends State<ChartScreen>
           if (nextMode != _mode || kind != _chartKind) {
             setState(() {
               _chartKind = kind;
+              if (_mode != nextMode) _studyVerticalZoom.clear();
               _mode = nextMode;
               _manualPriceScale = null;
               if (reload) {
