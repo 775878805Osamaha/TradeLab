@@ -11,6 +11,7 @@ import '../chart/chart_line_geometry.dart';
 import '../chart/chart_short_position.dart';
 import '../chart/chart_price_rectangle.dart';
 import '../chart/chart_type_sheet.dart';
+import '../chart/chart_series_renderer.dart';
 import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
@@ -112,6 +113,7 @@ class _ChartScreenState extends State<ChartScreen>
   String _symbol = 'XAUUSD';
   String _timeframe = '1m';
   ChartMode _mode = ChartMode.candles;
+  ChartKind _chartKind = ChartKind.candles;
   int _rangeTicks = 1000;
   bool _replay = false;
   bool _drawing = false;
@@ -2048,11 +2050,7 @@ class _ChartScreenState extends State<ChartScreen>
       // undimmed above this nearly full-height bottom sheet.
       barrierColor: Colors.transparent,
       builder: (sheetContext) => ChartTypeSheet(
-        selected: switch (_mode) {
-          ChartMode.candles => ChartKind.candles,
-          ChartMode.heikinAshi => ChartKind.heikinAshi,
-          ChartMode.range => ChartKind.range,
-        },
+        selected: _chartKind,
         onUnavailable: (kind) => showDialog<void>(
           context: sheetContext,
           builder: (dialogContext) => AlertDialog(
@@ -2077,8 +2075,9 @@ class _ChartScreenState extends State<ChartScreen>
             _ => ChartMode.candles,
           };
           final reload = _mode.requiresHistoryReload(nextMode);
-          if (nextMode != _mode) {
+          if (nextMode != _mode || kind != _chartKind) {
             setState(() {
+              _chartKind = kind;
               _mode = nextMode;
               _manualPriceScale = null;
               if (reload) {
@@ -3849,6 +3848,7 @@ class _ChartScreenState extends State<ChartScreen>
                 size: Size.infinite,
                 painter: _CandleChartPainter(
                   candles: candles,
+                  kind: _chartKind,
                   timeframe: _timeframe,
                   rangeMode: _mode == ChartMode.range,
                   showTimeRuler: !sharedRuler,
@@ -4152,6 +4152,7 @@ class _RectangleAnglePainter extends CustomPainter {
 class _CandleChartPainter extends CustomPainter {
   _CandleChartPainter({
     required this.candles,
+    required this.kind,
     required this.timeframe,
     required this.rangeMode,
     required this.showTimeRuler,
@@ -4182,6 +4183,7 @@ class _CandleChartPainter extends CustomPainter {
   });
 
   final List<TradeCandle> candles;
+  final ChartKind kind;
   final List<int> timestamps;
   final String timeframe;
   final bool rangeMode;
@@ -4290,7 +4292,10 @@ class _CandleChartPainter extends CustomPainter {
       ..color = Color(symbolSettings.borderBear)
       ..strokeWidth = 1.0
       ..style = PaintingStyle.stroke;
-    for (var i = start; i < ending; i++) {
+    if (ChartSeriesRenderer.handles(kind)) {
+      ChartSeriesRenderer.paint(canvas, kind, candles, viewport, scale,
+        symbolSettings, axis, start, ending);
+    } else for (var i = start; i < ending; i++) {
       final candle = candles[i];
       final rising = symbolSettings.colorByPreviousClose && i > 0
           ? candle.close >= candles[i - 1].close : candle.positive;
@@ -4750,7 +4755,7 @@ class _CandleChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _CandleChartPainter old) =>
-      old.candles != candles || old.timestamps != timestamps ||
+      old.candles != candles || old.timestamps != timestamps || old.kind != kind ||
       old.dark != dark || old.viewport != viewport ||
       old.timeframe != timeframe || old.rangeMode != rangeMode ||
       old.showTimeRuler != showTimeRuler ||
