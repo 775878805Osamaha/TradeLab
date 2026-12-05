@@ -1,3 +1,8 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:tradelab_flutter/chart/chart_study_engine.dart';
+import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/chart/chart_source_time_grid.dart';
@@ -10,6 +15,104 @@ import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('native EMA RSI ATR match 698 closed TradingView reference rows', () {
+    final rows = const LineSplitter().convert(File(
+      'test/fixtures/tradingview/4_5778588908598075071.csv').readAsStringSync());
+    expect(rows.length, 1000);
+    expect(rows.first, 'Date,Message');
+    final candles = <TradeCandle>[];
+    final oracle = <List<double>>[];
+    for (final row in rows.skip(1).take(998)) {
+      final fields = row.substring(row.indexOf(',"') + 2, row.length - 1).split(',');
+      expect(fields.length, 12);
+      expect(fields.first, 'TVC:GOLD');
+      expect(fields[1], '60');
+      final v = fields.skip(3).map(double.parse).toList();
+      candles.add(TradeCandle(v[0], v[1], v[2], v[3]));
+      oracle.add(v.sublist(5, 8));
+    }
+    final actual = [
+      ChartEma.calculate(candles, 14),
+      ChartStudyEngine.calculate(candles, ChartStudy.rsi).single.values,
+      ChartStudyEngine.calculate(candles, ChartStudy.atr).single.values,
+    ];
+    for (var col = 0; col < 3; col++) {
+      for (var i = 300; i < 998; i++) {
+        expect(actual[col][i], closeTo(oracle[i][col], 1e-6),
+          reason: 'TradingView scalar column $col, candle $i');
+      }
+    }
+    final prefix = CandlePrefix(candles, 400);
+    for (final study in [ChartStudy.rsi, ChartStudy.atr]) {
+      final values = ChartStudyEngine.calculate(prefix, study).single.values;
+      final full = ChartStudyEngine.calculate(candles, study).single.values;
+      expect(values, full.take(400).toList());
+    }
+  });
+
+  test('native MACD and DMI match all 5334 closed TradingView reference rows', () {
+    final rows = const LineSplitter().convert(File(
+      'test/fixtures/tradingview/pine-logs-TradeLab Reference Logs V2.csv')
+      .readAsStringSync());
+    expect(rows.length, 5336);
+    expect(rows.first, 'Date,Message');
+    final candles = <TradeCandle>[];
+    final oracle = <List<double?>>[];
+    for (final row in rows.skip(1).take(5334)) {
+      final fields = row.substring(row.indexOf(',"') + 2, row.length - 1).split(',');
+      expect(fields.length, 26);
+      expect(fields.first, 'TVC:GOLD');
+      final v = fields.skip(2).map((x) => x == 'NaN' ? null : double.parse(x)).toList();
+      candles.add(TradeCandle(v[0]!, v[1]!, v[2]!, v[3]!));
+      oracle.add(v.sublist(5, 11));
+    }
+    final cache = ChartStudyCache();
+    for (final count in [5334, 3000, 1000, 3000]) {
+      final prefix = CandlePrefix(candles, count);
+      final macd = cache.valuesFor(prefix, ChartStudy.macd);
+      final dmi = cache.valuesFor(prefix, ChartStudy.dmi);
+      expect(identical(macd, cache.valuesFor(prefix, ChartStudy.macd)), isTrue);
+      final actual = [...macd, ...dmi];
+      for (var col = 0; col < 6; col++) {
+        expect(actual[col].values.length, count);
+        for (var i = 0; i < count; i++) {
+          final expected = oracle[i][col];
+          expect(actual[col].values[i],
+            expected == null ? isNull : closeTo(expected, 1e-6),
+            reason: 'TradingView V2 column $col, candle $i, prefix $count');
+        }
+      }
+    }
+  });
+
+  test('independent study domain ignores offscreen extremes', () {
+    final values = List<double?>.filled(100, 2);
+    values[59] = 10000;
+    values[80] = 5;
+    const viewport = ChartViewport(scrollBars: 10);
+    final domain = ChartStudyDomain.visible(ChartStudy.macd,
+      [ChartStudyLine('MACD', values, 0xFF2962FF)], viewport, 300, 100);
+    expect(domain.minimum, lessThanOrEqualTo(0));
+    expect(domain.maximum, greaterThan(5));
+    expect(domain.maximum, lessThan(10));
+  });
+
+  testWidgets('native study panes paint on a narrow phone', (tester) async {
+    final candles = List.generate(90, (i) {
+      final p = 100 + i.toDouble() + (i % 7) * .5;
+      return TradeCandle(p, p + 2, p - 2, p + .5);
+    });
+    for (final study in ChartStudy.values) {
+      await tester.pumpWidget(MaterialApp(home: Center(child: SizedBox(
+        width: 320, height: 110, child: ChartStudyPane(
+          study: study, lines: ChartStudyEngine.calculate(candles, study),
+          viewport: const ChartViewport(barWidth: 10), candleCount: candles.length,
+        )))));
+      expect(find.byKey(const Key('chart-native-study-paint')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   test('time ruler and vertical grid follow the same source candle on pan', () {
     const viewport = ChartViewport(barWidth: 10);
     final before = ChartSourceTimeGrid.visible(
