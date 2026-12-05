@@ -36,6 +36,8 @@ import '../chart/chart_supertrend.dart';
 import '../chart/chart_bollinger.dart';
 import '../chart/chart_price_text_formatter.dart';
 import '../chart/chart_study_engine.dart';
+import '../chart/chart_study_appearance.dart';
+import '../chart/chart_study_catalog.dart';
 import '../chart/chart_study_pane.dart';
 import '../chart/chart_source_time_grid.dart';
 import '../chart/chart_time_ruler.dart';
@@ -198,6 +200,11 @@ class _ChartScreenState extends State<ChartScreen>
   bool _resizingStudies = false;
   double get _effectiveStudyFraction => _studyFraction ?? (_visibleStudies.length <= 1 ? .2 : 1 / 3);
   final Set<ChartStudy> _hiddenStudies = {};
+  final Map<ChartStudy,StudyAppearance> _studyAppearance = {};
+  final Set<ChartStudy> _studyFavorites = {};
+  Future<void> _studyFavoriteWrites=Future.value();
+  int _studyFavoriteRevision=0;
+  static const _studyFavoritesKey='tradelab-study-favorites-v1';
   List<ChartStudy> get _visibleStudies =>
     _activeStudies.where((study) => !_hiddenStudies.contains(study)).toList(growable: false);
   final Map<ChartStudy, ChartStudyParameters> _studyParameters = {};
@@ -412,6 +419,7 @@ class _ChartScreenState extends State<ChartScreen>
     unawaited(_loadScaleSettings());
     unawaited(_loadSymbolSettings());
     unawaited(_loadIndicatorSettings());
+    unawaited(_loadStudyFavorites());
     unawaited(_loadTimeframeFavorites());
     _momentum = AnimationController.unbounded(vsync: this)
       ..addListener(_tickMomentum);
@@ -540,6 +548,26 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
+  Future<void> _loadStudyFavorites() async {
+    final revision=_studyFavoriteRevision;
+    try{
+      final raw=await _panelSettingsStorage.read(key:_studyFavoritesKey);
+      if(raw==null||!mounted||revision!=_studyFavoriteRevision)return;
+      final decoded=jsonDecode(raw);
+      if(decoded is! List)return;
+      setState(()=>_studyFavorites.addAll(ChartStudy.values.where((s)=>decoded.contains(s.name))));
+    }catch(_){}
+  }
+
+  void _toggleStudyFavorite(ChartStudy study){
+    _studyFavoriteRevision++;
+    setState((){if(!_studyFavorites.add(study))_studyFavorites.remove(study);});
+    final snapshot=jsonEncode(ChartStudy.values.where(_studyFavorites.contains).map((s)=>s.name).toList());
+    _studyFavoriteWrites=_studyFavoriteWrites.then((_)async{
+      try{await _panelSettingsStorage.write(key:_studyFavoritesKey,value:snapshot);}catch(_){}
+    });
+  }
+
   Future<void> _loadIndicatorSettings() async {
     final revision = _indicatorRevision;
     try {
@@ -576,6 +604,9 @@ class _ChartScreenState extends State<ChartScreen>
     _hiddenStudies
       ..clear()
       ..addAll(settings.hiddenStudies);
+    _studyAppearance
+      ..clear()
+      ..addAll(settings.appearance);
     _studyVerticalZoom.clear();
   }
 
@@ -587,7 +618,7 @@ class _ChartScreenState extends State<ChartScreen>
       trendLength: _trendLength, trendFactor: _trendFactor,
       active: _activeStudies, parameters: _studyParameters,
       studyFraction: _studyFraction, paneHeights: _studyPaneHeights,
-      hiddenStudies: _hiddenStudies,
+      hiddenStudies: _hiddenStudies, appearance:_studyAppearance,
     );
 
   void _indicatorChanged(VoidCallback change) {
@@ -815,6 +846,7 @@ class _ChartScreenState extends State<ChartScreen>
         crosshairX: _sharedCrosshairX, panel: _panelSettings,
         timestamps: _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps,
         verticalZoom: _studyVerticalZoom[study] ?? 1,
+        appearance:_studyAppearance[study]??StudyAppearance.standard,
         onAxisDrag: (dy) {
           if (!dy.isFinite) return;
           _momentum.stop();
@@ -2465,6 +2497,19 @@ class _ChartScreenState extends State<ChartScreen>
                 updateSheet(() {});
               },
             ),
+            ListTile(
+              key:const Key('study-open-search-catalog'),
+              leading:const Icon(Icons.search),
+              title:const Text('البحث في مكتبة المؤشرات'),
+              trailing:const Icon(Icons.chevron_left),
+              onTap:()async{
+                await Navigator.of(sheetContext).push(MaterialPageRoute<void>(
+                  builder:(_)=>StudyCatalogPage(active:_activeStudies.toSet(),
+                    favorites:_studyFavorites,onAdd:(study){
+                      if(!_activeStudies.contains(study))_indicatorChanged(()=>_activeStudies.add(study));
+                    },onFavorite:_toggleStudyFavorite)));
+                if(sheetContext.mounted)updateSheet((){});
+              }),
             DropdownButton<String>(
               key: const Key('analysis-native-study-picker'),
               isExpanded: true,
@@ -2528,6 +2573,17 @@ class _ChartScreenState extends State<ChartScreen>
                 key: Key('study-row-${study.name}'),
                 title: Text(study.titleFor(_parametersFor(study)), maxLines: 2,
                   overflow: TextOverflow.ellipsis),
+                onTap:()async{
+                  final result=await showDialog<StudyAppearance>(context:sheetContext,
+                    builder:(_)=>StudyAppearanceDialog(study:study,
+                      initial:_studyAppearance[study]??StudyAppearance.standard));
+                  if(!mounted||result==null)return;
+                  _indicatorChanged((){
+                    if(result.isDefault){_studyAppearance.remove(study);}
+                    else{_studyAppearance[study]=result;}
+                  });
+                  if(sheetContext.mounted)updateSheet((){});
+                },
                 subtitle: Text(_hiddenStudies.contains(study) ? 'مخفي · الإعدادات محفوظة'
                   : 'ارتفاع ${(_paneHeightFactor(study)*100).round()}%'),
                 leading: IconButton(key: Key('study-visibility-${study.name}'),
@@ -2592,6 +2648,7 @@ class _ChartScreenState extends State<ChartScreen>
                         _studyVerticalZoom.remove(study);
                         _studyPaneHeights.remove(study);
                         _hiddenStudies.remove(study);
+                        _studyAppearance.remove(study);
                       });
                       updateSheet(() {});
                     }),

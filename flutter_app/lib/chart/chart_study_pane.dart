@@ -8,6 +8,7 @@ import 'chart_panel_settings.dart';
 import 'chart_price_label_layout.dart';
 import 'chart_study_visual_style.dart';
 import 'chart_study_guides.dart';
+import 'chart_study_appearance.dart';
 
 /// Independent study scale, based strictly on visible candle cells.
 class ChartStudyDomain {
@@ -65,7 +66,8 @@ class ChartStudyPane extends StatelessWidget {
   const ChartStudyPane({super.key, required this.study, required this.lines,
     required this.viewport, required this.candleCount, this.parameters,
     this.crosshairX, this.panel, this.timestamps = const [],
-    this.verticalZoom = 1, this.onAxisDrag, this.onAxisReset});
+    this.verticalZoom = 1, this.onAxisDrag, this.onAxisReset,
+    this.appearance=StudyAppearance.standard});
   final ChartStudy study;
   final List<ChartStudyLine> lines;
   final ChartViewport viewport;
@@ -77,6 +79,7 @@ class ChartStudyPane extends StatelessWidget {
   final double verticalZoom;
   final ValueChanged<double>? onAxisDrag;
   final VoidCallback? onAxisReset;
+  final StudyAppearance appearance;
 
   @override
   Widget build(BuildContext context) {
@@ -88,7 +91,7 @@ class ChartStudyPane extends StatelessWidget {
         painter: _StudyPainter(study, lines, viewport, candleCount,
           colors.surface, colors.onSurface, colors.outlineVariant,
           study.titleFor(parameters ?? study.defaults), crosshairX, panel,
-          timestamps, verticalZoom, Theme.of(context).brightness == Brightness.dark),
+          timestamps, verticalZoom, Theme.of(context).brightness == Brightness.dark,appearance),
       )),
       if (onAxisDrag != null && candleCount > 0)
         Positioned(right: 0, top: 0, bottom: 0, width: 61,
@@ -105,7 +108,7 @@ class ChartStudyPane extends StatelessWidget {
 class _StudyPainter extends CustomPainter {
   _StudyPainter(this.study, this.lines, this.viewport, this.count,
     this.background, this.foreground, this.border, this.title,
-    this.crosshairX, this.panel, this.timestamps, this.verticalZoom, this.dark);
+    this.crosshairX, this.panel, this.timestamps, this.verticalZoom, this.dark,this.appearance);
   final ChartStudy study;
   final List<ChartStudyLine> lines;
   final ChartViewport viewport;
@@ -117,6 +120,9 @@ class _StudyPainter extends CustomPainter {
   final List<int> timestamps;
   final double verticalZoom;
   final bool dark;
+  final StudyAppearance appearance;
+  int colorFor(ChartStudyLine line,int index)=>appearance.colorFor(study,line,index,
+    primary:lines.isNotEmpty && identical(lines.first,line));
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -143,7 +149,7 @@ class _StudyPainter extends CustomPainter {
         Paint()..color = preferences == null ? border : Color(preferences.scaleLineColor)
           ..strokeWidth = .75);
     }
-    final band = ChartStudyGuides.band(study);
+    final band = appearance.guides ? ChartStudyGuides.band(study) : null;
     if (band != null) {
       final upper = y(band.$2).clamp(top, top + height).toDouble();
       final lower = y(band.$1).clamp(top, top + height).toDouble();
@@ -169,7 +175,7 @@ class _StudyPainter extends CustomPainter {
     final reservations = ChartPriceLabelReservations(size.height);
     // Indicator value badges take precedence over ordinary axis ticks.
     final badges = <({double top, String text, Color color})>[];
-    for (final line in lines) {
+    if (appearance.values) for (final line in lines) {
       if (index < 0 || index >= line.values.length) continue;
       final value = line.values[index];
       if (value == null || !value.isFinite ||
@@ -177,13 +183,13 @@ class _StudyPainter extends CustomPainter {
       final at = reservations.reserve(y(value), badgeHeight);
       if (at == null) continue;
       badges.add((top: at, text: ChartStudyVisualStyle.valueText(value),
-        color: Color(ChartStudyVisualStyle.lineColor(study, line, index))));
+        color: Color(colorFor(line,index))));
     }
     for (final tick in ticks) {
       final py = y(tick);
       if (!py.isFinite || py < top || py > top+height) continue;
       final reference = (band != null && (tick == band.$1 || tick == band.$2)) ||
-        (tick == 0 && ChartStudyGuides.zeroLine(study));
+        (appearance.guides && tick == 0 && ChartStudyGuides.zeroLine(study));
       if (reference || preferences == null || preferences.horizontalGridVisible) {
         final paint = Paint()
           ..color = reference ? ink.withValues(alpha: .36) :
@@ -216,7 +222,7 @@ class _StudyPainter extends CustomPainter {
         if (value == null || !value.isFinite) continue;
         final x = viewport.chartX(index: i, candleCount: count, plotWidth: width);
         final py = y(value);
-        paint.color = Color(ChartStudyVisualStyle.lineColor(study, line, i));
+        paint.color = Color(colorFor(line,i));
         canvas.drawRect(Rect.fromLTRB(x - viewport.barWidth * .32,
           math.min(zero, py), x + viewport.barWidth * .32,
           math.max(zero, py)), paint);
@@ -239,8 +245,8 @@ class _StudyPainter extends CustomPainter {
           started = true;
         }
       }
-      canvas.drawPath(path, Paint()..color = Color(line.argb)
-        ..strokeWidth = 1.25..style = PaintingStyle.stroke);
+      canvas.drawPath(path, Paint()..color = Color(colorFor(line,0))
+        ..strokeWidth = appearance.width..style = PaintingStyle.stroke);
     }
     canvas.restore();
     if (snap != null) {
@@ -260,7 +266,7 @@ class _StudyPainter extends CustomPainter {
       final v = line.values[index];
       if (v == null || !v.isFinite) continue;
       spans.add(TextSpan(text: '  ${line.name} ${ChartStudyVisualStyle.valueText(v)}',
-        style: TextStyle(color: Color(ChartStudyVisualStyle.lineColor(study, line, index)))));
+        style: TextStyle(color: Color(colorFor(line,index)))));
     }
     final legend = TextPainter(text: TextSpan(
       style: const TextStyle(fontFamily: 'Roboto', fontSize: 11), children: spans),
@@ -300,5 +306,5 @@ class _StudyPainter extends CustomPainter {
     old.background != background || old.foreground != foreground ||
     old.border != border || old.crosshairX != crosshairX || old.panel != panel ||
     !identical(old.timestamps, timestamps) || old.verticalZoom != verticalZoom ||
-    old.dark != dark;
+    old.dark != dark || old.appearance != appearance;
 }

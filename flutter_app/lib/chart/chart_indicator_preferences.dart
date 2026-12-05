@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'chart_study_engine.dart';
+import 'chart_study_appearance.dart';
 
 /// Local display preferences only. No broker credentials, market data or
 /// Replay state is included. Unknown/corrupt fields keep safe defaults.
@@ -15,7 +16,10 @@ class ChartIndicatorPreferences {
     Map<ChartStudy, ChartStudyParameters> parameters = const {},
     Map<ChartStudy, double> paneHeights = const {},
     Set<ChartStudy> hiddenStudies = const {},
+    Map<ChartStudy,StudyAppearance> appearance = const {},
   }) : active = List.unmodifiable(active),
+       appearance = Map.unmodifiable({for(final e in appearance.entries)
+         if(active.contains(e.key) && !e.value.isDefault) e.key:e.value}),
        hiddenStudies = Set.unmodifiable(active.where(hiddenStudies.contains)),
        parameters = Map.unmodifiable(parameters),
        paneHeights = Map.unmodifiable({
@@ -34,6 +38,7 @@ class ChartIndicatorPreferences {
   final Map<ChartStudy, ChartStudyParameters> parameters;
   final Map<ChartStudy, double> paneHeights;
   final Set<ChartStudy> hiddenStudies;
+  final Map<ChartStudy,StudyAppearance> appearance;
   List<ChartStudy> get visibleStudies =>
     List.unmodifiable(active.where((study) => !hiddenStudies.contains(study)));
 
@@ -60,6 +65,7 @@ class ChartIndicatorPreferences {
       'paneHeights': {for (final e in paneHeights.entries) e.key.name: e.value},
     if (hiddenStudies.isNotEmpty)
       'hiddenStudies': hiddenStudies.map((s) => s.name).toList(),
+    if(appearance.isNotEmpty) 'appearance': {for(final e in appearance.entries) e.key.name:e.value.toJson()},
     'active': active.map((s) => s.name).toList(),
     'parameters': {
       for (final entry in parameters.entries)
@@ -118,6 +124,15 @@ class ChartIndicatorPreferences {
           }
         }
       }
+      final appearance = <ChartStudy,StudyAppearance>{};
+      final styles=raw['appearance'];
+      if(styles is Map){
+        for(final e in styles.entries){
+          final study=active.where((s)=>s.name==e.key).firstOrNull;
+          final style=StudyAppearance.decode(e.value);
+          if(study!=null && style!=null && !style.isDefault) appearance[study]=style;
+        }
+      }
       final hidden = raw['hiddenStudies'];
       final hiddenStudies = hidden is List
         ? active.where((s) => hidden.contains(s.name)).toSet() : <ChartStudy>{};
@@ -135,7 +150,7 @@ class ChartIndicatorPreferences {
         studyFraction: fraction is num && fraction.isFinite && fraction >= .15 && fraction <= .5
             ? fraction.toDouble() : null,
         active: active, parameters: parameters, paneHeights: paneHeights,
-        hiddenStudies: hiddenStudies,
+        hiddenStudies: hiddenStudies, appearance:appearance,
       );
     } catch (_) {
       return ChartIndicatorPreferences();
