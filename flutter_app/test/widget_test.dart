@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:tradelab_flutter/chart/chart_indicator_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -101,6 +103,55 @@ void main() {
     expect(find.byKey(const Key('replay-play-pause')), findsNothing);
     expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);
     expect(find.byKey(const Key('chart-source-empty')), findsOneWidget);
+  });
+
+  testWidgets('indicator preferences survive chart recreation through local storage',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    await openAtPhoneSize(tester);
+    Future<void> openIndicators() async {
+      await tester.tap(find.byTooltip('محور التحليل'));
+      await tester.pumpAndSettle();
+      final action = find.byKey(const Key('analysis-action-indicators'));
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+    }
+    await openIndicators();
+    final ema = find.byKey(const Key('analysis-ema14-toggle'));
+    await tester.ensureVisible(ema);
+    await tester.tap(ema);
+    await tester.pumpAndSettle();
+    final settings = find.byKey(const Key('ema-settings'));
+    await tester.ensureVisible(settings);
+    await tester.tap(settings);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('overlay-length')), '0');
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(find.byKey(const Key('overlay-apply'))).onPressed,
+      isNull);
+    await tester.enterText(find.byKey(const Key('overlay-length')), '50');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('overlay-apply')));
+    await tester.pumpAndSettle();
+    final stored = await const FlutterSecureStorage().read(
+      key: 'tradelab-chart-indicator-settings-v1');
+    expect(stored, isNotNull);
+    final saved = ChartIndicatorPreferences.decode(stored!);
+    expect(saved.ema, isTrue);
+    expect(saved.emaLength, 50);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const TradeLabApp());
+    await tester.pumpAndSettle();
+    await openIndicators();
+    expect(tester.widget<SwitchListTile>(ema).value, isTrue);
+    expect(find.text('المتوسط المتحرك الأسي (EMA 50)'), findsOneWidget);
+    expect(find.byKey(const Key('chart-source-empty')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Heikin-Ashi and Range never show unlinked synthetic candles',
