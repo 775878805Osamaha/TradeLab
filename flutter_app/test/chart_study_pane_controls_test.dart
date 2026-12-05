@@ -1,0 +1,57 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/chart/chart_study_engine.dart';
+import 'package:tradelab_flutter/chart/chart_study_guides.dart';
+import 'package:tradelab_flutter/chart/chart_study_pane.dart';
+import 'package:tradelab_flutter/chart/chart_source_time_grid.dart';
+import 'package:tradelab_flutter/chart/chart_viewport.dart';
+
+void main() {
+  test('thresholds survive reduced tick density, exclude offscreen levels', () {
+    expect(ChartStudyGuides.band(ChartStudy.rsi),(30.0,70.0));
+    expect(ChartStudyGuides.ticks(ChartStudy.rsi,0,100,40,24).take(2),[30,70]);
+    expect(ChartStudyGuides.ticks(ChartStudy.rsi,40,60,80,12),isNot(contains(30)));
+    expect(ChartStudyGuides.ticks(ChartStudy.macd,-2,2,80,12).first,0);
+  });
+  test('zoom preserves midpoint and rejects invalid factors', () {
+    const domain=ChartStudyDomain(0,100);
+    final zoom=domain.zoom(.5);
+    expect(zoom.minimum,25);
+    expect(zoom.maximum,75);
+    expect(domain.zoom(double.nan),same(domain));
+    expect(domain.zoom(0),same(domain));
+    expect(domain.zoom(.000001).maximum,55);
+  });
+  test('shared marks require verified timestamps and cannot reveal beyond count', () {
+    const viewport=ChartViewport(barWidth:10,scrollBars:0,rightMarginBars:0);
+    final times=List.generate(100,(i)=>i+1);
+    final marks=ChartSourceTimeGrid.verified(viewport:viewport,
+      plotWidth:400,candleCount:50,timestamps:times);
+    expect(marks,isNotEmpty);
+    expect(marks.every((m)=>m.index<50),isTrue);
+    times[marks.first.index]=0;
+    expect(ChartSourceTimeGrid.verified(viewport:viewport,
+      plotWidth:400,candleCount:50,timestamps:times).length,marks.length-1);
+    expect(ChartSourceTimeGrid.verified(viewport:viewport,
+      plotWidth:400,candleCount:50,timestamps:[]),isEmpty);
+  });
+  testWidgets('study axis vertical gesture and double tap are functional', (tester) async {
+    var travel=0.0;
+    var resets=0;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:SizedBox(
+      width:320,height:130,child:ChartStudyPane(study:ChartStudy.rsi,
+      lines:[ChartStudyLine('RSI',[30,50,70],0xFF7E57C2)],
+      viewport:const ChartViewport(barWidth:10,scrollBars:0,rightMarginBars:0),
+      candleCount:3,timestamps:[1,2,3],onAxisDrag:(dy)=>travel+=dy,
+      onAxisReset:()=>resets++)))));
+    final axis=find.byKey(const Key('study-axis-rsi'));
+    await tester.drag(axis,const Offset(0,-35));
+    expect(travel,lessThan(0));
+    await tester.tap(axis);
+    await tester.pump(const Duration(milliseconds:70));
+    await tester.tap(axis);
+    await tester.pumpAndSettle();
+    expect(resets,1);
+    expect(tester.takeException(),isNull);
+  });
+}

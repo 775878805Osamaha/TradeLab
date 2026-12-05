@@ -198,6 +198,7 @@ class _ChartScreenState extends State<ChartScreen>
   bool _resizingStudies = false;
   double get _effectiveStudyFraction => _studyFraction ?? (_activeStudies.length <= 1 ? .2 : 1 / 3);
   final Map<ChartStudy, ChartStudyParameters> _studyParameters = {};
+  final Map<ChartStudy, double> _studyVerticalZoom = {};
   ChartStudyParameters _parametersFor(ChartStudy study) =>
       _studyParameters[study] ?? study.defaults;
   final ChartStudyCache _studyCache = ChartStudyCache();
@@ -745,6 +746,18 @@ class _ChartScreenState extends State<ChartScreen>
         lines: _studyValues(candles, study, parameters),
         viewport: _viewport, candleCount: candles.length,
         crosshairX: _sharedCrosshairX, panel: _panelSettings,
+        timestamps: _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps,
+        verticalZoom: _studyVerticalZoom[study] ?? 1,
+        onAxisDrag: (dy) {
+          if (!dy.isFinite) return;
+          _momentum.stop();
+          setState(() {
+            _crosshair = null; _studyCrosshairX = null;
+            _studyVerticalZoom[study] = ((_studyVerticalZoom[study] ?? 1) *
+              math.exp((dy / 90).clamp(-2.0, 2.0))).clamp(.1,10.0).toDouble();
+          });
+        },
+        onAxisReset: () => setState(() => _studyVerticalZoom.remove(study)),
       ),
     );
   }
@@ -1846,6 +1859,7 @@ class _ChartScreenState extends State<ChartScreen>
       _trainingSourceKey = '';
       _symbol = symbol ?? _symbol;
       _timeframe = timeframe ?? _timeframe;
+      _studyVerticalZoom.clear();
       _actualBars = [];
       _actualCandles = [];
       _actualTimestamps = [];
@@ -2437,13 +2451,19 @@ class _ChartScreenState extends State<ChartScreen>
                     onPressed: () async {
                       final settings = await _editStudyParameters(sheetContext, study);
                       if (!mounted || settings == null) return;
-                      _indicatorChanged(() => _studyParameters[study] = settings);
+                      _indicatorChanged(() {
+                        _studyParameters[study] = settings;
+                        _studyVerticalZoom.remove(study);
+                      });
                       if (sheetContext.mounted) updateSheet(() {});
                     }),
                   IconButton(key: Key('study-remove-${study.name}'),
                     tooltip: 'حذف المؤشر', icon: const Icon(Icons.close),
                     onPressed: () {
-                      _indicatorChanged(() => _activeStudies.remove(study));
+                      _indicatorChanged(() {
+                        _activeStudies.remove(study);
+                        _studyVerticalZoom.remove(study);
+                      });
                       updateSheet(() {});
                     }),
                 ]),
@@ -5143,11 +5163,8 @@ class _CandleChartPainter extends CustomPainter {
           Color(panel.horizontalGridColor), panel.horizontalGridStroke, .55);
       }
     }
-    final sourceTimeMarks = timestamps.length >= candles.length
-        ? ChartSourceTimeGrid.visible(viewport: viewport,
-            plotWidth: axis, candleCount: candles.length)
-            .where((mark) => timestamps[mark.index] > 0).toList()
-        : <({int index, double x})>[];
+    final sourceTimeMarks = ChartSourceTimeGrid.verified(viewport: viewport,
+      plotWidth: axis, candleCount: candles.length, timestamps: timestamps);
     if (panel.verticalGridVisible) {
       for (final mark in sourceTimeMarks) {
         final x = mark.x;

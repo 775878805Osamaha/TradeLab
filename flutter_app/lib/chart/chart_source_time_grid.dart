@@ -113,6 +113,17 @@ class ChartSourceTimeGrid {
   /// Snapping to indices instead of arbitrary screen pixels also means
   /// sparse/irregular cTrader Range bars use their REAL BID timestamps
   /// supplied by the caller, not fabricated clock intervals.
+  /// The price pane, study panes and time ruler share exactly these
+  /// authenticated marks, restricted to the revealed candle count.
+  static List<({int index, double x})> verified({
+    required ChartViewport viewport, required double plotWidth,
+    required int candleCount, required List<int> timestamps,
+  }) {
+    if (timestamps.length < candleCount) return const [];
+    return visible(viewport: viewport, plotWidth: plotWidth,
+      candleCount: candleCount).where((m) => timestamps[m.index] > 0).toList();
+  }
+
   static List<({int index, double x})> visible({
     required ChartViewport viewport,
     required double plotWidth,
