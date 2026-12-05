@@ -123,6 +123,27 @@ void main() {
     expect(snapshot.$3.first.startIndex, 5);
   });
 
+  test('nonuniform Range mapping preserves complete snapshots and stops at ambiguous edits', () {
+    int? resolve(ChartAnchor a) => a.index == 8 ? null : a.index * 2 + 1;
+    final empty = (<double>[], <ChartPattern>[], <ChartShortPosition>[], <ChartPriceRectangle>[]);
+    final levelsOnly = ([100.0], <ChartPattern>[], <ChartShortPosition>[], <ChartPriceRectangle>[]);
+    expect(ChartDrawingWorkspace.remap(snapshot, resolve), isNull);
+    final remapped = ChartDrawingWorkspace.remap(snapshot, (a) => a.index * 2 + 1)!;
+    expect(remapped.$2.first.start.index, 3);
+    expect(remapped.$2.first.end.index, 17);
+    expect(remapped.$2.first.offsetAnchor!.index, 19);
+    expect(remapped.$2.first.offsetAnchor!.price, 1935);
+    expect(remapped.$3.first.entry, snapshot.$3.first.entry);
+    expect(remapped.$3.first.isLong, isTrue);
+    expect(remapped.$4.first.endIndex, 25);
+    final tail = ChartDrawingWorkspace.remapStack([empty, snapshot, levelsOnly], resolve);
+    expect(tail.length, 1);
+    expect(tail.single.$1, [100.0]);
+    expect(ChartDrawingWorkspace.remapStack([empty, snapshot], resolve), isEmpty);
+    expect(ChartDrawingWorkspace.remap(snapshot, (_) => 2), isNull,
+      reason: 'A rectangle cannot collapse onto a single bar.');
+  });
+
   test('focus source index keeps zoom and centers real historical candle', () {
     const v = ChartViewport(barWidth: 10, rightMarginBars: 4);
     final next = v.focusBar(index: 100, candleCount: 500, plotWidth: 300);
