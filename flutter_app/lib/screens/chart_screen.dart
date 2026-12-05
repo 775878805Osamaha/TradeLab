@@ -15,6 +15,7 @@ import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
 import '../chart/chart_sma.dart';
+import '../chart/chart_drawing_drag.dart';
 import '../chart/chart_indicator_preferences.dart';
 import '../chart/chart_ema.dart';
 import '../chart/chart_supertrend.dart';
@@ -236,6 +237,22 @@ class _ChartScreenState extends State<ChartScreen>
   int? _selectedLine;
   int? _selectedPattern;
   bool _draggingLine = false;
+  double? _lineAtDragStart;
+  bool get _editingDrawing => _draggingLine || _draggingPattern ||
+      _draggingRectangle || _draggingShortHandle != null;
+
+  void _finishDrawingDrag() {
+    _draggingLine = false;
+    _lineAtDragStart = null;
+    _draggingPattern = false;
+    _patternAtDragStart = null;
+    _draggedEndpoint = null;
+    _draggingShortHandle = null;
+    _shortAtDragStart = null;
+    _draggingRectangle = false;
+    _rectangleDragHandle = null;
+    _rectangleAtDragStart = null;
+  }
   bool _draggingPattern = false;
   ChartPattern? _patternAtDragStart;
   ChartAnchorEndpoint? _draggedEndpoint;
@@ -755,7 +772,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   Future<void> _refreshClosedCTraderCandles() async {
     if (!mounted || _refreshingClosedCandles || _loading || _olderLoading ||
-        _replay || _draggingLine || _draggingPattern ||
+        _replay || _editingDrawing ||
         !_liveRequested || _loadError != null ||
         _selectedSymbol.source != TradeSource.ctrader ||
         _mode == ChartMode.range || _actualBars.isEmpty) return;
@@ -767,7 +784,7 @@ class _ChartScreenState extends State<ChartScreen>
     try {
       final recent = await widget.controller.closedCandlesSince(
           symbol, timeframe, lastTimestamp);
-      if (!mounted || revision != _loadRevision || _replay ||
+      if (!mounted || revision != _loadRevision || _replay || _editingDrawing ||
           _selectedSymbol.code != symbol.code || _timeframe != timeframe) {
         return;
       }
@@ -2476,15 +2493,28 @@ class _ChartScreenState extends State<ChartScreen>
     final original = _rectangleAtDragStart;
     if (!_draggingRectangle || index == null || original == null ||
         index >= _rectangles.length) return;
-    final price = scale.price(current.dy.clamp(0.0, scale.height).toDouble());
-    final bar = _viewport.indexAt(
-      x: current.dx.clamp(0.0, plotWidth).toDouble(),
-      plotWidth: plotWidth, candleCount: count);
-    if (bar == null) return;
+    if (!current.isFinite) return;
+    if (current == Offset(_gestureFocalX, _gestureFocalY)) {
+      _rectangles[index] = original;
+      return;
+    }
     ChartPriceRectangle? next;
-    if (_rectangleDragHandle != null) {
-      next = original.withHandle(_rectangleDragHandle!, bar, price);
+    final handle = _rectangleDragHandle;
+    if (handle != null) {
+      final area = PriceRectangleGeometry.rect(
+        original, _viewport, scale, count, plotWidth);
+      final center = PriceRectangleGeometry.handles(area)[handle]!;
+      final target = ChartDrawingDrag.translatedHandle(center,
+        Offset(_gestureFocalX, _gestureFocalY), current);
+      if (target == null) return;
+      final bar = _viewport.indexAt(
+        x: target.dx.clamp(0.0, plotWidth).toDouble(),
+        plotWidth: plotWidth, candleCount: count);
+      final price = scale.price(target.dy.clamp(0.0, scale.height).toDouble());
+      if (bar == null) return;
+      next = original.withHandle(handle, bar, price);
     } else {
+      final price = scale.price(current.dy.clamp(0.0, scale.height).toDouble());
       final proposedBars = ((current.dx - _gestureFocalX) /
           _viewport.barWidth).round();
       final deltaBars = proposedBars.clamp(-original.startIndex,
@@ -2503,8 +2533,29 @@ class _ChartScreenState extends State<ChartScreen>
     final original = _shortAtDragStart;
     if (index == null || handle == null || original == null ||
         index >= _shortPositions.length) return;
-    final price = scale.price(current.dy.clamp(0, scale.height).toDouble());
-    final bar = _viewport.indexAt(x: current.dx.clamp(0, width).toDouble(),
+    if (!current.isFinite) return;
+    if (current == Offset(_gestureFocalX, _gestureFocalY)) {
+      _shortPositions[index] = original;
+      return;
+    }
+    final anchorIndex = handle == ShortPositionHandle.end
+        ? original.endIndex : original.startIndex;
+    final anchorPrice = switch (handle) {
+      ShortPositionHandle.stop => original.stop,
+      ShortPositionHandle.target => original.target,
+      _ => original.entry,
+    };
+    final anchorPoint = Offset(_viewport.chartX(index: anchorIndex,
+      candleCount: count, plotWidth: width), scale.y(anchorPrice));
+    final target = ChartDrawingDrag.translatedHandle(anchorPoint,
+      Offset(_gestureFocalX, _gestureFocalY), current);
+    if (target == null) return;
+    final price = handle == ShortPositionHandle.body
+        ? scale.price(current.dy.clamp(0, scale.height).toDouble())
+        : ChartDrawingDrag.translatedPrice(anchorPrice, _gestureFocalY,
+            current.dy, scale);
+    if (price == null) return;
+    final bar = _viewport.indexAt(x: target.dx.clamp(0, width).toDouble(),
         plotWidth: width, candleCount: count);
     ChartShortPosition? updated;
     switch (handle) {
@@ -3299,11 +3350,7 @@ class _ChartScreenState extends State<ChartScreen>
               _touchGesture = ChartTouchGesture();
               _gestureFocalX = details.localFocalPoint.dx;
               _gestureFocalY = details.localFocalPoint.dy;
-              _draggingShortHandle = null;
-              _shortAtDragStart = null;
-              _draggingRectangle = false;
-              _rectangleDragHandle = null;
-              _rectangleAtDragStart = null;
+              _finishDrawingDrag();
               if (_drawing && !_drawingsLocked && _drawingsVisible &&
                   !_eraserMode && !_rulerMode && details.pointerCount == 1) {
                 final scale = _priceScale(candles, plotWidth, constraints.maxHeight);
@@ -3338,6 +3385,7 @@ class _ChartScreenState extends State<ChartScreen>
                     _draggedEndpoint == null
                     ? _hitLine(details.localFocalPoint.dy, scale) : null;
                 _draggingLine = _selectedLine != null;
+                _lineAtDragStart = _draggingLine ? _levels[_selectedLine!] : null;
                 if (_draggedEndpoint != null) {
                   _draggingPattern = true;
                 } else {
@@ -3368,10 +3416,13 @@ class _ChartScreenState extends State<ChartScreen>
               );
               // Adding/removing a finger shifts Flutter's gesture centroid.
               // Do not reinterpret that shift as a candle pan, zoom or edit.
-              if (_touchGesture.ignoredPointerTransition) return;
-              final movingDrawing = _draggingRectangle ||
-                  _draggingShortHandle != null || _draggingLine ||
-                  _draggingPattern;
+              if (_editingDrawing && ChartDrawingDrag.yieldsToNavigation(
+                  details.pointerCount, _touchGesture.hadMultiTouch)) {
+                _finishDrawingDrag();
+              }
+              if (_touchGesture.ignoredPointerTransition ||
+                  !details.localFocalPoint.isFinite) return;
+              final movingDrawing = _editingDrawing;
               if (!movingDrawing && nextViewport == _viewport) return;
               setState(() {
               if (_draggingRectangle && details.pointerCount == 1) {
@@ -3384,18 +3435,37 @@ class _ChartScreenState extends State<ChartScreen>
                     plotWidth, candles.length);
               } else if (_draggingLine && _selectedLine != null && details.pointerCount == 1) {
                 final scale = _priceScale(candles, plotWidth, constraints.maxHeight);
-                _levels[_selectedLine!] = scale.price(
-                    details.localFocalPoint.dy.clamp(0, scale.height).toDouble());
+                final initial = _lineAtDragStart;
+                if (initial != null) {
+                  final next = ChartDrawingDrag.translatedPrice(initial,
+                    _gestureFocalY, details.localFocalPoint.dy, scale);
+                  if (next != null) _levels[_selectedLine!] = next;
+                }
               } else if (_draggingPattern && _selectedPattern != null &&
                   _patternAtDragStart != null && details.pointerCount == 1) {
                 final scale = _priceScale(candles, plotWidth, constraints.maxHeight);
                 final original = _patternAtDragStart!;
                 if (_draggedEndpoint != null) {
-                  final anchor = _anchorAt(details.localFocalPoint,
-                      scale, plotWidth, candles.length);
-                  if (anchor != null) {
-                    _patterns[_selectedPattern!] = original.withEndpoint(
-                        _draggedEndpoint!, anchor);
+                  final grabbed = switch (_draggedEndpoint!) {
+                    ChartAnchorEndpoint.start => original.start,
+                    ChartAnchorEndpoint.end => original.end,
+                    ChartAnchorEndpoint.offset => original.offsetAnchor,
+                  };
+                  if (grabbed != null) {
+                    final center = Offset(_viewport.chartX(index: grabbed.index,
+                      candleCount: candles.length, plotWidth: plotWidth),
+                      scale.y(grabbed.price));
+                    final target = ChartDrawingDrag.translatedHandle(center,
+                      Offset(_gestureFocalX, _gestureFocalY), details.localFocalPoint);
+                    if (details.localFocalPoint == Offset(_gestureFocalX, _gestureFocalY)) {
+                      _patterns[_selectedPattern!] = original;
+                    } else if (target != null) {
+                      final anchor = _anchorAt(target, scale, plotWidth, candles.length);
+                      if (anchor != null) {
+                        _patterns[_selectedPattern!] = original.withEndpoint(
+                          _draggedEndpoint!, anchor);
+                      }
+                    }
                   }
                 } else {
                   final proposedBars = ((details.localFocalPoint.dx -
@@ -3428,17 +3498,8 @@ class _ChartScreenState extends State<ChartScreen>
               }
             },
             onScaleEnd: (details) {
-              final editing = _draggingLine || _draggingPattern ||
-                  _draggingShortHandle != null || _draggingRectangle;
-              _draggingLine = false;
-              _draggingPattern = false;
-              _patternAtDragStart = null;
-              _draggedEndpoint = null;
-              _draggingShortHandle = null;
-              _shortAtDragStart = null;
-              _draggingRectangle = false;
-              _rectangleDragHandle = null;
-              _rectangleAtDragStart = null;
+              final editing = _editingDrawing;
+              _finishDrawingDrag();
               final velocity = details.velocity.pixelsPerSecond.dx;
               if (chartShouldFling(
                   horizontalVelocity: velocity,
