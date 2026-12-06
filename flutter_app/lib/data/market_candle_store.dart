@@ -18,15 +18,11 @@ class MarketCandleStore {
         (accountId == null || accountId.isEmpty)) {
       throw ArgumentError('A cTrader account is required for cached candles');
     }
-    // The legacy preview could archive a D1/W1/MN1 bar before it closed
-    // under a broker-offset session. Keep the old rows on disk, but do not
-    // reuse them as immutable confirmed candles under the stricter policy.
-    // Only calendar-frame cTrader keys change; high-volume intraday caches
-    // retain their existing identities.
-    final closedPolicy = symbol.source == TradeSource.ctrader &&
-        const {'1D', '1W', '1M'}.contains(timeframe)
-        ? ':broker-closed-v2'
-        : '';
+    // Preserve legacy rows on disk but do not display previously stitched
+    // cTrader windows as continuous history: the old cache could contain
+    // disconnected pages. Rebuild from the broker under the new policy.
+    final closedPolicy = symbol.source == TradeSource.ctrader
+        ? ':broker-continuity-v3' : '';
     return '${symbol.source.name}:${accountId ?? 'public'}:${symbol.code}:$timeframe$closedPolicy';
   }
 
@@ -62,6 +58,38 @@ class MarketCandleStore {
     final start = timestamps.length > maxCount ? timestamps.length - maxCount : 0;
     return List<MarketBar>.unmodifiable(
         timestamps.skip(start).map((ts) => byTime[ts]!));
+  }
+
+  /// Repair a disconnected cached/latest boundary using real broker pages.
+  /// A shared last archived timestamp is mandatory before combining windows.
+  /// A genuine weekend/session gap within a verified page remains untouched.
+  static Future<List<MarketBar>> bridgeVerified(
+      List<MarketBar> existing, List<MarketBar> fetched, {
+      required Future<List<MarketBar>> Function(int beforeMs) olderPage,
+      int maxPages = 8}) async {
+    validateBars(existing);
+    validateBars(fetched);
+    if (existing.isEmpty || fetched.isEmpty) return mergeVerified(existing,fetched);
+    final boundary=existing.last.timestamp;
+    if(fetched.last.timestamp<boundary){
+      throw const MarketDataException('أعاد cTrader تاريخًا أقدم من آخر شمعة محفوظة.');
+    }
+    var verified=List<MarketBar>.of(fetched);
+    var pages=0;
+    while(verified.first.timestamp>boundary && pages<maxPages){
+      final before=verified.first.timestamp-1;
+      if(before<1)break;
+      final older=await olderPage(before);
+      validateBars(older);
+      if(older.isEmpty||older.last.timestamp>before)break;
+      verified=[...older,...verified];
+      pages++;
+    }
+    if(!verified.any((bar)=>bar.timestamp==boundary)){
+      throw const MarketDataException(
+        'توجد فترة غير محمّلة بين تاريخ cTrader المحفوظ والجديد. لم ندمج الصفحات المنفصلة.');
+    }
+    return mergeVerified(existing,verified);
   }
 
   static Future<Database> _open() async {

@@ -17,14 +17,12 @@ void main() {
     expect(MarketCandleStore.key(gold, '1m', 'one'),
         isNot(MarketCandleStore.key(gold, '1m', 'two')));
     expect(MarketCandleStore.key(btc, '1m', null), contains('binance'));
-    // Old calendar records may contain a forming broker-offset bar from
-    // the previous preview. They are never used under closed-bar policy v2.
-    for (final frame in const ['1D', '1W', '1M']) {
+    // Old cache keys are retained on disk but must not be displayed under
+    // the stricter continuity policy, for intraday as well as calendar bars.
+    for (final frame in const ['1m','1h','1D','1W','1M']) {
       expect(MarketCandleStore.key(gold, frame, 'one'),
-          endsWith(':broker-closed-v2'));
+          endsWith(':broker-continuity-v3'));
     }
-    expect(MarketCandleStore.key(gold, '1m', 'one'),
-        isNot(contains('broker-closed-v2')));
     expect(MarketCandleStore.key(btc, '1D', null),
         isNot(contains('broker-closed-v2')));
   });
@@ -76,6 +74,32 @@ void main() {
     expect(merged.map((bar) => bar.timestamp), [1000, 3000, 4000]);
     expect(merged[1].candle.close, 12);
     expect(() => merged.add(newer.last), throwsUnsupportedError);
+  });
+
+  test('disconnected pages fetch missing broker history before merging', () async {
+    MarketBar bar(int ts)=>MarketBar(ts,const TradeCandle(10,12,9,11));
+    final older=[bar(1000),bar(2000)],latest=[bar(6000),bar(7000)];
+    final cursors=<int>[];
+    final result=await MarketCandleStore.bridgeVerified(older,latest,
+      olderPage:(before)async{
+        cursors.add(before);
+        return before==5999?[bar(4000),bar(5000)]:[bar(2000),bar(3000)];
+      });
+    expect(cursors,[5999,3999]);
+    expect(result.map((b)=>b.timestamp),[1000,2000,3000,4000,5000,6000,7000]);
+    // A broker-confirmed session gap is not filled with invented prices.
+    final sessionGap=await MarketCandleStore.bridgeVerified(older,
+      [bar(2000),bar(9000)],olderPage:(_)async=>throw StateError('No extra page needed'));
+    expect(sessionGap.map((b)=>b.timestamp),[1000,2000,9000]);
+    for(final response in [<MarketBar>[],[bar(1000),bar(3000)],[bar(6000)]]){
+      await expectLater(MarketCandleStore.bridgeVerified(older,latest,
+        olderPage:(_)async=>response,maxPages:1),throwsA(isA<MarketDataException>()));
+    }
+    await expectLater(MarketCandleStore.bridgeVerified(older,latest,
+      olderPage:(_)async=>[bar(2000)],maxPages:0),throwsA(isA<MarketDataException>()));
+    await expectLater(MarketCandleStore.bridgeVerified(older,latest,
+      olderPage:(_)async=>[const MarketBar(2000,TradeCandle(10,15,9,11))]),
+      throwsA(isA<MarketDataException>()));
   });
 
   test('reject broker revisions of an archived closed candle', () {

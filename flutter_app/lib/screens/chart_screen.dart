@@ -1183,7 +1183,16 @@ class _ChartScreenState extends State<ChartScreen>
         // MarketApi already validated strictly ascending broker timestamps
         // and OHLC. Do not sort or deduplicate again in the UI: doing so
         // would conceal a source/protocol defect behind plausible candles.
-        final merged = MarketCandleStore.mergeVerified(cached, bars);
+        final merged = sourceSymbol.source == TradeSource.ctrader
+          ? await MarketCandleStore.bridgeVerified(cached,bars,olderPage:(beforeMs) async {
+              if (!mounted || revision != _loadRevision) {
+                throw const MarketDataException('تغير الشارت أثناء التحقق من استمرارية التاريخ.');
+              }
+              return widget.controller.history(sourceSymbol,sourceTimeframe,
+                before:DateTime.fromMillisecondsSinceEpoch(beforeMs,isUtc:true));
+            })
+          : MarketCandleStore.mergeVerified(cached,bars);
+        if (revision != _loadRevision || !mounted) return;
         _observePriceAlerts(bars);
         _actualBars = merged;
         _replaceActualCandles(merged.map((bar) => bar.candle).toList(growable: false));
@@ -1191,8 +1200,14 @@ class _ChartScreenState extends State<ChartScreen>
             merged.map((bar) => bar.timestamp).toList(growable: false);
         if (merged.isNotEmpty) _olderCursorMs = merged.first.timestamp;
         if (bars.isNotEmpty) {
+          // Persist the bridge as well as the latest page. Never mark the
+          // cache fresh if only the two disconnected endpoints were saved.
+          final archiveBars = sourceSymbol.source == TradeSource.ctrader &&
+              cached.isNotEmpty
+            ? merged.where((bar)=>bar.timestamp>=cached.last.timestamp).toList()
+            : bars;
           unawaited(MarketCandleStore.archive(sourceSymbol, sourceTimeframe,
-              sourceAccount, bars, markFresh: true).catchError((Object _) {}));
+              sourceAccount, archiveBars, markFresh: true).catchError((Object _) {}));
         }
       }
       if (revision == _loadRevision && _totalBars == 0) {
@@ -1253,7 +1268,7 @@ class _ChartScreenState extends State<ChartScreen>
         : await widget.controller.history(symbol, timeframe);
       if (!stillCurrent()) return;
       final combined = ChartClosedRefresh.append(_actualBars, recent,
-        requireOverlap: symbol.source == TradeSource.binance);
+        requireOverlap: true);
       final appended = combined.length - _actualBars.length;
       _observePriceAlerts(recent);
       setState(() {

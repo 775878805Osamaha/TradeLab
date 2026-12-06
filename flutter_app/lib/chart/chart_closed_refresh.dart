@@ -2,8 +2,8 @@ import '../data/market_api.dart';
 import '../data/ctrader_candle_stitcher.dart';
 
 /// Closed-bar refresh only. A response must preserve historical identity;
-/// an overlapping page is required for Binance to avoid silently jumping
-/// across a history window that fell outside its bounded response.
+/// an overlapping page is required for bounded Binance and cTrader
+/// responses to avoid silently jumping over an unreturned history window.
 class ChartRefreshIntegrityException implements Exception {
   const ChartRefreshIntegrityException(this.message);
   final String message;
