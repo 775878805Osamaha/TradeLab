@@ -16,6 +16,8 @@ class ChartReplayStudy {
   int _processed=0,_published=-1;
   List<ChartStudyLine>? _view;
   int get processedBars=>_processed;
+  /// Scratch storage only; published output remains available for rewind.
+  int get retainedWindowSamples=>_state?.retainedWindowSamples??0;
 
   List<ChartStudyLine> valuesFor(List<TradeCandle> revealed,Object source,
       ChartStudy study,ChartStudyParameters parameters){
@@ -111,7 +113,10 @@ class _StudyState {
     _minusWilder=_Wilder(p.length),_adxWilder=_Wilder(p.signal);
   late final _k=_Smooth(p.slow),_d=_Smooth(p.signal);
   late final _fastSmooth=_Smooth(p.length),_slowSmooth=_Smooth(p.slow);
-  final _chopTr=<double?>[];
+  late final _chopTr=List<double?>.filled(p.length,null);
+  late final _cciTypical=List<double>.filled(p.length,0);
+  int _windowSamples=0;
+  int get retainedWindowSamples=>_windowSamples;
   double _up=0,_down=0,_atrInitial=0,_atrLast=0,_chopTotal=0;
   int _chopValid=0;
 
@@ -182,17 +187,21 @@ class _StudyState {
         if(study==ChartStudy.momentum)return [change.isFinite?change:null];
         return [base.isFinite&&base!=0&&c.close.isFinite?100*change/base:null];
       case ChartStudy.cci:
+        final typical=(c.high+c.low+c.close)/3;
+        _cciTypical[i%length]=typical;
+        _windowSamples=math.min(i+1,length);
         if(i<length-1)return [null];
-        final first=i-length+1;
-        double typical(int j){final b=candles[j];return (b.high+b.low+b.close)/3;}
+        final first=(i-length+1)%length;
+        // Preserve the original left-to-right floating-point accumulation.
+        // Calculate each typical price once, without changing the formula.
         var sum=0.0;
-        for(var j=first;j<=i;j++){sum+=typical(j);}
+        for(var j=0;j<length;j++){sum+=_cciTypical[(first+j)%length];}
         final mean=sum/length;
         var deviation=0.0;
-        for(var j=first;j<=i;j++){deviation+=(typical(j)-mean).abs();}
+        for(var j=0;j<length;j++){deviation+=(_cciTypical[(first+j)%length]-mean).abs();}
         deviation/=length;
         return [deviation.isFinite&&deviation>0&&mean.isFinite?
-          (typical(i)-mean)/(.015*deviation):null];
+          (typical-mean)/(.015*deviation):null];
       case ChartStudy.awesomeOscillator:
         final median=(c.high+c.low)/2;
         final a=_fastSmooth.add(median),b=_slowSmooth.add(median);
@@ -201,11 +210,12 @@ class _StudyState {
         final range=_window.add(c.high,c.low);
         final value=_trueRange(candles,i);
         final tr=value.isFinite&&value>=0&&c.high>=c.low?value:null;
-        _chopTr.add(tr);
+        final slot=i%length,old=_chopTr[slot];
+        // Keep add-then-subtract order identical to the batch calculation.
         if(tr!=null){_chopTotal+=tr;_chopValid++;}
-        if(i>=length&&_chopTr[i-length]!=null){
-          _chopTotal-=_chopTr[i-length]!;_chopValid--;
-        }
+        if(i>=length&&old!=null){_chopTotal-=old;_chopValid--;}
+        _chopTr[slot]=tr;
+        _windowSamples=math.min(i+1,length);
         if(range==null||_chopValid!=length||range.high<=range.low||_chopTotal<=0)return [null];
         final ratio=_chopTotal/(range.high-range.low);
         return [ratio.isFinite&&ratio>0?100*math.log(ratio)/math.log(length):null];

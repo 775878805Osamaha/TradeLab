@@ -178,6 +178,30 @@ void main() {
       for(var j=0;j<actual.length;j++){expect(actual[j].values,expected[j].values);}
     }
   });
+  test('CCI and CHOP keep bounded scratch windows with exact long-history and rewind parity',(){
+    final large=List.generate(2400,(i)=>source[i%source.length]);
+    for(final study in [ChartStudy.cci,ChartStudy.choppiness]){
+      for(final length in [2,19,500]){
+        final p=(length:length,slow:0,signal:0);
+        final cache=ChartReplayStudy();
+        final expected=ChartStudyEngine.calculate(large,study,parameters:p).single.values;
+        List<double?>? old;
+        for(final n in [0,1,501,1200,30,2400,20,2400]){
+          final actual=cache.valuesFor(CandlePrefix(large,n),large,study,p).single.values;
+          expect(actual,expected.take(n).toList(),reason:'$study/$length/$n');
+          expect(cache.retainedWindowSamples,lessThanOrEqualTo(length));
+          if(n==501)old=actual;
+        }
+        expect(cache.processedBars,large.length);
+        expect(cache.retainedWindowSamples,length);
+        expect(old,expected.take(501).toList());
+        expect(()=>old![501],throwsRangeError);
+        final next=cache.valuesFor(CandlePrefix(large,1),Object(),study,p);
+        expect(next.single.values,[null]);
+        expect(cache.retainedWindowSamples,1);
+      }
+    }
+  });
   test('multi-line overlays hide suffix and retain numerical parity', () {
     final trend=ChartRevealedCache<ChartSupertrendValues>();
     final bands=ChartRevealedCache<ChartBollingerValues>();
