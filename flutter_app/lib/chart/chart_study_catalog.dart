@@ -114,9 +114,9 @@ class StudyAppearanceDialog extends StatefulWidget {
 }
 class _StudyAppearanceDialogState extends State<StudyAppearanceDialog>{
   late StudyAppearance _draft=widget.initial;
-  void _change({int? color,bool resetColor=false,double? width,bool? guides,bool? values,bool? legendValues}){
+  void _change({int? color,bool resetColor=false,double? width,bool? guides,bool? values,bool? legendValues,bool? collapsed}){
     setState(()=>_draft=_draft.copyWith(color:color,resetColor:resetColor,
-      width:width,guides:guides,values:values,legendValues:legendValues));
+      width:width,guides:guides,values:values,legendValues:legendValues,collapsed:collapsed));
   }
   void _plot(String name,StudyPlotStyle style)=>setState(()=>_draft=_draft.withPlot(name,style));
   Widget _plotEditor(String name){
@@ -176,6 +176,9 @@ class _StudyAppearanceDialogState extends State<StudyAppearanceDialog>{
         SwitchListTile(contentPadding:EdgeInsets.zero,key:const Key('study-legend-values-toggle'),
           title:const Text('القيم بجانب اسم المؤشر'),value:_draft.legendValues,
           onChanged:(v)=>_change(legendValues:v)),
+        SwitchListTile(contentPadding:EdgeInsets.zero,key:const Key('study-collapse-toggle'),
+          title:const Text('طي لوحة المؤشر'),value:_draft.collapsed,
+          onChanged:(v)=>_change(collapsed:v)),
         if(StudyAppearance.plotNames(widget.study).length>1)...[
           const Divider(),
           const Text('إعدادات كل خط'),

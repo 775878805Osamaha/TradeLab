@@ -34,8 +34,10 @@ void main(){
     final style=StudyAppearance.standard.withPlot('Signal',
       const StudyPlotStyle(visible:false,color:0xFFEF5350,width:3))
       .withPlot('Histogram',const StudyPlotStyle(color:0xFF2962FF))
-      .copyWith(legendValues:false);
+      .copyWith(legendValues:false,collapsed:true);
     expect(style.visible('Signal'),isFalse);
+    expect(style.collapsed,isTrue);
+    expect(style.copyWith(collapsed:false).visible('Signal'),isFalse);
     expect(style.widthFor('Signal'),3);
     final line=ChartStudyLine('Histogram',[2,-1],0xFF26A69A,histogram:true);
     expect(style.colorFor(ChartStudy.macd,line,1,primary:false),0xFF2962FF);

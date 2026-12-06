@@ -842,6 +842,50 @@ class _ChartScreenState extends State<ChartScreen>
     _prefetchOlderAtEdge(_momentumPlotWidth, count);
   }
 
+  /// Collapsed panes retain their calculation and presentation preferences,
+  /// but take a compact row instead of leaving a blank plot.
+  Widget _studyStack(List<ChartStudy> studies,List<TradeCandle> candles,int expandedCount){
+    return LayoutBuilder(builder:(context,constraints){
+      final paneHeight=math.max(84.0,(constraints.maxHeight-
+        (studies.length-expandedCount)*36)/math.max(1,math.min(expandedCount,2)));
+      return ListView.builder(key:const Key('chart-study-stack'),padding:EdgeInsets.zero,
+        itemCount:studies.length,itemBuilder:(context,index){
+          final study=studies[index],parameters=_parametersFor(studies[index]);
+          final style=_studyAppearance[study]??StudyAppearance.standard;
+          if(style.collapsed){
+            return SizedBox(key:Key('study-pane-frame-${study.name}'),height:36,
+              child:Material(color:Theme.of(context).colorScheme.surface,
+                child:InkWell(key:Key('study-expand-${study.name}'),
+                  onTap:(){
+                    _momentum.stop();
+                    _indicatorChanged((){
+                      final next=style.copyWith(collapsed:false);
+                      if(next.isDefault){_studyAppearance.remove(study);}
+                      else{_studyAppearance[study]=next;}
+                    });
+                  },
+                  child:Row(children:[
+                    const SizedBox(width:8),
+                    Expanded(child:Text(study.titleFor(parameters),maxLines:1,
+                      overflow:TextOverflow.ellipsis,textDirection:TextDirection.ltr,
+                      style:const TextStyle(fontSize:11))),
+                    const Icon(Icons.expand_more,size:20),
+                    const SizedBox(width:12),
+                  ]))));
+          }
+          final height=math.max(84.0,paneHeight*_paneHeightFactor(study));
+          return SizedBox(key:Key('study-pane-frame-${study.name}'),height:height,
+            child:Stack(fit:StackFit.expand,children:[
+              _interactiveStudyPane(study:study,parameters:parameters,candles:candles,
+                plotWidth:math.max(1.0,constraints.maxWidth-61)),
+              if(expandedCount>1)
+                Positioned(bottom:0,left:0,right:61,child:Align(
+                  alignment:Alignment.bottomCenter,child:_individualStudyHandle(study,paneHeight))),
+            ]));
+        });
+    });
+  }
+
   Widget _interactiveStudyPane({
     required ChartStudy study,
     required ChartStudyParameters parameters,
@@ -2793,6 +2837,7 @@ class _ChartScreenState extends State<ChartScreen>
                   if(sheetContext.mounted)updateSheet((){});
                 },
                 subtitle: Text(_hiddenStudies.contains(study) ? 'مخفي · الإعدادات محفوظة'
+                  : (_studyAppearance[study]?.collapsed??false) ? 'مطوي · الإعدادات محفوظة'
                   : 'ارتفاع ${(_paneHeightFactor(study)*100).round()}%'),
                 leading: IconButton(key: Key('study-visibility-${study.name}'),
                   constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
@@ -4684,6 +4729,8 @@ class _ChartScreenState extends State<ChartScreen>
     final chartHint = _activeChartHint;
     final studies = _visibleStudies;
     final sharedRuler = studies.isNotEmpty && candles.isNotEmpty;
+    final expandedStudies=studies.where((s)=>!(_studyAppearance[s]?.collapsed??false)).length;
+    final allCollapsed=sharedRuler&&expandedStudies==0;
     final rectangleIndex = _selectedRectangle;
     final selectedRectangle = _drawing && _drawingsVisible &&
         rectangleIndex != null && rectangleIndex >= 0 &&
@@ -4736,11 +4783,11 @@ class _ChartScreenState extends State<ChartScreen>
           ]),
         ),
       Expanded(
-        flex: sharedRuler ? ((1 - _effectiveStudyFraction) * 100).round() : 100,
+        flex: sharedRuler&&!allCollapsed ? ((1 - _effectiveStudyFraction) * 100).round() : 100,
         child: LayoutBuilder(builder: (context, constraints) {
           final plotWidth = math.max(1.0, constraints.maxWidth - 61);
           _momentumPlotWidth = plotWidth;
-          if (sharedRuler) {
+          if (sharedRuler&&!allCollapsed) {
             _studyResizeExtent = constraints.maxHeight /
               (1 - _effectiveStudyFraction);
           }
@@ -5332,33 +5379,14 @@ class _ChartScreenState extends State<ChartScreen>
           ]));
         }),
       ),
-      if (sharedRuler) _studyResizeHandle(),
-      if (studies.isNotEmpty && candles.isNotEmpty)
-        Expanded(flex: (_effectiveStudyFraction * 100).round(),
-          child: LayoutBuilder(builder: (context, constraints) {
-            final paneHeight = math.max(84.0,
-              constraints.maxHeight / math.min(studies.length, 2));
-            return ListView.builder(
-              key: const Key('chart-study-stack'),
-              padding: EdgeInsets.zero,
-              itemCount: studies.length,
-              itemBuilder: (context, index) {
-                final study = studies[index];
-                final parameters = _parametersFor(study);
-                final height = math.max(84.0, paneHeight * _paneHeightFactor(study));
-                return SizedBox(key: Key('study-pane-frame-${study.name}'), height: height,
-                  child: Stack(fit: StackFit.expand, children: [
-                    _interactiveStudyPane(study: study,
-                      parameters: parameters, candles: candles,
-                      plotWidth: math.max(1.0, constraints.maxWidth - 61)),
-                    if (studies.length > 1)
-                      Positioned(bottom: 0, left: 0, right: 61,
-                        child: Align(alignment: Alignment.bottomCenter,
-                          child: _individualStudyHandle(study, paneHeight))),
-                  ]));
-              },
-            );
-          })),
+      if (sharedRuler&&!allCollapsed) _studyResizeHandle(),
+      if (sharedRuler)
+        if(allCollapsed)
+          SizedBox(height:math.min(108.0,studies.length*36.0),
+            child:_studyStack(studies,candles,expandedStudies))
+        else
+          Expanded(flex: (_effectiveStudyFraction * 100).round(),
+            child:_studyStack(studies,candles,expandedStudies)),
       if (sharedRuler)
         SizedBox(height: ChartTimeRulerPainter.height, width: double.infinity,
           key: const Key('chart-shared-time-ruler'),

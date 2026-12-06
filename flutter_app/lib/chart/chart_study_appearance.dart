@@ -29,10 +29,10 @@ class StudyPlotStyle {
 class StudyAppearance {
   const StudyAppearance({this.color, this.width = 1.25,
     this.guides = true, this.values = true,this.legendValues=true,
-    this.plots=const {}});
+    this.plots=const {},this.collapsed=false});
   final int? color;
   final double width;
-  final bool guides, values,legendValues;
+  final bool guides, values,legendValues,collapsed;
   final Map<String,StudyPlotStyle> plots;
   static const standard = StudyAppearance();
   static const palette = [0xFF2962FF,0xFF7E57C2,0xFF26A69A,
@@ -55,15 +55,15 @@ class StudyAppearance {
     final next=Map<String,StudyPlotStyle>.of(plots);
     if(style.isDefault){next.remove(name);}else{next[name]=style;}
     return StudyAppearance(color:color,width:width,guides:guides,values:values,
-      legendValues:legendValues,plots:Map.unmodifiable(next));
+      legendValues:legendValues,plots:Map.unmodifiable(next),collapsed:collapsed);
   }
   StudyAppearance copyWith({int? color,bool resetColor=false,double? width,
-      bool? guides,bool? values,bool? legendValues})=>StudyAppearance(
+      bool? guides,bool? values,bool? legendValues,bool? collapsed})=>StudyAppearance(
     color:resetColor?null:color??this.color,width:width??this.width,
     guides:guides??this.guides,values:values??this.values,
-    legendValues:legendValues??this.legendValues,plots:plots);
+    legendValues:legendValues??this.legendValues,plots:plots,collapsed:collapsed??this.collapsed);
   bool get isDefault => color == null && width == 1.25 && guides && values &&
-    legendValues&&plots.isEmpty;
+    legendValues&&plots.isEmpty&&!collapsed;
   int colorFor(ChartStudy study, ChartStudyLine line, int index,
       {required bool primary}) {
     final override=plot(line.name).color;
@@ -73,15 +73,17 @@ class StudyAppearance {
   }
   Map<String,Object?> toJson()=>{'color':color,'width':width,'guides':guides,'values':values,
     if(!legendValues)'legendValues':false,
+    if(collapsed)'collapsed':true,
     if(plots.isNotEmpty)'plots':{for(final e in plots.entries)e.key:e.value.toJson()}};
   static StudyAppearance? decode(Object? raw,{ChartStudy? study}) {
-    if(raw is! Map||raw.keys.any((k)=>!const ['color','width','guides','values','legendValues','plots'].contains(k)))return null;
+    if(raw is! Map||raw.keys.any((k)=>!const ['color','width','guides','values','legendValues','plots','collapsed'].contains(k)))return null;
     final color=raw['color'], width=raw['width'];
     final guides=raw['guides'],values=raw['values'];
     final legend=raw['legendValues']??true;
+    final collapsed=raw['collapsed']??false;
     if((color!=null && (color is! int || !palette.contains(color))) ||
         width is! num || !widths.contains(width.toDouble()) ||
-        guides is! bool || values is! bool||legend is! bool) return null;
+        guides is! bool || values is! bool||legend is! bool||collapsed is! bool) return null;
     final styles=<String,StudyPlotStyle>{};
     if(raw.containsKey('plots')){
       final entries=raw['plots'];
@@ -95,14 +97,14 @@ class StudyAppearance {
       }
     }
     return StudyAppearance(color:color as int?,width:width.toDouble(),guides:guides,values:values,
-      legendValues:legend,plots:Map.unmodifiable(styles));
+      legendValues:legend,plots:Map.unmodifiable(styles),collapsed:collapsed);
   }
   @override
   bool operator ==(Object other)=>other is StudyAppearance &&
     other.color==color && other.width==width && other.guides==guides && other.values==values &&
-    other.legendValues==legendValues&&other.plots.length==plots.length&&
+    other.legendValues==legendValues&&other.collapsed==collapsed&&other.plots.length==plots.length&&
     plots.entries.every((e)=>other.plots[e.key]==e.value);
   @override
-  int get hashCode=>Object.hash(color,width,guides,values,legendValues,
+  int get hashCode=>Object.hash(color,width,guides,values,legendValues,collapsed,
     Object.hashAllUnordered(plots.entries.map((e)=>Object.hash(e.key,e.value))));
 }
