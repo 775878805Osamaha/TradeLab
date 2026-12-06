@@ -21,6 +21,7 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
   @override
   Widget build(BuildContext context){
     final d=widget.data;
+    final gap=d.gapAt(_index);
     return RepaintBoundary(key:const Key('chart-data-evidence-root'),
       child:Scaffold(appBar:AppBar(title:const Text('نافذة البيانات'),actions:[
       IconButton(key:const Key('chart-data-copy'),tooltip:'نسخ قيم الشمعة',
@@ -90,6 +91,20 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
               key:ValueKey('chart-data-${e.key}'),textDirection:TextDirection.ltr,
               style:const TextStyle(fontWeight:FontWeight.w500))),
           ])),
+        if(gap!=null&&(gap.priceGap!=0||(gap.nominalIntervals??0)>1))...[
+          const Divider(),
+          Text('فحص اتصال الشموع',key:const Key('chart-data-gap-evidence'),
+            style:Theme.of(context).textTheme.titleSmall),
+          for(final item in <(String,String)>[
+            ('إغلاق الشمعة السابقة',ChartDataWindow.format(gap.previousClose)),
+            ('افتتاح الشمعة الحالية',ChartDataWindow.format(gap.currentOpen)),
+            ('فرق الافتتاح عن الإغلاق',ChartDataWindow.format(gap.priceGap)),
+            if(gap.elapsedMs!=null)('الفاصل الزمني بالثواني',(gap.elapsedMs!/1000).toString()),
+            if(gap.nominalIntervals!=null)('عدد الفترات الزمنية الاسمية',gap.nominalIntervals.toString()),
+          ]) ListTile(dense:true,contentPadding:EdgeInsets.zero,
+            title:Text(item.$1),trailing:SelectableText(item.$2,textDirection:TextDirection.ltr)),
+          const Text('هذه مقارنة بين شمعتين من البيانات المحمّلة، ولا تثبت وحدها فقدان شموع أو إغلاق السوق.'),
+        ],
         const SizedBox(height:16),
         const Text('— تعني أن القيمة غير متاحة أو أن المؤشر لم يستكمل فترة التهيئة.'),
         const SizedBox(height:12),
