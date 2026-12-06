@@ -21,6 +21,26 @@ void main(){
     expect(()=>d.candles.add(TradeCandle(1,1,1,1)),throwsUnsupportedError);
     expect(d.timestampAt(2),isNull);
   });
+  test('gap evidence distinguishes source OHLC, elapsed intervals and calendar bars',(){
+    final source=[TradeCandle(10,13,9,12),TradeCandle(15,17,14,16)];
+    ChartDataWindow window(String frame,{String kind='OHLC',List<TradeCandle>? originals,
+      List<int> times=const [60000,240000]})=>ChartDataWindow(
+      candles:source,timestamps:times,series:{},symbol:'XAUUSD',source:'ctrader',
+      timeframe:frame,replay:true,selected:1,priceKind:kind,sourceCandles:originals);
+    final d=window('1m');
+    expect(d.gapAt(0),isNull);
+    expect(d.gapAt(2),isNull);
+    expect(d.gapAt(1),(previousClose:12.0,currentOpen:15.0,priceGap:3.0,
+      elapsedMs:180000,nominalIntervals:3));
+    expect(window('1D').gapAt(1)!.nominalIntervals,isNull);
+    expect(window('Range',kind:'BID Range').gapAt(1)!.nominalIntervals,isNull);
+    expect(window('1m',times:[60000,60000]).gapAt(1)!.elapsedMs,0);
+    expect(window('1m',times:[0,240000]).gapAt(1)!.elapsedMs,isNull);
+    expect(window('1m',kind:'Heikin-Ashi').gapAt(1),isNull);
+    final actual=window('1m',kind:'Heikin-Ashi',originals:[
+      TradeCandle(10,15,9,14),TradeCandle(14,17,13,16)]);
+    expect(actual.gapAt(1)!.priceGap,0);
+  });
   test('range CSV is exact and bounds cannot expose unrevealed candles',(){
     final d=sample();
     final rows=d.csv(0,1).trim().split('\n');

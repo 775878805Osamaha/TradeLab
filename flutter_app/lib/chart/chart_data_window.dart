@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import '../data/tradelab_data.dart';
 
 typedef ChartDataSelection = ({int first,int last});
+typedef ChartGapEvidence = ({double previousClose,double currentOpen,
+  double priceGap,int? elapsedMs,int? nominalIntervals});
 
 /// An immutable inspection window over only the currently revealed candles.
 class ChartDataWindow {
@@ -81,6 +83,32 @@ class ChartDataWindow {
           e.key:index<e.value.length?e.value[index]:null,
     };
   }
+  /// Source prices only. Time gaps are diagnostic observations, not proof
+  /// of missing trades: session closures can create the same pattern.
+  ChartGapEvidence? gapAt(int index){
+    if(index<=0||index>=count)return null;
+    if(priceKind=='Heikin-Ashi'&&!hasSourcePrices)return null;
+    final bars=hasSourcePrices?sourceCandles!:candles;
+    final previous=bars[index-1].close,open=bars[index].open;
+    final gap=open-previous;
+    if(!previous.isFinite||!open.isFinite||!gap.isFinite)return null;
+    int? elapsed,intervals;
+    if(timestampAt(index)!=null&&timestampAt(index-1)!=null){
+      final delta=timestamps[index]-timestamps[index-1];
+      if(delta>=0)elapsed=delta;
+    }
+    // Calendar and Range bars do not have a fixed elapsed-time interval.
+    final minutes=priceKind=='BID Range'?null:switch(timeframe){
+      '1m'=>1,'2m'=>2,'3m'=>3,'5m'=>5,'15m'=>15,'30m'=>30,
+      '1h'=>60,'4h'=>240,_=>null,
+    };
+    if(minutes!=null&&elapsed!=null&&elapsed>0&&elapsed%(minutes*60000)==0){
+      intervals=elapsed~/(minutes*60000);
+    }
+    return (previousClose:previous,currentOpen:open,priceGap:gap,
+      elapsedMs:elapsed,nominalIntervals:intervals);
+  }
+
   String copyAt(int index)=>[
     'Symbol\t$symbol','Source\t$source','Interval\t$timeframe',
     'UTC\t${timestampAt(index)??"—"}','Replay\t$replay','Price kind\t$priceKind',
