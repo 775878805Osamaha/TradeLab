@@ -5914,7 +5914,8 @@ class _CandleChartPainter extends CustomPainter {
             end:Offset(x2,y2),offset:offset,bounds:Rect.fromLTWH(0,0,axis,chartHeight),
             settings:drawing.channelSettings);
           if(fill.isNotEmpty)canvas.drawPath(Path()..addPolygon(fill,true),
-            Paint()..color=color.withValues(alpha:.12));
+            Paint()..color=Color(drawing.channelSettings.fillColor??drawing.colorValue)
+              .withValues(alpha:drawing.channelSettings.fillOpacity));
         }
         for (final stroke in strokes) {
           canvas.drawLine(stroke.start, stroke.end, drawingPaint);

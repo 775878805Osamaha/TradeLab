@@ -159,18 +159,22 @@ class ChartPitchforkSettings {
 /// Null levels/extension retain each tool's legacy appearance.
 class ChartChannelSettings {
   const ChartChannelSettings({this.levels,this.extendLeft=false,this.extendRight,
-    this.fill=false});
+    this.fill=false,this.fillColor,this.fillOpacity=.12});
   final List<double>? levels;
   final bool extendLeft,fill;
   final bool? extendRight;
+  final int? fillColor;
+  final double fillOpacity;
   static const fibonacciLevels=<double>[0,.236,.382,.5,.618,.786,1,1.618,2.618];
   List<double> ratiosFor(ChartDrawingTool tool)=>levels??
     (tool==ChartDrawingTool.fibonacciChannel?fibonacciLevels:const [0,1]);
   bool rightFor(ChartDrawingTool tool)=>extendRight??tool==ChartDrawingTool.fibonacciChannel;
-  bool get isDefault=>levels==null&&!extendLeft&&extendRight==null&&!fill;
-  Map<String,Object?> encode()=>{'levels':levels,'left':extendLeft,'right':extendRight,'fill':fill};
+  bool get isDefault=>levels==null&&!extendLeft&&extendRight==null&&!fill&&fillColor==null&&fillOpacity==.12;
+  Map<String,Object?> encode()=>{'levels':levels,'left':extendLeft,'right':extendRight,'fill':fill,
+    if(fillColor!=null)'fillColor':fillColor,if(fillOpacity!=.12)'fillOpacity':fillOpacity};
   static ChartChannelSettings decode(Object? raw){
-    if(raw is! Map||raw.length!=4||!raw.containsKey('levels')||!raw.containsKey('right')||
+    if(raw is! Map||raw.keys.any((k)=>!const ['levels','left','right','fill','fillColor','fillOpacity'].contains(k))||
+      !raw.containsKey('levels')||!raw.containsKey('right')||
       raw['left'] is! bool||raw['fill'] is! bool||(raw['right']!=null&&raw['right'] is! bool)){
       throw const FormatException('Invalid channel settings');
     }
@@ -182,13 +186,19 @@ class ChartChannelSettings {
       if(!ChartFibSettings.validLevels(values))throw const FormatException('Invalid channel levels');
       values=List.unmodifiable(values);
     }
+    final color=raw['fillColor'],opacity=raw['fillOpacity']??.12;
+    if(color!=null&&(color is! int||color<0||color>0xffffffff)||
+      opacity is! num||!opacity.isFinite||opacity<0||opacity>1)throw const FormatException('Invalid channel fill');
     return ChartChannelSettings(levels:values,extendLeft:raw['left'] as bool,
-      extendRight:raw['right'] as bool?,fill:raw['fill'] as bool);
+      extendRight:raw['right'] as bool?,fill:raw['fill'] as bool,fillColor:color as int?,fillOpacity:opacity.toDouble());
   }
-  static ChartChannelSettings? parse(String text,{required bool left,required bool right,required bool fill}){
+  static ChartChannelSettings? parse(String text,{required bool left,required bool right,required bool fill,
+    int? fillColor,double fillOpacity=.12}){
     final parsed=ChartFibSettings.parse(text,reverse:false,extendLeft:left,extendRight:right);
-    if(parsed==null)return null;
-    return ChartChannelSettings(levels:parsed.levels,extendLeft:left,extendRight:right,fill:fill);
+    if(parsed==null||!fillOpacity.isFinite||fillOpacity<0||fillOpacity>1||
+      (fillColor!=null&&(fillColor<0||fillColor>0xffffffff)))return null;
+    return ChartChannelSettings(levels:parsed.levels,extendLeft:left,extendRight:right,fill:fill,
+      fillColor:fillColor,fillOpacity:fillOpacity);
   }
 }
 
