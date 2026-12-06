@@ -38,12 +38,15 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
       child:Padding(padding:const EdgeInsets.fromLTRB(12,4,12,8),
         child:Row(children:[
           Expanded(child:OutlinedButton.icon(key:const Key('chart-data-focus'),
-            onPressed:()=>Navigator.pop(context,_index),
+            onPressed:()=>Navigator.pop(context,(first:_index,last:_index)),
             icon:const Icon(Icons.center_focus_strong,size:18),label:const Text('على الشارت'))),
           const SizedBox(width:8),
           Expanded(child:OutlinedButton.icon(key:const Key('chart-data-range'),
-            onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(
-              builder:(_)=>ChartDataRangePage(data:d,selected:_index))),
+            onPressed:()async{
+              final selected=await Navigator.of(context).push(MaterialPageRoute<ChartDataSelection>(
+                builder:(_)=>ChartDataRangePage(data:d,selected:_index)));
+              if(context.mounted&&selected!=null)Navigator.pop(context,selected);
+            },
             icon:const Icon(Icons.dataset_outlined,size:18),label:const Text('النطاق وCSV'))),
         ]))),
     body:SafeArea(child:d.count==0?const Center(child:Text('لا توجد بيانات موثقة')):
@@ -159,6 +162,10 @@ class _ChartDataRangePageState extends State<ChartDataRangePage>{
         const SizedBox(height:12),
         Text(allowed?(d.hasSourcePrices?'CSV يتضمن OHLC المحسوب والأصلي في أعمدة مستقلة وقيم المؤشرات الظاهرة.':'CSV يتضمن توقيت UTC وOHLC وقيم المؤشرات الظاهرة. القيم الناقصة تبقى فارغة.'):
           'حدد 5000 شمعة أو أقل للنسخ. لا يتم اقتطاع البيانات تلقائيًا.'),
+        OutlinedButton.icon(key:const Key('chart-range-focus'),
+          onPressed:()=>Navigator.pop(context,(first:_start,last:_end)),
+          icon:const Icon(Icons.fit_screen_outlined),
+          label:const Text('عرض النطاق على الشارت')),
         FilledButton.icon(key:const Key('chart-range-copy'),
           onPressed:allowed&&!_copying?_copy:null,icon:const Icon(Icons.copy),
           label:const Text('نسخ CSV')),

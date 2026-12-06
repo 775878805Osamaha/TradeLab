@@ -2090,23 +2090,32 @@ class _ChartScreenState extends State<ChartScreen>
       priceKind:mode==ChartMode.heikinAshi?'Heikin-Ashi':mode==ChartMode.range?'BID Range':'OHLC',
       sourceCandles:mode==ChartMode.heikinAshi?_actualCandles:null,
       selected:readout.index);
-    final selected=await Navigator.of(context).push(MaterialPageRoute<int>(
+    final selected=await Navigator.of(context).push(MaterialPageRoute<ChartDataSelection>(
       builder:(_)=>ChartDataWindowPage(data:window)));
     if(!mounted||selected==null||revision!=_loadRevision||mode!=_mode||replay!=_replay)return;
     final current=_displayCandles;
     final times=mode==ChartMode.range?_rangeBarTimestamps:_actualTimestamps;
-    final index=window.locate(selected,current,times);
-    if(index==null){
+    final index=window.locate(selected.first,current,times);
+    final end=window.locate(selected.last,current,times);
+    if(index==null||end==null||end-index!=selected.last-selected.first){
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content:Text('لم يعد بالإمكان تحديد الشمعة نفسها من البيانات الحالية.')));
+      return;
+    }
+    final single=index==end;
+    final target=single?_viewport.focusBar(index:index,plotWidth:_momentumPlotWidth,candleCount:current.length):
+      _viewport.fitRange(first:index,last:end,plotWidth:_momentumPlotWidth,candleCount:current.length);
+    if(target==null){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('النطاق أكبر من سعة العرض الحالية. اختر نطاقًا أقصر.')));
       return;
     }
     setState((){
       _stopPlayback();
       _manualPriceScale=null;
-      _viewport=_viewport.focusBar(index:index,plotWidth:_momentumPlotWidth,candleCount:current.length);
+      _viewport=target;
       _crosshair=null;
-      _studyCrosshairX=_viewport.chartX(index:index,candleCount:current.length,plotWidth:_momentumPlotWidth);
+      _studyCrosshairX=single?_viewport.chartX(index:index,candleCount:current.length,plotWidth:_momentumPlotWidth):null;
     });
   }
 

@@ -70,6 +70,11 @@ void main(){
     expect(d.indexFromNumber('3'),isNull);
     expect(d.indexFromNumber('0'),isNull);
     expect(d.indicesAtUtc('1970-01-01T00:00:02Z'),[1]);
+    expect(d.indicesAtUtc('1970-01-01T00:00:02.000Z'),[1]);
+    expect(d.indicesAtUtc('1970-01-01T00:00:02Z extra'),isEmpty);
+    final duplicates=ChartDataWindow(candles:d.candles,timestamps:[2000,2000],
+      series:{},symbol:'X',source:'cTrader',timeframe:'Range',replay:true,selected:1);
+    expect(duplicates.indicesAtUtc('1970-01-01T00:00:02Z'),[0,1]);
     expect(d.indicesAtUtc('1970-01-01T00:00:03Z'),isEmpty);
     expect(d.indicesAtUtc('1969-12-32T00:00:02Z'),isEmpty);
     expect(d.compare(0,1)['Close']!.delta,2);
@@ -97,6 +102,20 @@ void main(){
     final copy=find.byKey(const Key('chart-range-copy'));
     await tester.scrollUntilVisible(copy,150);
     expect(tester.widget<FilledButton>(copy).onPressed,isNotNull);
+    expect(tester.takeException(),isNull);
+  });
+  testWidgets('selected range returns both endpoints from the actual page',(tester)async{
+    ChartDataSelection? result;
+    await tester.pumpWidget(MaterialApp(home:Builder(builder:(context)=>Scaffold(body:
+      TextButton(child:const Text('open'),onPressed:()async{
+        result=await Navigator.of(context).push(MaterialPageRoute<ChartDataSelection>(
+          builder:(_)=>ChartDataRangePage(data:sample(),selected:1)));
+      })))));
+    await tester.tap(find.text('open'));await tester.pumpAndSettle();
+    final focus=find.byKey(const Key('chart-range-focus'));
+    await tester.scrollUntilVisible(focus,120);
+    await tester.tap(focus);await tester.pumpAndSettle();
+    expect(result,(first:0,last:1));
     expect(tester.takeException(),isNull);
   });
   testWidgets('data window steps and cannot advance beyond revealed bars',(tester)async{

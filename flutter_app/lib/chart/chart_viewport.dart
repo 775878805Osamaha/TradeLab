@@ -314,6 +314,24 @@ class ChartViewport {
       scrollBars: _boundedScroll(proposed, plotWidth, candleCount, barWidth));
   }
 
+  /// Fit an inclusive source interval on screen without altering candle data
+  /// or exposing future bars. If the interval exceeds supported zoom limits,
+  /// return null rather than claiming it is entirely visible.
+  ChartViewport? fitRange({required int first,required int last,
+      required double plotWidth,required int candleCount}){
+    if(!_canNavigate(plotWidth,candleCount)||first<0||last<first||last>=candleCount)return null;
+    final span=last-first+1;
+    final width=math.min(maxBarWidth,plotWidth/(span+1));
+    if(width<minBarWidth||!width.isFinite)return null;
+    final center=(first+last)/2;
+    final proposed=candleCount-center-.5+rightMarginBars-plotWidth/(2*width);
+    final next=ChartViewport(barWidth:width,rightMarginBars:rightMarginBars,
+      scrollBars:_boundedScroll(proposed,plotWidth,candleCount,width));
+    final left=next.chartX(index:first,candleCount:candleCount,plotWidth:plotWidth)-width/2;
+    final right=next.chartX(index:last,candleCount:candleCount,plotWidth:plotWidth)+width/2;
+    return left>=-1e-7&&right<=plotWidth+1e-7?next:null;
+  }
+
   ChartViewport jumpToLatest() => ChartViewport(
     barWidth: barWidth, rightMarginBars: rightMarginBars);
 
