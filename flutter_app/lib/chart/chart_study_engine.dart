@@ -60,6 +60,9 @@ class ChartStudyLine {
     this.histogram = false,
   }) : values = List<double?>.unmodifiable(values);
 
+  ChartStudyLine.appendView(ChartStudyLine template,List<double?> buffer,int count)
+      :name=template.name,argb=template.argb,histogram=template.histogram,
+       values=ChartValuePrefix(buffer,count);
   ChartStudyLine._prefix(ChartStudyLine source, int count)
       : name = source.name, argb = source.argb, histogram = source.histogram,
         values = ChartValuePrefix(source.values, count);

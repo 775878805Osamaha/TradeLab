@@ -35,6 +35,22 @@ void main() {
     ],
   );
 
+  test('custom Fibonacci settings persist with exact source anchors and reject invalid levels',(){
+    final p=ChartPattern(tool:ChartDrawingTool.fibonacci,start:const ChartAnchor(1,100),
+      end:const ChartAnchor(5,120),fibSettings:ChartFibSettings.parse('0, .5, 1.618',
+        reverse:true,extendLeft:true,extendRight:false)!);
+    final raw=ChartDrawingWorkspace.encode((<double>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),
+      times,scope:scope);
+    final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
+    expect(next.ratios,[0,.5,1.618]);
+    expect(next.fibSettings.reverse,isTrue);
+    expect(next.fibSettings.extendLeft,isTrue);
+    expect(next.fibSettings.extendRight,isFalse);
+    final bad=jsonDecode(raw) as Map<String,dynamic>;
+    bad['patterns'][0]['fib']['levels']=[1,1];
+    expect(()=>ChartDrawingWorkspace.decode(jsonEncode(bad),times,scope:scope),throwsFormatException);
+  });
+
   test('roundtrip all drawing families exactly, even after prepending old history', () {
     final raw = ChartDrawingWorkspace.encode(snapshot, times, scope: scope);
     final newTimes = [times.first - 120000, times.first - 60000, ...times,

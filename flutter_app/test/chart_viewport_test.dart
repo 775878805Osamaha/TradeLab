@@ -20,6 +20,47 @@ import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('price domain memo reuses unchanged visible bars and invalidates all price inputs',(){
+    final bars=List.generate(120,(i)=>TradeCandle(100+i.toDouble(),104+i.toDouble(),98+i.toDouble(),102+i.toDouble()));
+    final overlay=List<double?>.filled(120,250);
+    final memo=ChartPriceScaleMemo();
+    const a=ChartViewport(barWidth:10,scrollBars:5.2);
+    const b=ChartViewport(barWidth:10,scrollBars:5.3);
+    final first=memo.valuesFor(bars,a,320,300,overlays:[overlay]);
+    expect(memo.valuesFor(bars,b,320,300,overlays:[overlay]),same(first));
+    expect(memo.calculations,1);
+    for(final scroll in [-100.0,0.0,1.0,5.2,20.0,100.0,150.0]){
+      final v=ChartViewport(barWidth:10,scrollBars:scroll);
+      for(final log in [false,true]){
+        final actual=memo.valuesFor(bars,v,320,300,overlays:[overlay],logarithmic:log);
+        final exact=ChartPriceScale.visible(bars,v,320,300,overlays:[overlay],logarithmic:log);
+        expect(actual.minimum,exact.minimum);
+        expect(actual.maximum,exact.maximum);
+        expect(actual.usesLogarithmic,exact.usesLogarithmic);
+      }
+    }
+    final changed=memo.valuesFor(bars,a,320,300,overlays:[overlay]);
+    expect(memo.valuesFor(bars,a,320,400,overlays:[overlay]).height,400);
+    expect(memo.valuesFor(bars,a,320,300,overlays:[List.filled(120,500.0)]).maximum,
+      greaterThan(changed.maximum));
+    final prefix=CandlePrefix(bars,10);
+    final limited=memo.valuesFor(prefix,a,320,300);
+    expect(limited.maximum,lessThan(150));
+  });
+
+  test('closed-bar update preserves the inspected candle even at live edge',(){
+    const v=ChartViewport(barWidth:10,rightMarginBars:5);
+    final before=v.chartX(index:98,candleCount:100,plotWidth:320);
+    final pinned=v.afterAppending(3,preserveAnchor:true);
+    expect(pinned.chartX(index:98,candleCount:103,plotWidth:320),before);
+    expect(pinned.indexAt(x:before,plotWidth:320,candleCount:103),98);
+    final later=pinned.afterAppending(2);
+    expect(later.chartX(index:98,candleCount:105,plotWidth:320),before);
+    expect(later.jumpToLatest().scrollBars,0);
+    expect(v.afterAppending(3),same(v));
+    expect(v.afterAppending(0,preserveAnchor:true),same(v));
+  });
+
   test('invalid gesture samples do not alter the viewport', () {
     const v = ChartViewport(barWidth: 10, scrollBars: 12);
     expect(v.pan(deltaX: double.nan, plotWidth: 320, candleCount: 100), same(v));

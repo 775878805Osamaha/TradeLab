@@ -7,6 +7,8 @@ import 'chart_source_time_grid.dart';
 import 'chart_panel_settings.dart';
 import 'chart_price_label_layout.dart';
 import 'chart_study_visual_style.dart';
+import 'chart_study_guides.dart';
+import 'chart_study_appearance.dart';
 
 /// Independent study scale, based strictly on visible candle cells.
 class ChartStudyDomain {
@@ -45,12 +47,27 @@ class ChartStudyDomain {
 
   double y(double value, double top, double height) =>
       top + (maximum - value) / (maximum - minimum) * height;
+
+  /// Axis-only vertical zoom. Bounds are derived from the auto domain,
+  /// independently of the price viewport and other studies.
+  ChartStudyDomain zoom(double factor) {
+    if (factor == 1) return this;
+    if (!factor.isFinite || factor <= 0 || !minimum.isFinite ||
+        !maximum.isFinite || maximum <= minimum) return this;
+    final middle = minimum + (maximum - minimum) / 2;
+    final half = (maximum - minimum) / 2 * factor.clamp(.1,10.0);
+    final low = middle - half, high = middle + half;
+    if (!low.isFinite || !high.isFinite || low >= high) return this;
+    return ChartStudyDomain(low,high);
+  }
 }
 
 class ChartStudyPane extends StatelessWidget {
   const ChartStudyPane({super.key, required this.study, required this.lines,
     required this.viewport, required this.candleCount, this.parameters,
-    this.crosshairX, this.panel});
+    this.crosshairX, this.panel, this.timestamps = const [],
+    this.verticalZoom = 1, this.onAxisDrag, this.onAxisReset,
+    this.appearance=StudyAppearance.standard});
   final ChartStudy study;
   final List<ChartStudyLine> lines;
   final ChartViewport viewport;
@@ -58,24 +75,40 @@ class ChartStudyPane extends StatelessWidget {
   final ChartStudyParameters? parameters;
   final double? crosshairX;
   final ChartPanelSettings? panel;
+  final List<int> timestamps;
+  final double verticalZoom;
+  final ValueChanged<double>? onAxisDrag;
+  final VoidCallback? onAxisReset;
+  final StudyAppearance appearance;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return RepaintBoundary(child: CustomPaint(
-      key: const Key('chart-native-study-paint'),
-      size: Size.infinite,
-      painter: _StudyPainter(study, lines, viewport, candleCount,
-        colors.surface, colors.onSurface, colors.outlineVariant,
-        study.titleFor(parameters ?? study.defaults), crosshairX, panel),
-    ));
+    return Stack(fit: StackFit.expand, children: [
+      RepaintBoundary(child: CustomPaint(
+        key: const Key('chart-native-study-paint'),
+        size: Size.infinite,
+        painter: _StudyPainter(study, lines, viewport, candleCount,
+          colors.surface, colors.onSurface, colors.outlineVariant,
+          study.titleFor(parameters ?? study.defaults), crosshairX, panel,
+          timestamps, verticalZoom, Theme.of(context).brightness == Brightness.dark,appearance),
+      )),
+      if (onAxisDrag != null && candleCount > 0)
+        Positioned(right: 0, top: 0, bottom: 0, width: 61,
+          child: Semantics(label: 'مقياس ${study.title}',
+            hint: 'اسحب رأسيًا للتكبير أو اضغط مرتين لإعادة الضبط',
+            child: GestureDetector(key: Key('study-axis-${study.name}'),
+              behavior: HitTestBehavior.opaque,
+              onVerticalDragUpdate: (d) => onAxisDrag!(d.delta.dy),
+              onDoubleTap: onAxisReset))),
+    ]);
   }
 }
 
 class _StudyPainter extends CustomPainter {
   _StudyPainter(this.study, this.lines, this.viewport, this.count,
     this.background, this.foreground, this.border, this.title,
-    this.crosshairX, this.panel);
+    this.crosshairX, this.panel, this.timestamps, this.verticalZoom, this.dark,this.appearance);
   final ChartStudy study;
   final List<ChartStudyLine> lines;
   final ChartViewport viewport;
@@ -84,36 +117,55 @@ class _StudyPainter extends CustomPainter {
   final String title;
   final double? crosshairX;
   final ChartPanelSettings? panel;
+  final List<int> timestamps;
+  final double verticalZoom;
+  final bool dark;
+  final StudyAppearance appearance;
+  int colorFor(ChartStudyLine line,int index)=>appearance.colorFor(study,line,index,
+    primary:lines.isNotEmpty && identical(lines.first,line));
 
   @override
   void paint(Canvas canvas, Size size) {
     final preferences = panel;
-    final fill = preferences == null || preferences.backgroundColor == 0xFFFFFFFF
-        ? background : Color(preferences.backgroundColor);
+    final fill = preferences == null ? background :
+      dark && preferences.backgroundColor == 0xFFFFFFFF
+        ? const Color(0xFF000D16) : Color(preferences.backgroundColor);
+    final ink = preferences == null ? foreground :
+      dark && preferences.axisTextColor == 0xFF000000
+        ? Colors.white70 : Color(preferences.axisTextColor);
+    final font = (preferences?.axisTextSize ?? 12).toDouble();
     canvas.drawRect(Offset.zero & size, Paint()..color = fill);
     final width = size.width - 61;
     if (width <= 30 || size.height <= 30 || count == 0) return;
     const top = 18.0;
     final height = size.height - top - 3;
-    final domain = ChartStudyDomain.visible(study, lines, viewport, width, count);
+    final domain = ChartStudyDomain.visible(study, lines, viewport, width, count)
+      .zoom(verticalZoom);
     double y(double value) => domain.y(value, top, height);
     final grid = Paint()..color = border..strokeWidth = .6;
     canvas.drawLine(Offset.zero, Offset(size.width, 0), grid);
-    canvas.drawLine(Offset(width, 0), Offset(width, size.height), grid);
+    if (preferences == null || preferences.scaleLineColor != 0x00000000) {
+      canvas.drawLine(Offset(width, 0), Offset(width, size.height),
+        Paint()..color = preferences == null ? border : Color(preferences.scaleLineColor)
+          ..strokeWidth = .75);
+    }
+    final band = appearance.guides ? ChartStudyGuides.band(study) : null;
+    if (band != null) {
+      final upper = y(band.$2).clamp(top, top + height).toDouble();
+      final lower = y(band.$1).clamp(top, top + height).toDouble();
+      if (lower > upper) canvas.drawRect(Rect.fromLTRB(0, upper, width, lower),
+        Paint()..color = const Color(0xFF7E57C2).withValues(alpha: .055));
+    }
     if (preferences != null && preferences.verticalGridVisible) {
-      for (final mark in ChartSourceTimeGrid.visible(viewport: viewport,
-          plotWidth: width, candleCount: count)) {
+      for (final mark in ChartSourceTimeGrid.verified(viewport: viewport,
+          plotWidth: width, candleCount: count, timestamps: timestamps)) {
         _vertical(canvas, mark.x, 0, size.height,
           Color(preferences.verticalGridColor), preferences.verticalGridStroke);
       }
     }
-    final ticks = study == ChartStudy.rsi ? <double>[30, 50, 70]
-      : study == ChartStudy.stochastic ? <double>[20, 50, 80]
-      : study == ChartStudy.williamsR ? <double>[-80, -50, -20]
-      : study == ChartStudy.choppiness ? <double>[38.2, 50, 61.8]
-      : study == ChartStudy.dmi ? <double>[25, 50, 75]
-      : <double>[domain.minimum, (domain.minimum + domain.maximum) / 2,
-          domain.maximum];
+    final ticks = ChartStudyGuides.ticks(study, domain.minimum,
+      domain.maximum, height, font);
+    final badgeHeight = math.max(16.0,font+4);
     final cross = crosshairX;
     final snap = cross != null && cross.isFinite
       ? ChartCrosshairSnap.resolve(viewport: viewport,
@@ -123,23 +175,27 @@ class _StudyPainter extends CustomPainter {
     final reservations = ChartPriceLabelReservations(size.height);
     // Indicator value badges take precedence over ordinary axis ticks.
     final badges = <({double top, String text, Color color})>[];
-    for (final line in lines) {
+    if (appearance.values) for (final line in lines) {
       if (index < 0 || index >= line.values.length) continue;
       final value = line.values[index];
       if (value == null || !value.isFinite ||
           value < domain.minimum || value > domain.maximum) continue;
-      final at = reservations.reserve(y(value), 16);
+      final at = reservations.reserve(y(value), badgeHeight);
       if (at == null) continue;
       badges.add((top: at, text: ChartStudyVisualStyle.valueText(value),
-        color: Color(ChartStudyVisualStyle.lineColor(study, line, index))));
+        color: Color(colorFor(line,index))));
     }
     for (final tick in ticks) {
       final py = y(tick);
-      if (preferences == null || preferences.horizontalGridVisible) {
+      if (!py.isFinite || py < top || py > top+height) continue;
+      final reference = (band != null && (tick == band.$1 || tick == band.$2)) ||
+        (appearance.guides && tick == 0 && ChartStudyGuides.zeroLine(study));
+      if (reference || preferences == null || preferences.horizontalGridVisible) {
         final paint = Paint()
-          ..color = preferences == null ? border : Color(preferences.horizontalGridColor)
+          ..color = reference ? ink.withValues(alpha: .36) :
+            preferences == null ? border : Color(preferences.horizontalGridColor)
           ..strokeWidth = .6;
-        if (preferences?.horizontalGridStroke == ChartGridStroke.dashed) {
+        if (reference || preferences?.horizontalGridStroke == ChartGridStroke.dashed) {
           for (var x = 0.0; x < width; x += 8) {
             canvas.drawLine(Offset(x, py), Offset(math.min(x + 4, width), py), paint);
           }
@@ -147,10 +203,10 @@ class _StudyPainter extends CustomPainter {
           canvas.drawLine(Offset(0, py), Offset(width, py), paint);
         }
       }
-      final at = reservations.reserve(py, 12);
+      final at = reservations.reserve(py, font+2);
       if (at != null) {
         _label(canvas, ChartStudyVisualStyle.valueText(tick),
-          Offset(width + 3, at), foreground, 9, 55);
+          Offset(width + 3, at), ink, font, 55);
       }
     }
     final (start, end) = viewport.visibleIndices(
@@ -166,7 +222,7 @@ class _StudyPainter extends CustomPainter {
         if (value == null || !value.isFinite) continue;
         final x = viewport.chartX(index: i, candleCount: count, plotWidth: width);
         final py = y(value);
-        paint.color = Color(ChartStudyVisualStyle.lineColor(study, line, i));
+        paint.color = Color(colorFor(line,i));
         canvas.drawRect(Rect.fromLTRB(x - viewport.barWidth * .32,
           math.min(zero, py), x + viewport.barWidth * .32,
           math.max(zero, py)), paint);
@@ -189,8 +245,8 @@ class _StudyPainter extends CustomPainter {
           started = true;
         }
       }
-      canvas.drawPath(path, Paint()..color = Color(line.argb)
-        ..strokeWidth = 1.25..style = PaintingStyle.stroke);
+      canvas.drawPath(path, Paint()..color = Color(colorFor(line,0))
+        ..strokeWidth = appearance.width..style = PaintingStyle.stroke);
     }
     canvas.restore();
     if (snap != null) {
@@ -199,10 +255,10 @@ class _StudyPainter extends CustomPainter {
         preferences?.crosshairStroke ?? ChartGridStroke.dashed);
     }
     for (final badge in badges) {
-      final rect = Rect.fromLTWH(width + 1, badge.top, 59, 16);
+      final rect = Rect.fromLTWH(width + 1, badge.top, 59, badgeHeight);
       canvas.drawRect(rect, Paint()..color = badge.color);
       final ink = badge.color.computeLuminance() > .45 ? Colors.black : Colors.white;
-      _label(canvas, badge.text, Offset(width + 4, badge.top + 2), ink, 10, 54);
+      _label(canvas, badge.text, Offset(width + 4, badge.top + 2), ink, font, 54);
     }
     final spans = <TextSpan>[TextSpan(text: title, style: TextStyle(color: foreground))];
     for (final line in lines) {
@@ -210,7 +266,7 @@ class _StudyPainter extends CustomPainter {
       final v = line.values[index];
       if (v == null || !v.isFinite) continue;
       spans.add(TextSpan(text: '  ${line.name} ${ChartStudyVisualStyle.valueText(v)}',
-        style: TextStyle(color: Color(ChartStudyVisualStyle.lineColor(study, line, index)))));
+        style: TextStyle(color: Color(colorFor(line,index)))));
     }
     final legend = TextPainter(text: TextSpan(
       style: const TextStyle(fontFamily: 'Roboto', fontSize: 11), children: spans),
@@ -248,5 +304,7 @@ class _StudyPainter extends CustomPainter {
     old.study != study || old.title != title || !identical(old.lines, lines) ||
     old.viewport != viewport || old.count != count ||
     old.background != background || old.foreground != foreground ||
-    old.border != border || old.crosshairX != crosshairX || old.panel != panel;
+    old.border != border || old.crosshairX != crosshairX || old.panel != panel ||
+    !identical(old.timestamps, timestamps) || old.verticalZoom != verticalZoom ||
+    old.dark != dark || old.appearance != appearance;
 }

@@ -4,13 +4,14 @@ enum ChartDrawingTool {
   horizontal, trendLine, fibonacci,
   ray, extendedLine, horizontalRay, verticalLine, parallelChannel,
   crossLine, infoLine, fibonacciExtension,
-  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork;
+  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork;
 
   bool get oneAnchor =>
       this == horizontalRay || this == verticalLine || this == crossLine;
   bool get threeAnchors => this == parallelChannel || this == fibonacciExtension ||
-      this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork;
+      this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork || this == modifiedSchiffPitchfork;
   bool get fibonacciTool => this == fibonacci || this == fibonacciExtension;
+  bool get hasMeasurementLabels => this == infoLine || this == trendAngle;
   bool get hasRatioLabels => fibonacciTool || this == fibonacciTimeZone || this == fibonacciChannel;
 }
 enum ChartAnchorEndpoint { start, end, offset }
@@ -76,6 +77,50 @@ class ChartAnchor {
       ChartAnchor(index + bars, price + priceDelta);
 }
 
+/// Optional per-object settings. Legacy drawings keep their exact defaults.
+class ChartFibSettings {
+  const ChartFibSettings({this.levels,this.reverse=false,this.extendLeft=false,this.extendRight=true});
+  final List<double>? levels;
+  final bool reverse,extendLeft,extendRight;
+  static bool validLevels(List<double> values)=>values.isNotEmpty&&values.length<=24&&
+    values.every((v)=>v.isFinite&&v>=-20&&v<=20)&&values.toSet().length==values.length;
+  bool get isDefault=>levels==null&&!reverse&&!extendLeft&&extendRight;
+  Map<String,Object?> encode()=>{if(levels!=null)'levels':levels,'reverse':reverse,
+    'left':extendLeft,'right':extendRight};
+  static ChartFibSettings decode(Object? raw){
+    if(raw is! Map||raw['reverse'] is! bool||raw['left'] is! bool||raw['right'] is! bool){
+      throw const FormatException('Invalid Fibonacci settings');
+    }
+    final source=raw['levels'];
+    List<double>? values;
+    if(source!=null){
+      if(source is! List||source.any((v)=>v is! num))throw const FormatException('Invalid levels');
+      values=source.map((v)=>(v as num).toDouble()).toList();
+      if(!validLevels(values))throw const FormatException('Invalid levels');
+      values=List.unmodifiable(values);
+    }
+    return ChartFibSettings(levels:values,reverse:raw['reverse'] as bool,
+      extendLeft:raw['left'] as bool,extendRight:raw['right'] as bool);
+  }
+  static ChartFibSettings? parse(String input,{required bool reverse,
+      required bool extendLeft,required bool extendRight}){
+    final parts=input.trim().split(RegExp(r'[,;\s،]+'));
+    final values=<double>[];
+    for(final part in parts){
+      final number=double.tryParse(part);
+      if(number==null)return null;
+      values.add(number);
+    }
+    if(!validLevels(values))return null;
+    return ChartFibSettings(levels:List.unmodifiable(values),reverse:reverse,
+      extendLeft:extendLeft,extendRight:extendRight);
+  }
+  (double,double) bounds(double a,double b,double width){
+    final left=a<b?a:b,right=a>b?a:b;
+    return (extendLeft?0.0:left,extendRight?width:right);
+  }
+}
+
 class ChartPattern {
   const ChartPattern({
     required this.tool,
@@ -85,6 +130,7 @@ class ChartPattern {
     this.colorValue = 0xFF3467E9,
     this.strokeWidth = 1.5,
     this.showLabels = true,
+    this.fibSettings=const ChartFibSettings(),
   });
 
   final ChartDrawingTool tool;
@@ -95,6 +141,7 @@ class ChartPattern {
   final int colorValue;
   final double strokeWidth;
   final bool showLabels;
+  final ChartFibSettings fibSettings;
 
   /// Fibonacci prices are based on the two selected historical prices only.
   /// No future bars are examined to compute these levels.
@@ -103,12 +150,12 @@ class ChartPattern {
   ];
 
   static const extensionRatios = <double>[0, .382, .618, 1, 1.272, 1.618, 2, 2.618, 3.618, 4.236];
-  List<double> get ratios => tool == ChartDrawingTool.fibonacciExtension
-      ? extensionRatios : fibonacciRatios;
+  List<double> get ratios => fibSettings.levels ?? (tool == ChartDrawingTool.fibonacciExtension
+      ? extensionRatios : fibonacciRatios);
 
   double fibonacciPrice(double ratio) =>
       (tool == ChartDrawingTool.fibonacciExtension ? (offsetAnchor?.price ?? start.price) : start.price) +
-      (end.price - start.price) * ratio;
+      (end.price - start.price) * (fibSettings.reverse?1-ratio:ratio);
 
   double get priceChange => end.price - start.price;
   double? get percentChange => start.price == 0 ? null : priceChange / start.price * 100;
@@ -121,7 +168,7 @@ class ChartPattern {
       offsetAnchor: offsetAnchor?.shifted(olderCount),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      showLabels: showLabels);
+      showLabels: showLabels, fibSettings:fibSettings);
 
   ChartPattern reanchored(int startIndex, int endIndex,
       {int? offsetIndex}) => ChartPattern(
@@ -132,7 +179,7 @@ class ChartPattern {
           : ChartAnchor(offsetIndex ?? offsetAnchor!.index, offsetAnchor!.price),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      showLabels: showLabels);
+      showLabels: showLabels, fibSettings:fibSettings);
 
   ChartPattern moved(int bars, double priceDelta) => ChartPattern(
       tool: tool,
@@ -141,7 +188,7 @@ class ChartPattern {
       offsetAnchor: offsetAnchor?.moved(bars, priceDelta),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      showLabels: showLabels);
+      showLabels: showLabels, fibSettings:fibSettings);
 
   /// Edit one real price/bar anchor without shifting the other endpoint.
   /// This also preserves the drawing style and Fibonacci level direction.
@@ -157,9 +204,10 @@ class ChartPattern {
         colorValue: colorValue,
         strokeWidth: strokeWidth,
         showLabels: showLabels,
+        fibSettings:fibSettings,
       );
 
-  ChartPattern styled({int? colorValue, double? strokeWidth, bool? showLabels}) =>
+  ChartPattern styled({int? colorValue, double? strokeWidth, bool? showLabels,ChartFibSettings? fibSettings}) =>
       ChartPattern(
         tool: tool,
         start: start,
@@ -168,7 +216,18 @@ class ChartPattern {
         colorValue: colorValue ?? this.colorValue,
         strokeWidth: strokeWidth ?? this.strokeWidth,
         showLabels: showLabels ?? this.showLabels,
+        fibSettings:fibSettings??this.fibSettings,
       );
+
+  /// Apply all coordinate edits atomically. Only revealed source bars are valid.
+  ChartPattern? withCoordinates({required ChartAnchor first,required ChartAnchor last,
+      ChartAnchor? third,required int revealedCount}) {
+    bool valid(ChartAnchor a)=>a.index>=0&&a.index<revealedCount&&a.price.isFinite&&a.price>0;
+    if(!valid(first)||!valid(last)||tool.threeAnchors!=(third!=null)||
+      (third!=null&&!valid(third)))return null;
+    return ChartPattern(tool:tool,start:first,end:tool.oneAnchor?first:last,
+      offsetAnchor:third,colorValue:colorValue,strokeWidth:strokeWidth,showLabels:showLabels,fibSettings:fibSettings);
+  }
 
   /// A replayed historical series may show only a prefix. Never display an
   /// annotation whose endpoint refers to an as-yet-unrevealed candle.

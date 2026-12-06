@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +8,8 @@ import 'package:flutter/physics.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../chart/chart_annotations.dart';
+import '../chart/chart_drawing_coordinates.dart';
+import '../chart/chart_fib_settings_dialog.dart';
 import '../chart/chart_drawing_workspace.dart';
 import '../chart/chart_layout_library.dart';
 import '../chart/chart_line_geometry.dart';
@@ -23,19 +26,25 @@ import '../chart/chart_timeframe_sheet.dart';
 import '../data/watchlist_controller.dart';
 import '../chart/chart_series_renderer.dart';
 import '../chart/chart_candle_readout.dart';
+import '../chart/chart_data_window.dart';
+import '../chart/chart_data_window_page.dart';
+import '../chart/chart_bookmarks.dart';
+import '../chart/chart_bookmarks_page.dart';
 import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
-import '../chart/chart_sma.dart';
 import '../chart/chart_revealed_cache.dart';
+import '../chart/chart_replay_study.dart';
+import '../chart/chart_heikin_ashi_cache.dart';
 import '../chart/chart_price_label_layout.dart';
 import '../chart/chart_drawing_drag.dart';
 import '../chart/chart_indicator_preferences.dart';
-import '../chart/chart_ema.dart';
 import '../chart/chart_supertrend.dart';
 import '../chart/chart_bollinger.dart';
 import '../chart/chart_price_text_formatter.dart';
 import '../chart/chart_study_engine.dart';
+import '../chart/chart_study_appearance.dart';
+import '../chart/chart_study_catalog.dart';
 import '../chart/chart_study_pane.dart';
 import '../chart/chart_source_time_grid.dart';
 import '../chart/chart_time_ruler.dart';
@@ -97,7 +106,7 @@ class ChartScreen extends StatefulWidget {
 }
 
 class _ChartScreenState extends State<ChartScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   // Session-only BID tick cache: switching Range size rebuilds locally.
   // Scoped by account and symbol; not a substitute for persistent history.
   final _rangeBidCache = <String, List<double>>{};
@@ -105,6 +114,11 @@ class _ChartScreenState extends State<ChartScreen>
   final _rangeBidCachedAt = <String, DateTime>{};
   List<MarketBar> _actualBars = [];
   List<TradeCandle> _actualCandles = [];
+  Object _rawGeneration=Object(),_heikinGeneration=Object();
+  void _replaceActualCandles(List<TradeCandle> next){
+    _actualCandles=next;
+    _rawGeneration=Object();_heikinGeneration=Object();
+  }
   List<int> _actualTimestamps = [];
   List<TradeCandle> _actualRange = [];
   // Ordered provider ticks backing Range mode. Keep their timestamps so older
@@ -120,8 +134,7 @@ class _ChartScreenState extends State<ChartScreen>
   int? _olderCursorMs;
   String? _olderLoadError;
   String? _loadError;
-  List<TradeCandle>? _heikinSource;
-  List<TradeCandle>? _heikinCache;
+  final _heikinCache=ChartHeikinAshiCache();
   bool _linkedBefore = false;
   String? _accountBefore;
   String _symbol = 'XAUUSD';
@@ -185,23 +198,28 @@ class _ChartScreenState extends State<ChartScreen>
   bool _showBollinger = false;
   int _bollingerLength = 20;
   double _bollingerFactor = 2;
-  final ChartBollingerCache _bollingerCache = ChartBollingerCache();
   int _smaLength = 12, _emaLength = 14, _trendLength = 10;
   double _trendFactor = 3;
-  final ChartSmaCache _smaCache = ChartSmaCache();
   final ChartIndicatorPreferenceWriter _indicatorWriter = ChartIndicatorPreferenceWriter();
   int _indicatorRevision = 0;
-  final ChartSupertrendCache _supertrendCache = ChartSupertrendCache();
   final List<ChartStudy> _activeStudies = [];
   double? _studyFraction;
   double _studyResizeExtent = 1;
   bool _resizingStudies = false;
-  double get _effectiveStudyFraction => _studyFraction ?? (_activeStudies.length <= 1 ? .2 : 1 / 3);
+  double get _effectiveStudyFraction => _studyFraction ?? (_visibleStudies.length <= 1 ? .2 : 1 / 3);
+  final Set<ChartStudy> _hiddenStudies = {};
+  final Map<ChartStudy,StudyAppearance> _studyAppearance = {};
+  final Set<ChartStudy> _studyFavorites = {};
+  Future<void> _studyFavoriteWrites=Future.value();
+  int _studyFavoriteRevision=0;
+  static const _studyFavoritesKey='tradelab-study-favorites-v1';
+  List<ChartStudy> get _visibleStudies =>
+    _activeStudies.where((study) => !_hiddenStudies.contains(study)).toList(growable: false);
   final Map<ChartStudy, ChartStudyParameters> _studyParameters = {};
+  final Map<ChartStudy, double> _studyVerticalZoom = {};
+  final Map<ChartStudy, double> _studyPaneHeights = {};
   ChartStudyParameters _parametersFor(ChartStudy study) =>
       _studyParameters[study] ?? study.defaults;
-  final ChartStudyCache _studyCache = ChartStudyCache();
-  final ChartEmaCache _emaCache = ChartEmaCache();
   List<TradeCandle>? _displayPrefixSource;
   int? _displayPrefixThrough;
   CandlePrefix? _displayPrefix;
@@ -216,40 +234,48 @@ class _ChartScreenState extends State<ChartScreen>
     return _displayPrefix!;
   }
 
+  final _liveSma=ChartReplayMovingAverage(exponential:false);
+  final _liveEma=ChartReplayMovingAverage(exponential:true);
+  final _liveTrend=ChartReplaySupertrend();
+  final _liveBands=ChartReplayBollinger();
+  final _liveStudies=<ChartStudy,ChartReplayStudy>{};
+
+  // Raw and synthetic transforms use distinct generations. Range history
+  // is regenerated as a whole and must retain its own list identity.
+  Object _liveIndicatorSource(List<TradeCandle> candles){
+    if(_mode==ChartMode.range||!_liveRequested)return candles;
+    return _mode==ChartMode.heikinAshi?_heikinGeneration:_rawGeneration;
+  }
+
   final _replaySma = ChartReplayMovingAverage(exponential: false);
   final _replayEma = ChartReplayMovingAverage(exponential: true);
-  final _replayTrend = ChartRevealedCache<ChartSupertrendValues>();
-  final _replayBands = ChartRevealedCache<ChartBollingerValues>();
-  final _replayStudies = <ChartStudy, ChartRevealedCache<List<ChartStudyLine>>>{};
+  final _replayTrend = ChartReplaySupertrend();
+  final _replayBands = ChartReplayBollinger();
+  final _replayStudies = <ChartStudy,ChartReplayStudy>{};
   Object _indicatorSource(List<TradeCandle> candles) =>
     identical(candles, _displayPrefix) ? _displayPrefixSource! : candles;
 
   List<double?>? _smaFor(List<TradeCandle> candles) => !_showIndicators ? null :
     _replay ? _replaySma.valuesFor(candles, _indicatorSource(candles), _smaLength)
-      : _smaCache.valuesFor(candles, _smaLength);
+      : _liveSma.valuesFor(candles,_liveIndicatorSource(candles),_smaLength);
   List<double?>? _emaFor(List<TradeCandle> candles) => !_showEma ? null :
     _replay ? _replayEma.valuesFor(candles, _indicatorSource(candles), _emaLength)
-      : _emaCache.valuesFor(candles, _emaLength);
+      : _liveEma.valuesFor(candles,_liveIndicatorSource(candles),_emaLength);
   ChartSupertrendValues? _supertrendFor(List<TradeCandle> candles) =>
     !_showSupertrend ? null : _replay ? _replayTrend.valuesFor(
-      candles, _indicatorSource(candles), (_trendLength, _trendFactor),
-      (c) => ChartSupertrend.calculate(c, length: _trendLength, factor: _trendFactor),
-      (v, n) => v.prefix(n)) : _supertrendCache.valuesFor(candles,
-        length: _trendLength, factor: _trendFactor);
+      candles, _indicatorSource(candles), _trendLength, _trendFactor)
+      : _liveTrend.valuesFor(candles,_liveIndicatorSource(candles),_trendLength,_trendFactor);
   ChartBollingerValues? _bollingerFor(List<TradeCandle> candles) =>
     !_showBollinger ? null : _replay ? _replayBands.valuesFor(
-      candles, _indicatorSource(candles), (_bollingerLength, _bollingerFactor),
-      (c) => ChartBollinger.calculate(c, length: _bollingerLength, factor: _bollingerFactor),
-      (v, n) => v.prefix(n)) : _bollingerCache.valuesFor(
-        candles, _bollingerLength, _bollingerFactor);
+      candles, _indicatorSource(candles), _bollingerLength, _bollingerFactor)
+      : _liveBands.valuesFor(candles,_liveIndicatorSource(candles),_bollingerLength,_bollingerFactor);
 
   List<ChartStudyLine> _studyValues(List<TradeCandle> candles, ChartStudy study,
       ChartStudyParameters parameters) {
-    if (!_replay) return _studyCache.valuesFor(candles, study, parameters: parameters);
-    return _replayStudies.putIfAbsent(study, () => ChartRevealedCache<List<ChartStudyLine>>())
-      .valuesFor(candles, _indicatorSource(candles), parameters,
-        (c) => ChartStudyEngine.calculate(c, study, parameters: parameters),
-        (v, n) => List.unmodifiable(v.map((line) => line.prefix(n))));
+    if (!_replay) return _liveStudies.putIfAbsent(study,ChartReplayStudy.new)
+      .valuesFor(candles,_liveIndicatorSource(candles),study,parameters);
+    return _replayStudies.putIfAbsent(study,ChartReplayStudy.new)
+      .valuesFor(candles,_indicatorSource(candles),study,parameters);
   }
   bool _showShortLabels = true;
   int _visibleThrough = 60;
@@ -268,6 +294,19 @@ class _ChartScreenState extends State<ChartScreen>
   static const _symbolSettingsKey = 'tradelab-chart-symbol-settings-v1';
   static const _indicatorSettingsKey = 'tradelab-chart-indicator-settings-v1';
   final _panelSettingsStorage = const FlutterSecureStorage();
+  final _priceScaleMemo=ChartPriceScaleMemo();
+  final _bookmarkMemo=ChartBookmarkMemo();
+  ChartBookmarkBook? _bookmarks;
+  bool _bookmarkLoading=false;
+  late final Future<void> _bookmarkRestore;
+  Future<void> _restoreBookmarks()async{
+    try{
+      final book=ChartBookmarkBook.decode(await _panelSettingsStorage.read(key:ChartBookmarkBook.storageKey));
+      if(mounted)setState(()=>_bookmarks=book);
+    }catch(_){
+      // A failed or corrupt read must not be replaced by an empty book.
+    }
+  }
   ChartTouchGesture _touchGesture = ChartTouchGesture();
   late final AnimationController _momentum;
   double _previousMomentumX = 0;
@@ -399,14 +438,17 @@ class _ChartScreenState extends State<ChartScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _frameProfiler.attach();
     _priceAlerts.addListener(_onAlertBookChanged);
     unawaited(_priceAlerts.restore());
+    _bookmarkRestore=_restoreBookmarks();
     unawaited(_loadDrawingFavorites());
     unawaited(_loadPanelSettings());
     unawaited(_loadScaleSettings());
     unawaited(_loadSymbolSettings());
     unawaited(_loadIndicatorSettings());
+    unawaited(_loadStudyFavorites());
     unawaited(_loadTimeframeFavorites());
     _momentum = AnimationController.unbounded(vsync: this)
       ..addListener(_tickMomentum);
@@ -535,6 +577,26 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
+  Future<void> _loadStudyFavorites() async {
+    final revision=_studyFavoriteRevision;
+    try{
+      final raw=await _panelSettingsStorage.read(key:_studyFavoritesKey);
+      if(raw==null||!mounted||revision!=_studyFavoriteRevision)return;
+      final decoded=jsonDecode(raw);
+      if(decoded is! List)return;
+      setState(()=>_studyFavorites.addAll(ChartStudy.values.where((s)=>decoded.contains(s.name))));
+    }catch(_){}
+  }
+
+  void _toggleStudyFavorite(ChartStudy study){
+    _studyFavoriteRevision++;
+    setState((){if(!_studyFavorites.add(study))_studyFavorites.remove(study);});
+    final snapshot=jsonEncode(ChartStudy.values.where(_studyFavorites.contains).map((s)=>s.name).toList());
+    _studyFavoriteWrites=_studyFavoriteWrites.then((_)async{
+      try{await _panelSettingsStorage.write(key:_studyFavoritesKey,value:snapshot);}catch(_){}
+    });
+  }
+
   Future<void> _loadIndicatorSettings() async {
     final revision = _indicatorRevision;
     try {
@@ -565,6 +627,16 @@ class _ChartScreenState extends State<ChartScreen>
     _studyParameters
       ..clear()
       ..addAll(settings.parameters);
+    _studyPaneHeights
+      ..clear()
+      ..addAll(settings.paneHeights);
+    _hiddenStudies
+      ..clear()
+      ..addAll(settings.hiddenStudies);
+    _studyAppearance
+      ..clear()
+      ..addAll(settings.appearance);
+    _studyVerticalZoom.clear();
   }
 
   ChartIndicatorPreferences _captureIndicatorPreferences() => ChartIndicatorPreferences(
@@ -574,7 +646,8 @@ class _ChartScreenState extends State<ChartScreen>
       smaLength: _smaLength, emaLength: _emaLength,
       trendLength: _trendLength, trendFactor: _trendFactor,
       active: _activeStudies, parameters: _studyParameters,
-      studyFraction: _studyFraction,
+      studyFraction: _studyFraction, paneHeights: _studyPaneHeights,
+      hiddenStudies: _hiddenStudies, appearance:_studyAppearance,
     );
 
   void _indicatorChanged(VoidCallback change) {
@@ -637,9 +710,103 @@ class _ChartScreenState extends State<ChartScreen>
     );
   }
 
+  void _changeStudyVisibility(VoidCallback change) {
+    _momentum.stop();
+    _indicatorChanged(() {
+      change();
+      _crosshair = null;
+      _studyCrosshairX = null;
+    });
+  }
+
+  double _paneHeightFactor(ChartStudy study) => _studyPaneHeights[study] ?? 1;
+
+  void _setPaneHeight(ChartStudy study, double value) {
+    if (!_activeStudies.contains(study) || !value.isFinite) return;
+    final factor = value.clamp(ChartIndicatorPreferences.minPaneHeight,
+      ChartIndicatorPreferences.maxPaneHeight).toDouble();
+    if ((factor - 1).abs() < .001) {
+      _studyPaneHeights.remove(study);
+    } else {
+      _studyPaneHeights[study] = factor;
+    }
+  }
+
+  Widget _individualStudyHandle(ChartStudy study, double baseHeight) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      label: 'ارتفاع ${study.title}',
+      hint: 'اسحب رأسيًا أو انقر مرتين لإعادة الحجم',
+      onIncrease: () => _indicatorChanged(() =>
+        _setPaneHeight(study, _paneHeightFactor(study) + .15)),
+      onDecrease: () => _indicatorChanged(() =>
+        _setPaneHeight(study, _paneHeightFactor(study) - .15)),
+      child: GestureDetector(
+        key: Key('study-pane-resize-${study.name}'),
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragStart: (_) {
+          _momentum.stop();
+          _indicatorRevision++;
+          setState(() { _crosshair = null; _studyCrosshairX = null; });
+        },
+        onVerticalDragUpdate: (d) {
+          if (!d.delta.dy.isFinite || baseHeight <= 0) return;
+          setState(() => _setPaneHeight(study,
+            _paneHeightFactor(study) + d.delta.dy / baseHeight));
+        },
+        onVerticalDragEnd: (_) => _persistIndicators(),
+        onVerticalDragCancel: _persistIndicators,
+        onDoubleTap: () => _indicatorChanged(() => _studyPaneHeights.remove(study)),
+        child: SizedBox(height: 14, width: 72,
+          child: Center(child: Container(width: 28, height: 3,
+            decoration: BoxDecoration(color: colors.onSurfaceVariant.withValues(alpha: .55),
+              borderRadius: BorderRadius.circular(3))))),
+      ),
+    );
+  }
+
   ChartViewport _freshViewport() {
     _manualPriceScale = null;
     return ChartViewport(rightMarginBars: _panelSettings.rightMarginBars.toDouble());
+  }
+
+  // Pause animation and training playback when the chart becomes inactive.
+  // Resume only closed-bar synchronization, never unattended Replay.
+  void _pauseChartActivity(){
+    _momentum.stop();
+    if(_playing){
+      _stopPlayback();
+      _recordTraining();
+    }
+  }
+
+  void _scheduleForegroundRefresh(){
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      if(mounted&&widget.active&&_alertForeground){
+        unawaited(_refreshClosedCandles());
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant ChartScreen oldWidget){
+    super.didUpdateWidget(oldWidget);
+    if(oldWidget.active&&!widget.active){
+      _pauseChartActivity();
+    }else if(!oldWidget.active&&widget.active){
+      _scheduleForegroundRefresh();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state){
+    if(!mounted)return;
+    if(state==AppLifecycleState.resumed){
+      if(widget.active)_scheduleForegroundRefresh();
+    }else{
+      if(_playing){setState(_pauseChartActivity);}
+      else{_pauseChartActivity();}
+    }
   }
 
   @override
@@ -649,7 +816,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _tickMomentum() {
-    if (!mounted || _loading) {
+    if (!mounted || _loading || !widget.active || !_alertForeground) {
       _momentum.stop();
       return;
     }
@@ -745,6 +912,19 @@ class _ChartScreenState extends State<ChartScreen>
         lines: _studyValues(candles, study, parameters),
         viewport: _viewport, candleCount: candles.length,
         crosshairX: _sharedCrosshairX, panel: _panelSettings,
+        timestamps: _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps,
+        verticalZoom: _studyVerticalZoom[study] ?? 1,
+        appearance:_studyAppearance[study]??StudyAppearance.standard,
+        onAxisDrag: (dy) {
+          if (!dy.isFinite) return;
+          _momentum.stop();
+          setState(() {
+            _crosshair = null; _studyCrosshairX = null;
+            _studyVerticalZoom[study] = ((_studyVerticalZoom[study] ?? 1) *
+              math.exp((dy / 90).clamp(-2.0, 2.0))).clamp(.1,10.0).toDouble();
+          });
+        },
+        onAxisReset: () => setState(() => _studyVerticalZoom.remove(study)),
       ),
     );
   }
@@ -827,7 +1007,7 @@ class _ChartScreenState extends State<ChartScreen>
         _training.clear();
         _trainingEverTraded = false;
         _actualBars = [];
-        _actualCandles = [];
+        _replaceActualCandles([]);
         _actualTimestamps = [];
         _actualRange = [];
         _rangeHistoryTicks = [];
@@ -876,7 +1056,7 @@ class _ChartScreenState extends State<ChartScreen>
       _olderCursorMs = null;
       _olderLoadError = null;
       _actualBars = [];
-      _actualCandles = [];
+      _replaceActualCandles([]);
       _actualTimestamps = [];
       _actualRange = [];
       _rangeHistoryTicks = [];
@@ -979,7 +1159,7 @@ class _ChartScreenState extends State<ChartScreen>
         if (cached.isNotEmpty) {
           setState(() {
             _actualBars = cached;
-            _actualCandles = cached.map((bar) => bar.candle).toList(growable: false);
+            _replaceActualCandles(cached.map((bar) => bar.candle).toList(growable: false));
             _actualTimestamps = cached.map((bar) => bar.timestamp).toList(growable: false);
             _olderCursorMs = cached.first.timestamp;
           });
@@ -993,7 +1173,7 @@ class _ChartScreenState extends State<ChartScreen>
         final merged = MarketCandleStore.mergeVerified(cached, bars);
         _observePriceAlerts(bars);
         _actualBars = merged;
-        _actualCandles = merged.map((bar) => bar.candle).toList(growable: false);
+        _replaceActualCandles(merged.map((bar) => bar.candle).toList(growable: false));
         _actualTimestamps =
             merged.map((bar) => bar.timestamp).toList(growable: false);
         if (merged.isNotEmpty) _olderCursorMs = merged.first.timestamp;
@@ -1067,9 +1247,12 @@ class _ChartScreenState extends State<ChartScreen>
         _refreshState.succeeded(DateTime.now().toUtc());
         if (appended > 0) {
           _actualBars = combined;
+          // ChartClosedRefresh has verified the entire historical overlap.
+          // Keep generation only for this strictly append-only transition.
           _actualCandles = combined.map((b) => b.candle).toList(growable: false);
           _actualTimestamps = combined.map((b) => b.timestamp).toList(growable: false);
-          _viewport = _viewport.afterAppending(appended);
+          _viewport = _viewport.afterAppending(appended,
+            preserveAnchor:_sharedCrosshairX!=null);
         }
       });
       if (recent.isNotEmpty) {
@@ -1376,7 +1559,7 @@ class _ChartScreenState extends State<ChartScreen>
             .catchError((Object _) {}));
         setState(() {
         _actualBars = [...unique, ..._actualBars];
-        _actualCandles = _actualBars.map((bar) => bar.candle).toList(growable: false);
+        _replaceActualCandles(_actualBars.map((bar) => bar.candle).toList(growable: false));
         _actualTimestamps = _actualBars.map((bar) => bar.timestamp).toList(growable: false);
         for (var index = 0; index < _patterns.length; index++) {
           _patterns[index] = _patterns[index].shifted(unique.length);
@@ -1440,6 +1623,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _recordTraining();
     _frameProfiler.detach();
     _priceAlerts.removeListener(_onAlertBookChanged);
@@ -1740,7 +1924,8 @@ class _ChartScreenState extends State<ChartScreen>
     }
     setState(() => _playing = true);
     _replayTimer = Timer.periodic(_replaySpeed.interval, (timer) {
-      if (!mounted || !_replay || _visibleThrough >= _totalBars) {
+      if (!mounted || !widget.active || !_alertForeground ||
+          !_replay || _visibleThrough >= _totalBars) {
         timer.cancel();
         if (mounted) {
           setState(() => _playing = false);
@@ -1798,30 +1983,9 @@ class _ChartScreenState extends State<ChartScreen>
     if (_mode != ChartMode.heikinAshi) {
       return _replay ? _stableDisplayPrefix(source) : source;
     }
-    // A Heikin-Ashi candle depends only on past candles. Compute the full
-    // causal sequence once per source, then reveal a prefix in Replay.
-    if (!identical(source, _heikinSource)) {
-      _heikinSource = source;
-      _heikinCache = _buildHeikinAshi(source);
-    }
-    final smoothed = _heikinCache!;
-    return _replay ? _stableDisplayPrefix(smoothed) : smoothed;
-  }
-
-  static List<TradeCandle> _buildHeikinAshi(List<TradeCandle> raw) {
-    if (raw.isEmpty) return const [];
-    final result = <TradeCandle>[];
-    var previousOpen = (raw.first.open + raw.first.close) / 2;
-    var previousClose = (raw.first.open + raw.first.high + raw.first.low + raw.first.close) / 4;
-    for (final current in raw) {
-      final close = (current.open + current.high + current.low + current.close) / 4;
-      final open = result.isEmpty ? previousOpen : (previousOpen + previousClose) / 2;
-      result.add(TradeCandle(open, math.max(current.high, math.max(open, close)),
-          math.min(current.low, math.min(open, close)), close));
-      previousOpen = open;
-      previousClose = close;
-    }
-    return result;
+    // The transform is causal and only extends for verified appended bars.
+    final smoothed=_heikinCache.valuesFor(source,_heikinGeneration);
+    return _replay?_stableDisplayPrefix(smoothed):smoothed;
   }
 
   void _onSymbolRequest() {
@@ -1846,8 +2010,9 @@ class _ChartScreenState extends State<ChartScreen>
       _trainingSourceKey = '';
       _symbol = symbol ?? _symbol;
       _timeframe = timeframe ?? _timeframe;
+      _studyVerticalZoom.clear();
       _actualBars = [];
-      _actualCandles = [];
+      _replaceActualCandles([]);
       _actualTimestamps = [];
       _actualRange = [];
       _rangeHistoryTicks = [];
@@ -1939,6 +2104,120 @@ class _ChartScreenState extends State<ChartScreen>
             _selectTimeframe(frame);
           })),
     );
+  }
+
+  Future<void> _showBookmarks() async {
+    if(_replay||_mode==ChartMode.range){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('علامات الشموع متاحة للشارت الزمني فقط خارج Replay.')));
+      return;
+    }
+    if(_bookmarkLoading)return;
+    if(_selectedSymbol.source==TradeSource.ctrader&&!widget.controller.ctraderConnected){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('اربط حساب cTrader أولًا.')));
+      return;
+    }
+    _momentum.stop();
+    final scope=_alertScope,revision=_loadRevision;
+    _bookmarkLoading=true;
+    try{
+      await _bookmarkRestore;
+      if(!mounted)return;
+      if(_bookmarks==null){
+        _bookmarks=ChartBookmarkBook.decode(await _panelSettingsStorage.read(key:ChartBookmarkBook.storageKey));
+      }
+    }catch(_){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('تعذر قراءة العلامات المحلية. لن تتم الكتابة فوق البيانات الحالية.')));
+      return;
+    }finally{_bookmarkLoading=false;}
+    if(!mounted||revision!=_loadRevision||scope!=_alertScope||_replay||_mode==ChartMode.range)return;
+    final candles=_displayCandles;
+    final selected=ChartCandleReadout.resolve(candles,_viewport,_momentumPlotWidth,touchX:_sharedCrosshairX)?.index;
+    final stamps=List<int>.unmodifiable(_actualTimestamps.take(candles.length));
+    final stamp=await Navigator.of(context).push(MaterialPageRoute<int>(
+      builder:(_)=>ChartBookmarksPage(book:_bookmarks!,scope:scope,timestamps:stamps,
+        revealedCount:candles.length,selected:selected,onSave:(next)async{
+          if(!mounted||revision!=_loadRevision||scope!=_alertScope||_replay||_mode==ChartMode.range)return false;
+          await _panelSettingsStorage.write(key:ChartBookmarkBook.storageKey,value:next.encode());
+          if(mounted)setState(()=>_bookmarks=next);
+          return true;
+        })));
+    if(!mounted||stamp==null||revision!=_loadRevision||scope!=_alertScope||_replay||_mode==ChartMode.range)return;
+    final current=_displayCandles;
+    final index=ChartBookmarkBook.locate(stamp,_actualTimestamps,current.length);
+    if(index==null){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('الشمعة المحفوظة غير متاحة الآن.')));
+      return;
+    }
+    setState((){
+      _manualPriceScale=null;
+      _viewport=_viewport.focusBar(index:index,plotWidth:_momentumPlotWidth,candleCount:current.length);
+      _crosshair=null;
+      _studyCrosshairX=_viewport.chartX(index:index,candleCount:current.length,plotWidth:_momentumPlotWidth);
+    });
+  }
+
+  Future<void> _showDataWindow() async {
+    _momentum.stop();
+    final candles=_displayCandles;
+    final readout=ChartCandleReadout.resolve(candles,_viewport,_momentumPlotWidth,
+      touchX:_sharedCrosshairX);
+    if(readout==null){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('حدد شمعة متاحة لعرض بياناتها.')));
+      return;
+    }
+    if(_playing)setState(_stopPlayback);
+    final series=<String,List<double?>>{};
+    final sma=_smaFor(candles),ema=_emaFor(candles);
+    final trend=_supertrendFor(candles),bands=_bollingerFor(candles);
+    if(sma!=null)series['SMA $_smaLength']=sma;
+    if(ema!=null)series['EMA $_emaLength']=ema;
+    if(trend!=null){series['Supertrend Up']=trend.up;series['Supertrend Down']=trend.down;}
+    if(bands!=null){series['BB Basis']=bands.basis;series['BB Upper']=bands.upper;series['BB Lower']=bands.lower;}
+    for(final study in _visibleStudies){
+      for(final line in _studyValues(candles,study,_parametersFor(study))){
+        series['${study.titleFor(_parametersFor(study))} · ${line.name}']=line.values;
+      }
+    }
+    final revision=_loadRevision;
+    final mode=_mode;
+    final replay=_replay;
+    final window=ChartDataWindow(candles:candles,
+      timestamps:_mode==ChartMode.range?_rangeBarTimestamps:_actualTimestamps,
+      series:series,symbol:_symbol,source:_selectedSymbol.source.name,
+      timeframe:_mode==ChartMode.range?'Range':_timeframe,replay:_replay,
+      priceKind:mode==ChartMode.heikinAshi?'Heikin-Ashi':mode==ChartMode.range?'BID Range':'OHLC',
+      sourceCandles:mode==ChartMode.heikinAshi?_actualCandles:null,
+      selected:readout.index);
+    final selected=await Navigator.of(context).push(MaterialPageRoute<ChartDataSelection>(
+      builder:(_)=>ChartDataWindowPage(data:window)));
+    if(!mounted||selected==null||revision!=_loadRevision||mode!=_mode||replay!=_replay)return;
+    final current=_displayCandles;
+    final times=mode==ChartMode.range?_rangeBarTimestamps:_actualTimestamps;
+    final index=window.locate(selected.first,current,times);
+    final end=window.locate(selected.last,current,times);
+    if(index==null||end==null||end-index!=selected.last-selected.first){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('لم يعد بالإمكان تحديد الشمعة نفسها من البيانات الحالية.')));
+      return;
+    }
+    final single=index==end;
+    final target=single?_viewport.focusBar(index:index,plotWidth:_momentumPlotWidth,candleCount:current.length):
+      _viewport.fitRange(first:index,last:end,plotWidth:_momentumPlotWidth,candleCount:current.length);
+    if(target==null){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('النطاق أكبر من سعة العرض الحالية. اختر نطاقًا أقصر.')));
+      return;
+    }
+    setState((){
+      _stopPlayback();
+      _manualPriceScale=null;
+      _viewport=target;
+      _crosshair=null;
+      _studyCrosshairX=single?_viewport.chartX(index:index,candleCount:current.length,plotWidth:_momentumPlotWidth):null;
+    });
   }
 
   Future<void> _goToChartDate() async {
@@ -2384,6 +2663,19 @@ class _ChartScreenState extends State<ChartScreen>
                 updateSheet(() {});
               },
             ),
+            ListTile(
+              key:const Key('study-open-search-catalog'),
+              leading:const Icon(Icons.search),
+              title:const Text('البحث في مكتبة المؤشرات'),
+              trailing:const Icon(Icons.chevron_left),
+              onTap:()async{
+                await Navigator.of(sheetContext).push(MaterialPageRoute<void>(
+                  builder:(_)=>StudyCatalogPage(active:_activeStudies.toSet(),
+                    favorites:_studyFavorites,onAdd:(study){
+                      if(!_activeStudies.contains(study))_indicatorChanged(()=>_activeStudies.add(study));
+                    },onFavorite:_toggleStudyFavorite)));
+                if(sheetContext.mounted)updateSheet((){});
+              }),
             DropdownButton<String>(
               key: const Key('analysis-native-study-picker'),
               isExpanded: true,
@@ -2416,13 +2708,67 @@ class _ChartScreenState extends State<ChartScreen>
                   }),
                 trailing: Text('${(_effectiveStudyFraction * 100).round()}%'),
               ),
+            if (_activeStudies.isNotEmpty)
+              Align(alignment: AlignmentDirectional.centerStart,
+                child: Wrap(spacing: 6, runSpacing: 0, children: [
+                  TextButton.icon(key: const Key('study-show-all'),
+                    onPressed: _hiddenStudies.isEmpty ? null : () {
+                      _changeStudyVisibility(_hiddenStudies.clear);
+                      updateSheet(() {});
+                    }, icon: const Icon(Icons.visibility_outlined, size: 17),
+                    label: const Text('إظهار الكل')),
+                  TextButton.icon(key: const Key('study-hide-all'),
+                    onPressed: _visibleStudies.isEmpty ? null : () {
+                      _changeStudyVisibility(() => _hiddenStudies.addAll(_activeStudies));
+                      updateSheet(() {});
+                    }, icon: const Icon(Icons.visibility_off_outlined, size: 17),
+                    label: const Text('إخفاء الكل')),
+                  TextButton.icon(key: const Key('study-reset-layout'),
+                    onPressed: () {
+                      _changeStudyVisibility(() {
+                        _studyFraction = null;
+                        _studyPaneHeights.clear();
+                        _studyVerticalZoom.clear();
+                      });
+                      updateSheet(() {});
+                    }, icon: const Icon(Icons.restart_alt, size: 17),
+                    label: const Text('إعادة أحجام اللوحات')),
+                ])),
             for (final study in _activeStudies)
               ListTile(
                 key: Key('study-row-${study.name}'),
-                title: Text(study.titleFor(_parametersFor(study))),
+                title: Text(study.titleFor(_parametersFor(study)), maxLines: 2,
+                  overflow: TextOverflow.ellipsis),
+                onTap:()async{
+                  final result=await showDialog<StudyAppearance>(context:sheetContext,
+                    builder:(_)=>StudyAppearanceDialog(study:study,
+                      initial:_studyAppearance[study]??StudyAppearance.standard));
+                  if(!mounted||result==null)return;
+                  _indicatorChanged((){
+                    if(result.isDefault){_studyAppearance.remove(study);}
+                    else{_studyAppearance[study]=result;}
+                  });
+                  if(sheetContext.mounted)updateSheet((){});
+                },
+                subtitle: Text(_hiddenStudies.contains(study) ? 'مخفي · الإعدادات محفوظة'
+                  : 'ارتفاع ${(_paneHeightFactor(study)*100).round()}%'),
+                leading: IconButton(key: Key('study-visibility-${study.name}'),
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+                  padding: const EdgeInsets.all(6),
+                  tooltip: _hiddenStudies.contains(study) ? 'إظهار المؤشر' : 'إخفاء المؤشر',
+                  icon: Icon(_hiddenStudies.contains(study) ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                    size: 20),
+                  onPressed: () {
+                    _changeStudyVisibility(() {
+                      if (!_hiddenStudies.add(study)) _hiddenStudies.remove(study);
+                    });
+                    updateSheet(() {});
+                  }),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   if (_activeStudies.length > 1)
                     IconButton(key: Key('study-up-${study.name}'),
+                      constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+                      padding: const EdgeInsets.all(6),
                       tooltip: 'نقل المؤشر للأعلى', icon: const Icon(Icons.arrow_upward, size: 18),
                       onPressed: _activeStudies.first == study ? null : () {
                         _indicatorChanged(() {
@@ -2432,18 +2778,44 @@ class _ChartScreenState extends State<ChartScreen>
                         });
                         updateSheet(() {});
                       }),
+                  if (_activeStudies.length > 1)
+                    IconButton(key: Key('study-down-${study.name}'),
+                      constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+                      padding: const EdgeInsets.all(6),
+                      tooltip: 'نقل المؤشر للأسفل', icon: const Icon(Icons.arrow_downward, size: 18),
+                      onPressed: _activeStudies.last == study ? null : () {
+                        _indicatorChanged(() {
+                          final i = _activeStudies.indexOf(study);
+                          _activeStudies.removeAt(i);
+                          _activeStudies.insert(i + 1, study);
+                        });
+                        updateSheet(() {});
+                      }),
                   IconButton(key: Key('study-settings-${study.name}'),
+                    constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+                    padding: const EdgeInsets.all(6),
                     tooltip: 'إعدادات المؤشر', icon: const Icon(Icons.settings_outlined),
                     onPressed: () async {
                       final settings = await _editStudyParameters(sheetContext, study);
                       if (!mounted || settings == null) return;
-                      _indicatorChanged(() => _studyParameters[study] = settings);
+                      _indicatorChanged(() {
+                        _studyParameters[study] = settings;
+                        _studyVerticalZoom.remove(study);
+                      });
                       if (sheetContext.mounted) updateSheet(() {});
                     }),
                   IconButton(key: Key('study-remove-${study.name}'),
+                    constraints: const BoxConstraints(minWidth: 34, minHeight: 40),
+                    padding: const EdgeInsets.all(6),
                     tooltip: 'حذف المؤشر', icon: const Icon(Icons.close),
                     onPressed: () {
-                      _indicatorChanged(() => _activeStudies.remove(study));
+                      _indicatorChanged(() {
+                        _activeStudies.remove(study);
+                        _studyVerticalZoom.remove(study);
+                        _studyPaneHeights.remove(study);
+                        _hiddenStudies.remove(study);
+                        _studyAppearance.remove(study);
+                      });
                       updateSheet(() {});
                     }),
                 ]),
@@ -2805,6 +3177,7 @@ class _ChartScreenState extends State<ChartScreen>
           if (nextMode != _mode || kind != _chartKind) {
             setState(() {
               _chartKind = kind;
+              if (_mode != nextMode) _studyVerticalZoom.clear();
               _mode = nextMode;
               _manualPriceScale = null;
               if (reload) {
@@ -2969,6 +3342,10 @@ class _ChartScreenState extends State<ChartScreen>
         _selectDrawingMode(tool: ChartDrawingTool.disjointChannel);
       case DrawingCatalogKind.pitchfork:
         _selectDrawingMode(tool: ChartDrawingTool.pitchfork);
+      case DrawingCatalogKind.trendAngle:
+        _selectDrawingMode(tool: ChartDrawingTool.trendAngle);
+      case DrawingCatalogKind.modifiedSchiffPitchfork:
+        _selectDrawingMode(tool: ChartDrawingTool.modifiedSchiffPitchfork);
       case DrawingCatalogKind.ray:
         _selectDrawingMode(tool: ChartDrawingTool.ray);
       case DrawingCatalogKind.extendedLine:
@@ -3220,13 +3597,13 @@ class _ChartScreenState extends State<ChartScreen>
     );
   }
 
-  bool get _sharedRuler => _activeStudies.isNotEmpty && _displayCandles.isNotEmpty;
+  bool get _sharedRuler => _visibleStudies.isNotEmpty && _displayCandles.isNotEmpty;
 
   ChartPriceScale _priceScale(List<TradeCandle> candles, double width, double height) {
     final h = math.max(1.0, height - (_sharedRuler ? 0 : ChartTimeRulerPainter.height));
     final manual = _manualPriceScale;
     if (manual != null && candles.isNotEmpty) return manual.withHeight(h);
-    return ChartPriceScale.visible(candles, _viewport, width, h,
+    return _priceScaleMemo.valuesFor(candles, _viewport, width, h,
       topMarginPercent: _panelSettings.topMarginPercent,
       bottomMarginPercent: _panelSettings.bottomMarginPercent,
       smaValues: _smaFor(candles), emaValues: _emaFor(candles),
@@ -3266,8 +3643,10 @@ class _ChartScreenState extends State<ChartScreen>
         final from = pattern.tool == ChartDrawingTool.fibonacciExtension && offset != null
           ? _viewport.chartX(index: offset.index, candleCount: visibleCount, plotWidth: width)
           : math.min(x1, x2);
-        final left = from - 15;
-        if (position.dx >= left && position.dx <= width &&
+        final endX=pattern.tool==ChartDrawingTool.fibonacciExtension&&offset!=null
+          ? from+(x2-x1).abs():math.max(x1,x2);
+        final (left,right)=pattern.fibSettings.bounds(from,endX,width);
+        if (position.dx >= left-15 && position.dx <= right+15 &&
             pattern.ratios.any((ratio) =>
               (scale.y(pattern.fibonacciPrice(ratio)) - position.dy).abs() < 17)) return i;
         if (pattern.tool == ChartDrawingTool.fibonacciExtension && offset != null) {
@@ -3883,7 +4262,31 @@ class _ChartScreenState extends State<ChartScreen>
                     },
                   ),
                 ),
-                if (pattern.tool.hasRatioLabels || pattern.tool == ChartDrawingTool.infoLine)
+                ListTile(key:const Key('drawing-edit-coordinates'),
+                  leading:const Icon(Icons.pin_drop_outlined),title:const Text('إحداثيات الرسم'),
+                  onTap:()async{
+                    final before=_patterns[selected],revision=_loadRevision,count=_displayCandles.length;
+                    final changed=await showDialog<ChartPattern>(context:sheetContext,
+                      builder:(_)=>ChartDrawingCoordinates(pattern:before,revealedCount:count));
+                    if(!mounted||!sheetContext.mounted||changed==null||revision!=_loadRevision||
+                      count!=_displayCandles.length||selected>=_patterns.length||
+                      !identical(before,_patterns[selected]))return;
+                    setState((){_saveDrawingUndo();_patterns[selected]=changed;});
+                    updateSheet((){});
+                  }),
+                if(pattern.tool.fibonacciTool)ListTile(
+                  key:const Key('drawing-edit-fib-levels'),leading:const Icon(Icons.tune),
+                  title:const Text('مستويات فيبوناتشي'),
+                  onTap:()async{
+                    final before=_patterns[selected],revision=_loadRevision;
+                    final settings=await showDialog<ChartFibSettings>(context:sheetContext,
+                      builder:(_)=>ChartFibSettingsDialog(pattern:before));
+                    if(!mounted||!sheetContext.mounted||settings==null||revision!=_loadRevision||
+                      selected>=_patterns.length||!identical(before,_patterns[selected]))return;
+                    setState((){_saveDrawingUndo();_patterns[selected]=before.styled(fibSettings:settings);});
+                    updateSheet((){});
+                  }),
+                if (pattern.tool.hasRatioLabels || pattern.tool.hasMeasurementLabels)
                   SwitchListTile(
                     title: const Text('إظهار تسميات الرسم'),
                     value: _patterns[selected].showLabels,
@@ -3952,7 +4355,7 @@ class _ChartScreenState extends State<ChartScreen>
       _refreshState.message == null && _loadError == null;
     final statusColor = fetchingRangeTicks ? TradeColors.blue : verified
       ? (isDark ? const Color(0xFF5ED6B7) : const Color(0xFF047660)) : TradeColors.negative;
-    final active = _activeStudies.length + (_showIndicators ? 1 : 0) +
+    final active = _visibleStudies.length + (_showIndicators ? 1 : 0) +
       (_showEma ? 1 : 0) + (_showSupertrend ? 1 : 0) + (_showBollinger ? 1 : 0);
     return Container(
       key: const Key('chart-reference-header'),
@@ -4121,6 +4524,10 @@ class _ChartScreenState extends State<ChartScreen>
             onPressed: _showIndicatorCatalog),
         _iconAction(icon: Icons.calendar_month_outlined,
             label: 'الانتقال إلى تاريخ', onPressed: _goToChartDate),
+        _iconAction(icon: Icons.table_chart_outlined,
+            label: 'نافذة البيانات', onPressed: _showDataWindow),
+        if(!_replay&&_mode!=ChartMode.range)
+          _iconAction(icon:Icons.bookmarks_outlined,label:'علامات الشارت',onPressed:_showBookmarks),
         if (_hasSelectedDrawing)
           _iconAction(icon: Icons.tune,
               label: 'خصائص الرسم المحدد',
@@ -4235,7 +4642,7 @@ class _ChartScreenState extends State<ChartScreen>
     final candles = _displayCandles;
     final surface = colors.surface;
     final chartHint = _activeChartHint;
-    final studies = List<ChartStudy>.of(_activeStudies);
+    final studies = _visibleStudies;
     final sharedRuler = studies.isNotEmpty && candles.isNotEmpty;
     final rectangleIndex = _selectedRectangle;
     final selectedRectangle = _drawing && _drawingsVisible &&
@@ -4708,6 +5115,9 @@ class _ChartScreenState extends State<ChartScreen>
                   levels: _drawingsVisible ? List<double>.unmodifiable(_levels) : const [],
                   alertLevels: _replay || _mode == ChartMode.range
                     ? const [] : _priceAlerts.levels(_alertScope),
+                  bookmarkMarks: _bookmarkMemo.valuesFor(_bookmarks,scope:_alertScope,
+                    times:_actualTimestamps,count:candles.length,viewport:_viewport,
+                    plotWidth:plotWidth,replay:_replay,range:_mode==ChartMode.range),
                   patterns: _drawingsVisible ? List<ChartPattern>.unmodifiable(_patterns) : const [],
                   shortPositions: _drawingsVisible ? List<ChartShortPosition>.unmodifiable(_shortPositions) : const [],
                   selectedLine: _drawing && _drawingsVisible ? _selectedLine : null,
@@ -4882,14 +5292,21 @@ class _ChartScreenState extends State<ChartScreen>
             return ListView.builder(
               key: const Key('chart-study-stack'),
               padding: EdgeInsets.zero,
-              itemExtent: paneHeight,
               itemCount: studies.length,
               itemBuilder: (context, index) {
                 final study = studies[index];
                 final parameters = _parametersFor(study);
-                return _interactiveStudyPane(study: study,
-                  parameters: parameters, candles: candles,
-                  plotWidth: math.max(1.0, constraints.maxWidth - 61));
+                final height = math.max(84.0, paneHeight * _paneHeightFactor(study));
+                return SizedBox(key: Key('study-pane-frame-${study.name}'), height: height,
+                  child: Stack(fit: StackFit.expand, children: [
+                    _interactiveStudyPane(study: study,
+                      parameters: parameters, candles: candles,
+                      plotWidth: math.max(1.0, constraints.maxWidth - 61)),
+                    if (studies.length > 1)
+                      Positioned(bottom: 0, left: 0, right: 61,
+                        child: Align(alignment: Alignment.bottomCenter,
+                          child: _individualStudyHandle(study, paneHeight))),
+                  ]));
               },
             );
           })),
@@ -5054,6 +5471,7 @@ class _CandleChartPainter extends CustomPainter {
     required this.studyCrosshairX,
     required this.levels,
     required this.alertLevels,
+    required this.bookmarkMarks,
     required this.patterns,
     required this.shortPositions,
     required this.selectedLine,
@@ -5086,6 +5504,7 @@ class _CandleChartPainter extends CustomPainter {
   final double? studyCrosshairX;
   final List<double> levels;
   final List<double> alertLevels;
+  final List<ChartBookmarkMark> bookmarkMarks;
   final List<ChartPattern> patterns;
   final List<ChartShortPosition> shortPositions;
   final int? selectedLine;
@@ -5143,11 +5562,8 @@ class _CandleChartPainter extends CustomPainter {
           Color(panel.horizontalGridColor), panel.horizontalGridStroke, .55);
       }
     }
-    final sourceTimeMarks = timestamps.length >= candles.length
-        ? ChartSourceTimeGrid.visible(viewport: viewport,
-            plotWidth: axis, candleCount: candles.length)
-            .where((mark) => timestamps[mark.index] > 0).toList()
-        : <({int index, double x})>[];
+    final sourceTimeMarks = ChartSourceTimeGrid.verified(viewport: viewport,
+      plotWidth: axis, candleCount: candles.length, timestamps: timestamps);
     if (panel.verticalGridVisible) {
       for (final mark in sourceTimeMarks) {
         final x = mark.x;
@@ -5332,14 +5748,18 @@ class _CandleChartPainter extends CustomPainter {
           canvas.drawLine(Offset(x1, y1), Offset(x2, y2), drawingPaint);
           canvas.drawLine(Offset(x2, y2), Offset(ox, y(offset.price)), drawingPaint);
         }
-        for (final ratio in drawing.ratios) {
+        final endX=extension&&offset!=null?fromX+(x2-x1).abs():math.max(x1,x2);
+        final (left,right)=drawing.fibSettings.bounds(fromX,endX,axis);
+        final clippedLeft=math.max(0.0,left),clippedRight=math.min(axis,right);
+        if(clippedLeft<=clippedRight)for (final ratio in drawing.ratios) {
           final price = drawing.fibonacciPrice(ratio);
           final levelY = y(price);
-          canvas.drawLine(Offset(fromX, levelY),
-              Offset(axis, levelY), drawingPaint);
+          if(!levelY.isFinite||levelY<0||levelY>chartHeight)continue;
+          canvas.drawLine(Offset(clippedLeft, levelY),
+              Offset(clippedRight, levelY), drawingPaint);
           if (drawing.showLabels) {
             _text(canvas, '${(ratio * 100).toStringAsFixed(1)}% ${price.toStringAsFixed(decimals)}',
-                Offset(fromX + 5, levelY - 13), color, 10);
+                Offset(clippedLeft + 5, levelY - 13), color, 10);
           }
         }
       } else {
@@ -5380,6 +5800,15 @@ class _CandleChartPainter extends CustomPainter {
               labelPoint + const Offset(3, -14), color, 9);
           }
         }
+        if(drawing.tool==ChartDrawingTool.trendAngle&&drawing.showLabels){
+          final angle=ChartLineGeometry.trendAngle(Offset(x1,y1),Offset(x2,y2));
+          if(angle!=null){
+            final lx=math.max(4.0,math.min(x1,x2));
+            final ly=math.max(2.0,math.min(y1,y2)-17);
+            if(lx<axis-4)_axisText(canvas,'${angle.toStringAsFixed(1)}°',
+              Offset(lx,ly),color,11,math.max(1,axis-lx-4));
+          }
+        }
         if (drawing.tool == ChartDrawingTool.infoLine && drawing.showLabels) {
           final percent = drawing.percentChange;
           final label = '${drawing.priceChange >= 0 ? "+" : ""}${_price(drawing.priceChange, decimals)}'
@@ -5406,6 +5835,35 @@ class _CandleChartPainter extends CustomPainter {
     }
     _paintShortPositions(canvas, scale, axis, candles.length, decimals);
     canvas.restore();
+    // Bookmark guides are visual only and cannot expand the price domain.
+    // Keep a compact bottom marker; avoid the time ruler and price labels.
+    if(!replayActive&&!rangeMode&&bookmarkMarks.isNotEmpty){
+      final ink=dark?const Color(0xFF64B5F6):const Color(0xFF2962FF);
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0,0,axis,chartHeight));
+      var lastLabelRight=-1.0;
+      for(final mark in bookmarkMarks){
+        final x=viewport.chartX(index:mark.index,candleCount:candles.length,plotWidth:axis);
+        if(!x.isFinite||x<0||x>axis)continue;
+        _configuredLine(canvas,Offset(x,0),Offset(x,chartHeight),
+          ink.withValues(alpha:.45),ChartGridStroke.dashed,.8);
+        final marker=Path()..moveTo(x-4,chartHeight-10)..lineTo(x+4,chartHeight-10)
+          ..lineTo(x+4,chartHeight-2)..lineTo(x,chartHeight-5)
+          ..lineTo(x-4,chartHeight-2)..close();
+        canvas.drawPath(marker,Paint()..color=ink);
+        final left=(x+6).clamp(0.0,axis).toDouble();
+        final labelWidth=math.min(90.0,axis-left);
+        if(labelWidth<30||left<lastLabelRight)continue;
+        final text=TextPainter(text:TextSpan(text:mark.name,
+          style:TextStyle(color:ink,fontSize:10,fontWeight:FontWeight.w600)),
+          textDirection:TextDirection.ltr,maxLines:1,ellipsis:'…')
+          ..layout(maxWidth:labelWidth);
+        text.paint(canvas,Offset(left,chartHeight-15));
+        lastLabelRight=left+text.width+6;
+        text.dispose();
+      }
+      canvas.restore();
+    }
     // All axis annotations are sourced from broker/market history already in
     // memory. Toggling settings never requests an additional OHLC candle.
     final occupiedAxis = ChartPriceLabelReservations(chartHeight);
@@ -5741,6 +6199,7 @@ class _CandleChartPainter extends CustomPainter {
       old.priceScale.referenceMode != priceScale.referenceMode || old.priceScale.referencePrice != priceScale.referencePrice ||
       !listEquals(old.levels, levels) ||
       !listEquals(old.alertLevels, alertLevels) ||
+      !listEquals(old.bookmarkMarks, bookmarkMarks) ||
       !listEquals(old.patterns, patterns) ||
       !listEquals(old.shortPositions, shortPositions) ||
       old.selectedLine != selectedLine || old.selectedPattern != selectedPattern ||

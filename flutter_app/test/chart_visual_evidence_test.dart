@@ -224,6 +224,23 @@ void main() {
             'scrollBars':v.scrollBars,'logicalWidth':width,'logicalHeight':844,
             'pixelRatio':2,'theme':dark?'dark':'light'});
         }
+        Future<void> captureRoute(String phase,String boundaryKey) async {
+          final boundary=tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(Key(boundaryKey)));
+          final bytes=await tester.runAsync(()async{
+            final image=await boundary.toImage(pixelRatio:2);
+            try{
+              final png=await image.toByteData(format:ui.ImageByteFormat.png);
+              return png!.buffer.asUint8List(png.offsetInBytes,png.lengthInBytes);
+            }finally{image.dispose();}
+          });
+          expect(bytes,isNotNull);
+          final name='$prefix-$phase.png';
+          File('${dir.path}/$name').writeAsBytesSync(bytes!);
+          evidence.add({'file':name,'phase':phase,'route':boundaryKey,
+            'logicalWidth':width,'logicalHeight':844,'pixelRatio':2,
+            'theme':dark?'dark':'light'});
+        }
         double contrast(Color a,Color b){
           final x=a.computeLuminance(),y=b.computeLuminance();
           return (math.max(x,y)+.05)/(math.min(x,y)+.05);
@@ -288,10 +305,55 @@ void main() {
         expect(macd, findsOneWidget);
         expect(find.byKey(const Key('chart-shared-time-ruler')), findsOneWidget);
         await capture('studies');
+        final indicators=find.byKey(const Key('chart-header-indicator-action'));
+        await tester.tap(indicators);
+        await tester.pumpAndSettle();
+        final eye=find.byKey(const Key('study-visibility-macd'));
+        await tester.ensureVisible(eye);
+        await tester.tap(eye);
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(macd,findsNothing);
+        await capture('study-hidden');
+        await tester.tap(indicators);
+        await tester.pumpAndSettle();
+        final show=find.byKey(const Key('study-show-all'));
+        await tester.ensureVisible(show);
+        await tester.tap(show);
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(macd,findsOneWidget);
+        await capture('studies-restored');
         final handle = find.byKey(const Key('chart-study-resize-handle'));
         await tester.drag(handle, const Offset(0, -30));
         await tester.pumpAndSettle();
         await capture('studies-resized');
+        final paneGrip=find.byKey(const Key('study-pane-resize-macd'));
+        final paneFrame=find.byKey(const Key('study-pane-frame-macd'));
+        final initialHeight=tester.getSize(paneFrame).height;
+        await tester.drag(paneGrip,const Offset(0,22));
+        await tester.pumpAndSettle();
+        expect(tester.getSize(paneFrame).height,greaterThan(initialHeight));
+        await capture('study-individual-height');
+        await tester.ensureVisible(paneGrip);
+        await tester.tap(paneGrip);
+        await tester.pump(const Duration(milliseconds:70));
+        await tester.tap(paneGrip);
+        await tester.pumpAndSettle();
+        expect(tester.getSize(paneFrame).height,closeTo(initialHeight,.01));
+        final studyAxis = find.byKey(const Key('study-axis-macd'));
+        await tester.drag(studyAxis,const Offset(0,-24));
+        await tester.pumpAndSettle();
+        expect(tester.widget<ChartStudyPane>(macd).verticalZoom,lessThan(1));
+        await capture('study-axis-zoom');
+        await tester.tap(studyAxis);
+        await tester.pump(const Duration(milliseconds:70));
+        await tester.tap(studyAxis);
+        await tester.pumpAndSettle();
+        expect(tester.widget<ChartStudyPane>(macd).verticalZoom,1);
+        await capture('study-axis-reset');
         final gesture = await tester.startGesture(tester.getCenter(macd));
         await tester.pump(const Duration(milliseconds: 650));
         expect(tester.widget<ChartStudyPane>(macd).crosshairX, isNotNull);
@@ -304,6 +366,23 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.widget<ChartStudyPane>(macd).crosshairX, isNull);
         await capture('study-crosshair-dismissed');
+        final data=find.byTooltip('نافذة البيانات');
+        await tester.ensureVisible(data);
+        await tester.tap(data);
+        await tester.pumpAndSettle();
+        await captureRoute('data-window','chart-data-evidence-root');
+        final range=find.byKey(const Key('chart-data-range'));
+        expect(range,findsOneWidget);
+        await tester.tap(range);
+        await tester.pumpAndSettle();
+        final copy=find.byKey(const Key('chart-range-copy'));
+        await tester.scrollUntilVisible(copy,150);
+        expect(tester.widget<FilledButton>(copy).onPressed,isNotNull);
+        await captureRoute('data-range','chart-range-evidence-root');
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         expect(tester.takeException(),isNull);
         File('${dir.path}/$prefix.json').writeAsStringSync(jsonEncode({
           'source':'actual TradeLab ChartScreen rendered by Flutter widget test',

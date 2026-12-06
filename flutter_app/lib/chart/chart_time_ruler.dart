@@ -86,9 +86,8 @@ class ChartTimeRulerPainter extends CustomPainter {
 
     if (validTimes) {
       final labels = <({double x, TextPainter painter, bool major})>[];
-      for (final mark in ChartSourceTimeGrid.visible(viewport: viewport,
-          plotWidth: axis, candleCount: candleCount)) {
-        if (timestamps[mark.index] <= 0) continue;
+      for (final mark in ChartSourceTimeGrid.verified(viewport: viewport,
+          plotWidth: axis, candleCount: candleCount, timestamps: timestamps)) {
         final local = symbolSettings.timeZone.displayDate(timestamps[mark.index]);
         final boundary = ChartSourceTimeGrid.beginsDisplayedDay(
           sourceIndex: mark.index, barWidth: viewport.barWidth,

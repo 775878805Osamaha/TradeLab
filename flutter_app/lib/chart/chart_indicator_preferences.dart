@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'chart_study_engine.dart';
+import 'chart_study_appearance.dart';
 
 /// Local display preferences only. No broker credentials, market data or
 /// Replay state is included. Unknown/corrupt fields keep safe defaults.
@@ -13,8 +14,19 @@ class ChartIndicatorPreferences {
     this.studyFraction,
     List<ChartStudy> active = const [],
     Map<ChartStudy, ChartStudyParameters> parameters = const {},
+    Map<ChartStudy, double> paneHeights = const {},
+    Set<ChartStudy> hiddenStudies = const {},
+    Map<ChartStudy,StudyAppearance> appearance = const {},
   }) : active = List.unmodifiable(active),
-       parameters = Map.unmodifiable(parameters);
+       appearance = Map.unmodifiable({for(final e in appearance.entries)
+         if(active.contains(e.key) && !e.value.isDefault) e.key:e.value}),
+       hiddenStudies = Set.unmodifiable(active.where(hiddenStudies.contains)),
+       parameters = Map.unmodifiable(parameters),
+       paneHeights = Map.unmodifiable({
+         for (final entry in paneHeights.entries)
+           if (active.contains(entry.key) && validPaneHeight(entry.value) && entry.value != 1)
+             entry.key: entry.value,
+       });
 
   final bool sma, ema, supertrend, bollinger;
   final int bollingerLength;
@@ -24,6 +36,16 @@ class ChartIndicatorPreferences {
   final double? studyFraction;
   final List<ChartStudy> active;
   final Map<ChartStudy, ChartStudyParameters> parameters;
+  final Map<ChartStudy, double> paneHeights;
+  final Set<ChartStudy> hiddenStudies;
+  final Map<ChartStudy,StudyAppearance> appearance;
+  List<ChartStudy> get visibleStudies =>
+    List.unmodifiable(active.where((study) => !hiddenStudies.contains(study)));
+
+  static const minPaneHeight = .65;
+  static const maxPaneHeight = 2.5;
+  static bool validPaneHeight(double value) => value.isFinite &&
+    value >= minPaneHeight && value <= maxPaneHeight;
 
   static bool validLength(int value) => value >= 1 && value <= 500;
   static bool validFactor(double value) =>
@@ -37,6 +59,13 @@ class ChartIndicatorPreferences {
     'smaLength': smaLength, 'emaLength': emaLength,
     'trendLength': trendLength, 'trendFactor': trendFactor,
     'studyFraction': studyFraction,
+    // Omit default heights so existing strict v1 layout presets retain
+    // exactly their previous encoding.
+    if (paneHeights.isNotEmpty)
+      'paneHeights': {for (final e in paneHeights.entries) e.key.name: e.value},
+    if (hiddenStudies.isNotEmpty)
+      'hiddenStudies': hiddenStudies.map((s) => s.name).toList(),
+    if(appearance.isNotEmpty) 'appearance': {for(final e in appearance.entries) e.key.name:e.value.toJson()},
     'active': active.map((s) => s.name).toList(),
     'parameters': {
       for (final entry in parameters.entries)
@@ -73,15 +102,40 @@ class ChartIndicatorPreferences {
         }
       }
       if (savedParameters is Map) {
-        for (final study in ChartStudy.values) {
-          final entry = savedParameters[study.name];
-          if (entry is! Map) continue;
+        // Preserve valid input map ordering across an exact legacy round trip.
+        for (final saved in savedParameters.entries) {
+          final study = ChartStudy.values.where((s) => s.name == saved.key).firstOrNull;
+          final entry = saved.value;
+          if (study == null || entry is! Map) continue;
           final length = entry['length'], slow = entry['slow'], signal = entry['signal'];
           if (length is! int || slow is! int || signal is! int) continue;
           final p = (length: length, slow: slow, signal: signal);
           if (study.accepts(p)) parameters[study] = p;
         }
       }
+      final paneHeights = <ChartStudy,double>{};
+      final savedHeights = raw['paneHeights'];
+      if (savedHeights is Map) {
+        for (final saved in savedHeights.entries) {
+          final study = active.where((s) => s.name == saved.key).firstOrNull;
+          final height = saved.value;
+          if (study != null && height is num && validPaneHeight(height.toDouble()) && height != 1) {
+            paneHeights[study] = height.toDouble();
+          }
+        }
+      }
+      final appearance = <ChartStudy,StudyAppearance>{};
+      final styles=raw['appearance'];
+      if(styles is Map){
+        for(final e in styles.entries){
+          final study=active.where((s)=>s.name==e.key).firstOrNull;
+          final style=StudyAppearance.decode(e.value);
+          if(study!=null && style!=null && !style.isDefault) appearance[study]=style;
+        }
+      }
+      final hidden = raw['hiddenStudies'];
+      final hiddenStudies = hidden is List
+        ? active.where((s) => hidden.contains(s.name)).toSet() : <ChartStudy>{};
       return ChartIndicatorPreferences(
         sma: raw['sma'] == true, ema: raw['ema'] == true,
         supertrend: raw['supertrend'] == true,
@@ -95,7 +149,8 @@ class ChartIndicatorPreferences {
             ? factor.toDouble() : 3.0,
         studyFraction: fraction is num && fraction.isFinite && fraction >= .15 && fraction <= .5
             ? fraction.toDouble() : null,
-        active: active, parameters: parameters,
+        active: active, parameters: parameters, paneHeights: paneHeights,
+        hiddenStudies: hiddenStudies, appearance:appearance,
       );
     } catch (_) {
       return ChartIndicatorPreferences();

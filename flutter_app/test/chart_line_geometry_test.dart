@@ -9,6 +9,22 @@ void main() {
   const start = Offset(20, 80);
   const end = Offset(60, 40);
 
+  test('trend angle measures the current projection without modifying source points',(){
+    expect(ChartLineGeometry.trendAngle(start,end),45);
+    expect(ChartLineGeometry.trendAngle(const Offset(10,10),const Offset(20,20)),-45);
+    expect(ChartLineGeometry.trendAngle(start,start),isNull);
+    expect(ChartLineGeometry.trendAngle(const Offset(double.nan,0),end),isNull);
+  });
+  test('modified Schiff uses midpoint of A and B and shares parallel slope',(){
+    const a=Offset(20,80),b=Offset(40,40),c=Offset(60,60);
+    final lines=ChartLineGeometry.strokes(tool:ChartDrawingTool.modifiedSchiffPitchfork,
+      start:a,end:b,offset:c,bounds:bounds);
+    expect(lines.length,3);
+    expect(lines.first.start,const Offset(30,60));
+    for(final line in lines){
+      expect((line.end.dy-line.start.dy)/(line.end.dx-line.start.dx),closeTo(-.5,1e-9));
+    }
+  });
   test('trend segment remains between its two anchors', () {
     final lines = ChartLineGeometry.strokes(
       tool: ChartDrawingTool.trendLine,

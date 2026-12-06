@@ -37,6 +37,41 @@ void main() {
     expect(decoded.items['قالب']!.symbol, isNull);
   });
 
+  test('independent pane heights roundtrip and legacy presets keep their exact encoding', () {
+    final old = ChartLayoutLibrary().put('legacy',template).encode();
+    expect(old, isNot(contains('paneHeights')));
+    expect(ChartLayoutLibrary.decode(old).encode(),old);
+    final p=ChartIndicatorPreferences(active:[ChartStudy.rsi,ChartStudy.macd],
+      paneHeights:{ChartStudy.rsi:1.5,ChartStudy.macd:.8,ChartStudy.atr:2});
+    final saved=ChartLayoutLibrary().put('new',ChartLayoutPreset(indicators:p));
+    final decoded=ChartLayoutLibrary.decode(saved.encode());
+    expect(decoded.items['new']!.indicators.paneHeights,
+      {ChartStudy.rsi:1.5,ChartStudy.macd:.8});
+    final raw=jsonDecode(p.encode()) as Map<String,dynamic>;
+    raw['paneHeights']={'rsi':-2,'macd':99,'atr':2};
+    expect(ChartIndicatorPreferences.decode(jsonEncode(raw)).paneHeights,isEmpty);
+    final unchanged=ChartIndicatorPreferences(active:[ChartStudy.rsi],
+      paneHeights:{ChartStudy.rsi:1});
+    expect(unchanged.encode(),isNot(contains('paneHeights')));
+  });
+
+  test('hidden panes keep their order, parameters and height through saved presets', () {
+    final p = ChartIndicatorPreferences(active:[ChartStudy.rsi, ChartStudy.macd],
+      hiddenStudies:{ChartStudy.macd, ChartStudy.atr},
+      paneHeights:{ChartStudy.macd:1.5},
+      parameters:{ChartStudy.macd:(length:8,slow:21,signal:5)});
+    final saved=ChartLayoutLibrary().put('hidden',ChartLayoutPreset(indicators:p));
+    final decoded=ChartLayoutLibrary.decode(saved.encode()).items['hidden']!.indicators;
+    expect(decoded.active,[ChartStudy.rsi,ChartStudy.macd]);
+    expect(decoded.hiddenStudies,{ChartStudy.macd});
+    expect(decoded.visibleStudies,[ChartStudy.rsi]);
+    expect(decoded.paneHeights[ChartStudy.macd],1.5);
+    expect(decoded.parameters[ChartStudy.macd],(length:8,slow:21,signal:5));
+    expect(decoded.encode(),p.encode());
+    expect(ChartIndicatorPreferences.decode('{"version":1,"active":["rsi"],"hiddenStudies":["atr","unknown"]}').hiddenStudies,isEmpty);
+    expect(ChartIndicatorPreferences(active:[ChartStudy.rsi]).encode(),isNot(contains('hiddenStudies')));
+  });
+
   test('rename, deletion, overwrite guard and maximum count', () {
     final library = ChartLayoutLibrary().put(' A ', template).put('B', full);
     expect(library.items.keys, ['A', 'B']);
