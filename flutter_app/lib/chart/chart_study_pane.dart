@@ -128,12 +128,12 @@ class _ChartStudyPaneState extends State<ChartStudyPane> {
         Positioned(right: 0, top: 0, bottom: 0, width: 61,
           child: Semantics(label: 'مقياس ${study.title}',
             hint: 'اسحب رأسيًا للتكبير أو اضغط مرتين لإعادة الضبط',
-            onIncrease: () => onAxisDrag!(-12),
-            onDecrease: () => onAxisDrag!(12),
+            onIncrease: () => onAxisDrag(-12),
+            onDecrease: () => onAxisDrag(12),
             onTap: onAxisReset,
             child: GestureDetector(key: Key('study-axis-${study.name}'),
               behavior: HitTestBehavior.opaque,
-              onVerticalDragUpdate: (d) => onAxisDrag!(d.delta.dy),
+              onVerticalDragUpdate: (d) => onAxisDrag(d.delta.dy),
               onDoubleTap: onAxisReset))),
     ]);
   }
