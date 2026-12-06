@@ -18,10 +18,12 @@ class ChartCandleReadout {
     if (index == null) return null;
     final candle = candles[index];
     final previous = index > 0 ? candles[index - 1].close : null;
-    final change = previous != null && previous.isFinite
+    final delta = previous != null && previous.isFinite && candle.close.isFinite
       ? candle.close - previous : null;
-    final percent = change != null && previous != null && previous != 0
+    final change = delta!=null&&delta.isFinite?delta:null;
+    final ratio = change != null && previous != null && previous != 0
       ? change / previous * 100 : null;
+    final percent=ratio!=null&&ratio.isFinite?ratio:null;
     return ChartCandleReadout(index, candle, change, percent);
   }
 }

@@ -445,6 +445,26 @@ class ChartViewport {
 class ChartCrosshairSnap {
   const ChartCrosshairSnap._();
 
+  /// Preserve the selected source candle across a viewport/width change.
+  /// A whitespace cursor is not a source candle and must not accidentally
+  /// become one after resizing. An off-screen selection is dismissed.
+  static double? remap({
+    required ChartViewport previous,required ChartViewport next,
+    required double touchX,required double oldWidth,required double newWidth,
+    required int candleCount,
+  }){
+    if(!touchX.isFinite||!oldWidth.isFinite||!newWidth.isFinite||
+      oldWidth<=0||newWidth<=0||touchX<0||touchX>oldWidth)return null;
+    final selected=resolve(viewport:previous,touchX:touchX,
+      plotWidth:oldWidth,candleCount:candleCount);
+    final index=selected.index;
+    if(index==null)return null;
+    final x=next.chartX(index:index,candleCount:candleCount,plotWidth:newWidth);
+    if(!x.isFinite||x<0||x>newWidth)return null;
+    return resolve(viewport:next,touchX:x,plotWidth:newWidth,
+      candleCount:candleCount).index==index?x:null;
+  }
+
   static ({double x, int? index}) resolve({
     required ChartViewport viewport,
     required double touchX,
@@ -455,6 +475,7 @@ class ChartCrosshairSnap {
       return (x: 0, index: null);
     }
     final x = touchX.clamp(0.0, plotWidth).toDouble();
+    if(touchX<0||touchX>plotWidth)return (x:x,index:null);
     final index = viewport.indexAt(
       x: x, plotWidth: plotWidth, candleCount: candleCount);
     if (index == null) return (x: x, index: null);
