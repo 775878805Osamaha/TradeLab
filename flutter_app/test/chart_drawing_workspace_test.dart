@@ -51,6 +51,24 @@ void main() {
     expect(()=>ChartDrawingWorkspace.decode(jsonEncode(bad),times,scope:scope),throwsFormatException);
   });
 
+  test('Schiff levels survive persistence, shifting, styling and coordinate edits',(){
+    final settings=ChartPitchforkSettings.parse('0, .5, -1.5',left:true,right:false)!;
+    final p=ChartPattern(tool:ChartDrawingTool.schiffPitchfork,start:const ChartAnchor(1,100),
+      end:const ChartAnchor(5,120),offsetAnchor:const ChartAnchor(8,110),pitchforkSettings:settings);
+    final raw=ChartDrawingWorkspace.encode((<double>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),
+      times,scope:scope);
+    final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
+    expect(next.pitchforkSettings.encode(),settings.encode());
+    for(final edited in [next.shifted(2),next.moved(2,3),next.reanchored(2,6,offsetIndex:9),
+      next.styled(colorValue:0xFF123456),next.withEndpoint(ChartAnchorEndpoint.start,const ChartAnchor(2,105)),
+      next.withAnchors(first:const ChartAnchor(2,105),last:next.end,third:next.offsetAnchor)]){
+      expect(edited.pitchforkSettings.encode(),settings.encode());
+    }
+    expect(ChartPitchforkSettings.parse('1,1',left:false,right:true),isNull);
+    final bad=jsonDecode(raw) as Map<String,dynamic>;
+    bad['patterns'][0]['fork']['levels']=[1,1];
+    expect(()=>ChartDrawingWorkspace.decode(jsonEncode(bad),times,scope:scope),throwsFormatException);
+  });
   test('roundtrip all drawing families exactly, even after prepending old history', () {
     final raw = ChartDrawingWorkspace.encode(snapshot, times, scope: scope);
     final newTimes = [times.first - 120000, times.first - 60000, ...times,

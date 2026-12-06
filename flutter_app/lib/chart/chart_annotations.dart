@@ -4,12 +4,13 @@ enum ChartDrawingTool {
   horizontal, trendLine, fibonacci,
   ray, extendedLine, horizontalRay, verticalLine, parallelChannel,
   crossLine, infoLine, fibonacciExtension,
-  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork;
+  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork, schiffPitchfork;
 
   bool get oneAnchor =>
       this == horizontalRay || this == verticalLine || this == crossLine;
   bool get threeAnchors => this == parallelChannel || this == fibonacciExtension ||
-      this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork || this == modifiedSchiffPitchfork;
+      this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork || this == modifiedSchiffPitchfork || this == schiffPitchfork;
+  bool get pitchforkTool=>this==pitchfork||this==modifiedSchiffPitchfork||this==schiffPitchfork;
   bool get fibonacciTool => this == fibonacci || this == fibonacciExtension;
   bool get hasMeasurementLabels => this == infoLine || this == trendAngle;
   bool get hasRatioLabels => fibonacciTool || this == fibonacciTimeZone || this == fibonacciChannel;
@@ -121,6 +122,39 @@ class ChartFibSettings {
   }
 }
 
+/// Signed parallel offsets from the median; default preserves three strokes.
+class ChartPitchforkSettings {
+  const ChartPitchforkSettings({this.levels=const [0,1,-1],
+    this.extendLeft=false,this.extendRight=true});
+  final List<double> levels;
+  final bool extendLeft,extendRight;
+  bool get isDefault=>levels.length==3&&levels[0]==0&&levels[1]==1&&levels[2]==-1&&
+    !extendLeft&&extendRight;
+  static bool valid(List<double> values)=>values.isNotEmpty&&values.length<=19&&
+    values.every((v)=>v.isFinite&&v.abs()<=20)&&values.toSet().length==values.length;
+  Map<String,Object?> encode()=>{'levels':levels,'left':extendLeft,'right':extendRight};
+  static ChartPitchforkSettings decode(Object? raw){
+    if(raw is! Map||raw.length!=3||raw['levels'] is! List||raw['left'] is! bool||
+        raw['right'] is! bool)throw const FormatException('Invalid pitchfork settings');
+    final entries=raw['levels'] as List;
+    if(entries.any((v)=>v is! num))throw const FormatException('Invalid pitchfork levels');
+    final values=entries.map((v)=>(v as num).toDouble()).toList();
+    if(!valid(values))throw const FormatException('Invalid pitchfork levels');
+    return ChartPitchforkSettings(levels:List.unmodifiable(values),
+      extendLeft:raw['left'] as bool,extendRight:raw['right'] as bool);
+  }
+  static ChartPitchforkSettings? parse(String text,{required bool left,required bool right}){
+    final values=<double>[];
+    for(final part in text.trim().split(RegExp(r'[,;\s،]+'))){
+      final value=double.tryParse(part);
+      if(value==null)return null;
+      values.add(value);
+    }
+    if(!valid(values))return null;
+    return ChartPitchforkSettings(levels:List.unmodifiable(values),extendLeft:left,extendRight:right);
+  }
+}
+
 class ChartPattern {
   const ChartPattern({
     required this.tool,
@@ -131,6 +165,7 @@ class ChartPattern {
     this.strokeWidth = 1.5,
     this.showLabels = true,
     this.fibSettings=const ChartFibSettings(),
+    this.pitchforkSettings=const ChartPitchforkSettings(),
   });
 
   final ChartDrawingTool tool;
@@ -142,6 +177,7 @@ class ChartPattern {
   final double strokeWidth;
   final bool showLabels;
   final ChartFibSettings fibSettings;
+  final ChartPitchforkSettings pitchforkSettings;
 
   /// Fibonacci prices are based on the two selected historical prices only.
   /// No future bars are examined to compute these levels.
@@ -168,7 +204,7 @@ class ChartPattern {
       offsetAnchor: offsetAnchor?.shifted(olderCount),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      showLabels: showLabels, fibSettings:fibSettings);
+      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings);
 
   ChartPattern reanchored(int startIndex, int endIndex,
       {int? offsetIndex}) => ChartPattern(
@@ -179,7 +215,7 @@ class ChartPattern {
           : ChartAnchor(offsetIndex ?? offsetAnchor!.index, offsetAnchor!.price),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      showLabels: showLabels, fibSettings:fibSettings);
+      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings);
 
   ChartPattern moved(int bars, double priceDelta) => ChartPattern(
       tool: tool,
@@ -188,7 +224,7 @@ class ChartPattern {
       offsetAnchor: offsetAnchor?.moved(bars, priceDelta),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      showLabels: showLabels, fibSettings:fibSettings);
+      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings);
 
   /// Edit one real price/bar anchor without shifting the other endpoint.
   /// This also preserves the drawing style and Fibonacci level direction.
@@ -204,10 +240,10 @@ class ChartPattern {
         colorValue: colorValue,
         strokeWidth: strokeWidth,
         showLabels: showLabels,
-        fibSettings:fibSettings,
+        fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,
       );
 
-  ChartPattern styled({int? colorValue, double? strokeWidth, bool? showLabels,ChartFibSettings? fibSettings}) =>
+  ChartPattern styled({int? colorValue, double? strokeWidth, bool? showLabels,ChartFibSettings? fibSettings,ChartPitchforkSettings? pitchforkSettings}) =>
       ChartPattern(
         tool: tool,
         start: start,
@@ -217,7 +253,17 @@ class ChartPattern {
         strokeWidth: strokeWidth ?? this.strokeWidth,
         showLabels: showLabels ?? this.showLabels,
         fibSettings:fibSettings??this.fibSettings,
+        pitchforkSettings:pitchforkSettings??this.pitchforkSettings,
       );
+
+  /// Switch among verified pitchfork geometries without moving source anchors
+  /// or resetting the selected levels, extension, color and line width.
+  ChartPattern? withPitchforkTool(ChartDrawingTool next) {
+    if (!tool.pitchforkTool || !next.pitchforkTool || offsetAnchor == null) return null;
+    return ChartPattern(tool:next,start:start,end:end,offsetAnchor:offsetAnchor,
+      colorValue:colorValue,strokeWidth:strokeWidth,showLabels:showLabels,
+      fibSettings:fibSettings,pitchforkSettings:pitchforkSettings);
+  }
 
   /// Replace the geometry after a validated edit without resetting any
   /// style, level list, reversal flag or extension setting.
@@ -225,7 +271,8 @@ class ChartPattern {
       ChartAnchor? third}) => ChartPattern(
         tool: tool, start: first, end: tool.oneAnchor ? first : last,
         offsetAnchor: third, colorValue: colorValue,
-        strokeWidth: strokeWidth, showLabels: showLabels, fibSettings: fibSettings);
+        strokeWidth: strokeWidth, showLabels: showLabels, fibSettings: fibSettings,
+        pitchforkSettings:pitchforkSettings);
 
   /// Apply all coordinate edits atomically. Only revealed source bars are valid.
   ChartPattern? withCoordinates({required ChartAnchor first,required ChartAnchor last,
