@@ -939,6 +939,7 @@ class _ChartScreenState extends State<ChartScreen>
   Widget _timeAxisGesture(double plotWidth, int count, {required Widget child}) =>
     ChartTimeAxisGesture(
       key: const Key('chart-time-axis-gesture'),
+      plotWidth: plotWidth,
       onStart: () {
         _momentum.stop();
         if (_crosshair != null || _studyCrosshairX != null) {
@@ -955,6 +956,8 @@ class _ChartScreenState extends State<ChartScreen>
       onReset: () {
         _momentum.stop();
         setState(() {
+          _crosshair = null;
+          _studyCrosshairX = null;
           _viewport = _viewport.pinch(scale: 10 / _viewport.barWidth,
             initialFocalX: plotWidth, currentFocalX: plotWidth,
             plotWidth: plotWidth, candleCount: count);
