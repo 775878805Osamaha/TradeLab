@@ -50,7 +50,7 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
             icon:const Icon(Icons.dataset_outlined,size:18),label:const Text('النطاق وCSV'))),
         ]))),
     body:SafeArea(child:d.count==0?const Center(child:Text('لا توجد بيانات موثقة')):
-      ListView(padding:const EdgeInsets.all(16),children:[
+      ListView(key:const Key('chart-data-scroll'),padding:const EdgeInsets.all(16),children:[
         Text('${d.symbol} · ${d.timeframe} · ${d.source}',
           textDirection:TextDirection.ltr,style:Theme.of(context).textTheme.titleLarge),
         const SizedBox(height:8),

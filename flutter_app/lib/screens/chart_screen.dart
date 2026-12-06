@@ -26,6 +26,8 @@ import '../chart/chart_series_renderer.dart';
 import '../chart/chart_candle_readout.dart';
 import '../chart/chart_data_window.dart';
 import '../chart/chart_data_window_page.dart';
+import '../chart/chart_bookmarks.dart';
+import '../chart/chart_bookmarks_page.dart';
 import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
@@ -283,6 +285,8 @@ class _ChartScreenState extends State<ChartScreen>
   static const _symbolSettingsKey = 'tradelab-chart-symbol-settings-v1';
   static const _indicatorSettingsKey = 'tradelab-chart-indicator-settings-v1';
   final _panelSettingsStorage = const FlutterSecureStorage();
+  ChartBookmarkBook? _bookmarks;
+  bool _bookmarkLoading=false;
   ChartTouchGesture _touchGesture = ChartTouchGesture();
   late final AnimationController _momentum;
   double _previousMomentumX = 0;
@@ -2055,6 +2059,54 @@ class _ChartScreenState extends State<ChartScreen>
             _selectTimeframe(frame);
           })),
     );
+  }
+
+  Future<void> _showBookmarks() async {
+    if(_replay||_mode==ChartMode.range){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('علامات الشموع متاحة للشارت الزمني فقط خارج Replay.')));
+      return;
+    }
+    if(_bookmarkLoading)return;
+    if(_selectedSymbol.source==TradeSource.ctrader&&!widget.controller.ctraderConnected){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('اربط حساب cTrader أولًا.')));
+      return;
+    }
+    _momentum.stop();
+    final scope=_alertScope,revision=_loadRevision;
+    _bookmarkLoading=true;
+    try{
+      _bookmarks??=ChartBookmarkBook.decode(await _panelSettingsStorage.read(key:ChartBookmarkBook.storageKey));
+    }catch(_){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('تعذر قراءة العلامات المحلية. لن تتم الكتابة فوق البيانات الحالية.')));
+      return;
+    }finally{_bookmarkLoading=false;}
+    if(!mounted||revision!=_loadRevision||scope!=_alertScope||_replay||_mode==ChartMode.range)return;
+    final candles=_displayCandles;
+    final selected=ChartCandleReadout.resolve(candles,_viewport,_momentumPlotWidth,touchX:_sharedCrosshairX)?.index;
+    final stamps=List<int>.unmodifiable(_actualTimestamps.take(candles.length));
+    final stamp=await Navigator.of(context).push(MaterialPageRoute<int>(
+      builder:(_)=>ChartBookmarksPage(book:_bookmarks!,scope:scope,timestamps:stamps,
+        revealedCount:candles.length,selected:selected,onSave:(next)async{
+          if(!mounted||revision!=_loadRevision||scope!=_alertScope||_replay||_mode==ChartMode.range)return false;
+          await _panelSettingsStorage.write(key:ChartBookmarkBook.storageKey,value:next.encode());
+          _bookmarks=next;
+          return true;
+        })));
+    if(!mounted||stamp==null||revision!=_loadRevision||scope!=_alertScope||_replay||_mode==ChartMode.range)return;
+    final current=_displayCandles;
+    final index=ChartBookmarkBook.locate(stamp,_actualTimestamps,current.length);
+    if(index==null){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('الشمعة المحفوظة غير متاحة الآن.')));
+      return;
+    }
+    setState((){
+      _manualPriceScale=null;
+      _viewport=_viewport.focusBar(index:index,plotWidth:_momentumPlotWidth,candleCount:current.length);
+      _crosshair=null;
+      _studyCrosshairX=_viewport.chartX(index:index,candleCount:current.length,plotWidth:_momentumPlotWidth);
+    });
   }
 
   Future<void> _showDataWindow() async {
@@ -4395,6 +4447,8 @@ class _ChartScreenState extends State<ChartScreen>
             label: 'الانتقال إلى تاريخ', onPressed: _goToChartDate),
         _iconAction(icon: Icons.table_chart_outlined,
             label: 'نافذة البيانات', onPressed: _showDataWindow),
+        if(!_replay&&_mode!=ChartMode.range)
+          _iconAction(icon:Icons.bookmarks_outlined,label:'علامات الشارت',onPressed:_showBookmarks),
         if (_hasSelectedDrawing)
           _iconAction(icon: Icons.tune,
               label: 'خصائص الرسم المحدد',

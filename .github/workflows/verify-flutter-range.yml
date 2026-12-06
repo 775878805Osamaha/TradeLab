@@ -106,6 +106,7 @@ jobs:
             test/chart_study_pane_controls_test.dart \
             test/chart_study_catalog_test.dart \
             test/chart_data_window_test.dart \
+            test/chart_bookmarks_test.dart \
             test/paper_ledger_test.dart \
             test/paper_journal_controller_test.dart \
             test/paper_trade_service_test.dart

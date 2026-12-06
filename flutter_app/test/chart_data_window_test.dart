@@ -84,7 +84,8 @@ void main(){
   testWidgets('exact jump dialog rejects unrevealed number and selects valid number',(tester)async{
     await tester.pumpWidget(MaterialApp(home:ChartDataWindowPage(data:sample())));
     final jump=find.byKey(const Key('chart-data-jump'));
-    await tester.scrollUntilVisible(jump,100);
+    await tester.scrollUntilVisible(jump,100,scrollable:find.descendant(
+      of:find.byKey(const Key('chart-data-scroll')),matching:find.byType(Scrollable)).first);
     await tester.tap(jump);await tester.pumpAndSettle();
     final input=find.byKey(const Key('chart-data-jump-input'));
     final apply=find.byKey(const Key('chart-data-jump-apply'));
