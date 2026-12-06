@@ -2088,6 +2088,7 @@ class _ChartScreenState extends State<ChartScreen>
       series:series,symbol:_symbol,source:_selectedSymbol.source.name,
       timeframe:_mode==ChartMode.range?'Range':_timeframe,replay:_replay,
       priceKind:mode==ChartMode.heikinAshi?'Heikin-Ashi':mode==ChartMode.range?'BID Range':'OHLC',
+      sourceCandles:mode==ChartMode.heikinAshi?_actualCandles:null,
       selected:readout.index);
     final selected=await Navigator.of(context).push(MaterialPageRoute<int>(
       builder:(_)=>ChartDataWindowPage(data:window)));

@@ -224,6 +224,23 @@ void main() {
             'scrollBars':v.scrollBars,'logicalWidth':width,'logicalHeight':844,
             'pixelRatio':2,'theme':dark?'dark':'light'});
         }
+        Future<void> captureRoute(String phase,String boundaryKey) async {
+          final boundary=tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(Key(boundaryKey)));
+          final bytes=await tester.runAsync(()async{
+            final image=await boundary.toImage(pixelRatio:2);
+            try{
+              final png=await image.toByteData(format:ui.ImageByteFormat.png);
+              return png!.buffer.asUint8List(png.offsetInBytes,png.lengthInBytes);
+            }finally{image.dispose();}
+          });
+          expect(bytes,isNotNull);
+          final name='$prefix-$phase.png';
+          File('${dir.path}/$name').writeAsBytesSync(bytes!);
+          evidence.add({'file':name,'phase':phase,'route':boundaryKey,
+            'logicalWidth':width,'logicalHeight':844,'pixelRatio':2,
+            'theme':dark?'dark':'light'});
+        }
         double contrast(Color a,Color b){
           final x=a.computeLuminance(),y=b.computeLuminance();
           return (math.max(x,y)+.05)/(math.min(x,y)+.05);
@@ -353,13 +370,15 @@ void main() {
         await tester.ensureVisible(data);
         await tester.tap(data);
         await tester.pumpAndSettle();
-        await capture('data-window');
+        await captureRoute('data-window','chart-data-evidence-root');
         final range=find.byKey(const Key('chart-data-range'));
         await tester.ensureVisible(range);
         await tester.tap(range);
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('chart-range-copy')),findsOneWidget);
-        await capture('data-range');
+        final copy=find.byKey(const Key('chart-range-copy'));
+        await tester.scrollUntilVisible(copy,150);
+        expect(tester.widget<FilledButton>(copy).onPressed,isNotNull);
+        await captureRoute('data-range','chart-range-evidence-root');
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         await tester.binding.handlePopRoute();

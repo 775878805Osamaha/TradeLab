@@ -47,11 +47,30 @@ void main(){
     expect(d.locate(1,[TradeCandle(12,15,11,13)],[2000]),isNull);
     expect(d.locate(2,d.candles,d.timestamps),isNull);
   });
+  test('Heikin Ashi separates original prices, limits future data and protects reserved columns',(){
+    final d=ChartDataWindow(candles:[TradeCandle(10,14,9,11)],
+      sourceCandles:[TradeCandle(12,15,10,14),TradeCandle(99,100,98,99)],
+      timestamps:[1000,2000],series:{'Close':[999],'Source Close':[999],'RSI':[30,99]},
+      symbol:'BTCUSDT',source:'binance',timeframe:'1m',replay:true,selected:0,
+      priceKind:'Heikin-Ashi');
+    expect(d.hasSourcePrices,isTrue);
+    expect(d.sourceCandles!.length,1);
+    expect(d.valuesAt(0)['Close'],11);
+    expect(d.valuesAt(0)['Source Close'],14);
+    expect(d.statistics(0,0).close,11);
+    expect(d.statistics(0,0,source:true).close,14);
+    expect(d.csv(0,0),contains('"Source Close"'));
+    expect(d.csv(0,0),isNot(contains('999.0')));
+    expect(()=>d.statistics(0,1,source:true),throwsRangeError);
+    expect(()=>sample().statistics(0,1,source:true),throwsStateError);
+  });
   testWidgets('range controls calculate selected rows and offer bounded export',(tester)async{
     await tester.pumpWidget(MaterialApp(home:ChartDataRangePage(data:sample(),selected:1)));
     expect(find.byKey(const Key('chart-range-slider')),findsOneWidget);
     expect(find.text('2 شمعة'),findsOneWidget);
-    expect(tester.widget<FilledButton>(find.byKey(const Key('chart-range-copy'))).onPressed,isNotNull);
+    final copy=find.byKey(const Key('chart-range-copy'));
+    await tester.scrollUntilVisible(copy,150);
+    expect(tester.widget<FilledButton>(copy).onPressed,isNotNull);
     expect(tester.takeException(),isNull);
   });
   testWidgets('data window steps and cannot advance beyond revealed bars',(tester)async{

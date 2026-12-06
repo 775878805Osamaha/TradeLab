@@ -6,13 +6,17 @@ class ChartDataWindow {
   ChartDataWindow({required List<TradeCandle> candles,required List<int> timestamps,
     required Map<String,List<double?>> series,required this.symbol,required this.source,
     required this.timeframe,required this.replay,required int selected,
-    this.priceKind='OHLC'})
+    this.priceKind='OHLC', List<TradeCandle>? sourceCandles})
     : candles=List.unmodifiable(candles),
+      sourceCandles=sourceCandles==null?null:List<TradeCandle>.unmodifiable(sourceCandles.take(candles.length)),
       timestamps=List.unmodifiable(timestamps.take(candles.length)),
       series=Map.unmodifiable({for(final e in series.entries)
         e.key:List<double?>.unmodifiable(e.value.take(candles.length))}),
       initial=selected.clamp(0,math.max(0,candles.length-1)).toInt();
   final List<TradeCandle> candles;
+  final List<TradeCandle>? sourceCandles;
+  static const sourceColumns=['Source Open','Source High','Source Low','Source Close'];
+  bool get hasSourcePrices=>sourceCandles!=null && sourceCandles!.length==count;
   final List<int> timestamps;
   final Map<String,List<double?>> series;
   final String symbol,source,timeframe,priceKind;
@@ -34,7 +38,15 @@ class ChartDataWindow {
     return {
       'Open':c.open,'High':c.high,'Low':c.low,'Close':c.close,
       'Change':change,'Change %':change!=null&&previous!=0?change/previous!*100:null,
-      for(final e in series.entries)e.key:index<e.value.length?e.value[index]:null,
+      if(hasSourcePrices)...{
+        'Source Open':sourceCandles![index].open,
+        'Source High':sourceCandles![index].high,
+        'Source Low':sourceCandles![index].low,
+        'Source Close':sourceCandles![index].close,
+      },
+      for(final e in series.entries)
+        if(!baseColumns.contains(e.key)&&!sourceColumns.contains(e.key))
+          e.key:index<e.value.length?e.value[index]:null,
     };
   }
   String copyAt(int index)=>[
@@ -77,14 +89,16 @@ class ChartDataWindow {
   }
 
   ({int count,double open,double high,double low,double close,double? changePercent})
-      statistics(int start,int end){
+      statistics(int start,int end,{bool source=false}){
     _validateRange(start,end);
+    if(source&&!hasSourcePrices)throw StateError('No aligned source prices');
+    final bars=source?sourceCandles!:candles;
     var high=double.negativeInfinity,low=double.infinity;
     for(var i=start;i<=end;i++){
-      high=math.max(high,candles[i].high);
-      low=math.min(low,candles[i].low);
+      high=math.max(high,bars[i].high);
+      low=math.min(low,bars[i].low);
     }
-    final open=candles[start].open,close=candles[end].close;
+    final open=bars[start].open,close=bars[end].close;
     return (count:end-start+1,open:open,high:high,low:low,close:close,
       changePercent:open!=0&&open.isFinite&&close.isFinite?(close/open-1)*100:null);
   }
@@ -97,7 +111,8 @@ class ChartDataWindow {
   String csv(int start,int end){
     _validateRange(start,end);
     if(end-start+1>maxExportRows)throw RangeError('Export limit exceeded');
-    final columns=[...baseColumns,...series.keys.where((k)=>!baseColumns.contains(k))];
+    final columns=[...baseColumns,if(hasSourcePrices)...sourceColumns,
+      ...series.keys.where((k)=>!baseColumns.contains(k)&&!sourceColumns.contains(k))];
     final out=StringBuffer();
     out.writeln(['Symbol','Source','Interval','Price kind','Replay','UTC',...columns]
       .map(_csvCell).join(','));

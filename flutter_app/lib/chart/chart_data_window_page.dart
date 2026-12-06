@@ -16,7 +16,8 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
   @override
   Widget build(BuildContext context){
     final d=widget.data;
-    return Scaffold(appBar:AppBar(title:const Text('نافذة البيانات'),actions:[
+    return RepaintBoundary(key:const Key('chart-data-evidence-root'),
+      child:Scaffold(appBar:AppBar(title:const Text('نافذة البيانات'),actions:[
       IconButton(key:const Key('chart-data-copy'),tooltip:'نسخ قيم الشمعة',
         onPressed:d.count==0?null:()async{
           try{
@@ -36,6 +37,8 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         Text(d.replay?'لقطة من الشموع المكشوفة عند فتح النافذة':'لقطة ثابتة من الشموع المحملة عند فتح النافذة'),
         if(d.priceKind=='Heikin-Ashi')
           const Text('Heikin-Ashi: القيم المعروضة محسوبة وليست أسعار تنفيذ السوق.'),
+        if(d.hasSourcePrices)
+          const Text('Source OHLC: أسعار الشموع الأصلية من المصدر، معروضة منفصلة عن القيم المحسوبة.'),
         const SizedBox(height:12),
         Text(d.timestampAt(_index)??'لا يوجد توقيت موثق',textDirection:TextDirection.ltr,
           key:const Key('chart-data-time')),
@@ -69,7 +72,7 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
           onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(
             builder:(_)=>ChartDataRangePage(data:d,selected:_index))),
           icon:const Icon(Icons.dataset_outlined),label:const Text('إحصاءات النطاق ونسخ CSV')),
-      ])));
+      ]))));
   }
 }
 
@@ -84,6 +87,7 @@ class _ChartDataRangePageState extends State<ChartDataRangePage>{
   late int _start=(widget.selected-99).clamp(0,widget.data.count-1).toInt();
   late int _end=widget.selected;
   bool _copying=false;
+  bool _sourceStats=false;
   Future<void> _copy()async{
     setState(()=>_copying=true);
     try{
@@ -102,9 +106,10 @@ class _ChartDataRangePageState extends State<ChartDataRangePage>{
     final d=widget.data;
     if(d.count==0)return Scaffold(appBar:AppBar(title:const Text('إحصاءات النطاق')),
       body:const Center(child:Text('لا توجد بيانات')));
-    final stats=d.statistics(_start,_end);
+    final stats=d.statistics(_start,_end,source:_sourceStats);
     final allowed=stats.count<=ChartDataWindow.maxExportRows;
-    return Scaffold(appBar:AppBar(title:const Text('إحصاءات النطاق')),
+    return RepaintBoundary(key:const Key('chart-range-evidence-root'),
+      child:Scaffold(appBar:AppBar(title:const Text('إحصاءات النطاق')),
       body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
         Text('${d.symbol} · ${d.timeframe} · ${d.priceKind}',textDirection:TextDirection.ltr,
           style:Theme.of(context).textTheme.titleLarge),
@@ -121,6 +126,11 @@ class _ChartDataRangePageState extends State<ChartDataRangePage>{
             onPressed:()=>setState((){_end=d.count-1;_start=(d.count-count).clamp(0,_end).toInt();})),
           ActionChip(label:const Text('الكل'),onPressed:()=>setState((){_start=0;_end=d.count-1;})),
         ]),
+        if(d.hasSourcePrices)
+          SwitchListTile(key:const Key('chart-range-source-prices'),
+            title:const Text('إحصاءات الأسعار الأصلية'),
+            subtitle:const Text('لا يغير هذا الخيار قيم الشارت أو المؤشرات.'),
+            value:_sourceStats,onChanged:(v)=>setState(()=>_sourceStats=v)),
         const Divider(),
         for(final e in <String,double?>{
           'الافتتاح':stats.open,'الأعلى':stats.high,'الأدنى':stats.low,
@@ -129,11 +139,11 @@ class _ChartDataRangePageState extends State<ChartDataRangePage>{
           title:Text(e.key),trailing:Text(ChartDataWindow.format(e.value),textDirection:TextDirection.ltr)),
         Text('${stats.count} شمعة',key:const Key('chart-range-total')),
         const SizedBox(height:12),
-        Text(allowed?'CSV يتضمن توقيت UTC وOHLC وقيم المؤشرات الظاهرة. القيم الناقصة تبقى فارغة.':
+        Text(allowed?(d.hasSourcePrices?'CSV يتضمن OHLC المحسوب والأصلي في أعمدة مستقلة وقيم المؤشرات الظاهرة.':'CSV يتضمن توقيت UTC وOHLC وقيم المؤشرات الظاهرة. القيم الناقصة تبقى فارغة.'):
           'حدد 5000 شمعة أو أقل للنسخ. لا يتم اقتطاع البيانات تلقائيًا.'),
         FilledButton.icon(key:const Key('chart-range-copy'),
           onPressed:allowed&&!_copying?_copy:null,icon:const Icon(Icons.copy),
           label:const Text('نسخ CSV')),
-      ])));
+      ]))));
   }
 }
