@@ -160,7 +160,7 @@ class ChartStudyEngine {
   static List<double?> _choppiness(List<TradeCandle> candles, int length) {
     final out = List<double?>.filled(candles.length, null);
     final window = ChartRollingExtrema(length);
-    final tr = List<double?>.filled(candles.length, null);
+    final tr = List<double?>.filled(length, null);
     var total = 0.0, valid = 0;
     for (var i = 0; i < candles.length; i++) {
       final c = candles[i];
@@ -168,12 +168,11 @@ class ChartStudyEngine {
       final previous = i == 0 ? c.close : candles[i - 1].close;
       final value = i == 0 ? c.high - c.low : math.max(c.high - c.low,
           math.max((c.high - previous).abs(), (c.low - previous).abs()));
-      if (value.isFinite && value >= 0 && c.high >= c.low) {
-        tr[i] = value; total += value; valid++;
-      }
-      if (i >= length && tr[i - length] != null) {
-        total -= tr[i - length]!; valid--;
-      }
+      final slot=i%length, old=tr[slot];
+      final sample=value.isFinite && value>=0 && c.high>=c.low?value:null;
+      if(sample!=null){total+=sample;valid++;}
+      if(i>=length&&old!=null){total-=old;valid--;}
+      tr[slot]=sample;
       if (range == null || valid != length || range.high <= range.low || total <= 0) continue;
       final ratio = total / (range.high - range.low);
       if (ratio.isFinite && ratio > 0) out[i] = 100 * math.log(ratio) / math.log(length);
