@@ -319,6 +319,21 @@ class _ChartScreenState extends State<ChartScreen>
   Offset? _crosshair;
   double? _studyCrosshairX;
   double? get _sharedCrosshairX => _crosshair?.dx ?? _studyCrosshairX;
+
+  void _remapInspection(ChartViewport previous,ChartViewport next,
+      double oldWidth,double newWidth,int count){
+    final x=_sharedCrosshairX;
+    if(x==null)return;
+    final mapped=ChartCrosshairSnap.remap(previous:previous,next:next,
+      touchX:x,oldWidth:oldWidth,newWidth:newWidth,candleCount:count);
+    if(mapped==null){
+      _crosshair=null;_studyCrosshairX=null;
+    }else if(_crosshair case final point?){
+      _crosshair=Offset(mapped,point.dy);
+    }else{
+      _studyCrosshairX=mapped;
+    }
+  }
   Timer? _replayTimer;
   ReplayPlaybackSpeed _replaySpeed = ReplayPlaybackSpeed.normal;
   final ReplayTrainingSession _training = ReplayTrainingSession();
@@ -939,7 +954,8 @@ class _ChartScreenState extends State<ChartScreen>
         }
       },
       onLongPressStart: (details) {
-        if (candles.isEmpty || details.localPosition.dx > plotWidth) return;
+        if (candles.isEmpty || !details.localPosition.isFinite ||
+            details.localPosition.dx<0 || details.localPosition.dx > plotWidth) return;
         _momentum.stop();
         setState(() {
           _crosshair = null;
@@ -1548,6 +1564,10 @@ class _ChartScreenState extends State<ChartScreen>
             newIndex: newAnchorIndex,
           );
         }
+        // Rebuilt Range OHLC may have different identities even at the
+        // same tick anchor; a stale crosshair must not select another bar.
+        _crosshair=null;
+        _studyCrosshairX=null;
         _rangeHistoryTicks = combined;
         _rangeOlderCursorMs = fromMs - 1;
         _actualRange = timeline.bars;
@@ -2451,6 +2471,7 @@ class _ChartScreenState extends State<ChartScreen>
         _symbolSettings = preset.symbol!;
         _manualPriceScale = null;
         _viewport = _viewport.withRightMarginBars(_panelSettings.rightMarginBars.toDouble());
+        _crosshair=null;_studyCrosshairX=null;
       }
     });
     if (!preset.indicatorOnly) {
@@ -3586,15 +3607,17 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _zoomBy(double factor) {
     _momentum.stop();
-    final width = math.max(80.0, MediaQuery.sizeOf(context).width - 61);
+    final width = _momentumPlotWidth;
     final count = _displayCandles.length;
-    setState(() => _viewport = _viewport.pinch(
-          scale: factor,
-          initialFocalX: width / 2,
-          currentFocalX: width / 2,
-          plotWidth: width,
-          candleCount: count,
-        ));
+    final previous=_viewport;
+    final anchor=_sharedCrosshairX??width/2;
+    final next=previous.pinch(scale:factor,initialFocalX:anchor,
+      currentFocalX:anchor,plotWidth:width,candleCount:count);
+    if(next==previous)return;
+    setState((){
+      _remapInspection(previous,next,width,width,count);
+      _viewport=next;
+    });
   }
 
   _DrawingSnapshot _snapshotDrawings() => (
@@ -4742,8 +4765,11 @@ class _ChartScreenState extends State<ChartScreen>
           setState(() {
             _panelSettings = updated;
             _manualPriceScale = null;
+            final previous=_viewport;
             _viewport = _viewport.withRightMarginBars(
               updated.rightMarginBars.toDouble());
+            _remapInspection(previous,_viewport,_momentumPlotWidth,
+              _momentumPlotWidth,_displayCandles.length);
             _panelSettingsOpen = false;
           });
           unawaited(_savePanelSettings(updated));
@@ -4813,6 +4839,10 @@ class _ChartScreenState extends State<ChartScreen>
         flex: sharedRuler&&!allCollapsed ? ((1 - _effectiveStudyFraction) * 100).round() : 100,
         child: LayoutBuilder(builder: (context, constraints) {
           final plotWidth = math.max(1.0, constraints.maxWidth - 61);
+          if(_momentumPlotWidth!=plotWidth){
+            _momentum.stop();
+            _remapInspection(_viewport,_viewport,_momentumPlotWidth,plotWidth,candles.length);
+          }
           _momentumPlotWidth = plotWidth;
           if (sharedRuler&&!allCollapsed) {
             _studyResizeExtent = constraints.maxHeight /
@@ -5026,7 +5056,9 @@ class _ChartScreenState extends State<ChartScreen>
               setState(() { _viewport = _freshViewport(); _crosshair = null; _studyCrosshairX = null; });
             },
             onLongPressStart: (details) {
-              if (candles.isEmpty || details.localPosition.dx > plotWidth ||
+              if (candles.isEmpty || !details.localPosition.isFinite ||
+                  details.localPosition.dx<0 || details.localPosition.dy<0 ||
+                  details.localPosition.dx > plotWidth ||
                   details.localPosition.dy > priceScale.height) return;
               _momentum.stop();
               setState(() {

@@ -476,6 +476,27 @@ void main() {
       plotWidth: 300, candleCount: 90).index, isNull);
   });
 
+  test('crosshair remaps the same source candle across resize and zoom',(){
+    const v=ChartViewport(barWidth:10,scrollBars:8,rightMarginBars:3);
+    final x=v.chartX(index:80,candleCount:100,plotWidth:320);
+    final next=v.pinch(scale:1.5,initialFocalX:x,currentFocalX:x,
+      plotWidth:320,candleCount:100);
+    final remapped=ChartCrosshairSnap.remap(previous:v,next:next,
+      touchX:x+2,oldWidth:320,newWidth:480,candleCount:100);
+    expect(remapped,isNotNull);
+    expect(next.indexAt(x:remapped!,plotWidth:480,candleCount:100),80);
+    expect(ChartCrosshairSnap.remap(previous:v,next:v,touchX:x,
+      oldWidth:320,newWidth:40,candleCount:100),isNull);
+    expect(ChartCrosshairSnap.remap(previous:v,next:v,touchX:double.nan,
+      oldWidth:320,newWidth:480,candleCount:100),isNull);
+    const blank=ChartViewport(scrollBars:-10);
+    expect(ChartCrosshairSnap.remap(previous:blank,next:v,touchX:319,
+      oldWidth:320,newWidth:480,candleCount:100),isNull);
+    expect(ChartCrosshairSnap.resolve(viewport:v,touchX:-1,
+      plotWidth:320,candleCount:100).index,isNull);
+    expect(ChartCrosshairSnap.resolve(viewport:v,touchX:321,
+      plotWidth:320,candleCount:100).index,isNull);
+  });
   test('time ruler gives major marks priority without covering inspection', () {
     final layout = ChartTimeAxisLabelLayout(plotWidth: 300, leftInset: 0);
     expect(layout.reserve(left: 200, right: 260), isTrue);
