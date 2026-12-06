@@ -7,6 +7,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_annotations.dart';
 
 void main() {
+  test('custom Fibonacci levels validate and survive all anchor operations',(){
+    const p=ChartPattern(tool:ChartDrawingTool.fibonacci,start:ChartAnchor(1,100),end:ChartAnchor(5,120));
+    final settings=ChartFibSettings.parse('0, .5, 1, 1.618',reverse:true,extendLeft:true,extendRight:false)!;
+    final a=p.styled(fibSettings:settings);
+    expect(a.ratios,[0,.5,1,1.618]);
+    expect(a.fibonacciPrice(0),120);
+    expect(a.fibonacciPrice(1),100);
+    expect(a.fibSettings.bounds(20,80,300),(0.0,80.0));
+    for(final b in [a.shifted(20),a.moved(1,5),a.reanchored(2,6),
+      a.withEndpoint(ChartAnchorEndpoint.end,const ChartAnchor(6,130)),a.styled(strokeWidth:2),
+      a.withCoordinates(first:a.start,last:a.end,revealedCount:20)!]){
+      expect(b.fibSettings,same(settings));
+    }
+    for(final bad in ['', '0,0', 'NaN', 'Infinity', '21']){
+      expect(ChartFibSettings.parse(bad,reverse:false,extendLeft:false,extendRight:true),isNull);
+    }
+  });
   testWidgets('coordinate editor rejects future bars and applies exact prices atomically',(tester)async{
     const before=ChartPattern(tool:ChartDrawingTool.modifiedSchiffPitchfork,
       start:ChartAnchor(1,100),end:ChartAnchor(3,110),offsetAnchor:ChartAnchor(4,105),

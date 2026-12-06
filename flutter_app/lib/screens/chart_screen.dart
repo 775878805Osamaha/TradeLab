@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../chart/chart_annotations.dart';
 import '../chart/chart_drawing_coordinates.dart';
+import '../chart/chart_fib_settings_dialog.dart';
 import '../chart/chart_drawing_workspace.dart';
 import '../chart/chart_layout_library.dart';
 import '../chart/chart_line_geometry.dart';
@@ -3642,8 +3643,10 @@ class _ChartScreenState extends State<ChartScreen>
         final from = pattern.tool == ChartDrawingTool.fibonacciExtension && offset != null
           ? _viewport.chartX(index: offset.index, candleCount: visibleCount, plotWidth: width)
           : math.min(x1, x2);
-        final left = from - 15;
-        if (position.dx >= left && position.dx <= width &&
+        final endX=pattern.tool==ChartDrawingTool.fibonacciExtension&&offset!=null
+          ? from+(x2-x1).abs():math.max(x1,x2);
+        final (left,right)=pattern.fibSettings.bounds(from,endX,width);
+        if (position.dx >= left-15 && position.dx <= right+15 &&
             pattern.ratios.any((ratio) =>
               (scale.y(pattern.fibonacciPrice(ratio)) - position.dy).abs() < 17)) return i;
         if (pattern.tool == ChartDrawingTool.fibonacciExtension && offset != null) {
@@ -4269,6 +4272,18 @@ class _ChartScreenState extends State<ChartScreen>
                       count!=_displayCandles.length||selected>=_patterns.length||
                       !identical(before,_patterns[selected]))return;
                     setState((){_saveDrawingUndo();_patterns[selected]=changed;});
+                    updateSheet((){});
+                  }),
+                if(pattern.tool.fibonacciTool)ListTile(
+                  key:const Key('drawing-edit-fib-levels'),leading:const Icon(Icons.tune),
+                  title:const Text('مستويات فيبوناتشي'),
+                  onTap:()async{
+                    final before=_patterns[selected],revision=_loadRevision;
+                    final settings=await showDialog<ChartFibSettings>(context:sheetContext,
+                      builder:(_)=>ChartFibSettingsDialog(pattern:before));
+                    if(!mounted||!sheetContext.mounted||settings==null||revision!=_loadRevision||
+                      selected>=_patterns.length||!identical(before,_patterns[selected]))return;
+                    setState((){_saveDrawingUndo();_patterns[selected]=before.styled(fibSettings:settings);});
                     updateSheet((){});
                   }),
                 if (pattern.tool.hasRatioLabels || pattern.tool.hasMeasurementLabels)
@@ -5733,14 +5748,18 @@ class _CandleChartPainter extends CustomPainter {
           canvas.drawLine(Offset(x1, y1), Offset(x2, y2), drawingPaint);
           canvas.drawLine(Offset(x2, y2), Offset(ox, y(offset.price)), drawingPaint);
         }
-        for (final ratio in drawing.ratios) {
+        final endX=extension&&offset!=null?fromX+(x2-x1).abs():math.max(x1,x2);
+        final (left,right)=drawing.fibSettings.bounds(fromX,endX,axis);
+        final clippedLeft=math.max(0.0,left),clippedRight=math.min(axis,right);
+        if(clippedLeft<=clippedRight)for (final ratio in drawing.ratios) {
           final price = drawing.fibonacciPrice(ratio);
           final levelY = y(price);
-          canvas.drawLine(Offset(fromX, levelY),
-              Offset(axis, levelY), drawingPaint);
+          if(!levelY.isFinite||levelY<0||levelY>chartHeight)continue;
+          canvas.drawLine(Offset(clippedLeft, levelY),
+              Offset(clippedRight, levelY), drawingPaint);
           if (drawing.showLabels) {
             _text(canvas, '${(ratio * 100).toStringAsFixed(1)}% ${price.toStringAsFixed(decimals)}',
-                Offset(fromX + 5, levelY - 13), color, 10);
+                Offset(clippedLeft + 5, levelY - 13), color, 10);
           }
         }
       } else {
