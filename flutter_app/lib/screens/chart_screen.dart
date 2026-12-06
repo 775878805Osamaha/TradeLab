@@ -217,7 +217,7 @@ class _ChartScreenState extends State<ChartScreen>
   List<ChartStudy> get _visibleStudies =>
     _activeStudies.where((study) => !_hiddenStudies.contains(study)).toList(growable: false);
   final Map<ChartStudy, ChartStudyParameters> _studyParameters = {};
-  final Map<ChartStudy, double> _studyVerticalZoom = {};
+  final Map<ChartStudy, ChartStudyScaleTransform> _studyVerticalZoom = {};
   final Map<ChartStudy, double> _studyPaneHeights = {};
   ChartStudyParameters _parametersFor(ChartStudy study) =>
       _studyParameters[study] ?? study.defaults;
@@ -916,15 +916,15 @@ class _ChartScreenState extends State<ChartScreen>
         viewport: _viewport, candleCount: candles.length,
         crosshairX: _sharedCrosshairX, panel: _panelSettings,
         timestamps: _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps,
-        verticalZoom: _studyVerticalZoom[study] ?? 1,
+        scaleTransform: _studyVerticalZoom[study] ?? ChartStudyScaleTransform.automatic,
         appearance:_studyAppearance[study]??StudyAppearance.standard,
-        onAxisDrag: (dy) {
-          if (!dy.isFinite) return;
+        onAxisZoom: (dy,anchor) {
+          if (!dy.isFinite||!anchor.isFinite) return;
           _momentum.stop();
           setState(() {
             _crosshair = null; _studyCrosshairX = null;
-            _studyVerticalZoom[study] = ((_studyVerticalZoom[study] ?? 1) *
-              math.exp((dy / 90).clamp(-2.0, 2.0))).clamp(.1,10.0).toDouble();
+            _studyVerticalZoom[study] = (_studyVerticalZoom[study] ??
+              ChartStudyScaleTransform.automatic).drag(dy,anchor);
           });
         },
         onAxisReset: () {
