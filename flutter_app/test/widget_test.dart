@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:tradelab_flutter/chart/chart_time_ruler.dart';
+import 'package:tradelab_flutter/chart/chart_time_axis_gesture.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:tradelab_flutter/chart/chart_indicator_preferences.dart';
 import 'package:tradelab_flutter/chart/chart_type_sheet.dart';
@@ -16,6 +17,50 @@ import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/main.dart';
 
 void main() {
+  testWidgets('time ruler captures first touch, isolates timezone and supports accessibility',
+      (tester) async {
+    final samples = <(double, double)>[];
+    var starts = 0;
+    var resets = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
+      child: SizedBox(width: 320, height: 40, child: ChartTimeAxisGesture(
+        key: const Key('test-ruler'), plotWidth: 259,
+        onStart: () => starts++,
+        onZoom: (dx, anchor) => samples.add((dx, anchor)),
+        onReset: () => resets++,
+        child: const SizedBox.expand(),
+      )),
+    ))));
+    final rect = tester.getRect(find.byKey(const Key('test-ruler')));
+    final touch = await tester.startGesture(rect.topLeft + const Offset(60, 20));
+    await touch.moveBy(const Offset(35, 0));
+    await touch.moveBy(const Offset(15, 0));
+    await touch.up();
+    await tester.pumpAndSettle();
+    expect(starts, 1);
+    expect(samples, isNotEmpty);
+    expect(samples.every((sample) => (sample.$2 - 60).abs() < .01), isTrue);
+    expect(samples.fold<double>(0, (sum, sample) => sum + sample.$1),
+      closeTo(50, .01));
+
+    final count = samples.length;
+    await tester.dragFrom(rect.topLeft + const Offset(290, 20),
+      const Offset(-45, 0));
+    await tester.pumpAndSettle();
+    expect(samples.length, count);
+    expect(starts, 1);
+
+    final semantics = tester.widget<Semantics>(find.byWidgetPredicate((w) =>
+      w is Semantics && w.properties.label == 'مقياس الزمن'));
+    semantics.properties.onIncrease!();
+    expect(samples.last, (24.0,129.5));
+    semantics.properties.onDecrease!();
+    expect(samples.last, (-24.0,129.5));
+    semantics.properties.onTap!();
+    expect(resets, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   Future<void> openAtPhoneSize(WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
