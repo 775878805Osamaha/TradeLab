@@ -346,13 +346,13 @@ void main() {
         final studyAxis = find.byKey(const Key('study-axis-macd'));
         await tester.drag(studyAxis,const Offset(0,-24));
         await tester.pumpAndSettle();
-        expect(tester.widget<ChartStudyPane>(macd).verticalZoom,lessThan(1));
+        expect(tester.widget<ChartStudyPane>(macd).scaleTransform.factor,lessThan(1));
         await capture('study-axis-zoom');
         await tester.tap(studyAxis);
         await tester.pump(const Duration(milliseconds:70));
         await tester.tap(studyAxis);
         await tester.pumpAndSettle();
-        expect(tester.widget<ChartStudyPane>(macd).verticalZoom,1);
+        expect(tester.widget<ChartStudyPane>(macd).scaleTransform.factor,1);
         await capture('study-axis-reset');
         final gesture = await tester.startGesture(tester.getCenter(macd));
         await tester.pump(const Duration(milliseconds: 650));
