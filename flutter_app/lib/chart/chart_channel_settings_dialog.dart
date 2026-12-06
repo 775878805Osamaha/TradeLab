@@ -39,7 +39,7 @@ class _ChartChannelSettingsDialogState extends State<ChartChannelSettingsDialog>
               label:Container(width:20,height:20,decoration:BoxDecoration(color:Color(c),shape:BoxShape.circle)),
               onSelected:(_)=>setState(()=>_fillColor=c)),
         ]),
-        Text('عتامة التظليل: ${Math.round(0)}%'.replaceFirst('0%', '${(_opacity*100).round()}%')),
+        Text('عتامة التظليل: ${(_opacity*100).round()}%'),
         Slider(key:const Key('channel-fill-opacity'),value:_opacity,min:0,max:1,divisions:100,
           onChanged:(v)=>setState(()=>_opacity=v)),
       ],
