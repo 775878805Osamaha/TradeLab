@@ -27,21 +27,11 @@ class _ChartBookmarksPageState extends State<ChartBookmarksPage>{
     setState((){_busy=false;if(ok){_book=next;}else{_error='تعذر حفظ العلامة. لم تتغير البيانات المحفوظة.';}});
   }
   Future<void> _edit(int timestamp,String initial)async{
-    final controller=TextEditingController(text:initial);
-    try{
-      final name=await showDialog<String>(context:context,builder:(context)=>
-        StatefulBuilder(builder:(context,update)=>AlertDialog(
-          title:const Text('اسم العلامة'),
-          content:TextField(controller:controller,maxLength:64,
-            key:const Key('chart-bookmark-name'),onChanged:(_)=>update((){})),
-          actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
-            FilledButton(key:const Key('chart-bookmark-save'),
-              onPressed:ChartBookmarkBook.validName(controller.text)?
-                ()=>Navigator.pop(context,controller.text):null,child:const Text('حفظ'))])));
-      if(!mounted||name==null)return;
-      try{await _write(_book.save(widget.scope,timestamp,name));}
-      on FormatException{setState(()=>_error='تعذر إضافة العلامة. الحد الأقصى 100 علامة.');}
-    }finally{controller.dispose();}
+    final name=await showDialog<String>(context:context,builder:(_)=>
+      _BookmarkNameDialog(initial:initial));
+    if(!mounted||name==null)return;
+    try{await _write(_book.save(widget.scope,timestamp,name));}
+    on FormatException{setState(()=>_error='تعذر إضافة العلامة. الحد الأقصى 100 علامة.');}
   }
   Future<void> _delete(ChartBookmark bookmark)async{
     final confirmed=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
@@ -56,7 +46,7 @@ class _ChartBookmarksPageState extends State<ChartBookmarksPage>{
     final selected=widget.selected;
     final canAdd=selected!=null&&selected<widget.timestamps.length&&selected>=0&&
       ChartBookmarkBook.locate(widget.timestamps[selected],widget.timestamps,widget.revealedCount)==selected;
-    return Scaffold(appBar:AppBar(title:const Text('علامات الشارت')),
+    return PopScope(canPop:!_busy,child:Scaffold(appBar:AppBar(title:const Text('علامات الشارت')),
       body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
         const Text('علامات محلية خاصة بالرمز والفريم والمصدر الحالي. لا تنشئ أوامر تداول.'),
         const SizedBox(height:12),
@@ -87,6 +77,28 @@ class _ChartBookmarksPageState extends State<ChartBookmarksPage>{
               PopupMenuItem(value:'delete',child:Text('حذف')),
             ])));
         }),
-      ])));
+      ]))));
   }
+}
+
+/// The route owns the controller until its exit animation has finished.
+class _BookmarkNameDialog extends StatefulWidget{
+  const _BookmarkNameDialog({required this.initial});
+  final String initial;
+  @override
+  State<_BookmarkNameDialog> createState()=>_BookmarkNameDialogState();
+}
+class _BookmarkNameDialogState extends State<_BookmarkNameDialog>{
+  late final TextEditingController _controller=TextEditingController(text:widget.initial);
+  @override
+  void dispose(){_controller.dispose();super.dispose();}
+  @override
+  Widget build(BuildContext context)=>AlertDialog(
+    title:const Text('اسم العلامة'),
+    content:TextField(controller:_controller,maxLength:64,
+      key:const Key('chart-bookmark-name'),onChanged:(_)=>setState((){})),
+    actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
+      FilledButton(key:const Key('chart-bookmark-save'),
+        onPressed:ChartBookmarkBook.validName(_controller.text)?
+          ()=>Navigator.pop(context,_controller.text):null,child:const Text('حفظ'))]);
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_bookmarks.dart';
 import 'package:tradelab_flutter/chart/chart_bookmarks_page.dart';
+import 'package:tradelab_flutter/chart/chart_viewport.dart';
 
 void main(){
   test('bookmarks keep provider account timeframe scope and update without duplication',(){
@@ -21,6 +22,28 @@ void main(){
     expect(ChartBookmarkBook.locate(2000,[1000,2000,3000],2),1);
     expect(ChartBookmarkBook.locate(2000,[1000,2000,2000],3),isNull);
     expect(ChartBookmarkBook.locate(0,[0],1),isNull);
+  });
+  test('visible marks use confirmed unique bars and exclude replay and other scope',(){
+    final book=ChartBookmarkBook().save('A',1000,'first').save('A',2000,'second')
+      .save('B',3000,'other').save('A',4000,'future');
+    List<ChartBookmarkMark> marks({bool replay=false,bool range=false,List<int> times=const [1000,2000,3000,4000]})=>
+      book.visibleMarks(scope:'A',times:times,count:3,
+        viewport:const ChartViewport(barWidth:10),plotWidth:100,replay:replay,range:range);
+    expect(marks(),[(index:0,name:'first'),(index:1,name:'second')]);
+    expect(marks(replay:true),isEmpty);
+    expect(marks(range:true),isEmpty);
+    expect(marks(times:[1000,1000,3000]),isEmpty);
+  });
+  testWidgets('failed write does not display an unpersisted bookmark',(tester)async{
+    await tester.pumpWidget(MaterialApp(home:ChartBookmarksPage(
+      book:ChartBookmarkBook(),scope:'A',timestamps:const [1000],
+      revealedCount:1,selected:0,onSave:(_)async=>false)));
+    await tester.tap(find.byKey(const Key('chart-bookmark-add')));await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-bookmark-name')),'Unsaved');
+    await tester.tap(find.byKey(const Key('chart-bookmark-save')));await tester.pumpAndSettle();
+    expect(find.text('Unsaved'),findsNothing);
+    expect(find.textContaining('تعذر حفظ العلامة'),findsOneWidget);
+    expect(tester.takeException(),isNull);
   });
   testWidgets('save actual selected candle then open it by exact timestamp',(tester)async{
     ChartBookmarkBook saved=ChartBookmarkBook();

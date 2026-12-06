@@ -287,6 +287,15 @@ class _ChartScreenState extends State<ChartScreen>
   final _panelSettingsStorage = const FlutterSecureStorage();
   ChartBookmarkBook? _bookmarks;
   bool _bookmarkLoading=false;
+  late final Future<void> _bookmarkRestore;
+  Future<void> _restoreBookmarks()async{
+    try{
+      final book=ChartBookmarkBook.decode(await _panelSettingsStorage.read(key:ChartBookmarkBook.storageKey));
+      if(mounted)setState(()=>_bookmarks=book);
+    }catch(_){
+      // A failed or corrupt read must not be replaced by an empty book.
+    }
+  }
   ChartTouchGesture _touchGesture = ChartTouchGesture();
   late final AnimationController _momentum;
   double _previousMomentumX = 0;
@@ -421,6 +430,7 @@ class _ChartScreenState extends State<ChartScreen>
     _frameProfiler.attach();
     _priceAlerts.addListener(_onAlertBookChanged);
     unawaited(_priceAlerts.restore());
+    _bookmarkRestore=_restoreBookmarks();
     unawaited(_loadDrawingFavorites());
     unawaited(_loadPanelSettings());
     unawaited(_loadScaleSettings());
@@ -2076,7 +2086,11 @@ class _ChartScreenState extends State<ChartScreen>
     final scope=_alertScope,revision=_loadRevision;
     _bookmarkLoading=true;
     try{
-      _bookmarks??=ChartBookmarkBook.decode(await _panelSettingsStorage.read(key:ChartBookmarkBook.storageKey));
+      await _bookmarkRestore;
+      if(!mounted)return;
+      if(_bookmarks==null){
+        _bookmarks=ChartBookmarkBook.decode(await _panelSettingsStorage.read(key:ChartBookmarkBook.storageKey));
+      }
     }catch(_){
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content:Text('تعذر قراءة العلامات المحلية. لن تتم الكتابة فوق البيانات الحالية.')));
@@ -2091,7 +2105,7 @@ class _ChartScreenState extends State<ChartScreen>
         revealedCount:candles.length,selected:selected,onSave:(next)async{
           if(!mounted||revision!=_loadRevision||scope!=_alertScope||_replay||_mode==ChartMode.range)return false;
           await _panelSettingsStorage.write(key:ChartBookmarkBook.storageKey,value:next.encode());
-          _bookmarks=next;
+          if(mounted)setState(()=>_bookmarks=next);
           return true;
         })));
     if(!mounted||stamp==null||revision!=_loadRevision||scope!=_alertScope||_replay||_mode==ChartMode.range)return;
@@ -5036,6 +5050,10 @@ class _ChartScreenState extends State<ChartScreen>
                   levels: _drawingsVisible ? List<double>.unmodifiable(_levels) : const [],
                   alertLevels: _replay || _mode == ChartMode.range
                     ? const [] : _priceAlerts.levels(_alertScope),
+                  bookmarkMarks: _bookmarks?.visibleMarks(scope:_alertScope,
+                    times:_actualTimestamps,count:candles.length,viewport:_viewport,
+                    plotWidth:plotWidth,replay:_replay,range:_mode==ChartMode.range)
+                    ?? const [],
                   patterns: _drawingsVisible ? List<ChartPattern>.unmodifiable(_patterns) : const [],
                   shortPositions: _drawingsVisible ? List<ChartShortPosition>.unmodifiable(_shortPositions) : const [],
                   selectedLine: _drawing && _drawingsVisible ? _selectedLine : null,
@@ -5389,6 +5407,7 @@ class _CandleChartPainter extends CustomPainter {
     required this.studyCrosshairX,
     required this.levels,
     required this.alertLevels,
+    required this.bookmarkMarks,
     required this.patterns,
     required this.shortPositions,
     required this.selectedLine,
@@ -5421,6 +5440,7 @@ class _CandleChartPainter extends CustomPainter {
   final double? studyCrosshairX;
   final List<double> levels;
   final List<double> alertLevels;
+  final List<ChartBookmarkMark> bookmarkMarks;
   final List<ChartPattern> patterns;
   final List<ChartShortPosition> shortPositions;
   final int? selectedLine;
@@ -5738,6 +5758,35 @@ class _CandleChartPainter extends CustomPainter {
     }
     _paintShortPositions(canvas, scale, axis, candles.length, decimals);
     canvas.restore();
+    // Bookmark guides are visual only and cannot expand the price domain.
+    // Keep a compact bottom marker; avoid the time ruler and price labels.
+    if(!replayActive&&!rangeMode&&bookmarkMarks.isNotEmpty){
+      final ink=dark?const Color(0xFF64B5F6):const Color(0xFF2962FF);
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0,0,axis,chartHeight));
+      var lastLabelRight=-1.0;
+      for(final mark in bookmarkMarks){
+        final x=viewport.chartX(index:mark.index,candleCount:candles.length,plotWidth:axis);
+        if(!x.isFinite||x<0||x>axis)continue;
+        _configuredLine(canvas,Offset(x,0),Offset(x,chartHeight),
+          ink.withValues(alpha:.45),ChartGridStroke.dashed,.8);
+        final marker=Path()..moveTo(x-4,chartHeight-10)..lineTo(x+4,chartHeight-10)
+          ..lineTo(x+4,chartHeight-2)..lineTo(x,chartHeight-5)
+          ..lineTo(x-4,chartHeight-2)..close();
+        canvas.drawPath(marker,Paint()..color=ink);
+        final left=(x+6).clamp(0.0,axis).toDouble();
+        final labelWidth=math.min(90.0,axis-left);
+        if(labelWidth<30||left<lastLabelRight)continue;
+        final text=TextPainter(text:TextSpan(text:mark.name,
+          style:TextStyle(color:ink,fontSize:10,fontWeight:FontWeight.w600)),
+          textDirection:TextDirection.ltr,maxLines:1,ellipsis:'…')
+          ..layout(maxWidth:labelWidth);
+        text.paint(canvas,Offset(left,chartHeight-15));
+        lastLabelRight=left+text.width+6;
+        text.dispose();
+      }
+      canvas.restore();
+    }
     // All axis annotations are sourced from broker/market history already in
     // memory. Toggling settings never requests an additional OHLC candle.
     final occupiedAxis = ChartPriceLabelReservations(chartHeight);
@@ -6073,6 +6122,7 @@ class _CandleChartPainter extends CustomPainter {
       old.priceScale.referenceMode != priceScale.referenceMode || old.priceScale.referencePrice != priceScale.referencePrice ||
       !listEquals(old.levels, levels) ||
       !listEquals(old.alertLevels, alertLevels) ||
+      !listEquals(old.bookmarkMarks, bookmarkMarks) ||
       !listEquals(old.patterns, patterns) ||
       !listEquals(old.shortPositions, shortPositions) ||
       old.selectedLine != selectedLine || old.selectedPattern != selectedPattern ||

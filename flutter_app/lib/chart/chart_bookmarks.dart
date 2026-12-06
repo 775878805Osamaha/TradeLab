@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'chart_viewport.dart';
+
+typedef ChartBookmarkMark = ({int index,String name});
 
 /// A timestamp bookmark is scoped to a real provider, instrument, timeframe
 /// and (when applicable) account. It contains no price or trading orders.
@@ -52,6 +55,34 @@ class ChartBookmarkBook {
       book=book.save(scope,stamp,row['name'] as String);
     }
     return book;
+  }
+
+  /// Resolve only visible, unique source timestamps. Never emit marks for
+  /// Replay, Range, a different account, or a different instrument.
+  List<ChartBookmarkMark> visibleMarks({required String scope,
+      required List<int> times,required int count,required ChartViewport viewport,
+      required double plotWidth,required bool replay,required bool range}){
+    if(replay||range||count<=0||!plotWidth.isFinite||plotWidth<=0)return const [];
+    final scoped=forScope(scope);
+    if(scoped.isEmpty)return const [];
+    final (start,end)=viewport.visibleIndices(plotWidth:plotWidth,candleCount:count,overdraw:0);
+    if(start>=end)return const [];
+    final wanted={for(final b in scoped)b.timestamp:b.name};
+    final matches=<int,int>{};
+    final duplicates=<int>{};
+    for(var i=0;i<count&&i<times.length;i++){
+      final stamp=times[i];
+      if(!wanted.containsKey(stamp))continue;
+      if(matches.containsKey(stamp)){duplicates.add(stamp);}else{matches[stamp]=i;}
+    }
+    final result=<ChartBookmarkMark>[];
+    for(final entry in matches.entries){
+      if(duplicates.contains(entry.key)||entry.value<start||entry.value>=end)continue;
+      final x=viewport.chartX(index:entry.value,candleCount:count,plotWidth:plotWidth);
+      if(x>=0&&x<=plotWidth)result.add((index:entry.value,name:wanted[entry.key]!));
+    }
+    result.sort((a,b)=>a.index.compareTo(b.index));
+    return List.unmodifiable(result);
   }
 
   /// Exact lookup within the revealed prefix. Duplicate timestamps are
