@@ -107,6 +107,26 @@ void main() {
     expect(lines[1].end, const Offset(60, 15));
   });
 
+  test('parallel and Fibonacci channel support custom ratios and physical extension',(){
+    const a=Offset(20,80),b=Offset(60,40),c=Offset(45,30);
+    const settings=ChartChannelSettings(levels:[0,.5,1],extendLeft:true,extendRight:true,fill:true);
+    for(final tool in [ChartDrawingTool.parallelChannel,ChartDrawingTool.fibonacciChannel]){
+      final lines=ChartLineGeometry.strokes(tool:tool,start:a,end:b,offset:c,bounds:bounds,channelSettings:settings);
+      expect(lines.length,3);
+      expect(lines[1].start.dy-lines[1].end.dy,closeTo(lines[1].end.dx-lines[1].start.dx,1e-9));
+      final fill=ChartLineGeometry.channelFill(tool:tool,start:a,end:b,offset:c,bounds:bounds,settings:settings);
+      expect(fill.length,4);
+      expect(fill[3]-fill[0],const Offset(0,-25));
+      expect(fill.first.dx,lessThanOrEqualTo(0));
+    }
+    final reversed=ChartLineGeometry.strokes(tool:ChartDrawingTool.parallelChannel,
+      start:b,end:a,offset:c,bounds:bounds,
+      channelSettings:const ChartChannelSettings(levels:[0],extendRight:true));
+    expect(reversed.single.start,const Offset(100,0));
+    expect(reversed.single.end,a);
+    expect(ChartLineGeometry.channelFill(tool:ChartDrawingTool.parallelChannel,start:a,end:a,
+      offset:c,bounds:bounds,settings:settings),isEmpty);
+  });
   test('clipped drawings never extend into the right price scale', () {
     for (final type in ChartDrawingTool.values) {
       if (type == ChartDrawingTool.fibonacci ||

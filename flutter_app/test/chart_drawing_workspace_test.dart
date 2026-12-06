@@ -69,6 +69,24 @@ void main() {
     bad['patterns'][0]['fork']['levels']=[1,1];
     expect(()=>ChartDrawingWorkspace.decode(jsonEncode(bad),times,scope:scope),throwsFormatException);
   });
+  test('channel settings persist and remain unchanged during geometry edits',(){
+    final style=ChartChannelSettings.parse('0, .5, 1, 1.618',left:true,right:false,fill:true)!;
+    final p=ChartPattern(tool:ChartDrawingTool.parallelChannel,start:const ChartAnchor(1,100),
+      end:const ChartAnchor(5,120),offsetAnchor:const ChartAnchor(8,110),channelSettings:style);
+    final raw=ChartDrawingWorkspace.encode((<double>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),
+      times,scope:scope);
+    final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
+    expect(next.channelSettings.encode(),style.encode());
+    for(final edited in [next.shifted(2),next.moved(2,3),next.reanchored(2,6,offsetIndex:9),
+      next.styled(colorValue:0xFF123456),next.withEndpoint(ChartAnchorEndpoint.start,const ChartAnchor(2,105)),
+      next.withAnchors(first:const ChartAnchor(2,105),last:next.end,third:next.offsetAnchor)]){
+      expect(edited.channelSettings.encode(),style.encode());
+    }
+    expect(ChartChannelSettings.parse('1,1',left:false,right:true,fill:false),isNull);
+    final bad=jsonDecode(raw) as Map<String,dynamic>;
+    bad['patterns'][0]['channel']['levels']=[1,1];
+    expect(()=>ChartDrawingWorkspace.decode(jsonEncode(bad),times,scope:scope),throwsFormatException);
+  });
   test('roundtrip all drawing families exactly, even after prepending old history', () {
     final raw = ChartDrawingWorkspace.encode(snapshot, times, scope: scope);
     final newTimes = [times.first - 120000, times.first - 60000, ...times,

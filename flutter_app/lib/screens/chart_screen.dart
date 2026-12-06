@@ -11,6 +11,7 @@ import '../chart/chart_annotations.dart';
 import '../chart/chart_drawing_coordinates.dart';
 import '../chart/chart_fib_settings_dialog.dart';
 import '../chart/chart_pitchfork_settings_dialog.dart';
+import '../chart/chart_channel_settings_dialog.dart';
 import '../chart/chart_drawing_workspace.dart';
 import '../chart/chart_layout_library.dart';
 import '../chart/chart_line_geometry.dart';
@@ -3802,6 +3803,7 @@ class _ChartScreenState extends State<ChartScreen>
         final strokes = ChartLineGeometry.strokes(
           tool: pattern.tool,
           pitchforkSettings:pattern.pitchforkSettings,
+          channelSettings:pattern.channelSettings,
           start: Offset(x1, y1),
           end: Offset(x2, y2),
           offset: offset,
@@ -4453,6 +4455,17 @@ class _ChartScreenState extends State<ChartScreen>
                     if(!mounted||!sheetContext.mounted||settings==null||revision!=_loadRevision||
                       selected>=_patterns.length||!identical(before,_patterns[selected]))return;
                     setState((){_saveDrawingUndo();_patterns[selected]=before.styled(pitchforkSettings:settings);});
+                    updateSheet((){});
+                  }),
+                if(pattern.tool.configurableChannel)ListTile(
+                  key:const Key('drawing-edit-channel-levels'),leading:const Icon(Icons.tune),
+                  title:const Text('مستويات القناة والامتداد'),onTap:()async{
+                    final before=_patterns[selected],revision=_loadRevision;
+                    final settings=await showDialog<ChartChannelSettings>(context:sheetContext,
+                      builder:(_)=>ChartChannelSettingsDialog(pattern:before));
+                    if(!mounted||!sheetContext.mounted||settings==null||revision!=_loadRevision||
+                      selected>=_patterns.length||!identical(before,_patterns[selected]))return;
+                    setState((){_saveDrawingUndo();_patterns[selected]=before.styled(channelSettings:settings);});
                     updateSheet((){});
                   }),
                 if (pattern.tool.hasRatioLabels || pattern.tool.hasMeasurementLabels)
@@ -5890,11 +5903,19 @@ class _CandleChartPainter extends CustomPainter {
         final strokes = ChartLineGeometry.strokes(
           tool: drawing.tool,
           pitchforkSettings:drawing.pitchforkSettings,
+          channelSettings:drawing.channelSettings,
           start: Offset(x1, y1),
           end: Offset(x2, y2),
           offset: offset,
           bounds: Rect.fromLTWH(0, 0, axis, chartHeight),
         );
+        if(offset!=null&&drawing.channelSettings.fill){
+          final fill=ChartLineGeometry.channelFill(tool:drawing.tool,start:Offset(x1,y1),
+            end:Offset(x2,y2),offset:offset,bounds:Rect.fromLTWH(0,0,axis,chartHeight),
+            settings:drawing.channelSettings);
+          if(fill.isNotEmpty)canvas.drawPath(Path()..addPolygon(fill,true),
+            Paint()..color=color.withValues(alpha:.12));
+        }
         for (final stroke in strokes) {
           canvas.drawLine(stroke.start, stroke.end, drawingPaint);
         }
@@ -5907,11 +5928,8 @@ class _CandleChartPainter extends CustomPainter {
         }
         if (drawing.tool == ChartDrawingTool.fibonacciChannel &&
             drawing.showLabels && offset != null) {
-          final dx = x2 - x1, dy = y2 - y1;
-          final displacement = dx.abs() > 1e-8
-            ? Offset(0, offset.dy - (y1 + dy * (offset.dx - x1) / dx))
-            : Offset(offset.dx - x1, 0);
-          for (final ratio in ChartLineGeometry.channelRatios) {
+          final displacement=ChartLineGeometry.channelDisplacement(Offset(x1,y1),Offset(x2,y2),offset);
+          for (final ratio in drawing.channelSettings.ratiosFor(drawing.tool)) {
             final labelPoint = Offset(x1, y1) + displacement * ratio;
             if (labelPoint.dx < 0 || labelPoint.dx > axis - 25 ||
                 labelPoint.dy < 14 || labelPoint.dy > chartHeight) continue;

@@ -10,7 +10,39 @@ typedef ChartStroke = ({Offset start, Offset end});
 class ChartLineGeometry {
   const ChartLineGeometry._();
   static const timeZoneRatios = <int>[0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233];
-  static const channelRatios = <double>[0, .236, .382, .5, .618, .786, 1, 1.618, 2.618];
+  static const channelRatios = ChartChannelSettings.fibonacciLevels;
+
+  static Offset channelDisplacement(Offset start,Offset end,Offset offset){
+    final dx=end.dx-start.dx,dy=end.dy-start.dy;
+    return dx.abs()>1e-8?Offset(0,offset.dy-(start.dy+dy*(offset.dx-start.dx)/dx)):
+      Offset(offset.dx-start.dx,0);
+  }
+
+  /// A finite quadrilateral covering the visible portion between ratios 0 and 1.
+  /// The painter clips it to the plot; no market data is synthesized.
+  static List<Offset> channelFill({required ChartDrawingTool tool,required Offset start,
+      required Offset end,required Offset offset,required Rect bounds,
+      required ChartChannelSettings settings}){
+    if(!tool.configurableChannel||!settings.fill||!start.isFinite||!end.isFinite||!offset.isFinite)return [];
+    final d=end-start,shift=channelDisplacement(start,end,offset);
+    final magnitude=d.distanceSquared;
+    if(!magnitude.isFinite||magnitude<1e-10||!shift.isFinite||shift.distanceSquared<1e-10)return [];
+    var low=0.0,high=1.0;
+    final forward=d.dx>=0;
+    final extendBefore=forward?settings.extendLeft:settings.rightFor(tool);
+    final extendAfter=forward?settings.rightFor(tool):settings.extendLeft;
+    for(final corner in [bounds.topLeft,bounds.topRight,bounds.bottomLeft,bounds.bottomRight]){
+      for(final origin in [start,start+shift]){
+        final v=corner-origin,t=(v.dx*d.dx+v.dy*d.dy)/magnitude;
+        if(!t.isFinite)return [];
+        if(extendBefore)low=math.min(low,t);
+        if(extendAfter)high=math.max(high,t);
+      }
+    }
+    final a=start+d*low,b=start+d*high;
+    final result=[a,b,b+shift,a+shift];
+    return result.every((p)=>p.isFinite)?result:[];
+  }
 
   static List<ChartStroke> strokes({
     required ChartDrawingTool tool,
@@ -19,6 +51,7 @@ class ChartLineGeometry {
     required Rect bounds,
     Offset? offset,
     ChartPitchforkSettings pitchforkSettings=const ChartPitchforkSettings(),
+    ChartChannelSettings channelSettings=const ChartChannelSettings(),
   }) {
     ChartStroke? segment(Offset a, Offset b,
         {double low = 0, double high = 1}) {
@@ -107,16 +140,21 @@ class ChartLineGeometry {
         if (segment(offset, offset + direction) case final line?) line,
       ];
     }
-    if (tool == ChartDrawingTool.fibonacciChannel && offset != null) {
-      final dx = end.dx - start.dx;
-      final dy = end.dy - start.dy;
-      final displacement = dx.abs() > 1e-8
-        ? Offset(0, offset.dy - (start.dy + dy * (offset.dx - start.dx) / dx))
-        : Offset(offset.dx - start.dx, 0);
+    if(tool.configurableChannel&&offset!=null){
+      final displacement=channelDisplacement(start,end,offset);
+      final ratios=channelSettings.ratiosFor(tool);
+      if(!displacement.isFinite||!ChartFibSettings.validLevels(ratios))return [];
+      // Legacy Fibonacci rays followed A->B even with reversed anchors.
+      // Explicit settings define physical left/right extensions.
+      final forward=end.dx>=start.dx;
+      final legacy=channelSettings.isDefault&&tool==ChartDrawingTool.fibonacciChannel;
+      final before=!legacy&&(forward?channelSettings.extendLeft:channelSettings.rightFor(tool));
+      final after=legacy||(forward?channelSettings.rightFor(tool):channelSettings.extendLeft);
       return [
-        for (final ratio in channelRatios)
-          if (segment(start + displacement * ratio, end + displacement * ratio,
-              high: double.infinity) case final line?) line,
+        for(final ratio in ratios)
+          if(segment(start+displacement*ratio,end+displacement*ratio,
+            low:before?double.negativeInfinity:0,
+            high:after?double.infinity:1) case final line?)line,
       ];
     }
     if (tool == ChartDrawingTool.crossLine) {
@@ -142,21 +180,6 @@ class ChartLineGeometry {
           low: tool == ChartDrawingTool.ray ? 0 : double.negativeInfinity,
           high: double.infinity);
       return stroke == null ? [] : [stroke];
-    }
-    if (tool == ChartDrawingTool.parallelChannel && offset != null) {
-      final dx = end.dx - start.dx;
-      final dy = end.dy - start.dy;
-      final displacement = dx.abs() > 1e-8
-          ? Offset(0, offset.dy - (start.dy +
-              dy * (offset.dx - start.dx) / dx))
-          : Offset(offset.dx - start.dx, 0);
-      final original = segment(start, end);
-      final parallel = segment(
-          start + displacement, end + displacement);
-      return [
-        if (original != null) original,
-        if (parallel != null) parallel,
-      ];
     }
     final stroke = segment(start, end);
     return stroke == null ? [] : [stroke];
