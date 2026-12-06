@@ -2209,13 +2209,13 @@ class _ChartScreenState extends State<ChartScreen>
     if(!mounted||selected==null||revision!=_loadRevision||mode!=_mode||replay!=_replay)return;
     final current=_displayCandles;
     final times=mode==ChartMode.range?_rangeBarTimestamps:_actualTimestamps;
-    final index=window.locate(selected.first,current,times);
-    final end=window.locate(selected.last,current,times);
-    if(index==null||end==null||end-index!=selected.last-selected.first){
+    final matched=window.locateSelection(selected,current,times);
+    if(matched==null){
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content:Text('لم يعد بالإمكان تحديد الشمعة نفسها من البيانات الحالية.')));
       return;
     }
+    final index=matched.first,end=matched.last;
     final single=index==end;
     final target=single?_viewport.focusBar(index:index,plotWidth:_momentumPlotWidth,candleCount:current.length):
       _viewport.fitRange(first:index,last:end,plotWidth:_momentumPlotWidth,candleCount:current.length);

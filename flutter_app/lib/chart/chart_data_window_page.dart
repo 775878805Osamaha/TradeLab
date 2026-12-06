@@ -105,8 +105,8 @@ class ChartDataRangePage extends StatefulWidget{
   State<ChartDataRangePage> createState()=>_ChartDataRangePageState();
 }
 class _ChartDataRangePageState extends State<ChartDataRangePage>{
-  late int _start=(widget.selected-99).clamp(0,widget.data.count-1).toInt();
-  late int _end=widget.selected;
+  late int _end=widget.selected.clamp(0,widget.data.count>0?widget.data.count-1:0).toInt();
+  late int _start=(_end-99).clamp(0,_end).toInt();
   bool _copying=false;
   bool _sourceStats=false;
   Future<void> _copy()async{
@@ -218,8 +218,8 @@ class ChartDataComparePage extends StatefulWidget{
   State<ChartDataComparePage> createState()=>_ChartDataComparePageState();
 }
 class _ChartDataComparePageState extends State<ChartDataComparePage>{
-  late int _first=(widget.initial-1).clamp(0,widget.data.count-1).toInt();
-  late int _second=widget.initial;
+  late int _second=widget.initial.clamp(0,widget.data.count>0?widget.data.count-1:0).toInt();
+  late int _first=(_second-1).clamp(0,_second).toInt();
   Widget _selector(String title,int index,ValueChanged<int> update)=>Row(children:[
     Expanded(child:Text('$title: ${index+1}')),
     IconButton(tooltip:'السابق',onPressed:index==0?null:()=>update(index-1),

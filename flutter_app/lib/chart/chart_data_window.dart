@@ -28,7 +28,8 @@ class ChartDataWindow {
   final int initial;
   int get count=>candles.length;
   String? timestampAt(int index){
-    if(index<0||index>=count||index>=timestamps.length||timestamps[index]<=0)return null;
+    if(index<0||index>=count||index>=timestamps.length||timestamps[index]<=0||
+      timestamps[index]>8640000000000000)return null;
     return DateTime.fromMillisecondsSinceEpoch(timestamps[index],isUtc:true).toIso8601String();
   }
   static String format(double? value)=>value==null||!value.isFinite?'—':value.toString();
@@ -113,6 +114,26 @@ class ChartDataWindow {
     }
     if(identity!=null)return ambiguousIdentity?null:identity;
     return ambiguous?null:candidate;
+  }
+
+  /// Return a range only if every candle, not merely its two endpoints,
+  /// still matches the immutable inspection snapshot. History reloads may
+  /// correct an interior candle while leaving both endpoints unchanged.
+  ChartDataSelection? locateSelection(ChartDataSelection selected,
+      List<TradeCandle> current, List<int> times) {
+    final first=selected.first,last=selected.last;
+    if(first<0||last<first||last>=count||last>=timestamps.length)return null;
+    final start=locate(first,current,times);
+    if(start==null)return null;
+    final end=first==last?start:locate(last,current,times);
+    if(end==null||end-start!=last-first)return null;
+    for(var i=first;i<=last;i++){
+      final j=start+i-first;
+      if(j>=times.length||timestamps[i]<=0||times[j]!=timestamps[i])return null;
+      final a=candles[i],b=current[j];
+      if(a.open!=b.open||a.high!=b.high||a.low!=b.low||a.close!=b.close)return null;
+    }
+    return (first:start,last:end);
   }
 
   void _validateRange(int start,int end){
