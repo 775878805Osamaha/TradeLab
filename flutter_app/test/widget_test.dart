@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:tradelab_flutter/chart/chart_time_ruler.dart';
 import 'package:tradelab_flutter/chart/chart_time_axis_gesture.dart';
+import 'package:tradelab_flutter/chart/chart_price_axis_gesture.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:tradelab_flutter/chart/chart_indicator_preferences.dart';
 import 'package:tradelab_flutter/chart/chart_type_sheet.dart';
@@ -17,6 +18,52 @@ import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/main.dart';
 
 void main() {
+  testWidgets('price ruler anchors linear log and inverted scales at first contact',
+      (tester) async {
+    for (final logarithmic in [false, true]) {
+      for (final inverted in [false, true]) {
+        var scale = ChartPriceScale(100, 400, 240,
+          logarithmic: logarithmic, inverted: inverted);
+        final original = scale.price(80);
+        var starts = 0;
+        var resets = 0;
+        var menus = 0;
+        var travel = 0.0;
+        await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
+          child: SizedBox(width: 61, height: 240, child: ChartPriceAxisGesture(
+            key: const Key('test-price-ruler'),
+            onStart: () => starts++,
+            onZoom: (dy, anchor) {
+              expect(anchor, closeTo(80, .01));
+              travel += dy;
+              scale = scale.dragPriceAxis(deltaY: dy, focalY: anchor);
+            },
+            onReset: () => resets++, onMenu: () => menus++,
+          )),
+        ))));
+        final rect = tester.getRect(find.byKey(const Key('test-price-ruler')));
+        final touch = await tester.startGesture(rect.topLeft + const Offset(30,80));
+        await touch.moveBy(const Offset(0,-35));
+        await touch.moveBy(const Offset(0,-15));
+        await touch.up();
+        await tester.pumpAndSettle();
+        expect(starts, 1);
+        expect(travel, closeTo(-50,.01));
+        expect(scale.price(80), closeTo(original,1e-8));
+        expect(scale.maximum-scale.minimum, lessThan(300));
+        await tester.tapAt(rect.center);
+        await tester.pump(const Duration(milliseconds:70));
+        await tester.tapAt(rect.center);
+        await tester.pumpAndSettle();
+        expect(resets, 1);
+        await tester.longPressAt(rect.center);
+        await tester.pumpAndSettle();
+        expect(menus, 1);
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
   testWidgets('time ruler captures first touch, isolates timezone and supports accessibility',
       (tester) async {
     final samples = <(double, double)>[];

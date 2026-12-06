@@ -49,6 +49,7 @@ import '../chart/chart_study_pane.dart';
 import '../chart/chart_source_time_grid.dart';
 import '../chart/chart_time_ruler.dart';
 import '../chart/chart_time_axis_gesture.dart';
+import '../chart/chart_price_axis_gesture.dart';
 import '../chart/chart_frame_profiler.dart';
 import '../chart/chart_panel_settings.dart';
 import '../chart/chart_panel_settings_page.dart';
@@ -5195,20 +5196,29 @@ class _ChartScreenState extends State<ChartScreen>
             Positioned(right: 0, top: 0,
               bottom: (sharedRuler ? 0 : ChartTimeRulerPainter.height) +
                 (_manualPriceScale != null ? 36 : 0), width: 61,
-              child: GestureDetector(
+              child: ChartPriceAxisGesture(
                 key: const Key('chart-price-axis-gesture'),
-                behavior: HitTestBehavior.opaque,
-                onVerticalDragStart: (_) => _momentum.stop(),
-                onVerticalDragUpdate: (details) {
+                onStart: () {
+                  _momentum.stop();
+                  if (_crosshair != null || _studyCrosshairX != null) {
+                    setState(() { _crosshair = null; _studyCrosshairX = null; });
+                  }
+                },
+                onZoom: (dy, anchorY) {
                   final current = _priceScale(candles, plotWidth, constraints.maxHeight);
-                  final next = current.dragPriceAxis(deltaY: details.delta.dy,
-                    focalY: details.localPosition.dy);
+                  final next = current.dragPriceAxis(deltaY: dy, focalY: anchorY);
                   if (identical(current, next)) return;
                   setState(() => _manualPriceScale = next);
                 },
-                onDoubleTap: () => setState(() => _manualPriceScale = null),
-                onLongPress: _showPriceAxisMenu,
-                child: const SizedBox.expand(),
+                onReset: () {
+                  _momentum.stop();
+                  setState(() {
+                    _crosshair = null;
+                    _studyCrosshairX = null;
+                    _manualPriceScale = null;
+                  });
+                },
+                onMenu: _showPriceAxisMenu,
               )),
           if (candles.isNotEmpty && !sharedRuler)
             Positioned(left: 0, right: 61, bottom: 0,
