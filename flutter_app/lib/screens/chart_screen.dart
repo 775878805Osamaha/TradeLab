@@ -924,7 +924,14 @@ class _ChartScreenState extends State<ChartScreen>
               math.exp((dy / 90).clamp(-2.0, 2.0))).clamp(.1,10.0).toDouble();
           });
         },
-        onAxisReset: () => setState(() => _studyVerticalZoom.remove(study)),
+        onAxisReset: () {
+          _momentum.stop();
+          setState(() {
+            _crosshair = null;
+            _studyCrosshairX = null;
+            _studyVerticalZoom.remove(study);
+          });
+        },
       ),
     );
   }

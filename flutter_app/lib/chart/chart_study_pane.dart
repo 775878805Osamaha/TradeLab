@@ -97,6 +97,9 @@ class ChartStudyPane extends StatelessWidget {
         Positioned(right: 0, top: 0, bottom: 0, width: 61,
           child: Semantics(label: 'مقياس ${study.title}',
             hint: 'اسحب رأسيًا للتكبير أو اضغط مرتين لإعادة الضبط',
+            onIncrease: () => onAxisDrag!(-12),
+            onDecrease: () => onAxisDrag!(12),
+            onTap: onAxisReset,
             child: GestureDetector(key: Key('study-axis-${study.name}'),
               behavior: HitTestBehavior.opaque,
               onVerticalDragUpdate: (d) => onAxisDrag!(d.delta.dy),
@@ -165,6 +168,8 @@ class _StudyPainter extends CustomPainter {
     }
     final ticks = ChartStudyGuides.ticks(study, domain.minimum,
       domain.maximum, height, font);
+    final rulerStep = ChartStudyVisualStyle.rulerStep(ticks,
+      domain.maximum - domain.minimum);
     final badgeHeight = math.max(16.0,font+4);
     final cross = crosshairX;
     final snap = cross != null && cross.isFinite
@@ -182,7 +187,7 @@ class _StudyPainter extends CustomPainter {
           value < domain.minimum || value > domain.maximum) continue;
       final at = reservations.reserve(y(value), badgeHeight);
       if (at == null) continue;
-      badges.add((top: at, text: ChartStudyVisualStyle.valueText(value),
+      badges.add((top: at, text: ChartStudyVisualStyle.axisText(value, rulerStep),
         color: Color(colorFor(line,index))));
     }
     for (final tick in ticks) {
@@ -205,7 +210,7 @@ class _StudyPainter extends CustomPainter {
       }
       final at = reservations.reserve(py, font+2);
       if (at != null) {
-        _label(canvas, ChartStudyVisualStyle.valueText(tick),
+        _label(canvas, ChartStudyVisualStyle.axisText(tick, rulerStep),
           Offset(width + 3, at), ink, font, 55);
       }
     }
@@ -260,7 +265,7 @@ class _StudyPainter extends CustomPainter {
       final ink = badge.color.computeLuminance() > .45 ? Colors.black : Colors.white;
       _label(canvas, badge.text, Offset(width + 4, badge.top + 2), ink, font, 54);
     }
-    final spans = <TextSpan>[TextSpan(text: title, style: TextStyle(color: foreground))];
+    final spans = <TextSpan>[TextSpan(text: title, style: TextStyle(color: ink))];
     for (final line in lines) {
       if (index < 0 || index >= line.values.length) continue;
       final v = line.values[index];
@@ -291,10 +296,25 @@ class _StudyPainter extends CustomPainter {
   static void _label(Canvas canvas, String label, Offset point,
       Color color, double fontSize, double width) {
     if (width <= 0) return;
-    final painter = TextPainter(text: TextSpan(text: label,
-      style: TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], color: color, fontSize: fontSize)),
-      maxLines: 1, ellipsis: '…', textDirection: TextDirection.ltr)
-      ..layout(maxWidth: width);
+    TextPainter measure(double size) => TextPainter(
+      text: TextSpan(text: label, style: TextStyle(fontFamily: 'Roboto',
+        fontFamilyFallback: ['Noto Sans Arabic'], color: color, fontSize: size)),
+      maxLines: 1, textDirection: TextDirection.ltr)..layout();
+    var painter = measure(fontSize);
+    if (painter.width > width && fontSize > 8) {
+      final fitted = (fontSize * width / painter.width).clamp(8.0, fontSize).toDouble();
+      painter.dispose();
+      painter = measure(fitted);
+    }
+    if (painter.width > width) {
+      // Never silently crop the last digit of a displayed indicator value.
+      painter.dispose();
+      painter = TextPainter(text: TextSpan(text: label,
+        style: TextStyle(fontFamily: 'Roboto',
+          fontFamilyFallback: ['Noto Sans Arabic'], color: color, fontSize: 8)),
+        maxLines: 1, ellipsis: '…', textDirection: TextDirection.ltr)
+        ..layout(maxWidth: width);
+    }
     painter.paint(canvas, point);
     painter.dispose();
   }
