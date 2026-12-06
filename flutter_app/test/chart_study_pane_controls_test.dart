@@ -45,6 +45,10 @@ void main() {
       candleCount:3,timestamps:[1,2,3],onAxisDrag:(dy)=>travel+=dy,
       onAxisReset:()=>resets++)))));
     final axis=find.byKey(const Key('study-axis-rsi'));
+    final semantics = tester.ensureSemantics();
+    addTearDown(semantics.dispose);
+    final axisSemantics = find.bySemanticsLabel('مقياس RSI');
+    expect(axisSemantics, findsOneWidget);
     await tester.drag(axis,const Offset(0,-35));
     expect(travel,lessThan(0));
     await tester.tap(axis);
