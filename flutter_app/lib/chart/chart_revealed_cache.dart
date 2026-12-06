@@ -13,9 +13,11 @@ class ChartRevealedCache<T> {
       T Function(List<TradeCandle>) calculate, T Function(T, int) prefix) {
     if (!identical(_source, sourceIdentity) || _parameters != parameters ||
         revealed.length > _calculated) {
+      // Publish source and parameters only after a successful calculation.
+      final next = calculate(revealed);
       _source = sourceIdentity;
       _parameters = parameters;
-      _result = calculate(revealed);
+      _result = next;
       _calculated = revealed.length;
       _published = -1;
     }

@@ -33,6 +33,7 @@ import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
 import '../chart/chart_sma.dart';
 import '../chart/chart_revealed_cache.dart';
+import '../chart/chart_replay_study.dart';
 import '../chart/chart_price_label_layout.dart';
 import '../chart/chart_drawing_drag.dart';
 import '../chart/chart_indicator_preferences.dart';
@@ -235,9 +236,9 @@ class _ChartScreenState extends State<ChartScreen>
 
   final _replaySma = ChartReplayMovingAverage(exponential: false);
   final _replayEma = ChartReplayMovingAverage(exponential: true);
-  final _replayTrend = ChartRevealedCache<ChartSupertrendValues>();
-  final _replayBands = ChartRevealedCache<ChartBollingerValues>();
-  final _replayStudies = <ChartStudy, ChartRevealedCache<List<ChartStudyLine>>>{};
+  final _replayTrend = ChartReplaySupertrend();
+  final _replayBands = ChartReplayBollinger();
+  final _replayStudies = <ChartStudy,ChartReplayStudy>{};
   Object _indicatorSource(List<TradeCandle> candles) =>
     identical(candles, _displayPrefix) ? _displayPrefixSource! : candles;
 
@@ -249,24 +250,20 @@ class _ChartScreenState extends State<ChartScreen>
       : _emaCache.valuesFor(candles, _emaLength);
   ChartSupertrendValues? _supertrendFor(List<TradeCandle> candles) =>
     !_showSupertrend ? null : _replay ? _replayTrend.valuesFor(
-      candles, _indicatorSource(candles), (_trendLength, _trendFactor),
-      (c) => ChartSupertrend.calculate(c, length: _trendLength, factor: _trendFactor),
-      (v, n) => v.prefix(n)) : _supertrendCache.valuesFor(candles,
+      candles, _indicatorSource(candles), _trendLength, _trendFactor)
+      : _supertrendCache.valuesFor(candles,
         length: _trendLength, factor: _trendFactor);
   ChartBollingerValues? _bollingerFor(List<TradeCandle> candles) =>
     !_showBollinger ? null : _replay ? _replayBands.valuesFor(
-      candles, _indicatorSource(candles), (_bollingerLength, _bollingerFactor),
-      (c) => ChartBollinger.calculate(c, length: _bollingerLength, factor: _bollingerFactor),
-      (v, n) => v.prefix(n)) : _bollingerCache.valuesFor(
+      candles, _indicatorSource(candles), _bollingerLength, _bollingerFactor)
+      : _bollingerCache.valuesFor(
         candles, _bollingerLength, _bollingerFactor);
 
   List<ChartStudyLine> _studyValues(List<TradeCandle> candles, ChartStudy study,
       ChartStudyParameters parameters) {
     if (!_replay) return _studyCache.valuesFor(candles, study, parameters: parameters);
-    return _replayStudies.putIfAbsent(study, () => ChartRevealedCache<List<ChartStudyLine>>())
-      .valuesFor(candles, _indicatorSource(candles), parameters,
-        (c) => ChartStudyEngine.calculate(c, study, parameters: parameters),
-        (v, n) => List.unmodifiable(v.map((line) => line.prefix(n))));
+    return _replayStudies.putIfAbsent(study,ChartReplayStudy.new)
+      .valuesFor(candles,_indicatorSource(candles),study,parameters);
   }
   bool _showShortLabels = true;
   int _visibleThrough = 60;

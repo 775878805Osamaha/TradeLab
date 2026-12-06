@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/chart/chart_revealed_cache.dart';
+import 'package:tradelab_flutter/chart/chart_replay_study.dart';
 import 'package:tradelab_flutter/chart/chart_study_engine.dart';
 import 'package:tradelab_flutter/chart/chart_sma.dart';
 import 'package:tradelab_flutter/chart/chart_ema.dart';
@@ -49,6 +50,69 @@ void main() {
       expect(cache.valuesFor(CandlePrefix(replacement,20),replacement,5),
         exponential ? ChartEma.calculate(CandlePrefix(replacement,20),5)
           : ChartSmaCache().valuesFor(CandlePrefix(replacement,20),5));
+    }
+  });
+  test('cache calculation failure never publishes wrong source or parameters',(){
+    final cache=ChartRevealedCache<List<int>>();
+    final a=Object(),b=Object();
+    expect(cache.valuesFor(source,a,1,(_)=>[1],(v,n)=>v),[1]);
+    expect(()=>cache.valuesFor(source,b,2,(_)=>throw StateError('failure'),(v,n)=>v),throwsStateError);
+    expect(cache.valuesFor(source,b,2,(_)=>[2],(v,n)=>v),[2]);
+  });
+  test('all pane studies match original calculation every bar and do not reprocess rewind',(){
+    for(final study in ChartStudy.values){
+      final cache=ChartReplayStudy();
+      final full=ChartStudyEngine.calculate(source,study);
+      List<ChartStudyLine>? old;
+      for(final n in [0,1,2,5,14,15,20,21,35,80,10,90,1,150,42,150]){
+        final v=cache.valuesFor(CandlePrefix(source,n),source,study,study.defaults);
+        for(var j=0;j<v.length;j++){
+          expect(v[j].values,full[j].values.take(n).toList(),reason:'$study / $n / $j');
+          expect(v[j].argb,full[j].argb);
+          expect(v[j].histogram,full[j].histogram);
+          expect(()=>v[j].values[n],throwsRangeError);
+        }
+        if(n==20)old=v;
+      }
+      expect(cache.processedBars,150);
+      expect(old!.first.values.length,20);
+      final replacement=List<TradeCandle>.of(source.reversed);
+      final v=cache.valuesFor(replacement,replacement,study,study.defaults);
+      final expected=ChartStudyEngine.calculate(replacement,study);
+      for(var j=0;j<v.length;j++){expect(v[j].values,expected[j].values);}
+      expect(old.first.values,full.first.values.take(20).toList());
+    }
+  });
+  test('incremental overlays match original and keep prior snapshots immutable',(){
+    final b=ChartReplayBollinger(),t=ChartReplaySupertrend();
+    final expectedB=ChartBollinger.calculate(source,length:7,factor:2.5);
+    final expectedT=ChartSupertrend.calculate(source,length:4,factor:1.5);
+    final old=b.valuesFor(CandlePrefix(source,8),source,7,2.5);
+    for(final n in [0,1,4,7,8,9,50,25,150,100,150]){
+      final bars=CandlePrefix(source,n);
+      final bv=b.valuesFor(bars,source,7,2.5);
+      final tv=t.valuesFor(bars,source,4,1.5);
+      for(var j=0;j<3;j++){expect(bv.lines[j],expectedB.lines[j].take(n).toList());}
+      expect(tv.up,expectedT.up.take(n).toList());
+      expect(tv.down,expectedT.down.take(n).toList());
+    }
+    expect(b.processedBars,150);expect(t.processedBars,150);
+    expect(old.basis.length,8);expect(()=>old.basis[8],throwsRangeError);
+    expect(()=>b.valuesFor(source,source,1,2),throwsArgumentError);
+    expect(b.valuesFor(source,source,7,2.5).basis,expectedB.basis);
+  });
+  test('large sequential replay processes each bar once per study',(){
+    final large=List.generate(6000,(i)=>source[i%source.length]);
+    for(final study in ChartStudy.values){
+      final cache=ChartReplayStudy();
+      for(var n=1;n<=large.length;n++){
+        final values=cache.valuesFor(CandlePrefix(large,n),large,study,study.defaults);
+        expect(values.first.values.length,n);
+      }
+      expect(cache.processedBars,large.length);
+      final expected=ChartStudyEngine.calculate(large,study);
+      final actual=cache.valuesFor(large,large,study,study.defaults);
+      for(var j=0;j<actual.length;j++){expect(actual[j].values,expected[j].values);}
     }
   });
   test('multi-line overlays hide suffix and retain numerical parity', () {
