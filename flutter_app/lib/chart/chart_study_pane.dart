@@ -62,7 +62,29 @@ class ChartStudyDomain {
   }
 }
 
-class ChartStudyPane extends StatelessWidget {
+/// Reuse the automatic scale across crosshair moves and fractional pans
+/// that do not change the visible candle cells. Each pane owns one entry.
+class ChartStudyDomainMemo {
+  ChartStudy? _study;
+  List<ChartStudyLine>? _lines;
+  (int,int)? _range;
+  ChartStudyDomain? _domain;
+  int calculations=0;
+
+  ChartStudyDomain valuesFor(ChartStudy study, List<ChartStudyLine> lines,
+      ChartViewport viewport, double width, int count) {
+    final range=viewport.visibleIndices(plotWidth:width,candleCount:count,overdraw:0);
+    if(_study==study&&identical(_lines,lines)&&_range==range&&_domain!=null){
+      return _domain!;
+    }
+    final next=ChartStudyDomain.visible(study,lines,viewport,width,count);
+    _study=study;_lines=lines;_range=range;_domain=next;
+    calculations++;
+    return next;
+  }
+}
+
+class ChartStudyPane extends StatefulWidget {
   const ChartStudyPane({super.key, required this.study, required this.lines,
     required this.viewport, required this.candleCount, this.parameters,
     this.crosshairX, this.panel, this.timestamps = const [],
@@ -82,7 +104,16 @@ class ChartStudyPane extends StatelessWidget {
   final StudyAppearance appearance;
 
   @override
+  State<ChartStudyPane> createState()=>_ChartStudyPaneState();
+}
+
+class _ChartStudyPaneState extends State<ChartStudyPane> {
+  final _domainMemo=ChartStudyDomainMemo();
+  @override
   Widget build(BuildContext context) {
+    final ChartStudyPane(:study,:lines,:viewport,:candleCount,:parameters,
+      :crosshairX,:panel,:timestamps,:verticalZoom,:onAxisDrag,:onAxisReset,
+      :appearance)=widget;
     final colors = Theme.of(context).colorScheme;
     return Stack(fit: StackFit.expand, children: [
       RepaintBoundary(child: CustomPaint(
@@ -91,7 +122,7 @@ class ChartStudyPane extends StatelessWidget {
         painter: _StudyPainter(study, lines, viewport, candleCount,
           colors.surface, colors.onSurface, colors.outlineVariant,
           study.titleFor(parameters ?? study.defaults), crosshairX, panel,
-          timestamps, verticalZoom, Theme.of(context).brightness == Brightness.dark,appearance),
+          timestamps, verticalZoom, Theme.of(context).brightness == Brightness.dark,appearance,_domainMemo),
       )),
       if (onAxisDrag != null && candleCount > 0)
         Positioned(right: 0, top: 0, bottom: 0, width: 61,
@@ -111,7 +142,7 @@ class ChartStudyPane extends StatelessWidget {
 class _StudyPainter extends CustomPainter {
   _StudyPainter(this.study, this.lines, this.viewport, this.count,
     this.background, this.foreground, this.border, this.title,
-    this.crosshairX, this.panel, this.timestamps, this.verticalZoom, this.dark,this.appearance);
+    this.crosshairX, this.panel, this.timestamps, this.verticalZoom, this.dark,this.appearance,this.domainMemo);
   final ChartStudy study;
   final List<ChartStudyLine> lines;
   final ChartViewport viewport;
@@ -124,6 +155,7 @@ class _StudyPainter extends CustomPainter {
   final double verticalZoom;
   final bool dark;
   final StudyAppearance appearance;
+  final ChartStudyDomainMemo domainMemo;
   int colorFor(ChartStudyLine line,int index)=>appearance.colorFor(study,line,index,
     primary:lines.isNotEmpty && identical(lines.first,line));
 
@@ -142,7 +174,7 @@ class _StudyPainter extends CustomPainter {
     if (width <= 30 || size.height <= 30 || count == 0) return;
     const top = 18.0;
     final height = size.height - top - 3;
-    final domain = ChartStudyDomain.visible(study, lines, viewport, width, count)
+    final domain = domainMemo.valuesFor(study, lines, viewport, width, count)
       .zoom(verticalZoom);
     double y(double value) => domain.y(value, top, height);
     final grid = Paint()..color = border..strokeWidth = .6;
@@ -167,7 +199,7 @@ class _StudyPainter extends CustomPainter {
       }
     }
     final ticks = ChartStudyGuides.ticks(study, domain.minimum,
-      domain.maximum, height, font);
+      domain.maximum, height, font, includeGuides: appearance.guides);
     final rulerStep = ChartStudyVisualStyle.rulerStep(ticks,
       domain.maximum - domain.minimum);
     final badgeHeight = math.max(16.0,font+4);
@@ -227,6 +259,7 @@ class _StudyPainter extends CustomPainter {
         if (value == null || !value.isFinite) continue;
         final x = viewport.chartX(index: i, candleCount: count, plotWidth: width);
         final py = y(value);
+        if (!py.isFinite || !zero.isFinite || !x.isFinite) continue;
         paint.color = Color(colorFor(line,i));
         canvas.drawRect(Rect.fromLTRB(x - viewport.barWidth * .32,
           math.min(zero, py), x + viewport.barWidth * .32,

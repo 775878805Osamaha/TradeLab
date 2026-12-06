@@ -19,12 +19,12 @@ abstract final class ChartStudyGuides {
   };
 
   static List<double> ticks(ChartStudy study, double low, double high,
-      double height, double font) {
+      double height, double font, {bool includeGuides=true}) {
     if (!low.isFinite || !high.isFinite || low >= high) return [];
-    final limits = band(study);
+    final limits = includeGuides ? band(study) : null;
     final reference = <double>{
       if (limits != null) ...[limits.$1, limits.$2],
-      if (zeroLine(study)) 0,
+      if (includeGuides && zeroLine(study)) 0,
     }.where((v) => v >= low && v <= high).toList()..sort();
     final ordinary = ChartAxisTicks.ticks(low, high,
       desiredIntervals: ChartAxisTicks.intervalsForHeight(height,font));

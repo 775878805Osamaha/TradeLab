@@ -13,6 +13,31 @@ void main() {
     expect(ChartStudyGuides.ticks(ChartStudy.rsi,40,60,80,12),isNot(contains(30)));
     expect(ChartStudyGuides.ticks(ChartStudy.macd,-2,2,80,12).first,0);
   });
+  test('disabling guides restores ordinary axis ticks without forcing thresholds',(){
+    final hidden=ChartStudyGuides.ticks(ChartStudy.rsi,0,100,40,24,includeGuides:false);
+    expect(hidden,isNot(contains(30)));
+    expect(hidden,isNot(contains(70)));
+    expect(ChartStudyGuides.ticks(ChartStudy.rsi,0,100,40,24),containsAll([30,70]));
+  });
+  test('study domain memo reuses the exact visible range and invalidates new data',(){
+    final memo=ChartStudyDomainMemo();
+    final lines=[ChartStudyLine('ATR',List<double>.generate(100,(i)=>i+1.0),0xFF123456)];
+    const viewport=ChartViewport(barWidth:10,scrollBars:10,rightMarginBars:0);
+    final a=memo.valuesFor(ChartStudy.atr,lines,viewport,300,100);
+    expect(memo.valuesFor(ChartStudy.atr,lines,viewport,300,100),same(a));
+    expect(memo.calculations,1);
+    final shifted=viewport.pan(deltaX:50,plotWidth:300,candleCount:100);
+    final b=memo.valuesFor(ChartStudy.atr,lines,shifted,300,100);
+    expect(b.maximum,isNot(a.maximum));
+    expect(memo.calculations,2);
+    final changed=[ChartStudyLine('ATR',List<double>.filled(100,250),0xFF123456)];
+    final c=memo.valuesFor(ChartStudy.atr,changed,shifted,300,100);
+    expect(c.minimum,greaterThan(249));
+    expect(memo.calculations,3);
+    final reset=memo.valuesFor(ChartStudy.rsi,changed,shifted,300,100);
+    expect(reset.maximum,100);
+    expect(memo.calculations,4);
+  });
   test('zoom preserves midpoint and rejects invalid factors', () {
     const domain=ChartStudyDomain(0,100);
     final zoom=domain.zoom(.5);
