@@ -31,13 +31,12 @@ import '../chart/chart_bookmarks_page.dart';
 import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
-import '../chart/chart_sma.dart';
 import '../chart/chart_revealed_cache.dart';
 import '../chart/chart_replay_study.dart';
+import '../chart/chart_heikin_ashi_cache.dart';
 import '../chart/chart_price_label_layout.dart';
 import '../chart/chart_drawing_drag.dart';
 import '../chart/chart_indicator_preferences.dart';
-import '../chart/chart_ema.dart';
 import '../chart/chart_supertrend.dart';
 import '../chart/chart_bollinger.dart';
 import '../chart/chart_price_text_formatter.dart';
@@ -113,6 +112,11 @@ class _ChartScreenState extends State<ChartScreen>
   final _rangeBidCachedAt = <String, DateTime>{};
   List<MarketBar> _actualBars = [];
   List<TradeCandle> _actualCandles = [];
+  Object _rawGeneration=Object(),_heikinGeneration=Object();
+  void _replaceActualCandles(List<TradeCandle> next){
+    _actualCandles=next;
+    _rawGeneration=Object();_heikinGeneration=Object();
+  }
   List<int> _actualTimestamps = [];
   List<TradeCandle> _actualRange = [];
   // Ordered provider ticks backing Range mode. Keep their timestamps so older
@@ -128,8 +132,7 @@ class _ChartScreenState extends State<ChartScreen>
   int? _olderCursorMs;
   String? _olderLoadError;
   String? _loadError;
-  List<TradeCandle>? _heikinSource;
-  List<TradeCandle>? _heikinCache;
+  final _heikinCache=ChartHeikinAshiCache();
   bool _linkedBefore = false;
   String? _accountBefore;
   String _symbol = 'XAUUSD';
@@ -193,13 +196,10 @@ class _ChartScreenState extends State<ChartScreen>
   bool _showBollinger = false;
   int _bollingerLength = 20;
   double _bollingerFactor = 2;
-  final ChartBollingerCache _bollingerCache = ChartBollingerCache();
   int _smaLength = 12, _emaLength = 14, _trendLength = 10;
   double _trendFactor = 3;
-  final ChartSmaCache _smaCache = ChartSmaCache();
   final ChartIndicatorPreferenceWriter _indicatorWriter = ChartIndicatorPreferenceWriter();
   int _indicatorRevision = 0;
-  final ChartSupertrendCache _supertrendCache = ChartSupertrendCache();
   final List<ChartStudy> _activeStudies = [];
   double? _studyFraction;
   double _studyResizeExtent = 1;
@@ -218,8 +218,6 @@ class _ChartScreenState extends State<ChartScreen>
   final Map<ChartStudy, double> _studyPaneHeights = {};
   ChartStudyParameters _parametersFor(ChartStudy study) =>
       _studyParameters[study] ?? study.defaults;
-  final ChartStudyCache _studyCache = ChartStudyCache();
-  final ChartEmaCache _emaCache = ChartEmaCache();
   List<TradeCandle>? _displayPrefixSource;
   int? _displayPrefixThrough;
   CandlePrefix? _displayPrefix;
@@ -234,6 +232,19 @@ class _ChartScreenState extends State<ChartScreen>
     return _displayPrefix!;
   }
 
+  final _liveSma=ChartReplayMovingAverage(exponential:false);
+  final _liveEma=ChartReplayMovingAverage(exponential:true);
+  final _liveTrend=ChartReplaySupertrend();
+  final _liveBands=ChartReplayBollinger();
+  final _liveStudies=<ChartStudy,ChartReplayStudy>{};
+
+  // Raw and synthetic transforms use distinct generations. Range history
+  // is regenerated as a whole and must retain its own list identity.
+  Object _liveIndicatorSource(List<TradeCandle> candles){
+    if(_mode==ChartMode.range||!_liveRequested)return candles;
+    return _mode==ChartMode.heikinAshi?_heikinGeneration:_rawGeneration;
+  }
+
   final _replaySma = ChartReplayMovingAverage(exponential: false);
   final _replayEma = ChartReplayMovingAverage(exponential: true);
   final _replayTrend = ChartReplaySupertrend();
@@ -244,24 +255,23 @@ class _ChartScreenState extends State<ChartScreen>
 
   List<double?>? _smaFor(List<TradeCandle> candles) => !_showIndicators ? null :
     _replay ? _replaySma.valuesFor(candles, _indicatorSource(candles), _smaLength)
-      : _smaCache.valuesFor(candles, _smaLength);
+      : _liveSma.valuesFor(candles,_liveIndicatorSource(candles),_smaLength);
   List<double?>? _emaFor(List<TradeCandle> candles) => !_showEma ? null :
     _replay ? _replayEma.valuesFor(candles, _indicatorSource(candles), _emaLength)
-      : _emaCache.valuesFor(candles, _emaLength);
+      : _liveEma.valuesFor(candles,_liveIndicatorSource(candles),_emaLength);
   ChartSupertrendValues? _supertrendFor(List<TradeCandle> candles) =>
     !_showSupertrend ? null : _replay ? _replayTrend.valuesFor(
       candles, _indicatorSource(candles), _trendLength, _trendFactor)
-      : _supertrendCache.valuesFor(candles,
-        length: _trendLength, factor: _trendFactor);
+      : _liveTrend.valuesFor(candles,_liveIndicatorSource(candles),_trendLength,_trendFactor);
   ChartBollingerValues? _bollingerFor(List<TradeCandle> candles) =>
     !_showBollinger ? null : _replay ? _replayBands.valuesFor(
       candles, _indicatorSource(candles), _bollingerLength, _bollingerFactor)
-      : _bollingerCache.valuesFor(
-        candles, _bollingerLength, _bollingerFactor);
+      : _liveBands.valuesFor(candles,_liveIndicatorSource(candles),_bollingerLength,_bollingerFactor);
 
   List<ChartStudyLine> _studyValues(List<TradeCandle> candles, ChartStudy study,
       ChartStudyParameters parameters) {
-    if (!_replay) return _studyCache.valuesFor(candles, study, parameters: parameters);
+    if (!_replay) return _liveStudies.putIfAbsent(study,ChartReplayStudy.new)
+      .valuesFor(candles,_liveIndicatorSource(candles),study,parameters);
     return _replayStudies.putIfAbsent(study,ChartReplayStudy.new)
       .valuesFor(candles,_indicatorSource(candles),study,parameters);
   }
@@ -995,7 +1005,7 @@ class _ChartScreenState extends State<ChartScreen>
         _training.clear();
         _trainingEverTraded = false;
         _actualBars = [];
-        _actualCandles = [];
+        _replaceActualCandles([]);
         _actualTimestamps = [];
         _actualRange = [];
         _rangeHistoryTicks = [];
@@ -1044,7 +1054,7 @@ class _ChartScreenState extends State<ChartScreen>
       _olderCursorMs = null;
       _olderLoadError = null;
       _actualBars = [];
-      _actualCandles = [];
+      _replaceActualCandles([]);
       _actualTimestamps = [];
       _actualRange = [];
       _rangeHistoryTicks = [];
@@ -1147,7 +1157,7 @@ class _ChartScreenState extends State<ChartScreen>
         if (cached.isNotEmpty) {
           setState(() {
             _actualBars = cached;
-            _actualCandles = cached.map((bar) => bar.candle).toList(growable: false);
+            _replaceActualCandles(cached.map((bar) => bar.candle).toList(growable: false));
             _actualTimestamps = cached.map((bar) => bar.timestamp).toList(growable: false);
             _olderCursorMs = cached.first.timestamp;
           });
@@ -1161,7 +1171,7 @@ class _ChartScreenState extends State<ChartScreen>
         final merged = MarketCandleStore.mergeVerified(cached, bars);
         _observePriceAlerts(bars);
         _actualBars = merged;
-        _actualCandles = merged.map((bar) => bar.candle).toList(growable: false);
+        _replaceActualCandles(merged.map((bar) => bar.candle).toList(growable: false));
         _actualTimestamps =
             merged.map((bar) => bar.timestamp).toList(growable: false);
         if (merged.isNotEmpty) _olderCursorMs = merged.first.timestamp;
@@ -1235,6 +1245,8 @@ class _ChartScreenState extends State<ChartScreen>
         _refreshState.succeeded(DateTime.now().toUtc());
         if (appended > 0) {
           _actualBars = combined;
+          // ChartClosedRefresh has verified the entire historical overlap.
+          // Keep generation only for this strictly append-only transition.
           _actualCandles = combined.map((b) => b.candle).toList(growable: false);
           _actualTimestamps = combined.map((b) => b.timestamp).toList(growable: false);
           _viewport = _viewport.afterAppending(appended);
@@ -1544,7 +1556,7 @@ class _ChartScreenState extends State<ChartScreen>
             .catchError((Object _) {}));
         setState(() {
         _actualBars = [...unique, ..._actualBars];
-        _actualCandles = _actualBars.map((bar) => bar.candle).toList(growable: false);
+        _replaceActualCandles(_actualBars.map((bar) => bar.candle).toList(growable: false));
         _actualTimestamps = _actualBars.map((bar) => bar.timestamp).toList(growable: false);
         for (var index = 0; index < _patterns.length; index++) {
           _patterns[index] = _patterns[index].shifted(unique.length);
@@ -1968,30 +1980,9 @@ class _ChartScreenState extends State<ChartScreen>
     if (_mode != ChartMode.heikinAshi) {
       return _replay ? _stableDisplayPrefix(source) : source;
     }
-    // A Heikin-Ashi candle depends only on past candles. Compute the full
-    // causal sequence once per source, then reveal a prefix in Replay.
-    if (!identical(source, _heikinSource)) {
-      _heikinSource = source;
-      _heikinCache = _buildHeikinAshi(source);
-    }
-    final smoothed = _heikinCache!;
-    return _replay ? _stableDisplayPrefix(smoothed) : smoothed;
-  }
-
-  static List<TradeCandle> _buildHeikinAshi(List<TradeCandle> raw) {
-    if (raw.isEmpty) return const [];
-    final result = <TradeCandle>[];
-    var previousOpen = (raw.first.open + raw.first.close) / 2;
-    var previousClose = (raw.first.open + raw.first.high + raw.first.low + raw.first.close) / 4;
-    for (final current in raw) {
-      final close = (current.open + current.high + current.low + current.close) / 4;
-      final open = result.isEmpty ? previousOpen : (previousOpen + previousClose) / 2;
-      result.add(TradeCandle(open, math.max(current.high, math.max(open, close)),
-          math.min(current.low, math.min(open, close)), close));
-      previousOpen = open;
-      previousClose = close;
-    }
-    return result;
+    // The transform is causal and only extends for verified appended bars.
+    final smoothed=_heikinCache.valuesFor(source,_heikinGeneration);
+    return _replay?_stableDisplayPrefix(smoothed):smoothed;
   }
 
   void _onSymbolRequest() {
@@ -2018,7 +2009,7 @@ class _ChartScreenState extends State<ChartScreen>
       _timeframe = timeframe ?? _timeframe;
       _studyVerticalZoom.clear();
       _actualBars = [];
-      _actualCandles = [];
+      _replaceActualCandles([]);
       _actualTimestamps = [];
       _actualRange = [];
       _rangeHistoryTicks = [];

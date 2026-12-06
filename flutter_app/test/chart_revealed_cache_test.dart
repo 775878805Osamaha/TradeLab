@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/chart/chart_revealed_cache.dart';
 import 'package:tradelab_flutter/chart/chart_replay_study.dart';
+import 'package:tradelab_flutter/chart/chart_heikin_ashi_cache.dart';
 import 'package:tradelab_flutter/chart/chart_study_engine.dart';
 import 'package:tradelab_flutter/chart/chart_sma.dart';
 import 'package:tradelab_flutter/chart/chart_ema.dart';
@@ -13,6 +14,45 @@ void main() {
   final source = List.generate(150, (i) {
     final p = 100.0 + (i % 17) * 2 + i * .03;
     return TradeCandle(p,p+3,p-2,p+1);
+  });
+  test('verified live appends retain generation and replacement resets all series',(){
+    final generation=Object(),replacementGeneration=Object();
+    final first=source.take(50).toList(),extended=source.take(100).toList();
+    for(final study in ChartStudy.values){
+      final cache=ChartReplayStudy();
+      final before=cache.valuesFor(first,generation,study,study.defaults);
+      final after=cache.valuesFor(extended,generation,study,study.defaults);
+      expect(cache.processedBars,100);
+      final expected=ChartStudyEngine.calculate(extended,study);
+      for(var j=0;j<after.length;j++){
+        expect(after[j].values,expected[j].values);
+        expect(before[j].values,expected[j].values.take(50).toList());
+      }
+      final prepended=[TradeCandle(80,85,75,82),...extended];
+      final changed=cache.valuesFor(prepended,replacementGeneration,study,study.defaults);
+      final exact=ChartStudyEngine.calculate(prepended,study);
+      for(var j=0;j<changed.length;j++){expect(changed[j].values,exact[j].values);}
+    }
+  });
+  test('Heikin Ashi append transform preserves snapshots and resets on older history',(){
+    final cache=ChartHeikinAshiCache(),generation=Object();
+    List<List<double>> prices(List<TradeCandle> bars)=>bars.map((b)=>[b.open,b.high,b.low,b.close]).toList();
+    final first=cache.valuesFor(source.take(30).toList(),generation);
+    final snapshot=prices(first);
+    for(final n in [31,32,50,150]){
+      final raw=source.take(n).toList();
+      final value=cache.valuesFor(raw,generation);
+      final expected=ChartHeikinAshiCache().valuesFor(raw,Object());
+      expect(prices(value),prices(expected));
+      expect(cache.processedBars,n);
+      expect(prices(first),snapshot);
+    }
+    expect(()=>first[30],throwsRangeError);
+    final prepended=[TradeCandle(50,60,45,55),...source];
+    expect(prices(cache.valuesFor(prepended,Object())),
+      prices(ChartHeikinAshiCache().valuesFor(prepended,Object())));
+    final hand=ChartHeikinAshiCache().valuesFor([TradeCandle(10,16,8,14),TradeCandle(14,20,12,18)],Object());
+    expect(prices(hand),[[12,16,8,12],[12,20,12,16]]);
   });
   test('all eleven studies preserve every revealed value after seek and rewind', () {
     for (final study in ChartStudy.values) {
