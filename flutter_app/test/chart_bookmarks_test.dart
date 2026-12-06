@@ -23,6 +23,23 @@ void main(){
     expect(ChartBookmarkBook.locate(2000,[1000,2000,2000],3),isNull);
     expect(ChartBookmarkBook.locate(0,[0],1),isNull);
   });
+  test('bookmark memo avoids full history scans on every viewport update',(){
+    final book=ChartBookmarkBook().save('A',9000,'nine');
+    final times=List.generate(1000,(i)=>(i+1)*1000);
+    final memo=ChartBookmarkMemo();
+    List<ChartBookmarkMark> marks(ChartViewport v,{String scope='A',bool replay=false})=>
+      memo.valuesFor(book,scope:scope,times:times,count:times.length,viewport:v,
+        plotWidth:300,replay:replay,range:false);
+    for(var i=0;i<200;i++){
+      marks(ChartViewport(barWidth:10,scrollBars:i.toDouble()));
+    }
+    expect(memo.resolutions,1);
+    expect(marks(const ChartViewport(barWidth:10,scrollBars:980)),[(index:8,name:'nine')]);
+    expect(marks(const ChartViewport(barWidth:10,scrollBars:980),replay:true),isEmpty);
+    expect(memo.resolutions,1);
+    expect(marks(const ChartViewport(),scope:'B'),isEmpty);
+    expect(memo.resolutions,2);
+  });
   test('visible marks use confirmed unique bars and exclude replay and other scope',(){
     final book=ChartBookmarkBook().save('A',1000,'first').save('A',2000,'second')
       .save('B',3000,'other').save('A',4000,'future');

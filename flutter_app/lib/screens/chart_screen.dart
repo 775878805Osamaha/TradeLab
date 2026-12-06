@@ -282,6 +282,8 @@ class _ChartScreenState extends State<ChartScreen>
   static const _symbolSettingsKey = 'tradelab-chart-symbol-settings-v1';
   static const _indicatorSettingsKey = 'tradelab-chart-indicator-settings-v1';
   final _panelSettingsStorage = const FlutterSecureStorage();
+  final _priceScaleMemo=ChartPriceScaleMemo();
+  final _bookmarkMemo=ChartBookmarkMemo();
   ChartBookmarkBook? _bookmarks;
   bool _bookmarkLoading=false;
   late final Future<void> _bookmarkRestore;
@@ -3561,7 +3563,7 @@ class _ChartScreenState extends State<ChartScreen>
     final h = math.max(1.0, height - (_sharedRuler ? 0 : ChartTimeRulerPainter.height));
     final manual = _manualPriceScale;
     if (manual != null && candles.isNotEmpty) return manual.withHeight(h);
-    return ChartPriceScale.visible(candles, _viewport, width, h,
+    return _priceScaleMemo.valuesFor(candles, _viewport, width, h,
       topMarginPercent: _panelSettings.topMarginPercent,
       bottomMarginPercent: _panelSettings.bottomMarginPercent,
       smaValues: _smaFor(candles), emaValues: _emaFor(candles),
@@ -5047,10 +5049,9 @@ class _ChartScreenState extends State<ChartScreen>
                   levels: _drawingsVisible ? List<double>.unmodifiable(_levels) : const [],
                   alertLevels: _replay || _mode == ChartMode.range
                     ? const [] : _priceAlerts.levels(_alertScope),
-                  bookmarkMarks: _bookmarks?.visibleMarks(scope:_alertScope,
+                  bookmarkMarks: _bookmarkMemo.valuesFor(_bookmarks,scope:_alertScope,
                     times:_actualTimestamps,count:candles.length,viewport:_viewport,
-                    plotWidth:plotWidth,replay:_replay,range:_mode==ChartMode.range)
-                    ?? const [],
+                    plotWidth:plotWidth,replay:_replay,range:_mode==ChartMode.range),
                   patterns: _drawingsVisible ? List<ChartPattern>.unmodifiable(_patterns) : const [],
                   shortPositions: _drawingsVisible ? List<ChartShortPosition>.unmodifiable(_shortPositions) : const [],
                   selectedLine: _drawing && _drawingsVisible ? _selectedLine : null,

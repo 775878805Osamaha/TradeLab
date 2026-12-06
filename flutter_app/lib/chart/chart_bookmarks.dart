@@ -63,10 +63,14 @@ class ChartBookmarkBook {
       required List<int> times,required int count,required ChartViewport viewport,
       required double plotWidth,required bool replay,required bool range}){
     if(replay||range||count<=0||!plotWidth.isFinite||plotWidth<=0)return const [];
+    return filterVisible(resolveMarks(scope:scope,times:times,count:count),
+      count:count,viewport:viewport,plotWidth:plotWidth);
+  }
+
+  List<ChartBookmarkMark> resolveMarks({required String scope,
+      required List<int> times,required int count}){
     final scoped=forScope(scope);
-    if(scoped.isEmpty)return const [];
-    final (start,end)=viewport.visibleIndices(plotWidth:plotWidth,candleCount:count,overdraw:0);
-    if(start>=end)return const [];
+    if(scoped.isEmpty||count<=0)return const [];
     final wanted={for(final b in scoped)b.timestamp:b.name};
     final matches=<int,int>{};
     final duplicates=<int>{};
@@ -75,14 +79,22 @@ class ChartBookmarkBook {
       if(!wanted.containsKey(stamp))continue;
       if(matches.containsKey(stamp)){duplicates.add(stamp);}else{matches[stamp]=i;}
     }
-    final result=<ChartBookmarkMark>[];
-    for(final entry in matches.entries){
-      if(duplicates.contains(entry.key)||entry.value<start||entry.value>=end)continue;
-      final x=viewport.chartX(index:entry.value,candleCount:count,plotWidth:plotWidth);
-      if(x>=0&&x<=plotWidth)result.add((index:entry.value,name:wanted[entry.key]!));
-    }
-    result.sort((a,b)=>a.index.compareTo(b.index));
+    final result=<ChartBookmarkMark>[
+      for(final entry in matches.entries)
+        if(!duplicates.contains(entry.key))(index:entry.value,name:wanted[entry.key]!),
+    ]..sort((a,b)=>a.index.compareTo(b.index));
     return List.unmodifiable(result);
+  }
+
+  static List<ChartBookmarkMark> filterVisible(List<ChartBookmarkMark> resolved,{
+      required int count,required ChartViewport viewport,required double plotWidth}){
+    final (start,end)=viewport.visibleIndices(plotWidth:plotWidth,candleCount:count,overdraw:0);
+    if(start>=end)return const [];
+    return List.unmodifiable(resolved.where((m){
+      if(m.index<start||m.index>=end)return false;
+      final x=viewport.chartX(index:m.index,candleCount:count,plotWidth:plotWidth);
+      return x>=0&&x<=plotWidth;
+    }));
   }
 
   /// Exact lookup within the revealed prefix. Duplicate timestamps are
@@ -97,5 +109,28 @@ class ChartBookmarkBook {
       result=i;
     }
     return result;
+  }
+}
+
+/// Separate timestamp resolution from per-frame pixel filtering. A pan or
+/// crosshair move never scans the full market history again.
+class ChartBookmarkMemo{
+  ChartBookmarkBook? _book;
+  List<int>? _times;
+  String? _scope;
+  int _count=-1,_resolutions=0;
+  List<ChartBookmarkMark> _resolved=const [];
+  int get resolutions=>_resolutions;
+  List<ChartBookmarkMark> valuesFor(ChartBookmarkBook? book,{
+      required String scope,required List<int> times,required int count,
+      required ChartViewport viewport,required double plotWidth,
+      required bool replay,required bool range}){
+    if(book==null||replay||range||count<=0)return const [];
+    if(!identical(book,_book)||!identical(times,_times)||_scope!=scope||_count!=count){
+      final next=book.resolveMarks(scope:scope,times:times,count:count);
+      _book=book;_times=times;_scope=scope;_count=count;_resolved=next;_resolutions++;
+    }
+    return ChartBookmarkBook.filterVisible(_resolved,count:count,
+      viewport:viewport,plotWidth:plotWidth);
   }
 }

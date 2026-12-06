@@ -53,18 +53,7 @@ class ChartPriceScale {
         !viewport.scrollBars.isFinite || !viewport.rightMarginBars.isFinite) {
       return ChartPriceScale(0, 1, height, inverted: inverted);
     }
-    var (start, end) = viewport.visibleIndices(
-      plotWidth: width, candleCount: candles.length, overdraw: 0);
-    if (start >= end) {
-      // Preserve a source-derived price span even when the plot is entirely
-      // whitespace. Never manufacture candles or expose future Replay bars.
-      final columns = math.min(candles.length,
-        math.max(1, (width / viewport.barWidth).ceil()));
-      final latest = candles.length - viewport.scrollBars + viewport.rightMarginBars
-          >= candles.length;
-      start = latest ? candles.length - columns : 0;
-      end = latest ? candles.length : columns;
-    }
+    final (start,end)=sourceRange(viewport,width,candles.length);
     var minPrice = double.infinity, maxPrice = double.negativeInfinity;
     final series = <List<double?>>[
       if (smaValues != null && smaValues.length == candles.length) smaValues,
@@ -108,6 +97,20 @@ class ChartPriceScale {
       maxPrice + span * upperMargin / 100, height, inverted: inverted,
       referenceMode: referenceMode,
       referencePrice: base.isFinite && base > 0 ? base : null);
+  }
+
+  /// Effective price-domain window shared by the exact calculator and memo.
+  static (int,int) sourceRange(ChartViewport viewport,double width,int count){
+    if(count<=0||!width.isFinite||width<=0||!viewport.barWidth.isFinite||
+      viewport.barWidth<=0||!viewport.scrollBars.isFinite||!viewport.rightMarginBars.isFinite){
+      return (0,0);
+    }
+    final (start,end)=viewport.visibleIndices(plotWidth:width,candleCount:count,overdraw:0);
+    if(start<end)return (start,end);
+    // Intentional blank space still uses an authentic loaded price domain.
+    final columns=math.min(count,math.max(1,(width/viewport.barWidth).ceil()));
+    final latest=count-viewport.scrollBars+viewport.rightMarginBars>=count;
+    return latest?(count-columns,count):(0,columns);
   }
 
   double Function(double) prepareYForFrame() {
@@ -171,6 +174,47 @@ class ChartPriceScale {
     if (!min.isFinite || !max.isFinite || max <= min || (log && min <= 0)) return this;
     return ChartPriceScale(min, max, height, logarithmic: log,
       inverted: inverted, referenceMode: referenceMode, referencePrice: referencePrice);
+  }
+}
+
+/// One-entry memo for unchanged candle domains. Crosshair moves and fractional
+/// pans that do not cross a candle boundary reuse the same computed bounds.
+/// Callers pass immutable source and indicator snapshots.
+class ChartPriceScaleMemo {
+  Object? _key;
+  List<TradeCandle>? _candles;
+  List<List<double?>> _series=const [];
+  ChartPriceScale? _result;
+  int _calculations=0;
+  int get calculations=>_calculations;
+
+  ChartPriceScale valuesFor(List<TradeCandle> candles,ChartViewport viewport,
+      double width,double height,{int topMarginPercent=8,int bottomMarginPercent=8,
+      List<double?>? smaValues,List<double?>? emaValues,
+      List<List<double?>> overlays=const [],bool logarithmic=false,bool inverted=false,
+      ChartPriceReferenceMode referenceMode=ChartPriceReferenceMode.price}){
+    final range=ChartPriceScale.sourceRange(viewport,width,candles.length);
+    final series=<List<double?>>[
+      if(smaValues!=null)smaValues,if(emaValues!=null)emaValues,...overlays,
+    ];
+    // Include role-presence as well as identity; empty/mismatched series
+    // remain distinguishable and the reference algorithm decides eligibility.
+    final key=(range,height,topMarginPercent,bottomMarginPercent,logarithmic,
+      inverted,referenceMode,smaValues!=null,emaValues!=null);
+    var same=series.length==_series.length;
+    if(same){
+      for(var i=0;i<series.length;i++){
+        if(!identical(series[i],_series[i])){same=false;break;}
+      }
+    }
+    if(identical(candles,_candles)&&same&&_key==key&&_result!=null)return _result!;
+    final next=ChartPriceScale.visible(candles,viewport,width,height,
+      topMarginPercent:topMarginPercent,bottomMarginPercent:bottomMarginPercent,
+      smaValues:smaValues,emaValues:emaValues,overlays:overlays,
+      logarithmic:logarithmic,inverted:inverted,referenceMode:referenceMode);
+    _key=key;_candles=candles;_series=List.unmodifiable(series);_result=next;
+    _calculations++;
+    return next;
   }
 }
 
