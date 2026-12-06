@@ -105,7 +105,7 @@ class ChartScreen extends StatefulWidget {
 }
 
 class _ChartScreenState extends State<ChartScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   // Session-only BID tick cache: switching Range size rebuilds locally.
   // Scoped by account and symbol; not a substitute for persistent history.
   final _rangeBidCache = <String, List<double>>{};
@@ -426,6 +426,7 @@ class _ChartScreenState extends State<ChartScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _frameProfiler.attach();
     _priceAlerts.addListener(_onAlertBookChanged);
     unawaited(_priceAlerts.restore());
@@ -757,6 +758,45 @@ class _ChartScreenState extends State<ChartScreen>
     return ChartViewport(rightMarginBars: _panelSettings.rightMarginBars.toDouble());
   }
 
+  // Pause animation and training playback when the chart becomes inactive.
+  // Resume only closed-bar synchronization, never unattended Replay.
+  void _pauseChartActivity(){
+    _momentum.stop();
+    if(_playing){
+      _stopPlayback();
+      _recordTraining();
+    }
+  }
+
+  void _scheduleForegroundRefresh(){
+    WidgetsBinding.instance.addPostFrameCallback((_){
+      if(mounted&&widget.active&&_alertForeground){
+        unawaited(_refreshClosedCandles());
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant ChartScreen oldWidget){
+    super.didUpdateWidget(oldWidget);
+    if(oldWidget.active&&!widget.active){
+      _pauseChartActivity();
+    }else if(!oldWidget.active&&widget.active){
+      _scheduleForegroundRefresh();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state){
+    if(!mounted)return;
+    if(state==AppLifecycleState.resumed){
+      if(widget.active)_scheduleForegroundRefresh();
+    }else{
+      if(_playing){setState(_pauseChartActivity);}
+      else{_pauseChartActivity();}
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -764,7 +804,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _tickMomentum() {
-    if (!mounted || _loading) {
+    if (!mounted || _loading || !widget.active || !_alertForeground) {
       _momentum.stop();
       return;
     }
@@ -1568,6 +1608,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _recordTraining();
     _frameProfiler.detach();
     _priceAlerts.removeListener(_onAlertBookChanged);
@@ -1868,7 +1909,8 @@ class _ChartScreenState extends State<ChartScreen>
     }
     setState(() => _playing = true);
     _replayTimer = Timer.periodic(_replaySpeed.interval, (timer) {
-      if (!mounted || !_replay || _visibleThrough >= _totalBars) {
+      if (!mounted || !widget.active || !_alertForeground ||
+          !_replay || _visibleThrough >= _totalBars) {
         timer.cancel();
         if (mounted) {
           setState(() => _playing = false);

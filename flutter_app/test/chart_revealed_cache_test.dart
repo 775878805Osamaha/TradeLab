@@ -101,6 +101,29 @@ void main() {
     expect(()=>b.valuesFor(source,source,1,2),throwsArgumentError);
     expect(b.valuesFor(source,source,7,2.5).basis,expectedB.basis);
   });
+  test('custom settings and flat-price fixtures preserve the original warmup and values',(){
+    final flat=List.generate(120,(_)=>TradeCandle(100,100,100,100));
+    for(final study in ChartStudy.values){
+      final p=switch(study){
+        ChartStudy.macd=>(length:3,slow:8,signal:4),
+        ChartStudy.awesomeOscillator=>(length:2,slow:7,signal:0),
+        ChartStudy.stochastic=>(length:5,slow:2,signal:4),
+        ChartStudy.dmi=>(length:3,slow:0,signal:6),
+        _=>(length:5,slow:0,signal:0),
+      };
+      final cache=ChartReplayStudy();
+      for(final bars in [source,flat]){
+        final reference=ChartStudyEngine.calculate(bars,study,parameters:p);
+        for(final n in [0,1,5,15,40,bars.length,10,bars.length]){
+          final v=cache.valuesFor(CandlePrefix(bars,n),bars,study,p);
+          for(var j=0;j<v.length;j++){
+            expect(v[j].values,reference[j].values.take(n).toList(),reason:'$study / $p / $n');
+          }
+        }
+      }
+    }
+  });
+
   test('large sequential replay processes each bar once per study',(){
     final large=List.generate(6000,(i)=>source[i%source.length]);
     for(final study in ChartStudy.values){

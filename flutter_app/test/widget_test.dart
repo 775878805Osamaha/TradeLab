@@ -1174,6 +1174,26 @@ void main() {
     expect(requests,4);
     expect(find.byKey(const Key('chart-refresh-warning')),findsNothing);
     expect(painter().candles.length,5);
+    // Returning to the foreground must refresh immediately, while background
+    // timers must not make provider requests.
+    count=6;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds:31));
+    expect(requests,4);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(requests,5);
+    expect(painter().candles.length,6);
+    await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('replay-play-pause')),findsOneWidget);
+    count=7;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(seconds:31));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();await tester.pumpAndSettle();
+    expect(requests,5,reason:'Resume must never fetch into Replay');
     expect(tester.takeException(),isNull);
   });
 
