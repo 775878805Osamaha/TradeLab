@@ -10,6 +10,7 @@ enum ChartDrawingTool {
       this == horizontalRay || this == verticalLine || this == crossLine;
   bool get threeAnchors => this == parallelChannel || this == fibonacciExtension ||
       this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork || this == modifiedSchiffPitchfork || this == schiffPitchfork;
+  bool get configurableChannel=>this==parallelChannel||this==fibonacciChannel;
   bool get pitchforkTool=>this==pitchfork||this==modifiedSchiffPitchfork||this==schiffPitchfork;
   bool get fibonacciTool => this == fibonacci || this == fibonacciExtension;
   bool get hasMeasurementLabels => this == infoLine || this == trendAngle;
@@ -155,6 +156,52 @@ class ChartPitchforkSettings {
   }
 }
 
+/// Null levels/extension retain each tool's legacy appearance.
+class ChartChannelSettings {
+  const ChartChannelSettings({this.levels,this.extendLeft=false,this.extendRight,
+    this.fill=false,this.fillColor,this.fillOpacity=.12});
+  final List<double>? levels;
+  final bool extendLeft,fill;
+  final bool? extendRight;
+  final int? fillColor;
+  final double fillOpacity;
+  static const fibonacciLevels=<double>[0,.236,.382,.5,.618,.786,1,1.618,2.618];
+  List<double> ratiosFor(ChartDrawingTool tool)=>levels??
+    (tool==ChartDrawingTool.fibonacciChannel?fibonacciLevels:const [0,1]);
+  bool rightFor(ChartDrawingTool tool)=>extendRight??tool==ChartDrawingTool.fibonacciChannel;
+  bool get isDefault=>levels==null&&!extendLeft&&extendRight==null&&!fill&&fillColor==null&&fillOpacity==.12;
+  Map<String,Object?> encode()=>{'levels':levels,'left':extendLeft,'right':extendRight,'fill':fill,
+    if(fillColor!=null)'fillColor':fillColor,if(fillOpacity!=.12)'fillOpacity':fillOpacity};
+  static ChartChannelSettings decode(Object? raw){
+    if(raw is! Map||raw.keys.any((k)=>!const ['levels','left','right','fill','fillColor','fillOpacity'].contains(k))||
+      !raw.containsKey('levels')||!raw.containsKey('right')||
+      raw['left'] is! bool||raw['fill'] is! bool||(raw['right']!=null&&raw['right'] is! bool)){
+      throw const FormatException('Invalid channel settings');
+    }
+    final entries=raw['levels'];
+    List<double>? values;
+    if(entries!=null){
+      if(entries is! List||entries.any((v)=>v is! num))throw const FormatException('Invalid channel levels');
+      values=entries.map((v)=>(v as num).toDouble()).toList();
+      if(!ChartFibSettings.validLevels(values))throw const FormatException('Invalid channel levels');
+      values=List.unmodifiable(values);
+    }
+    final color=raw['fillColor'],opacity=raw['fillOpacity']??.12;
+    if(color!=null&&(color is! int||color<0||color>0xffffffff)||
+      opacity is! num||!opacity.isFinite||opacity<0||opacity>1)throw const FormatException('Invalid channel fill');
+    return ChartChannelSettings(levels:values,extendLeft:raw['left'] as bool,
+      extendRight:raw['right'] as bool?,fill:raw['fill'] as bool,fillColor:color as int?,fillOpacity:opacity.toDouble());
+  }
+  static ChartChannelSettings? parse(String text,{required bool left,required bool right,required bool fill,
+    int? fillColor,double fillOpacity=.12}){
+    final parsed=ChartFibSettings.parse(text,reverse:false,extendLeft:left,extendRight:right);
+    if(parsed==null||!fillOpacity.isFinite||fillOpacity<0||fillOpacity>1||
+      (fillColor!=null&&(fillColor<0||fillColor>0xffffffff)))return null;
+    return ChartChannelSettings(levels:parsed.levels,extendLeft:left,extendRight:right,fill:fill,
+      fillColor:fillColor,fillOpacity:fillOpacity);
+  }
+}
+
 class ChartPattern {
   const ChartPattern({
     required this.tool,
@@ -166,6 +213,7 @@ class ChartPattern {
     this.showLabels = true,
     this.fibSettings=const ChartFibSettings(),
     this.pitchforkSettings=const ChartPitchforkSettings(),
+    this.channelSettings=const ChartChannelSettings(),
   });
 
   final ChartDrawingTool tool;
@@ -178,6 +226,7 @@ class ChartPattern {
   final bool showLabels;
   final ChartFibSettings fibSettings;
   final ChartPitchforkSettings pitchforkSettings;
+  final ChartChannelSettings channelSettings;
 
   /// Fibonacci prices are based on the two selected historical prices only.
   /// No future bars are examined to compute these levels.
@@ -204,7 +253,7 @@ class ChartPattern {
       offsetAnchor: offsetAnchor?.shifted(olderCount),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings);
+      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings);
 
   ChartPattern reanchored(int startIndex, int endIndex,
       {int? offsetIndex}) => ChartPattern(
@@ -215,7 +264,7 @@ class ChartPattern {
           : ChartAnchor(offsetIndex ?? offsetAnchor!.index, offsetAnchor!.price),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings);
+      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings);
 
   ChartPattern moved(int bars, double priceDelta) => ChartPattern(
       tool: tool,
@@ -224,7 +273,7 @@ class ChartPattern {
       offsetAnchor: offsetAnchor?.moved(bars, priceDelta),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings);
+      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings);
 
   /// Edit one real price/bar anchor without shifting the other endpoint.
   /// This also preserves the drawing style and Fibonacci level direction.
@@ -240,10 +289,10 @@ class ChartPattern {
         colorValue: colorValue,
         strokeWidth: strokeWidth,
         showLabels: showLabels,
-        fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,
+        fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,
       );
 
-  ChartPattern styled({int? colorValue, double? strokeWidth, bool? showLabels,ChartFibSettings? fibSettings,ChartPitchforkSettings? pitchforkSettings}) =>
+  ChartPattern styled({int? colorValue, double? strokeWidth, bool? showLabels,ChartFibSettings? fibSettings,ChartPitchforkSettings? pitchforkSettings,ChartChannelSettings? channelSettings}) =>
       ChartPattern(
         tool: tool,
         start: start,
@@ -254,6 +303,7 @@ class ChartPattern {
         showLabels: showLabels ?? this.showLabels,
         fibSettings:fibSettings??this.fibSettings,
         pitchforkSettings:pitchforkSettings??this.pitchforkSettings,
+        channelSettings:channelSettings??this.channelSettings,
       );
 
   /// Switch among verified pitchfork geometries without moving source anchors
@@ -262,7 +312,7 @@ class ChartPattern {
     if (!tool.pitchforkTool || !next.pitchforkTool || offsetAnchor == null) return null;
     return ChartPattern(tool:next,start:start,end:end,offsetAnchor:offsetAnchor,
       colorValue:colorValue,strokeWidth:strokeWidth,showLabels:showLabels,
-      fibSettings:fibSettings,pitchforkSettings:pitchforkSettings);
+      fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings);
   }
 
   /// Replace the geometry after a validated edit without resetting any
@@ -272,7 +322,7 @@ class ChartPattern {
         tool: tool, start: first, end: tool.oneAnchor ? first : last,
         offsetAnchor: third, colorValue: colorValue,
         strokeWidth: strokeWidth, showLabels: showLabels, fibSettings: fibSettings,
-        pitchforkSettings:pitchforkSettings);
+        pitchforkSettings:pitchforkSettings,channelSettings:channelSettings);
 
   /// Apply all coordinate edits atomically. Only revealed source bars are valid.
   ChartPattern? withCoordinates({required ChartAnchor first,required ChartAnchor last,

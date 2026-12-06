@@ -109,6 +109,7 @@ abstract final class ChartDrawingWorkspace {
           'color': p.colorValue, 'width': p.strokeWidth, 'labels': p.showLabels,
           if(!p.fibSettings.isDefault)'fib':p.fibSettings.encode(),
           if(!p.pitchforkSettings.isDefault)'fork':p.pitchforkSettings.encode(),
+          if(!p.channelSettings.isDefault)'channel':p.channelSettings.encode(),
         },
       ],
       'positions': [
@@ -170,11 +171,13 @@ abstract final class ChartDrawingWorkspace {
           tool.oneAnchor && (start.index != end.index || start.price != end.price)) return invalid();
       if(p['fib']!=null&&!tool.fibonacciTool)return invalid();
       if(p['fork']!=null&&!tool.pitchforkTool)return invalid();
+      if(p['channel']!=null&&!tool.configurableChannel)return invalid();
+      final channel=p['channel']==null?const ChartChannelSettings():ChartChannelSettings.decode(p['channel']);
       final fork=p['fork']==null?const ChartPitchforkSettings():ChartPitchforkSettings.decode(p['fork']);
       final fib=p['fib']==null?const ChartFibSettings():ChartFibSettings.decode(p['fib']);
       patterns.add(ChartPattern(tool: tool, start: start, end: end,
         offsetAnchor: offset, colorValue: color(p['color']),
-        strokeWidth: width(p['width']), showLabels: flag(p['labels']),fibSettings:fib,pitchforkSettings:fork));
+        strokeWidth: width(p['width']), showLabels: flag(p['labels']),fibSettings:fib,pitchforkSettings:fork,channelSettings:channel));
     }
     final positions = <ChartShortPosition>[];
     for (final item in list(data['positions'])) {
