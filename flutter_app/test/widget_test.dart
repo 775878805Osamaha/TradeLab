@@ -1013,6 +1013,22 @@ void main() {
       touchX:updated.crosshairX!,plotWidth:bounds.width-61,candleCount:updated.candleCount);
     expect(snap.index,88);
     expect(updated.lines.single.values.last,100);
+    // A real responsive layout change must preserve the inspected candle
+    // in both the chart and the shared study ruler.
+    await tester.binding.setSurfaceSize(const Size(470,844));
+    await tester.pumpAndSettle();
+    final resized=tester.widget<ChartStudyPane>(find.byKey(const Key('chart-native-study-pane-rsi')));
+    final resizedBounds=tester.getRect(find.byKey(const Key('chart-gesture-area')));
+    expect(resized.crosshairX,isNotNull);
+    expect(ChartCrosshairSnap.resolve(viewport:resized.viewport,
+      touchX:resized.crosshairX!,plotWidth:resizedBounds.width-61,
+      candleCount:resized.candleCount).index,88);
+    await tester.binding.setSurfaceSize(const Size(390,844));
+    await tester.pumpAndSettle();
+    final restoredSize=tester.widget<ChartStudyPane>(find.byKey(const Key('chart-native-study-pane-rsi')));
+    expect(ChartCrosshairSnap.resolve(viewport:restoredSize.viewport,
+      touchX:restoredSize.crosshairX!,plotWidth:bounds.width-61,
+      candleCount:restoredSize.candleCount).index,88);
     final bookmarkButton=find.byTooltip('علامات الشارت');
     await tester.ensureVisible(bookmarkButton);
     await tester.tap(bookmarkButton);await tester.pumpAndSettle();
