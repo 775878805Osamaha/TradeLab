@@ -900,6 +900,23 @@ void main() {
       touchX:updated.crosshairX!,plotWidth:bounds.width-61,candleCount:updated.candleCount);
     expect(snap.index,88);
     expect(updated.lines.single.values.last,100);
+    final bookmarkButton=find.byTooltip('علامات الشارت');
+    await tester.ensureVisible(bookmarkButton);
+    await tester.tap(bookmarkButton);await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-bookmark-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-bookmark-name')),'Pivot 89');
+    await tester.tap(find.byKey(const Key('chart-bookmark-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Pivot 89'),findsOneWidget);
+    await tester.tap(find.text('Pivot 89'));await tester.pumpAndSettle();
+    final chart=find.byKey(const Key('chart-gesture-area'));
+    final dynamic painter=tester.widget<CustomPaint>(find.descendant(
+      of:chart,matching:find.byType(CustomPaint)).first).painter;
+    expect(painter.bookmarkMarks,[(index:88,name:'Pivot 89')]);
+    final stored=await const FlutterSecureStorage().read(key:'tradelab-chart-bookmarks-v1');
+    expect(stored,contains('Pivot 89'));
+    expect(stored,contains('binance:public:BTCUSDT:'));
     expect(tester.takeException(),isNull);
   });
 
