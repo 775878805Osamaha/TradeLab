@@ -45,10 +45,13 @@ void main() {
       candleCount:3,timestamps:[1,2,3],onAxisDrag:(dy)=>travel+=dy,
       onAxisReset:()=>resets++)))));
     final axis=find.byKey(const Key('study-axis-rsi'));
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
-    final axisSemantics = find.bySemanticsLabel('مقياس RSI');
+    final axisSemantics = find.byWidgetPredicate((widget) =>
+      widget is Semantics && widget.properties.label == 'مقياس RSI 14');
     expect(axisSemantics, findsOneWidget);
+    final properties = tester.widget<Semantics>(axisSemantics).properties;
+    expect(properties.onIncrease, isNotNull);
+    expect(properties.onDecrease, isNotNull);
+    expect(properties.onTap, isNotNull);
     await tester.drag(axis,const Offset(0,-35));
     expect(travel,lessThan(0));
     await tester.tap(axis);

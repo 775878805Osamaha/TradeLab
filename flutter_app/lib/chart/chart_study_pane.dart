@@ -306,10 +306,16 @@ class _StudyPainter extends CustomPainter {
       painter.dispose();
       painter = measure(fitted);
     }
-    canvas.save();
-    canvas.clipRect(Rect.fromLTWH(point.dx, point.dy, width, painter.height));
+    if (painter.width > width) {
+      // Never silently crop the last digit of a displayed indicator value.
+      painter.dispose();
+      painter = TextPainter(text: TextSpan(text: label,
+        style: TextStyle(fontFamily: 'Roboto',
+          fontFamilyFallback: ['Noto Sans Arabic'], color: color, fontSize: 8)),
+        maxLines: 1, ellipsis: '…', textDirection: TextDirection.ltr)
+        ..layout(maxWidth: width);
+    }
     painter.paint(canvas, point);
-    canvas.restore();
     painter.dispose();
   }
 
