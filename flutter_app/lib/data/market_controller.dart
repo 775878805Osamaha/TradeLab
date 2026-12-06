@@ -219,13 +219,19 @@ class MarketController extends ChangeNotifier {
       throw const MarketDataException(
           'تحديث الشموع يتطلب حساب cTrader مرتبطًا.');
     }
+    final now=DateTime.now().toUtc();
+    // A long suspension may put the old candle outside the provider's
+    // bounded query window. Start with its latest page; the chart recovers
+    // the missing pages before accepting any newly returned candle.
+    final withinWindow=now.millisecondsSinceEpoch-lastBarTimestampMs <=
+        MarketApi.ctraderCandleLookback(timeframe).inMilliseconds;
     final bars = await _api.ctraderCandles(
       token: token,
       accountId: account,
       symbol: symbol.code,
       timeframe: timeframe,
-      before: DateTime.now().toUtc(),
-      fromTimestampMs: lastBarTimestampMs,
+      before: now,
+      fromTimestampMs: withinWindow?lastBarTimestampMs:null,
     );
     if (accountId != account || _token == null) {
       throw const MarketDataException(

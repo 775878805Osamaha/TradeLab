@@ -1263,10 +1263,19 @@ class _ChartScreenState extends State<ChartScreen>
       revision == _loadRevision && scope == _alertScope &&
       _actualBars.last.timestamp == lastTimestamp;
     try {
-      final recent = symbol.source == TradeSource.ctrader
+      var recent = symbol.source == TradeSource.ctrader
         ? await widget.controller.closedCandlesSince(symbol, timeframe, lastTimestamp)
         : await widget.controller.history(symbol, timeframe);
       if (!stillCurrent()) return;
+      if(symbol.source==TradeSource.ctrader){
+        recent=await ChartClosedRefresh.recoverRecent(_actualBars,recent,
+          olderPage:(beforeMs) async {
+            if(!stillCurrent())throw const MarketDataException('تغير الشارت أثناء استكمال التاريخ.');
+            return widget.controller.history(symbol,timeframe,
+              before:DateTime.fromMillisecondsSinceEpoch(beforeMs,isUtc:true));
+          });
+        if(!stillCurrent())return;
+      }
       final combined = ChartClosedRefresh.append(_actualBars, recent,
         requireOverlap: true);
       final appended = combined.length - _actualBars.length;
