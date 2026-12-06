@@ -87,6 +87,24 @@ void main() {
     bad['patterns'][0]['channel']['levels']=[1,1];
     expect(()=>ChartDrawingWorkspace.decode(jsonEncode(bad),times,scope:scope),throwsFormatException);
   });
+  test('time zone customization persists through history and drawing edits',(){
+    final style=ChartTimeZoneSettings.parse('-1,0,.5,233,377',fill:true,opacity:.3)!;
+    final p=ChartPattern(tool:ChartDrawingTool.fibonacciTimeZone,start:const ChartAnchor(1,100),
+      end:const ChartAnchor(5,120),timeZoneSettings:style);
+    final raw=ChartDrawingWorkspace.encode((<double>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),
+      times,scope:scope);
+    final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
+    expect(next.timeZoneSettings.encode(),style.encode());
+    for(final edited in [next.shifted(2),next.moved(2,3),next.reanchored(2,6),
+      next.styled(colorValue:0xFF123456),next.withEndpoint(ChartAnchorEndpoint.start,const ChartAnchor(2,105)),
+      next.withAnchors(first:const ChartAnchor(2,105),last:next.end)]){
+      expect(edited.timeZoneSettings.encode(),style.encode());
+    }
+    expect(ChartTimeZoneSettings.parse('1,1',fill:true,opacity:.2),isNull);
+    final bad=jsonDecode(raw) as Map<String,dynamic>;
+    bad['patterns'][0]['timeZone']['opacity']=2;
+    expect(()=>ChartDrawingWorkspace.decode(jsonEncode(bad),times,scope:scope),throwsFormatException);
+  });
   test('roundtrip all drawing families exactly, even after prepending old history', () {
     final raw = ChartDrawingWorkspace.encode(snapshot, times, scope: scope);
     final newTimes = [times.first - 120000, times.first - 60000, ...times,
