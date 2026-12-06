@@ -30,6 +30,44 @@ void main(){
     expect(line.argb,0xFF7E57C2);
     expect(ChartIndicatorPreferences().encode(),isNot(contains('appearance')));
   });
+  test('individual plot settings roundtrip without changing native series',(){
+    final style=StudyAppearance.standard.withPlot('Signal',
+      const StudyPlotStyle(visible:false,color:0xFFEF5350,width:3))
+      .withPlot('Histogram',const StudyPlotStyle(color:0xFF2962FF))
+      .copyWith(legendValues:false,collapsed:true);
+    expect(style.visible('Signal'),isFalse);
+    expect(style.collapsed,isTrue);
+    expect(style.copyWith(collapsed:false).visible('Signal'),isFalse);
+    expect(style.widthFor('Signal'),3);
+    final line=ChartStudyLine('Histogram',[2,-1],0xFF26A69A,histogram:true);
+    expect(style.colorFor(ChartStudy.macd,line,1,primary:false),0xFF2962FF);
+    expect(line.values,[2,-1]);
+    expect(StudyAppearance.decode(style.toJson(),study:ChartStudy.macd),style);
+    expect(StudyAppearance.decode(style.toJson(),study:ChartStudy.rsi),isNull);
+    expect(style.withPlot('Signal',const StudyPlotStyle()).visible('Signal'),isTrue);
+    final preset=ChartLayoutLibrary().put('plots',ChartLayoutPreset(indicators:
+      ChartIndicatorPreferences(active:[ChartStudy.macd],appearance:{ChartStudy.macd:style})));
+    expect(ChartLayoutLibrary.decode(preset.encode()).items['plots']!.indicators.appearance[ChartStudy.macd],style);
+    for(final study in ChartStudy.values){
+      expect(StudyAppearance.plotNames(study),ChartStudyEngine.calculate([],study).map((l)=>l.name).toList());
+    }
+  });
+  testWidgets('MACD plot visibility is editable and preserved on apply',(tester)async{
+    StudyAppearance? result;
+    await tester.pumpWidget(MaterialApp(home:Builder(builder:(context)=>Scaffold(body:
+      TextButton(onPressed:()async{result=await showDialog<StudyAppearance>(context:context,
+        builder:(_)=>const StudyAppearanceDialog(study:ChartStudy.macd,initial:StudyAppearance.standard));},
+        child:const Text('open'))))));
+    await tester.tap(find.text('open'));await tester.pumpAndSettle();
+    final control=find.byKey(const Key('study-plot-visible-Signal'));
+    await tester.ensureVisible(control);await tester.pumpAndSettle();
+    await tester.tap(control);await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('study-appearance-apply')));
+    await tester.pumpAndSettle();
+    expect(result?.visible('Signal'),isFalse);
+    expect(result?.visible('MACD'),isTrue);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('catalog search star and add operate without duplicates',(tester)async{
     final added=<ChartStudy>[],stars=<ChartStudy>[];
     await tester.pumpWidget(MaterialApp(home:StudyCatalogPage(active:{},favorites:{},

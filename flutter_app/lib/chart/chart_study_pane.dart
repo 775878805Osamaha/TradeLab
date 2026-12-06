@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
 
 import 'chart_study_engine.dart';
 import 'chart_viewport.dart';
@@ -62,6 +63,38 @@ class ChartStudyDomain {
   }
 }
 
+/// Independent normalized study scale. The first touch's value remains
+/// under that same pixel while changing the span, even across rebuilds.
+class ChartStudyScaleTransform {
+  const ChartStudyScaleTransform({this.factor=1,this.centerOffset=0});
+  final double factor,centerOffset;
+  static const automatic=ChartStudyScaleTransform();
+  ChartStudyScaleTransform drag(double delta,double anchorFraction){
+    if(!delta.isFinite||!anchorFraction.isFinite||!factor.isFinite||
+      factor<=0||!centerOffset.isFinite)return this;
+    final next=(factor*math.exp((delta/90).clamp(-2.0,2.0))).clamp(.1,10.0).toDouble();
+    final fraction=anchorFraction.clamp(0.0,1.0).toDouble();
+    final offset=centerOffset+(.5-fraction)*(factor-next);
+    if(!offset.isFinite)return this;
+    return ChartStudyScaleTransform(factor:next,centerOffset:offset);
+  }
+  ChartStudyDomain apply(ChartStudyDomain auto){
+    final span=auto.maximum-auto.minimum;
+    if(!span.isFinite||span<=0||!factor.isFinite||factor<=0||!centerOffset.isFinite)return auto;
+    if(factor==1&&centerOffset==0)return auto;
+    final middle=auto.minimum+span*(.5+centerOffset);
+    final half=span*factor/2;
+    final low=middle-half,high=middle+half;
+    if(!low.isFinite||!high.isFinite||high<=low)return auto;
+    return ChartStudyDomain(low,high);
+  }
+  @override
+  bool operator ==(Object other)=>other is ChartStudyScaleTransform&&
+    other.factor==factor&&other.centerOffset==centerOffset;
+  @override
+  int get hashCode=>Object.hash(factor,centerOffset);
+}
+
 /// Reuse the automatic scale across crosshair moves and fractional pans
 /// that do not change the visible candle cells. Each pane owns one entry.
 class ChartStudyDomainMemo {
@@ -89,6 +122,7 @@ class ChartStudyPane extends StatefulWidget {
     required this.viewport, required this.candleCount, this.parameters,
     this.crosshairX, this.panel, this.timestamps = const [],
     this.verticalZoom = 1, this.onAxisDrag, this.onAxisReset,
+    this.scaleTransform=ChartStudyScaleTransform.automatic,this.onAxisZoom,
     this.appearance=StudyAppearance.standard});
   final ChartStudy study;
   final List<ChartStudyLine> lines;
@@ -100,6 +134,8 @@ class ChartStudyPane extends StatefulWidget {
   final List<int> timestamps;
   final double verticalZoom;
   final ValueChanged<double>? onAxisDrag;
+  final ChartStudyScaleTransform scaleTransform;
+  final void Function(double delta,double anchorFraction)? onAxisZoom;
   final VoidCallback? onAxisReset;
   final StudyAppearance appearance;
 
@@ -109,32 +145,54 @@ class ChartStudyPane extends StatefulWidget {
 
 class _ChartStudyPaneState extends State<ChartStudyPane> {
   final _domainMemo=ChartStudyDomainMemo();
+  List<ChartStudyLine>? _sourceLines;
+  StudyAppearance? _lastStyle;
+  List<ChartStudyLine> _visibleLines=const [];
+  double? _axisAnchor;
+  void _axisZoom(double delta,double fraction){
+    if(widget.onAxisZoom!=null){widget.onAxisZoom!(delta,fraction);}
+    else{widget.onAxisDrag?.call(delta);}
+  }
   @override
   Widget build(BuildContext context) {
     final ChartStudyPane(:study,:lines,:viewport,:candleCount,:parameters,
       :crosshairX,:panel,:timestamps,:verticalZoom,:onAxisDrag,:onAxisReset,
-      :appearance)=widget;
+      :appearance,:scaleTransform,:onAxisZoom)=widget;
+    if(!identical(_sourceLines,lines)||_lastStyle!=appearance){
+      _sourceLines=lines;_lastStyle=appearance;
+      _visibleLines=List.unmodifiable(lines.where((line)=>appearance.visible(line.name)));
+    }
     final colors = Theme.of(context).colorScheme;
     return Stack(fit: StackFit.expand, children: [
       RepaintBoundary(child: CustomPaint(
         key: const Key('chart-native-study-paint'),
         size: Size.infinite,
-        painter: _StudyPainter(study, lines, viewport, candleCount,
+        painter: _StudyPainter(study, _visibleLines, viewport, candleCount,
           colors.surface, colors.onSurface, colors.outlineVariant,
           study.titleFor(parameters ?? study.defaults), crosshairX, panel,
-          timestamps, verticalZoom, Theme.of(context).brightness == Brightness.dark,appearance,_domainMemo),
+          timestamps, verticalZoom, Theme.of(context).brightness == Brightness.dark,appearance,_domainMemo,scaleTransform),
       )),
-      if (onAxisDrag != null && candleCount > 0)
+      if ((onAxisDrag != null || onAxisZoom != null) && candleCount > 0)
         Positioned(right: 0, top: 0, bottom: 0, width: 61,
-          child: Semantics(label: 'مقياس ${study.title}',
-            hint: 'اسحب رأسيًا للتكبير أو اضغط مرتين لإعادة الضبط',
-            onIncrease: () => onAxisDrag(-12),
-            onDecrease: () => onAxisDrag(12),
-            onTap: onAxisReset,
-            child: GestureDetector(key: Key('study-axis-${study.name}'),
-              behavior: HitTestBehavior.opaque,
-              onVerticalDragUpdate: (d) => onAxisDrag(d.delta.dy),
-              onDoubleTap: onAxisReset))),
+          child: LayoutBuilder(builder:(context,bounds){
+            double fraction(double y)=>((y-18)/math.max(1.0,bounds.maxHeight-21)).clamp(0.0,1.0).toDouble();
+            return Semantics(label: 'مقياس ${study.title}',
+              hint: 'اسحب رأسيًا للتكبير أو اضغط مرتين لإعادة الضبط',
+              onIncrease: () => _axisZoom(-12,.5),
+              onDecrease: () => _axisZoom(12,.5),
+              onTap: onAxisReset,
+              child: GestureDetector(key: Key('study-axis-${study.name}'),
+                behavior: HitTestBehavior.opaque,
+                dragStartBehavior:DragStartBehavior.down,
+                onVerticalDragStart:(d)=>_axisAnchor=fraction(d.localPosition.dy),
+                onVerticalDragUpdate:(d){
+                  final anchor=_axisAnchor;
+                  if(anchor!=null&&d.delta.dy.isFinite)_axisZoom(d.delta.dy,anchor);
+                },
+                onVerticalDragEnd:(_)=>_axisAnchor=null,
+                onVerticalDragCancel:()=>_axisAnchor=null,
+                onDoubleTap: onAxisReset));
+          })),
     ]);
   }
 }
@@ -142,7 +200,7 @@ class _ChartStudyPaneState extends State<ChartStudyPane> {
 class _StudyPainter extends CustomPainter {
   _StudyPainter(this.study, this.lines, this.viewport, this.count,
     this.background, this.foreground, this.border, this.title,
-    this.crosshairX, this.panel, this.timestamps, this.verticalZoom, this.dark,this.appearance,this.domainMemo);
+    this.crosshairX, this.panel, this.timestamps, this.verticalZoom, this.dark,this.appearance,this.domainMemo,this.scaleTransform);
   final ChartStudy study;
   final List<ChartStudyLine> lines;
   final ChartViewport viewport;
@@ -156,8 +214,9 @@ class _StudyPainter extends CustomPainter {
   final bool dark;
   final StudyAppearance appearance;
   final ChartStudyDomainMemo domainMemo;
+  final ChartStudyScaleTransform scaleTransform;
   int colorFor(ChartStudyLine line,int index)=>appearance.colorFor(study,line,index,
-    primary:lines.isNotEmpty && identical(lines.first,line));
+    primary:StudyAppearance.plotNames(study).first==line.name);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -174,8 +233,8 @@ class _StudyPainter extends CustomPainter {
     if (width <= 30 || size.height <= 30 || count == 0) return;
     const top = 18.0;
     final height = size.height - top - 3;
-    final domain = domainMemo.valuesFor(study, lines, viewport, width, count)
-      .zoom(verticalZoom);
+    final domain = scaleTransform.apply(domainMemo.valuesFor(study, lines, viewport, width, count)
+      .zoom(verticalZoom));
     double y(double value) => domain.y(value, top, height);
     final grid = Paint()..color = border..strokeWidth = .6;
     canvas.drawLine(Offset.zero, Offset(size.width, 0), grid);
@@ -284,7 +343,7 @@ class _StudyPainter extends CustomPainter {
         }
       }
       canvas.drawPath(path, Paint()..color = Color(colorFor(line,0))
-        ..strokeWidth = appearance.width..style = PaintingStyle.stroke);
+        ..strokeWidth = appearance.widthFor(line.name)..style = PaintingStyle.stroke);
     }
     canvas.restore();
     if (snap != null) {
@@ -299,7 +358,7 @@ class _StudyPainter extends CustomPainter {
       _label(canvas, badge.text, Offset(width + 4, badge.top + 2), ink, font, 54);
     }
     final spans = <TextSpan>[TextSpan(text: title, style: TextStyle(color: ink))];
-    for (final line in lines) {
+    if(appearance.legendValues) for (final line in lines) {
       if (index < 0 || index >= line.values.length) continue;
       final v = line.values[index];
       if (v == null || !v.isFinite) continue;
@@ -359,5 +418,5 @@ class _StudyPainter extends CustomPainter {
     old.background != background || old.foreground != foreground ||
     old.border != border || old.crosshairX != crosshairX || old.panel != panel ||
     !identical(old.timestamps, timestamps) || old.verticalZoom != verticalZoom ||
-    old.dark != dark || old.appearance != appearance;
+    old.dark != dark || old.appearance != appearance || old.scaleTransform != scaleTransform;
 }
