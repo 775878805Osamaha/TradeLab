@@ -114,9 +114,41 @@ class StudyAppearanceDialog extends StatefulWidget {
 }
 class _StudyAppearanceDialogState extends State<StudyAppearanceDialog>{
   late StudyAppearance _draft=widget.initial;
-  void _change({int? color,bool resetColor=false,double? width,bool? guides,bool? values}){
-    setState(()=>_draft=StudyAppearance(color:resetColor?null:color??_draft.color,
-      width:width??_draft.width,guides:guides??_draft.guides,values:values??_draft.values));
+  void _change({int? color,bool resetColor=false,double? width,bool? guides,bool? values,bool? legendValues}){
+    setState(()=>_draft=_draft.copyWith(color:color,resetColor:resetColor,
+      width:width,guides:guides,values:values,legendValues:legendValues));
+  }
+  void _plot(String name,StudyPlotStyle style)=>setState(()=>_draft=_draft.withPlot(name,style));
+  Widget _plotEditor(String name){
+    final style=_draft.plot(name);
+    return ExpansionTile(key:Key('study-plot-$name'),
+      title:Text(name,textDirection:TextDirection.ltr),
+      leading:IconButton(key:Key('study-plot-visible-$name'),
+        tooltip:style.visible?'إخفاء الخط':'إظهار الخط',
+        icon:Icon(style.visible?Icons.visibility_outlined:Icons.visibility_off_outlined),
+        onPressed:()=>_plot(name,StudyPlotStyle(visible:!style.visible,color:style.color,width:style.width))),
+      children:[
+        Wrap(spacing:6,runSpacing:4,children:[
+          ChoiceChip(key:Key('study-plot-auto-$name'),label:const Text('تلقائي'),
+            selected:style.color==null,onSelected:(_)=>_plot(name,
+              StudyPlotStyle(visible:style.visible,width:style.width))),
+          for(final c in StudyAppearance.palette) ChoiceChip(
+            key:Key('study-plot-color-$name-$c'),
+            label:Container(width:18,height:18,decoration:BoxDecoration(color:Color(c),shape:BoxShape.circle)),
+            selected:style.color==c,onSelected:(_)=>_plot(name,
+              StudyPlotStyle(visible:style.visible,color:c,width:style.width))),
+        ]),
+        if(name!='Histogram'&&name!='AO')
+          Wrap(spacing:6,children:[
+            ChoiceChip(label:const Text('السماكة العامة'),selected:style.width==null,
+              onSelected:(_)=>_plot(name,StudyPlotStyle(visible:style.visible,color:style.color))),
+            for(final w in StudyAppearance.widths)ChoiceChip(
+              key:Key('study-plot-width-$name-$w'),label:Text(w.toString()),
+              selected:style.width==w,onSelected:(_)=>_plot(name,
+                StudyPlotStyle(visible:style.visible,color:style.color,width:w))),
+          ]),
+        TextButton(onPressed:()=>_plot(name,const StudyPlotStyle()),child:const Text('استعادة الخط')),
+      ]);
   }
   @override
   Widget build(BuildContext context)=>AlertDialog(
@@ -141,6 +173,14 @@ class _StudyAppearanceDialogState extends State<StudyAppearanceDialog>{
           title:const Text('المستويات المرجعية'),value:_draft.guides,onChanged:(v)=>_change(guides:v)),
         SwitchListTile(contentPadding:EdgeInsets.zero,key:const Key('study-values-toggle'),
           title:const Text('قيم المؤشر على المحور'),value:_draft.values,onChanged:(v)=>_change(values:v)),
+        SwitchListTile(contentPadding:EdgeInsets.zero,key:const Key('study-legend-values-toggle'),
+          title:const Text('القيم بجانب اسم المؤشر'),value:_draft.legendValues,
+          onChanged:(v)=>_change(legendValues:v)),
+        if(StudyAppearance.plotNames(widget.study).length>1)...[
+          const Divider(),
+          const Text('إعدادات كل خط'),
+          for(final name in StudyAppearance.plotNames(widget.study))_plotEditor(name),
+        ],
         TextButton(onPressed:()=>setState(()=>_draft=StudyAppearance.standard),child:const Text('استعادة الافتراضي')),
       ])),
     actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),

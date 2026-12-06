@@ -129,7 +129,7 @@ class ChartIndicatorPreferences {
       if(styles is Map){
         for(final e in styles.entries){
           final study=active.where((s)=>s.name==e.key).firstOrNull;
-          final style=StudyAppearance.decode(e.value);
+          final style=StudyAppearance.decode(e.value,study:study);
           if(study!=null && style!=null && !style.isDefault) appearance[study]=style;
         }
       }

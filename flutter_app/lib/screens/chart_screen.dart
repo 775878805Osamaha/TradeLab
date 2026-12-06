@@ -2218,7 +2218,9 @@ class _ChartScreenState extends State<ChartScreen>
     if(bands!=null){series['BB Basis']=bands.basis;series['BB Upper']=bands.upper;series['BB Lower']=bands.lower;}
     for(final study in _visibleStudies){
       for(final line in _studyValues(candles,study,_parametersFor(study))){
-        series['${study.titleFor(_parametersFor(study))} · ${line.name}']=line.values;
+        if((_studyAppearance[study]??StudyAppearance.standard).visible(line.name)){
+          series['${study.titleFor(_parametersFor(study))} · ${line.name}']=line.values;
+        }
       }
     }
     final revision=_loadRevision;

@@ -109,17 +109,24 @@ class ChartStudyPane extends StatefulWidget {
 
 class _ChartStudyPaneState extends State<ChartStudyPane> {
   final _domainMemo=ChartStudyDomainMemo();
+  List<ChartStudyLine>? _sourceLines;
+  StudyAppearance? _lastStyle;
+  List<ChartStudyLine> _visibleLines=const [];
   @override
   Widget build(BuildContext context) {
     final ChartStudyPane(:study,:lines,:viewport,:candleCount,:parameters,
       :crosshairX,:panel,:timestamps,:verticalZoom,:onAxisDrag,:onAxisReset,
       :appearance)=widget;
+    if(!identical(_sourceLines,lines)||_lastStyle!=appearance){
+      _sourceLines=lines;_lastStyle=appearance;
+      _visibleLines=List.unmodifiable(lines.where((line)=>appearance.visible(line.name)));
+    }
     final colors = Theme.of(context).colorScheme;
     return Stack(fit: StackFit.expand, children: [
       RepaintBoundary(child: CustomPaint(
         key: const Key('chart-native-study-paint'),
         size: Size.infinite,
-        painter: _StudyPainter(study, lines, viewport, candleCount,
+        painter: _StudyPainter(study, _visibleLines, viewport, candleCount,
           colors.surface, colors.onSurface, colors.outlineVariant,
           study.titleFor(parameters ?? study.defaults), crosshairX, panel,
           timestamps, verticalZoom, Theme.of(context).brightness == Brightness.dark,appearance,_domainMemo),
@@ -157,7 +164,7 @@ class _StudyPainter extends CustomPainter {
   final StudyAppearance appearance;
   final ChartStudyDomainMemo domainMemo;
   int colorFor(ChartStudyLine line,int index)=>appearance.colorFor(study,line,index,
-    primary:lines.isNotEmpty && identical(lines.first,line));
+    primary:StudyAppearance.plotNames(study).first==line.name);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -284,7 +291,7 @@ class _StudyPainter extends CustomPainter {
         }
       }
       canvas.drawPath(path, Paint()..color = Color(colorFor(line,0))
-        ..strokeWidth = appearance.width..style = PaintingStyle.stroke);
+        ..strokeWidth = appearance.widthFor(line.name)..style = PaintingStyle.stroke);
     }
     canvas.restore();
     if (snap != null) {
@@ -299,7 +306,7 @@ class _StudyPainter extends CustomPainter {
       _label(canvas, badge.text, Offset(width + 4, badge.top + 2), ink, font, 54);
     }
     final spans = <TextSpan>[TextSpan(text: title, style: TextStyle(color: ink))];
-    for (final line in lines) {
+    if(appearance.legendValues) for (final line in lines) {
       if (index < 0 || index >= line.values.length) continue;
       final v = line.values[index];
       if (v == null || !v.isFinite) continue;

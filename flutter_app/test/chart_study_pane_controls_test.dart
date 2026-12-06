@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_study_engine.dart';
+import 'package:tradelab_flutter/chart/chart_study_appearance.dart';
 import 'package:tradelab_flutter/chart/chart_study_guides.dart';
 import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:tradelab_flutter/chart/chart_source_time_grid.dart';
@@ -37,6 +38,17 @@ void main() {
     final reset=memo.valuesFor(ChartStudy.rsi,changed,shifted,300,100);
     expect(reset.maximum,100);
     expect(memo.calculations,4);
+  });
+  test('hidden plots cannot distort automatic scale of visible plots',(){
+    final lines=[ChartStudyLine('MACD',[1,2,3],0xFF2962FF),
+      ChartStudyLine('Signal',[1000,2000,3000],0xFFFF9800)];
+    final appearance=StudyAppearance.standard.withPlot('Signal',
+      const StudyPlotStyle(visible:false));
+    const viewport=ChartViewport(barWidth:10,scrollBars:0,rightMarginBars:0);
+    final domain=ChartStudyDomain.visible(ChartStudy.macd,
+      lines.where((l)=>appearance.visible(l.name)).toList(),viewport,300,3);
+    expect(domain.maximum,lessThan(4));
+    expect(lines.last.values,[1000,2000,3000]);
   });
   test('zoom preserves midpoint and rejects invalid factors', () {
     const domain=ChartStudyDomain(0,100);
