@@ -44,6 +44,8 @@ import '../chart/chart_bollinger.dart';
 import '../chart/chart_price_text_formatter.dart';
 import '../chart/chart_study_engine.dart';
 import '../chart/chart_study_appearance.dart';
+import '../chart/chart_overlay_appearance.dart';
+import '../chart/chart_overlay_style_dialog.dart';
 import '../chart/chart_study_catalog.dart';
 import '../chart/chart_study_pane.dart';
 import '../chart/chart_source_time_grid.dart';
@@ -197,6 +199,7 @@ class _ChartScreenState extends State<ChartScreen>
   bool _showEma = false;
   bool _showSupertrend = false;
   bool _showBollinger = false;
+  ChartOverlayAppearance _overlayAppearance=ChartOverlayAppearance.standard;
   int _bollingerLength = 20;
   double _bollingerFactor = 2;
   int _smaLength = 12, _emaLength = 14, _trendLength = 10;
@@ -615,6 +618,7 @@ class _ChartScreenState extends State<ChartScreen>
     _showEma = settings.ema;
     _showSupertrend = settings.supertrend;
     _showBollinger = settings.bollinger;
+    _overlayAppearance=settings.overlayAppearance;
     _bollingerLength = settings.bollingerLength;
     _bollingerFactor = settings.bollingerFactor;
     _studyFraction = settings.studyFraction;
@@ -649,6 +653,7 @@ class _ChartScreenState extends State<ChartScreen>
       active: _activeStudies, parameters: _studyParameters,
       studyFraction: _studyFraction, paneHeights: _studyPaneHeights,
       hiddenStudies: _hiddenStudies, appearance:_studyAppearance,
+      overlayAppearance:_overlayAppearance,
     );
 
   void _indicatorChanged(VoidCallback change) {
@@ -2256,10 +2261,17 @@ class _ChartScreenState extends State<ChartScreen>
     final series=<String,List<double?>>{};
     final sma=_smaFor(candles),ema=_emaFor(candles);
     final trend=_supertrendFor(candles),bands=_bollingerFor(candles);
-    if(sma!=null)series['SMA $_smaLength']=sma;
-    if(ema!=null)series['EMA $_emaLength']=ema;
-    if(trend!=null){series['Supertrend Up']=trend.up;series['Supertrend Down']=trend.down;}
-    if(bands!=null){series['BB Basis']=bands.basis;series['BB Upper']=bands.upper;series['BB Lower']=bands.lower;}
+    for(final (plot,values) in <(ChartOverlayPlot,List<double?>?)>[
+      (ChartOverlayPlot.sma,sma),(ChartOverlayPlot.ema,ema),
+      (ChartOverlayPlot.supertrendUp,trend?.up),(ChartOverlayPlot.supertrendDown,trend?.down),
+      (ChartOverlayPlot.bollingerBasis,bands?.basis),(ChartOverlayPlot.bollingerUpper,bands?.upper),
+      (ChartOverlayPlot.bollingerLower,bands?.lower),
+    ]){
+      if(values==null||!_overlayAppearance.visible(plot))continue;
+      final name=switch(plot){ChartOverlayPlot.sma=>'SMA $_smaLength',
+        ChartOverlayPlot.ema=>'EMA $_emaLength',_=>plot.label};
+      series[name]=values;
+    }
     for(final study in _visibleStudies){
       for(final line in _studyValues(candles,study,_parametersFor(study))){
         if((_studyAppearance[study]??StudyAppearance.standard).visible(line.name)){
@@ -2749,6 +2761,15 @@ class _ChartScreenState extends State<ChartScreen>
                 updateSheet(() {});
               },
             ),
+            ListTile(key:const Key('overlay-open-style'),
+              leading:const Icon(Icons.palette_outlined),title:const Text('مظهر مؤشرات السعر'),
+              trailing:const Icon(Icons.chevron_left),onTap:()async{
+                final result=await showDialog<ChartOverlayAppearance>(context:sheetContext,
+                  builder:(_)=>ChartOverlayStyleDialog(initial:_overlayAppearance));
+                if(!mounted||result==null)return;
+                _indicatorChanged(()=>_overlayAppearance=result);
+                if(sheetContext.mounted)updateSheet((){});
+              }),
             ListTile(
               key:const Key('study-open-search-catalog'),
               leading:const Icon(Icons.search),
@@ -3691,10 +3712,16 @@ class _ChartScreenState extends State<ChartScreen>
     return _priceScaleMemo.valuesFor(candles, _viewport, width, h,
       topMarginPercent: _panelSettings.topMarginPercent,
       bottomMarginPercent: _panelSettings.bottomMarginPercent,
-      smaValues: _smaFor(candles), emaValues: _emaFor(candles),
+      smaValues: _overlayAppearance.visibleValues(ChartOverlayPlot.sma,_smaFor(candles)),
+      emaValues: _overlayAppearance.visibleValues(ChartOverlayPlot.ema,_emaFor(candles)),
       overlays: [
-        if (_supertrendFor(candles) case final value?) ...[value.up, value.down],
-        if (_bollingerFor(candles) case final bands?) ...bands.lines,
+        if (_supertrendFor(candles) case final value?) ...[
+          if(_overlayAppearance.visible(ChartOverlayPlot.supertrendUp))value.up,
+          if(_overlayAppearance.visible(ChartOverlayPlot.supertrendDown))value.down],
+        if (_bollingerFor(candles) case final bands?) ...[
+          if(_overlayAppearance.visible(ChartOverlayPlot.bollingerBasis))bands.basis,
+          if(_overlayAppearance.visible(ChartOverlayPlot.bollingerUpper))bands.upper,
+          if(_overlayAppearance.visible(ChartOverlayPlot.bollingerLower))bands.lower],
       ],
       logarithmic: _scaleSettings.scaleMode == 'لوغاريتمي',
       inverted: _scaleSettings.inverted,
@@ -5215,6 +5242,7 @@ class _ChartScreenState extends State<ChartScreen>
                   emaValues: _emaFor(candles),
                   supertrend: _supertrendFor(candles),
                   bollinger: _bollingerFor(candles), priceScale: priceScale,
+                  overlayAppearance:_overlayAppearance,
                   panel: _panelSettings,
                   scaleSettings: _scaleSettings,
                   symbolSettings: _symbolSettings,
@@ -5559,6 +5587,7 @@ class _CandleChartPainter extends CustomPainter {
     required this.emaValues,
     required this.supertrend,
     required this.bollinger,
+    required this.overlayAppearance,
     required this.priceScale,
     required this.panel,
     required this.scaleSettings,
@@ -5592,6 +5621,7 @@ class _CandleChartPainter extends CustomPainter {
   final List<double?>? emaValues;
   final ChartSupertrendValues? supertrend;
   final ChartBollingerValues? bollinger;
+  final ChartOverlayAppearance overlayAppearance;
   final ChartPriceScale priceScale;
   final ChartPanelSettings panel;
   final ChartScaleSettings scaleSettings;
@@ -5703,94 +5733,39 @@ class _CandleChartPainter extends CustomPainter {
         canvas.drawRect(bodyRect, rising ? positiveBorder : negativeBorder);
       }
     }
-    final sma = smaValues;
-    if (sma != null && sma.length == candles.length) {
-      final linePath = Path();
-      var started = false;
-      for (var i = start; i < ending; i++) {
-        final average = sma[i];
-        if (average == null) continue;
-        final x = viewport.chartX(
-          index: i, candleCount: candles.length, plotWidth: axis);
-        if (!started) {
-          linePath.moveTo(x, y(average));
-          started = true;
-        } else {
-          linePath.lineTo(x, y(average));
+    final overlaySeries=<(ChartOverlayPlot,List<double?>?)>[
+      (ChartOverlayPlot.sma,smaValues),(ChartOverlayPlot.ema,emaValues),
+      (ChartOverlayPlot.bollingerBasis,bollinger?.basis),(ChartOverlayPlot.bollingerUpper,bollinger?.upper),
+      (ChartOverlayPlot.bollingerLower,bollinger?.lower),
+      (ChartOverlayPlot.supertrendUp,supertrend?.up),(ChartOverlayPlot.supertrendDown,supertrend?.down),
+    ];
+    final bands=bollinger;
+    if(bands!=null&&overlayAppearance.showBandFill){
+      for(final run in overlayBandRuns(bands.upper,bands.lower,start,ending)){
+        final upper=<Offset>[],lower=<Offset>[];
+        for(final i in run){
+          final x=viewport.chartX(index:i,candleCount:candles.length,plotWidth:axis);
+          upper.add(Offset(x,y(bands.upper[i]!)));lower.add(Offset(x,y(bands.lower[i]!)));
         }
-      }
-      canvas.drawPath(linePath, Paint()..color = TradeColors.blue..strokeWidth = 1.6
-        ..style = PaintingStyle.stroke);
-    }
-    final ema = emaValues;
-    if (ema != null && ema.length == candles.length) {
-      final path = Path();
-      var started = false;
-      for (var i = start; i < ending; i++) {
-        final value = ema[i];
-        if (value == null || !value.isFinite) {
-          started = false;
-          continue;
-        }
-        final x = viewport.chartX(
-          index: i, candleCount: candles.length, plotWidth: axis);
-        if (!started) {
-          path.moveTo(x, y(value));
-          started = true;
-        } else {
-          path.lineTo(x, y(value));
-        }
-      }
-      canvas.drawPath(path, Paint()..color = const Color(0xFFF59E0B)
-        ..strokeWidth = 1.6..style = PaintingStyle.stroke);
-    }
-    final bands = bollinger;
-    if (bands != null) {
-      for (final (values, color) in [
-        (bands.basis, const Color(0xFFFF9800)),
-        (bands.upper, const Color(0xFF2962FF)),
-        (bands.lower, const Color(0xFF2962FF)),
-      ]) {
-        final path = Path();
-        var begun = false;
-        for (var i = start; i < ending; i++) {
-          final value = values[i];
-          if (value == null || !value.isFinite) { begun = false; continue; }
-          final x = viewport.chartX(index: i, candleCount: candles.length, plotWidth: axis);
-          if (begun) { path.lineTo(x, y(value)); }
-          else { path.moveTo(x, y(value)); begun = true; }
-        }
-        canvas.drawPath(path, Paint()..color = color
-          ..style = PaintingStyle.stroke..strokeWidth = 1.25);
+        if(upper.any((p)=>!p.isFinite)||lower.any((p)=>!p.isFinite))continue;
+        final path=Path()..addPolygon([...upper,...lower.reversed],true);
+        canvas.drawPath(path,Paint()..color=Color(overlayAppearance.color(ChartOverlayPlot.bollingerUpper)).withValues(alpha:.08));
       }
     }
-    final st = supertrend;
-    if (st != null) {
-      for (final (values, color) in [
-        (st.up, const Color(0xFF26A69A)),
-        (st.down, const Color(0xFFEF5350)),
-      ]) {
-        if (values.length != candles.length) continue;
-        final path = Path();
-        var started = false;
-        for (var i = start; i < ending; i++) {
-          final value = values[i];
-          if (value == null || !value.isFinite) {
-            started = false;
-            continue;
-          }
-          final x = viewport.chartX(index: i,
-            candleCount: candles.length, plotWidth: axis);
-          if (started) {
-            path.lineTo(x, y(value));
-          } else {
-            path.moveTo(x, y(value));
-            started = true;
-          }
-        }
-        canvas.drawPath(path, Paint()..color = color
-          ..strokeWidth = 1.6..style = PaintingStyle.stroke);
+    for(final (plot,values) in overlaySeries){
+      if(values==null||values.length!=candles.length||!overlayAppearance.visible(plot))continue;
+      final path=Path();
+      var started=false;
+      for(var i=start;i<ending;i++){
+        final value=values[i];
+        if(value==null||!value.isFinite){started=false;continue;}
+        final x=viewport.chartX(index:i,candleCount:candles.length,plotWidth:axis);
+        final py=y(value);
+        if(!x.isFinite||!py.isFinite){started=false;continue;}
+        if(started){path.lineTo(x,py);}else{path.moveTo(x,py);started=true;}
       }
+      canvas.drawPath(path,Paint()..color=Color(overlayAppearance.color(plot))
+        ..strokeWidth=overlayAppearance.width(plot)..style=PaintingStyle.stroke);
     }
     for (var index = 0; index < levels.length; index++) {
       final levelY = y(levels[index]);
@@ -6001,32 +5976,10 @@ class _CandleChartPainter extends CustomPainter {
         annotate(extremes.$2, Color(scaleSettings.lowColor), scaleSettings.highLow);
       }
     }
-    if (sma != null && sma.isNotEmpty && scaleSettings.indicatorLabels != ChartPriceLabelMode.hidden) {
-      // The label must equal the SMA12 actually painted above, including
-      // Heikin Ashi / Range presentations, never an unrelated raw series.
-      final average = sma.last;
-      if (average != null) {
-        annotate(average, TradeColors.blue, scaleSettings.indicatorLabels);
-      }
-    }
-    if (ema != null && ema.isNotEmpty && ema.last != null) {
-      annotate(ema.last!, const Color(0xFFF59E0B), scaleSettings.indicatorLabels);
-    }
-    if (st != null && st.up.isNotEmpty && st.down.isNotEmpty) {
-      final up = st.up.last, down = st.down.last;
-      if (up != null) {
-        annotate(up, const Color(0xFF26A69A), scaleSettings.indicatorLabels);
-      }
-      if (down != null) {
-        annotate(down, const Color(0xFFEF5350), scaleSettings.indicatorLabels);
-      }
-    }
-    if (bands != null && bands.basis.isNotEmpty) {
-      for (final (values, color) in [(bands.basis, const Color(0xFFFF9800)),
-        (bands.upper, const Color(0xFF2962FF)), (bands.lower, const Color(0xFF2962FF))]) {
-        final value = values.last;
-        if (value != null) annotate(value, color, scaleSettings.indicatorLabels);
-      }
+    for(final (plot,values) in overlaySeries){
+      if(!overlayAppearance.visible(plot)||values==null||values.isEmpty)continue;
+      final value=values.last;
+      if(value!=null)annotate(value,Color(overlayAppearance.color(plot)),scaleSettings.indicatorLabels);
     }
     // Only a fresh verified quote received by an existing market request.
     // Replay does not display contemporary BID/ASK over historical candles.
@@ -6270,6 +6223,7 @@ class _CandleChartPainter extends CustomPainter {
       !identical(old.smaValues, smaValues) ||
       !identical(old.emaValues, emaValues) ||
       !identical(old.supertrend, supertrend) || !identical(old.bollinger, bollinger) ||
+      old.overlayAppearance!=overlayAppearance ||
       old.priceScale.minimum != priceScale.minimum || old.priceScale.maximum != priceScale.maximum ||
       old.priceScale.height != priceScale.height || old.priceScale.inverted != priceScale.inverted ||
       old.priceScale.logarithmic != priceScale.logarithmic ||
