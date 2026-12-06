@@ -25,6 +25,27 @@ void main() {
       expect((line.end.dy-line.start.dy)/(line.end.dx-line.start.dx),closeTo(-.5,1e-9));
     }
   });
+  test('Schiff median uses first X and midpoint Y, and custom offsets share slope',(){
+    const a=Offset(20,80),b=Offset(40,40),c=Offset(60,60);
+    final lines=ChartLineGeometry.strokes(tool:ChartDrawingTool.schiffPitchfork,
+      start:a,end:b,offset:c,bounds:bounds);
+    expect(lines.length,3);
+    expect(lines.first.start,const Offset(20,60));
+    for(final line in lines){
+      expect((line.end.dy-line.start.dy)/(line.end.dx-line.start.dx),closeTo(-1/3,1e-9));
+    }
+    final custom=ChartLineGeometry.strokes(tool:ChartDrawingTool.schiffPitchfork,
+      start:a,end:b,offset:c,bounds:bounds,pitchforkSettings:
+      const ChartPitchforkSettings(levels:[0,.5,-.5],extendRight:false));
+    expect(custom.first.end,const Offset(50,50));
+    expect(custom[1].start,const Offset(45,45));
+    expect(custom[2].start,const Offset(55,55));
+    final extended=ChartLineGeometry.strokes(tool:ChartDrawingTool.schiffPitchfork,
+      start:a,end:b,offset:c,bounds:bounds,pitchforkSettings:
+      const ChartPitchforkSettings(levels:[0],extendLeft:true));
+    expect(extended.single.start.dx,closeTo(0,1e-9));
+    expect(extended.single.end.dx,closeTo(100,1e-9));
+  });
   test('trend segment remains between its two anchors', () {
     final lines = ChartLineGeometry.strokes(
       tool: ChartDrawingTool.trendLine,

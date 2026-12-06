@@ -10,6 +10,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../chart/chart_annotations.dart';
 import '../chart/chart_drawing_coordinates.dart';
 import '../chart/chart_fib_settings_dialog.dart';
+import '../chart/chart_pitchfork_settings_dialog.dart';
 import '../chart/chart_drawing_workspace.dart';
 import '../chart/chart_layout_library.dart';
 import '../chart/chart_line_geometry.dart';
@@ -3473,6 +3474,8 @@ class _ChartScreenState extends State<ChartScreen>
         _selectDrawingMode(tool: ChartDrawingTool.trendAngle);
       case DrawingCatalogKind.modifiedSchiffPitchfork:
         _selectDrawingMode(tool: ChartDrawingTool.modifiedSchiffPitchfork);
+      case DrawingCatalogKind.schiffPitchfork:
+        _selectDrawingMode(tool:ChartDrawingTool.schiffPitchfork);
       case DrawingCatalogKind.ray:
         _selectDrawingMode(tool: ChartDrawingTool.ray);
       case DrawingCatalogKind.extendedLine:
@@ -3798,6 +3801,7 @@ class _ChartScreenState extends State<ChartScreen>
           scale.y(pattern.offsetAnchor!.price));
         final strokes = ChartLineGeometry.strokes(
           tool: pattern.tool,
+          pitchforkSettings:pattern.pitchforkSettings,
           start: Offset(x1, y1),
           end: Offset(x2, y2),
           offset: offset,
@@ -4419,6 +4423,17 @@ class _ChartScreenState extends State<ChartScreen>
                     if(!mounted||!sheetContext.mounted||settings==null||revision!=_loadRevision||
                       selected>=_patterns.length||!identical(before,_patterns[selected]))return;
                     setState((){_saveDrawingUndo();_patterns[selected]=before.styled(fibSettings:settings);});
+                    updateSheet((){});
+                  }),
+                if(pattern.tool.pitchforkTool)ListTile(
+                  key:const Key('drawing-edit-pitchfork-levels'),leading:const Icon(Icons.tune),
+                  title:const Text('مستويات الشوكة والامتداد'),onTap:()async{
+                    final before=_patterns[selected],revision=_loadRevision;
+                    final settings=await showDialog<ChartPitchforkSettings>(context:sheetContext,
+                      builder:(_)=>ChartPitchforkSettingsDialog(initial:before.pitchforkSettings));
+                    if(!mounted||!sheetContext.mounted||settings==null||revision!=_loadRevision||
+                      selected>=_patterns.length||!identical(before,_patterns[selected]))return;
+                    setState((){_saveDrawingUndo();_patterns[selected]=before.styled(pitchforkSettings:settings);});
                     updateSheet((){});
                   }),
                 if (pattern.tool.hasRatioLabels || pattern.tool.hasMeasurementLabels)
@@ -5855,6 +5870,7 @@ class _CandleChartPainter extends CustomPainter {
         );
         final strokes = ChartLineGeometry.strokes(
           tool: drawing.tool,
+          pitchforkSettings:drawing.pitchforkSettings,
           start: Offset(x1, y1),
           end: Offset(x2, y2),
           offset: offset,

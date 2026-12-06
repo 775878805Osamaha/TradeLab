@@ -18,6 +18,7 @@ class ChartLineGeometry {
     required Offset end,
     required Rect bounds,
     Offset? offset,
+    ChartPitchforkSettings pitchforkSettings=const ChartPitchforkSettings(),
   }) {
     ChartStroke? segment(Offset a, Offset b,
         {double low = 0, double high = 1}) {
@@ -72,15 +73,24 @@ class ChartLineGeometry {
             low: double.negativeInfinity, high: double.infinity) case final line?) line,
       ];
     }
-    if ((tool == ChartDrawingTool.pitchfork || tool == ChartDrawingTool.modifiedSchiffPitchfork) && offset != null) {
+    if (tool.pitchforkTool && offset != null) {
       final middle = (end + offset) / 2;
-      final origin=tool==ChartDrawingTool.modifiedSchiffPitchfork?(start+end)/2:start;
-      final direction = middle - origin;
-      if (direction.distanceSquared < 1e-10) return [];
+      final origin=switch(tool){
+        ChartDrawingTool.modifiedSchiffPitchfork=>(start+end)/2,
+        ChartDrawingTool.schiffPitchfork=>Offset(start.dx,(start.dy+end.dy)/2),
+        _=>start,
+      };
+      final direction=middle-origin;
+      if(!direction.isFinite||direction.distanceSquared<1e-10||
+        !ChartPitchforkSettings.valid(pitchforkSettings.levels))return [];
+      final displacement=end-middle;
+      final low=pitchforkSettings.extendLeft?double.negativeInfinity:0.0;
+      final high=pitchforkSettings.extendRight?double.infinity:1.0;
       return [
-        if (segment(origin, middle, high: double.infinity) case final line?) line,
-        if (segment(end, end + direction, high: double.infinity) case final line?) line,
-        if (segment(offset, offset + direction, high: double.infinity) case final line?) line,
+        for(final ratio in pitchforkSettings.levels)
+          if(segment(ratio==0?origin:middle+displacement*ratio,
+            ratio==0?middle:middle+displacement*ratio+direction,
+            low:low,high:high) case final line?)line,
       ];
     }
     if (tool == ChartDrawingTool.flatTopBottom && offset != null) {

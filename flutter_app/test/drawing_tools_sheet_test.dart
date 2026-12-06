@@ -59,6 +59,7 @@ void main() {
       DrawingCatalogKind.flatTopBottom,
       DrawingCatalogKind.disjointChannel,
       DrawingCatalogKind.pitchfork,
+      DrawingCatalogKind.schiffPitchfork,
       DrawingCatalogKind.modifiedSchiffPitchfork,
     ]);
   });
