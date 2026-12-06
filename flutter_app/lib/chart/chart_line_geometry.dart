@@ -72,12 +72,13 @@ class ChartLineGeometry {
             low: double.negativeInfinity, high: double.infinity) case final line?) line,
       ];
     }
-    if (tool == ChartDrawingTool.pitchfork && offset != null) {
+    if ((tool == ChartDrawingTool.pitchfork || tool == ChartDrawingTool.modifiedSchiffPitchfork) && offset != null) {
       final middle = (end + offset) / 2;
-      final direction = middle - start;
+      final origin=tool==ChartDrawingTool.modifiedSchiffPitchfork?(start+end)/2:start;
+      final direction = middle - origin;
       if (direction.distanceSquared < 1e-10) return [];
       return [
-        if (segment(start, middle, high: double.infinity) case final line?) line,
+        if (segment(origin, middle, high: double.infinity) case final line?) line,
         if (segment(end, end + direction, high: double.infinity) case final line?) line,
         if (segment(offset, offset + direction, high: double.infinity) case final line?) line,
       ];
@@ -149,6 +150,13 @@ class ChartLineGeometry {
     }
     final stroke = segment(start, end);
     return stroke == null ? [] : [stroke];
+  }
+
+  /// Signed angle in current display coordinates. Price rise is positive.
+  /// Screen angle changes with independent horizontal and vertical zoom.
+  static double? trendAngle(Offset start,Offset end){
+    if(!start.isFinite||!end.isFinite||(end-start).distanceSquared<1e-10)return null;
+    return math.atan2(start.dy-end.dy,end.dx-start.dx)*180/math.pi;
   }
 
   static double distanceToStroke(Offset point, ChartStroke stroke) {

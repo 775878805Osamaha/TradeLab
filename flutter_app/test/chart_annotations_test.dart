@@ -1,10 +1,46 @@
 import 'dart:ui';
+import 'package:flutter/material.dart' show MaterialApp, FilledButton, Key, TextButton, Text, Builder, Scaffold, showDialog;
+import 'package:tradelab_flutter/chart/chart_drawing_coordinates.dart';
 import 'package:tradelab_flutter/chart/chart_short_position.dart';
 import 'package:tradelab_flutter/chart/chart_line_geometry.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_annotations.dart';
 
 void main() {
+  testWidgets('coordinate editor rejects future bars and applies exact prices atomically',(tester)async{
+    const before=ChartPattern(tool:ChartDrawingTool.modifiedSchiffPitchfork,
+      start:ChartAnchor(1,100),end:ChartAnchor(3,110),offsetAnchor:ChartAnchor(4,105),
+      colorValue:0xFF123456);
+    ChartPattern? result;
+    await tester.pumpWidget(MaterialApp(home:Builder(builder:(context)=>Scaffold(body:
+      TextButton(onPressed:()async{
+        result=await showDialog<ChartPattern>(context:context,builder:(_)=>
+          const ChartDrawingCoordinates(pattern:before,revealedCount:10));
+      },child:const Text('open'))))));
+    await tester.tap(find.text('open'));await tester.pumpAndSettle();
+    final index=find.byKey(const Key('drawing-coordinate-index-0'));
+    final price=find.byKey(const Key('drawing-coordinate-price-0'));
+    final apply=find.byKey(const Key('drawing-coordinate-apply'));
+    await tester.enterText(index,'11');await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(apply).onPressed,isNull);
+    await tester.enterText(index,'5');
+    await tester.enterText(price,'101.12345');await tester.pumpAndSettle();
+    await tester.tap(apply);await tester.pumpAndSettle();
+    expect(result!.start.index,4);
+    expect(result!.start.price,101.12345);
+    expect(result!.offsetAnchor!.index,4);
+    expect(result!.colorValue,before.colorValue);
+    expect(before.start.index,1);
+    expect(tester.takeException(),isNull);
+  });
+  test('coordinate validation rejects hidden source bars and preserves one-anchor semantics',(){
+    const a=ChartPattern(tool:ChartDrawingTool.verticalLine,start:ChartAnchor(1,100),end:ChartAnchor(1,100));
+    const b=ChartAnchor(4,103);
+    expect(a.withCoordinates(first:b,last:b,revealedCount:4),isNull);
+    final next=a.withCoordinates(first:b,last:b,revealedCount:5)!;
+    expect(next.start,same(next.end));
+    expect(next.start.price,103);
+  });
   test('long and short drawings share valid risk/reward geometry without orders', () {
     const long = ChartShortPosition(startIndex: 8, endIndex: 20,
       entry: 100, stop: 95, target: 115, isLong: true);

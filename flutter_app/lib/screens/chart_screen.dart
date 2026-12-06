@@ -8,6 +8,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../chart/chart_annotations.dart';
+import '../chart/chart_drawing_coordinates.dart';
 import '../chart/chart_drawing_workspace.dart';
 import '../chart/chart_layout_library.dart';
 import '../chart/chart_line_geometry.dart';
@@ -3340,6 +3341,10 @@ class _ChartScreenState extends State<ChartScreen>
         _selectDrawingMode(tool: ChartDrawingTool.disjointChannel);
       case DrawingCatalogKind.pitchfork:
         _selectDrawingMode(tool: ChartDrawingTool.pitchfork);
+      case DrawingCatalogKind.trendAngle:
+        _selectDrawingMode(tool: ChartDrawingTool.trendAngle);
+      case DrawingCatalogKind.modifiedSchiffPitchfork:
+        _selectDrawingMode(tool: ChartDrawingTool.modifiedSchiffPitchfork);
       case DrawingCatalogKind.ray:
         _selectDrawingMode(tool: ChartDrawingTool.ray);
       case DrawingCatalogKind.extendedLine:
@@ -4254,7 +4259,19 @@ class _ChartScreenState extends State<ChartScreen>
                     },
                   ),
                 ),
-                if (pattern.tool.hasRatioLabels || pattern.tool == ChartDrawingTool.infoLine)
+                ListTile(key:const Key('drawing-edit-coordinates'),
+                  leading:const Icon(Icons.pin_drop_outlined),title:const Text('إحداثيات الرسم'),
+                  onTap:()async{
+                    final before=_patterns[selected],revision=_loadRevision,count=_displayCandles.length;
+                    final changed=await showDialog<ChartPattern>(context:sheetContext,
+                      builder:(_)=>ChartDrawingCoordinates(pattern:before,revealedCount:count));
+                    if(!mounted||!sheetContext.mounted||changed==null||revision!=_loadRevision||
+                      count!=_displayCandles.length||selected>=_patterns.length||
+                      !identical(before,_patterns[selected]))return;
+                    setState((){_saveDrawingUndo();_patterns[selected]=changed;});
+                    updateSheet((){});
+                  }),
+                if (pattern.tool.hasRatioLabels || pattern.tool.hasMeasurementLabels)
                   SwitchListTile(
                     title: const Text('إظهار تسميات الرسم'),
                     value: _patterns[selected].showLabels,
@@ -5762,6 +5779,15 @@ class _CandleChartPainter extends CustomPainter {
                 labelPoint.dy < 14 || labelPoint.dy > chartHeight) continue;
             _text(canvas, '${(ratio * 100).toStringAsFixed(1)}%',
               labelPoint + const Offset(3, -14), color, 9);
+          }
+        }
+        if(drawing.tool==ChartDrawingTool.trendAngle&&drawing.showLabels){
+          final angle=ChartLineGeometry.trendAngle(Offset(x1,y1),Offset(x2,y2));
+          if(angle!=null){
+            final lx=math.max(4.0,math.min(x1,x2));
+            final ly=math.max(2.0,math.min(y1,y2)-17);
+            if(lx<axis-4)_axisText(canvas,'${angle.toStringAsFixed(1)}°',
+              Offset(lx,ly),color,11,math.max(1,axis-lx-4));
           }
         }
         if (drawing.tool == ChartDrawingTool.infoLine && drawing.showLabels) {

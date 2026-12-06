@@ -4,13 +4,14 @@ enum ChartDrawingTool {
   horizontal, trendLine, fibonacci,
   ray, extendedLine, horizontalRay, verticalLine, parallelChannel,
   crossLine, infoLine, fibonacciExtension,
-  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork;
+  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork;
 
   bool get oneAnchor =>
       this == horizontalRay || this == verticalLine || this == crossLine;
   bool get threeAnchors => this == parallelChannel || this == fibonacciExtension ||
-      this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork;
+      this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork || this == modifiedSchiffPitchfork;
   bool get fibonacciTool => this == fibonacci || this == fibonacciExtension;
+  bool get hasMeasurementLabels => this == infoLine || this == trendAngle;
   bool get hasRatioLabels => fibonacciTool || this == fibonacciTimeZone || this == fibonacciChannel;
 }
 enum ChartAnchorEndpoint { start, end, offset }
@@ -169,6 +170,16 @@ class ChartPattern {
         strokeWidth: strokeWidth ?? this.strokeWidth,
         showLabels: showLabels ?? this.showLabels,
       );
+
+  /// Apply all coordinate edits atomically. Only revealed source bars are valid.
+  ChartPattern? withCoordinates({required ChartAnchor first,required ChartAnchor last,
+      ChartAnchor? third,required int revealedCount}) {
+    bool valid(ChartAnchor a)=>a.index>=0&&a.index<revealedCount&&a.price.isFinite&&a.price>0;
+    if(!valid(first)||!valid(last)||tool.threeAnchors!=(third!=null)||
+      (third!=null&&!valid(third)))return null;
+    return ChartPattern(tool:tool,start:first,end:tool.oneAnchor?first:last,
+      offsetAnchor:third,colorValue:colorValue,strokeWidth:strokeWidth,showLabels:showLabels);
+  }
 
   /// A replayed historical series may show only a prefix. Never display an
   /// annotation whose endpoint refers to an as-yet-unrevealed candle.

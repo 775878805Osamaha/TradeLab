@@ -50,6 +50,7 @@ void main() {
       DrawingCatalogKind.ray,
       DrawingCatalogKind.infoLine,
       DrawingCatalogKind.extendedLine,
+      DrawingCatalogKind.trendAngle,
       DrawingCatalogKind.horizontal,
       DrawingCatalogKind.horizontalRay,
       DrawingCatalogKind.verticalLine,
@@ -58,6 +59,7 @@ void main() {
       DrawingCatalogKind.flatTopBottom,
       DrawingCatalogKind.disjointChannel,
       DrawingCatalogKind.pitchfork,
+      DrawingCatalogKind.modifiedSchiffPitchfork,
     ]);
   });
 
