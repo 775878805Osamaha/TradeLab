@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'chart_study_engine.dart';
 import 'chart_study_appearance.dart';
+import 'chart_overlay_appearance.dart';
 
 /// Local display preferences only. No broker credentials, market data or
 /// Replay state is included. Unknown/corrupt fields keep safe defaults.
@@ -17,6 +18,7 @@ class ChartIndicatorPreferences {
     Map<ChartStudy, double> paneHeights = const {},
     Set<ChartStudy> hiddenStudies = const {},
     Map<ChartStudy,StudyAppearance> appearance = const {},
+    this.overlayAppearance=ChartOverlayAppearance.standard,
   }) : active = List.unmodifiable(active),
        appearance = Map.unmodifiable({for(final e in appearance.entries)
          if(active.contains(e.key) && !e.value.isDefault) e.key:e.value}),
@@ -39,6 +41,7 @@ class ChartIndicatorPreferences {
   final Map<ChartStudy, double> paneHeights;
   final Set<ChartStudy> hiddenStudies;
   final Map<ChartStudy,StudyAppearance> appearance;
+  final ChartOverlayAppearance overlayAppearance;
   List<ChartStudy> get visibleStudies =>
     List.unmodifiable(active.where((study) => !hiddenStudies.contains(study)));
 
@@ -66,6 +69,7 @@ class ChartIndicatorPreferences {
     if (hiddenStudies.isNotEmpty)
       'hiddenStudies': hiddenStudies.map((s) => s.name).toList(),
     if(appearance.isNotEmpty) 'appearance': {for(final e in appearance.entries) e.key.name:e.value.toJson()},
+    if(!overlayAppearance.isDefault)'overlayAppearance':overlayAppearance.toJson(),
     'active': active.map((s) => s.name).toList(),
     'parameters': {
       for (final entry in parameters.entries)
@@ -151,6 +155,7 @@ class ChartIndicatorPreferences {
             ? fraction.toDouble() : null,
         active: active, parameters: parameters, paneHeights: paneHeights,
         hiddenStudies: hiddenStudies, appearance:appearance,
+        overlayAppearance:ChartOverlayAppearance.decode(raw['overlayAppearance'])??ChartOverlayAppearance.standard,
       );
     } catch (_) {
       return ChartIndicatorPreferences();

@@ -1030,6 +1030,29 @@ void main() {
     final stored=await const FlutterSecureStorage().read(key:'tradelab-chart-bookmarks-v1');
     expect(stored,contains('Pivot 89'));
     expect(stored,contains('binance:public:BTCUSDT:'));
+    await tester.tap(find.byKey(const Key('chart-header-indicator-action')));
+    await tester.pumpAndSettle();
+    final smaToggle=find.byKey(const Key('analysis-sma12-toggle'));
+    final emaToggle=find.byKey(const Key('analysis-ema14-toggle'));
+    await tester.ensureVisible(smaToggle);await tester.tap(smaToggle);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(emaToggle);await tester.tap(emaToggle);
+    await tester.pumpAndSettle();
+    final styleButton=find.byKey(const Key('overlay-open-style'));
+    await tester.ensureVisible(styleButton);await tester.tap(styleButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('overlay-visible-sma')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('overlay-style-apply')));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();await tester.pumpAndSettle();
+    final dynamic styledPainter=tester.widget<CustomPaint>(find.descendant(
+      of:chart,matching:find.byType(CustomPaint)).first).painter;
+    expect(styledPainter.smaValues,isNotNull);
+    expect(styledPainter.emaValues,isNotNull);
+    await tester.ensureVisible(data);await tester.tap(data);await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chart-data-SMA 12')),findsNothing);
+    expect(find.byKey(const ValueKey('chart-data-EMA 14')),findsOneWidget);
     expect(tester.takeException(),isNull);
   });
 
