@@ -848,7 +848,9 @@ class _ChartScreenState extends State<ChartScreen>
     required List<TradeCandle> candles,
     required double plotWidth,
   }) {
-    return GestureDetector(
+    return Listener(
+      onPointerDown: (_) => _momentum.stop(),
+      child: GestureDetector(
       key: Key('chart-study-gesture-${study.name}'),
       behavior: HitTestBehavior.opaque,
       onScaleStart: (_) {
@@ -934,7 +936,7 @@ class _ChartScreenState extends State<ChartScreen>
           });
         },
       ),
-    );
+    ));
   }
 
   Widget _timeAxisGesture(double plotWidth, int count, {required Widget child}) =>
@@ -3012,9 +3014,7 @@ class _ChartScreenState extends State<ChartScreen>
           final end = p.tool.oneAnchor ? start : ChartAnchor(p.end.index, values[1]!);
           final offset = p.offsetAnchor == null ? null :
             ChartAnchor(p.offsetAnchor!.index, values.last!);
-          _patterns[index] = ChartPattern(tool: p.tool, start: start, end: end,
-            offsetAnchor: offset, colorValue: p.colorValue, strokeWidth: p.strokeWidth,
-            showLabels: p.showLabels);
+          _patterns[index] = p.withAnchors(first: start, last: end, third: offset);
         case ChartShortPosition p:
           _shortPositions[index] = p.edited(entry: values[0], stop: values[1], target: values[2])!;
         case ChartPriceRectangle p:
@@ -4718,7 +4718,9 @@ class _ChartScreenState extends State<ChartScreen>
           final priceScale = _priceScale(candles, plotWidth, constraints.maxHeight);
           final readout = ChartCandleReadout.resolve(candles, _viewport, plotWidth,
             touchX: _sharedCrosshairX);
-          return Stack(children: [
+          return Listener(
+            onPointerDown: (_) => _momentum.stop(),
+            child: Stack(children: [
           Positioned.fill(child: GestureDetector(
             key: const Key('chart-gesture-area'),
             behavior: HitTestBehavior.opaque,
@@ -4883,10 +4885,8 @@ class _ChartScreenState extends State<ChartScreen>
                   final start = shift(original.start), end = shift(original.end);
                   final offset = original.offsetAnchor == null ? null : shift(original.offsetAnchor!);
                   if (start != null && end != null && (original.offsetAnchor == null || offset != null)) {
-                    _patterns[_selectedPattern!] = ChartPattern(tool: original.tool,
-                      start: start, end: end, offsetAnchor: offset,
-                      colorValue: original.colorValue, strokeWidth: original.strokeWidth,
-                      showLabels: original.showLabels);
+                    _patterns[_selectedPattern!] = original.withAnchors(
+                      first: start, last: end, third: offset);
                   }
                 }
               } else if (details.pointerCount > 1 || _sharedCrosshairX == null || _drawing) {
@@ -5300,7 +5300,7 @@ class _ChartScreenState extends State<ChartScreen>
           if (_drawing && _selectedRectangle != null &&
               _selectedRectangle! < _rectangles.length && candles.isNotEmpty)
             _buildRectangleFloatingToolbar(constraints.maxWidth),
-          ]);
+          ]));
         }),
       ),
       if (sharedRuler) _studyResizeHandle(),

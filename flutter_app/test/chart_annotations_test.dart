@@ -7,6 +7,36 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_annotations.dart';
 
 void main() {
+  test('replacing drawing anchors keeps custom fib style for drag and exact edits', () {
+    final custom = ChartFibSettings.parse('0,.382,1,1.618',
+      reverse: true, extendLeft: true, extendRight: false)!;
+    final original = ChartPattern(tool: ChartDrawingTool.fibonacciExtension,
+      start: const ChartAnchor(2,100), end: const ChartAnchor(6,120),
+      offsetAnchor: const ChartAnchor(8,110), colorValue: 0xFF123456,
+      strokeWidth: 3, showLabels: false, fibSettings: custom);
+    final drag = original.withAnchors(first: const ChartAnchor(4,105),
+      last: const ChartAnchor(8,125), third: const ChartAnchor(10,115));
+    final numeric = drag.withAnchors(first: const ChartAnchor(4,106.125),
+      last: const ChartAnchor(8,129.5), third: const ChartAnchor(10,115));
+    for (final edited in [drag,numeric]) {
+      expect(edited.fibSettings, same(custom));
+      expect(edited.ratios, [0,.382,1,1.618]);
+      expect(edited.fibSettings.bounds(20,80,300), (0.0,80.0));
+      expect(edited.colorValue, original.colorValue);
+      expect(edited.strokeWidth, 3);
+      expect(edited.showLabels, isFalse);
+      expect(edited.fibonacciPrice(1), 115);
+      expect(edited.visibleAt(10), isFalse);
+      expect(edited.visibleAt(11), isTrue);
+    }
+    expect(original.start.price, 100);
+    const single = ChartPattern(tool: ChartDrawingTool.verticalLine,
+      start: ChartAnchor(1,100), end: ChartAnchor(1,100));
+    final moved = single.withAnchors(first: const ChartAnchor(3,105),
+      last: const ChartAnchor(4,110));
+    expect(moved.start, same(moved.end));
+  });
+
   test('custom Fibonacci levels validate and survive all anchor operations',(){
     const p=ChartPattern(tool:ChartDrawingTool.fibonacci,start:ChartAnchor(1,100),end:ChartAnchor(5,120));
     final settings=ChartFibSettings.parse('0, .5, 1, 1.618',reverse:true,extendLeft:true,extendRight:false)!;
