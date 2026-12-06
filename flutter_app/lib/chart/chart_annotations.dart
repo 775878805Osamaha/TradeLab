@@ -256,6 +256,15 @@ class ChartPattern {
         pitchforkSettings:pitchforkSettings??this.pitchforkSettings,
       );
 
+  /// Switch among verified pitchfork geometries without moving source anchors
+  /// or resetting the selected levels, extension, color and line width.
+  ChartPattern? withPitchforkTool(ChartDrawingTool next) {
+    if (!tool.pitchforkTool || !next.pitchforkTool || offsetAnchor == null) return null;
+    return ChartPattern(tool:next,start:start,end:end,offsetAnchor:offsetAnchor,
+      colorValue:colorValue,strokeWidth:strokeWidth,showLabels:showLabels,
+      fibSettings:fibSettings,pitchforkSettings:pitchforkSettings);
+  }
+
   /// Replace the geometry after a validated edit without resetting any
   /// style, level list, reversal flag or extension setting.
   ChartPattern withAnchors({required ChartAnchor first, required ChartAnchor last,

@@ -4364,9 +4364,10 @@ class _ChartScreenState extends State<ChartScreen>
       await showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
+        isScrollControlled:true,
         builder: (sheetContext) => StatefulBuilder(
           builder: (context, updateSheet) => SafeArea(
-            child: Padding(
+            child: SingleChildScrollView(child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const TradeSectionTitle('خصائص الرسم'),
@@ -4425,6 +4426,24 @@ class _ChartScreenState extends State<ChartScreen>
                     setState((){_saveDrawingUndo();_patterns[selected]=before.styled(fibSettings:settings);});
                     updateSheet((){});
                   }),
+                if(pattern.tool.pitchforkTool)Padding(
+                  padding:const EdgeInsets.symmetric(horizontal:16),
+                  child:DropdownButton<ChartDrawingTool>(
+                    key:const Key('drawing-pitchfork-variant'),
+                    isExpanded:true,value:_patterns[selected].tool,
+                    items:const [
+                      DropdownMenuItem(value:ChartDrawingTool.pitchfork,child:Text('Pitchfork')),
+                      DropdownMenuItem(value:ChartDrawingTool.schiffPitchfork,child:Text('Schiff Pitchfork')),
+                      DropdownMenuItem(value:ChartDrawingTool.modifiedSchiffPitchfork,child:Text('Modified Schiff Pitchfork')),
+                    ],
+                    onChanged:(next){
+                      if(next==null||next==_patterns[selected].tool)return;
+                      final changed=_patterns[selected].withPitchforkTool(next);
+                      if(changed==null)return;
+                      setState((){_saveDrawingUndo();_patterns[selected]=changed;});
+                      updateSheet((){});
+                    },
+                  )),
                 if(pattern.tool.pitchforkTool)ListTile(
                   key:const Key('drawing-edit-pitchfork-levels'),leading:const Icon(Icons.tune),
                   title:const Text('مستويات الشوكة والامتداد'),onTap:()async{
@@ -4450,7 +4469,7 @@ class _ChartScreenState extends State<ChartScreen>
                     },
                   ),
               ]),
-            ),
+            )),
           ),
         ),
       );
