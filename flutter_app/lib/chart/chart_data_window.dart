@@ -5,7 +5,8 @@ import '../data/tradelab_data.dart';
 class ChartDataWindow {
   ChartDataWindow({required List<TradeCandle> candles,required List<int> timestamps,
     required Map<String,List<double?>> series,required this.symbol,required this.source,
-    required this.timeframe,required this.replay,required int selected})
+    required this.timeframe,required this.replay,required int selected,
+    this.priceKind='OHLC'})
     : candles=List.unmodifiable(candles),
       timestamps=List.unmodifiable(timestamps.take(candles.length)),
       series=Map.unmodifiable({for(final e in series.entries)
@@ -14,7 +15,9 @@ class ChartDataWindow {
   final List<TradeCandle> candles;
   final List<int> timestamps;
   final Map<String,List<double?>> series;
-  final String symbol,source,timeframe;
+  final String symbol,source,timeframe,priceKind;
+  static const maxExportRows=5000;
+  static const baseColumns=['Open','High','Low','Close','Change','Change %'];
   final bool replay;
   final int initial;
   int get count=>candles.length;
@@ -36,7 +39,68 @@ class ChartDataWindow {
   }
   String copyAt(int index)=>[
     'Symbol\t$symbol','Source\t$source','Interval\t$timeframe',
-    'UTC\t${timestampAt(index)??"—"}','Replay\t$replay',
+    'UTC\t${timestampAt(index)??"—"}','Replay\t$replay','Price kind\t$priceKind',
     for(final e in valuesAt(index).entries)'${e.key}\t${format(e.value)}',
   ].join('\n');
+
+  /// Exact candle identity for navigation after an append or history prepend.
+  /// Duplicate tick timestamps are possible in Range charts; ambiguous
+  /// matches must not silently select another candle.
+  int? locate(int selected,List<TradeCandle> current,List<int> times){
+    if(selected<0||selected>=count)return null;
+    final original=candles[selected];
+    final stamp=selected<timestamps.length?timestamps[selected]:null;
+    if(stamp==null||stamp<=0)return null;
+    bool matches(int i){
+      if(i>=times.length||times[i]!=stamp)return false;
+      final c=current[i];
+      return c.open==original.open&&c.high==original.high&&
+        c.low==original.low&&c.close==original.close;
+    }
+    int? candidate;
+    for(var i=0;i<current.length;i++){
+      if(!matches(i))continue;
+      if(identical(current[i],original))return i;
+      if(candidate!=null)return null;
+      candidate=i;
+    }
+    return candidate;
+  }
+
+  void _validateRange(int start,int end){
+    if(start<0||end<start||end>=count)throw RangeError('Invalid revealed range');
+  }
+
+  ({int count,double open,double high,double low,double close,double? changePercent})
+      statistics(int start,int end){
+    _validateRange(start,end);
+    var high=double.negativeInfinity,low=double.infinity;
+    for(var i=start;i<=end;i++){
+      high=math.max(high,candles[i].high);
+      low=math.min(low,candles[i].low);
+    }
+    final open=candles[start].open,close=candles[end].close;
+    return (count:end-start+1,open:open,high:high,low:low,close:close,
+      changePercent:open!=0&&open.isFinite&&close.isFinite?(close/open-1)*100:null);
+  }
+
+  static String _csvCell(String value)=>'"'+value.replaceAll('"','""')+'"';
+  static String _csvNumber(double? value)=>value!=null&&value.isFinite?value.toString():'';
+
+  /// Only the selected revealed snapshot, with missing values left blank.
+  /// Cap clipboard export size explicitly rather than silently truncating.
+  String csv(int start,int end){
+    _validateRange(start,end);
+    if(end-start+1>maxExportRows)throw RangeError('Export limit exceeded');
+    final columns=[...baseColumns,...series.keys.where((k)=>!baseColumns.contains(k))];
+    final out=StringBuffer();
+    out.writeln(['Symbol','Source','Interval','Price kind','Replay','UTC',...columns]
+      .map(_csvCell).join(','));
+    for(var i=start;i<=end;i++){
+      final values=valuesAt(i);
+      out.writeln([symbol,source,timeframe,priceKind,replay.toString(),timestampAt(i)??'',
+        for(final k in columns)_csvNumber(values[k])].map(_csvCell).join(','));
+    }
+    return out.toString();
+  }
 }

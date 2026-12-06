@@ -21,6 +21,36 @@ void main(){
     expect(()=>d.candles.add(TradeCandle(1,1,1,1)),throwsUnsupportedError);
     expect(d.timestampAt(2),isNull);
   });
+  test('range CSV is exact and bounds cannot expose unrevealed candles',(){
+    final d=sample();
+    final rows=d.csv(0,1).trim().split('\n');
+    expect(rows.length,3);
+    expect(rows.first,contains('"RSI"'));
+    expect(rows[1],endsWith(',""'));
+    expect(rows[2],endsWith(',"67.0"'));
+    expect(d.statistics(0,1).high,15);
+    expect(d.statistics(0,1).low,9);
+    expect(d.statistics(0,1).changePercent,closeTo(40,1e-9));
+    expect(()=>d.csv(0,2),throwsRangeError);
+    expect(()=>d.statistics(-1,1),throwsRangeError);
+    final oversized=ChartDataWindow(candles:List.filled(5001,d.candles.first),
+      timestamps:[],series:{},symbol:'A',source:'B',timeframe:'1m',replay:false,selected:0);
+    expect(()=>oversized.csv(0,5000),throwsRangeError);
+  });
+  test('return navigation identifies original candle after prepend, rejects ambiguity',(){
+    final d=sample();
+    expect(d.locate(1,[TradeCandle(5,6,4,5),...d.candles],[500,1000,2000]),2);
+    expect(d.locate(1,[TradeCandle(12,15,11,14),TradeCandle(12,15,11,14)],[2000,2000]),isNull);
+    expect(d.locate(1,[TradeCandle(12,15,11,13)],[2000]),isNull);
+    expect(d.locate(2,d.candles,d.timestamps),isNull);
+  });
+  testWidgets('range controls calculate selected rows and offer bounded export',(tester)async{
+    await tester.pumpWidget(MaterialApp(home:ChartDataRangePage(data:sample(),selected:1)));
+    expect(find.byKey(const Key('chart-range-slider')),findsOneWidget);
+    expect(find.text('2 شمعة'),findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('chart-range-copy'))).onPressed,isNotNull);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('data window steps and cannot advance beyond revealed bars',(tester)async{
     await tester.pumpWidget(MaterialApp(home:ChartDataWindowPage(data:sample())));
     expect(find.text('2 / 2'),findsOneWidget);

@@ -2080,13 +2080,33 @@ class _ChartScreenState extends State<ChartScreen>
         series['${study.titleFor(_parametersFor(study))} · ${line.name}']=line.values;
       }
     }
+    final revision=_loadRevision;
+    final mode=_mode;
+    final replay=_replay;
     final window=ChartDataWindow(candles:candles,
       timestamps:_mode==ChartMode.range?_rangeBarTimestamps:_actualTimestamps,
       series:series,symbol:_symbol,source:_selectedSymbol.source.name,
       timeframe:_mode==ChartMode.range?'Range':_timeframe,replay:_replay,
+      priceKind:mode==ChartMode.heikinAshi?'Heikin-Ashi':mode==ChartMode.range?'BID Range':'OHLC',
       selected:readout.index);
-    await Navigator.of(context).push(MaterialPageRoute<void>(
+    final selected=await Navigator.of(context).push(MaterialPageRoute<int>(
       builder:(_)=>ChartDataWindowPage(data:window)));
+    if(!mounted||selected==null||revision!=_loadRevision||mode!=_mode||replay!=_replay)return;
+    final current=_displayCandles;
+    final times=mode==ChartMode.range?_rangeBarTimestamps:_actualTimestamps;
+    final index=window.locate(selected,current,times);
+    if(index==null){
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:Text('لم يعد بالإمكان تحديد الشمعة نفسها من البيانات الحالية.')));
+      return;
+    }
+    setState((){
+      _stopPlayback();
+      _manualPriceScale=null;
+      _viewport=_viewport.focusBar(index:index,plotWidth:_momentumPlotWidth,candleCount:current.length);
+      _crosshair=null;
+      _studyCrosshairX=_viewport.chartX(index:index,candleCount:current.length,plotWidth:_momentumPlotWidth);
+    });
   }
 
   Future<void> _goToChartDate() async {

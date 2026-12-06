@@ -34,6 +34,8 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
           textDirection:TextDirection.ltr,style:Theme.of(context).textTheme.titleLarge),
         const SizedBox(height:8),
         Text(d.replay?'لقطة من الشموع المكشوفة عند فتح النافذة':'لقطة ثابتة من الشموع المحملة عند فتح النافذة'),
+        if(d.priceKind=='Heikin-Ashi')
+          const Text('Heikin-Ashi: القيم المعروضة محسوبة وليست أسعار تنفيذ السوق.'),
         const SizedBox(height:12),
         Text(d.timestampAt(_index)??'لا يوجد توقيت موثق',textDirection:TextDirection.ltr,
           key:const Key('chart-data-time')),
@@ -59,6 +61,79 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
           ])),
         const SizedBox(height:16),
         const Text('— تعني أن القيمة غير متاحة أو أن المؤشر لم يستكمل فترة التهيئة.'),
+        const SizedBox(height:12),
+        OutlinedButton.icon(key:const Key('chart-data-focus'),
+          onPressed:()=>Navigator.pop(context,_index),
+          icon:const Icon(Icons.center_focus_strong),label:const Text('عرض الشمعة على الشارت')),
+        OutlinedButton.icon(key:const Key('chart-data-range'),
+          onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(
+            builder:(_)=>ChartDataRangePage(data:d,selected:_index))),
+          icon:const Icon(Icons.dataset_outlined),label:const Text('إحصاءات النطاق ونسخ CSV')),
+      ])));
+  }
+}
+
+class ChartDataRangePage extends StatefulWidget{
+  const ChartDataRangePage({required this.data,required this.selected,super.key});
+  final ChartDataWindow data;
+  final int selected;
+  @override
+  State<ChartDataRangePage> createState()=>_ChartDataRangePageState();
+}
+class _ChartDataRangePageState extends State<ChartDataRangePage>{
+  late int _start=(widget.selected-99).clamp(0,widget.data.count-1).toInt();
+  late int _end=widget.selected;
+  bool _copying=false;
+  Future<void> _copy()async{
+    setState(()=>_copying=true);
+    try{
+      await Clipboard.setData(ClipboardData(text:widget.data.csv(_start,_end)));
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('تم نسخ النطاق بصيغة CSV')));
+    }catch(_){
+      if(mounted)ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('تعذر نسخ النطاق')));
+    }finally{
+      if(mounted)setState(()=>_copying=false);
+    }
+  }
+  @override
+  Widget build(BuildContext context){
+    final d=widget.data;
+    if(d.count==0)return Scaffold(appBar:AppBar(title:const Text('إحصاءات النطاق')),
+      body:const Center(child:Text('لا توجد بيانات')));
+    final stats=d.statistics(_start,_end);
+    final allowed=stats.count<=ChartDataWindow.maxExportRows;
+    return Scaffold(appBar:AppBar(title:const Text('إحصاءات النطاق')),
+      body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
+        Text('${d.symbol} · ${d.timeframe} · ${d.priceKind}',textDirection:TextDirection.ltr,
+          style:Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height:16),
+        Text('من الشمعة ${_start+1} إلى ${_end+1}',key:const Key('chart-range-count')),
+        Text(d.timestampAt(_start)??'—',textDirection:TextDirection.ltr),
+        Text(d.timestampAt(_end)??'—',textDirection:TextDirection.ltr),
+        if(d.count>1)RangeSlider(key:const Key('chart-range-slider'),
+          min:0,max:(d.count-1).toDouble(),
+          values:RangeValues(_start.toDouble(),_end.toDouble()),
+          onChanged:(v)=>setState((){_start=v.start.round();_end=v.end.round();})),
+        Wrap(spacing:8,children:[
+          for(final count in [10,100,500])ActionChip(label:Text('آخر $count'),
+            onPressed:()=>setState((){_end=d.count-1;_start=(d.count-count).clamp(0,_end).toInt();})),
+          ActionChip(label:const Text('الكل'),onPressed:()=>setState((){_start=0;_end=d.count-1;})),
+        ]),
+        const Divider(),
+        for(final e in <String,double?>{
+          'الافتتاح':stats.open,'الأعلى':stats.high,'الأدنى':stats.low,
+          'الإغلاق':stats.close,'التغير من افتتاح النطاق (%)':stats.changePercent,
+        }.entries)ListTile(dense:true,contentPadding:EdgeInsets.zero,
+          title:Text(e.key),trailing:Text(ChartDataWindow.format(e.value),textDirection:TextDirection.ltr)),
+        Text('${stats.count} شمعة',key:const Key('chart-range-total')),
+        const SizedBox(height:12),
+        Text(allowed?'CSV يتضمن توقيت UTC وOHLC وقيم المؤشرات الظاهرة. القيم الناقصة تبقى فارغة.':
+          'حدد 5000 شمعة أو أقل للنسخ. لا يتم اقتطاع البيانات تلقائيًا.'),
+        FilledButton.icon(key:const Key('chart-range-copy'),
+          onPressed:allowed&&!_copying?_copy:null,icon:const Icon(Icons.copy),
+          label:const Text('نسخ CSV')),
       ])));
   }
 }
