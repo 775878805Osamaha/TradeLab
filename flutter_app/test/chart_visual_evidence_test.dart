@@ -349,6 +349,21 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.widget<ChartStudyPane>(macd).crosshairX, isNull);
         await capture('study-crosshair-dismissed');
+        final data=find.byTooltip('نافذة البيانات');
+        await tester.ensureVisible(data);
+        await tester.tap(data);
+        await tester.pumpAndSettle();
+        await capture('data-window');
+        final range=find.byKey(const Key('chart-data-range'));
+        await tester.ensureVisible(range);
+        await tester.tap(range);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('chart-range-copy')),findsOneWidget);
+        await capture('data-range');
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         expect(tester.takeException(),isNull);
         File('${dir.path}/$prefix.json').writeAsStringSync(jsonEncode({
           'source':'actual TradeLab ChartScreen rendered by Flutter widget test',

@@ -57,14 +57,19 @@ class ChartDataWindow {
       return c.open==original.open&&c.high==original.high&&
         c.low==original.low&&c.close==original.close;
     }
-    int? candidate;
+    int? candidate,identity;
+    var ambiguous=false,ambiguousIdentity=false;
     for(var i=0;i<current.length;i++){
       if(!matches(i))continue;
-      if(identical(current[i],original))return i;
-      if(candidate!=null)return null;
+      if(candidate!=null)ambiguous=true;
       candidate=i;
+      if(identical(current[i],original)){
+        if(identity!=null)ambiguousIdentity=true;
+        identity=i;
+      }
     }
-    return candidate;
+    if(identity!=null)return ambiguousIdentity?null:identity;
+    return ambiguous?null:candidate;
   }
 
   void _validateRange(int start,int end){

@@ -884,6 +884,22 @@ void main() {
     await tester.tap(find.byKey(const Key('chart-data-prev')));
     await tester.pumpAndSettle();
     expect(find.text('89 / 90'),findsOneWidget);
+    final range=find.byKey(const Key('chart-data-range'));
+    await tester.ensureVisible(range);
+    await tester.tap(range);
+    await tester.pumpAndSettle();
+    expect(find.text('89 شمعة'),findsOneWidget);
+    await tester.binding.handlePopRoute();await tester.pumpAndSettle();
+    final focus=find.byKey(const Key('chart-data-focus'));
+    await tester.ensureVisible(focus);
+    await tester.tap(focus);await tester.pumpAndSettle();
+    final updated=tester.widget<ChartStudyPane>(find.byKey(const Key('chart-native-study-pane-rsi')));
+    expect(updated.crosshairX,isNotNull);
+    final bounds=tester.getRect(find.byKey(const Key('chart-gesture-area')));
+    final snap=ChartCrosshairSnap.resolve(viewport:updated.viewport,
+      touchX:updated.crosshairX!,plotWidth:bounds.width-61,candleCount:updated.candleCount);
+    expect(snap.index,88);
+    expect(updated.lines.single.values.last,100);
     expect(tester.takeException(),isNull);
   });
 

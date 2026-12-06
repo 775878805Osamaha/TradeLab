@@ -41,6 +41,9 @@ void main(){
     final d=sample();
     expect(d.locate(1,[TradeCandle(5,6,4,5),...d.candles],[500,1000,2000]),2);
     expect(d.locate(1,[TradeCandle(12,15,11,14),TradeCandle(12,15,11,14)],[2000,2000]),isNull);
+    expect(d.locate(1,[TradeCandle(12,15,11,14),TradeCandle(12,15,11,14),d.candles[1]],
+      [2000,2000,2000]),2);
+    expect(d.locate(1,[d.candles[1],d.candles[1]],[2000,2000]),isNull);
     expect(d.locate(1,[TradeCandle(12,15,11,13)],[2000]),isNull);
     expect(d.locate(2,d.candles,d.timestamps),isNull);
   });
