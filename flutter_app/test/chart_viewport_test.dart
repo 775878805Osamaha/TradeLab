@@ -48,6 +48,19 @@ void main() {
     expect(limited.maximum,lessThan(150));
   });
 
+  test('closed-bar update preserves the inspected candle even at live edge',(){
+    const v=ChartViewport(barWidth:10,rightMarginBars:5);
+    final before=v.chartX(index:98,candleCount:100,plotWidth:320);
+    final pinned=v.afterAppending(3,preserveAnchor:true);
+    expect(pinned.chartX(index:98,candleCount:103,plotWidth:320),before);
+    expect(pinned.indexAt(x:before,plotWidth:320,candleCount:103),98);
+    final later=pinned.afterAppending(2);
+    expect(later.chartX(index:98,candleCount:105,plotWidth:320),before);
+    expect(later.jumpToLatest().scrollBars,0);
+    expect(v.afterAppending(3),same(v));
+    expect(v.afterAppending(0,preserveAnchor:true),same(v));
+  });
+
   test('invalid gesture samples do not alter the viewport', () {
     const v = ChartViewport(barWidth: 10, scrollBars: 12);
     expect(v.pan(deltaX: double.nan, plotWidth: 320, candleCount: 100), same(v));

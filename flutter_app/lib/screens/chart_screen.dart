@@ -1249,7 +1249,8 @@ class _ChartScreenState extends State<ChartScreen>
           // Keep generation only for this strictly append-only transition.
           _actualCandles = combined.map((b) => b.candle).toList(growable: false);
           _actualTimestamps = combined.map((b) => b.timestamp).toList(growable: false);
-          _viewport = _viewport.afterAppending(appended);
+          _viewport = _viewport.afterAppending(appended,
+            preserveAnchor:_sharedCrosshairX!=null);
         }
       });
       if (recent.isNotEmpty) {

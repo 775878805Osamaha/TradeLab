@@ -383,8 +383,10 @@ class ChartViewport {
   /// is already at the latest candle. Preserve the visible time anchor both
   /// when inspecting history (positive scroll) and when the user deliberately
   /// leaves whitespace to the right of the final candle (negative scroll).
-  ChartViewport afterAppending(int appended) {
-    if (appended <= 0 || scrollBars == 0) return this;
+  /// An active inspection can pin even the current right-edge viewport.
+  /// The caller releases that pin through the existing jump-to-latest action.
+  ChartViewport afterAppending(int appended,{bool preserveAnchor=false}) {
+    if (appended <= 0 || (scrollBars == 0 && !preserveAnchor)) return this;
     return ChartViewport(
       barWidth: barWidth,
       rightMarginBars: rightMarginBars,
