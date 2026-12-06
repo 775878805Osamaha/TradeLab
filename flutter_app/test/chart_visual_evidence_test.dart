@@ -372,7 +372,7 @@ void main() {
         await tester.pumpAndSettle();
         await captureRoute('data-window','chart-data-evidence-root');
         final range=find.byKey(const Key('chart-data-range'));
-        await tester.ensureVisible(range);
+        expect(range,findsOneWidget);
         await tester.tap(range);
         await tester.pumpAndSettle();
         final copy=find.byKey(const Key('chart-range-copy'));

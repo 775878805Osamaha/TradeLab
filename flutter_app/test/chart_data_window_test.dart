@@ -64,6 +64,32 @@ void main(){
     expect(()=>d.statistics(0,1,source:true),throwsRangeError);
     expect(()=>sample().statistics(0,1,source:true),throwsStateError);
   });
+  test('exact jumps and comparisons preserve missing values and reject future rows',(){
+    final d=sample();
+    expect(d.indexFromNumber('2'),1);
+    expect(d.indexFromNumber('3'),isNull);
+    expect(d.indexFromNumber('0'),isNull);
+    expect(d.indicesAtUtc('1970-01-01T00:00:02Z'),[1]);
+    expect(d.indicesAtUtc('1970-01-01T00:00:03Z'),isEmpty);
+    expect(d.indicesAtUtc('1969-12-32T00:00:02Z'),isEmpty);
+    expect(d.compare(0,1)['Close']!.delta,2);
+    expect(d.compare(0,1)['RSI']!.delta,isNull);
+    expect(()=>d.compare(0,2),throwsRangeError);
+  });
+  testWidgets('exact jump dialog rejects unrevealed number and selects valid number',(tester)async{
+    await tester.pumpWidget(MaterialApp(home:ChartDataWindowPage(data:sample())));
+    final jump=find.byKey(const Key('chart-data-jump'));
+    await tester.scrollUntilVisible(jump,100);
+    await tester.tap(jump);await tester.pumpAndSettle();
+    final input=find.byKey(const Key('chart-data-jump-input'));
+    final apply=find.byKey(const Key('chart-data-jump-apply'));
+    await tester.enterText(input,'3');await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(apply).onPressed,isNull);
+    await tester.enterText(input,'1');await tester.pumpAndSettle();
+    await tester.tap(apply);await tester.pumpAndSettle();
+    expect(find.text('1 / 2'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('range controls calculate selected rows and offer bounded export',(tester)async{
     await tester.pumpWidget(MaterialApp(home:ChartDataRangePage(data:sample(),selected:1)));
     expect(find.byKey(const Key('chart-range-slider')),findsOneWidget);

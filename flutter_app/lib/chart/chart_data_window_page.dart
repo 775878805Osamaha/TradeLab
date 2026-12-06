@@ -13,6 +13,11 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
   void _move(int delta){
     setState(()=>_index=(_index+delta).clamp(0,widget.data.count-1).toInt());
   }
+  Future<void> _jump()async{
+    final selected=await showDialog<int>(context:context,builder:(_)=>
+      ChartDataJumpDialog(data:widget.data));
+    if(mounted&&selected!=null)setState(()=>_index=selected);
+  }
   @override
   Widget build(BuildContext context){
     final d=widget.data;
@@ -29,7 +34,19 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
               const SnackBar(content:Text('تعذر النسخ')));
           }
         },icon:const Icon(Icons.copy)),
-    ]),body:SafeArea(child:d.count==0?const Center(child:Text('لا توجد بيانات موثقة')):
+    ]),bottomNavigationBar:d.count==0?null:SafeArea(top:false,
+      child:Padding(padding:const EdgeInsets.fromLTRB(12,4,12,8),
+        child:Row(children:[
+          Expanded(child:OutlinedButton.icon(key:const Key('chart-data-focus'),
+            onPressed:()=>Navigator.pop(context,_index),
+            icon:const Icon(Icons.center_focus_strong,size:18),label:const Text('على الشارت'))),
+          const SizedBox(width:8),
+          Expanded(child:OutlinedButton.icon(key:const Key('chart-data-range'),
+            onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(
+              builder:(_)=>ChartDataRangePage(data:d,selected:_index))),
+            icon:const Icon(Icons.dataset_outlined,size:18),label:const Text('النطاق وCSV'))),
+        ]))),
+    body:SafeArea(child:d.count==0?const Center(child:Text('لا توجد بيانات موثقة')):
       ListView(padding:const EdgeInsets.all(16),children:[
         Text('${d.symbol} · ${d.timeframe} · ${d.source}',
           textDirection:TextDirection.ltr,style:Theme.of(context).textTheme.titleLarge),
@@ -54,6 +71,14 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         ]),
         if(d.count>1)Slider(key:const Key('chart-data-seek'),min:0,max:(d.count-1).toDouble(),
           value:_index.toDouble(),onChanged:(v)=>setState(()=>_index=v.round())),
+        Wrap(spacing:8,runSpacing:4,children:[
+          OutlinedButton.icon(key:const Key('chart-data-jump'),onPressed:_jump,
+            icon:const Icon(Icons.search),label:const Text('انتقال دقيق')),
+          OutlinedButton.icon(key:const Key('chart-data-compare'),
+            onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(
+              builder:(_)=>ChartDataComparePage(data:d,initial:_index))),
+            icon:const Icon(Icons.compare_arrows),label:const Text('مقارنة شمعتين')),
+        ]),
         const Divider(),
         for(final e in d.valuesAt(_index).entries)
           Padding(padding:const EdgeInsets.symmetric(vertical:7),child:Row(children:[
@@ -65,13 +90,6 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         const SizedBox(height:16),
         const Text('— تعني أن القيمة غير متاحة أو أن المؤشر لم يستكمل فترة التهيئة.'),
         const SizedBox(height:12),
-        OutlinedButton.icon(key:const Key('chart-data-focus'),
-          onPressed:()=>Navigator.pop(context,_index),
-          icon:const Icon(Icons.center_focus_strong),label:const Text('عرض الشمعة على الشارت')),
-        OutlinedButton.icon(key:const Key('chart-data-range'),
-          onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(
-            builder:(_)=>ChartDataRangePage(data:d,selected:_index))),
-          icon:const Icon(Icons.dataset_outlined),label:const Text('إحصاءات النطاق ونسخ CSV')),
       ]))));
   }
 }
@@ -145,5 +163,96 @@ class _ChartDataRangePageState extends State<ChartDataRangePage>{
           onPressed:allowed&&!_copying?_copy:null,icon:const Icon(Icons.copy),
           label:const Text('نسخ CSV')),
       ]))));
+  }
+}
+
+class ChartDataJumpDialog extends StatefulWidget {
+  const ChartDataJumpDialog({required this.data,super.key});
+  final ChartDataWindow data;
+  @override
+  State<ChartDataJumpDialog> createState()=>_ChartDataJumpDialogState();
+}
+class _ChartDataJumpDialogState extends State<ChartDataJumpDialog>{
+  bool _utc=false;
+  String _input='';
+  @override
+  Widget build(BuildContext context){
+    final d=widget.data;
+    final index=d.indexFromNumber(_input);
+    final matches=_utc?d.indicesAtUtc(_input):<int>[if(index!=null)index];
+    return AlertDialog(title:const Text('انتقال دقيق'),
+      content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('البحث بتوقيت UTC'),
+          value:_utc,onChanged:(v)=>setState(()=>_utc=v)),
+        TextField(key:const Key('chart-data-jump-input'),
+          keyboardType:_utc?TextInputType.text:TextInputType.number,
+          textDirection:TextDirection.ltr,onChanged:(v)=>setState(()=>_input=v),
+          decoration:InputDecoration(labelText:_utc?'2024-01-01T12:00:00Z':'رقم الشمعة من 1 إلى ${d.count}')),
+        if(matches.isEmpty&&_input.isNotEmpty)
+          const Text('لا توجد شمعة مطابقة ضمن البيانات المتاحة'),
+        if(matches.length>1)...[
+          const Text('توجد عدة شموع بالتوقيت نفسه. اختر رقم الشمعة:'),
+          for(final i in matches)ListTile(title:Text('${i+1}'),
+            onTap:()=>Navigator.pop(context,i)),
+        ],
+      ])),
+      actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
+        FilledButton(key:const Key('chart-data-jump-apply'),
+          onPressed:matches.length==1?()=>Navigator.pop(context,matches.single):null,
+          child:const Text('انتقال'))]);
+  }
+}
+
+class ChartDataComparePage extends StatefulWidget{
+  const ChartDataComparePage({required this.data,required this.initial,super.key});
+  final ChartDataWindow data;
+  final int initial;
+  @override
+  State<ChartDataComparePage> createState()=>_ChartDataComparePageState();
+}
+class _ChartDataComparePageState extends State<ChartDataComparePage>{
+  late int _first=(widget.initial-1).clamp(0,widget.data.count-1).toInt();
+  late int _second=widget.initial;
+  Widget _selector(String title,int index,ValueChanged<int> update)=>Row(children:[
+    Expanded(child:Text('$title: ${index+1}')),
+    IconButton(tooltip:'السابق',onPressed:index==0?null:()=>update(index-1),
+      icon:const Icon(Icons.chevron_left)),
+    IconButton(tooltip:'التالي',onPressed:index+1>=widget.data.count?null:()=>update(index+1),
+      icon:const Icon(Icons.chevron_right)),
+    IconButton(tooltip:'اختيار شمعة',onPressed:()async{
+      final n=await showDialog<int>(context:context,builder:(_)=>ChartDataJumpDialog(data:widget.data));
+      if(mounted&&n!=null)update(n);
+    },icon:const Icon(Icons.search)),
+  ]);
+  @override
+  Widget build(BuildContext context){
+    final d=widget.data;
+    if(d.count==0)return Scaffold(appBar:AppBar(title:const Text('مقارنة شمعتين')),
+      body:const Center(child:Text('لا توجد بيانات')));
+    return Scaffold(appBar:AppBar(title:const Text('مقارنة شمعتين')),
+      body:SafeArea(child:Column(children:[
+        Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Column(children:[
+          _selector('A',_first,(i)=>setState(()=>_first=i)),
+          Text(d.timestampAt(_first)??'—',textDirection:TextDirection.ltr),
+          _selector('B',_second,(i)=>setState(()=>_second=i)),
+          Text(d.timestampAt(_second)??'—',textDirection:TextDirection.ltr),
+          Text('الفرق B − A · ${d.priceKind}'),
+        ])),
+        const Divider(),
+        Expanded(child:ListView(padding:const EdgeInsets.all(12),children:[
+          for(final e in d.compare(_first,_second).entries)
+            Card(child:Padding(padding:const EdgeInsets.all(10),child:Column(
+              crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+                Text(e.key,textDirection:TextDirection.ltr,style:const TextStyle(fontWeight:FontWeight.w600)),
+                const SizedBox(height:6),
+                Row(textDirection:TextDirection.ltr,children:[
+                  for(final item in [('A',e.value.first),('B',e.value.second),('Δ',e.value.delta)])
+                    Expanded(child:Column(children:[Text(item.$1),
+                      SelectableText(ChartDataWindow.format(item.$2),
+                        textAlign:TextAlign.center,textDirection:TextDirection.ltr)])),
+                ]),
+              ]))),
+        ])),
+      ])));
   }
 }
