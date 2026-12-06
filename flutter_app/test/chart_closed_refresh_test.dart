@@ -24,10 +24,39 @@ void main() {
       [bar(2,15),bar(3,20)],requireOverlap:false),
       throwsA(isA<ChartRefreshIntegrityException>()));
   });
-  test('cTrader closed sessions may have legitimate timestamp gaps', () {
-    final result = ChartClosedRefresh.append([bar(1,10)], [bar(100,20)],
-      requireOverlap:false);
+  test('cTrader closed sessions may have legitimate timestamp gaps within a verified page', () {
+    final result = ChartClosedRefresh.append([bar(1,10)], [bar(1,10),bar(100,20)],
+      requireOverlap:true);
     expect(result.map((b)=>b.timestamp),[1,100]);
+  });
+  test('resume recovers real pages before appending and preserves archived indices',()async{
+    final old=[bar(1000,10),bar(2000,20)];
+    final latest=[bar(8000,80),bar(9000,90)];
+    final cursors=<int>[];
+    final recent=await ChartClosedRefresh.recoverRecent(old,latest,olderPage:(before)async{
+      cursors.add(before);
+      return before==7999?[bar(5000,50),bar(7000,70)]:[bar(2000,20),bar(3000,30)];
+    });
+    final result=ChartClosedRefresh.append(old,recent,requireOverlap:true);
+    expect(cursors,[7999,4999]);
+    expect(result.map((b)=>b.timestamp),[1000,2000,3000,5000,7000,8000,9000]);
+    expect(result.take(2),old);
+    expect(old.length,2);
+    expect(()=>recent.add(bar(10000,100)),throwsUnsupportedError);
+  });
+  test('resume rejects incomplete, stale or conflicting recovery without fabricated prices',()async{
+    final old=[bar(1000,10),bar(2000,20)];
+    final recent=[bar(8000,80)];
+    for(final invalid in [<MarketBar>[],[bar(8000,80)],[bar(1000,10)]]){
+      await expectLater(ChartClosedRefresh.recoverRecent(old,recent,
+        olderPage:(_)async=>invalid),throwsA(isA<ChartRefreshIntegrityException>()));
+    }
+    await expectLater(ChartClosedRefresh.recoverRecent(old,[],
+      olderPage:(_)async=>throw StateError('unexpected')),throwsA(isA<MarketDataException>()));
+    final conflict=await ChartClosedRefresh.recoverRecent(old,recent,
+      olderPage:(_)async=>[bar(2000,21)]);
+    expect(()=>ChartClosedRefresh.append(old,conflict,requireOverlap:true),
+      throwsA(isA<ChartRefreshIntegrityException>()));
   });
   test('retry backoff, recovery and integrity stop are deterministic', () {
     final now = DateTime.utc(2026,1,1);

@@ -10,6 +10,41 @@ class ChartRefreshIntegrityException implements Exception {
 }
 
 class ChartClosedRefresh {
+  /// Recover missing broker pages before append. A bounded query after
+  /// suspension can omit the old boundary despite returning valid OHLC.
+  /// Never change an existing index or publish a partly recovered suffix.
+  static Future<List<MarketBar>> recoverRecent(List<MarketBar> existing,
+      List<MarketBar> recent, {
+      required Future<List<MarketBar>> Function(int beforeMs) olderPage,
+      int maxPages=8}) async {
+    validateBars(existing);
+    validateBars(recent);
+    if(existing.isEmpty)return recent;
+    if(recent.isEmpty){
+      throw const MarketDataException('لم يُرجع cTrader شموعًا للتحقق من استمرارية التاريخ.');
+    }
+    final boundary=existing.last.timestamp;
+    if(recent.last.timestamp<boundary){
+      throw const ChartRefreshIntegrityException('أعاد cTrader تاريخًا أقدم من آخر شمعة معروضة.');
+    }
+    var pages=0;
+    var recovered=List<MarketBar>.of(recent);
+    while(recovered.first.timestamp>boundary&&pages<maxPages){
+      final before=recovered.first.timestamp-1;
+      if(before<1)break;
+      final older=await olderPage(before);
+      validateBars(older);
+      if(older.isEmpty||older.last.timestamp>before)break;
+      recovered=[...older,...recovered];
+      pages++;
+    }
+    if(!recovered.any((bar)=>bar.timestamp==boundary)){
+      throw const ChartRefreshIntegrityException(
+        'تعذر استكمال الفترة بين الشموع المحفوظة والجديدة. لم تُدمج البيانات المنفصلة.');
+    }
+    return List<MarketBar>.unmodifiable(recovered);
+  }
+
   static List<MarketBar> append(List<MarketBar> existing,
       List<MarketBar> recent, {required bool requireOverlap}) {
     if (recent.isEmpty) return existing;
