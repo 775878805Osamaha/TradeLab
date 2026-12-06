@@ -322,7 +322,8 @@ class ChartPattern {
   ChartPattern withEndpoint(ChartAnchorEndpoint endpoint, ChartAnchor anchor) =>
       ChartPattern(
         tool: tool,
-        start: endpoint == ChartAnchorEndpoint.start ? anchor : start,
+        start: endpoint == ChartAnchorEndpoint.start ||
+                (tool.oneAnchor && endpoint == ChartAnchorEndpoint.end) ? anchor : start,
         end: endpoint == ChartAnchorEndpoint.end ||
                 (tool.oneAnchor && endpoint == ChartAnchorEndpoint.start)
             ? anchor : end,
