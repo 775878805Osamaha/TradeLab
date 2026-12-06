@@ -219,14 +219,21 @@ class ChartPattern {
         fibSettings:fibSettings??this.fibSettings,
       );
 
+  /// Replace the geometry after a validated edit without resetting any
+  /// style, level list, reversal flag or extension setting.
+  ChartPattern withAnchors({required ChartAnchor first, required ChartAnchor last,
+      ChartAnchor? third}) => ChartPattern(
+        tool: tool, start: first, end: tool.oneAnchor ? first : last,
+        offsetAnchor: third, colorValue: colorValue,
+        strokeWidth: strokeWidth, showLabels: showLabels, fibSettings: fibSettings);
+
   /// Apply all coordinate edits atomically. Only revealed source bars are valid.
   ChartPattern? withCoordinates({required ChartAnchor first,required ChartAnchor last,
       ChartAnchor? third,required int revealedCount}) {
     bool valid(ChartAnchor a)=>a.index>=0&&a.index<revealedCount&&a.price.isFinite&&a.price>0;
     if(!valid(first)||!valid(last)||tool.threeAnchors!=(third!=null)||
       (third!=null&&!valid(third)))return null;
-    return ChartPattern(tool:tool,start:first,end:tool.oneAnchor?first:last,
-      offsetAnchor:third,colorValue:colorValue,strokeWidth:strokeWidth,showLabels:showLabels,fibSettings:fibSettings);
+    return withAnchors(first: first, last: last, third: third);
   }
 
   /// A replayed historical series may show only a prefix. Never display an
