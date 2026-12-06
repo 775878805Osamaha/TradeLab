@@ -47,6 +47,32 @@ void main(){
     expect(d.locate(1,[TradeCandle(12,15,11,13)],[2000]),isNull);
     expect(d.locate(2,d.candles,d.timestamps),isNull);
   });
+  test('range return validates every candle after prepend and rejects interior corrections',(){
+    final rows=[TradeCandle(10,13,9,12),TradeCandle(12,15,11,14),TradeCandle(14,16,13,15)];
+    final d=ChartDataWindow(candles:rows,timestamps:[1000,2000,3000],series:{},
+      symbol:'X',source:'cTrader',timeframe:'1m',replay:true,selected:1);
+    const selection=(first:0,last:2);
+    expect(d.locateSelection(selection,[TradeCandle(5,6,4,5),...rows],
+      [500,1000,2000,3000]),(first:1,last:3));
+    expect(d.locateSelection(selection,[rows[0],TradeCandle(12,16,11,14),rows[2]],
+      [1000,2000,3000]),isNull);
+    expect(d.locateSelection(selection,rows,[1000,2500,3000]),isNull);
+    expect(d.locateSelection(selection,rows,[1000,0,3000]),isNull);
+    expect(d.locateSelection((first:0,last:3),rows,[1000,2000,3000]),isNull);
+    expect(d.locateSelection((first:1,last:1),rows,[1000,2000,3000]),(first:1,last:1));
+    final broken=ChartDataWindow(candles:[rows[0]],timestamps:[8640000000000001],
+      series:{},symbol:'X',source:'cTrader',timeframe:'1m',replay:false,selected:0);
+    expect(broken.timestampAt(0),isNull);
+  });
+  testWidgets('empty range and compare pages are safe even with invalid initial selection',(tester)async{
+    final empty=ChartDataWindow(candles:[],timestamps:[],series:{},symbol:'X',
+      source:'cTrader',timeframe:'1m',replay:false,selected:0);
+    await tester.pumpWidget(MaterialApp(home:ChartDataRangePage(data:empty,selected:99)));
+    expect(find.text('لا توجد بيانات'),findsOneWidget);
+    await tester.pumpWidget(MaterialApp(home:ChartDataComparePage(data:empty,initial:-5)));
+    expect(find.text('لا توجد بيانات'),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  });
   test('Heikin Ashi separates original prices, limits future data and protects reserved columns',(){
     final d=ChartDataWindow(candles:[TradeCandle(10,14,9,11)],
       sourceCandles:[TradeCandle(12,15,10,14),TradeCandle(99,100,98,99)],
