@@ -102,6 +102,24 @@ void main() {
       throwsA(isA<MarketDataException>()));
   });
 
+  test('verified empty session windows are searched without inventing bars', () async {
+    MarketBar bar(int t)=>MarketBar(t,const TradeCandle(10,12,9,11));
+    final old=[bar(1000),bar(2000)],latest=[bar(8000),bar(9000)];
+    final cursors=<int>[];
+    final merged=await MarketCandleStore.bridgeVerified(old,latest,
+      verifiedEmptyWindowMs:2000,olderPage:(before)async{
+        cursors.add(before);
+        if(before==7999)return [];
+        if(before==5998)return [bar(4000),bar(5000)];
+        return [bar(2000),bar(3000)];
+      });
+    expect(cursors,[7999,5998,3999]);
+    expect(merged.map((b)=>b.timestamp),[1000,2000,3000,4000,5000,8000,9000]);
+    await expectLater(MarketCandleStore.bridgeVerified(old,latest,
+      verifiedEmptyWindowMs:2000,maxPages:2,olderPage:(_)async=>[]),
+      throwsA(isA<MarketDataException>()));
+  });
+
   test('reject broker revisions of an archived closed candle', () {
     const earlier = [
       MarketBar(1000, TradeCandle(10, 12, 9, 11)),
