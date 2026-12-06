@@ -58,6 +58,21 @@ void main() {
     expect(()=>ChartClosedRefresh.append(old,conflict,requireOverlap:true),
       throwsA(isA<ChartRefreshIntegrityException>()));
   });
+  test('resume searches a verified quiet window and still requires exact boundary',()async{
+    final old=[bar(1000,10),bar(2000,20)],latest=[bar(8000,80)];
+    final cursors=<int>[];
+    final recent=await ChartClosedRefresh.recoverRecent(old,latest,
+      verifiedEmptyWindowMs:2000,olderPage:(before)async{
+        cursors.add(before);
+        return before==7999?[]:before==5998?[bar(4000,40)]:[bar(2000,20)];
+      });
+    expect(cursors,[7999,5998,3999]);
+    expect(ChartClosedRefresh.append(old,recent,requireOverlap:true)
+      .map((b)=>b.timestamp),[1000,2000,4000,8000]);
+    await expectLater(ChartClosedRefresh.recoverRecent(old,latest,
+      verifiedEmptyWindowMs:2000,maxPages:2,olderPage:(_)async=>[]),
+      throwsA(isA<ChartRefreshIntegrityException>()));
+  });
   test('retry backoff, recovery and integrity stop are deterministic', () {
     final now = DateTime.utc(2026,1,1);
     final state = ChartRefreshState();

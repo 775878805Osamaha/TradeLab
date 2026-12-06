@@ -1184,7 +1184,9 @@ class _ChartScreenState extends State<ChartScreen>
         // and OHLC. Do not sort or deduplicate again in the UI: doing so
         // would conceal a source/protocol defect behind plausible candles.
         final merged = sourceSymbol.source == TradeSource.ctrader
-          ? await MarketCandleStore.bridgeVerified(cached,bars,olderPage:(beforeMs) async {
+          ? await MarketCandleStore.bridgeVerified(cached,bars,
+              verifiedEmptyWindowMs: MarketApi.ctraderCandleLookback(sourceTimeframe).inMilliseconds,
+              olderPage:(beforeMs) async {
               if (!mounted || revision != _loadRevision) {
                 throw const MarketDataException('تغير الشارت أثناء التحقق من استمرارية التاريخ.');
               }
@@ -1269,6 +1271,7 @@ class _ChartScreenState extends State<ChartScreen>
       if (!stillCurrent()) return;
       if(symbol.source==TradeSource.ctrader){
         recent=await ChartClosedRefresh.recoverRecent(_actualBars,recent,
+          verifiedEmptyWindowMs: MarketApi.ctraderCandleLookback(timeframe).inMilliseconds,
           olderPage:(beforeMs) async {
             if(!stillCurrent())throw const MarketDataException('تغير الشارت أثناء استكمال التاريخ.');
             return widget.controller.history(symbol,timeframe,

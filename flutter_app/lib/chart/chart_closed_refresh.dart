@@ -16,7 +16,7 @@ class ChartClosedRefresh {
   static Future<List<MarketBar>> recoverRecent(List<MarketBar> existing,
       List<MarketBar> recent, {
       required Future<List<MarketBar>> Function(int beforeMs) olderPage,
-      int maxPages=8}) async {
+      int maxPages=8, int verifiedEmptyWindowMs=0}) async {
     validateBars(existing);
     validateBars(recent);
     if(existing.isEmpty)return recent;
@@ -29,14 +29,19 @@ class ChartClosedRefresh {
     }
     var pages=0;
     var recovered=List<MarketBar>.of(recent);
-    while(recovered.first.timestamp>boundary&&pages<maxPages){
-      final before=recovered.first.timestamp-1;
-      if(before<1)break;
+    var before=recovered.first.timestamp-1;
+    while(recovered.first.timestamp>boundary&&pages<maxPages&&before>=boundary){
       final older=await olderPage(before);
-      validateBars(older);
-      if(older.isEmpty||older.last.timestamp>before)break;
-      recovered=[...older,...recovered];
       pages++;
+      validateBars(older);
+      if(older.isEmpty){
+        if(verifiedEmptyWindowMs<=0)break;
+        before-=verifiedEmptyWindowMs+1;
+        continue;
+      }
+      if(older.last.timestamp>before)break;
+      recovered=[...older,...recovered];
+      before=older.first.timestamp-1;
     }
     if(!recovered.any((bar)=>bar.timestamp==boundary)){
       throw const ChartRefreshIntegrityException(

@@ -66,7 +66,7 @@ class MarketCandleStore {
   static Future<List<MarketBar>> bridgeVerified(
       List<MarketBar> existing, List<MarketBar> fetched, {
       required Future<List<MarketBar>> Function(int beforeMs) olderPage,
-      int maxPages = 8}) async {
+      int maxPages = 8, int verifiedEmptyWindowMs = 0}) async {
     validateBars(existing);
     validateBars(fetched);
     if (existing.isEmpty || fetched.isEmpty) return mergeVerified(existing,fetched);
@@ -76,14 +76,21 @@ class MarketCandleStore {
     }
     var verified=List<MarketBar>.of(fetched);
     var pages=0;
-    while(verified.first.timestamp>boundary && pages<maxPages){
-      final before=verified.first.timestamp-1;
-      if(before<1)break;
+    var before=verified.first.timestamp-1;
+    while(verified.first.timestamp>boundary && pages<maxPages && before>=boundary){
       final older=await olderPage(before);
-      validateBars(older);
-      if(older.isEmpty||older.last.timestamp>before)break;
-      verified=[...older,...verified];
       pages++;
+      validateBars(older);
+      if(older.isEmpty){
+        // Only the caller's exact, successfully verified empty request
+        // window may advance the cursor. No synthetic bars are inserted.
+        if(verifiedEmptyWindowMs<=0)break;
+        before-=verifiedEmptyWindowMs+1;
+        continue;
+      }
+      if(older.last.timestamp>before)break;
+      verified=[...older,...verified];
+      before=older.first.timestamp-1;
     }
     if(!verified.any((bar)=>bar.timestamp==boundary)){
       throw const MarketDataException(
