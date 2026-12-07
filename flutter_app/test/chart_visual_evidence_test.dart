@@ -290,7 +290,7 @@ void main() {
             'rail_clearance_dp':pricePane.bottom-rail.bottom,
             'status_left_dp':status.left,'wave_left_dp':wave.left,
             'shared_ruler':hasStudies,
-            'scrollBars':v.scrollBars,'logicalWidth':width,'logicalHeight':844,
+            'scrollBars':v.scrollBars,'logicalWidth':pricePane.width,'logicalHeight':844,
             'pixelRatio':2,'theme':dark?'dark':'light'});
         }
         Future<void> captureRoute(String phase,String boundaryKey) async {
@@ -345,6 +345,27 @@ void main() {
         await tester.pumpAndSettle();
         expect(viewport().scrollBars,isNot(first.scrollBars));
         await capture('pan');
+        final widthBeforeResize = rect.width - 61;
+        final beforeResize = viewport();
+        final dynamic resizePainter = tester.widget<CustomPaint>(find.descendant(
+          of: chart, matching: find.byType(CustomPaint)).first).painter;
+        final int resizeCandleCount = resizePainter.candles.length as int;
+        final centerBeforeResize = beforeResize.indexAt(x: widthBeforeResize / 2,
+          plotWidth: widthBeforeResize, candleCount: resizeCandleCount);
+        expect(centerBeforeResize, isNotNull);
+        await tester.binding.setSurfaceSize(Size(width + 56, 844));
+        await tester.pumpAndSettle();
+        final resizedWidth = tester.getRect(chart).width - 61;
+        expect(viewport().indexAt(x: resizedWidth / 2, plotWidth: resizedWidth,
+          candleCount: resizeCandleCount), centerBeforeResize);
+        expect(viewport().barWidth, beforeResize.barWidth);
+        await capture('historical-width-resize');
+        evidence.last['centerCandleIndexBeforeResize'] = centerBeforeResize!;
+        evidence.last['centerCandleIndexAfterResize'] = viewport().indexAt(
+          x: resizedWidth / 2, plotWidth: resizedWidth, candleCount: resizeCandleCount)!;
+        await tester.binding.setSurfaceSize(Size(width, 844));
+        await tester.pumpAndSettle();
+        expect(viewport().scrollBars, closeTo(beforeResize.scrollBars, 1e-7));
         final beforeZoom=viewport().barWidth;
         final left=await tester.startGesture(center-const Offset(30,0),pointer:1);
         final right=await tester.startGesture(center+const Offset(30,0),pointer:2);

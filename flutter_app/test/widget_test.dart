@@ -1053,6 +1053,8 @@ void main() {
     final resized=tester.widget<ChartStudyPane>(find.byKey(const Key('chart-native-study-pane-rsi')));
     final resizedBounds=tester.getRect(find.byKey(const Key('chart-gesture-area')));
     expect(resized.crosshairX,isNotNull);
+    expect(resized.crosshairX! / (resizedBounds.width - 61),
+      closeTo(updated.crosshairX! / (bounds.width - 61), .001));
     expect(ChartCrosshairSnap.resolve(viewport:resized.viewport,
       touchX:resized.crosshairX!,plotWidth:resizedBounds.width-61,
       candleCount:resized.candleCount).index,88);

@@ -702,6 +702,35 @@ void main() {
     expect(zoomed.indexAt(x: x, plotWidth: plotWidth, candleCount: count), source);
   });
 
+  test('resizing a scrolled chart holds its time center without changing zoom', () {
+    const before = ChartViewport(barWidth: 10, scrollBars: 30, rightMarginBars: 10);
+    const oldWidth = 329.0, newWidth = 259.0, count = 120;
+    final index = before.indexAt(x: oldWidth / 2, plotWidth: oldWidth, candleCount: count)!;
+    final offset = before.chartX(index: index, candleCount: count,
+      plotWidth: oldWidth) - oldWidth / 2;
+    final next = before.resized(oldWidth: oldWidth, newWidth: newWidth, candleCount: count);
+    expect(next.indexAt(x: newWidth / 2, plotWidth: newWidth, candleCount: count), index);
+    expect(next.chartX(index: index, candleCount: count, plotWidth: newWidth) - newWidth / 2,
+      closeTo(offset, 1e-8));
+    expect(next.barWidth, before.barWidth);
+    expect(next.resized(oldWidth: newWidth, newWidth: oldWidth, candleCount: count).scrollBars,
+      closeTo(before.scrollBars, 1e-8));
+    final live = before.jumpToLatest();
+    expect(live.resized(oldWidth: oldWidth, newWidth: newWidth, candleCount: count), same(live));
+  });
+
+  test('an inspected candle retains its relative x even when resized padding changes', () {
+    const before = ChartViewport(barWidth: 30, scrollBars: 10, rightMarginBars: 10);
+    const oldWidth = 329.0, newWidth = 259.0, count = 120, index = 110;
+    final fraction = before.chartX(index: index, candleCount: count, plotWidth: oldWidth) / oldWidth;
+    expect(fraction, inInclusiveRange(0.0, 1.0));
+    final next = before.resized(oldWidth: oldWidth, newWidth: newWidth, candleCount: count,
+      inspectedIndex: index);
+    final x = next.chartX(index: index, candleCount: count, plotWidth: newWidth);
+    expect(x / newWidth, closeTo(fraction, 1e-8));
+    expect(next.indexAt(x: x, plotWidth: newWidth, candleCount: count), index);
+  });
+
   test('historical Range regrouping keeps the same BID bar at the same x', () {
     const before = ChartViewport(barWidth: 12, scrollBars: 28.75);
     const plotWidth = 360.0;

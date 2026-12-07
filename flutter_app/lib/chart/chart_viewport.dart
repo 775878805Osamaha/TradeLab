@@ -408,6 +408,32 @@ class ChartViewport {
     return left>=-1e-7&&right<=plotWidth+1e-7?next:null;
   }
 
+  /// Preserve the inspected candle at its proportional x, or preserve the
+  /// middle of a scrolled view. An uninspected live view stays at the latest
+  /// candle. Bar spacing and the stored margin are never rewritten.
+  ChartViewport resized({
+    required double oldWidth,
+    required double newWidth,
+    required int candleCount,
+    int? inspectedIndex,
+  }) {
+    if (!_canNavigate(oldWidth, candleCount) || !_canNavigate(newWidth, candleCount) ||
+        oldWidth == newWidth) return this;
+    final inspectedX = inspectedIndex == null || inspectedIndex < 0 ||
+        inspectedIndex >= candleCount ? null : chartX(index: inspectedIndex,
+          candleCount: candleCount, plotWidth: oldWidth);
+    final anchor = inspectedX != null && inspectedX.isFinite &&
+        inspectedX >= 0 && inspectedX <= oldWidth ? inspectedX : null;
+    if (anchor == null && scrollBars == 0) return this;
+    final oldX = anchor ?? oldWidth / 2;
+    final ratio = oldX / oldWidth;
+    final desired = scrollBars +
+        _rightMarginFor(newWidth, barWidth) - _rightMarginFor(oldWidth, barWidth) +
+        (oldWidth - newWidth) * (1 - ratio) / barWidth;
+    return ChartViewport(barWidth: barWidth, rightMarginBars: rightMarginBars,
+      scrollBars: _boundedScroll(desired, newWidth, candleCount, barWidth));
+  }
+
   ChartViewport jumpToLatest() => ChartViewport(
     barWidth: barWidth, rightMarginBars: rightMarginBars);
 

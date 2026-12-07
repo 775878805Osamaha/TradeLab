@@ -326,6 +326,23 @@ class _ChartScreenState extends State<ChartScreen>
   double? _studyCrosshairX;
   double? get _sharedCrosshairX => _crosshair?.dx ?? _studyCrosshairX;
 
+  void _resizePlot(double width, int candleCount) {
+    final oldWidth = _momentumPlotWidth;
+    if (width == oldWidth || !width.isFinite || width <= 0) return;
+    _momentum.stop();
+    if (oldWidth > 1) {
+      final previous = _viewport;
+      final touch = _sharedCrosshairX;
+      final inspection = touch == null ? null : ChartCrosshairSnap.resolve(
+        viewport: previous, touchX: touch, plotWidth: oldWidth,
+        candleCount: candleCount).index;
+      _viewport = previous.resized(oldWidth: oldWidth, newWidth: width,
+        candleCount: candleCount, inspectedIndex: inspection);
+      _remapInspection(previous, _viewport, oldWidth, width, candleCount);
+    }
+    _momentumPlotWidth = width;
+  }
+
   void _remapInspection(ChartViewport previous,ChartViewport next,
       double oldWidth,double newWidth,int count){
     final x=_sharedCrosshairX;
@@ -2289,35 +2306,28 @@ class _ChartScreenState extends State<ChartScreen>
     ];
   }
 
-  Widget _priceOverlayLegend(List<TradeCandle> candles){
+  Widget _priceOverlayLegend(List<TradeCandle> candles, double width){
     if(candles.isEmpty)return const SizedBox.shrink();
     final series=_overlaySeriesFor(candles);
     if(!series.any((s)=>_overlayAppearance.visible(s.plot)))return const SizedBox.shrink();
-    return LayoutBuilder(builder:(context,constraints){
-      final width=math.max(1.0,constraints.maxWidth-61);
-      final touch=_sharedCrosshairX;
-      final mapped=touch==null||width==_momentumPlotWidth?touch:
-        ChartCrosshairSnap.remap(previous:_viewport,next:_viewport,touchX:touch,
-          oldWidth:_momentumPlotWidth,newWidth:width,candleCount:candles.length);
-      final index=touch!=null&&mapped==null?null:
-        ChartCandleReadout.resolve(candles,_viewport,width,touchX:mapped)?.index;
-      final dark=Theme.of(context).brightness==Brightness.dark;
-      final entries=overlayLegendEntries(series,_overlayAppearance,index:index,revealedCount:candles.length);
-      // Price overlays inherit the candle readout's display precision.
-      // Only the domain is needed here; the memo reuses it for the plot.
-      final digits = _marketReadoutDigits(_priceScale(candles, width, 1));
-      return ChartOverlayLegend(key:const Key('chart-overlay-legend'),entries:entries,
-        background:Color(_panelSettings.resolvedBackground(dark)),
-        foreground:Color(_panelSettings.resolvedAxisInk(dark)),
-        format:(v)=>ChartPriceTextFormatter.price(v,digits),
-        onSettings:()async{
-          _momentum.stop();
-          final result=await showDialog<ChartOverlayAppearance>(context:context,
-            builder:(_)=>ChartOverlayStyleDialog(initial:_overlayAppearance));
-          if(!mounted||result==null)return;
-          _indicatorChanged(()=>_overlayAppearance=result);
-        });
-    });
+    final index = ChartCandleReadout.resolve(candles, _viewport, width,
+      touchX: _sharedCrosshairX)?.index;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final entries=overlayLegendEntries(series,_overlayAppearance,index:index,revealedCount:candles.length);
+    // Price overlays inherit the candle readout's display precision.
+    // Only the domain is needed here; the memo reuses it for the plot.
+    final digits = _marketReadoutDigits(_priceScale(candles, width, 1));
+    return ChartOverlayLegend(key:const Key('chart-overlay-legend'),entries:entries,
+      background:Color(_panelSettings.resolvedBackground(dark)),
+      foreground:Color(_panelSettings.resolvedAxisInk(dark)),
+      format:(v)=>ChartPriceTextFormatter.price(v,digits),
+      onSettings:()async{
+        _momentum.stop();
+        final result=await showDialog<ChartOverlayAppearance>(context:context,
+          builder:(_)=>ChartOverlayStyleDialog(initial:_overlayAppearance));
+        if(!mounted||result==null)return;
+        _indicatorChanged(()=>_overlayAppearance=result);
+      });
   }
 
   Future<void> _showDataWindow() async {
@@ -4977,8 +4987,15 @@ class _ChartScreenState extends State<ChartScreen>
         },
       );
     }
+    return LayoutBuilder(builder: _buildChartScaffold);
+  }
+
+  Widget _buildChartScaffold(BuildContext context, BoxConstraints bounds) {
     final colors = Theme.of(context).colorScheme;
     final candles = _displayCandles;
+    final plotWidth = math.max(1.0, bounds.maxWidth - 61);
+    // Synchronize once before building the price plot, legend and studies.
+    _resizePlot(plotWidth, candles.length);
     final surface = colors.surface;
     final chartHint = _activeChartHint;
     final studies = _visibleStudies;
@@ -4993,7 +5010,7 @@ class _ChartScreenState extends State<ChartScreen>
         ? _rectangles[rectangleIndex] : null;
     return Column(children: [
       _referenceChartHeader(candles),
-      _priceOverlayLegend(candles),
+      _priceOverlayLegend(candles, plotWidth),
       if (_mode == ChartMode.range)
         Container(
           width: double.infinity,
@@ -5040,12 +5057,6 @@ class _ChartScreenState extends State<ChartScreen>
       Expanded(
         flex: sharedRuler&&!allCollapsed ? ((1 - _effectiveStudyFraction) * 100).round() : 100,
         child: LayoutBuilder(builder: (context, constraints) {
-          final plotWidth = math.max(1.0, constraints.maxWidth - 61);
-          if(_momentumPlotWidth!=plotWidth){
-            _momentum.stop();
-            _remapInspection(_viewport,_viewport,_momentumPlotWidth,plotWidth,candles.length);
-          }
-          _momentumPlotWidth = plotWidth;
           if (sharedRuler&&!allCollapsed) {
             _studyResizeExtent = constraints.maxHeight /
               (1 - _effectiveStudyFraction);
