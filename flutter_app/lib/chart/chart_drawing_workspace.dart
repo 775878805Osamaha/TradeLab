@@ -107,6 +107,8 @@ abstract final class ChartDrawingWorkspace {
           'tool': p.tool.name, 'start': anchor(p.start), 'end': anchor(p.end),
           if (p.offsetAnchor != null) 'offset': anchor(p.offsetAnchor!),
           'color': p.colorValue, 'width': p.strokeWidth, 'labels': p.showLabels,
+          if(p.strokeStyle!=ChartStrokeStyle.solid)'strokeStyle':p.strokeStyle.name,
+          if(p.strokeOpacity!=1)'strokeOpacity':p.strokeOpacity,
           if(!p.fibSettings.isDefault)'fib':p.fibSettings.encode(),
           if(!p.pitchforkSettings.isDefault)'fork':p.pitchforkSettings.encode(),
           if(!p.channelSettings.isDefault)'channel':p.channelSettings.encode(),
@@ -176,6 +178,10 @@ abstract final class ChartDrawingWorkspace {
       if(p['channel']!=null&&!tool.configurableChannel)return invalid();
       if(p['timeZone']!=null&&!tool.timeProjectionTool)return invalid();
       if(p['resistance']!=null&&!tool.resistanceTool)return invalid();
+      final strokeStyle=p.containsKey('strokeStyle')?ChartStrokeStyle.values.where((s)=>s.name==p['strokeStyle']).firstOrNull:ChartStrokeStyle.solid;
+      if(strokeStyle==null)return invalid();
+      final strokeOpacity=p.containsKey('strokeOpacity')?number(p['strokeOpacity']):1.0;
+      if(strokeOpacity<0||strokeOpacity>1)return invalid();
       final resistance=p['resistance']==null?ChartResistanceSettings.standard:ChartResistanceSettings.decode(p['resistance']);
       final zone=p['timeZone']==null?const ChartTimeZoneSettings():ChartTimeZoneSettings.decode(p['timeZone']);
       final channel=p['channel']==null?const ChartChannelSettings():ChartChannelSettings.decode(p['channel']);
@@ -183,7 +189,7 @@ abstract final class ChartDrawingWorkspace {
       final fib=p['fib']==null?const ChartFibSettings():ChartFibSettings.decode(p['fib']);
       patterns.add(ChartPattern(tool: tool, start: start, end: end,
         offsetAnchor: offset, colorValue: color(p['color']),
-        strokeWidth: width(p['width']), showLabels: flag(p['labels']),fibSettings:fib,pitchforkSettings:fork,channelSettings:channel,timeZoneSettings:zone,resistanceSettings:resistance));
+        strokeWidth: width(p['width']),strokeStyle:strokeStyle,strokeOpacity:strokeOpacity, showLabels: flag(p['labels']),fibSettings:fib,pitchforkSettings:fork,channelSettings:channel,timeZoneSettings:zone,resistanceSettings:resistance));
     }
     final positions = <ChartShortPosition>[];
     for (final item in list(data['positions'])) {

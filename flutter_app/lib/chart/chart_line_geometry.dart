@@ -256,6 +256,43 @@ class ChartLineGeometry {
     return stroke == null ? [] : [stroke];
   }
 
+  /// Generate visible ink segments without changing the underlying hit target.
+  /// Keep phase across connected polyline samples (arcs and ellipses) and reset
+  /// at discontinuities. Width controls dash spacing in logical pixels.
+  static Iterable<ChartStroke> styledStrokes(Iterable<ChartStroke> strokes,
+      ChartStrokeStyle style,double width) sync* {
+    if(style==ChartStrokeStyle.solid){yield* strokes;return;}
+    if(!width.isFinite||width<=0)return;
+    final on=style==ChartStrokeStyle.dotted?math.max(1.0,width*.7):math.max(4.0,width*4);
+    final off=style==ChartStrokeStyle.dotted?math.max(3.0,width*2.5):math.max(3.0,width*2.5);
+    final cycle=on+off;
+    var phase=0.0,pieces=0;
+    Offset? previous;
+    for(final stroke in strokes){
+      final d=stroke.end-stroke.start,length=d.distance;
+      if(!stroke.start.isFinite||!stroke.end.isFinite||!length.isFinite||length<1e-8){
+        previous=null;phase=0;continue;
+      }
+      if(previous==null||(previous-stroke.start).distance>1e-7)phase=0;
+      var cursor=0.0;
+      while(cursor<length-1e-8){
+        final ink=phase<on;
+        final remaining=(ink?on:cycle)-phase;
+        final step=math.min(length-cursor,remaining);
+        if(step<=1e-8){phase=ink?on:0;continue;}
+        if(ink){
+          if(pieces++>=16384)return;
+          yield (start:stroke.start+d*(cursor/length),
+            end:stroke.start+d*((cursor+step)/length));
+        }
+        cursor+=step;phase+=step;
+        if(phase>=cycle-1e-8)phase=0;
+        else if((phase-on).abs()<1e-8)phase=on;
+      }
+      previous=stroke.end;
+    }
+  }
+
   /// Signed angle in current display coordinates. Price rise is positive.
   /// Screen angle changes with independent horizontal and vertical zoom.
   static double? trendAngle(Offset start,Offset end){
