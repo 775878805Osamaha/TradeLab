@@ -109,7 +109,7 @@ class ChartPriceScale {
     if(start<end)return (start,end);
     // Intentional blank space still uses an authentic loaded price domain.
     final columns=math.min(count,math.max(1,(width/viewport.barWidth).ceil()));
-    final latest=count-viewport.scrollBars+viewport.rightMarginBars>=count;
+    final latest = viewport._rightMarginFor(width, viewport.barWidth) >= viewport.scrollBars;
     return latest?(count-columns,count):(0,columns);
   }
 
@@ -242,13 +242,25 @@ class ChartViewport {
 
   static const minBarWidth = 5.0;
   static const maxBarWidth = 30.0;
+  static const _minDataColumns = 3.0;
+
+  // Keep the stored preference, but do not let padding consume the entire
+  // plot when the viewport is narrow or the candle spacing is large.
+  double _rightMarginFor(double plotWidth, double spacing) =>
+    _rightMarginAtCapacity(plotWidth / spacing);
+
+  double _rightMarginAtCapacity(double availableColumns) => math.min(
+    math.max(0.0, rightMarginBars),
+    math.max(0.0, availableColumns - _minDataColumns),
+  );
 
   double chartX({
     required int index,
     required int candleCount,
     required double plotWidth,
   }) => plotWidth -
-      (candleCount - scrollBars - index - .5 + rightMarginBars) * barWidth;
+      (candleCount - scrollBars - index - .5 +
+        _rightMarginFor(plotWidth, barWidth)) * barWidth;
 
   /// Converts an x-coordinate to the nearest candle index without clamping
   /// future whitespace to the last candle (important for Replay correctness).
@@ -259,7 +271,7 @@ class ChartViewport {
         !scrollBars.isFinite || !rightMarginBars.isFinite ||
         x < 0 || x > plotWidth) return null;
     final index = ((x - plotWidth) / barWidth +
-        candleCount - scrollBars - .5 + rightMarginBars).round();
+        candleCount - scrollBars - .5 + _rightMarginFor(plotWidth, barWidth)).round();
     return index < 0 || index >= candleCount ? null : index;
   }
 
@@ -267,7 +279,10 @@ class ChartViewport {
 
   double _boundedScroll(double proposed, double plotWidth, int candleCount,
       double newWidth) {
-    final forwardSpace = math.max(1.0, plotWidth / newWidth * .68);
+    final columns = plotWidth / newWidth;
+    final paddingRoom = math.max(0.0,
+      columns - _minDataColumns - _rightMarginAtCapacity(columns));
+    final forwardSpace = math.min(math.max(1.0, columns * .68), paddingRoom);
     final oldest = math.max(0, candleCount - 1).toDouble();
     return proposed.clamp(-forwardSpace, oldest).toDouble();
   }
@@ -302,15 +317,20 @@ class ChartViewport {
     if (!_canNavigate(plotWidth, candleCount) || !scale.isFinite || scale <= 0 ||
         !initialFocalX.isFinite || !currentFocalX.isFinite) return this;
     final width = (barWidth * scale).clamp(minBarWidth, maxBarWidth).toDouble();
-    final anchoredScroll = scrollBars +
-        (plotWidth - initialFocalX) * (1 / barWidth - 1 / width) +
-        (currentFocalX - initialFocalX) / width;
+    final anchoredScroll = _pinchScroll(plotWidth, initialFocalX, currentFocalX, width);
     return ChartViewport(
       barWidth: width,
       rightMarginBars: rightMarginBars,
       scrollBars: _boundedScroll(anchoredScroll, plotWidth, candleCount, width),
     );
   }
+
+  // The padding cap can change with bar spacing. Compensate for it in
+  // the same anchor transform used by real pinches and their limit checks.
+  double _pinchScroll(double plotWidth, double initialX, double currentX, double width) =>
+    scrollBars + _rightMarginFor(plotWidth, width) - _rightMarginFor(plotWidth, barWidth) +
+      (plotWidth - initialX) * (1 / barWidth - 1 / width) +
+      (currentX - initialX) / width;
 
   /// A drag on the bottom ruler adjusts bar spacing independently from
   /// the price scale. The source bar at the initial finger x stays fixed
@@ -357,7 +377,7 @@ class ChartViewport {
       required int candleCount}) {
     if (index < 0 || index >= candleCount || !plotWidth.isFinite ||
         plotWidth <= 0 || !barWidth.isFinite || barWidth <= 0) return this;
-    final proposed = candleCount - index - .5 + rightMarginBars -
+    final proposed = candleCount - index - .5 + _rightMarginFor(plotWidth, barWidth) -
         plotWidth / (2 * barWidth);
     return ChartViewport(barWidth: barWidth, rightMarginBars: rightMarginBars,
       scrollBars: _boundedScroll(proposed, plotWidth, candleCount, barWidth));
@@ -373,7 +393,8 @@ class ChartViewport {
     final width=math.min(maxBarWidth,plotWidth/(span+1));
     if(width<minBarWidth||!width.isFinite)return null;
     final center=(first+last)/2;
-    final proposed=candleCount-center-.5+rightMarginBars-plotWidth/(2*width);
+    final proposed = candleCount - center - .5 + _rightMarginFor(plotWidth, width) -
+        plotWidth / (2 * width);
     final next=ChartViewport(barWidth:width,rightMarginBars:rightMarginBars,
       scrollBars:_boundedScroll(proposed,plotWidth,candleCount,width));
     final left=next.chartX(index:first,candleCount:candleCount,plotWidth:plotWidth)-width/2;
@@ -422,7 +443,7 @@ class ChartViewport {
     if (candleCount <= 0 || !plotWidth.isFinite || plotWidth <= 0 ||
         !barWidth.isFinite || barWidth <= 0 ||
         !scrollBars.isFinite || !rightMarginBars.isFinite) return (0, 0);
-    final edge = candleCount - scrollBars + rightMarginBars;
+    final edge = candleCount - scrollBars + _rightMarginFor(plotWidth, barWidth);
     if (!edge.isFinite) return (0, 0);
     // Candle cells intersect [0, plotWidth]; paint may request extra
     // columns for line continuity, but price statistics must not.
@@ -593,10 +614,8 @@ class ChartTouchGesture {
       // Reversing fingers then changes the displayed zoom on the very
       // next valid sample instead of unwinding invisible accumulated motion.
       final requestedWidth = origin.barWidth * ratio;
-      final expectedScroll = origin.scrollBars +
-          (plotWidth - _pinchOriginFocalX) *
-              (1 / origin.barWidth - 1 / next.barWidth) +
-          (focalX - _pinchOriginFocalX) / next.barWidth;
+      final expectedScroll = origin._pinchScroll(
+        plotWidth, _pinchOriginFocalX, focalX, next.barWidth);
       if (requestedWidth < ChartViewport.minBarWidth ||
           requestedWidth > ChartViewport.maxBarWidth ||
           (expectedScroll - next.scrollBars).abs() > 1e-9) {

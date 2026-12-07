@@ -463,6 +463,41 @@ void main() {
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(tester.takeException(),isNull);
+
+        // Real two-finger gestures, followed by the live-edge action, must
+        // not leave the narrow price pane with only the right padding.
+        final endRect = tester.getRect(chart);
+        final plotWidth = endRect.width - 61;
+        final endCenter = Offset(endRect.left + plotWidth * .56, endRect.center.dy);
+        for (var zoom = 0; zoom < 3 && viewport().barWidth < 29.9; zoom++) {
+          final a = await tester.startGesture(endCenter - const Offset(18, 0), pointer: 21);
+          final b = await tester.startGesture(endCenter + const Offset(18, 0), pointer: 22);
+          await tester.pump();
+          for (var i = 0; i < 8; i++) {
+            await a.moveBy(const Offset(-5, 0));
+            await b.moveBy(const Offset(5, 0));
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await a.up();
+          await b.up();
+          await tester.pumpAndSettle();
+        }
+        expect(viewport().barWidth, greaterThanOrEqualTo(29.9));
+        final latest = find.byTooltip('العودة إلى أحدث شمعة');
+        await tester.ensureVisible(latest);
+        await tester.tap(latest);
+        await tester.pumpAndSettle();
+        expect(viewport().scrollBars, 0);
+        final dynamic painter = tester.widget<CustomPaint>(find.descendant(
+          of: chart, matching: find.byType(CustomPaint)).first).painter;
+        final int count = painter.candles.length as int;
+        final visible = viewport().visibleIndices(plotWidth: plotWidth,
+          candleCount: count, overdraw: 0);
+        expect(visible.$2, count);
+        expect(visible.$2 - visible.$1, greaterThanOrEqualTo(3));
+        await capture('maximum-zoom-latest');
+        evidence.last['visibleSourceCandles'] = visible.$2 - visible.$1;
+        evidence.last['sourceCandleCount'] = count;
         File('${dir.path}/$prefix.json').writeAsStringSync(jsonEncode({
           'source':'actual TradeLab ChartScreen rendered by Flutter widget test',
           'market_data':'synthetic offline Binance-shaped fixture, not external quotes',

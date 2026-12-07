@@ -667,6 +667,38 @@ void main() {
     expect(zoomed.barWidth, 30);
   });
 
+  test('narrow maximum zoom and future pan cannot put all real candles out of view', () {
+    const plotWidth = 259.0;
+    const count = 120;
+    const initial = ChartViewport(barWidth: ChartViewport.maxBarWidth,
+      rightMarginBars: 10);
+    final latest = initial.jumpToLatest();
+    final dragged = latest.pan(deltaX: -3000, plotWidth: plotWidth, candleCount: count);
+    for (final viewport in [latest, dragged]) {
+      expect(viewport.rightMarginBars, 10, reason: 'The saved margin is not changed');
+      final range = viewport.visibleIndices(plotWidth: plotWidth, candleCount: count,
+        overdraw: 0);
+      expect(range, (117, 120));
+      final x = viewport.chartX(index: count - 1, candleCount: count, plotWidth: plotWidth);
+      expect(x, inInclusiveRange(0.0, plotWidth));
+      expect(viewport.indexAt(x: x, plotWidth: plotWidth, candleCount: count), count - 1);
+    }
+  });
+
+  test('pinch anchors the same source candle when effective right padding shrinks', () {
+    const plotWidth = 259.0;
+    const count = 120;
+    const source = 103;
+    const initial = ChartViewport(barWidth: 10, rightMarginBars: 10, scrollBars: 18);
+    final x = initial.chartX(index: source, candleCount: count, plotWidth: plotWidth);
+    final zoomed = initial.pinch(scale: 3, initialFocalX: x, currentFocalX: x,
+      plotWidth: plotWidth, candleCount: count);
+    expect(zoomed.barWidth, ChartViewport.maxBarWidth);
+    expect(zoomed.chartX(index: source, candleCount: count, plotWidth: plotWidth),
+      closeTo(x, 1e-7));
+    expect(zoomed.indexAt(x: x, plotWidth: plotWidth, candleCount: count), source);
+  });
+
   test('historical Range regrouping keeps the same BID bar at the same x', () {
     const before = ChartViewport(barWidth: 12, scrollBars: 28.75);
     const plotWidth = 360.0;
