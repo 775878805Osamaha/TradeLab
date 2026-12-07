@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -12,12 +13,36 @@ import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/main.dart';
+import 'package:tradelab_flutter/replay/replay_checkpoint.dart';
+import 'package:tradelab_flutter/replay/replay_playback_speed.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('Replay checkpoint accepts only exact source and confirmed OHLC', () {
+    const scope = 'ctrader:A:XAUUSD:5m:candles';
+    final first = MarketBar(1, TradeCandle(11, 12, 10, 11));
+    final target = MarketBar(2, TradeCandle(11, 13, 10, 12));
+    final latest = MarketBar(3, TradeCandle(12, 14, 10, 13));
+    final value = ReplayCheckpoint.capture(scope, target, ReplayPlaybackSpeed.twice);
+    final restored = ReplayCheckpoint.tryRead(value.encode())!;
+    expect(restored.speed, ReplayPlaybackSpeed.twice);
+    expect(restored.cutoffIn(scope, [target, latest]), 1);
+    expect(restored.cutoffIn(scope, [first, target, latest]), 2);
+    expect(restored.cutoffIn(scope, [first, latest]), isNull);
+    expect(restored.cutoffIn(scope, [first, target]), isNull);
+    expect(restored.cutoffIn('ctrader:B:XAUUSD:5m:candles', [target, latest]), isNull);
+    expect(restored.cutoffIn(scope, [
+      MarketBar(2, TradeCandle(11, 13, 10, 11)), latest,
+    ]), isNull);
+    expect(ReplayCheckpoint.tryRead('{"v":2}'), isNull);
+    expect(ReplayCheckpoint.tryRead('broken json'), isNull);
+  });
+
   testWidgets('minute replay crosses verified candles and pauses without leaking unverified bars',
       (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     final base = DateTime.utc(2026,1,1).millisecondsSinceEpoch;
     const frame = 300000, minute = 60000;
     final target = base + 3 * frame;
@@ -171,6 +196,17 @@ void main() {
     await chooseInterval('auto');
     expect(find.byTooltip('تقدم شمعة'),findsOneWidget);
     expect(candles().length,5, reason:'Leaving fine mode does not advance replay');
+    final lastClosed = candles().last;
+    await tester.tap(find.byTooltip('إغلاق Replay'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('replay-continue-last')));
+    await tester.pumpAndSettle();
+    expect(candles().length,5, reason:'Restore the verified cutoff, not a midpoint');
+    expect(candles().last.close,lastClosed.close);
+    expect(tester.widget<IconButton>(play).tooltip,'تشغيل');
+    expect(find.byTooltip('تقدم شمعة'),findsOneWidget);
     expect(tester.takeException(),isNull);
   });
 

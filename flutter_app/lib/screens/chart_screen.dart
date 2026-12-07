@@ -69,6 +69,7 @@ import '../chart/chart_axis_source_labels.dart';
 import '../chart/chart_axis_ticks.dart';
 import '../chart/candle_prefix.dart';
 import '../replay/replay_playback_speed.dart';
+import '../replay/replay_checkpoint.dart';
 import '../replay/replay_intrabar_window.dart';
 import '../replay/replay_training_session.dart';
 import '../replay/replay_training_order_dialog.dart';
@@ -412,6 +413,10 @@ class _ChartScreenState extends State<ChartScreen>
   String _trainingSessionId = '';
   String _trainingSourceKey = '';
   bool _trainingEverTraded = false;
+  bool _replayLaunchPending = false;
+  String? _replayCheckpointScopeAtStart;
+  static const _replayCheckpointKey = 'tradelab-replay-checkpoint-v1';
+  static Future<void> _replayCheckpointWrites = Future<void>.value();
   Timer? _trainingSaveDebounce;
   Future<void> _trainingSaveQueue = Future<void>.value();
   Timer? _closedCandleTimer;
@@ -872,7 +877,7 @@ class _ChartScreenState extends State<ChartScreen>
     _marketRefreshEpoch++;
     _momentum.stop();
     if (_playing) _stopPlayback();
-    if (_replay && _trainingEverTraded) _recordTraining();
+    if (_replay) _recordTraining();
   }
 
   void _scheduleForegroundRefresh(){
@@ -1943,7 +1948,85 @@ class _ChartScreenState extends State<ChartScreen>
       _mode == ChartMode.range
           ? CandlePrefix(_actualRange, _closedRangeBarCount) : _actualCandles;
 
+  String get _replayCheckpointScope => '$_alertScope:${_mode.name}';
+
+  void _saveReplayCheckpoint() {
+    final scope = _replayCheckpointScopeAtStart;
+    if (!_replay || _mode == ChartMode.range || scope == null ||
+        scope != _replayCheckpointScope || _visibleThrough < 1 ||
+        _visibleThrough > _actualBars.length) return;
+    // An active practice ledger is archived separately. Never present a
+    // resume action that silently restores its candles without its trades.
+    final value = _trainingEverTraded ? null : ReplayCheckpoint.capture(
+      scope, _actualBars[_visibleThrough - 1], _replaySpeed).encode();
+    _replayCheckpointWrites = _replayCheckpointWrites.then((_) =>
+      value == null
+        ? _panelSettingsStorage.delete(key: _replayCheckpointKey)
+        : _panelSettingsStorage.write(key: _replayCheckpointKey, value: value),
+    ).catchError((Object _) {});
+  }
+
+  Future<void> _openOrExitReplay() async {
+    if (_replay || !_liveRequested || _mode == ChartMode.range ||
+        _totalBars < 2) {
+      _toggleReplay();
+      return;
+    }
+    if (_replayLaunchPending || _loading || _olderLoading) return;
+    _replayLaunchPending = true;
+    final revision = _loadRevision;
+    final scope = _replayCheckpointScope;
+    final epoch = _marketRefreshEpoch;
+    bool current() => mounted && widget.active && !_replay &&
+      !_loading && !_olderLoading && revision == _loadRevision &&
+      scope == _replayCheckpointScope && epoch == _marketRefreshEpoch;
+    try {
+      ReplayCheckpoint? checkpoint;
+      try {
+        await _replayCheckpointWrites;
+        checkpoint = ReplayCheckpoint.tryRead(
+          await _panelSettingsStorage.read(key: _replayCheckpointKey));
+      } catch (_) {
+        // No local storage: a new session remains available.
+      }
+      if (!current()) return;
+      if (checkpoint == null || checkpoint.cutoffIn(scope, _actualBars) == null) {
+        _toggleReplay();
+        return;
+      }
+      final verifiedCheckpoint = checkpoint;
+      final resume = await showDialog<bool>(context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('آخر جلسة Replay'),
+          content: Text('آخر شمعة مكتملة: ${_utcMinuteLabel(verifiedCheckpoint.timestamp)} UTC'),
+          actions: [
+            TextButton(key: const Key('replay-start-new'),
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('ابدأ من جديد')),
+            FilledButton(key: const Key('replay-continue-last'),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('متابعة')),
+          ],
+        ));
+      if (!current() || resume == null) return;
+      if (!resume) {
+        _toggleReplay();
+        return;
+      }
+      final cutoff = verifiedCheckpoint.cutoffIn(scope, _actualBars);
+      if (cutoff == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('لم تعد شمعة الجلسة السابقة ضمن بيانات الشارت الموثقة.')));
+        return;
+      }
+      _toggleReplay(startThrough: cutoff, resumeSpeed: verifiedCheckpoint.speed);
+    } finally {
+      _replayLaunchPending = false;
+    }
+  }
+
   void _recordTraining() {
+    _saveReplayCheckpoint();
     _trainingSaveDebounce?.cancel();
     _trainingSaveDebounce = null;
     if (_trainingSessionId.isEmpty || !_trainingEverTraded) return;
@@ -2266,7 +2349,7 @@ class _ChartScreenState extends State<ChartScreen>
     _seekReplay(index + 1, followCursor: true);
   }
 
-  void _toggleReplay({int? startThrough}) {
+  void _toggleReplay({int? startThrough, ReplayPlaybackSpeed? resumeSpeed}) {
     _momentum.stop();
     if (!_replay && _totalBars < 2) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -2284,6 +2367,8 @@ class _ChartScreenState extends State<ChartScreen>
         if (!_replay) {
           _training.clear();
           _trainingEverTraded = false;
+          _replayCheckpointScopeAtStart = _replayCheckpointScope;
+          if (resumeSpeed != null) _replaySpeed = resumeSpeed;
           _trainingSessionId =
               DateTime.now().toUtc().microsecondsSinceEpoch.toString();
           _trainingSourceKey =
@@ -2795,7 +2880,7 @@ class _ChartScreenState extends State<ChartScreen>
         await _showIndicatorCatalog();
       case AnalysisHubAction.replay:
         // Replay is always owned by this ChartScreen, never a separate page.
-        _toggleReplay();
+        await _openOrExitReplay();
       case AnalysisHubAction.chartType:
         await _showChartTypePicker();
       case AnalysisHubAction.objectTree:
@@ -5202,7 +5287,7 @@ class _ChartScreenState extends State<ChartScreen>
               label: 'نوع الشموع', onPressed: _showChartTypePicker),
           action(icon: Icons.replay_circle_filled_outlined,
               label: _replay ? 'إغلاق Replay' : 'تشغيل Replay داخل الشارت',
-              active: _replay, onPressed: _toggleReplay),
+              active: _replay, onPressed: _openOrExitReplay),
           action(icon: Icons.edit_outlined,
               label: 'أدوات الرسم', active: _drawing,
               onPressed: _showDrawingTools),
