@@ -258,6 +258,16 @@ void main() {
             reason: 'Drawing rail must stay readable in both themes');
         }
         await capture('initial');
+        final railToggle=find.byKey(const Key('chart-toggle-drawing-rail'));
+        final railViewport=viewport();
+        await tester.tap(railToggle);await tester.pumpAndSettle();
+        expect(find.byKey(const Key('chart-drawing-rail')),findsNothing);
+        expect(viewport(),railViewport);
+        expect(tester.takeException(),isNull);
+        await captureRoute('rail-collapsed','visual-evidence-root');
+        await tester.tap(railToggle);await tester.pumpAndSettle();
+        expect(find.byKey(const Key('chart-drawing-rail')),findsOneWidget);
+        expect(viewport(),railViewport);
         final rect=tester.getRect(chart);
         final center=Offset(rect.left+(rect.width-61)*.55,rect.center.dy);
         final first=viewport();

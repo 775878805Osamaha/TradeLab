@@ -16,6 +16,12 @@ class ChartAxisTicks {
       .floor().clamp(2, 24).toInt();
   }
 
+  /// Compact mobile rulers leave additional vertical breathing room.
+  static int mobileIntervals(double height,double fontSize){
+    if(!height.isFinite||!fontSize.isFinite||height<=0||fontSize<=0)return 2;
+    return (height/math.max(44.0,fontSize*3.2)).floor().clamp(2,18).toInt();
+  }
+
   static double interval(double minimum, double maximum,
       {int desiredIntervals = 12}) {
     final range = maximum - minimum;

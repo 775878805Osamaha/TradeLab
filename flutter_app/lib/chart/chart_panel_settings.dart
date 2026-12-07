@@ -50,6 +50,16 @@ class ChartPanelSettings {
     this.watermarkColor = 0x26000000,
   });
 
+  /// A compact mobile starting point; old stored preferences are not migrated.
+  static const mobileCompact=ChartPanelSettings(axisTextSize:10,
+    verticalGridVisible:true,horizontalGridVisible:true);
+  int resolvedBackground(bool dark)=>dark&&backgroundColor==0xFFFFFFFF?
+    0xFF131722:backgroundColor;
+  int resolvedAxisInk(bool dark)=>dark&&axisTextColor==0xFF000000?
+    0xFFB2B5BE:axisTextColor;
+  int resolvedGrid(int color,bool dark)=>dark&&color==0xFFEEEEEE?
+    0xFF242832:color;
+
   final int axisTextSize;
   final int axisTextColor;
   final int scaleLineColor;

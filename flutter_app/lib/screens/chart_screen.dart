@@ -289,7 +289,8 @@ class _ChartScreenState extends State<ChartScreen>
   int _visibleThrough = 60;
   ChartViewport _viewport = const ChartViewport(
     barWidth: 5.5, scrollBars: -5, rightMarginBars: 10);
-  ChartPanelSettings _panelSettings = const ChartPanelSettings();
+  ChartPanelSettings _panelSettings = ChartPanelSettings.mobileCompact;
+  bool _drawingRailExpanded=true;
   bool _panelSettingsOpen = false;
   bool _scaleSettingsOpen = false;
   ChartScaleSettings _scaleSettings = const ChartScaleSettings();
@@ -4624,8 +4625,8 @@ class _ChartScreenState extends State<ChartScreen>
       (_showEma ? 1 : 0) + (_showSupertrend ? 1 : 0) + (_showBollinger ? 1 : 0);
     return Container(
       key: const Key('chart-reference-header'),
-      height: 72,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+      height: 62,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(color: scheme.surface,
         border: Border(bottom: BorderSide(color: scheme.outlineVariant))),
       child: Column(children: [
@@ -4676,6 +4677,14 @@ class _ChartScreenState extends State<ChartScreen>
             icon: const Icon(Icons.functions, size: 15),
             label: Text('المؤشرات ($active)', style: const TextStyle(fontSize: 11))),
           const Spacer(),
+          IconButton(key:const Key('chart-toggle-drawing-rail'),
+            tooltip:_drawingRailExpanded?'طي شريط الرسم':'إظهار شريط الرسم',
+            visualDensity:VisualDensity.compact,
+            constraints:const BoxConstraints.tightFor(width:32,height:26),
+            padding:EdgeInsets.zero,iconSize:18,
+            onPressed:()=>setState(()=>_drawingRailExpanded=!_drawingRailExpanded),
+            icon:Icon(_drawingRailExpanded?Icons.view_sidebar_outlined:Icons.draw_outlined)),
+          const SizedBox(width:5),
           Text(_replay ? 'REPLAY' : 'ANALYSIS',
             textDirection: TextDirection.ltr,
             style: TextStyle(fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700,
@@ -5507,13 +5516,13 @@ class _ChartScreenState extends State<ChartScreen>
                 child: const Text('Auto', style: TextStyle(fontSize: 10)),
               )),
           if (readout != null && chartHint == null && constraints.maxHeight >= 100)
-            Positioned(left: 45, top: 5, right: 65, child: IgnorePointer(
+            Positioned(left: _drawingRailExpanded?45:6, top: 5, right: 65, child: IgnorePointer(
               child: Container(
                 key: const Key('chart-ohlc-readout'),
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
                 decoration: BoxDecoration(
-                  color: surface.withValues(alpha: .88),
-                  borderRadius: BorderRadius.circular(3)),
+                  color: Color(_panelSettings.resolvedBackground(Theme.of(context).brightness==Brightness.dark)).withValues(alpha:.92),
+                  borderRadius: BorderRadius.circular(2)),
                 child: Builder(builder: (context) {
                   final c = readout.candle;
                   final digits = _symbolSettings.digitsForTickStep(
@@ -5532,7 +5541,7 @@ class _ChartScreenState extends State<ChartScreen>
                 }),
               ),
             )),
-          if (candles.isNotEmpty && constraints.maxHeight >= 90)
+          if (candles.isNotEmpty && constraints.maxHeight >= 90 && _drawingRailExpanded)
             _buildDrawingRail(constraints.maxHeight),
           if (candles.isNotEmpty && chartHint != null)
             Positioned(
@@ -5797,11 +5806,9 @@ class _CandleChartPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final background = dark && panel.backgroundColor == 0xFFFFFFFF
-        ? const Color(0xFF000D16) : Color(panel.backgroundColor);
+    final background = Color(panel.resolvedBackground(dark));
     canvas.drawRect(Offset.zero & size, Paint()..color = background);
-    final axisInk = dark && panel.axisTextColor == 0xFF000000
-        ? Colors.white70 : Color(panel.axisTextColor);
+    final axisInk = Color(panel.resolvedAxisInk(dark));
     final axis = size.width - 61;
     if (axis < 30 || size.height < 60 || candles.isEmpty) return;
     final chartHeight = size.height - (showTimeRuler ? ChartTimeRulerPainter.height : 0);
@@ -5813,10 +5820,9 @@ class _CandleChartPainter extends CustomPainter {
     final maximum = scale.maximum;
     final minimum = scale.minimum;
     final y = scale.prepareYForFrame();
-    // Reference: no visible candle-area grid. Labels derive from the actual
-    // visible price interval, never from screenshot numbers or fake candles.
+    // The grid and labels derive only from the visible verified price interval.
     final lowAxis = scale.axisValue(minimum), highAxis = scale.axisValue(maximum);
-    final desiredIntervals = ChartAxisTicks.intervalsForHeight(
+    final desiredIntervals = ChartAxisTicks.mobileIntervals(
       chartHeight, panel.axisTextSize.toDouble());
     final step = ChartAxisTicks.interval(lowAxis, highAxis,
       desiredIntervals: desiredIntervals);
@@ -5830,7 +5836,7 @@ class _CandleChartPainter extends CustomPainter {
       final py = y(tick);
       if (panel.horizontalGridVisible && py.isFinite && py >= 0 && py < chartHeight) {
         _configuredLine(canvas, Offset(0, py), Offset(axis, py),
-          Color(panel.horizontalGridColor), panel.horizontalGridStroke, .55);
+          Color(panel.resolvedGrid(panel.horizontalGridColor,dark)), panel.horizontalGridStroke, .55);
       }
     }
     final sourceTimeMarks = ChartSourceTimeGrid.verified(viewport: viewport,
@@ -5839,7 +5845,7 @@ class _CandleChartPainter extends CustomPainter {
       for (final mark in sourceTimeMarks) {
         final x = mark.x;
         _configuredLine(canvas, Offset(x, 0), Offset(x, chartHeight),
-          Color(panel.verticalGridColor), panel.verticalGridStroke, .55);
+          Color(panel.resolvedGrid(panel.verticalGridColor,dark)), panel.verticalGridStroke, .55);
       }
     }
     if (replayActive && panel.watermarkMode == ChartWatermarkMode.replay &&

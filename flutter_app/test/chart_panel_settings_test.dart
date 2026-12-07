@@ -46,6 +46,21 @@ void main() {
     expect(ChartPanelSettings.marginsValid(51, 30, 10), isFalse);
   });
 
+  test('compact mobile palette resolves shared plot/ruler colors without modifying stored settings',(){
+    const compact=ChartPanelSettings.mobileCompact;
+    expect(compact.axisTextSize,10);
+    expect(compact.verticalGridVisible,isTrue);
+    expect(compact.horizontalGridVisible,isTrue);
+    expect(compact.resolvedBackground(true),0xFF131722);
+    expect(compact.resolvedBackground(false),0xFFFFFFFF);
+    expect(compact.resolvedAxisInk(true),0xFFB2B5BE);
+    expect(compact.resolvedGrid(compact.verticalGridColor,true),0xFF242832);
+    final custom=compact.copyWith(backgroundColor:0xFF203040,verticalGridColor:0xFF123456);
+    expect(custom.resolvedBackground(true),0xFF203040);
+    expect(custom.resolvedGrid(custom.verticalGridColor,true),0xFF123456);
+    expect(ChartPanelSettings.decode(compact.encode()).toJson(),compact.toJson());
+    expect(ChartPanelSettings.decode('{"axisTextSize":12}').verticalGridVisible,isFalse);
+  });
   test('margins alter chart coordinate space, not the market candles', () {
     final candles = List<TradeCandle>.generate(50, (i) =>
       TradeCandle(100 + i.toDouble(), 101 + i.toDouble(),

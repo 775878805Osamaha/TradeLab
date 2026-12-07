@@ -37,10 +37,8 @@ class ChartTimeRulerPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final background = dark && panel.backgroundColor == 0xFFFFFFFF
-        ? const Color(0xFF000D16) : Color(panel.backgroundColor);
-    final ink = dark && panel.axisTextColor == 0xFF000000
-        ? Colors.white70 : Color(panel.axisTextColor);
+    final background = Color(panel.resolvedBackground(dark));
+    final ink = Color(panel.resolvedAxisInk(dark));
     canvas.drawRect(Offset.zero & size, Paint()..color = background);
     final axis = size.width - axisWidth;
     if (axis <= 30 || candleCount == 0 || size.height < height) return;
