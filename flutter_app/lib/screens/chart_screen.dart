@@ -2401,20 +2401,62 @@ class _ChartScreenState extends State<ChartScreen>
     }
     final revision = _loadRevision;
     final wasReplay = _replay;
-    final first = ChartNavigation.utcDay(timestamps.first);
-    final last = ChartNavigation.utcDay(timestamps[count - 1]);
-    final selected = await showDatePicker(context: context,
-      firstDate: first, lastDate: last, initialDate: last,
-      helpText: 'الانتقال إلى تاريخ (UTC)',
-      confirmText: 'انتقال', cancelText: 'إلغاء');
-    if (!mounted || selected == null || revision != _loadRevision || wasReplay != _replay) return;
-    final current = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
-    final visibleCount = _displayCandles.length;
-    final index = ChartNavigation.firstOnDay(current, visibleCount, selected);
-    if (index == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('لا توجد شموع متاحة في هذا اليوم ضمن البيانات المحمّلة.')));
-      return;
+    final mode = _mode;
+    bool stillCurrent() => mounted && revision == _loadRevision &&
+      wasReplay == _replay && mode == _mode;
+    final useRange = await showDialog<bool>(context: context, builder: (context) =>
+      SimpleDialog(title: const Text('الانتقال على الشارت'), children: [
+        SimpleDialogOption(key: const Key('chart-go-single'),
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('تاريخ')),
+        SimpleDialogOption(key: const Key('chart-go-range'),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('نطاق مخصص')),
+      ]));
+    if (useRange == null || !stillCurrent()) return;
+    final ChartViewport target;
+    if (useRange) {
+      final selected = await showDialog<({DateTime start, DateTime end})>(
+        context: context, builder: (_) => const _ChartDateRangeDialog());
+      if (selected == null || !stillCurrent()) return;
+      final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+      final visibleCount = _displayCandles.length;
+      final range = ChartNavigation.withinMinutes(
+        current, visibleCount, selected.start, selected.end);
+      if (range == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('لا توجد شموع في هذا النطاق ضمن التاريخ المتاح.')));
+        return;
+      }
+      final fitted = range.first == range.last
+        ? _viewport.focusBar(index: range.first, plotWidth: _momentumPlotWidth,
+            candleCount: visibleCount)
+        : _viewport.fitRange(first: range.first, last: range.last,
+            plotWidth: _momentumPlotWidth, candleCount: visibleCount);
+      if (fitted == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('النطاق أكبر من سعة العرض. اختر مدة أقصر أو فريمًا أكبر.')));
+        return;
+      }
+      target = fitted;
+    } else {
+      final first = ChartNavigation.utcDay(timestamps.first);
+      final last = ChartNavigation.utcDay(timestamps[count - 1]);
+      final selected = await showDatePicker(context: context,
+        firstDate: first, lastDate: last, initialDate: last,
+        helpText: 'الانتقال إلى تاريخ (UTC)',
+        confirmText: 'انتقال', cancelText: 'إلغاء');
+      if (selected == null || !stillCurrent()) return;
+      final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+      final visibleCount = _displayCandles.length;
+      final index = ChartNavigation.firstOnDay(current, visibleCount, selected);
+      if (index == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('لا توجد شموع متاحة في هذا اليوم ضمن البيانات المحمّلة.')));
+        return;
+      }
+      target = _viewport.focusBar(index: index,
+        plotWidth: _momentumPlotWidth, candleCount: visibleCount);
     }
     _momentum.stop();
     setState(() {
@@ -2422,8 +2464,7 @@ class _ChartScreenState extends State<ChartScreen>
       _crosshair = null;
       _studyCrosshairX = null;
       _manualPriceScale = null;
-      _viewport = _viewport.focusBar(index: index,
-        plotWidth: _momentumPlotWidth, candleCount: visibleCount);
+      _viewport = target;
     });
   }
 
@@ -6532,4 +6573,58 @@ class _CandleChartPainter extends CustomPainter {
       !listEquals(old.shortPositions, shortPositions) ||
       old.selectedLine != selectedLine || old.selectedPattern != selectedPattern ||
       old.selectedShort != selectedShort || old.showShortLabels != showShortLabels;
+}
+
+class _ChartDateRangeDialog extends StatefulWidget {
+  const _ChartDateRangeDialog();
+
+  @override
+  State<_ChartDateRangeDialog> createState() => _ChartDateRangeDialogState();
+}
+
+class _ChartDateRangeDialogState extends State<_ChartDateRangeDialog> {
+  final _start = TextEditingController();
+  final _end = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _start.dispose();
+    _end.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final start = ChartNavigation.parseUtcMinute(_start.text);
+    final end = ChartNavigation.parseUtcMinute(_end.text);
+    if (start == null || end == null || end.isBefore(start)) {
+      setState(() => _error = start == null || end == null
+        ? 'اكتب التاريخ والوقت كما في المثال.'
+        : 'وقت النهاية يجب ألا يسبق البداية.');
+      return;
+    }
+    Navigator.pop(context, (start: start, end: end));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('نطاق مخصص (UTC)'),
+    content: Column(mainAxisSize: MainAxisSize.min, children: [
+      const Text('اكتب وقت البداية والنهاية ضمن الشموع المحمّلة.'),
+      TextField(key: const Key('chart-range-start'), controller: _start,
+        textDirection: TextDirection.ltr, textInputAction: TextInputAction.next,
+        decoration: const InputDecoration(labelText: 'من', hintText: '2026-01-01 12:00')),
+      TextField(key: const Key('chart-range-end'), controller: _end,
+        textDirection: TextDirection.ltr, onSubmitted: (_) => _apply(),
+        decoration: const InputDecoration(labelText: 'إلى', hintText: '2026-01-01 12:30')),
+      if (_error case final error?) Padding(padding: const EdgeInsets.only(top: 8),
+        child: Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+    ]),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+      FilledButton(key: const Key('chart-range-go'), onPressed: _apply,
+        child: const Text('عرض النطاق')),
+    ],
+  );
 }

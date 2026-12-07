@@ -606,6 +606,8 @@ void main() {
     await tester.ensureVisible(go);
     await tester.tap(go);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-go-single')));
+    await tester.pumpAndSettle();
     expect(find.text('الانتقال إلى تاريخ (UTC)'), findsOneWidget);
     await tester.tap(find.text('انتقال'));
     await tester.pumpAndSettle();
@@ -614,6 +616,33 @@ void main() {
       of: chart, matching: find.byType(CustomPaint)).first).painter;
     final viewport = painter.viewport as ChartViewport;
     expect(viewport.scrollBars, greaterThan(0));
+    await tester.ensureVisible(go);
+    await tester.tap(go);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-go-range')));
+    await tester.pumpAndSettle();
+    final startField = find.byKey(const Key('chart-range-start'));
+    final endField = find.byKey(const Key('chart-range-end'));
+    final apply = find.byKey(const Key('chart-range-go'));
+    await tester.enterText(startField, '2026-01-01 12:20');
+    await tester.enterText(endField, '2026-01-01 12:10');
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.text('وقت النهاية يجب ألا يسبق البداية.'), findsOneWidget);
+    await tester.enterText(endField, '2026-01-01 12:30');
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chart-range-go')), findsNothing);
+    final dynamic after = tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    final fitted = after.viewport as ChartViewport;
+    final plot = tester.getSize(chart).width - 61;
+    expect(fitted.indexAt(x: plot / 2, plotWidth: plot, candleCount: 120), 25);
+    expect(fitted.visibleIndices(plotWidth: plot, candleCount: 120, overdraw: 0).$1,
+      lessThanOrEqualTo(20));
+    expect(fitted.visibleIndices(plotWidth: plot, candleCount: 120, overdraw: 0).$2,
+      greaterThan(30));
+    expect(identical(after.candles, painter.candles), isTrue);
     expect(requests, 1);
     expect(find.text('شموع Binance'), findsOneWidget);
     expect(tester.takeException(), isNull);

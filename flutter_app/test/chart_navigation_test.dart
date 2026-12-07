@@ -36,6 +36,25 @@ void main() {
     expect(v.fitRange(first:0,last:10,plotWidth:double.nan,candleCount:100),isNull);
   });
 
+  test('strict UTC minute entry supports Arabic digits and rejects overflow', () {
+    expect(ChartNavigation.parseUtcMinute('٢٠٢٦-٠١-٠١ ١٢:٣٠'),
+      DateTime.utc(2026,1,1,12,30));
+    expect(ChartNavigation.parseUtcMinute('2026-02-30 12:00'), isNull);
+    expect(ChartNavigation.parseUtcMinute('2026-01-01 24:00'), isNull);
+    expect(ChartNavigation.parseUtcMinute('2026-01-01 12:60'), isNull);
+  });
+
+  test('custom UTC range includes endpoints, but not hidden Replay or missing history', () {
+    DateTime t(int minute) => DateTime.utc(2026,1,1,12,minute);
+    final values = [t(1).millisecondsSinceEpoch + 1500,
+      t(3).millisecondsSinceEpoch, t(5).millisecondsSinceEpoch, t(8).millisecondsSinceEpoch];
+    expect(ChartNavigation.withinMinutes(values, 4, t(1), t(5)), (first:0,last:2));
+    expect(ChartNavigation.withinMinutes(values, 3, t(1), t(8)), isNull);
+    expect(ChartNavigation.withinMinutes(values, 4, t(4), t(4)), isNull);
+    expect(ChartNavigation.withinMinutes(values, 4, t(0), t(3)), isNull);
+    expect(ChartNavigation.withinMinutes(values, 4, t(8), t(3)), isNull);
+  });
+
   test('date search cannot access hidden Replay candles', () {
     final timestamps = [stamp(1), stamp(2), stamp(3)];
     expect(ChartNavigation.firstOnDay(timestamps, 2, DateTime(2026,1,3)), isNull);
