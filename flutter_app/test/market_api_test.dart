@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -567,7 +569,9 @@ void main() {
       ['1m', '3m', '5m', '15m', '30m', '1h']);
     expect(ReplayIntrabarWindow.intervalsFor(btc, '1D'),
       ['1m', '3m', '5m', '15m', '30m', '1h', '4h']);
-    expect(ReplayIntrabarWindow.intervalsFor(btc, '1W'), isEmpty);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '1W'), ['1D']);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '1M'), ['1D']);
+    expect(ReplayIntrabarWindow.intervalsFor(tradeSymbols.first, '1W'), isEmpty);
     expect(ReplayIntrabarWindow.intervalsFor(tradeSymbols.first, '15m'), isEmpty);
     final start = DateTime.utc(2025, 1, 1).millisecondsSinceEpoch;
     const step = 300000, span = 900000;
@@ -656,6 +660,71 @@ void main() {
     incompleteFirstPage = true;
     await expectLater(read(), throwsA(isA<MarketDataException>()));
     expect(queryLog, hasLength(1));
+  });
+
+  test('calendar Replay verifies Binance weekly and monthly history, day by day', () async {
+    final cases = jsonDecode(File('test/fixtures/binance_calendar_replay.json')
+        .readAsStringSync()) as List;
+    for (final data in cases) {
+      final symbolCode = data['symbol'] as String;
+      final symbol = TradeSymbol(symbolCode, symbolCode, InstrumentKind.crypto, TradeSource.binance);
+      final frame = data['frame'] == '1w' ? '1W' : '1M';
+      final raw = data['parent'] as List;
+      final start = raw[0] as int;
+      final end = (raw[6] as int) + 1;
+      final date = DateTime.fromMillisecondsSinceEpoch(start, isUtc: true);
+      final previous = (frame == '1W' ? date.subtract(const Duration(days: 7))
+          : DateTime.utc(date.year, date.month - 1)).millisecondsSinceEpoch;
+      const dayMs = Duration.millisecondsPerDay;
+      double price(List row, int index) => double.parse(row[index] as String);
+      final parent = MarketBar(start, TradeCandle(
+        price(raw, 1), price(raw, 2), price(raw, 3), price(raw, 4)));
+      final days = data['daily'] as List;
+      final requests = <Uri>[];
+      List rows = days;
+      final api = MarketApi(client: MockClient((r) async {
+        requests.add(r.url);
+        return http.Response(jsonEncode(rows), 200);
+      }));
+      Future<ReplayIntrabarWindow> load({
+        int? last, int? nowMs, int? offset, String interval = '1D',
+      }) => ReplayIntrabarWindow.loadBinance(api: api, symbol: symbol,
+        timeframe: frame, parent: MarketBar(start + (offset ?? 0), parent.candle),
+        interval: interval, previousChartTimestamp: last ?? previous,
+        now: DateTime.fromMillisecondsSinceEpoch(nowMs ?? end, isUtc: true));
+
+      await expectLater(load(nowMs: end - 1), throwsA(isA<MarketDataException>()));
+      await expectLater(load(offset: dayMs), throwsA(isA<MarketDataException>()));
+      await expectLater(load(last: previous - dayMs), throwsA(isA<MarketDataException>()));
+      await expectLater(load(interval: '4h'), throwsA(isA<MarketDataException>()));
+      expect(requests, isEmpty, reason: 'Reject unclosed, unaligned or unsupported windows before I/O');
+
+      final window = await load();
+      expect(window.steps, (end - start) ~/ dayMs);
+      expect(requests.single.queryParameters, {
+        'symbol': symbolCode, 'interval': '1d', 'limit': '${days.length}', 'endTime': '${end - 1}',
+      });
+      expect(window.revealed(0), isNull);
+      var high = double.negativeInfinity, low = double.infinity;
+      for (var i = 0; i < days.length; i++) {
+        high = math.max(high, price(days[i] as List, 2));
+        low = math.min(low, price(days[i] as List, 3));
+        final revealed = window.revealed(i + 1)!;
+        expect(revealed.open, price(days.first as List, 1));
+        expect(revealed.high, high);
+        expect(revealed.low, low);
+        expect(revealed.close, price(days[i] as List, 4));
+      }
+      expect(window.revealed(days.length + 1), isNull);
+      expect(window.revealed(days.length)!.close, parent.candle.close);
+
+      rows = [...days.take(2), ...days.skip(3)];
+      await expectLater(load(), throwsA(isA<MarketDataException>()));
+      final changed = List.of(days.last as List);
+      changed[4] = changed[1];
+      rows = [...days.take(days.length - 1), changed];
+      await expectLater(load(), throwsA(isA<MarketDataException>()));
+    }
   });
 
 }

@@ -6288,7 +6288,8 @@ class _ChartScreenState extends State<ChartScreen>
           primary: true, onPressed: !_playing && (_visibleThrough >= _totalBars ||
             (_hasReplayIntrabarInterval && _activeIntrabarWindow == null)) ? null : _togglePlay),
         control(width: actionWidth, label: switch (_replayUpdateInterval) {
-          null => 'تقدم شمعة', '1m' => 'تقدم دقيقة', final frame => 'تقدم $frame',
+          null => 'تقدم شمعة', '1m' => 'تقدم دقيقة', '1D' => 'تقدم يوم',
+          final frame => 'تقدم $frame',
         },
           icon: Icons.skip_next,
           onPressed: _visibleThrough >= _totalBars ||

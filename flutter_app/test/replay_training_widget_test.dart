@@ -158,6 +158,8 @@ void main() {
     final base = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
     const minute = 60000, chartFrame = 15 * minute, dayFrame = 1440 * minute;
     final target = base + 3 * chartFrame;
+    final monthTarget = DateTime.utc(2026, 4).millisecondsSinceEpoch;
+    final nextMonth = DateTime.utc(2026, 5).millisecondsSinceEpoch;
     final delayedMinute = Completer<void>();
     final fineRequests = <String>[];
     List<Object> row(int ts, int span, List<int> prices) =>
@@ -171,6 +173,18 @@ void main() {
         if (interval == '1m') {
           await delayedMinute.future;
           return http.Response('[]', 200);
+        }
+        if (interval == '1d') {
+          final requestedEnd = int.parse(uri.queryParameters['endTime']!);
+          final isApril = requestedEnd == nextMonth - 1;
+          final start = isApril ? monthTarget : nextMonth;
+          final dayCount = isApril ? 30 : 31;
+          expect(requestedEnd, start + dayCount * dayFrame - 1);
+          expect(uri.queryParameters['limit'], '$dayCount');
+          return http.Response(jsonEncode([
+            for (var i = 0; i < dayCount; i++) row(start + i * dayFrame, dayFrame,
+              i == dayCount - 1 ? [104, 110, 100, 109] : [103, 105, 101, 104]),
+          ]), 200);
         }
         if (interval == '4h') {
           const span = 240 * minute;
@@ -189,6 +203,13 @@ void main() {
           row(target, 5 * minute, [103, 105, 101, 104]),
           row(target + 5 * minute, 5 * minute, [104, 108, 102, 106]),
           row(target + 10 * minute, 5 * minute, [106, 110, 100, 109]),
+        ]), 200);
+      }
+      if (interval == '1M') {
+        int month(int i) => DateTime.utc(2026, i + 1).millisecondsSinceEpoch;
+        return http.Response(jsonEncode([
+          for (var i = 0; i < 6; i++) row(month(i), month(i + 1) - month(i),
+            i >= 3 ? [103, 110, 100, 109] : [100 + i, 104 + i, 98 + i, 101 + i]),
         ]), 200);
       }
       final duration = switch (interval) {
@@ -311,6 +332,40 @@ void main() {
     expect(candles().length, 4);
     expect(candles().last.high, 105,
       reason: 'The daily high is visible only after the corresponding update');
+    expect(candles().last.close, 104);
+    await tester.tap(find.byKey(const Key('timeframe-picker')));
+    await tester.pumpAndSettle();
+    final monthly = find.byKey(const Key('timeframe-option-1M'));
+    await tester.ensureVisible(monthly);
+    await tester.pumpAndSettle();
+    await tester.tap(monthly);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
+    await tester.pumpAndSettle();
+    await showIntervals();
+    expect(find.byKey(const Key('replay-interval-4h')), findsNothing);
+    expect(find.byKey(const Key('replay-interval-1m')), findsNothing);
+    await tester.tap(find.byKey(const Key('replay-interval-1D')));
+    await tester.pumpAndSettle();
+    final dayStep = find.byTooltip('تقدم يوم');
+    expect(candles().length, 3);
+    for (var i = 0; i < 29; i++) {
+      await tester.tap(dayStep);
+      await tester.pump();
+    }
+    expect(candles().length, 4);
+    expect(candles().last.high, 105, reason: 'Day 30 is not visible yet');
+    expect(candles().last.close, 104);
+    await tester.tap(dayStep);
+    await tester.pumpAndSettle();
+    expect(candles().length, 4, reason: 'April commits once, not once per day');
+    expect(candles().last.high, 110);
+    expect(candles().last.close, 109);
+    expect(fineRequests.sublist(fineRequests.length - 2), ['1d', '1d']);
+    await tester.tap(dayStep);
+    await tester.pumpAndSettle();
+    expect(candles().length, 5, reason: 'Next step reveals only May 1');
+    expect(candles().last.high, 105);
     expect(candles().last.close, 104);
     expect(tester.takeException(), isNull);
   });

@@ -10,18 +10,32 @@ class ReplayIntrabarWindow {
   const ReplayIntrabarWindow._(this.parent, this.interval, this._prefixes);
 
   static const minuteMs = 60000;
+  static const _dayMs = Duration.millisecondsPerDay;
   static const _minuteCounts = {
-    '1m': 1, '3m': 3, '5m': 5, '15m': 15, '30m': 30, '1h': 60, '4h': 240,
+    '1m': 1,
+    '3m': 3,
+    '5m': 5,
+    '15m': 15,
+    '30m': 30,
+    '1h': 60,
+    '4h': 240,
     '1D': 1440,
   };
 
   static List<String> intervalsFor(TradeSymbol symbol, String timeframe) {
+    if (symbol.source != TradeSource.binance ||
+        !const {'BTCUSDT', 'ETHUSDT'}.contains(symbol.code)) {
+      return const [];
+    }
+    // TradingView's weekly and monthly update interval is one day.
+    if (timeframe == '1W' || timeframe == '1M') return const ['1D'];
     final parentMinutes = _minuteCounts[timeframe];
-    if (symbol.source != TradeSource.binance || parentMinutes == null ||
-        !const {'BTCUSDT', 'ETHUSDT'}.contains(symbol.code)) return const [];
-    return List.unmodifiable(_minuteCounts.entries
-      .where((e) => e.value < parentMinutes && parentMinutes % e.value == 0)
-      .map((e) => e.key));
+    if (parentMinutes == null) return const [];
+    return List.unmodifiable(
+      _minuteCounts.entries
+          .where((e) => e.value < parentMinutes && parentMinutes % e.value == 0)
+          .map((e) => e.key),
+    );
   }
 
   final MarketBar parent;
@@ -30,8 +44,26 @@ class ReplayIntrabarWindow {
 
   int get steps => _prefixes.length;
 
-  TradeCandle? revealed(int updates) => updates > 0 && updates <= steps
-    ? _prefixes[updates - 1] : null;
+  TradeCandle? revealed(int updates) =>
+      updates > 0 && updates <= steps ? _prefixes[updates - 1] : null;
+
+  /// Exclusive close of an aligned Binance UTC chart bar.
+  /// Spot weeks start Monday. Months follow the calendar, not a 30-day span.
+  static int? _chartEnd(int start, String timeframe) {
+    if (start <= 0) return null;
+    if (timeframe == '1W' || timeframe == '1M') {
+      if (start % _dayMs != 0) return null;
+      final date = DateTime.fromMillisecondsSinceEpoch(start, isUtc: true);
+      if (timeframe == '1W') {
+        return date.weekday == DateTime.monday ? start + 7 * _dayMs : null;
+      }
+      return date.day == 1
+          ? DateTime.utc(date.year, date.month + 1).millisecondsSinceEpoch
+          : null;
+    }
+    final span = _minuteCounts[timeframe]! * minuteMs;
+    return start % span == 0 ? start + span : null;
+  }
 
   static Future<ReplayIntrabarWindow> loadBinance({
     required MarketApi api,
@@ -43,20 +75,24 @@ class ReplayIntrabarWindow {
     DateTime? now,
   }) async {
     if (!intervalsFor(symbol, timeframe).contains(interval)) {
-      throw const MarketDataException('فاصل التحديث غير متاح لهذا المصدر أو الفريم.');
+      throw const MarketDataException(
+        'فاصل التحديث غير متاح لهذا المصدر أو الفريم.',
+      );
     }
-    final span = _minuteCounts[timeframe]! * minuteMs;
-    final stepMs = _minuteCounts[interval]! * minuteMs;
-    final length = span ~/ stepMs;
     final start = parent.timestamp;
-    final end = start + span;
-    if (start <= 0 || start % span != 0 ||
+    final end = _chartEnd(start, timeframe);
+    if (end == null ||
         end > (now ?? DateTime.now().toUtc()).millisecondsSinceEpoch) {
-      throw const MarketDataException('شمعة الشارت غير مكتملة أو خارج حدود الفريم.');
+      throw const MarketDataException(
+        'شمعة الشارت غير مكتملة أو خارج حدود الفريم.',
+      );
     }
-    if (previousChartTimestamp != null && previousChartTimestamp + span != start) {
+    if (previousChartTimestamp != null &&
+        _chartEnd(previousChartTimestamp, timeframe) != start) {
       throw const MarketDataException('هناك فجوة بين شمعتين على الشارت.');
     }
+    final stepMs = _minuteCounts[interval]! * minuteMs;
+    final length = (end - start) ~/ stepMs;
     validateBars([parent]);
     final prefixes = <TradeCandle>[];
     double? open;
@@ -69,11 +105,16 @@ class ReplayIntrabarWindow {
       final count = math.min(maxKlinesPerRequest, length - from);
       final pageEnd = start + (from + count) * stepMs;
       final rows = await api.binanceCandles(
-        symbol: symbol.code, timeframe: interval, limit: count,
+        symbol: symbol.code,
+        timeframe: interval,
+        limit: count,
         before: DateTime.fromMillisecondsSinceEpoch(pageEnd, isUtc: true),
-        exactDurationMs: stepMs);
+        exactDurationMs: stepMs,
+      );
       if (rows.length != count) {
-        throw const MarketDataException('بيانات فاصل التحديث لا تغطي الشمعة بالكامل.');
+        throw const MarketDataException(
+          'بيانات فاصل التحديث لا تغطي الشمعة بالكامل.',
+        );
       }
       for (var i = 0; i < rows.length; i++) {
         final row = rows[i];
@@ -87,10 +128,18 @@ class ReplayIntrabarWindow {
       }
     }
     final total = prefixes.last, chart = parent.candle;
-    if (total.open != chart.open || total.high != chart.high ||
-        total.low != chart.low || total.close != chart.close) {
-      throw const MarketDataException('شموع فاصل التحديث لا تطابق أسعار شمعة الشارت.');
+    if (total.open != chart.open ||
+        total.high != chart.high ||
+        total.low != chart.low ||
+        total.close != chart.close) {
+      throw const MarketDataException(
+        'شموع فاصل التحديث لا تطابق أسعار شمعة الشارت.',
+      );
     }
-    return ReplayIntrabarWindow._(parent, interval, List.unmodifiable(prefixes));
+    return ReplayIntrabarWindow._(
+      parent,
+      interval,
+      List.unmodifiable(prefixes),
+    );
   }
 }
