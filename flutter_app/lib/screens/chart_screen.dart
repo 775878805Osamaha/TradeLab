@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../chart/chart_annotations.dart';
@@ -5344,7 +5345,12 @@ class _ChartScreenState extends State<ChartScreen>
         },
       );
     }
-    return LayoutBuilder(builder: _buildChartScaffold);
+    return Focus(
+      autofocus: true,
+      canRequestFocus: widget.active,
+      onKeyEvent: _handleReplayKey,
+      child: LayoutBuilder(builder: _buildChartScaffold),
+    );
   }
 
   Widget _buildChartScaffold(BuildContext context, BoxConstraints bounds) {
@@ -6184,6 +6190,31 @@ class _ChartScreenState extends State<ChartScreen>
     });
   }
 
+  bool get _canReplayForward => _visibleThrough < _totalBars &&
+    (!_hasReplayIntrabarInterval || _activeIntrabarWindow != null);
+
+  KeyEventResult _handleReplayKey(FocusNode node, KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    if (!_replay || !widget.active || !_alertForeground ||
+        _choosingReplayAnchor || _editingDrawing ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        !keyboard.isShiftPressed || keyboard.isControlPressed ||
+        keyboard.isAltPressed || keyboard.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (key != LogicalKeyboardKey.arrowDown &&
+        key != LogicalKeyboardKey.arrowRight) return KeyEventResult.ignored;
+    if (event is KeyRepeatEvent) return KeyEventResult.handled;
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      if (_playing || _canReplayForward) _togglePlay();
+    } else if (_canReplayForward) {
+      _replayForward();
+    }
+    return KeyEventResult.handled;
+  }
+
   void _replayForward() {
     if (_hasReplayIntrabarInterval) {
       _advanceIntrabarReplay();
@@ -6469,15 +6500,13 @@ class _ChartScreenState extends State<ChartScreen>
         control(width: actionWidth, key: const Key('replay-play-pause'),
           label: _playing ? 'إيقاف' : 'تشغيل',
           icon: _playing ? Icons.pause_circle : Icons.play_circle_fill,
-          primary: true, onPressed: !_playing && (_visibleThrough >= _totalBars ||
-            (_hasReplayIntrabarInterval && _activeIntrabarWindow == null)) ? null : _togglePlay),
+          primary: true, onPressed: _playing || _canReplayForward ? _togglePlay : null),
         control(width: actionWidth, label: switch (_replayUpdateInterval) {
           null => 'تقدم شمعة', '1m' => 'تقدم دقيقة', '1D' => 'تقدم يوم',
           final frame => 'تقدم $frame',
         },
           icon: Icons.skip_next,
-          onPressed: _visibleThrough >= _totalBars ||
-            (_hasReplayIntrabarInterval && _activeIntrabarWindow == null) ? null : _replayForward),
+          onPressed: _canReplayForward ? _replayForward : null),
         PopupMenuButton<ReplayPlaybackSpeed>(
           key: const Key('replay-speed-picker'),
           tooltip: 'سرعة Replay',

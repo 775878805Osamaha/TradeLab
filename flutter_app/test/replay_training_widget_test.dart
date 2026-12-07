@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -89,6 +90,18 @@ void main() {
     }
     expect(candles().length,3);
     expect(windows,0);
+    Future<void> shortcut(LogicalKeyboardKey key) async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+    }
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    await shortcut(LogicalKeyboardKey.arrowRight);
+    expect(candles().length,3, reason:'A modal must not advance Replay');
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
     await chooseInterval('1m');
     final minuteStep = find.byTooltip('تقدم دقيقة');
     final minuteButton = find.byWidgetPredicate(
@@ -97,7 +110,11 @@ void main() {
     expect(minuteStep,findsOneWidget);
     expect(windows,1);
     expect(candles().length,3, reason:'Loading details never reveals them');
-    await tester.tap(minuteStep);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pumpAndSettle();
     expect(candles().length,4);
     expect(candles().last.high,105);
@@ -115,8 +132,11 @@ void main() {
     await chooseInterval('1m');
     final play = find.byKey(const Key('replay-play-pause'));
     const tick = Duration(milliseconds: 650);
-    await tester.tap(play);
-    await tester.pump();
+    await shortcut(LogicalKeyboardKey.arrowDown);
+    expect(tester.widget<IconButton>(play).tooltip,'إيقاف');
+    await shortcut(LogicalKeyboardKey.arrowDown);
+    expect(tester.widget<IconButton>(play).tooltip,'تشغيل');
+    await shortcut(LogicalKeyboardKey.arrowDown);
     for (var i=1;i<=4;i++) {
       await tester.pump(tick);
       expect(candles().last.high, lessThan(110));
@@ -129,6 +149,7 @@ void main() {
     expect(tester.widget<IconButton>(play).tooltip,'إيقاف');
     expect(tester.widget<IconButton>(minuteButton).onPressed,isNull);
 
+    await shortcut(LogicalKeyboardKey.arrowRight);
     await tester.pump(tick);
     expect(candles().length,4, reason:'Waiting must not reveal the next full bar');
     nextWindowReady.complete();
