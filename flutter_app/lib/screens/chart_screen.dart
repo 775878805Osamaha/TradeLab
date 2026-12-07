@@ -146,7 +146,7 @@ class _ChartScreenState extends State<ChartScreen>
   String? _loadError;
   final _heikinCache=ChartHeikinAshiCache();
   bool _linkedBefore = false;
-  String? _accountBefore;
+  int? _ctraderScopeBefore;
   String _symbol = 'XAUUSD';
   String _timeframe = '1m';
   List<String> _favoriteTimeframes = List.of(ChartNavigation.defaults);
@@ -538,7 +538,7 @@ class _ChartScreenState extends State<ChartScreen>
     _momentum = AnimationController.unbounded(vsync: this)
       ..addListener(_tickMomentum);
     _linkedBefore = widget.controller.ctraderConnected;
-    _accountBefore = widget.controller.accountId;
+    _ctraderScopeBefore = widget.controller.ctraderScope;
     widget.controller.addListener(_onMarketUpdate);
     widget.symbolRequest?.addListener(_onSymbolRequest);
     // Poll only verified closed candles for the selected provider.
@@ -1130,14 +1130,15 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _onMarketUpdate() {
     final linked = widget.controller.ctraderConnected;
-    final changedAccount = _accountBefore != widget.controller.accountId;
-    if (_linkedBefore != linked || changedAccount) {
-      _momentum.stop();
+    final changedScope = _ctraderScopeBefore != widget.controller.ctraderScope;
+    if (_linkedBefore != linked || changedScope) {
       _rangeBidCache.clear();
       _rangeBidCachedAt.clear();
       _rangePointCache.clear();
       _linkedBefore = linked;
-      _accountBefore = widget.controller.accountId;
+      _ctraderScopeBefore = widget.controller.ctraderScope;
+      if (_selectedSymbol.source != TradeSource.ctrader) return;
+      _momentum.stop();
       // Never carry another broker account's drawings into this account.
       _resetDrawingObjects();
       if (linked && _selectedSymbol.source == TradeSource.ctrader) {

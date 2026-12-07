@@ -29,6 +29,30 @@ class MarketController extends ChangeNotifier {
   static const _pendingKey = 'tradelab_flutter_oauth_pending';
   String? _token;
   String? accountId;
+  // OAuth token rotation is not an account/session change.
+  int _ctraderScope = 0;
+  int get ctraderScope => _ctraderScope;
+
+  bool _matchesCTraderScope(int scope, String? account) =>
+      _ctraderScope == scope && accountId == account && _token != null;
+
+  void _requireCTraderScope(int scope, String? account) {
+    if (!_matchesCTraderScope(scope, account)) {
+      throw const MarketDataException(
+          'تغيّرت جلسة أو حساب cTrader أثناء تحميل الأسعار. أعد المحاولة.');
+    }
+  }
+
+  void _changeCTraderScope() {
+    _ctraderScope++;
+    _api.forgetCTraderSymbols();
+    forexPrices.clear();
+    for (final symbol in tradeSymbols) {
+      if (symbol.source == TradeSource.ctrader) {
+        _recentQuotes.remove(symbol.code);
+      }
+    }
+  }
   List<CTraderAccount> accounts = const [];
   final Map<String, double> cryptoPrices = {};
   final Map<String, double> forexPrices = {};
@@ -96,8 +120,13 @@ class MarketController extends ChangeNotifier {
 
   Future<void> initialize({bool enableDeepLinks = true}) async {
     try {
-      _token = await _storage.read(key: _tokenKey);
-      if (_token != null) await _loadAccounts();
+      final initialScope = _ctraderScope;
+      final saved = await _storage.read(key: _tokenKey);
+      if (initialScope == _ctraderScope && saved != null && _token == null) {
+        _token = saved;
+        _changeCTraderScope();
+        await _loadAccounts();
+      }
     } catch (_) {
       error = 'تعذر استعادة جلسة cTrader. أعد ربط الحساب إذا لزم.';
       notifyListeners();
@@ -146,6 +175,7 @@ class MarketController extends ChangeNotifier {
   Future<void> completeOAuth(Uri uri) async {
     if (uri.scheme != 'tradelabflutter' || uri.host != 'oauth' ||
         uri.path != '/ctrader' || !uri.hasQuery) return;
+    final startingScope = _ctraderScope;
     final ticket = uri.queryParameters['ticket'];
     if (ticket == null || ticket.isEmpty) return;
     busy = true;
@@ -164,11 +194,15 @@ class MarketController extends ChangeNotifier {
       // Verify account access before activating a token or claiming connection.
       final authorized = await _api.accounts(issued);
       if (authorized.isEmpty) throw const MarketDataException('لا توجد حسابات cTrader مصرح بها.');
-      _api.forgetCTraderSymbols();
+      if (startingScope != _ctraderScope) return;
+      final previous = accountId;
       await _storage.write(key: _tokenKey, value: issued);
+      if (startingScope != _ctraderScope) return;
+      _changeCTraderScope();
       _token = issued;
       accounts = authorized;
-      accountId = authorized.first.id;
+      accountId = authorized.any((a) => a.id == previous)
+          ? previous : authorized.first.id;
     } catch (e) {
       error = e is MarketDataException ? e.message : 'فشل تأكيد تسجيل الدخول. حاول مرة أخرى.';
     } finally {
@@ -181,8 +215,9 @@ class MarketController extends ChangeNotifier {
   Future<void> _loadAccounts() async {
     final token = _token;
     if (token == null) return;
+    final scope = _ctraderScope;
     try {
-      accounts = await _api.accounts(token);
+      final available = await _api.accounts(token);
       // cTrader can authorize several live/demo broker accounts. Never
       // silently switch back to the first (possibly demo) account on
       // app restart, token refresh, or an OAuth reconnection.
@@ -192,17 +227,19 @@ class MarketController extends ChangeNotifier {
       } catch (_) {
         // Secure preference failure cannot alter broker authenticity.
       }
+      if (scope != _ctraderScope || _token == null) return;
       final current = accountId;
-      final selected = accounts.any((a) => a.id == current)
+      final selected = available.any((a) => a.id == current)
           ? current
-          : accounts.any((a) => a.id == preferred)
-              ? preferred : null;
+          : available.any((a) => a.id == preferred) ? preferred : null;
+      accounts = available;
       accountId = accounts.isEmpty ? null : selected ?? accounts.first.id;
-      _api.forgetCTraderSymbols();
+      if (accountId != current) _changeCTraderScope();
       if (accounts.isEmpty) {
         error = 'لا توجد حسابات cTrader متاحة لهذا التفويض.';
       }
     } on MarketDataException catch (e) {
+      if (scope != _ctraderScope) return;
       if (e.sessionExpired) {
         await disconnect();
       } else {error = e.message;}
@@ -210,14 +247,12 @@ class MarketController extends ChangeNotifier {
   }
 
   void chooseAccount(String id) {
-    if (accounts.any((a) => a.id == id)) {
+    if (accountId != id && accounts.any((a) => a.id == id)) {
       accountId = id;
       unawaited(_storage.write(
         key: _selectedAccountKey, value: id,
       ).then<void>((_) {}, onError: (Object _, StackTrace __) {}));
-      _api.forgetCTraderSymbols();
-      forexPrices.clear();
-      _recentQuotes.clear();
+      _changeCTraderScope();
       notifyListeners();
     }
   }
@@ -226,18 +261,18 @@ class MarketController extends ChangeNotifier {
     _token = null;
     accountId = null;
     accounts = const [];
-    forexPrices.clear();
-    _recentQuotes.clear();
-    _api.forgetCTraderSymbols();
+    _changeCTraderScope();
     await _storage.delete(key: _tokenKey);
     await _storage.delete(key: _pendingKey);
     await _storage.delete(key: _selectedAccountKey);
     notifyListeners();
   }
 
-  void _onRefreshedToken(String newToken) {
+  void _onRefreshedToken(String requestToken, String newToken) {
+    if (_token != requestToken || newToken == requestToken) return;
     _token = newToken;
-    unawaited(_storage.write(key: _tokenKey, value: newToken));
+    unawaited(_storage.write(key: _tokenKey, value: newToken)
+        .then<void>((_) {}, onError: (Object _, StackTrace __) {}));
   }
 
   Future<List<MarketBar>> history(TradeSymbol symbol, String timeframe,
@@ -246,9 +281,13 @@ class MarketController extends ChangeNotifier {
       return _api.binanceCandles(symbol: symbol.code, timeframe: timeframe, before: before);
     }
     if (!ctraderConnected) throw const MarketDataException('اربط حساب cTrader لعرض أسعار الذهب والفوركس.');
-    return _api.ctraderCandles(token: _token!, accountId: accountId!,
+    final account = accountId!;
+    final scope = _ctraderScope;
+    final bars = await _api.ctraderCandles(token: _token!, accountId: account,
         symbol: symbol.code, timeframe: timeframe,
         before: before ?? DateTime.now().toUtc());
+    _requireCTraderScope(scope, account);
+    return bars;
   }
 
   Future<ReplayIntrabarWindow> replayIntrabarWindow(TradeSymbol symbol,
@@ -262,6 +301,7 @@ class MarketController extends ChangeNotifier {
   Future<List<MarketBar>> closedCandlesSince(
       TradeSymbol symbol, String timeframe, int lastBarTimestampMs) async {
     final account = accountId;
+    final scope = _ctraderScope;
     final token = _token;
     if (symbol.source != TradeSource.ctrader ||
         account == null || token == null) {
@@ -282,10 +322,7 @@ class MarketController extends ChangeNotifier {
       before: now,
       fromTimestampMs: withinWindow?lastBarTimestampMs:null,
     );
-    if (accountId != account || _token == null) {
-      throw const MarketDataException(
-          'تغيّر حساب cTrader أثناء تحديث الشموع. أعد المحاولة.');
-    }
+    _requireCTraderScope(scope, account);
     return bars;
   }
 
@@ -293,8 +330,12 @@ class MarketController extends ChangeNotifier {
     if (symbol.source != TradeSource.ctrader || !ctraderConnected) {
       throw const MarketDataException('شموع المدى تتطلب تيكات BID حقيقية من cTrader.');
     }
-    return _api.ctraderBidTicks(token: _token!, accountId: accountId!,
+    final account = accountId!;
+    final scope = _ctraderScope;
+    final ticks = await _api.ctraderBidTicks(token: _token!, accountId: account,
         symbol: symbol.code, before: before ?? DateTime.now().toUtc());
+    _requireCTraderScope(scope, account);
+    return ticks;
   }
 
   /// Refresh just the uncovered interval after a cached six-day window.
@@ -306,6 +347,7 @@ class MarketController extends ChangeNotifier {
     required int toMs,
   }) async {
     final account = accountId;
+    final scope = _ctraderScope;
     final token = _token;
     if (symbol.source != TradeSource.ctrader ||
         account == null || token == null) {
@@ -319,10 +361,7 @@ class MarketController extends ChangeNotifier {
       fromMs: fromMs,
       toMs: toMs,
     );
-    if (accountId != account || _token == null) {
-      throw const MarketDataException(
-          'تغيّر حساب cTrader أثناء تحديث تيكات المدى. أعد المحاولة.');
-    }
+    _requireCTraderScope(scope, account);
     return ticks;
   }
 
@@ -330,7 +369,12 @@ class MarketController extends ChangeNotifier {
     if (!ctraderConnected || symbol.source != TradeSource.ctrader) {
       throw const MarketDataException('يلزم ربط cTrader لدقة تسعير شموع المدى.');
     }
-    return _api.ctraderPointSize(token: _token!, accountId: accountId!, symbol: symbol.code);
+    final account = accountId!;
+    final scope = _ctraderScope;
+    final point = await _api.ctraderPointSize(
+      token: _token!, accountId: account, symbol: symbol.code);
+    _requireCTraderScope(scope, account);
+    return point;
   }
 
   /// Returns a fresh source quote on demand; never submits broker orders.
@@ -342,15 +386,14 @@ class MarketController extends ChangeNotifier {
       return quote;
     }
     final account = accountId;
+    final scope = _ctraderScope;
     final token = _token;
     if (!ctraderConnected || token == null || account == null) {
       throw const MarketDataException('اربط حساب cTrader للحصول على سعر فعلي للصفقة التجريبية.');
     }
     final quote = await _api.ctraderQuote(token: token,
       accountId: account, symbol: symbol.code);
-    if (accountId != account || _token == null) {
-      throw const MarketDataException('تغير حساب cTrader أثناء طلب السعر. أعد المحاولة.');
-    }
+    _requireCTraderScope(scope, account);
     _recentQuotes[symbol.code] = quote;
     notifyListeners();
     return quote;
@@ -361,6 +404,7 @@ class MarketController extends ChangeNotifier {
     loadingQuotes = true;
     notifyListeners();
     final requestedAccount = accountId;
+    final requestedScope = _ctraderScope;
     await Future.wait(tradeSymbols.map((symbol) async {
       try {
         if (symbol.source == TradeSource.binance) {
@@ -375,10 +419,11 @@ class MarketController extends ChangeNotifier {
           } else {
             _dailyReferences.remove(symbol.code);
           }
-        } else if (ctraderConnected && requestedAccount != null) {
+        } else if (requestedAccount != null &&
+            _matchesCTraderScope(requestedScope, requestedAccount)) {
           final quote = await _api.ctraderQuote(
               token: _token!, accountId: requestedAccount, symbol: symbol.code);
-          if (ctraderConnected && accountId == requestedAccount) {
+          if (_matchesCTraderScope(requestedScope, requestedAccount)) {
             forexPrices[symbol.code] = quote.bid;
             _recentQuotes[symbol.code] = quote;
           }
@@ -387,8 +432,11 @@ class MarketController extends ChangeNotifier {
         if (symbol.source == TradeSource.binance) {
           cryptoPrices.remove(symbol.code);
           _dailyReferences.remove(symbol.code);
-        } else {forexPrices.remove(symbol.code);}
-        _recentQuotes.remove(symbol.code);
+          _recentQuotes.remove(symbol.code);
+        } else if (_matchesCTraderScope(requestedScope, requestedAccount)) {
+          forexPrices.remove(symbol.code);
+          _recentQuotes.remove(symbol.code);
+        }
       }
     }));
     loadingQuotes = false;

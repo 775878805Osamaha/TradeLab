@@ -13,7 +13,7 @@ class MarketApi {
 
   final http.Client _client;
   final String gateway;
-  final void Function(String)? onSessionRefresh;
+  final void Function(String requestToken, String refreshedToken)? onSessionRefresh;
   // Coalesce simultaneous symbol requests only within the current OAuth
   // session. cTrader symbol IDs are not portable across brokers/servers.
   final Map<String, Future<Map<String, int>>> _symbolLists = {};
@@ -39,8 +39,6 @@ class MarketApi {
     } catch (_) {
       throw const MarketDataException('تعذر الوصول إلى مصدر السوق. تحقق من الإنترنت وأعد المحاولة.');
     }
-    final refreshed = response.headers['x-tradelab-session'];
-    if (refreshed != null && refreshed.isNotEmpty) onSessionRefresh?.call(refreshed);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       if (response.statusCode == 401) {
         throw const MarketDataException('انتهت جلسة cTrader. أعد ربط الحساب.', sessionExpired: true);
@@ -100,6 +98,10 @@ class MarketApi {
     try {
       final data = jsonDecode(response.body);
       if (data is! Map<String, dynamic>) throw const FormatException();
+      final refreshed = response.headers['x-tradelab-session'];
+      if (token != null && refreshed != null && refreshed.isNotEmpty) {
+        onSessionRefresh?.call(token, refreshed);
+      }
       return data;
     } catch (_) {
       throw const MarketDataException('أعاد مصدر السوق استجابة غير صالحة.');
@@ -421,16 +423,18 @@ class MarketApi {
     final data = await _json(_gateway('/v1/spot', {
       'accountId': accountId, 'symbolId': '$id',
     }), token: token);
-    final bid = (data['bid'] as num?)?.toDouble();
-    final ask = (data['ask'] as num?)?.toDouble();
-    final timestamp = (data['timestamp'] as num?)?.toInt();
+    final bid = data['bid'];
+    final ask = data['ask'];
+    final timestamp = data['timestamp'];
     if (data['source'] != 'ctrader' || '${data['symbolId']}' != '$id' ||
-        timestamp == null || timestamp <= 0 || bid == null || ask == null ||
+        (data.containsKey('accountId') && '${data['accountId']}' != accountId) ||
+        timestamp is! int || timestamp <= 0 ||
+        bid is! num || ask is! num ||
         !bid.isFinite || !ask.isFinite || bid <= 0 || ask < bid) {
       throw const MarketDataException('تعذر التحقق من السعر المباشر لـcTrader.');
     }
     return MarketQuote(symbol: symbol, source: TradeSource.ctrader,
-      bid: bid, ask: ask, timestampMs: timestamp);
+      bid: bid.toDouble(), ask: ask.toDouble(), timestampMs: timestamp);
   }
 
   Future<double> ctraderBid({required String token, required String accountId,
