@@ -1637,6 +1637,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(displayed().length, 87);
     expect(displayed().last, same(loaded[86]));
+    final reselect = find.byKey(const Key('replay-pick-in-session'));
+    await tester.tap(reselect);
+    await tester.pumpAndSettle();
+    expect(find.text('المس شمعة ظاهرة لتعود إليها.'), findsOneWidget);
+    await tester.tapAt(onBar(81));
+    await tester.pumpAndSettle();
+    expect(picker, findsNothing);
+    expect(active, findsOneWidget);
+    expect(displayed().length, 82);
+    expect(displayed().last, same(loaded[81]));
+    expect(displayed(), isNot(contains(loaded[82])));
+    expect((painter().viewport as ChartViewport).scrollBars, 0);
     final exit = find.byTooltip('إغلاق Replay');
     await tester.ensureVisible(exit);
     await tester.tap(exit);

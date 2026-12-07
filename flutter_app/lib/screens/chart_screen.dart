@@ -155,10 +155,12 @@ class _ChartScreenState extends State<ChartScreen>
   ChartKind _chartKind = ChartKind.candles;
   int _rangeTicks = 1000;
   bool _replay = false;
-  (int, ChartMode)? _replayAnchorScope;
-  bool _replayAnchorNeedsEarlier = false;
-  bool get _choosingReplayAnchor => !_replay && !_loading && _totalBars > 1 &&
-    _replayAnchorScope == (_loadRevision, _mode);
+  (int, ChartMode, bool)? _replayAnchorScope;
+  String? _replayAnchorWarning;
+  bool get _canChooseReplayAnchor => !_loading && _totalBars > 1 &&
+    (!_replay || _visibleThrough > 1);
+  bool get _choosingReplayAnchor => _canChooseReplayAnchor &&
+    _replayAnchorScope == (_loadRevision, _mode, _replay);
   bool _drawing = false;
   bool _drawingsVisible = true;
   bool _drawingsLocked = false;
@@ -1816,16 +1818,18 @@ class _ChartScreenState extends State<ChartScreen>
         const Duration(milliseconds: 300), _recordTraining);
   }
 
-  void _seekReplay(int requestedCount) {
+  void _seekReplay(int requestedCount, {bool followCursor = false}) {
     if (!_replay) return;
     if (_totalBars < 1) return;
     final next = requestedCount.clamp(1, _totalBars).toInt();
     _momentum.stop();
     setState(() {
       _stopPlayback();
+      _replayAnchorScope = null;
       _training.moveTo(_replayMarketCandles, next);
-      _viewport = _viewport.afterReplaySeek(oldCount: _visibleThrough,
-        newCount: next, plotWidth: _momentumPlotWidth);
+      _viewport = followCursor ? _viewport.jumpToLatest() :
+        _viewport.afterReplaySeek(oldCount: _visibleThrough,
+          newCount: next, plotWidth: _momentumPlotWidth);
       _crosshair = null;
       _studyCrosshairX = null;
       _visibleThrough = next;
@@ -1986,12 +1990,20 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _chooseReplayAnchor() {
-    if (_replay || _loading || _totalBars < 2) return;
+    if (!_canChooseReplayAnchor) return;
+    if (_choosingReplayAnchor) {
+      setState(() => _replayAnchorScope = null);
+      return;
+    }
     _momentum.stop();
     _finishDrawingDrag();
+    if (_replay && _playing) {
+      _stopPlayback();
+      _recordTraining();
+    }
     setState(() {
-      _replayAnchorScope = (_loadRevision, _mode);
-      _replayAnchorNeedsEarlier = false;
+      _replayAnchorScope = (_loadRevision, _mode, _replay);
+      _replayAnchorWarning = null;
       _crosshair = null;
       _studyCrosshairX = null;
     });
@@ -2018,10 +2030,26 @@ class _ChartScreenState extends State<ChartScreen>
       return;
     }
     if (picked >= _totalBars - 1) {
-      setState(() => _replayAnchorNeedsEarlier = true);
+      setState(() => _replayAnchorWarning = 'اختر شمعة أقدم ليتبقى ما يمكن تشغيله.');
       return;
     }
-    _toggleReplay(startThrough: picked + 1);
+    final cutoff = picked + 1;
+    if (_replay) {
+      if (cutoff > _visibleThrough) return;
+      // Normal rewind rolls back future practice events. The chart picker
+      // must not do that from an incidental tap on a chart with trades.
+      final wouldChangeTrades = _training.trades.any((trade) =>
+        trade.entryIndex >= cutoff ||
+        (trade.exitIndex != null && trade.exitIndex! >= cutoff));
+      if (wouldChangeTrades) {
+        setState(() => _replayAnchorWarning =
+          'هذه النقطة تسبق صفقات تدريب. اختر شمعة أحدث أو ابدأ جلسة جديدة.');
+        return;
+      }
+      _seekReplay(cutoff, followCursor: true);
+    } else {
+      _toggleReplay(startThrough: cutoff);
+    }
   }
 
   void _toggleReplay({int? startThrough}) {
@@ -2099,7 +2127,10 @@ class _ChartScreenState extends State<ChartScreen>
       _recordTraining(); // Commit the last revealed cursor on manual pause.
       return;
     }
-    setState(() => _playing = true);
+    setState(() {
+      _replayAnchorScope = null;
+      _playing = true;
+    });
     _replayTimer = Timer.periodic(_replaySpeed.interval, (timer) {
       if (!mounted || !widget.active || !_alertForeground ||
           !_replay || _visibleThrough >= _totalBars) {
@@ -5130,9 +5161,9 @@ class _ChartScreenState extends State<ChartScreen>
           liveRegion: true,
           child: Row(key: const Key('replay-anchor-picker'), children: [
             const SizedBox(width: 12),
-            Expanded(child: Text(_replayAnchorNeedsEarlier
-              ? 'اختر شمعة أقدم ليتبقى ما يمكن تشغيله.'
-              : 'المس شمعة لتبدأ Replay منها.')),
+            Expanded(child: Text(_replayAnchorWarning ?? (_replay
+              ? 'المس شمعة ظاهرة لتعود إليها.'
+              : 'المس شمعة لتبدأ Replay منها.'))),
             TextButton(key: const Key('replay-anchor-cancel'),
               onPressed: () => setState(() => _replayAnchorScope = null),
               child: const Text('إلغاء')),
@@ -5824,6 +5855,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   Future<void> _openReplayOptions() async {
     if (!_replay || _totalBars == 0) return;
+    if (_choosingReplayAnchor) setState(() => _replayAnchorScope = null);
     _momentum.stop();
     if (_playing) {
       setState(_stopPlayback);
@@ -5934,7 +5966,11 @@ class _ChartScreenState extends State<ChartScreen>
       height: 49,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(border: Border(top: BorderSide(color: colors.outlineVariant))),
-      child: Row(children: [
+      child: LayoutBuilder(builder: (context, bounds) => Row(children: [
+        control(key: const Key('replay-pick-in-session'),
+          label: _choosingReplayAnchor ? 'إلغاء اختيار بداية Replay' : 'اختيار نقطة بداية Replay',
+          icon: _choosingReplayAnchor ? Icons.flag : Icons.flag_outlined,
+          onPressed: _canChooseReplayAnchor ? _chooseReplayAnchor : null),
         control(label: 'رجوع شمعة', icon: Icons.skip_previous,
           onPressed: _visibleThrough <= 1 ? null : () => _seekReplay(_visibleThrough - 1)),
         control(key: const Key('replay-play-pause'),
@@ -5962,17 +5998,19 @@ class _ChartScreenState extends State<ChartScreen>
               ]),
             ))),
         ),
-        Expanded(child: Semantics(label: 'الشمعة $_visibleThrough من $_totalBars',
-          excludeSemantics: true,
-          child: Text('$_visibleThrough / $_totalBars',
-            maxLines: 1, textAlign: TextAlign.center, textDirection: TextDirection.ltr,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: colors.onSurfaceVariant)),
-        )),
+        if (bounds.maxWidth >= 335)
+          Expanded(child: Semantics(label: 'الشمعة $_visibleThrough من $_totalBars',
+            excludeSemantics: true,
+            child: Text('$_visibleThrough / $_totalBars',
+              maxLines: 1, textAlign: TextAlign.center, textDirection: TextDirection.ltr,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant)),
+          ))
+        else const Spacer(),
         control(key: const Key('replay-options'), label: 'المزيد في Replay',
           icon: Icons.more_horiz, onPressed: _openReplayOptions),
-      ]),
+      ])),
     ));
   }
 }

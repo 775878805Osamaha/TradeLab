@@ -566,6 +566,26 @@ void main() {
         expect(find.byKey(const Key('replay-practice-order')), findsNothing);
         evidence.last['replayBarHeightDp'] = tester.getSize(replayBar).height;
         evidence.last['pricePaneHeightDp'] = tester.getSize(chart).height;
+        await tester.tap(find.byKey(const Key('replay-pick-in-session')));
+        await tester.pumpAndSettle();
+        expect(find.text('المس شمعة ظاهرة لتعود إليها.'), findsOneWidget);
+        await capture('replay-reselect');
+        final earlier = selectedIndex - 5;
+        final currentBounds = tester.getRect(chart);
+        final earlierX = viewport().chartX(index: earlier,
+          candleCount: selectedIndex + 1, plotWidth: plotWidth);
+        await tester.tapAt(Offset(currentBounds.left + earlierX, currentBounds.center.dy));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('replay-anchor-picker')), findsNothing);
+        final dynamic reseekPainter = tester.widget<CustomPaint>(find.descendant(
+          of: chart, matching: find.byType(CustomPaint)).first).painter;
+        expect(reseekPainter.candles.length, earlier + 1);
+        expect(tester.getSize(replayBar).height, 49);
+        await capture('replay-reselected');
+        evidence.last['selectedCandleIndex'] = earlier;
+        evidence.last['revealedCandles'] = reseekPainter.candles.length as int;
+        evidence.last['sourceCandleCount'] = count;
+
 
         evidence.last['sourceCandleCount'] = count;
 

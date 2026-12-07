@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/main.dart';
@@ -23,6 +24,8 @@ void main() {
       return http.Response(jsonEncode([
         [1700000000000, '35000', '35200', '34700', '35100', '1', 1700000899999],
         [1700000900000, '35100', '35300', '35000', '35250', '1', 1700001799999],
+        [1700001800000, '35250', '35400', '35100', '35300', '1', 1700002699999],
+        [1700002700000, '35300', '35500', '35200', '35400', '1', 1700003599999],
       ]), 200);
     });
     final controller = MarketController(api: MarketApi(client: client));
@@ -74,7 +77,8 @@ void main() {
       for (final control in [
         find.byTooltip('رجوع شمعة'), find.byTooltip('تقدم شمعة'),
         find.byKey(const Key('replay-play-pause')),
-        find.byKey(const Key('replay-speed-picker')), more,
+        find.byKey(const Key('replay-speed-picker')),
+        find.byKey(const Key('replay-pick-in-session')), more,
       ]) {
         final rect = tester.getRect(control);
         final toolbar = tester.getRect(bar);
@@ -101,6 +105,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('صفقة تدريب داخل Replay'), findsOneWidget);
     await tester.tap(find.byKey(const Key('replay-trade-confirm')));
+    await tester.pumpAndSettle();
+
+    final reselect = find.byKey(const Key('replay-pick-in-session'));
+    await tester.tap(reselect);
+    await tester.pumpAndSettle();
+    final bounds = tester.getRect(chart);
+    final dynamic painter = tester.widget<CustomPaint>(find.descendant(of: chart,
+      matching: find.byType(CustomPaint)).first).painter;
+    final viewport = painter.viewport as ChartViewport;
+    final oldest = viewport.chartX(index: 0, candleCount: 2, plotWidth: bounds.width - 61);
+    await tester.tapAt(Offset(bounds.left + oldest, bounds.center.dy));
+    await tester.pumpAndSettle();
+    expect(find.text('هذه النقطة تسبق صفقات تدريب. اختر شمعة أحدث أو ابدأ جلسة جديدة.'),
+      findsOneWidget);
+    await tester.tap(find.byKey(const Key('replay-anchor-cancel')));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('صفقاتي (1)'), findsNothing);
