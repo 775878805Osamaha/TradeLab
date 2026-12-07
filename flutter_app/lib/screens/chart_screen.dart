@@ -134,6 +134,7 @@ class _ChartScreenState extends State<ChartScreen>
   // Ordered provider ticks backing Range mode. Keep their timestamps so older
   // pages can be requested without using a guessed time boundary.
   List<MarketTick> _rangeHistoryTicks = [];
+  int _rangeFirstTickIndex = 0;
   RangeBarTimeline? _rangeTimeline;
   int? _rangeVerifiedThroughMs;
   bool _refreshingRange = false;
@@ -1126,7 +1127,7 @@ class _ChartScreenState extends State<ChartScreen>
       // Rebuilding Range from an earlier BID origin changes all bar indices.
       // Do not silently relocate a practice entry while a trade is recorded.
       if (_replay && _training.trades.isNotEmpty) return;
-      if (_rangeHistoryTicks.isNotEmpty) {
+      if (_rangeHistoryTicks.isNotEmpty && _rangeFirstTickIndex == 0) {
         unawaited(_loadOlderRangeHistory());
       }
     } else if (_actualBars.isNotEmpty) {
@@ -1164,6 +1165,7 @@ class _ChartScreenState extends State<ChartScreen>
         _actualRange = [];
         _closedRangeBarCount = 0;
         _rangeHistoryTicks = [];
+        _rangeFirstTickIndex = 0;
         _rangeTimeline = null;
         _rangeVerifiedThroughMs = null;
         _rangeBarEndTickIndices = [];
@@ -1217,6 +1219,7 @@ class _ChartScreenState extends State<ChartScreen>
       _actualRange = [];
       _closedRangeBarCount = 0;
       _rangeHistoryTicks = [];
+      _rangeFirstTickIndex = 0;
       _rangeTimeline = null;
       _rangeVerifiedThroughMs = null;
       _rangeBarEndTickIndices = [];
@@ -1423,6 +1426,7 @@ class _ChartScreenState extends State<ChartScreen>
     final epoch = _marketRefreshEpoch;
     final snapshot = _rangeTimeline!;
     final ticks = _rangeHistoryTicks;
+    final firstTickIndex = _rangeFirstTickIndex;
     bool stillCurrent() => _canRefreshRange && revision == _loadRevision &&
         epoch == _marketRefreshEpoch && scope == widget.controller.ctraderScope && _rangeVerifiedThroughMs == covered &&
         identical(_rangeTimeline, snapshot) && identical(_rangeHistoryTicks, ticks);
@@ -1432,12 +1436,13 @@ class _ChartScreenState extends State<ChartScreen>
       final suffix = await widget.controller.rangeTicksBetween(
         symbol, fromMs: from, toMs: until);
       if (!stillCurrent()) return;
-      final RangeBarTimeline timeline;
+      final ({RangeBarTimeline timeline, List<MarketTick> ticks, int firstTickIndex}) update;
       try {
-        timeline = await snapshot.appendVerifiedSuffix(
+        update = await snapshot.extendLiveHistory(
           existingTicks: ticks, suffix: suffix, coveredThroughMs: covered,
           fromMs: from, toMs: until, priceDistance: _rangeTicks * point,
           maxTicks: RangeStartupLoader.maxStartupTicks,
+          firstTickIndex: firstTickIndex,
         );
       } on MarketDataException catch (error) {
         if (stillCurrent()) setState(() => _refreshState.failed(
@@ -1450,9 +1455,11 @@ class _ChartScreenState extends State<ChartScreen>
         // Always remember verified coverage, including a successful empty
         // interval. Never advance the cursor on a failure or partial reply.
         _rangeVerifiedThroughMs = until;
+        _rangeHistoryTicks = update.ticks;
+        _rangeFirstTickIndex = update.firstTickIndex;
         if (suffix.isEmpty) return;
+        final timeline = update.timeline;
         final appended = timeline.bars.length - _actualRange.length;
-        _rangeHistoryTicks = [...ticks, ...suffix];
         _rangeTimeline = timeline;
         _actualRange = timeline.bars;
         _closedRangeBarCount = timeline.closedBarCount;
@@ -1547,6 +1554,11 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   Future<void> _loadOlderRangeHistory() async {
+    if (_rangeFirstTickIndex > 0) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('تحميل تيكات أقدم يتطلب جلسة شارت جديدة. الشموع المحمّلة ما زالت محفوظة.')));
+      return;
+    }
     if (_replay && _training.trades.isNotEmpty) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('أنهِ أو احفظ جلسة التدريب قبل إعادة بناء تاريخ شموع المدى.')));
@@ -2431,6 +2443,7 @@ class _ChartScreenState extends State<ChartScreen>
       _actualRange = [];
       _closedRangeBarCount = 0;
       _rangeHistoryTicks = [];
+      _rangeFirstTickIndex = 0;
       _rangeTimeline = null;
       _rangeVerifiedThroughMs = null;
       _rangeBarEndTickIndices = [];
@@ -6185,7 +6198,8 @@ class _ChartScreenState extends State<ChartScreen>
   bool get _canRequestOlderReplay => _hasReplayHistory &&
     !_hasReplayIntrabarInterval &&
     !_olderLoading && !_historyExhausted &&
-    (_mode != ChartMode.range || _training.trades.isEmpty);
+    (_mode != ChartMode.range ||
+      (_training.trades.isEmpty && _rangeFirstTickIndex == 0));
 
   final _replayRandom = math.Random();
 
@@ -6322,7 +6336,9 @@ class _ChartScreenState extends State<ChartScreen>
                   ListTile(
                     key: const Key('replay-load-older'),
                     leading: const Icon(Icons.history),
-                    title: Text(_historyExhausted ? 'لا تتوفر شموع أقدم'
+                    title: Text(_mode == ChartMode.range && _rangeFirstTickIndex > 0
+                      ? 'تاريخ أقدم: افتح جلسة شارت جديدة'
+                      : _historyExhausted ? 'لا تتوفر شموع أقدم'
                       : _mode == ChartMode.range
                           ? 'تحميل تيكات مدى أقدم' : 'تحميل شموع أقدم'),
                     enabled: _canRequestOlderReplay,

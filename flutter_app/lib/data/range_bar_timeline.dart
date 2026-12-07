@@ -105,6 +105,7 @@ class RangeBarTimeline {
     required int toMs,
     required double priceDistance,
     int maxTicks = 1000000,
+    int firstTickIndex = 0,
   }) async {
     if (existingTicks.isEmpty || existingTicks.last.timestamp > coveredThroughMs ||
         fromMs != coveredThroughMs + 1 || fromMs > toMs ||
@@ -126,7 +127,13 @@ class RangeBarTimeline {
     // A closed candle's last observed BID seeds the next candle, but isn't
     // emitted twice. Rebuild from that event instead of scanning the full
     // archive. If nothing has closed yet, the whole tail is still forming.
-    final offset = closedBarCount == 0 ? 0 : endTickIndices[closedBarCount - 1];
+    final seedIndex = closedBarCount == 0 ? 0 : endTickIndices[closedBarCount - 1];
+    final offset = seedIndex - firstTickIndex;
+    if (firstTickIndex < 0 || offset < 0 || offset >= existingTicks.length ||
+        (closedBarCount > 0 &&
+         existingTicks[offset].timestamp != endTimestamps[closedBarCount - 1])) {
+      throw const MarketDataException('مرجع آخر شمعة مدى مقفلة غير صالح.');
+    }
     final tail = await buildAsync(
       [...existingTicks.skip(offset), ...suffix], priceDistance);
     final count = closedBarCount + tail.closedBarCount;
@@ -138,12 +145,50 @@ class RangeBarTimeline {
       List.unmodifiable([...bars.take(closedBarCount), ...tail.bars]),
       List.unmodifiable([
         ...endTickIndices.take(closedBarCount),
-        ...tail.endTickIndices.map((index) => index + offset),
+        ...tail.endTickIndices.map((index) => index + seedIndex),
       ]),
       List.unmodifiable([
         ...endTimestamps.take(closedBarCount), ...tail.endTimestamps,
       ]),
       count,
+    );
+  }
+
+  /// When a long session fills the raw tick buffer, retain the latest closed
+  /// bar's seed and every quote after it. Closed bars and their absolute
+  /// event indices remain intact. Prepending older pages requires a fresh
+  /// (uncompacted) history because rebuilding across a missing prefix
+  /// would change already-visible bars.
+  Future<({RangeBarTimeline timeline, List<MarketTick> ticks, int firstTickIndex})>
+      extendLiveHistory({
+    required List<MarketTick> existingTicks,
+    required List<MarketTick> suffix,
+    required int coveredThroughMs,
+    required int fromMs,
+    required int toMs,
+    required double priceDistance,
+    required int maxTicks,
+    required int firstTickIndex,
+  }) async {
+    var retained = existingTicks;
+    var origin = firstTickIndex;
+    if (existingTicks.length + suffix.length > maxTicks && closedBarCount > 0) {
+      final seedIndex = endTickIndices[closedBarCount - 1];
+      final drop = seedIndex - origin;
+      if (drop > 0 && drop < existingTicks.length) {
+        retained = existingTicks.sublist(drop);
+        origin = seedIndex;
+      }
+    }
+    final timeline = await appendVerifiedSuffix(
+      existingTicks: retained, suffix: suffix,
+      coveredThroughMs: coveredThroughMs, fromMs: fromMs, toMs: toMs,
+      priceDistance: priceDistance, maxTicks: maxTicks, firstTickIndex: origin,
+    );
+    return (
+      timeline: timeline,
+      ticks: suffix.isEmpty ? retained : [...retained, ...suffix],
+      firstTickIndex: origin,
     );
   }
 

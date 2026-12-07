@@ -248,4 +248,63 @@ void main() {
     expect(base.closedBarCount, 1);
     expect(base.bars.single.close, 13);
   });
+
+  test('live retention crosses the raw tick limit with stable Replay events',
+      () async {
+    const ticks = [
+      MarketTick(100, 12), MarketTick(100, 12.1), MarketTick(101, 13.1),
+      MarketTick(101, 13.4), MarketTick(102, 14.5),
+      MarketTick(103, 14.7), MarketTick(104, 16),
+      MarketTick(104, 16.25), MarketTick(110, 17),
+      MarketTick(112, 18),
+    ];
+    var kept = ticks.take(4).toList();
+    var timeline = RangeBarTimeline.build(kept, 1);
+    var first = 0;
+    var covered = 101;
+    for (final next in [5, 6, 8, 9, 10]) {
+      final suffix = ticks.where((tick) => tick.timestamp > covered &&
+        tick.timestamp <= ticks[next - 1].timestamp).toList();
+      final target = ticks[next - 1].timestamp;
+      final before = timeline;
+      final update = await timeline.extendLiveHistory(
+        existingTicks: kept, suffix: suffix, firstTickIndex: first,
+        coveredThroughMs: covered, fromMs: covered + 1,
+        toMs: target, priceDistance: 1, maxTicks: 5,
+      );
+      kept = update.ticks;
+      timeline = update.timeline;
+      first = update.firstTickIndex;
+      covered = target;
+      final whole = RangeBarTimeline.build(ticks.take(next).toList(), 1);
+      expect(kept.length, lessThanOrEqualTo(5));
+      expect(kept.first, same(ticks[first]));
+      expect(timeline.endTickIndices, whole.endTickIndices);
+      expect(timeline.endTimestamps, whole.endTimestamps);
+      expect(timeline.closedBarCount, whole.closedBarCount);
+      expect(timeline.bars.map((b) => (b.open, b.high, b.low, b.close)),
+        whole.bars.map((b) => (b.open, b.high, b.low, b.close)));
+      for (var i = 0; i < before.closedBarCount; i++) {
+        expect(timeline.bars[i], same(before.bars[i]));
+        expect(timeline.visibleClosedBarsThroughTick(before.endTickIndices[i]),
+          i + 1);
+      }
+    }
+    expect(first, greaterThan(0));
+  });
+
+  test('live retention will not drop an unclosed candle or fill a gap',
+      () async {
+    const ticks = [MarketTick(100, 12), MarketTick(101, 12.1)];
+    final base = RangeBarTimeline.build(ticks, 1);
+    Future<Object> next(int from) => base.extendLiveHistory(
+      existingTicks: ticks, suffix: const [MarketTick(104, 12.2)],
+      firstTickIndex: 0, coveredThroughMs: 101,
+      fromMs: from, toMs: 104, priceDistance: 1, maxTicks: 2,
+    );
+    await expectLater(next(102), throwsA(isA<MarketDataException>()));
+    await expectLater(next(104), throwsA(isA<MarketDataException>()));
+    expect(base.closedBarCount, 0);
+    expect(base.bars.single.open, 12);
+  });
 }
