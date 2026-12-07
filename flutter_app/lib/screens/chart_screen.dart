@@ -2303,7 +2303,9 @@ class _ChartScreenState extends State<ChartScreen>
         ChartCandleReadout.resolve(candles,_viewport,width,touchX:mapped)?.index;
       final dark=Theme.of(context).brightness==Brightness.dark;
       final entries=overlayLegendEntries(series,_overlayAppearance,index:index,revealedCount:candles.length);
-      final digits=_symbolSettings.digitsForTickStep(2);
+      // Price overlays inherit the candle readout's display precision.
+      // Only the domain is needed here; the memo reuses it for the plot.
+      final digits = _marketReadoutDigits(_priceScale(candles, width, 1));
       return ChartOverlayLegend(key:const Key('chart-overlay-legend'),entries:entries,
         background:Color(_panelSettings.resolvedBackground(dark)),
         foreground:Color(_panelSettings.resolvedAxisInk(dark)),
@@ -3795,6 +3797,10 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   bool get _sharedRuler => _visibleStudies.isNotEmpty && _displayCandles.isNotEmpty;
+
+  int _marketReadoutDigits(ChartPriceScale scale) =>
+      _symbolSettings.digitsForTickStep(ChartAxisTicks.decimals(
+        ChartAxisTicks.interval(scale.minimum, scale.maximum)));
 
   ChartPriceScale _priceScale(List<TradeCandle> candles, double width, double height) {
     final h = math.max(1.0, height - (_sharedRuler ? 0 : ChartTimeRulerPainter.height));
@@ -5562,8 +5568,7 @@ class _ChartScreenState extends State<ChartScreen>
                   borderRadius: BorderRadius.circular(2)),
                 child: Builder(builder: (context) {
                   final c = readout.candle;
-                  final digits = _symbolSettings.digitsForTickStep(
-                    ChartAxisTicks.decimals(ChartAxisTicks.interval(priceScale.minimum, priceScale.maximum)));
+                  final digits = _marketReadoutDigits(priceScale);
                   String f(double value) => ChartPriceTextFormatter.price(value, digits);
                   final change = readout.change;
                   final percent = readout.percent;

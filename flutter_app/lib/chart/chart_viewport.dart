@@ -199,7 +199,9 @@ class ChartPriceScaleMemo {
     ];
     // Include role-presence as well as identity; empty/mismatched series
     // remain distinguishable and the reference algorithm decides eligibility.
-    final key=(range,height,topMarginPercent,bottomMarginPercent,logarithmic,
+    // Price bounds do not depend on the pane's pixel height. Reuse the
+    // domain for readouts and pane resizes, then project it to each height.
+    final key=(range,topMarginPercent,bottomMarginPercent,logarithmic,
       inverted,referenceMode,smaValues!=null,emaValues!=null);
     var same=series.length==_series.length;
     if(same){
@@ -207,7 +209,10 @@ class ChartPriceScaleMemo {
         if(!identical(series[i],_series[i])){same=false;break;}
       }
     }
-    if(identical(candles,_candles)&&same&&_key==key&&_result!=null)return _result!;
+    if (identical(candles, _candles) && same && _key == key && _result != null) {
+      final cached = _result!;
+      return cached.height == height ? cached : cached.withHeight(height);
+    }
     final next=ChartPriceScale.visible(candles,viewport,width,height,
       topMarginPercent:topMarginPercent,bottomMarginPercent:bottomMarginPercent,
       smaValues:smaValues,emaValues:emaValues,overlays:overlays,

@@ -40,7 +40,13 @@ void main() {
       }
     }
     final changed=memo.valuesFor(bars,a,320,300,overlays:[overlay]);
-    expect(memo.valuesFor(bars,a,320,400,overlays:[overlay]).height,400);
+    final calculations = memo.calculations;
+    final resized = memo.valuesFor(bars,a,320,400,overlays:[overlay]);
+    expect(resized.height,400);
+    expect(resized.minimum,changed.minimum);
+    expect(resized.maximum,changed.maximum);
+    expect(resized.y(changed.minimum),closeTo(400,1e-9));
+    expect(memo.calculations,calculations);
     expect(memo.valuesFor(bars,a,320,300,overlays:[List.filled(120,500.0)]).maximum,
       greaterThan(changed.maximum));
     final prefix=CandlePrefix(bars,10);
