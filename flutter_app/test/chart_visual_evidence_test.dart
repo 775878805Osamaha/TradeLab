@@ -519,6 +519,30 @@ void main() {
         await capture('maximum-zoom-latest');
         evidence.last['visibleSourceCandles'] = visible.$2 - visible.$1;
         evidence.last['sourceCandleCount'] = count;
+
+        await tester.timedDragFrom(endCenter, const Offset(95, 0),
+          const Duration(milliseconds: 700));
+        await tester.pumpAndSettle();
+        final beforeReset = viewport();
+        expect(beforeReset.scrollBars, greaterThan(0));
+        final centerBeforeReset = beforeReset.indexAt(x: plotWidth / 2,
+          plotWidth: plotWidth, candleCount: count);
+        expect(centerBeforeReset, isNotNull);
+        await capture('time-reset-before');
+        final ruler = tester.getRect(timeAxis);
+        final resetPoint = Offset(ruler.left + 90, ruler.center.dy);
+        await tester.tapAt(resetPoint);
+        await tester.pump(const Duration(milliseconds: 70));
+        await tester.tapAt(resetPoint);
+        await tester.pumpAndSettle();
+        final centerAfterReset = viewport().indexAt(x: plotWidth / 2,
+          plotWidth: plotWidth, candleCount: count);
+        expect(centerAfterReset, centerBeforeReset);
+        expect(viewport().barWidth, ChartViewport.defaultBarWidth);
+        await capture('time-reset-after');
+        evidence.last['centerCandleIndexBeforeReset'] = centerBeforeReset!;
+        evidence.last['centerCandleIndexAfterReset'] = centerAfterReset!;
+
         File('${dir.path}/$prefix.json').writeAsStringSync(jsonEncode({
           'source':'actual TradeLab ChartScreen rendered by Flutter widget test',
           'market_data':'synthetic offline Binance-shaped fixture, not external quotes',

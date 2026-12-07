@@ -731,6 +731,48 @@ void main() {
     expect(next.indexAt(x: x, plotWidth: newWidth, candleCount: count), index);
   });
 
+  test('right margin preserves a historical range and an inspected live candle', () {
+    const plot = 259.0, count = 120;
+    const historical = ChartViewport(barWidth: 30, scrollBars: 23, rightMarginBars: 10);
+    final changed = historical.withAdjustedRightMargin(18,
+      plotWidth: plot, candleCount: count);
+    expect(changed.rightMarginBars, 18);
+    expect(changed.barWidth, historical.barWidth);
+    expect(changed.visibleIndices(plotWidth: plot, candleCount: count),
+      historical.visibleIndices(plotWidth: plot, candleCount: count));
+    for (final index in [90, 93, 95]) {
+      expect(changed.chartX(index: index, candleCount: count, plotWidth: plot),
+        closeTo(historical.chartX(index: index, candleCount: count, plotWidth: plot), 1e-8));
+    }
+    final live = const ChartViewport(rightMarginBars: 10);
+    final free = live.withAdjustedRightMargin(12, plotWidth: plot, candleCount: count);
+    expect(free.scrollBars, 0);
+    expect(free.chartX(index: count - 1, candleCount: count, plotWidth: plot),
+      live.chartX(index: count - 1, candleCount: count, plotWidth: plot) - 20);
+    final inspected = live.withAdjustedRightMargin(12, plotWidth: plot,
+      candleCount: count, preserveInspection: true);
+    expect(inspected.chartX(index: count - 1, candleCount: count, plotWidth: plot),
+      live.chartX(index: count - 1, candleCount: count, plotWidth: plot));
+    expect(live.withAdjustedRightMargin(double.nan, plotWidth: plot,
+      candleCount: count), same(live));
+  });
+
+  test('time-scale reset distinguishes history, live edge, and deliberate gap', () {
+    const plot = 259.0, count = 120;
+    const before = ChartViewport(barWidth: 30, scrollBars: 26, rightMarginBars: 10);
+    final selected = before.indexAt(x: plot / 2, plotWidth: plot, candleCount: count);
+    final reset = before.resetTimeScale(plotWidth: plot, candleCount: count);
+    expect(reset.indexAt(x: plot / 2, plotWidth: plot, candleCount: count), selected);
+    expect(reset.barWidth, ChartViewport.defaultBarWidth);
+    expect(reset.rightMarginBars, before.rightMarginBars);
+    expect(reset.resetTimeScale(plotWidth: plot, candleCount: count), same(reset));
+    final live = before.jumpToLatest().resetTimeScale(plotWidth: plot, candleCount: count);
+    expect(live.scrollBars, 0);
+    expect(live.afterAppending(1), same(live));
+    const gap = ChartViewport(barWidth: 25, scrollBars: -2, rightMarginBars: 10);
+    expect(gap.resetTimeScale(plotWidth: plot, candleCount: count).scrollBars, -2);
+  });
+
   test('historical Range regrouping keeps the same BID bar at the same x', () {
     const before = ChartViewport(barWidth: 12, scrollBars: 28.75);
     const plotWidth = 360.0;

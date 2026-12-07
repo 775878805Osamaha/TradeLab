@@ -1049,8 +1049,7 @@ class _ChartScreenState extends State<ChartScreen>
         setState(() {
           _crosshair = null;
           _studyCrosshairX = null;
-          _viewport = _viewport.pinch(scale: 10 / _viewport.barWidth,
-            initialFocalX: plotWidth, currentFocalX: plotWidth,
+          _viewport = _viewport.resetTimeScale(
             plotWidth: plotWidth, candleCount: count);
         });
       },
@@ -4974,13 +4973,24 @@ class _ChartScreenState extends State<ChartScreen>
         onCancel: () => setState(() => _panelSettingsOpen = false),
         onApply: (updated) {
           setState(() {
+            if (_panelSettings.topMarginPercent != updated.topMarginPercent ||
+                _panelSettings.bottomMarginPercent != updated.bottomMarginPercent) {
+              _manualPriceScale = null;
+            }
             _panelSettings = updated;
-            _manualPriceScale = null;
-            final previous=_viewport;
-            _viewport = _viewport.withRightMarginBars(
-              updated.rightMarginBars.toDouble());
-            _remapInspection(previous,_viewport,_momentumPlotWidth,
-              _momentumPlotWidth,_displayCandles.length);
+            final previous = _viewport;
+            final count = _displayCandles.length;
+            final x = _sharedCrosshairX;
+            final inspected = x != null && ChartCrosshairSnap.resolve(
+              viewport: previous, touchX: x, plotWidth: _momentumPlotWidth,
+              candleCount: count).index != null;
+            _viewport = previous.withAdjustedRightMargin(
+              updated.rightMarginBars.toDouble(), plotWidth: _momentumPlotWidth,
+              candleCount: count, preserveInspection: inspected);
+            if (_viewport != previous) {
+              _remapInspection(previous, _viewport, _momentumPlotWidth,
+                _momentumPlotWidth, count);
+            }
             _panelSettingsOpen = false;
           });
           unawaited(_savePanelSettings(updated));

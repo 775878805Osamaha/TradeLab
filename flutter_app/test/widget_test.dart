@@ -1064,6 +1064,26 @@ void main() {
     expect(ChartCrosshairSnap.resolve(viewport:restoredSize.viewport,
       touchX:restoredSize.crosshairX!,plotWidth:bounds.width-61,
       candleCount:restoredSize.candleCount).index,88);
+    // Applying a new time margin on the settings screen keeps the exact
+    // inspected candle at the same on-screen position in both panes.
+    final analysisHub = find.byTooltip('محور التحليل');
+    await tester.ensureVisible(analysisHub);
+    await tester.tap(analysisHub);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إعداد التنسيق'));
+    await tester.pumpAndSettle();
+    final rightMargin = find.byKey(const Key('panel-margin-right'));
+    await tester.ensureVisible(rightMargin);
+    await tester.enterText(rightMargin, '12');
+    await tester.tap(find.byKey(const Key('panel-apply')));
+    await tester.pumpAndSettle();
+    final withNewMargin = tester.widget<ChartStudyPane>(
+      find.byKey(const Key('chart-native-study-pane-rsi')));
+    expect(withNewMargin.viewport.rightMarginBars, 12);
+    expect(withNewMargin.crosshairX, closeTo(restoredSize.crosshairX!, 1e-7));
+    expect(ChartCrosshairSnap.resolve(viewport: withNewMargin.viewport,
+      touchX: withNewMargin.crosshairX!, plotWidth: bounds.width - 61,
+      candleCount: withNewMargin.candleCount).index, 88);
     final bookmarkButton=find.byTooltip('علامات الشارت');
     await tester.ensureVisible(bookmarkButton);
     await tester.tap(bookmarkButton);await tester.pumpAndSettle();

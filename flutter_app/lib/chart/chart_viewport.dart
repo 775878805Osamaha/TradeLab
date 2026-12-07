@@ -228,7 +228,7 @@ class ChartPriceScaleMemo {
 /// Positive scrolling visits historical bars. Independent of Flutter so its
 /// gesture mathematics can be unit tested.
 class ChartViewport {
-  const ChartViewport({this.barWidth = 10, this.scrollBars = 0,
+  const ChartViewport({this.barWidth = defaultBarWidth, this.scrollBars = 0,
     this.rightMarginBars = 0});
 
   final double barWidth;
@@ -240,6 +240,38 @@ class ChartViewport {
   ChartViewport withRightMarginBars(double bars) => ChartViewport(
     barWidth: barWidth, scrollBars: scrollBars, rightMarginBars: bars);
 
+  /// Apply the configured gap without changing the inspected/historical
+  /// window. At the live edge the setting instead moves the latest candle
+  /// by the requested padding. Respect the navigation bounds in both cases.
+  ChartViewport withAdjustedRightMargin(double bars, {
+    required double plotWidth,
+    required int candleCount,
+    bool preserveInspection = false,
+  }) {
+    if (!bars.isFinite || bars < 0 || bars == rightMarginBars) return this;
+    final next = withRightMarginBars(bars);
+    if (!_canNavigate(plotWidth, candleCount)) return next;
+    final change = next._rightMarginFor(plotWidth, barWidth) -
+        _rightMarginFor(plotWidth, barWidth);
+    final proposed = scrollBars + (scrollBars > 0 || preserveInspection ? change : 0);
+    return ChartViewport(barWidth: barWidth, rightMarginBars: bars,
+      scrollBars: next._boundedScroll(proposed, plotWidth, candleCount, barWidth));
+  }
+
+  /// Reset only the time scale. A live chart follows its newest bar;
+  /// a historical view keeps its center wherever the bounds allow.
+  ChartViewport resetTimeScale({required double plotWidth, required int candleCount}) {
+    if (!_canNavigate(plotWidth, candleCount) || barWidth == defaultBarWidth) return this;
+    if (scrollBars > 0) {
+      return pinch(scale: defaultBarWidth / barWidth,
+        initialFocalX: plotWidth / 2, currentFocalX: plotWidth / 2,
+        plotWidth: plotWidth, candleCount: candleCount);
+    }
+    return ChartViewport(barWidth: defaultBarWidth, rightMarginBars: rightMarginBars,
+      scrollBars: _boundedScroll(scrollBars, plotWidth, candleCount, defaultBarWidth));
+  }
+
+  static const defaultBarWidth = 10.0;
   static const minBarWidth = 5.0;
   static const maxBarWidth = 30.0;
   static const _minDataColumns = 3.0;
