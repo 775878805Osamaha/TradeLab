@@ -4,18 +4,19 @@ enum ChartDrawingTool {
   horizontal, trendLine, fibonacci,
   ray, extendedLine, horizontalRay, verticalLine, parallelChannel,
   crossLine, infoLine, fibonacciExtension,
-  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork, schiffPitchfork, trendFibTime;
+  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork, schiffPitchfork, trendFibTime, fibResistanceFan, fibResistanceArcs;
 
   bool get oneAnchor =>
       this == horizontalRay || this == verticalLine || this == crossLine;
   bool get threeAnchors => this == parallelChannel || this == fibonacciExtension ||
       this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork || this == modifiedSchiffPitchfork || this == schiffPitchfork || this == trendFibTime;
+  bool get resistanceTool=>this==fibResistanceFan||this==fibResistanceArcs;
   bool get timeProjectionTool=>this==fibonacciTimeZone||this==trendFibTime;
   bool get configurableChannel=>this==parallelChannel||this==fibonacciChannel;
   bool get pitchforkTool=>this==pitchfork||this==modifiedSchiffPitchfork||this==schiffPitchfork;
   bool get fibonacciTool => this == fibonacci || this == fibonacciExtension;
   bool get hasMeasurementLabels => this == infoLine || this == trendAngle;
-  bool get hasRatioLabels => fibonacciTool || timeProjectionTool || this == fibonacciChannel;
+  bool get hasRatioLabels => fibonacciTool || timeProjectionTool || this == fibonacciChannel || resistanceTool;
 }
 enum ChartAnchorEndpoint { start, end, offset }
 
@@ -249,6 +250,43 @@ class ChartTimeZoneSettings {
   }
 }
 
+/// Geometry-only Fibonacci resistance settings. Ratios never access future candles.
+class ChartResistanceSettings {
+  const ChartResistanceSettings({this.levels=const [.382,.5,.618,.786,1],
+    this.timeLevels=const [.382,.5,.618,.786,1],this.showTrendLine=true,
+    this.reverse=false,this.fullCircle=false});
+  final List<double> levels,timeLevels;
+  final bool showTrendLine,reverse,fullCircle;
+  static const standard=ChartResistanceSettings();
+  static bool valid(List<double> values)=>values.isNotEmpty&&values.length<=11&&
+    values.every((v)=>v.isFinite&&v>=0&&v<=20)&&values.toSet().length==values.length;
+  static bool _same(List<double> a,List<double> b)=>a.length==b.length&&
+    List.generate(a.length,(i)=>a[i]==b[i]).every((v)=>v);
+  bool get isDefault=>_same(levels,standard.levels)&&_same(timeLevels,standard.timeLevels)&&
+    showTrendLine&&!reverse&&!fullCircle;
+  Map<String,Object?> encode()=>{'levels':levels,'timeLevels':timeLevels,
+    'trend':showTrendLine,'reverse':reverse,'circle':fullCircle};
+  static ChartResistanceSettings decode(Object? raw){
+    if(raw is! Map||raw.length!=5||raw['trend'] is! bool||raw['reverse'] is! bool||
+      raw['circle'] is! bool)throw const FormatException('Invalid resistance settings');
+    List<double> read(Object? data){
+      if(data is! List||data.any((v)=>v is! num))throw const FormatException('Invalid resistance levels');
+      final values=data.map((v)=>(v as num).toDouble()).toList();
+      if(!valid(values))throw const FormatException('Invalid resistance levels');
+      return List.unmodifiable(values);
+    }
+    return ChartResistanceSettings(levels:read(raw['levels']),timeLevels:read(raw['timeLevels']),
+      showTrendLine:raw['trend'] as bool,reverse:raw['reverse'] as bool,fullCircle:raw['circle'] as bool);
+  }
+  static List<double>? parse(String text){
+    final result=<double>[];
+    for(final part in text.trim().split(RegExp(r'[,;\s،]+'))){
+      final v=double.tryParse(part);if(v==null)return null;result.add(v);
+    }
+    return valid(result)?List.unmodifiable(result):null;
+  }
+}
+
 class ChartPattern {
   const ChartPattern({
     required this.tool,
@@ -262,6 +300,7 @@ class ChartPattern {
     this.pitchforkSettings=const ChartPitchforkSettings(),
     this.channelSettings=const ChartChannelSettings(),
     this.timeZoneSettings=const ChartTimeZoneSettings(),
+    this.resistanceSettings=ChartResistanceSettings.standard,
   });
 
   final ChartDrawingTool tool;
@@ -276,6 +315,7 @@ class ChartPattern {
   final ChartPitchforkSettings pitchforkSettings;
   final ChartChannelSettings channelSettings;
   final ChartTimeZoneSettings timeZoneSettings;
+  final ChartResistanceSettings resistanceSettings;
 
   /// Fibonacci prices are based on the two selected historical prices only.
   /// No future bars are examined to compute these levels.
@@ -302,7 +342,7 @@ class ChartPattern {
       offsetAnchor: offsetAnchor?.shifted(olderCount),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings);
+      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
 
   ChartPattern reanchored(int startIndex, int endIndex,
       {int? offsetIndex}) => ChartPattern(
@@ -313,7 +353,7 @@ class ChartPattern {
           : ChartAnchor(offsetIndex ?? offsetAnchor!.index, offsetAnchor!.price),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings);
+      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
 
   ChartPattern moved(int bars, double priceDelta) => ChartPattern(
       tool: tool,
@@ -322,7 +362,7 @@ class ChartPattern {
       offsetAnchor: offsetAnchor?.moved(bars, priceDelta),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings);
+      showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
 
   /// Edit one real price/bar anchor without shifting the other endpoint.
   /// This also preserves the drawing style and Fibonacci level direction.
@@ -339,10 +379,10 @@ class ChartPattern {
         colorValue: colorValue,
         strokeWidth: strokeWidth,
         showLabels: showLabels,
-        fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,
+        fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings,
       );
 
-  ChartPattern styled({int? colorValue, double? strokeWidth, bool? showLabels,ChartFibSettings? fibSettings,ChartPitchforkSettings? pitchforkSettings,ChartChannelSettings? channelSettings,ChartTimeZoneSettings? timeZoneSettings}) =>
+  ChartPattern styled({int? colorValue, double? strokeWidth, bool? showLabels,ChartFibSettings? fibSettings,ChartPitchforkSettings? pitchforkSettings,ChartChannelSettings? channelSettings,ChartTimeZoneSettings? timeZoneSettings,ChartResistanceSettings? resistanceSettings}) =>
       ChartPattern(
         tool: tool,
         start: start,
@@ -355,6 +395,7 @@ class ChartPattern {
         pitchforkSettings:pitchforkSettings??this.pitchforkSettings,
         channelSettings:channelSettings??this.channelSettings,
         timeZoneSettings:timeZoneSettings??this.timeZoneSettings,
+        resistanceSettings:resistanceSettings??this.resistanceSettings,
       );
 
   /// Switch among verified pitchfork geometries without moving source anchors
@@ -363,7 +404,7 @@ class ChartPattern {
     if (!tool.pitchforkTool || !next.pitchforkTool || offsetAnchor == null) return null;
     return ChartPattern(tool:next,start:start,end:end,offsetAnchor:offsetAnchor,
       colorValue:colorValue,strokeWidth:strokeWidth,showLabels:showLabels,
-      fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings);
+      fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
   }
 
   /// Replace the geometry after a validated edit without resetting any
@@ -373,7 +414,7 @@ class ChartPattern {
         tool: tool, start: first, end: tool.oneAnchor ? first : last,
         offsetAnchor: third, colorValue: colorValue,
         strokeWidth: strokeWidth, showLabels: showLabels, fibSettings: fibSettings,
-        pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings);
+        pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
 
   /// Apply all coordinate edits atomically. Only revealed source bars are valid.
   ChartPattern? withCoordinates({required ChartAnchor first,required ChartAnchor last,

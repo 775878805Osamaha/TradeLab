@@ -121,6 +121,22 @@ void main() {
     final old=ChartTimeZoneSettings.decode({'levels':null,'fill':false,'opacity':.12});
     expect(old.isDefault,isTrue);
   });
+  test('resistance settings survive timestamp restoration and coordinate edits',(){
+    const style=ChartResistanceSettings(levels:[.25,.5,1],timeLevels:[.33,.66],reverse:true,showTrendLine:false,fullCircle:true);
+    for(final tool in [ChartDrawingTool.fibResistanceFan,ChartDrawingTool.fibResistanceArcs]){
+      final pattern=ChartPattern(tool:tool,start:const ChartAnchor(1,100),end:const ChartAnchor(5,120),resistanceSettings:style);
+      final raw=ChartDrawingWorkspace.encode((<double>[],[pattern],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
+      final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
+      for(final edited in [next.shifted(2),next.moved(2,3),next.reanchored(2,6),
+        next.styled(colorValue:0xFF123456),next.withEndpoint(ChartAnchorEndpoint.start,const ChartAnchor(2,105)),
+        next.withAnchors(first:const ChartAnchor(2,105),last:next.end)]){
+        expect(edited.resistanceSettings.encode(),style.encode());
+      }
+    }
+    expect(ChartResistanceSettings.parse('1,1'),isNull);
+    expect(ChartResistanceSettings.parse('-1'),isNull);
+    expect(()=>ChartResistanceSettings.decode({...style.encode(),'levels':[1,1]}),throwsFormatException);
+  });
   test('roundtrip all drawing families exactly, even after prepending old history', () {
     final raw = ChartDrawingWorkspace.encode(snapshot, times, scope: scope);
     final newTimes = [times.first - 120000, times.first - 60000, ...times,

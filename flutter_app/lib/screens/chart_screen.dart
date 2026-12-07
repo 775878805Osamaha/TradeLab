@@ -13,6 +13,7 @@ import '../chart/chart_fib_settings_dialog.dart';
 import '../chart/chart_pitchfork_settings_dialog.dart';
 import '../chart/chart_channel_settings_dialog.dart';
 import '../chart/chart_timezone_settings_dialog.dart';
+import '../chart/chart_resistance_settings_dialog.dart';
 import '../chart/chart_drawing_workspace.dart';
 import '../chart/chart_layout_library.dart';
 import '../chart/chart_line_geometry.dart';
@@ -3466,6 +3467,10 @@ class _ChartScreenState extends State<ChartScreen>
         _selectDrawingMode(tool: ChartDrawingTool.fibonacciTimeZone);
       case DrawingCatalogKind.fibonacciTime:
         _selectDrawingMode(tool:ChartDrawingTool.trendFibTime);
+      case DrawingCatalogKind.resistanceFan:
+        _selectDrawingMode(tool:ChartDrawingTool.fibResistanceFan);
+      case DrawingCatalogKind.resistanceArcs:
+        _selectDrawingMode(tool:ChartDrawingTool.fibResistanceArcs);
       case DrawingCatalogKind.fibonacciChannel:
         _selectDrawingMode(tool: ChartDrawingTool.fibonacciChannel);
       case DrawingCatalogKind.flatTopBottom:
@@ -3808,6 +3813,7 @@ class _ChartScreenState extends State<ChartScreen>
           pitchforkSettings:pattern.pitchforkSettings,
           channelSettings:pattern.channelSettings,
           timeZoneSettings:pattern.timeZoneSettings,
+          resistanceSettings:pattern.resistanceSettings,
           start: Offset(x1, y1),
           end: Offset(x2, y2),
           offset: offset,
@@ -4481,6 +4487,17 @@ class _ChartScreenState extends State<ChartScreen>
                     if(!mounted||!sheetContext.mounted||settings==null||revision!=_loadRevision||
                       selected>=_patterns.length||!identical(before,_patterns[selected]))return;
                     setState((){_saveDrawingUndo();_patterns[selected]=before.styled(timeZoneSettings:settings);});
+                    updateSheet((){});
+                  }),
+                if(pattern.tool.resistanceTool)ListTile(
+                  key:const Key('drawing-edit-resistance-levels'),leading:const Icon(Icons.tune),
+                  title:const Text('مستويات مقاومة فيبوناتشي'),onTap:()async{
+                    final before=_patterns[selected],revision=_loadRevision;
+                    final settings=await showDialog<ChartResistanceSettings>(context:sheetContext,
+                      builder:(_)=>ChartResistanceSettingsDialog(pattern:before));
+                    if(!mounted||!sheetContext.mounted||settings==null||revision!=_loadRevision||
+                      selected>=_patterns.length||!identical(before,_patterns[selected]))return;
+                    setState((){_saveDrawingUndo();_patterns[selected]=before.styled(resistanceSettings:settings);});
                     updateSheet((){});
                   }),
                 if (pattern.tool.hasRatioLabels || pattern.tool.hasMeasurementLabels)
@@ -5920,6 +5937,7 @@ class _CandleChartPainter extends CustomPainter {
           pitchforkSettings:drawing.pitchforkSettings,
           channelSettings:drawing.channelSettings,
           timeZoneSettings:drawing.timeZoneSettings,
+          resistanceSettings:drawing.resistanceSettings,
           start: Offset(x1, y1),
           end: Offset(x2, y2),
           offset: offset,
@@ -5942,6 +5960,25 @@ class _CandleChartPainter extends CustomPainter {
         }
         for (final stroke in strokes) {
           canvas.drawLine(stroke.start, stroke.end, drawingPaint);
+        }
+        if(drawing.tool.resistanceTool&&drawing.showLabels){
+          final settings=drawing.resistanceSettings;
+          final a=settings.reverse?Offset(x2,y2):Offset(x1,y1);
+          final b=settings.reverse?Offset(x1,y1):Offset(x2,y2);
+          final delta=b-a;
+          void ratioLabel(double ratio,Offset at){
+            if(!at.isFinite||at.dx<0||at.dx>axis-24||at.dy<12||at.dy>chartHeight)return;
+            _axisText(canvas,'${(ratio*100).toStringAsFixed(1)}%',at+const Offset(2,-12),color,9,math.max(1,axis-at.dx-2));
+          }
+          for(final ratio in settings.levels){
+            ratioLabel(ratio,drawing.tool==ChartDrawingTool.fibResistanceFan?
+              a+Offset(delta.dx,delta.dy*ratio):b-delta*ratio);
+          }
+          if(drawing.tool==ChartDrawingTool.fibResistanceFan){
+            for(final ratio in settings.timeLevels.where((v)=>v!=1||!settings.levels.contains(1))){
+              ratioLabel(ratio,a+Offset(delta.dx*ratio,delta.dy));
+            }
+          }
         }
         if (drawing.tool.timeProjectionTool && drawing.showLabels) {
           for (final mark in ChartLineGeometry.timeZoneMarks(Offset(x1,y1),Offset(x2,y2),drawing.timeZoneSettings,
