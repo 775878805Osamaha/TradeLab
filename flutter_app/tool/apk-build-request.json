@@ -1,6 +1,6 @@
 {
-  "request": "Android test preview including verified cTrader history gap repair PR 740",
-  "source_head": "630a224fbfa541a2f69312b893da811e05cd039c",
-  "previous_run": 47655102768,
-  "date": "2026-12-06"
+  "request": "Installable TradeLab Android preview after PR #757, requested for device testing",
+  "source_head": "fc3ee77087a8eaa7fcebdca0650dd69102cad557",
+  "validated_pr_head": "1ec378a60612c2eb2ee32cfba2c3a5dd16f427c0",
+  "date": "2026-12-07"
 }
