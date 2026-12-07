@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -19,11 +20,21 @@ void main() {
   }
   testWidgets('Range polling advances only verified coverage and freezes in Replay',
     (tester) => _verifyRangeReplay(tester, hasProjection: true, refresh: true));
+  for (final interruption in _Interruption.values) {
+    testWidgets('in-flight Range suffix is discarded after ${interruption.name}',
+      (tester) => _verifyRangeReplay(tester, hasProjection: true,
+          interruption: interruption));
+  }
 }
 
+enum _Interruption { replayRoundTrip, brokerSwitch }
+
 Future<void> _verifyRangeReplay(WidgetTester tester,
-    {required bool hasProjection, bool refresh = false}) async {
+    {required bool hasProjection, bool refresh = false,
+      _Interruption? interruption}) async {
   const account = '887123498';
+  const alternate = '887123499';
+  final releaseOld = Completer<void>();
   FlutterSecureStorage.setMockInitialValues({
     'tradelab_flutter_ctrader_session': 'read-only-mock-session',
   });
@@ -37,29 +48,38 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
       return http.Response('[]', 200);
     expect(request.headers['authorization'], 'Bearer read-only-mock-session');
     final query = request.url.queryParameters;
+    final requested = query['accountId'] ?? account;
     if (path == '/v1/ticks') {
       tickRequests++;
       final start = int.parse(query['from']!);
       final end = int.parse(query['to']!);
       windows.add((start, end));
+      final stale = interruption != null && requested == account &&
+          tickRequests == 2;
+      if (stale) await releaseOld.future;
+      final initial = tickRequests == 1 || requested == alternate;
+      final offset = requested == alternate ? 100 : 0;
       if (refresh && tickRequests == 3) return http.Response('{}', 503);
       return http.Response(
           jsonEncode({
-            'accountId': account,
+            'accountId': requested,
             'source': 'ctrader',
             'quoteType': 'bid',
             'symbolId': '42',
             'hasMore': false,
             'ticks': [
-              if (tickRequests == 1) ...[
-                {'timestamp': start, 'price': 2330.17},
-                {'timestamp': start + 1, 'price': 2337.17},
+              if (initial) ...[
+                {'timestamp': start, 'price': 2330.17 + offset},
+                {'timestamp': start + 1, 'price': 2337.17 + offset},
                 for (var i = 1; i <= 11; i++)
-                  {'timestamp': start + i + 1, 'price': 2337.17 + i},
+                  {'timestamp': start + i + 1, 'price': 2337.17 + i + offset},
                 if (hasProjection)
-                  {'timestamp': start + 13, 'price': 2348.50},
+                  {'timestamp': start + 13, 'price': 2348.50 + offset},
               ],
-              if (refresh && tickRequests == 4) ...[
+              if (stale) {'timestamp': start, 'price': 9000.17},
+              if ((refresh && tickRequests == 4) ||
+                  (interruption == _Interruption.replayRoundTrip && !stale &&
+                    tickRequests == 3)) ...[
                 {'timestamp': start, 'price': 2349.17},
                 {'timestamp': start, 'price': 2349.50},
               ],
@@ -72,22 +92,24 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
           '/v1/accounts' => {
               'accounts': [
                 {'accountId': account, 'broker': 'Mock BID', 'isLive': false},
+                if (interruption == _Interruption.brokerSwitch)
+                  {'accountId': alternate, 'broker': 'Other BID', 'isLive': false},
               ]
             },
           '/v1/symbols' => {
-              'accountId': account,
+              'accountId': requested,
               'symbols': [
                 {'symbolName': 'XAUUSD', 'symbolId': 42},
               ]
             },
           '/v1/symbol-detail' => {
-              'accountId': account,
+              'accountId': requested,
               'symbolId': '42',
               'source': 'ctrader',
               'digits': 2
             },
           '/v1/candles' => {
-              'accountId': account,
+              'accountId': requested,
               'symbolId': '42',
               'source': 'ctrader',
               'period': query['period'],
@@ -140,14 +162,48 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
   expect(candles().first.close, 2337.17);
   expect(candles().last.close, hasProjection ? 2348.50 : 2348.17);
 
+  Future<void> poll() async {
+    clock = clock.add(const Duration(seconds: 30));
+    await tester.pump(const Duration(seconds: 30));
+    await tester.pumpAndSettle();
+  }
+
+  if (interruption != null) {
+    await poll();
+    expect(tickRequests, 2);
+    expect(candles().last.close, 2348.50);
+    if (interruption == _Interruption.brokerSwitch) {
+      controller.chooseAccount(alternate);
+      await tester.pumpAndSettle();
+      expect(tickRequests, 3);
+      expect(candles().last.close, 2448.50);
+      releaseOld.complete();
+      await tester.pumpAndSettle();
+      expect(controller.accountId, alternate);
+      expect(candles().last.close, 2448.50,
+          reason: 'A late quote from the first broker cannot draw on the second.');
+    } else {
+      await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('إغلاق Replay'));
+      await tester.pumpAndSettle();
+      releaseOld.complete();
+      await tester.pumpAndSettle();
+      expect(candles().last.close, 2348.50);
+      await poll();
+      expect(tickRequests, 3);
+      expect(windows[2].$1, windows[1].$1,
+          reason: 'An abandoned window must not advance the coverage cursor.');
+      expect(candles()[12].close, 2349.17);
+      expect(candles().last.close, 2349.50);
+    }
+    expect(tester.takeException(), isNull);
+    return;
+  }
+
   var closed = 12;
   var finalClosed = 2348.17;
   if (refresh) {
-    Future<void> poll() async {
-      clock = clock.add(const Duration(seconds: 30));
-      await tester.pump(const Duration(seconds: 30));
-      await tester.pumpAndSettle();
-    }
     final prior = candles().first;
     await poll(); // Confirmed window without any bids.
     expect(tickRequests, 2);

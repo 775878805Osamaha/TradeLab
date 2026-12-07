@@ -137,6 +137,9 @@ class _ChartScreenState extends State<ChartScreen>
   RangeBarTimeline? _rangeTimeline;
   int? _rangeVerifiedThroughMs;
   bool _refreshingRange = false;
+  // A brief Replay session or background/foreground round trip can return
+  // to the same symbol and account before an old request completes.
+  int _marketRefreshEpoch = 0;
   static const _rangeHistoryLag = Duration(seconds: 5);
   static const _rangeMaximumRefreshSpan = Duration(hours: 6);
   List<int> _rangeBarEndTickIndices = [];
@@ -864,6 +867,7 @@ class _ChartScreenState extends State<ChartScreen>
   // Pause animation and training playback when the chart becomes inactive.
   // Resume only closed-bar synchronization, never unattended Replay.
   void _pauseChartActivity(){
+    _marketRefreshEpoch++;
     _momentum.stop();
     if (_playing) _stopPlayback();
     if (_replay && _trainingEverTraded) _recordTraining();
@@ -1416,10 +1420,11 @@ class _ChartScreenState extends State<ChartScreen>
     final from = covered + 1;
     final until = math.min(target, from + _rangeMaximumRefreshSpan.inMilliseconds - 1);
     final revision = _loadRevision;
+    final epoch = _marketRefreshEpoch;
     final snapshot = _rangeTimeline!;
     final ticks = _rangeHistoryTicks;
     bool stillCurrent() => _canRefreshRange && revision == _loadRevision &&
-        scope == widget.controller.ctraderScope && _rangeVerifiedThroughMs == covered &&
+        epoch == _marketRefreshEpoch && scope == widget.controller.ctraderScope && _rangeVerifiedThroughMs == covered &&
         identical(_rangeTimeline, snapshot) && identical(_rangeHistoryTicks, ticks);
 
     _refreshingRange = true;
@@ -1481,6 +1486,7 @@ class _ChartScreenState extends State<ChartScreen>
         _refreshState.blocked ||
         (!manual && !_refreshState.canAttempt(DateTime.now().toUtc()))) return;
     final revision = _loadRevision;
+    final epoch = _marketRefreshEpoch;
     final symbol = _selectedSymbol;
     final timeframe = _timeframe;
     final scope = _alertScope;
@@ -1489,8 +1495,8 @@ class _ChartScreenState extends State<ChartScreen>
     final lastTimestamp = _actualBars.last.timestamp;
     _refreshingClosedCandles = true;
     bool stillCurrent() => _canRefreshClosedCandles &&
-      revision == _loadRevision && scope == _alertScope &&
-      _actualBars.last.timestamp == lastTimestamp;
+      revision == _loadRevision && epoch == _marketRefreshEpoch &&
+      scope == _alertScope && _actualBars.last.timestamp == lastTimestamp;
     try {
       var recent = symbol.source == TradeSource.ctrader
         ? await widget.controller.closedCandlesSince(symbol, timeframe, lastTimestamp)
@@ -2256,6 +2262,7 @@ class _ChartScreenState extends State<ChartScreen>
     }
     if (startThrough != null && (_replay || startThrough < 1 ||
         startThrough >= _totalBars)) return;
+    _marketRefreshEpoch++;
     if (_replay) _recordTraining();
     setState(() {
         _replayAnchorScope = null;
