@@ -105,6 +105,22 @@ void main() {
     bad['patterns'][0]['timeZone']['opacity']=2;
     expect(()=>ChartDrawingWorkspace.decode(jsonEncode(bad),times,scope:scope),throwsFormatException);
   });
+  test('three-anchor fib time preserves projection origin, custom settings and replay cutoff',(){
+    const settings=ChartTimeZoneSettings(levels:[0,.5,1,2],fill:true,showTrendLine:false);
+    const pattern=ChartPattern(tool:ChartDrawingTool.trendFibTime,start:ChartAnchor(1,100),
+      end:ChartAnchor(5,120),offsetAnchor:ChartAnchor(8,110),timeZoneSettings:settings);
+    expect(pattern.visibleAt(8),isFalse);expect(pattern.visibleAt(9),isTrue);
+    final raw=ChartDrawingWorkspace.encode((<double>[],[pattern],<ChartShortPosition>[],<ChartPriceRectangle>[]),
+      times,scope:scope);
+    final restored=ChartDrawingWorkspace.decode(raw,[times.first-60000,...times],scope:scope).$2.single;
+    expect(restored.offsetAnchor!.index,9);
+    expect(restored.timeZoneSettings.encode(),settings.encode());
+    expect(restored.withEndpoint(ChartAnchorEndpoint.offset,const ChartAnchor(10,115))
+      .timeZoneSettings.encode(),settings.encode());
+    expect(restored.withCoordinates(first:restored.start,last:restored.end,revealedCount:20),isNull);
+    final old=ChartTimeZoneSettings.decode({'levels':null,'fill':false,'opacity':.12});
+    expect(old.isDefault,isTrue);
+  });
   test('roundtrip all drawing families exactly, even after prepending old history', () {
     final raw = ChartDrawingWorkspace.encode(snapshot, times, scope: scope);
     final newTimes = [times.first - 120000, times.first - 60000, ...times,

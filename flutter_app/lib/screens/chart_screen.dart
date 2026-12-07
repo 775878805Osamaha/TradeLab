@@ -3464,6 +3464,8 @@ class _ChartScreenState extends State<ChartScreen>
         _selectDrawingMode(tool: ChartDrawingTool.ellipse);
       case DrawingCatalogKind.fibonacciTimeZone:
         _selectDrawingMode(tool: ChartDrawingTool.fibonacciTimeZone);
+      case DrawingCatalogKind.fibonacciTime:
+        _selectDrawingMode(tool:ChartDrawingTool.trendFibTime);
       case DrawingCatalogKind.fibonacciChannel:
         _selectDrawingMode(tool: ChartDrawingTool.fibonacciChannel);
       case DrawingCatalogKind.flatTopBottom:
@@ -4470,12 +4472,12 @@ class _ChartScreenState extends State<ChartScreen>
                     setState((){_saveDrawingUndo();_patterns[selected]=before.styled(channelSettings:settings);});
                     updateSheet((){});
                   }),
-                if(pattern.tool==ChartDrawingTool.fibonacciTimeZone)ListTile(
+                if(pattern.tool.timeProjectionTool)ListTile(
                   key:const Key('drawing-edit-timezone-levels'),leading:const Icon(Icons.tune),
                   title:const Text('المستويات الزمنية'),onTap:()async{
                     final before=_patterns[selected],revision=_loadRevision;
                     final settings=await showDialog<ChartTimeZoneSettings>(context:sheetContext,
-                      builder:(_)=>ChartTimeZoneSettingsDialog(initial:before.timeZoneSettings));
+                      builder:(_)=>ChartTimeZoneSettingsDialog(initial:before.timeZoneSettings,tool:before.tool));
                     if(!mounted||!sheetContext.mounted||settings==null||revision!=_loadRevision||
                       selected>=_patterns.length||!identical(before,_patterns[selected]))return;
                     setState((){_saveDrawingUndo();_patterns[selected]=before.styled(timeZoneSettings:settings);});
@@ -5931,17 +5933,19 @@ class _CandleChartPainter extends CustomPainter {
             Paint()..color=Color(drawing.channelSettings.fillColor??drawing.colorValue)
               .withValues(alpha:drawing.channelSettings.fillOpacity));
         }
-        if(drawing.tool==ChartDrawingTool.fibonacciTimeZone){
+        if(drawing.tool.timeProjectionTool){
           for(final rect in ChartLineGeometry.timeZoneFill(Offset(x1,y1),Offset(x2,y2),
-            Rect.fromLTWH(0,0,axis,chartHeight),drawing.timeZoneSettings)){
+            Rect.fromLTWH(0,0,axis,chartHeight),drawing.timeZoneSettings,
+            tool:drawing.tool,origin:offset)){
             canvas.drawRect(rect,Paint()..color=color.withValues(alpha:drawing.timeZoneSettings.opacity));
           }
         }
         for (final stroke in strokes) {
           canvas.drawLine(stroke.start, stroke.end, drawingPaint);
         }
-        if (drawing.tool == ChartDrawingTool.fibonacciTimeZone && drawing.showLabels) {
-          for (final mark in ChartLineGeometry.timeZoneMarks(Offset(x1,y1),Offset(x2,y2),drawing.timeZoneSettings)) {
+        if (drawing.tool.timeProjectionTool && drawing.showLabels) {
+          for (final mark in ChartLineGeometry.timeZoneMarks(Offset(x1,y1),Offset(x2,y2),drawing.timeZoneSettings,
+            tool:drawing.tool,origin:offset)) {
             final tx=mark.x,ratio=mark.ratio;
             if (tx < 0 || tx > axis - 18) continue;
             final label=ratio==ratio.roundToDouble()?ratio.toInt().toString():ratio.toString();

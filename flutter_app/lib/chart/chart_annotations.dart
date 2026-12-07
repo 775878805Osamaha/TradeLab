@@ -4,17 +4,18 @@ enum ChartDrawingTool {
   horizontal, trendLine, fibonacci,
   ray, extendedLine, horizontalRay, verticalLine, parallelChannel,
   crossLine, infoLine, fibonacciExtension,
-  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork, schiffPitchfork;
+  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork, schiffPitchfork, trendFibTime;
 
   bool get oneAnchor =>
       this == horizontalRay || this == verticalLine || this == crossLine;
   bool get threeAnchors => this == parallelChannel || this == fibonacciExtension ||
-      this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork || this == modifiedSchiffPitchfork || this == schiffPitchfork;
+      this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork || this == modifiedSchiffPitchfork || this == schiffPitchfork || this == trendFibTime;
+  bool get timeProjectionTool=>this==fibonacciTimeZone||this==trendFibTime;
   bool get configurableChannel=>this==parallelChannel||this==fibonacciChannel;
   bool get pitchforkTool=>this==pitchfork||this==modifiedSchiffPitchfork||this==schiffPitchfork;
   bool get fibonacciTool => this == fibonacci || this == fibonacciExtension;
   bool get hasMeasurementLabels => this == infoLine || this == trendAngle;
-  bool get hasRatioLabels => fibonacciTool || this == fibonacciTimeZone || this == fibonacciChannel;
+  bool get hasRatioLabels => fibonacciTool || timeProjectionTool || this == fibonacciChannel;
 }
 enum ChartAnchorEndpoint { start, end, offset }
 
@@ -205,19 +206,24 @@ class ChartChannelSettings {
 /// Custom time offsets are measured in the selected two-anchor bar interval,
 /// not wall-clock hours or synthetic market events.
 class ChartTimeZoneSettings {
-  const ChartTimeZoneSettings({this.levels,this.fill=false,this.opacity=.12});
+  const ChartTimeZoneSettings({this.levels,this.fill=false,this.opacity=.12,this.showTrendLine=true});
+  static const trendDefaults=<double>[0,.382,.618,1,1.382,1.618,2,2.618,3.618,4.236];
   static const defaults=<double>[0,1,2,3,5,8,13,21,34,55,89,144,233];
   final List<double>? levels;
   final bool fill;
   final double opacity;
+  final bool showTrendLine;
   List<double> get ratios=>levels??defaults;
-  bool get isDefault=>levels==null&&!fill&&opacity==.12;
+  List<double> ratiosFor(ChartDrawingTool tool)=>levels??(tool==ChartDrawingTool.trendFibTime?trendDefaults:defaults);
+  bool get isDefault=>levels==null&&!fill&&opacity==.12&&showTrendLine;
   static bool valid(List<double> values)=>values.isNotEmpty&&values.length<=32&&
     values.every((v)=>v.isFinite&&v.abs()<=10000)&&values.toSet().length==values.length;
-  Map<String,Object?> encode()=>{'levels':levels,'fill':fill,'opacity':opacity};
+  Map<String,Object?> encode()=>{'levels':levels,'fill':fill,'opacity':opacity,
+    if(!showTrendLine)'showTrendLine':false};
   static ChartTimeZoneSettings decode(Object? raw){
-    if(raw is! Map||raw.length!=3||!raw.containsKey('levels')||raw['fill'] is! bool||
-      raw['opacity'] is! num)throw const FormatException('Invalid time zone settings');
+    if(raw is! Map||raw.keys.any((k)=>!const ['levels','fill','opacity','showTrendLine'].contains(k))||
+      !raw.containsKey('levels')||raw['fill'] is! bool||raw['opacity'] is! num||
+      (raw.containsKey('showTrendLine')&&raw['showTrendLine'] is! bool))throw const FormatException('Invalid time zone settings');
     final alpha=(raw['opacity'] as num).toDouble();
     if(!alpha.isFinite||alpha<0||alpha>1)throw const FormatException('Invalid time zone opacity');
     final data=raw['levels'];
@@ -228,9 +234,10 @@ class ChartTimeZoneSettings {
       if(!valid(values))throw const FormatException('Invalid time zone levels');
       values=List.unmodifiable(values);
     }
-    return ChartTimeZoneSettings(levels:values,fill:raw['fill'] as bool,opacity:alpha);
+    return ChartTimeZoneSettings(levels:values,fill:raw['fill'] as bool,opacity:alpha,
+      showTrendLine:(raw['showTrendLine'] as bool?)??true);
   }
-  static ChartTimeZoneSettings? parse(String text,{required bool fill,required double opacity}){
+  static ChartTimeZoneSettings? parse(String text,{required bool fill,required double opacity,bool showTrendLine=true}){
     final values=<double>[];
     for(final part in text.trim().split(RegExp(r'[,;\s،]+'))){
       final v=double.tryParse(part);
@@ -238,7 +245,7 @@ class ChartTimeZoneSettings {
       values.add(v);
     }
     if(!valid(values)||!opacity.isFinite||opacity<0||opacity>1)return null;
-    return ChartTimeZoneSettings(levels:List.unmodifiable(values),fill:fill,opacity:opacity);
+    return ChartTimeZoneSettings(levels:List.unmodifiable(values),fill:fill,opacity:opacity,showTrendLine:showTrendLine);
   }
 }
 
