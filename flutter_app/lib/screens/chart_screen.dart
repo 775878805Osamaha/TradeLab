@@ -155,6 +155,9 @@ class _ChartScreenState extends State<ChartScreen>
   ChartKind _chartKind = ChartKind.candles;
   int _rangeTicks = 1000;
   bool _replay = false;
+  (int, ChartMode)? _replayAnchorScope;
+  bool get _choosingReplayAnchor => !_replay && !_loading && _totalBars > 1 &&
+    _replayAnchorScope == (_loadRevision, _mode);
   bool _drawing = false;
   bool _drawingsVisible = true;
   bool _drawingsLocked = false;
@@ -1981,15 +1984,57 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
-  void _toggleReplay() {
+  void _chooseReplayAnchor() {
+    if (_replay || _loading || _totalBars < 2) return;
+    _momentum.stop();
+    _finishDrawingDrag();
+    setState(() {
+      _replayAnchorScope = (_loadRevision, _mode);
+      _crosshair = null;
+      _studyCrosshairX = null;
+    });
+  }
+
+  void _pickReplayAnchor({
+    required Offset position,
+    required double plotWidth,
+    required double priceHeight,
+    required int displayCount,
+    required List<int> renderedTimestamps,
+  }) {
+    if (!_choosingReplayAnchor || !position.isFinite ||
+        position.dx < 0 || position.dx >= plotWidth ||
+        position.dy < 0 || position.dy >= priceHeight) return;
+    final currentTimes = _mode == ChartMode.range
+      ? _rangeBarTimestamps : _actualTimestamps;
+    if (!identical(renderedTimestamps, currentTimes)) return;
+    // Figure the index from the live geometry (which can include the
+    // unfinished Range bar), but let only confirmed bars start Replay.
+    final picked = ChartCrosshairSnap.resolve(viewport: _viewport,
+      touchX: position.dx, plotWidth: plotWidth, candleCount: displayCount).index;
+    if (picked == null || picked >= currentTimes.length || currentTimes[picked] <= 0) {
+      return;
+    }
+    if (picked >= _totalBars - 1) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('اختر شمعة أقدم ليتبقى ما يمكن تشغيله.')));
+      return;
+    }
+    _toggleReplay(startThrough: picked + 1);
+  }
+
+  void _toggleReplay({int? startThrough}) {
     _momentum.stop();
     if (_totalBars < 2) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('حمّل شمعتين مكتملتين على الأقل قبل بدء Replay.')));
       return;
     }
+    if (startThrough != null && (_replay || startThrough < 1 ||
+        startThrough >= _totalBars)) return;
     if (_replay) _recordTraining();
     setState(() {
+        _replayAnchorScope = null;
         _stopPlayback();
         if (!_replay) {
           _training.clear();
@@ -2017,7 +2062,7 @@ class _ChartScreenState extends State<ChartScreen>
           _rectangles..clear()..addAll(_analysisRectangles);
         }
         _replay = !_replay;
-        _visibleThrough = math.max(1, _totalBars ~/ 2);
+        _visibleThrough = startThrough ?? math.max(1, _totalBars ~/ 2);
         if (_replay) {
           _training.moveTo(_replayMarketCandles, _visibleThrough);
         } else {
@@ -2558,6 +2603,7 @@ class _ChartScreenState extends State<ChartScreen>
       _applyIndicatorPreferences(preset.indicators);
       if (!preset.indicatorOnly) {
         _chartKind = preset.kind!;
+        _replayAnchorScope = null;
         _mode = _chartKind == ChartKind.heikinAshi ? ChartMode.heikinAshi : ChartMode.candles;
         _panelSettings = preset.panel!;
         _scaleSettings = preset.scale!;
@@ -3415,6 +3461,7 @@ class _ChartScreenState extends State<ChartScreen>
             setState(() {
               _chartKind = kind;
               if (_mode != nextMode) _studyVerticalZoom.clear();
+              _replayAnchorScope = null;
               _mode = nextMode;
               _manualPriceScale = null;
               if (reload) {
@@ -4909,6 +4956,9 @@ class _ChartScreenState extends State<ChartScreen>
               onPressed: _showIndicatorCatalog),
           action(icon: Icons.calendar_month_outlined,
               label: 'الانتقال إلى تاريخ', onPressed: _goToChartDate),
+          if (!_replay && _totalBars > 1)
+            action(icon: Icons.flag_outlined, label: 'اختيار بداية Replay من الشارت',
+              active: _choosingReplayAnchor, onPressed: _chooseReplayAnchor),
           action(icon: Icons.table_chart_outlined,
               label: 'نافذة البيانات', onPressed: _showDataWindow),
           if(!_replay&&_mode!=ChartMode.range)
@@ -5044,6 +5094,8 @@ class _ChartScreenState extends State<ChartScreen>
   Widget _buildChartScaffold(BuildContext context, BoxConstraints bounds) {
     final colors = Theme.of(context).colorScheme;
     final candles = _displayCandles;
+    final timestampsForReplayPick = _mode == ChartMode.range
+      ? _rangeBarTimestamps : _actualTimestamps;
     final plotWidth = math.max(1.0, bounds.maxWidth - 61);
     // Synchronize once before building the price plot, legend and studies.
     _resizePlot(plotWidth, candles.length);
@@ -5072,6 +5124,17 @@ class _ChartScreenState extends State<ChartScreen>
               : 'مدى $_rangeTicks · اربط حساب cTrader للحصول على تيكات BID الحقيقية',
               style: const TextStyle(fontSize: 11, color: TradeColors.blue)),
         ),
+      if (_choosingReplayAnchor)
+        Material(color: colors.secondaryContainer, child: Semantics(
+          liveRegion: true,
+          child: Row(key: const Key('replay-anchor-picker'), children: [
+            const SizedBox(width: 12),
+            const Expanded(child: Text('المس شمعة لتبدأ Replay منها.')),
+            TextButton(key: const Key('replay-anchor-cancel'),
+              onPressed: () => setState(() => _replayAnchorScope = null),
+              child: const Text('إلغاء')),
+          ]),
+        )),
       if (_loading) const LinearProgressIndicator(minHeight: 2),
       if (_loadError != null && _liveRequested)
         MaterialBanner(content: Text(_loadError!), actions: [
@@ -5131,7 +5194,7 @@ class _ChartScreenState extends State<ChartScreen>
               _gestureFocalX = details.localFocalPoint.dx;
               _gestureFocalY = details.localFocalPoint.dy;
               _finishDrawingDrag();
-              if (_drawing && !_drawingsLocked && _drawingsVisible &&
+              if (!_choosingReplayAnchor && _drawing && !_drawingsLocked && _drawingsVisible &&
                   !_eraserMode && !_rulerMode && details.pointerCount == 1) {
                 final scale = _priceScale(candles, plotWidth, constraints.maxHeight);
                 final rectangleHit = PriceRectangleGeometry.hitTest(
@@ -5315,12 +5378,12 @@ class _ChartScreenState extends State<ChartScreen>
             // Drawing points must be committed immediately. A reset
             // double-tap recognizer delays ordinary taps and can consume two
             // nearby intentional anchors as a zoom reset.
-            onDoubleTap: _drawing || _sharedCrosshairX != null ? null : () {
+            onDoubleTap: _choosingReplayAnchor || _drawing || _sharedCrosshairX != null ? null : () {
               _momentum.stop();
               setState(() { _viewport = _freshViewport(); _crosshair = null; _studyCrosshairX = null; });
             },
             onLongPressStart: (details) {
-              if (candles.isEmpty || !details.localPosition.isFinite ||
+              if (_choosingReplayAnchor || candles.isEmpty || !details.localPosition.isFinite ||
                   details.localPosition.dx<0 || details.localPosition.dy<0 ||
                   details.localPosition.dx > plotWidth ||
                   details.localPosition.dy > priceScale.height) return;
@@ -5337,6 +5400,15 @@ class _ChartScreenState extends State<ChartScreen>
                 details.localPosition.dy.clamp(0.0, priceScale.height).toDouble()));
             },
             onTapUp: (details) {
+              if (_choosingReplayAnchor) {
+                _pickReplayAnchor(position: details.localPosition,
+                  plotWidth: plotWidth,
+                  priceHeight: priceScale.height -
+                    (sharedRuler ? 0 : ChartTimeRulerPainter.height),
+                  displayCount: candles.length,
+                  renderedTimestamps: timestampsForReplayPick);
+                return;
+              }
               // Inspection is dismissed by an explicit tap, not finger lift.
               if (_sharedCrosshairX != null) {
                 setState(() { _crosshair = null; _studyCrosshairX = null; });

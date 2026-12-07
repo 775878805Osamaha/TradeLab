@@ -541,7 +541,28 @@ void main() {
         expect(viewport().barWidth, ChartViewport.defaultBarWidth);
         await capture('time-reset-after');
         evidence.last['centerCandleIndexBeforeReset'] = centerBeforeReset!;
-        evidence.last['centerCandleIndexAfterReset'] = centerAfterReset!;
+        final selectedIndex = centerAfterReset!;
+        evidence.last['centerCandleIndexAfterReset'] = selectedIndex;
+        final chooseStart = find.byTooltip('اختيار بداية Replay من الشارت');
+        await tester.ensureVisible(chooseStart);
+        await tester.tap(chooseStart);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('replay-anchor-picker')), findsOneWidget);
+        await capture('replay-pick-start');
+        final pickBounds = tester.getRect(chart);
+        final anchorX = viewport().chartX(index: selectedIndex,
+          candleCount: count, plotWidth: plotWidth);
+        await tester.tapAt(Offset(pickBounds.left + anchorX, pickBounds.center.dy));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('replay-play-pause')), findsOneWidget);
+        final dynamic replayPainter = tester.widget<CustomPaint>(find.descendant(
+          of: chart, matching: find.byType(CustomPaint)).first).painter;
+        expect(replayPainter.candles.length, selectedIndex + 1);
+        await capture('replay-picked-anchor');
+        evidence.last['selectedCandleIndex'] = selectedIndex;
+        evidence.last['revealedCandles'] = replayPainter.candles.length as int;
+        evidence.last['sourceCandleCount'] = count;
+
 
         File('${dir.path}/$prefix.json').writeAsStringSync(jsonEncode({
           'source':'actual TradeLab ChartScreen rendered by Flutter widget test',

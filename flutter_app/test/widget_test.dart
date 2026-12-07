@@ -1563,6 +1563,89 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('pick exact Replay start on the price chart without revealing future bars',
+      (tester) async {
+    var requests = 0;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      requests++;
+      return http.Response(jsonEncode(List.generate(100, (i) {
+        final time = DateTime.utc(2026,1,1).millisecondsSinceEpoch + i * 900000;
+        final price = 35000 + i;
+        return [time, '$price', '${price + 4}', '${price - 2}', '${price + 1}',
+          '1', time + 899999];
+      })), 200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+
+    final button = find.byTooltip('اختيار بداية Replay من الشارت');
+    final picker = find.byKey(const Key('replay-anchor-picker'));
+    final active = find.byKey(const Key('replay-play-pause'));
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    dynamic painter() => tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    List<dynamic> displayed() => painter().candles as List<dynamic>;
+    Offset onBar(int index) {
+      final bounds = tester.getRect(chart);
+      final viewport = painter().viewport as ChartViewport;
+      return Offset(bounds.left + viewport.chartX(index: index,
+        candleCount: displayed().length, plotWidth: bounds.width - 61),
+        bounds.center.dy);
+    }
+    Future<void> arm() async {
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(picker, findsOneWidget);
+    }
+    final loaded = displayed();
+    expect(loaded.length, 100);
+    await arm();
+    await tester.tap(find.byKey(const Key('replay-anchor-cancel')));
+    await tester.pumpAndSettle();
+    expect(picker, findsNothing);
+    expect(active, findsNothing);
+
+    await arm();
+    final bounds = tester.getRect(chart);
+    await tester.tapAt(Offset(bounds.right - 65, bounds.center.dy));
+    await tester.pumpAndSettle();
+    expect(picker, findsOneWidget, reason: 'Empty space cannot start Replay');
+    await tester.tapAt(onBar(99));
+    await tester.pumpAndSettle();
+    expect(picker, findsOneWidget, reason: 'One future candle must remain');
+    expect(active, findsNothing);
+    await tester.tapAt(onBar(85));
+    await tester.pumpAndSettle();
+    expect(picker, findsNothing);
+    expect(active, findsOneWidget);
+    expect(displayed().length, 86);
+    expect(displayed().last, same(loaded[85]));
+    expect(displayed(), isNot(contains(loaded[86])));
+    await tester.tap(find.byTooltip('تقدم شمعة'));
+    await tester.pumpAndSettle();
+    expect(displayed().length, 87);
+    expect(displayed().last, same(loaded[86]));
+    final exit = find.byTooltip('إغلاق Replay');
+    await tester.ensureVisible(exit);
+    await tester.tap(exit);
+    await tester.pumpAndSettle();
+    expect(displayed().length, 100);
+    expect(picker, findsNothing);
+    expect(requests, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('analysis hub retains Binance candles and starts Replay without refetch',
       (tester) async {
     var historyRequests = 0;
