@@ -506,6 +506,11 @@ class _ChartScreenState extends State<ChartScreen>
     return _actualTimestamps.isEmpty ? 'لم تصل شموع موثقة من Binance' :
       'شموع Binance · آخر شمعة ${_utcMinuteLabel(_actualTimestamps.last)}';
   }
+  int? get _rangeProjectionIndex =>
+      _mode == ChartMode.range && !_replay &&
+          _actualRange.length == _closedRangeBarCount + 1
+      ? _closedRangeBarCount : null;
+
   int get _totalBars {
     if (!_liveRequested) return 0;
     // Replay counts completed Range bars only; an optional forming candle
@@ -1824,7 +1829,8 @@ class _ChartScreenState extends State<ChartScreen>
   /// Execution uses authentic raw OHLC, even when the UI displays
   /// Heikin-Ashi. Never execute on smoothed, synthetic candle prices.
   List<TradeCandle> get _replayMarketCandles =>
-      _mode == ChartMode.range ? _actualRange : _actualCandles;
+      _mode == ChartMode.range
+          ? CandlePrefix(_actualRange, _closedRangeBarCount) : _actualCandles;
 
   void _recordTraining() {
     _trainingSaveDebounce?.cancel();
@@ -5242,7 +5248,7 @@ class _ChartScreenState extends State<ChartScreen>
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           color: TradeColors.blue.withValues(alpha: .07),
           child: Text(_liveRequested
-              ? 'مدى $_rangeTicks نقطة · ${!_rangeSourceSupported ? 'غير مدعوم لهذا المصدر' : _loading && _actualRange.isEmpty ? 'تحميل صفحات BID الموثقة' : _actualRange.isEmpty ? 'لا توجد تيكات BID موثقة' : _closedRangeBarCount == 0 ? 'شمعة قيد التكوين من BID؛ جرّب مدى أصغر' : 'شموع محسوبة من تيكات BID لـ cTrader'}'
+              ? 'مدى $_rangeTicks نقطة · ${!_rangeSourceSupported ? 'غير مدعوم لهذا المصدر' : _loading && _actualRange.isEmpty ? 'تحميل صفحات BID الموثقة' : _actualRange.isEmpty ? 'لا توجد تيكات BID موثقة' : _closedRangeBarCount == 0 ? 'شمعة قيد التكوين من BID؛ جرّب مدى أصغر' : _rangeProjectionIndex != null ? 'تيكات BID من cTrader · آخر شمعة قيد التكوين' : 'شموع محسوبة من تيكات BID لـ cTrader'}'
               : 'مدى $_rangeTicks · اربط حساب cTrader للحصول على تيكات BID الحقيقية',
               style: const TextStyle(fontSize: 11, color: TradeColors.blue)),
         ),
@@ -5726,6 +5732,7 @@ class _ChartScreenState extends State<ChartScreen>
                   kind: _chartKind,
                   timeframe: _timeframe,
                   rangeMode: _mode == ChartMode.range,
+                  rangeProjectionIndex: _rangeProjectionIndex,
                   showTimeRuler: !sharedRuler,
                   timestamps: _mode == ChartMode.range
                       ? _rangeBarTimestamps : _actualTimestamps,
@@ -6366,6 +6373,7 @@ class _CandleChartPainter extends CustomPainter {
     required this.kind,
     required this.timeframe,
     required this.rangeMode,
+    required this.rangeProjectionIndex,
     required this.showTimeRuler,
     required this.timestamps,
     required this.dark,
@@ -6401,6 +6409,7 @@ class _CandleChartPainter extends CustomPainter {
   final List<int> timestamps;
   final String timeframe;
   final bool rangeMode;
+  final int? rangeProjectionIndex;
   final bool showTimeRuler;
   final bool dark;
   final ChartViewport viewport;
@@ -6501,19 +6510,25 @@ class _CandleChartPainter extends CustomPainter {
       ..color = Color(symbolSettings.borderBear)
       ..strokeWidth = 1.0
       ..style = PaintingStyle.stroke;
+    Paint projectionPaint(Paint original, double opacity) => Paint()
+      ..color = original.color.withValues(alpha: original.color.a * opacity)
+      ..strokeWidth = original.strokeWidth
+      ..style = original.style;
     if (ChartSeriesRenderer.handles(kind)) {
       ChartSeriesRenderer.paint(canvas, kind, candles, viewport, scale,
         symbolSettings, axis, start, ending);
     } else for (var i = start; i < ending; i++) {
       final candle = candles[i];
+      final projecting = i == rangeProjectionIndex;
       final rising = symbolSettings.colorByPreviousClose && i > 0
           ? candle.close >= candles[i - 1].close : candle.positive;
       final centerX = viewport.chartX(
         index: i, candleCount: candles.length, plotWidth: axis);
       if (centerX < -viewport.barWidth || centerX > axis + viewport.barWidth) continue;
       if (symbolSettings.wickVisible) {
+        final wick = rising ? positiveWick : negativeWick;
         canvas.drawLine(Offset(centerX, y(candle.high)), Offset(centerX, y(candle.low)),
-          rising ? positiveWick : negativeWick);
+          projecting ? projectionPaint(wick, .62) : wick);
       }
       final openY = y(candle.open);
       final closeY = y(candle.close);
@@ -6522,10 +6537,12 @@ class _CandleChartPainter extends CustomPainter {
         centerX + viewport.barWidth * .34, math.max(openY + 1, closeY + 1),
       );
       if (symbolSettings.bodyVisible) {
-        canvas.drawRect(bodyRect, rising ? positiveBody : negativeBody);
+        final body = rising ? positiveBody : negativeBody;
+        canvas.drawRect(bodyRect, projecting ? projectionPaint(body, .35) : body);
       }
       if (symbolSettings.borderVisible) {
-        canvas.drawRect(bodyRect, rising ? positiveBorder : negativeBorder);
+        final border = rising ? positiveBorder : negativeBorder;
+        canvas.drawRect(bodyRect, projecting ? projectionPaint(border, .72) : border);
       }
     }
     final overlaySeries=<(ChartOverlayPlot,List<double?>?)>[
@@ -7050,6 +7067,7 @@ class _CandleChartPainter extends CustomPainter {
       old.candles != candles || old.timestamps != timestamps || old.kind != kind ||
       old.dark != dark || old.viewport != viewport ||
       old.timeframe != timeframe || old.rangeMode != rangeMode ||
+      old.rangeProjectionIndex != rangeProjectionIndex ||
       old.showTimeRuler != showTimeRuler ||
       old.panel != panel ||
       old.scaleSettings != scaleSettings ||
