@@ -42,6 +42,7 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
   int tickRequests = 0;
   var clock = DateTime.utc(2026, 11, 30, 12);
   final windows = <(int, int)>[];
+  final requests = <String>[];
   final api = MarketApi(client: MockClient((request) async {
     final path = request.url.path;
     if (request.url.host == 'api.binance.com')
@@ -49,6 +50,7 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
     expect(request.headers['authorization'], 'Bearer read-only-mock-session');
     final query = request.url.queryParameters;
     final requested = query['accountId'] ?? account;
+    requests.add('${request.url.path}@$requested');
     if (path == '/v1/ticks') {
       tickRequests++;
       final start = int.parse(query['from']!);
@@ -174,12 +176,15 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
     expect(candles().last.close, 2348.50);
     if (interruption == _Interruption.brokerSwitch) {
       controller.chooseAccount(alternate);
-      await tester.pumpAndSettle();
-      expect(tickRequests, 3);
-      expect(candles().last.close, 2448.50);
+      expect(controller.accountId, alternate);
+      await tester.pump();
       releaseOld.complete();
       await tester.pumpAndSettle();
-      expect(controller.accountId, alternate);
+      final visible = tester.widgetList<Text>(find.byType(Text))
+          .map((widget) => widget.data).whereType<String>().join(' | ');
+      expect(requests, contains('/v1/ticks@$alternate'),
+          reason: 'Requests: $requests. Visible chart: $visible');
+      expect(tickRequests, 3);
       expect(candles().last.close, 2448.50,
           reason: 'A late quote from the first broker cannot draw on the second.');
     } else {
