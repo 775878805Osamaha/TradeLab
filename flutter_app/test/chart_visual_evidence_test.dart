@@ -33,6 +33,26 @@ Future<void> loadEvidenceFont(String family, String variable) async {
   await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
 }
 
+// The picture's timeframe label must agree with every fixture candle.
+const _fixtureIntervalsMs = {'1m': 60000, '15m': 900000};
+
+http.Response _evidenceKlines(Uri uri) {
+  final interval = uri.queryParameters['interval'];
+  final period = _fixtureIntervalsMs[interval];
+  if (period == null) {
+    throw StateError('No capture fixture for Binance interval: $interval');
+  }
+  final start = (1700000000000 ~/ period) * period;
+  return http.Response(jsonEncode(List.generate(120, (i) {
+    final ms = start + i * period;
+    final open = 35000 + 60 * math.sin(i * .2) + i;
+    final close = open + (i.isEven ? 15 : -12);
+    return [ms, open.toStringAsFixed(2), (math.max(open, close) + 8).toStringAsFixed(2),
+      (math.min(open, close) - 8).toStringAsFixed(2),
+      close.toStringAsFixed(2), '1', ms + period - 1];
+  })), 200);
+}
+
 // Test-only store: deliberately isolated from the user's database.
 class _EvidenceJournalStore implements PaperJournalStore {
   @override
@@ -61,6 +81,18 @@ class _EvidenceJournalStore implements PaperJournalStore {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['TRADELAB_CAPTURE_EVIDENCE'] == '1';
+  test('render fixtures match the requested timeframe', () {
+    for (final entry in _fixtureIntervalsMs.entries) {
+      final uri = Uri.https('api.binance.com', '/api/v3/klines',
+          {'interval': entry.key});
+      final bars = jsonDecode(_evidenceKlines(uri).body) as List;
+      final first = bars.first as List;
+      final second = bars[1] as List;
+      expect((first[0] as int) % entry.value, 0);
+      expect((second[0] as int) - (first[0] as int), entry.value);
+      expect((first[6] as int) - (first[0] as int), entry.value - 1);
+    }
+  });
   setUpAll(() async {
     if (!enabled) return;
     await loadEvidenceFont('Roboto','EVIDENCE_ROBOTO');
@@ -75,13 +107,7 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final market = MarketController(api: MarketApi(client: MockClient((request) async {
         if (request.url.path == '/api/v3/klines') {
-          return http.Response(jsonEncode(List.generate(120, (i) {
-            final ms = 1700000000000 + i * 900000;
-            final open = 35000 + 60 * math.sin(i * .2) + i;
-            final close = open + (i.isEven ? 15 : -12);
-            return [ms, open.toStringAsFixed(2), (math.max(open, close) + 8).toStringAsFixed(2),
-              (math.min(open, close) - 8).toStringAsFixed(2), close.toStringAsFixed(2), '1', ms + 899999];
-          })), 200);
+          return _evidenceKlines(request.url);
         }
         return http.Response('{"error":"offline test fixture"}', 503);
       })));
@@ -145,15 +171,7 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
         final client = MockClient((request) async {
           if (request.url.path == '/api/v3/klines') {
-            return http.Response(jsonEncode(List.generate(120, (i) {
-              final ms = 1700000000000 + i * 900000;
-              final open = 35000 + 60 * math.sin(i * .2) + i;
-              final close = open + (i.isEven ? 15 : -12);
-              return [ms, open.toStringAsFixed(2),
-                (math.max(open,close)+8).toStringAsFixed(2),
-                (math.min(open,close)-8).toStringAsFixed(2),
-                close.toStringAsFixed(2), '1', ms+899999];
-            })), 200);
+            return _evidenceKlines(request.url);
           }
           return http.Response('{"error":"offline test fixture"}',503);
         });
@@ -397,6 +415,8 @@ void main() {
         File('${dir.path}/$prefix.json').writeAsStringSync(jsonEncode({
           'source':'actual TradeLab ChartScreen rendered by Flutter widget test',
           'market_data':'synthetic offline Binance-shaped fixture, not external quotes',
+          'fixture_symbol':'BINANCE:BTCUSDT','fixture_interval':'1m',
+          'fixture_interval_ms':_fixtureIntervalsMs['1m'],
           'visual_parity_verified':false,'device_fps_verified':false,
           'font_scope':'CI Roboto, Noto Sans Arabic and Flutter MaterialIcons; not native Android font verification',
           'captures':evidence,'git_sha':Platform.environment['GITHUB_SHA'],
