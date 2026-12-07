@@ -485,6 +485,42 @@ void main() {
     await tester.tap(find.byKey(const Key('replay-trade-confirm')));
     await tester.pumpAndSettle();
 
+    final back = find.byTooltip('رجوع شمعة');
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(chartCandles(), hasLength(2),
+        reason: 'Stepping back must not delete the entry at candle two.');
+    expect(find.text('هذه النقطة تسبق صفقات تدريب. اختر شمعة أحدث أو ابدأ جلسة جديدة.'),
+        findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('صفقاتي (1)'), findsOneWidget);
+    final slider = find.byKey(const Key('replay-position-slider'));
+    final apply = find.byKey(const Key('replay-position-apply'));
+    final sliderBounds = tester.getRect(slider);
+    final ltr = Directionality.of(tester.element(slider)) == TextDirection.ltr;
+    await tester.tapAt(Offset(
+      ltr ? sliderBounds.left + 14 : sliderBounds.right - 14,
+      sliderBounds.center.dy,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('replay-position-trade-warning')), findsOneWidget);
+    expect(tester.widget<TextButton>(apply).onPressed, isNull);
+    expect(chartCandles(), hasLength(2));
+    Navigator.of(tester.element(sheet)).pop();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('تقدم شمعة'));
+    await tester.pumpAndSettle();
+    expect(chartCandles(), hasLength(3));
+    await tester.tap(back);
+    await tester.pumpAndSettle();
+    expect(chartCandles(), hasLength(2),
+        reason: 'It is safe to rewind to, but not before, the open entry.');
+
     final reselect = find.byKey(const Key('replay-pick-in-session'));
     await tester.tap(reselect);
     await tester.pumpAndSettle();

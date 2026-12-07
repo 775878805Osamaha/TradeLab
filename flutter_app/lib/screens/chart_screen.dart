@@ -1872,6 +1872,17 @@ class _ChartScreenState extends State<ChartScreen>
     if (!_replay) return;
     if (_totalBars < 1) return;
     final next = requestedCount.clamp(1, _totalBars).toInt();
+    if (next < _visibleThrough && _replayCutoffWouldChangeTrades(next)) {
+      if (_playing) {
+        setState(_stopPlayback);
+        _recordTraining();
+      }
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(const SnackBar(
+        content: Text(_replayTradeCutoffWarning)));
+      return;
+    }
     _momentum.stop();
     setState(() {
       if (!keepIntrabarInterval || next >= _totalBars) _stopPlayback();
@@ -6133,9 +6144,21 @@ class _ChartScreenState extends State<ChartScreen>
                       onChanged: (value) => update(() => destination = value.round()),
                     )),
                     TextButton(key: const Key('replay-position-apply'),
-                      onPressed: destination == visible ? null : () => select('seek', destination),
+                      onPressed: destination == visible ||
+                          _replayCutoffWouldChangeTrades(destination)
+                        ? null : () => select('seek', destination),
                       child: const Text('انتقال')),
                   ]),
+                if (destination < visible &&
+                    _replayCutoffWouldChangeTrades(destination))
+                  const Padding(
+                    key: Key('replay-position-trade-warning'),
+                    padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(_replayTradeCutoffWarning),
+                    ),
+                  ),
                 ListTile(
                   key: const Key('replay-start-at-time'),
                   leading: const Icon(Icons.event_outlined),
