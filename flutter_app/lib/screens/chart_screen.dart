@@ -3471,6 +3471,8 @@ class _ChartScreenState extends State<ChartScreen>
         _selectDrawingMode(tool:ChartDrawingTool.fibResistanceFan);
       case DrawingCatalogKind.resistanceArcs:
         _selectDrawingMode(tool:ChartDrawingTool.fibResistanceArcs);
+      case DrawingCatalogKind.fibonacciCircles:
+        _selectDrawingMode(tool:ChartDrawingTool.fibCircles);
       case DrawingCatalogKind.fibonacciChannel:
         _selectDrawingMode(tool: ChartDrawingTool.fibonacciChannel);
       case DrawingCatalogKind.flatTopBottom:
@@ -5300,6 +5302,8 @@ class _ChartScreenState extends State<ChartScreen>
                       end: _secondChannelAnchor ?? anchor,
                       offsetAnchor: _secondChannelAnchor == null
                           ? null : anchor,
+                      resistanceSettings:_drawingTool==ChartDrawingTool.fibCircles?
+                        ChartResistanceSettings.circleDefaults:ChartResistanceSettings.standard,
                     ));
                     _selectedPattern = _patterns.length - 1;
                     _selectedLine = null;
@@ -5972,7 +5976,8 @@ class _CandleChartPainter extends CustomPainter {
           }
           for(final ratio in settings.levels){
             ratioLabel(ratio,drawing.tool==ChartDrawingTool.fibResistanceFan?
-              a+Offset(delta.dx,delta.dy*ratio):b-delta*ratio);
+              a+Offset(delta.dx,delta.dy*ratio):drawing.tool==ChartDrawingTool.fibCircles?
+              a+delta/2+Offset(0,delta.dy.abs()*ratio/2):b-delta*ratio);
           }
           if(drawing.tool==ChartDrawingTool.fibResistanceFan){
             for(final ratio in settings.timeLevels.where((v)=>v!=1||!settings.levels.contains(1))){

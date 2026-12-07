@@ -30,6 +30,17 @@ void main(){
     expect(result?.levels,[.382,1]);expect(result?.timeLevels,[.33,.66]);
     expect(result?.reverse,isTrue);expect(tester.takeException(),isNull);
   });
+  testWidgets('circle settings expose levels without redundant full-circle control',(tester)async{
+    ChartResistanceSettings? result;
+    await open(tester,ChartDrawingTool.fibCircles,(v)=>result=v);
+    expect(find.byKey(const Key('resistance-circle')),findsNothing);
+    expect(find.byKey(const Key('resistance-time-levels')),findsNothing);
+    await tester.enterText(find.byKey(const Key('resistance-levels')),'0.236,0.618,1');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('resistance-apply')));await tester.pumpAndSettle();
+    expect(result?.levels,[.236,.618,1]);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('arc settings expose full circle without time-ratio field',(tester)async{
     ChartResistanceSettings? result;
     await open(tester,ChartDrawingTool.fibResistanceArcs,(v)=>result=v);

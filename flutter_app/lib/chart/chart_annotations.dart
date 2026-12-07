@@ -4,13 +4,13 @@ enum ChartDrawingTool {
   horizontal, trendLine, fibonacci,
   ray, extendedLine, horizontalRay, verticalLine, parallelChannel,
   crossLine, infoLine, fibonacciExtension,
-  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork, schiffPitchfork, trendFibTime, fibResistanceFan, fibResistanceArcs;
+  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork, schiffPitchfork, trendFibTime, fibResistanceFan, fibResistanceArcs, fibCircles;
 
   bool get oneAnchor =>
       this == horizontalRay || this == verticalLine || this == crossLine;
   bool get threeAnchors => this == parallelChannel || this == fibonacciExtension ||
       this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork || this == modifiedSchiffPitchfork || this == schiffPitchfork || this == trendFibTime;
-  bool get resistanceTool=>this==fibResistanceFan||this==fibResistanceArcs;
+  bool get resistanceTool=>this==fibResistanceFan||this==fibResistanceArcs||this==fibCircles;
   bool get timeProjectionTool=>this==fibonacciTimeZone||this==trendFibTime;
   bool get configurableChannel=>this==parallelChannel||this==fibonacciChannel;
   bool get pitchforkTool=>this==pitchfork||this==modifiedSchiffPitchfork||this==schiffPitchfork;
@@ -258,6 +258,7 @@ class ChartResistanceSettings {
   final List<double> levels,timeLevels;
   final bool showTrendLine,reverse,fullCircle;
   static const standard=ChartResistanceSettings();
+  static const circleDefaults=ChartResistanceSettings(levels:[.236,.382,.5,.618,.786,1,1.618,2.618,3.618,4.236,4.618]);
   static bool valid(List<double> values)=>values.isNotEmpty&&values.length<=11&&
     values.every((v)=>v.isFinite&&v>=0&&v<=20)&&values.toSet().length==values.length;
   static bool _same(List<double> a,List<double> b)=>a.length==b.length&&

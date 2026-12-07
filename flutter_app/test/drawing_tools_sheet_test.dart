@@ -21,7 +21,7 @@ void main() {
     expect(gann.where((t) => t.implemented),
         [DrawingCatalogKind.fibonacciRetracement, DrawingCatalogKind.fibonacciExtension,
           DrawingCatalogKind.fibonacciChannel, DrawingCatalogKind.fibonacciTimeZone,
-          DrawingCatalogKind.resistanceFan, DrawingCatalogKind.fibonacciTime, DrawingCatalogKind.resistanceArcs]);
+          DrawingCatalogKind.resistanceFan, DrawingCatalogKind.fibonacciTime, DrawingCatalogKind.fibonacciCircles, DrawingCatalogKind.resistanceArcs]);
   });
 
   test('trend tools preserve the exact 17-card RTL order and support flags', () {
