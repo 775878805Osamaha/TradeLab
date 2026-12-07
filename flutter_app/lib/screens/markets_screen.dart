@@ -48,6 +48,29 @@ class _MarketsScreenState extends State<MarketsScreen> {
     return value != null && value.isFinite && value > 0 ? value : null;
   }
 
+  String _signed(double value) {
+    if (value.abs() < .005) return '0.00';
+    return '${value > 0 ? '+' : ''}${value.toStringAsFixed(2)}';
+  }
+
+  Widget _dailyLine(BuildContext context, TradeSymbol symbol, MarketDailyChange? change) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final neutral = Theme.of(context).colorScheme.onSurfaceVariant;
+    final amount = change?.amount ?? 0;
+    final ink = amount.abs() < .005 ? neutral : amount > 0
+      ? (dark ? const Color(0xFF5ED6B7) : const Color(0xFF047660))
+      : (dark ? const Color(0xFFFF8A95) : const Color(0xFFB02231));
+    return Tooltip(
+      message: change == null ? 'التغيّر اليومي غير متاح من المصدر'
+        : 'التغيّر عن إغلاق اليوم السابق بتوقيت UTC · Binance',
+      child: FittedBox(fit: BoxFit.scaleDown,
+        child: Text(change == null ? '—' : '${_signed(change.amount)} (${_signed(change.percent)}%)',
+          key: Key('watchlist-daily-${symbol.code}'),
+          textDirection: TextDirection.ltr,
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: ink))),
+    );
+  }
+
   List<TradeSymbol> get _visible {
     final rows = _watchlist.visible(
       query: _search.text, favoritesOnly: _favoritesOnly,
@@ -147,7 +170,7 @@ class _MarketsScreenState extends State<MarketsScreen> {
             style: TextButton.styleFrom(foregroundColor: _quoteAscending == null
                 ? colors.onSurfaceVariant : colors.primary,
                 padding: const EdgeInsets.symmetric(horizontal: 5)),
-            label: const Text('آخر سعر', maxLines: 1),
+            label: const Text('آخر سعر · تغيّر يومي', maxLines: 1),
           ),
           const SizedBox(width: 44),
         ])),
@@ -166,6 +189,7 @@ class _MarketsScreenState extends State<MarketsScreen> {
                 itemBuilder: (context, index) {
                   final symbol = rows[index];
                   final quote = _quoteFor(symbol);
+                  final change = widget.controller.dailyChangeFor(symbol);
                   return Material(color: colors.surface, child: InkWell(
                     key: Key('watchlist-row-${symbol.code}'),
                     onTap: widget.onOpenSymbol == null ? null : () => widget.onOpenSymbol!(symbol),
@@ -214,12 +238,11 @@ class _MarketsScreenState extends State<MarketsScreen> {
                             key: Key('watchlist-quote-${symbol.code}'),
                             textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                        Text(switch ((symbol.source, quote != null)) {
-                          (TradeSource.ctrader, true) => 'BID · cTrader',
-                          (TradeSource.ctrader, false) => widget.controller.ctraderConnected
+                        if (quote != null) _dailyLine(context, symbol, change),
+                        if (quote == null) Text(switch (symbol.source) {
+                          TradeSource.ctrader => widget.controller.ctraderConnected
                               ? 'لم يصل سعر' : 'يتطلب الربط',
-                          (TradeSource.binance, true) => 'Binance',
-                          (TradeSource.binance, false) => 'لم يصل سعر',
+                          TradeSource.binance => 'لم يصل سعر',
                         }, maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 10, color: colors.onSurfaceVariant)),
                       ])),

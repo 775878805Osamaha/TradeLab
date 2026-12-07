@@ -79,6 +79,7 @@ jobs:
             test/market_candle_store_test.dart \
             test/market_api_test.dart \
             test/market_account_layout_test.dart \
+            test/market_daily_change_test.dart \
             test/ctrader_closed_bar_cutoff_test.dart \
             test/replay_training_session_test.dart \
             test/replay_training_archive_test.dart \

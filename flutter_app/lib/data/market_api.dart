@@ -456,6 +456,11 @@ class MarketApi {
         if (row is! List || row.length < 7) throw const FormatException();
         final ts = (row[0] as num).toInt();
         final closeAt = (row[6] as num).toInt();
+        // Binance daily klines use UTC by default. Only accept a full
+        // calendar day's duration for this interval, not an intraday fragment.
+        if (timeframe == '1D' && closeAt != ts + const Duration(days: 1).inMilliseconds - 1) {
+          throw const FormatException();
+        }
         // Exclude the current, unclosed candle to keep Replay look-ahead-free.
         if (closeAt >= end) return null;
         return MarketBar(ts, TradeCandle(double.parse('${row[1]}'), double.parse('${row[2]}'),

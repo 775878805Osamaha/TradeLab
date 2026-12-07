@@ -120,8 +120,16 @@ void main() {
       addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final market = MarketController(api: MarketApi(client: MockClient((request) async {
+      final market = MarketController(clock: () => DateTime.utc(2026, 12, 7, 12),
+          api: MarketApi(client: MockClient((request) async {
         if (request.url.path == '/api/v3/klines') {
+          if (request.url.queryParameters['interval'] == '1d') {
+            final open = DateTime.utc(2026, 12, 6).millisecondsSinceEpoch;
+            final symbol = request.url.queryParameters['symbol'];
+            final close = symbol == 'BTCUSDT' ? '34900.00' : '2100.00';
+            return http.Response(jsonEncode([[open, close, close, close, close,
+              '1', open + 86400000 - 1]]), 200);
+          }
           return _evidenceKlines(request.url);
         }
         if (request.url.path == '/api/v3/ticker/price') {
@@ -195,6 +203,8 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('35048.69'), findsOneWidget);
           expect(find.text('2015.44'), findsOneWidget);
+          expect(find.text('+148.69 (+0.43%)'), findsOneWidget);
+          expect(find.text('-84.56 (-4.03%)'), findsOneWidget);
           expect(tester.getTopLeft(find.byKey(const Key('watchlist-row-BTCUSDT'))).dy,
             lessThan(tester.getTopLeft(find.byKey(const Key('watchlist-row-XAUUSD'))).dy));
           await capture('watchlist-sorted-prices');
