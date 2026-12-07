@@ -6953,6 +6953,7 @@ class _ReplayStartTimeDialogState extends State<_ReplayStartTimeDialog> {
     title: const Text('بداية Replay بالتاريخ (UTC)'),
     content: Column(mainAxisSize: MainAxisSize.min, children: [
       const Text('تُعرض أقرب شمعة متاحة قبل تأكيد الاختيار.'),
+      const SizedBox(height: 10),
       TextField(key: const Key('replay-time-input'), controller: _input,
         textDirection: TextDirection.ltr,
         decoration: InputDecoration(labelText: 'التاريخ والوقت', hintText: _label(0)),

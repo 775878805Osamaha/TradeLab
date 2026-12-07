@@ -238,9 +238,7 @@ void main() {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          theme:(dark?TradeTheme.dark():TradeTheme.light()).copyWith(
-            textTheme:(dark?TradeTheme.dark():TradeTheme.light()).textTheme.apply(
-              fontFamily:'Roboto',fontFamilyFallback:['Noto Sans Arabic'])),
+          theme: _evidenceShellTheme(dark ? TradeTheme.dark() : TradeTheme.light()),
           builder:(context,child)=>Directionality(textDirection:TextDirection.rtl,
             child:child??const SizedBox.shrink()),
           home:RepaintBoundary(key:key,child:Scaffold(body:ChartScreen(
