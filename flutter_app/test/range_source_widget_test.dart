@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
@@ -43,14 +42,18 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
   var clock = DateTime.utc(2026, 11, 30, 12);
   final windows = <(int, int)>[];
   final requests = <String>[];
-  final api = MarketApi(client: MockClient((request) async {
+  final badHeaders = <String>[];
+  final api = MarketApi(client: _FixtureClient((request) async {
     final path = request.url.path;
     if (request.url.host == 'api.binance.com')
       return http.Response('[]', 200);
-    expect(request.headers['authorization'], 'Bearer read-only-mock-session');
     final query = request.url.queryParameters;
     final requested = query['accountId'] ?? account;
     requests.add('${request.url.path}@$requested');
+    if (request.headers['authorization'] != 'Bearer read-only-mock-session') {
+      badHeaders.add('${request.url.path}@$requested');
+      return http.Response('{}', 401);
+    }
     if (path == '/v1/ticks') {
       tickRequests++;
       final start = int.parse(query['from']!);
@@ -124,6 +127,7 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
   }));
   final controller = MarketController(api: api, clock: () => clock);
   addTearDown(controller.dispose);
+  addTearDown(() => expect(badHeaders, isEmpty));
   await controller.initialize(enableDeepLinks: false);
   expect(controller.ctraderConnected, isTrue);
 
@@ -255,4 +259,23 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
       reason:
           'The last genuine closed bar must not be mistaken for a projection');
   expect(tester.takeException(), isNull);
+}
+
+// Respond independently to concurrent read-only requests. An intentionally
+// delayed quote response must not serialize unrelated account metadata reads.
+class _FixtureClient extends http.BaseClient {
+  _FixtureClient(this.respond);
+  final Future<http.Response> Function(http.BaseRequest) respond;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    request.finalize();
+    final response = await respond(request);
+    return http.StreamedResponse(
+      Stream.value(response.bodyBytes),
+      response.statusCode,
+      headers: response.headers,
+      request: request,
+    );
+  }
 }
