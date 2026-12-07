@@ -1096,7 +1096,7 @@ void main() {
     final catalog=find.byKey(const Key('drawing-rail-open-catalog'));
     await tester.ensureVisible(catalog);await tester.tap(catalog);await tester.pumpAndSettle();
     final search=find.byKey(const Key('drawing-tools-search'));
-    await tester.enterText(search,'عمودي');await tester.pumpAndSettle();
+    await tester.enterText(search,'رأسي');await tester.pumpAndSettle();
     final tool=find.byKey(const Key('drawing-tool-verticalLine'));
     await tester.ensureVisible(tool);await tester.tap(tool);await tester.pumpAndSettle();
     final bounds=tester.getRect(chart),v=painter().viewport as ChartViewport;
