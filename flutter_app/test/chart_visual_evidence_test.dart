@@ -569,13 +569,27 @@ void main() {
         await tester.tap(find.byKey(const Key('replay-pick-in-session')));
         await tester.pumpAndSettle();
         expect(find.text('المس شمعة ظاهرة لتعود إليها.'), findsOneWidget);
-        await capture('replay-reselect');
         final earlier = selectedIndex - 5;
         final currentBounds = tester.getRect(chart);
         final earlierX = viewport().chartX(index: earlier,
           candleCount: selectedIndex + 1, plotWidth: plotWidth);
-        await tester.tapAt(Offset(currentBounds.left + earlierX, currentBounds.center.dy));
+        final target = Offset(currentBounds.left + earlierX, currentBounds.center.dy);
+        final hover = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
+        final cutLine = find.byKey(const Key('replay-cut-line'));
+        final blank = Offset(currentBounds.right - 64, currentBounds.center.dy);
+        await hover.addPointer(location: blank);
+        await hover.moveTo(blank - const Offset(1, 0));
         await tester.pumpAndSettle();
+        expect(cutLine, findsNothing, reason: 'No Replay marker in future whitespace');
+        await hover.moveTo(target + const Offset(2, 0));
+        await tester.pumpAndSettle();
+        expect(cutLine, findsOneWidget);
+        expect(tester.getCenter(cutLine).dx, closeTo(target.dx, 1e-6));
+        await capture('replay-reselect');
+        await hover.removePointer();
+        await tester.tapAt(target);
+        await tester.pumpAndSettle();
+        expect(cutLine, findsNothing);
         expect(find.byKey(const Key('replay-anchor-picker')), findsNothing);
         final dynamic reseekPainter = tester.widget<CustomPaint>(find.descendant(
           of: chart, matching: find.byType(CustomPaint)).first).painter;

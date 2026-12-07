@@ -157,6 +157,7 @@ class _ChartScreenState extends State<ChartScreen>
   bool _replay = false;
   (int, ChartMode, bool)? _replayAnchorScope;
   String? _replayAnchorWarning;
+  final _replayAnchorPointer = ValueNotifier<Offset?>(null);
   bool get _canChooseReplayAnchor => !_loading && _totalBars > 1 &&
     (!_replay || _visibleThrough > 1);
   bool get _choosingReplayAnchor => _canChooseReplayAnchor &&
@@ -1771,6 +1772,7 @@ class _ChartScreenState extends State<ChartScreen>
     _replayTimer?.cancel();
     _closedCandleTimer?.cancel();
     _momentum.dispose();
+    _replayAnchorPointer.dispose();
     super.dispose();
   }
 
@@ -1996,6 +1998,7 @@ class _ChartScreenState extends State<ChartScreen>
       return;
     }
     _momentum.stop();
+    _replayAnchorPointer.value = null;
     _finishDrawingDrag();
     if (_replay && _playing) {
       _stopPlayback();
@@ -2009,6 +2012,14 @@ class _ChartScreenState extends State<ChartScreen>
     });
   }
 
+  ({double x, int? index})? _resolveReplayAnchor(Offset position,
+      double plotWidth, double priceHeight, int displayCount) {
+    if (!position.isFinite || position.dx < 0 || position.dx >= plotWidth ||
+        position.dy < 0 || position.dy >= priceHeight) return null;
+    return ChartCrosshairSnap.resolve(viewport: _viewport,
+      touchX: position.dx, plotWidth: plotWidth, candleCount: displayCount);
+  }
+
   void _pickReplayAnchor({
     required Offset position,
     required double plotWidth,
@@ -2016,16 +2027,14 @@ class _ChartScreenState extends State<ChartScreen>
     required int displayCount,
     required List<int> renderedTimestamps,
   }) {
-    if (!_choosingReplayAnchor || !position.isFinite ||
-        position.dx < 0 || position.dx >= plotWidth ||
-        position.dy < 0 || position.dy >= priceHeight) return;
+    if (!_choosingReplayAnchor) return;
     final currentTimes = _mode == ChartMode.range
       ? _rangeBarTimestamps : _actualTimestamps;
     if (!identical(renderedTimestamps, currentTimes)) return;
     // Figure the index from the live geometry (which can include the
     // unfinished Range bar), but let only confirmed bars start Replay.
-    final picked = ChartCrosshairSnap.resolve(viewport: _viewport,
-      touchX: position.dx, plotWidth: plotWidth, candleCount: displayCount).index;
+    final picked = _resolveReplayAnchor(
+      position, plotWidth, priceHeight, displayCount)?.index;
     if (picked == null || picked >= currentTimes.length || currentTimes[picked] <= 0) {
       return;
     }
@@ -5212,8 +5221,22 @@ class _ChartScreenState extends State<ChartScreen>
           final priceScale = _priceScale(candles, plotWidth, constraints.maxHeight);
           final readout = ChartCandleReadout.resolve(candles, _viewport, plotWidth,
             touchX: _sharedCrosshairX);
-          return Listener(
-            onPointerDown: (_) => _momentum.stop(),
+          final timeRulerHeight = sharedRuler ? 0.0 : ChartTimeRulerPainter.height;
+          final replayPickHeight = priceScale.height - timeRulerHeight;
+          void previewReplay(Offset position) {
+            if (_choosingReplayAnchor) _replayAnchorPointer.value = position;
+          }
+          return MouseRegion(
+            onHover: _choosingReplayAnchor ? (e) => previewReplay(e.localPosition) : null,
+            onExit: _choosingReplayAnchor ? (_) => _replayAnchorPointer.value = null : null,
+            child: Listener(
+            onPointerDown: (event) {
+              _momentum.stop();
+              previewReplay(event.localPosition);
+            },
+            onPointerMove: _choosingReplayAnchor ? (e) => previewReplay(e.localPosition) : null,
+            onPointerUp: _choosingReplayAnchor ? (_) => _replayAnchorPointer.value = null : null,
+            onPointerCancel: _choosingReplayAnchor ? (_) => _replayAnchorPointer.value = null : null,
             child: Stack(children: [
           Positioned.fill(child: GestureDetector(
             key: const Key('chart-gesture-area'),
@@ -5437,8 +5460,7 @@ class _ChartScreenState extends State<ChartScreen>
               if (_choosingReplayAnchor) {
                 _pickReplayAnchor(position: details.localPosition,
                   plotWidth: plotWidth,
-                  priceHeight: priceScale.height -
-                    (sharedRuler ? 0 : ChartTimeRulerPainter.height),
+                  priceHeight: replayPickHeight,
                   displayCount: candles.length,
                   renderedTimestamps: timestampsForReplayPick);
                 return;
@@ -5700,6 +5722,30 @@ class _ChartScreenState extends State<ChartScreen>
                 ]),
               ),
             ))),
+          if (_choosingReplayAnchor)
+            Positioned(left: 0, right: 61, top: 0, bottom: timeRulerHeight,
+              child: IgnorePointer(child: ValueListenableBuilder<Offset?>(
+                valueListenable: _replayAnchorPointer,
+                builder: (context, position, _) {
+                  final snap = position == null ? null : _resolveReplayAnchor(
+                    position, plotWidth, replayPickHeight, candles.length);
+                  final index = snap?.index;
+                  if (snap == null || index == null || index >= _totalBars - 1 ||
+                      index >= timestampsForReplayPick.length ||
+                      timestampsForReplayPick[index] <= 0) return const SizedBox.shrink();
+                  return Stack(clipBehavior: Clip.hardEdge, children: [
+                    Positioned(top: 0, bottom: 0, left: snap.x - 1, width: 2,
+                      child: const ColoredBox(key: Key('replay-cut-line'),
+                        color: TradeColors.blue)),
+                    Positioned(top: 30, left: snap.x - 10,
+                      child: const DecoratedBox(
+                        decoration: BoxDecoration(color: TradeColors.blue,
+                          borderRadius: BorderRadius.all(Radius.circular(3))),
+                        child: SizedBox(width: 20, height: 18,
+                          child: Icon(Icons.content_cut, size: 13, color: Colors.white)))),
+                  ]);
+                },
+              ))),
           if (candles.isNotEmpty)
             Positioned(right: 0, top: 0,
               bottom: (sharedRuler ? 0 : ChartTimeRulerPainter.height) +
@@ -5807,7 +5853,7 @@ class _ChartScreenState extends State<ChartScreen>
           if (_drawing && _selectedRectangle != null &&
               _selectedRectangle! < _rectangles.length && candles.isNotEmpty)
             _buildRectangleFloatingToolbar(constraints.maxWidth),
-          ]));
+          ])));
         }),
       ),
       if (sharedRuler&&!allCollapsed) _studyResizeHandle(),
