@@ -1678,6 +1678,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(displayed().length, 80);
     expect(displayed().last, same(loaded[79]));
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    final randomStart = find.byKey(const Key('replay-random-start'));
+    expect(tester.widget<ListTile>(randomStart).enabled, isTrue);
+    await tester.tap(randomStart);
+    await tester.pumpAndSettle();
+    final randomCut = displayed().length;
+    expect(randomCut, inInclusiveRange(1, 79));
+    expect(displayed().last, same(loaded[randomCut - 1]));
+    expect(displayed(), isNot(contains(loaded[randomCut])));
     final exit = find.byTooltip('إغلاق Replay');
     await tester.ensureVisible(exit);
     await tester.tap(exit);

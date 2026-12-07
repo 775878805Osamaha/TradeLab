@@ -612,6 +612,19 @@ void main() {
         await captureRoute('replay-start-at-time', 'replay-time-dialog-evidence');
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('replay-options')));
+        await tester.pumpAndSettle();
+        final randomStart = find.byKey(const Key('replay-random-start'));
+        expect(randomStart, findsOneWidget);
+        await captureRoute('replay-random-start', 'replay-options-evidence');
+        await tester.tap(randomStart);
+        await tester.pumpAndSettle();
+        final dynamic randomPainter = tester.widget<CustomPaint>(find.descendant(
+          of: chart, matching: find.byType(CustomPaint)).first).painter;
+        expect(randomPainter.candles.length, inInclusiveRange(1, earlier));
+        expect(tester.getSize(replayBar).height, 49);
+        evidence.last['previouslyRevealed'] = earlier + 1;
+        evidence.last['revealedAtRandomStart'] = randomPainter.candles.length as int;
         File('${dir.path}/$prefix.json').writeAsStringSync(jsonEncode({
           'source':'actual TradeLab ChartScreen rendered by Flutter widget test',
           'market_data':'synthetic offline Binance-shaped fixture, not external quotes',

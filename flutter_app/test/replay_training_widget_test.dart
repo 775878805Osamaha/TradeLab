@@ -126,6 +126,10 @@ void main() {
     await tester.tap(more);
     await tester.pumpAndSettle();
     expect(find.textContaining('صفقاتي (1)'), findsOneWidget);
+    final random = tester.widget<ListTile>(find.byKey(const Key('replay-random-start')));
+    expect(random.enabled, isFalse,
+      reason: 'A trade at the current cutoff must not be rolled back by random selection.');
+    expect(random.onTap, isNull);
     await tester.tap(find.byKey(const Key('replay-practice-list')));
     await tester.pumpAndSettle();
     expect(find.text('صفقات التدريب التاريخية'), findsOneWidget);

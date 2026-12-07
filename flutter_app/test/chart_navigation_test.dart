@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_navigation.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
@@ -53,6 +55,19 @@ void main() {
     expect(ChartNavigation.withinMinutes(values, 4, t(4), t(4)), isNull);
     expect(ChartNavigation.withinMinutes(values, 4, t(0), t(3)), isNull);
     expect(ChartNavigation.withinMinutes(values, 4, t(8), t(3)), isNull);
+  });
+
+  test('random Replay cut excludes the current bar and protects practice events', () {
+    final random = math.Random(34);
+    int? pick(int visible, int minimum) => ChartNavigation.randomEarlierCutoff(
+      visibleCount: visible, earliestSafeCount: minimum, random: random);
+    expect(pick(0, 1), isNull);
+    expect(pick(1, 1), isNull);
+    expect(pick(10, 10), isNull);
+    expect(pick(10, 11), isNull);
+    expect(pick(10, 9), 9);
+    final sampled = {for (var i = 0; i < 200; i++) pick(10, 6)};
+    expect(sampled, {6, 7, 8, 9});
   });
 
   test('nearest Replay time uses the visible prefix, earlier tie and real gaps', () {

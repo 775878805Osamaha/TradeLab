@@ -5923,6 +5923,23 @@ class _ChartScreenState extends State<ChartScreen>
     !_olderLoading && !_historyExhausted &&
     (_mode != ChartMode.range || _training.trades.isEmpty);
 
+  final _replayRandom = math.Random();
+
+  int get _earliestRetainedReplayCutoff => _training.trades.fold<int>(1,
+    (cutoff, trade) => math.max(cutoff,
+      1 + math.max(trade.entryIndex, trade.exitIndex ?? trade.entryIndex)));
+
+  bool get _canPickRandomReplayBar => _replay &&
+    _earliestRetainedReplayCutoff < math.min(_visibleThrough, _totalBars);
+
+  void _pickRandomReplayBar() {
+    if (!_canPickRandomReplayBar) return;
+    final cutoff = ChartNavigation.randomEarlierCutoff(
+      visibleCount: math.min(_visibleThrough, _totalBars),
+      earliestSafeCount: _earliestRetainedReplayCutoff, random: _replayRandom);
+    if (cutoff != null) _seekReplay(cutoff, followCursor: true);
+  }
+
   Future<void> _openReplayOptions() async {
     if (!_replay || _totalBars == 0) return;
     if (_choosingReplayAnchor) setState(() => _replayAnchorScope = null);
@@ -5943,8 +5960,9 @@ class _ChartScreenState extends State<ChartScreen>
         builder: (context, update) {
           void select(String action, [int? bar]) =>
             Navigator.pop(sheetContext, (action: action, bar: bar));
-          return SingleChildScrollView(key: const Key('replay-options-sheet'),
-            child: Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          return RepaintBoundary(key: const Key('replay-options-evidence'),
+            child: SingleChildScrollView(key: const Key('replay-options-sheet'),
+              child: Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 ListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 12),
@@ -5971,6 +5989,17 @@ class _ChartScreenState extends State<ChartScreen>
                   title: const Text('اختيار بداية بتاريخ ووقت'),
                   enabled: _canChooseReplayAnchor,
                   onTap: _canChooseReplayAnchor ? () => select('date') : null,
+                ),
+                ListTile(
+                  key: const Key('replay-random-start'),
+                  leading: const Icon(Icons.shuffle),
+                  title: const Text('شمعة عشوائية'),
+                  subtitle: Text(_canPickRandomReplayBar
+                    ? 'من الشموع الظاهرة سابقًا'
+                    : _visibleThrough <= 1 ? 'لا توجد شمعة أقدم ظاهرة'
+                    : 'لا توجد شمعة أقدم متاحة دون تغيير صفقات التدريب'),
+                  enabled: _canPickRandomReplayBar,
+                  onTap: _canPickRandomReplayBar ? () => select('random') : null,
                 ),
                 ListTile(
                   key: const Key('replay-practice-order'),
@@ -6000,7 +6029,7 @@ class _ChartScreenState extends State<ChartScreen>
                     enabled: _canRequestOlderReplay,
                     onTap: _canRequestOlderReplay ? () => select('older') : null,
                   ),
-              ])));
+              ]))));
         },
       )));
     if (!mounted || !_replay || revision != _loadRevision ||
@@ -6015,6 +6044,11 @@ class _ChartScreenState extends State<ChartScreen>
         }
       case 'date':
         await _chooseReplayStartByDate();
+      case 'random':
+        final current = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+        if (count == _totalBars && visible == _visibleThrough && identical(times, current)) {
+          _pickRandomReplayBar();
+        }
       case 'order':
         await _openTrainingOrderDialog();
       case 'trades':

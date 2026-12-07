@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 /// Only provider-supported time intervals can be selected or saved.
 abstract final class ChartNavigation {
@@ -40,6 +41,18 @@ abstract final class ChartNavigation {
     return date.year == parts[0] && date.month == parts[1] &&
       date.day == parts[2] && date.hour == parts[3] && date.minute == parts[4]
       ? date : null;
+  }
+
+  /// Uniformly pick an earlier revealed Replay cutoff (a candle count).
+  /// The lower limit protects practice entries and exits already recorded.
+  static int? randomEarlierCutoff({
+    required int visibleCount,
+    required int earliestSafeCount,
+    required math.Random random,
+  }) {
+    final first = math.max(1, earliestSafeCount);
+    final choices = visibleCount - first;
+    return choices <= 0 ? null : first + random.nextInt(choices);
   }
 
   /// The closest confirmed timestamp in the offered prefix, with ties
