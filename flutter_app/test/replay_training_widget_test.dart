@@ -426,6 +426,8 @@ void main() {
     final more = find.byKey(const Key('replay-options'));
     final sheet = find.byKey(const Key('replay-options-sheet'));
     final order = find.byKey(const Key('replay-practice-order'));
+    final firstAvailable = find.byKey(const Key('replay-first-available'));
+    final returnCurrent = find.byKey(const Key('replay-return-to-current'));
     final chart = find.byKey(const Key('chart-gesture-area'));
     for (final width in [320.0, 390.0]) {
       await tester.binding.setSurfaceSize(Size(width, 844));
@@ -458,6 +460,25 @@ void main() {
     expect(sheet, findsOneWidget);
     expect(tester.getSize(chart).height, chartHeight);
     expect(find.byKey(const Key('replay-position-slider')), findsOneWidget);
+    List<TradeCandle> chartCandles() {
+      final dynamic plot = tester.widget<CustomPaint>(
+        find.descendant(of: chart, matching: find.byType(CustomPaint)).first,
+      ).painter;
+      return plot.candles as List<TradeCandle>;
+    }
+    expect(chartCandles(), hasLength(2));
+    await tester.ensureVisible(firstAvailable);
+    await tester.tap(firstAvailable);
+    await tester.pumpAndSettle();
+    expect(chartCandles(), hasLength(1));
+    expect(chartCandles().single.close, 35100);
+    expect(sheet, findsNothing);
+    await tester.tap(find.byTooltip('تقدم شمعة'));
+    await tester.pumpAndSettle();
+    expect(chartCandles(), hasLength(2));
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(order);
     await tester.tap(order);
     await tester.pumpAndSettle();
     expect(find.text('صفقة تدريب داخل Replay'), findsOneWidget);
@@ -487,6 +508,9 @@ void main() {
     expect(random.enabled, isFalse,
       reason: 'A trade at the current cutoff must not be rolled back by random selection.');
     expect(random.onTap, isNull);
+    expect(tester.widget<ListTile>(firstAvailable).enabled, isFalse,
+        reason: 'Returning to the first candle must not roll back a trade.');
+    await tester.ensureVisible(find.byKey(const Key('replay-practice-list')));
     await tester.tap(find.byKey(const Key('replay-practice-list')));
     await tester.pumpAndSettle();
     expect(find.text('صفقات التدريب التاريخية'), findsOneWidget);
@@ -494,6 +518,16 @@ void main() {
     await tester.tap(find.text('إغلاق').last);
     await tester.pumpAndSettle();
 
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(returnCurrent);
+    await tester.tap(returnCurrent);
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(bar, findsNothing);
+    expect(chartCandles(), hasLength(4));
+    expect(chartCandles().last.close, 35400);
+    expect(find.byTooltip('تشغيل Replay داخل الشارت'), findsOneWidget);
     expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

@@ -2136,7 +2136,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _toggleReplay({int? startThrough}) {
     _momentum.stop();
-    if (_totalBars < 2) {
+    if (!_replay && _totalBars < 2) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('حمّل شمعتين مكتملتين على الأقل قبل بدء Replay.')));
       return;
@@ -6079,6 +6079,9 @@ class _ChartScreenState extends State<ChartScreen>
     (cutoff, trade) => math.max(cutoff,
       1 + math.max(trade.entryIndex, trade.exitIndex ?? trade.entryIndex)));
 
+  bool get _canUseFirstReplayBar => _canChooseReplayAnchor &&
+      _replay && _visibleThrough > 1 && !_replayCutoffWouldChangeTrades(1);
+
   bool get _canPickRandomReplayBar => _replay &&
     _earliestRetainedReplayCutoff < math.min(_visibleThrough, _totalBars);
 
@@ -6141,6 +6144,16 @@ class _ChartScreenState extends State<ChartScreen>
                   onTap: _canChooseReplayAnchor ? () => select('date') : null,
                 ),
                 ListTile(
+                  key: const Key('replay-first-available'),
+                  leading: const Icon(Icons.first_page),
+                  title: const Text('أول شمعة متاحة'),
+                  subtitle: Text(_replayCutoffWouldChangeTrades(1)
+                    ? 'لا يمكن الرجوع إليها دون تغيير صفقات التدريب'
+                    : 'من البيانات المحمّلة على هذا الشارت'),
+                  enabled: _canUseFirstReplayBar,
+                  onTap: _canUseFirstReplayBar ? () => select('first') : null,
+                ),
+                ListTile(
                   key: const Key('replay-random-start'),
                   leading: const Icon(Icons.shuffle),
                   title: const Text('شمعة عشوائية'),
@@ -6189,6 +6202,13 @@ class _ChartScreenState extends State<ChartScreen>
                     enabled: _canRequestOlderReplay,
                     onTap: _canRequestOlderReplay ? () => select('older') : null,
                   ),
+                const Divider(height: 12),
+                ListTile(
+                  key: const Key('replay-return-to-current'),
+                  leading: const Icon(Icons.last_page),
+                  title: const Text('إنهاء Replay والعودة للشارت الحالي'),
+                  onTap: () => select('current'),
+                ),
               ]))));
         },
       )));
@@ -6204,6 +6224,14 @@ class _ChartScreenState extends State<ChartScreen>
         }
       case 'date':
         await _chooseReplayStartByDate();
+      case 'first':
+        final current = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+        if (count == _totalBars && visible == _visibleThrough &&
+            identical(times, current) && _canUseFirstReplayBar) {
+          _seekReplay(1, followCursor: true);
+        }
+      case 'current':
+        _toggleReplay();
       case 'random':
         final current = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
         if (count == _totalBars && visible == _visibleThrough && identical(times, current)) {
