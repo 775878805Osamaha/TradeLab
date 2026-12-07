@@ -214,6 +214,26 @@ void main() {
     expect(ChartLineGeometry.strokes(tool:ChartDrawingTool.fibCircles,start:a,end:b,bounds:Rect.zero),isEmpty);
     expect(ChartResistanceSettings.circleDefaults.levels.length,11);
   });
+  test('line dash phase stays continuous across curved segments and resets at gaps',(){
+    const chain=<ChartStroke>[
+      (start:Offset(0,10),end:Offset(3,10)),
+      (start:Offset(3,10),end:Offset(11,10)),
+      (start:Offset(20,20),end:Offset(31,20)),
+    ];
+    expect(ChartLineGeometry.styledStrokes(chain,ChartStrokeStyle.solid,1),chain);
+    final dashed=ChartLineGeometry.styledStrokes(chain,ChartStrokeStyle.dashed,1).toList();
+    expect(dashed,[
+      (start:const Offset(0,10),end:const Offset(3,10)),
+      (start:const Offset(3,10),end:const Offset(4,10)),
+      (start:const Offset(7,10),end:const Offset(11,10)),
+      (start:const Offset(20,20),end:const Offset(24,20)),
+      (start:const Offset(27,20),end:const Offset(31,20)),
+    ]);
+    final dotted=ChartLineGeometry.styledStrokes([(start:const Offset(0,0),end:const Offset(9,0))],ChartStrokeStyle.dotted,1).toList();
+    expect(dotted.map((s)=>s.start.dx),[0,4,8]);
+    expect(dotted.map((s)=>s.end.dx),[1,5,9]);
+    expect(ChartLineGeometry.styledStrokes(chain,ChartStrokeStyle.dashed,double.nan),isEmpty);
+  });
   test('clipped drawings never extend into the right price scale', () {
     for (final type in ChartDrawingTool.values) {
       if (type == ChartDrawingTool.fibonacci ||

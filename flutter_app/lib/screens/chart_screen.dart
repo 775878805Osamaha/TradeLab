@@ -4416,6 +4416,27 @@ class _ChartScreenState extends State<ChartScreen>
                     },
                   ),
                 ),
+                Wrap(spacing:6,children:[
+                  for(final style in ChartStrokeStyle.values)
+                    ChoiceChip(key:Key('drawing-stroke-style-${style.name}'),
+                      label:Text(switch(style){ChartStrokeStyle.solid=>'متصل',
+                        ChartStrokeStyle.dashed=>'متقطع',ChartStrokeStyle.dotted=>'منقّط'}),
+                      selected:_patterns[selected].strokeStyle==style,
+                      onSelected:(value){
+                        if(!value||_patterns[selected].strokeStyle==style)return;
+                        setState((){_saveDrawingUndo();_patterns[selected]=_patterns[selected].styled(strokeStyle:style);});
+                        updateSheet((){});
+                      }),
+                ]),
+                ListTile(
+                  title:Text('عتامة الخط: ${(_patterns[selected].strokeOpacity*100).round()}%'),
+                  subtitle:Slider(key:const Key('drawing-stroke-opacity'),
+                    min:0,max:1,divisions:100,value:_patterns[selected].strokeOpacity,
+                    onChangeStart:(_)=>_saveDrawingUndo(),onChanged:(value){
+                      setState(()=>_patterns[selected]=_patterns[selected].styled(strokeOpacity:value));
+                      updateSheet((){});
+                    }),
+                ),
                 ListTile(key:const Key('drawing-edit-coordinates'),
                   leading:const Icon(Icons.pin_drop_outlined),title:const Text('إحداثيات الرسم'),
                   onTap:()async{
@@ -5902,9 +5923,15 @@ class _CandleChartPainter extends CustomPainter {
       final color = Color(drawing.colorValue);
       final selected = selectedPattern == index;
       final drawingPaint = Paint()
-        ..color = color
+        ..color = color.withValues(alpha:color.a*drawing.strokeOpacity)
         ..strokeWidth = drawing.strokeWidth + (selected ? 1 : 0)
+        ..strokeCap = drawing.strokeStyle==ChartStrokeStyle.dotted?StrokeCap.round:StrokeCap.butt
         ..style = PaintingStyle.stroke;
+      void paintStrokes(Iterable<ChartStroke> strokes){
+        for(final stroke in ChartLineGeometry.styledStrokes(strokes,drawing.strokeStyle,drawing.strokeWidth)){
+          canvas.drawLine(stroke.start,stroke.end,drawingPaint);
+        }
+      }
       if (drawing.tool.fibonacciTool) {
         final extension = drawing.tool == ChartDrawingTool.fibonacciExtension;
         final offset = drawing.offsetAnchor;
@@ -5912,8 +5939,11 @@ class _CandleChartPainter extends CustomPainter {
           candleCount: candles.length, plotWidth: axis) : math.min(x1, x2);
         if (extension && offset != null) {
           final ox = viewport.chartX(index: offset.index, candleCount: candles.length, plotWidth: axis);
-          canvas.drawLine(Offset(x1, y1), Offset(x2, y2), drawingPaint);
-          canvas.drawLine(Offset(x2, y2), Offset(ox, y(offset.price)), drawingPaint);
+          final bounds=Rect.fromLTWH(0,0,axis,chartHeight);
+          paintStrokes([
+            ...ChartLineGeometry.strokes(tool:ChartDrawingTool.trendLine,start:Offset(x1,y1),end:Offset(x2,y2),bounds:bounds),
+            ...ChartLineGeometry.strokes(tool:ChartDrawingTool.trendLine,start:Offset(x2,y2),end:Offset(ox,y(offset.price)),bounds:bounds),
+          ]);
         }
         final endX=extension&&offset!=null?fromX+(x2-x1).abs():math.max(x1,x2);
         final (left,right)=drawing.fibSettings.bounds(fromX,endX,axis);
@@ -5922,8 +5952,7 @@ class _CandleChartPainter extends CustomPainter {
           final price = drawing.fibonacciPrice(ratio);
           final levelY = y(price);
           if(!levelY.isFinite||levelY<0||levelY>chartHeight)continue;
-          canvas.drawLine(Offset(clippedLeft, levelY),
-              Offset(clippedRight, levelY), drawingPaint);
+          paintStrokes([(start:Offset(clippedLeft,levelY),end:Offset(clippedRight,levelY))]);
           if (drawing.showLabels) {
             _text(canvas, '${(ratio * 100).toStringAsFixed(1)}% ${price.toStringAsFixed(decimals)}',
                 Offset(clippedLeft + 5, levelY - 13), color, 10);
@@ -5962,9 +5991,7 @@ class _CandleChartPainter extends CustomPainter {
             canvas.drawRect(rect,Paint()..color=color.withValues(alpha:drawing.timeZoneSettings.opacity));
           }
         }
-        for (final stroke in strokes) {
-          canvas.drawLine(stroke.start, stroke.end, drawingPaint);
-        }
+        paintStrokes(strokes);
         if(drawing.tool.resistanceTool&&drawing.showLabels){
           final settings=drawing.resistanceSettings;
           final a=settings.reverse?Offset(x2,y2):Offset(x1,y1);

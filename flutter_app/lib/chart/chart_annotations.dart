@@ -19,6 +19,7 @@ enum ChartDrawingTool {
   bool get hasRatioLabels => fibonacciTool || timeProjectionTool || this == fibonacciChannel || resistanceTool;
 }
 enum ChartAnchorEndpoint { start, end, offset }
+enum ChartStrokeStyle { solid, dashed, dotted }
 
 /// Match TradingView's optional OHLC magnet while retaining free placement.
 enum ChartMagnetMode { off, weak, strong }
@@ -296,6 +297,8 @@ class ChartPattern {
     this.offsetAnchor,
     this.colorValue = 0xFF3467E9,
     this.strokeWidth = 1.5,
+    this.strokeStyle=ChartStrokeStyle.solid,
+    this.strokeOpacity=1,
     this.showLabels = true,
     this.fibSettings=const ChartFibSettings(),
     this.pitchforkSettings=const ChartPitchforkSettings(),
@@ -311,6 +314,8 @@ class ChartPattern {
   final ChartAnchor? offsetAnchor;
   final int colorValue;
   final double strokeWidth;
+  final ChartStrokeStyle strokeStyle;
+  final double strokeOpacity;
   final bool showLabels;
   final ChartFibSettings fibSettings;
   final ChartPitchforkSettings pitchforkSettings;
@@ -343,6 +348,7 @@ class ChartPattern {
       offsetAnchor: offsetAnchor?.shifted(olderCount),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
+      strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,
       showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
 
   ChartPattern reanchored(int startIndex, int endIndex,
@@ -354,6 +360,7 @@ class ChartPattern {
           : ChartAnchor(offsetIndex ?? offsetAnchor!.index, offsetAnchor!.price),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
+      strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,
       showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
 
   ChartPattern moved(int bars, double priceDelta) => ChartPattern(
@@ -363,6 +370,7 @@ class ChartPattern {
       offsetAnchor: offsetAnchor?.moved(bars, priceDelta),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
+      strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,
       showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
 
   /// Edit one real price/bar anchor without shifting the other endpoint.
@@ -379,11 +387,12 @@ class ChartPattern {
             ? anchor : offsetAnchor,
         colorValue: colorValue,
         strokeWidth: strokeWidth,
+      strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,
         showLabels: showLabels,
         fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings,
       );
 
-  ChartPattern styled({int? colorValue, double? strokeWidth, bool? showLabels,ChartFibSettings? fibSettings,ChartPitchforkSettings? pitchforkSettings,ChartChannelSettings? channelSettings,ChartTimeZoneSettings? timeZoneSettings,ChartResistanceSettings? resistanceSettings}) =>
+  ChartPattern styled({int? colorValue, double? strokeWidth, ChartStrokeStyle? strokeStyle,double? strokeOpacity,bool? showLabels,ChartFibSettings? fibSettings,ChartPitchforkSettings? pitchforkSettings,ChartChannelSettings? channelSettings,ChartTimeZoneSettings? timeZoneSettings,ChartResistanceSettings? resistanceSettings}) =>
       ChartPattern(
         tool: tool,
         start: start,
@@ -391,6 +400,7 @@ class ChartPattern {
         offsetAnchor: offsetAnchor,
         colorValue: colorValue ?? this.colorValue,
         strokeWidth: strokeWidth ?? this.strokeWidth,
+        strokeStyle:strokeStyle??this.strokeStyle,strokeOpacity:strokeOpacity??this.strokeOpacity,
         showLabels: showLabels ?? this.showLabels,
         fibSettings:fibSettings??this.fibSettings,
         pitchforkSettings:pitchforkSettings??this.pitchforkSettings,
@@ -404,7 +414,7 @@ class ChartPattern {
   ChartPattern? withPitchforkTool(ChartDrawingTool next) {
     if (!tool.pitchforkTool || !next.pitchforkTool || offsetAnchor == null) return null;
     return ChartPattern(tool:next,start:start,end:end,offsetAnchor:offsetAnchor,
-      colorValue:colorValue,strokeWidth:strokeWidth,showLabels:showLabels,
+      colorValue:colorValue,strokeWidth:strokeWidth,strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,showLabels:showLabels,
       fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
   }
 
@@ -414,7 +424,7 @@ class ChartPattern {
       ChartAnchor? third}) => ChartPattern(
         tool: tool, start: first, end: tool.oneAnchor ? first : last,
         offsetAnchor: third, colorValue: colorValue,
-        strokeWidth: strokeWidth, showLabels: showLabels, fibSettings: fibSettings,
+        strokeWidth: strokeWidth, strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,showLabels: showLabels, fibSettings: fibSettings,
         pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
 
   /// Apply all coordinate edits atomically. Only revealed source bars are valid.
