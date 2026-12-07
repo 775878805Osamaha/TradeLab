@@ -49,6 +49,7 @@ import '../chart/chart_price_text_formatter.dart';
 import '../chart/chart_study_engine.dart';
 import '../chart/chart_study_appearance.dart';
 import '../chart/chart_overlay_appearance.dart';
+import '../chart/chart_overlay_legend.dart';
 import '../chart/chart_overlay_style_dialog.dart';
 import '../chart/chart_study_catalog.dart';
 import '../chart/chart_study_pane.dart';
@@ -2272,6 +2273,51 @@ class _ChartScreenState extends State<ChartScreen>
     });
   }
 
+  List<ChartOverlaySeries> _overlaySeriesFor(List<TradeCandle> candles){
+    final sma=_smaFor(candles),ema=_emaFor(candles);
+    final trend=_supertrendFor(candles),bands=_bollingerFor(candles);
+    return [
+      for(final (plot,values) in <(ChartOverlayPlot,List<double?>?)>[
+        (ChartOverlayPlot.sma,sma),(ChartOverlayPlot.ema,ema),
+        (ChartOverlayPlot.supertrendUp,trend?.up),(ChartOverlayPlot.supertrendDown,trend?.down),
+        (ChartOverlayPlot.bollingerBasis,bands?.basis),(ChartOverlayPlot.bollingerUpper,bands?.upper),
+        (ChartOverlayPlot.bollingerLower,bands?.lower),
+      ])
+        if(values!=null)(plot:plot,label:switch(plot){
+          ChartOverlayPlot.sma=>'SMA $_smaLength',ChartOverlayPlot.ema=>'EMA $_emaLength',_=>plot.label,
+        },values:values),
+    ];
+  }
+
+  Widget _priceOverlayLegend(List<TradeCandle> candles){
+    if(candles.isEmpty)return const SizedBox.shrink();
+    final series=_overlaySeriesFor(candles);
+    if(!series.any((s)=>_overlayAppearance.visible(s.plot)))return const SizedBox.shrink();
+    return LayoutBuilder(builder:(context,constraints){
+      final width=math.max(1.0,constraints.maxWidth-61);
+      final touch=_sharedCrosshairX;
+      final mapped=touch==null||width==_momentumPlotWidth?touch:
+        ChartCrosshairSnap.remap(previous:_viewport,next:_viewport,touchX:touch,
+          oldWidth:_momentumPlotWidth,newWidth:width,candleCount:candles.length);
+      final index=touch!=null&&mapped==null?null:
+        ChartCandleReadout.resolve(candles,_viewport,width,touchX:mapped)?.index;
+      final dark=Theme.of(context).brightness==Brightness.dark;
+      final entries=overlayLegendEntries(series,_overlayAppearance,index:index,revealedCount:candles.length);
+      final digits=_symbolSettings.digitsForTickStep(2);
+      return ChartOverlayLegend(key:const Key('chart-overlay-legend'),entries:entries,
+        background:Color(_panelSettings.resolvedBackground(dark)),
+        foreground:Color(_panelSettings.resolvedAxisInk(dark)),
+        format:(v)=>ChartPriceTextFormatter.price(v,digits),
+        onSettings:()async{
+          _momentum.stop();
+          final result=await showDialog<ChartOverlayAppearance>(context:context,
+            builder:(_)=>ChartOverlayStyleDialog(initial:_overlayAppearance));
+          if(!mounted||result==null)return;
+          _indicatorChanged(()=>_overlayAppearance=result);
+        });
+    });
+  }
+
   Future<void> _showDataWindow() async {
     _momentum.stop();
     final candles=_displayCandles;
@@ -2283,20 +2329,10 @@ class _ChartScreenState extends State<ChartScreen>
       return;
     }
     if(_playing)setState(_stopPlayback);
-    final series=<String,List<double?>>{};
-    final sma=_smaFor(candles),ema=_emaFor(candles);
-    final trend=_supertrendFor(candles),bands=_bollingerFor(candles);
-    for(final (plot,values) in <(ChartOverlayPlot,List<double?>?)>[
-      (ChartOverlayPlot.sma,sma),(ChartOverlayPlot.ema,ema),
-      (ChartOverlayPlot.supertrendUp,trend?.up),(ChartOverlayPlot.supertrendDown,trend?.down),
-      (ChartOverlayPlot.bollingerBasis,bands?.basis),(ChartOverlayPlot.bollingerUpper,bands?.upper),
-      (ChartOverlayPlot.bollingerLower,bands?.lower),
-    ]){
-      if(values==null||!_overlayAppearance.visible(plot))continue;
-      final name=switch(plot){ChartOverlayPlot.sma=>'SMA $_smaLength',
-        ChartOverlayPlot.ema=>'EMA $_emaLength',_=>plot.label};
-      series[name]=values;
-    }
+    final series=<String,List<double?>>{
+      for(final item in _overlaySeriesFor(candles))
+        if(_overlayAppearance.visible(item.plot))item.label:item.values,
+    };
     for(final study in _visibleStudies){
       for(final line in _studyValues(candles,study,_parametersFor(study))){
         if((_studyAppearance[study]??StudyAppearance.standard).visible(line.name)){
@@ -4931,6 +4967,7 @@ class _ChartScreenState extends State<ChartScreen>
         ? _rectangles[rectangleIndex] : null;
     return Column(children: [
       _referenceChartHeader(candles),
+      _priceOverlayLegend(candles),
       if (_mode == ChartMode.range)
         Container(
           width: double.infinity,

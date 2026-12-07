@@ -78,3 +78,23 @@ List<List<int>> overlayBandRuns(List<double?> upper,List<double?> lower,
   if(current.length>1)runs.add(current);
   return runs;
 }
+
+typedef ChartOverlaySeries = ({ChartOverlayPlot plot,String label,List<double?> values});
+typedef ChartOverlayLegendEntry = ({ChartOverlayPlot plot,String label,double? value,int color});
+
+/// A missing or unrevealed candle never falls back to the final value.
+List<ChartOverlayLegendEntry> overlayLegendEntries(Iterable<ChartOverlaySeries> series,
+    ChartOverlayAppearance appearance,{required int? index,required int revealedCount}){
+  return [
+    for(final item in series)
+      if(appearance.visible(item.plot))
+        (plot:item.plot,label:item.label,
+          value:_inspectedOverlayValue(item.values,index,revealedCount),
+          color:appearance.color(item.plot)),
+  ];
+}
+double? _inspectedOverlayValue(List<double?> values,int? index,int count){
+  if(index==null||index<0||index>=count||index>=values.length)return null;
+  final value=values[index];
+  return value!=null&&value.isFinite?value:null;
+}
