@@ -8,6 +8,7 @@ import 'chart_panel_settings.dart';
 import 'chart_scale_settings.dart';
 import 'chart_source_time_grid.dart';
 import 'chart_symbol_settings.dart';
+import 'chart_time_gap.dart';
 import 'chart_time_axis_label_layout.dart';
 import 'chart_viewport.dart';
 
@@ -138,6 +139,21 @@ class ChartTimeRulerPainter extends CustomPainter {
           textDirection: TextDirection.ltr, maxLines: 1)..layout();
         painter.paint(canvas, Offset(axis + 3, 4));
         painter.dispose();
+      }
+    }
+    if (crosshairX == null) {
+      final paint = Paint()
+        ..color = ink.withValues(alpha: .6)
+        ..strokeWidth = 1
+        ..strokeCap = StrokeCap.round;
+      for (final gap in ChartTimeGap.visible(timestamps: timestamps,
+          viewport: viewport, width: axis, candleCount: candleCount,
+          timeframe: timeframe, rangeMode: rangeMode)) {
+        // Two unobtrusive marks below the labels; no additional chart row.
+        for (final dx in [-2.0, 2.0]) {
+          canvas.drawLine(Offset(gap.x + dx - 1, size.height - 1),
+            Offset(gap.x + dx + 1, size.height - 6), paint);
+        }
       }
     }
     final selectedBadge = badge;

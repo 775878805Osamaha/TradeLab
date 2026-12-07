@@ -17,6 +17,9 @@ void main(){
     expect(d.valuesAt(1)['Change'],2);
     expect(d.valuesAt(1)['Change %'],closeTo(100/6,1e-9));
     expect(d.copyAt(1),contains('RSI\t67.0'));
+    expect(d.copyAt(1),contains('Previous UTC\t'));
+    expect(d.copyAt(1),contains('Previous close\t'));
+    expect(d.copyAt(0),isNot(contains('Previous UTC\t')));
     expect(()=>d.valuesAt(2),throwsRangeError);
     expect(()=>d.candles.add(TradeCandle(1,1,1,1)),throwsUnsupportedError);
     expect(d.timestampAt(2),isNull);

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import '../data/tradelab_data.dart';
+import 'chart_time_gap.dart';
 
 typedef ChartDataSelection = ({int first,int last});
 typedef ChartGapEvidence = ({double previousClose,double currentOpen,
@@ -98,22 +99,27 @@ class ChartDataWindow {
       if(delta>=0)elapsed=delta;
     }
     // Calendar and Range bars do not have a fixed elapsed-time interval.
-    final minutes=priceKind=='BID Range'?null:switch(timeframe){
-      '1m'=>1,'2m'=>2,'3m'=>3,'5m'=>5,'15m'=>15,'30m'=>30,
-      '1h'=>60,'4h'=>240,_=>null,
-    };
-    if(minutes!=null&&elapsed!=null&&elapsed>0&&elapsed%(minutes*60000)==0){
-      intervals=elapsed~/(minutes*60000);
+    final nominal=priceKind=='BID Range'?null:ChartTimeGap.nominalMs(timeframe);
+    if(nominal!=null&&elapsed!=null&&elapsed>0&&elapsed%nominal==0){
+      intervals=elapsed~/nominal;
     }
     return (previousClose:previous,currentOpen:open,priceGap:gap,
       elapsedMs:elapsed,nominalIntervals:intervals);
   }
 
-  String copyAt(int index)=>[
-    'Symbol\t$symbol','Source\t$source','Interval\t$timeframe',
-    'UTC\t${timestampAt(index)??"—"}','Replay\t$replay','Price kind\t$priceKind',
-    for(final e in valuesAt(index).entries)'${e.key}\t${format(e.value)}',
-  ].join('\n');
+  String copyAt(int index) {
+    final gap = gapAt(index);
+    return [
+      'Symbol\t$symbol','Source\t$source','Interval\t$timeframe',
+      'UTC\t${timestampAt(index)??"—"}','Replay\t$replay','Price kind\t$priceKind',
+      for(final e in valuesAt(index).entries)'${e.key}\t${format(e.value)}',
+      if (gap != null) ...[
+        'Previous UTC\t${timestampAt(index - 1) ?? "—"}',
+        'Previous close\t${format(gap.previousClose)}',
+        if (gap.elapsedMs != null) 'Elapsed milliseconds\t${gap.elapsedMs}',
+      ],
+    ].join('\n');
+  }
 
   /// Exact candle identity for navigation after an append or history prepend.
   /// Duplicate tick timestamps are possible in Range charts; ambiguous

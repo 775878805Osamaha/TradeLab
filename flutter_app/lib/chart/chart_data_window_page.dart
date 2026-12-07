@@ -99,6 +99,8 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
             ('إغلاق الشمعة السابقة',ChartDataWindow.format(gap.previousClose)),
             ('افتتاح الشمعة الحالية',ChartDataWindow.format(gap.currentOpen)),
             ('فرق الافتتاح عن الإغلاق',ChartDataWindow.format(gap.priceGap)),
+            if(d.timestampAt(_index - 1)!=null)
+              ('توقيت الشمعة السابقة UTC',d.timestampAt(_index - 1)!),
             if(gap.elapsedMs!=null)('الفاصل الزمني بالثواني',(gap.elapsedMs!/1000).toString()),
             if(gap.nominalIntervals!=null)('عدد الفترات الزمنية الاسمية',gap.nominalIntervals.toString()),
           ]) ListTile(dense:true,contentPadding:EdgeInsets.zero,

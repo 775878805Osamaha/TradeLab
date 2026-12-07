@@ -1,7 +1,25 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_axis_ticks.dart';
+import 'package:tradelab_flutter/chart/chart_time_gap.dart';
+import 'package:tradelab_flutter/chart/chart_viewport.dart';
 
 void main() {
+  test('time gap markers follow source timestamps and the revealed Replay edge', () {
+    const live = [60000, 120000, 720000, 780000];
+    const viewport = ChartViewport(barWidth: 20, rightMarginBars: 0);
+    final marks = ChartTimeGap.visible(timestamps: live, viewport: viewport,
+      width: 120, candleCount: 4, timeframe: '1m', rangeMode: false);
+    expect(marks, [(index: 2, x: 80.0, elapsedMs: 600000)]);
+    expect(ChartTimeGap.visible(timestamps: live, viewport: viewport,
+      width: 120, candleCount: 2, timeframe: '1m', rangeMode: false), isEmpty);
+    expect(ChartTimeGap.visible(timestamps: live, viewport: viewport,
+      width: 120, candleCount: 4, timeframe: '1m', rangeMode: true), isEmpty);
+    expect(ChartTimeGap.visible(timestamps: live, viewport: viewport,
+      width: 120, candleCount: 4, timeframe: '1D', rangeMode: false), isEmpty);
+    expect(ChartTimeGap.visible(timestamps: live, viewport: viewport,
+      width: 120, candleCount: 4, timeframe: '3m', rangeMode: false).single.index, 2);
+  });
+
   test('XAUUSD-like price ranges get legible 4-dollar marks', () {
     expect(ChartAxisTicks.interval(4020, 4072), 4);
     expect(ChartAxisTicks.ticks(4020, 4072).toList(),
