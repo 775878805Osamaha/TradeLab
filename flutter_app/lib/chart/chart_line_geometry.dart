@@ -130,11 +130,18 @@ class ChartLineGeometry {
         final angle=math.atan2(-d.dy,-d.dx);
         final sweep=circles||resistanceSettings.fullCircle?2*math.pi:math.pi;
         for(final ratio in resistanceSettings.levels){
-          final radius=d.distance*ratio*(circles ? .5 : 1);
-          if(!radius.isFinite||radius<1e-8)continue;
-          final steps=(radius.clamp(1.0,500.0)*sweep/3).ceil().clamp(32,256);
-          Offset point(int i)=>center+Offset(math.cos(angle-sweep/2+sweep*i/steps),
-            math.sin(angle-sweep/2+sweep*i/steps))*radius;
+          final rx=circles?d.dx.abs()*ratio/2:d.distance*ratio;
+          final ry=circles?d.dy.abs()*ratio/2:d.distance*ratio;
+          if(!rx.isFinite||!ry.isFinite||math.max(rx,ry)<1e-8)continue;
+          if(circles&&(rx<1e-8||ry<1e-8)){
+            add(segment(center-Offset(rx,ry),center+Offset(rx,ry)));continue;
+          }
+          // Separate price/time radii make the shape circular at 45 degrees.
+          // Quarter-turn sampling starts at the horizontal extremum.
+          final startAngle=circles?0.0:angle-sweep/2;
+          final steps=(((math.max(rx,ry).clamp(1.0,500.0)*sweep/3).ceil()+3)~/4*4).clamp(32,256);
+          Offset point(int i)=>center+Offset(rx*math.cos(startAngle+sweep*i/steps),
+            ry*math.sin(startAngle+sweep*i/steps));
           for(var i=0;i<steps;i++){add(segment(point(i),point(i+1)));}
         }
       }

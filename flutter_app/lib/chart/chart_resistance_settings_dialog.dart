@@ -39,7 +39,7 @@ class _ChartResistanceSettingsDialogState extends State<ChartResistanceSettingsD
       if(!_fan&&!_circles)SwitchListTile(key:const Key('resistance-circle'),title:const Text('دوائر كاملة'),
         value:_circle,onChanged:(v)=>setState(()=>_circle=v)),
     ])),
-    actions:[TextButton(onPressed:()=>Navigator.pop(context,ChartResistanceSettings.standard),child:const Text('استعادة الافتراضي')),
+    actions:[TextButton(onPressed:()=>Navigator.pop(context,_circles?ChartResistanceSettings.circleDefaults:ChartResistanceSettings.standard),child:const Text('استعادة الافتراضي')),
       TextButton(onPressed:()=>Navigator.pop(context),child:const Text('إلغاء')),
       FilledButton(key:const Key('resistance-apply'),onPressed:_draft==null?null:()=>Navigator.pop(context,_draft),child:const Text('تطبيق'))]);
 }

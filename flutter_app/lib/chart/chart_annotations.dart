@@ -258,6 +258,7 @@ class ChartResistanceSettings {
   final List<double> levels,timeLevels;
   final bool showTrendLine,reverse,fullCircle;
   static const standard=ChartResistanceSettings();
+  static const circleDefaults=ChartResistanceSettings(levels:[.236,.382,.5,.618,.786,1,1.618,2.618,3.618,4.236,4.618]);
   static bool valid(List<double> values)=>values.isNotEmpty&&values.length<=11&&
     values.every((v)=>v.isFinite&&v>=0&&v<=20)&&values.toSet().length==values.length;
   static bool _same(List<double> a,List<double> b)=>a.length==b.length&&
