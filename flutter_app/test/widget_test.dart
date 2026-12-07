@@ -143,6 +143,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('phone chart toolbar never shows a partial action at rest',
+      (tester) async {
+    await openAtPhoneSize(tester);
+    final toolbar = find.byKey(const Key('chart-toolbar-scroll'));
+    final symbol = find.byKey(const Key('symbol-picker'));
+    final interval = find.byKey(const Key('timeframe-picker'));
+    final type = find.byTooltip('نوع الشموع');
+    final replay = find.byTooltip('تشغيل Replay داخل الشارت');
+    final drawings = find.byTooltip('أدوات الرسم');
+    final analysis = find.byTooltip('محور التحليل');
+    final indicator = find.descendant(of: toolbar, matching: find.byTooltip('المؤشرات'));
+    final date = find.byTooltip('الانتقال إلى تاريخ');
+    for (final width in [320.0, 390.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 844));
+      await tester.pumpAndSettle();
+      final viewport = tester.getRect(toolbar);
+      for (final control in [symbol, interval, type, replay, drawings, analysis,
+        if (width == 390) indicator]) {
+        final bounds = tester.getRect(control);
+        expect(bounds.left, greaterThanOrEqualTo(viewport.left - .01));
+        expect(bounds.right, lessThanOrEqualTo(viewport.right + .01));
+        expect(bounds.height, greaterThanOrEqualTo(44));
+      }
+      final firstHidden = width == 320 ? indicator : date;
+      expect(tester.getRect(firstHidden).right, closeTo(viewport.left, .01));
+    }
+    await tester.ensureVisible(date);
+    await tester.tap(date);
+    await tester.pumpAndSettle();
+    expect(find.text('حمّل بيانات السوق أولًا للانتقال إلى تاريخ.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Replay cannot start without verified broker candles', (tester) async {
     await openAtPhoneSize(tester);
     await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));

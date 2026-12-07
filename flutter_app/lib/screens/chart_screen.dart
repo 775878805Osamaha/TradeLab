@@ -4793,102 +4793,122 @@ class _ChartScreenState extends State<ChartScreen>
     decoration: BoxDecoration(color: surface,
       border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))),
     height: 54,
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        TextButton(
-          key: const Key('symbol-picker'),
-          onPressed: _showSymbolPicker,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            minimumSize: const Size(0, 48)),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(_selectedSymbol.kind == InstrumentKind.gold
-                ? 'GOLD' : _symbol,
-                textDirection: TextDirection.ltr,
-                style: TextStyle(fontSize: 16,
-                    color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w800)),
-            Text(_symbol, textDirection: TextDirection.ltr,
-                style: const TextStyle(fontSize: 10,
-                    color: Color(0xFF9B9B9B))),
-          ]),
-        ),
-        TextButton(
-          key: const Key('timeframe-picker'),
-          onPressed: _showTimeframePicker,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            minimumSize: const Size(0, 48)),
-          child: Text(_timeframe == '1m' ? '1 دق' : _timeframe,
-            style: TextStyle(fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: Theme.of(context).colorScheme.onSurface)),
-        ),
-        // Most used controls remain in the first 390dp; extra tools scroll.
-        _iconAction(icon: Icons.more_horiz,
-            label: 'نوع الشموع', onPressed: _showChartTypePicker),
-        _iconAction(icon: Icons.replay_circle_filled_outlined,
-            label: _replay ? 'إغلاق Replay' : 'تشغيل Replay داخل الشارت',
-            active: _replay, onPressed: _toggleReplay),
-        _iconAction(icon: Icons.edit_outlined,
-            label: 'أدوات الرسم', active: _drawing,
-            onPressed: _showDrawingTools),
-        _iconAction(icon: Icons.tune_outlined,
-            label: 'محور التحليل', onPressed: _showAnalysisHub),
-        _iconAction(icon: Icons.functions, label: 'المؤشرات',
-            active: _showIndicators || _showEma || _showSupertrend || _showBollinger || _activeStudies.isNotEmpty,
-            onPressed: _showIndicatorCatalog),
-        _iconAction(icon: Icons.calendar_month_outlined,
-            label: 'الانتقال إلى تاريخ', onPressed: _goToChartDate),
-        _iconAction(icon: Icons.table_chart_outlined,
-            label: 'نافذة البيانات', onPressed: _showDataWindow),
-        if(!_replay&&_mode!=ChartMode.range)
-          _iconAction(icon:Icons.bookmarks_outlined,label:'علامات الشارت',onPressed:_showBookmarks),
-        if (_hasSelectedDrawing)
-          _iconAction(icon: Icons.tune,
-              label: 'خصائص الرسم المحدد',
-              onPressed: _selectedRectangle != null ? _rectangleProperties :
-                  _selectedShort != null ? _shortProperties : _editSelectedDrawing),
-        if (_hasSelectedDrawing)
-          _iconAction(icon: Icons.delete_outline,
-              label: 'حذف الرسم المحدد', onPressed: _deleteSelectedChartDrawing),
-        if (_lineUndo.isNotEmpty)
-          _iconAction(icon: Icons.undo, label: 'تراجع',
-              onPressed: _undoDrawing),
-        if (_lineRedo.isNotEmpty)
-          IconButton(
-            key: const Key('drawing-redo'),
-            tooltip: 'إعادة الرسم',
-            onPressed: _redoDrawing,
-            icon: const Icon(Icons.redo, size: 22)),
-        if (_panelSettings.paneButtons == ChartButtonVisibility.always ||
-            (_panelSettings.paneButtons == ChartButtonVisibility.onTap &&
-              _panelChartTouched)) ...[
-          _iconAction(icon: Icons.zoom_in_outlined,
-              label: 'تكبير الشارت', onPressed: () => _zoomBy(1.25)),
-          _iconAction(icon: Icons.zoom_out_outlined,
-              label: 'تصغير الشارت', onPressed: () => _zoomBy(.8)),
-        ],
-        if (_panelSettings.navigationButtons == ChartButtonVisibility.always ||
-            (_panelSettings.navigationButtons == ChartButtonVisibility.onTap &&
-              _panelChartTouched))
-          _iconAction(icon: Icons.last_page, label: 'العودة إلى أحدث شمعة',
-              onPressed: () {
-                _momentum.stop();
-                setState(() {
-                  _viewport = _viewport.jumpToLatest();
-                  _crosshair = null;
-                  _studyCrosshairX = null;
-                });
-              }),
-        if (widget.journal != null && !_replay)
-          _iconAction(icon: Icons.add_chart, label: 'صفقة تجريبية',
-              onPressed: _openPaperOrder),
-        if (_mode == ChartMode.range)
-          TextButton(onPressed: _showRangeSettings,
-              child: Text('مدى $_rangeTicks')),
-      ]),
-    ),
+    child: LayoutBuilder(builder: (context, constraints) {
+      const minSymbolWidth = 80.0;
+      const timeframeWidth = 48.0;
+      final width = constraints.maxWidth;
+      final available = math.max(44.0, width - minSymbolWidth - timeframeWidth);
+      final visibleSlots = (available / 44).floor();
+      final slotWidth = (available / visibleSlots).clamp(44.0, 48.0).toDouble();
+      final symbolWidth = math.max(minSymbolWidth,
+          width - timeframeWidth - visibleSlots * slotWidth);
+      Widget action({required IconData icon, required String label,
+          required VoidCallback onPressed, bool active = false}) =>
+        SizedBox(width: slotWidth, child: _iconAction(
+          icon: icon, label: label, onPressed: onPressed, active: active));
+      return SingleChildScrollView(
+        key: const Key('chart-toolbar-scroll'),
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          SizedBox(width: symbolWidth, child: TextButton(
+            key: const Key('symbol-picker'),
+            onPressed: _showSymbolPicker,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              minimumSize: const Size(0, 48)),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text(_selectedSymbol.kind == InstrumentKind.gold
+                  ? 'GOLD' : _symbol,
+                  textDirection: TextDirection.ltr, maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 16,
+                      color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w800)),
+              if (_selectedSymbol.kind == InstrumentKind.gold)
+                Text(_symbol, textDirection: TextDirection.ltr, maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10,
+                        color: Color(0xFF9B9B9B))),
+            ]),
+          )),
+          SizedBox(width: timeframeWidth, child: TextButton(
+            key: const Key('timeframe-picker'),
+            onPressed: _showTimeframePicker,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              minimumSize: const Size(0, 48)),
+            child: Text(_timeframe == '1m' ? '1 دق' : _timeframe,
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).colorScheme.onSurface)),
+          )),
+          // Whole action slots fit at rest in both directions; extra tools
+          // remain available through the same horizontal scroll surface.
+          action(icon: Icons.more_horiz,
+              label: 'نوع الشموع', onPressed: _showChartTypePicker),
+          action(icon: Icons.replay_circle_filled_outlined,
+              label: _replay ? 'إغلاق Replay' : 'تشغيل Replay داخل الشارت',
+              active: _replay, onPressed: _toggleReplay),
+          action(icon: Icons.edit_outlined,
+              label: 'أدوات الرسم', active: _drawing,
+              onPressed: _showDrawingTools),
+          action(icon: Icons.tune_outlined,
+              label: 'محور التحليل', onPressed: _showAnalysisHub),
+          action(icon: Icons.functions, label: 'المؤشرات',
+              active: _showIndicators || _showEma || _showSupertrend || _showBollinger || _activeStudies.isNotEmpty,
+              onPressed: _showIndicatorCatalog),
+          action(icon: Icons.calendar_month_outlined,
+              label: 'الانتقال إلى تاريخ', onPressed: _goToChartDate),
+          action(icon: Icons.table_chart_outlined,
+              label: 'نافذة البيانات', onPressed: _showDataWindow),
+          if(!_replay&&_mode!=ChartMode.range)
+            action(icon:Icons.bookmarks_outlined,label:'علامات الشارت',onPressed:_showBookmarks),
+          if (_hasSelectedDrawing)
+            action(icon: Icons.tune,
+                label: 'خصائص الرسم المحدد',
+                onPressed: _selectedRectangle != null ? _rectangleProperties :
+                    _selectedShort != null ? _shortProperties : _editSelectedDrawing),
+          if (_hasSelectedDrawing)
+            action(icon: Icons.delete_outline,
+                label: 'حذف الرسم المحدد', onPressed: _deleteSelectedChartDrawing),
+          if (_lineUndo.isNotEmpty)
+            action(icon: Icons.undo, label: 'تراجع',
+                onPressed: _undoDrawing),
+          if (_lineRedo.isNotEmpty)
+            IconButton(
+              key: const Key('drawing-redo'),
+              tooltip: 'إعادة الرسم',
+              onPressed: _redoDrawing,
+              icon: const Icon(Icons.redo, size: 22)),
+          if (_panelSettings.paneButtons == ChartButtonVisibility.always ||
+              (_panelSettings.paneButtons == ChartButtonVisibility.onTap &&
+                _panelChartTouched)) ...[
+            action(icon: Icons.zoom_in_outlined,
+                label: 'تكبير الشارت', onPressed: () => _zoomBy(1.25)),
+            action(icon: Icons.zoom_out_outlined,
+                label: 'تصغير الشارت', onPressed: () => _zoomBy(.8)),
+          ],
+          if (_panelSettings.navigationButtons == ChartButtonVisibility.always ||
+              (_panelSettings.navigationButtons == ChartButtonVisibility.onTap &&
+                _panelChartTouched))
+            action(icon: Icons.last_page, label: 'العودة إلى أحدث شمعة',
+                onPressed: () {
+                  _momentum.stop();
+                  setState(() {
+                    _viewport = _viewport.jumpToLatest();
+                    _crosshair = null;
+                    _studyCrosshairX = null;
+                  });
+                }),
+          if (widget.journal != null && !_replay)
+            action(icon: Icons.add_chart, label: 'صفقة تجريبية',
+                onPressed: _openPaperOrder),
+          if (_mode == ChartMode.range)
+            TextButton(onPressed: _showRangeSettings,
+                child: Text('مدى $_rangeTicks')),
+        ]),
+      );
+    }),
   );
 
   @override
