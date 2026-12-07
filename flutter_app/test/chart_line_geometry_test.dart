@@ -150,6 +150,21 @@ void main() {
     expect(ChartLineGeometry.timeZoneMarks(a,a,settings),isEmpty);
     expect(ChartLineGeometry.timeZoneMarks(a,b,const ChartTimeZoneSettings()).length,13);
   });
+  test('trend fib time uses A-B interval and C as projection origin',(){
+    const a=Offset(10,80),b=Offset(30,40),c=Offset(45,60);
+    const settings=ChartTimeZoneSettings(levels:[0,.5,1,2],fill:true,showTrendLine:false);
+    final marks=ChartLineGeometry.timeZoneMarks(a,b,settings,tool:ChartDrawingTool.trendFibTime,origin:c);
+    expect(marks.map((m)=>m.x),[45,55,65,85]);
+    expect(ChartLineGeometry.strokes(tool:ChartDrawingTool.trendFibTime,
+      start:a,end:b,offset:c,bounds:bounds,timeZoneSettings:settings).map((s)=>s.start.dx),[45,55,65,85]);
+    expect(ChartLineGeometry.timeZoneFill(a,b,bounds,settings,tool:ChartDrawingTool.trendFibTime,origin:c),
+      [const Rect.fromLTRB(45,0,55,100),const Rect.fromLTRB(65,0,85,100)]);
+    expect(ChartLineGeometry.timeZoneMarks(b,a,settings,tool:ChartDrawingTool.trendFibTime,origin:c)
+      .map((m)=>m.x),[45,35,25,5]);
+    expect(ChartLineGeometry.timeZoneMarks(a,b,settings,tool:ChartDrawingTool.trendFibTime),isEmpty);
+    expect(ChartLineGeometry.strokes(tool:ChartDrawingTool.trendFibTime,
+      start:a,end:b,offset:c,bounds:bounds).first,(start:a,end:b));
+  });
   test('clipped drawings never extend into the right price scale', () {
     for (final type in ChartDrawingTool.values) {
       if (type == ChartDrawingTool.fibonacci ||

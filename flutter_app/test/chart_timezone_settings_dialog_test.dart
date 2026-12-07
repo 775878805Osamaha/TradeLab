@@ -14,6 +14,22 @@ void main(){
       }
     }
   });
+  testWidgets('trend fib time dialog toggles baseline independently',(tester)async{
+    ChartTimeZoneSettings? result;
+    await tester.pumpWidget(MaterialApp(home:Builder(builder:(context)=>Scaffold(
+      body:TextButton(onPressed:()async{
+        result=await showDialog<ChartTimeZoneSettings>(context:context,
+          builder:(_)=>const ChartTimeZoneSettingsDialog(initial:ChartTimeZoneSettings(),
+            tool:ChartDrawingTool.trendFibTime));
+      },child:const Text('open'))))));
+    await tester.tap(find.text('open'));await tester.pumpAndSettle();
+    final toggle=find.byKey(const Key('timezone-trend-line'));
+    await tester.ensureVisible(toggle);await tester.tap(toggle);await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('timezone-apply')));await tester.pumpAndSettle();
+    expect(result?.showTrendLine,isFalse);
+    expect(result?.levels,ChartTimeZoneSettings.trendDefaults);
+    expect(tester.takeException(),isNull);
+  });
   testWidgets('time zone settings validate levels and apply shaded interval settings',(tester)async{
     ChartTimeZoneSettings? result;
     await tester.pumpWidget(MaterialApp(home:Builder(builder:(context)=>Scaffold(

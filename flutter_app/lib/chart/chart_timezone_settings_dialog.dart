@@ -2,16 +2,18 @@ import 'package:flutter/material.dart';
 import 'chart_annotations.dart';
 
 class ChartTimeZoneSettingsDialog extends StatefulWidget{
-  const ChartTimeZoneSettingsDialog({super.key,required this.initial});
+  const ChartTimeZoneSettingsDialog({super.key,required this.initial,this.tool=ChartDrawingTool.fibonacciTimeZone});
+  final ChartDrawingTool tool;
   final ChartTimeZoneSettings initial;
   @override
   State<ChartTimeZoneSettingsDialog> createState()=>_ChartTimeZoneSettingsDialogState();
 }
 class _ChartTimeZoneSettingsDialogState extends State<ChartTimeZoneSettingsDialog>{
-  late String _text=widget.initial.ratios.join(', ');
+  late String _text=widget.initial.ratiosFor(widget.tool).join(', ');
   late bool _fill=widget.initial.fill;
   late double _opacity=widget.initial.opacity;
-  ChartTimeZoneSettings? get _draft=>ChartTimeZoneSettings.parse(_text,fill:_fill,opacity:_opacity);
+  late bool _trendLine=widget.initial.showTrendLine;
+  ChartTimeZoneSettings? get _draft=>ChartTimeZoneSettings.parse(_text,fill:_fill,opacity:_opacity,showTrendLine:_trendLine);
   @override
   Widget build(BuildContext context)=>AlertDialog(
     title:const Text('المستويات الزمنية'),
@@ -21,6 +23,9 @@ class _ChartTimeZoneSettingsDialogState extends State<ChartTimeZoneSettingsDialo
         textDirection:TextDirection.ltr,minLines:2,maxLines:4,
         decoration:InputDecoration(labelText:'المستويات',errorText:_draft==null?'مستويات غير صالحة':null),
         onChanged:(v)=>setState(()=>_text=v)),
+      if(widget.tool==ChartDrawingTool.trendFibTime)
+        SwitchListTile(key:const Key('timezone-trend-line'),title:const Text('إظهار خط الاتجاه'),
+          value:_trendLine,onChanged:(v)=>setState(()=>_trendLine=v)),
       SwitchListTile(key:const Key('timezone-fill'),title:const Text('تظليل الفترات'),
         value:_fill,onChanged:(v)=>setState(()=>_fill=v)),
       if(_fill)...[

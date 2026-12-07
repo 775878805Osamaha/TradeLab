@@ -13,17 +13,20 @@ class ChartLineGeometry {
   static const channelRatios = ChartChannelSettings.fibonacciLevels;
 
   static List<({double ratio,double x})> timeZoneMarks(Offset start,Offset end,
-      ChartTimeZoneSettings settings){
+      ChartTimeZoneSettings settings,{ChartDrawingTool tool=ChartDrawingTool.fibonacciTimeZone,Offset? origin}){
     final dx=end.dx-start.dx;
-    if(!start.isFinite||!end.isFinite||!dx.isFinite||dx.abs()<1e-8||
-      !ChartTimeZoneSettings.valid(settings.ratios))return [];
-    return [for(final ratio in settings.ratios)
-      if((start.dx+dx*ratio).isFinite)(ratio:ratio,x:start.dx+dx*ratio)];
+    final base=tool==ChartDrawingTool.trendFibTime?origin:start;
+    final ratios=settings.ratiosFor(tool);
+    if(!tool.timeProjectionTool||base==null||!base.isFinite||!start.isFinite||!end.isFinite||
+      !dx.isFinite||dx.abs()<1e-8||!ChartTimeZoneSettings.valid(ratios))return [];
+    return [for(final ratio in ratios)
+      if((base.dx+dx*ratio).isFinite)(ratio:ratio,x:base.dx+dx*ratio)];
   }
 
-  static List<Rect> timeZoneFill(Offset start,Offset end,Rect bounds,ChartTimeZoneSettings settings){
+  static List<Rect> timeZoneFill(Offset start,Offset end,Rect bounds,ChartTimeZoneSettings settings,
+    {ChartDrawingTool tool=ChartDrawingTool.fibonacciTimeZone,Offset? origin}){
     if(!settings.fill||!bounds.isFinite||bounds.isEmpty)return [];
-    final positions=timeZoneMarks(start,end,settings).map((m)=>m.x).toList()..sort();
+    final positions=timeZoneMarks(start,end,settings,tool:tool,origin:origin).map((m)=>m.x).toList()..sort();
     return [for(var i=1;i<positions.length;i+=2)
       if(positions[i]>bounds.left&&positions[i-1]<bounds.right)
         Rect.fromLTRB(math.max(bounds.left,positions[i-1]),bounds.top,
@@ -118,9 +121,12 @@ class ChartLineGeometry {
           if (segment(at(i), at(i + 1)) case final line?) line,
       ];
     }
-    if (tool == ChartDrawingTool.fibonacciTimeZone) {
+    if (tool.timeProjectionTool) {
+      if(tool==ChartDrawingTool.trendFibTime&&offset==null)return [];
       return [
-        for (final mark in timeZoneMarks(start,end,timeZoneSettings))
+        if(tool==ChartDrawingTool.trendFibTime&&timeZoneSettings.showTrendLine)
+          if(segment(start,end) case final line?)line,
+        for (final mark in timeZoneMarks(start,end,timeZoneSettings,tool:tool,origin:offset))
           if (segment(Offset(mark.x, 0),
             Offset(mark.x, 1),
             low: double.negativeInfinity, high: double.infinity) case final line?) line,

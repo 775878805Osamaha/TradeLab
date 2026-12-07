@@ -173,7 +173,7 @@ abstract final class ChartDrawingWorkspace {
       if(p['fib']!=null&&!tool.fibonacciTool)return invalid();
       if(p['fork']!=null&&!tool.pitchforkTool)return invalid();
       if(p['channel']!=null&&!tool.configurableChannel)return invalid();
-      if(p['timeZone']!=null&&tool!=ChartDrawingTool.fibonacciTimeZone)return invalid();
+      if(p['timeZone']!=null&&!tool.timeProjectionTool)return invalid();
       final zone=p['timeZone']==null?const ChartTimeZoneSettings():ChartTimeZoneSettings.decode(p['timeZone']);
       final channel=p['channel']==null?const ChartChannelSettings():ChartChannelSettings.decode(p['channel']);
       final fork=p['fork']==null?const ChartPitchforkSettings():ChartPitchforkSettings.decode(p['fork']);
