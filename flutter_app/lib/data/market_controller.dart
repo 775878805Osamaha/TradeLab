@@ -251,9 +251,10 @@ class MarketController extends ChangeNotifier {
         before: before ?? DateTime.now().toUtc());
   }
 
-  Future<ReplayIntrabarWindow> replayMinuteWindow(TradeSymbol symbol,
-      String timeframe, MarketBar parent) => ReplayIntrabarWindow.loadBinance(
-    api: _api, symbol: symbol, timeframe: timeframe, parent: parent);
+  Future<ReplayIntrabarWindow> replayIntrabarWindow(TradeSymbol symbol,
+      String timeframe, MarketBar parent, {required String interval}) =>
+    ReplayIntrabarWindow.loadBinance(api: _api, symbol: symbol,
+      timeframe: timeframe, parent: parent, interval: interval);
 
   /// Poll only closed broker Trendbars since the last displayed candle.
   /// Includes the last candle so conflicting historical OHLC is detected.

@@ -156,36 +156,39 @@ class _ChartScreenState extends State<ChartScreen>
   ChartKind _chartKind = ChartKind.candles;
   int _rangeTicks = 1000;
   bool _replay = false;
-  ReplayIntrabarWindow? _replayMinuteWindow;
-  List<TradeCandle>? _replayMinuteDisplay;
-  int _replayMinuteSteps = 0;
-  int _replayMinuteRevision = 0;
-  bool _replayMinuteLoading = false;
-  bool _replayMinuteMode = false;
+  ReplayIntrabarWindow? _replayIntrabarWindow;
+  List<TradeCandle>? _replayIntrabarDisplay;
+  int _replayIntrabarSteps = 0;
+  int _replayIntrabarRevision = 0;
+  bool _replayIntrabarLoading = false;
+  String? _replayUpdateInterval;
+  bool get _hasReplayIntrabarInterval => _replayUpdateInterval != null;
+  List<String> get _replayUpdateOptions => _mode == ChartMode.candles
+      ? ReplayIntrabarWindow.intervalsFor(_selectedSymbol, _timeframe) : const [];
 
-  ReplayIntrabarWindow? get _activeMinuteWindow {
-    final window = _replayMinuteWindow;
+  ReplayIntrabarWindow? get _activeIntrabarWindow {
+    final window = _replayIntrabarWindow;
     return _replay && _mode == ChartMode.candles && window != null &&
-        _visibleThrough < _actualBars.length &&
+        window.interval == _replayUpdateInterval && _visibleThrough < _actualBars.length &&
         identical(_actualBars[_visibleThrough], window.parent) ? window : null;
   }
 
-  void _clearReplayMinuteWindow({bool keepMode = false}) {
+  void _clearReplayIntrabarWindow({bool keepMode = false}) {
     if (!keepMode) {
-      if (_replayMinuteMode) _stopPlayback();
-      _replayMinuteMode = false;
+      if (_hasReplayIntrabarInterval) _stopPlayback();
+      _replayUpdateInterval = null;
     }
-    _replayMinuteRevision++;
-    _replayMinuteWindow = null;
-    _replayMinuteDisplay = null;
-    _replayMinuteSteps = 0;
-    _replayMinuteLoading = false;
+    _replayIntrabarRevision++;
+    _replayIntrabarWindow = null;
+    _replayIntrabarDisplay = null;
+    _replayIntrabarSteps = 0;
+    _replayIntrabarLoading = false;
   }
   (int, ChartMode, bool)? _replayAnchorScope;
   String? _replayAnchorWarning;
   final _replayAnchorPointer = ValueNotifier<Offset?>(null);
   bool get _canChooseReplayAnchor => !_loading && _totalBars > 1 &&
-    !_replayMinuteMode &&
+    !_hasReplayIntrabarInterval &&
     (!_replay || _visibleThrough > 1);
   bool get _choosingReplayAnchor => _canChooseReplayAnchor &&
     _replayAnchorScope == (_loadRevision, _mode, _replay);
@@ -1102,7 +1105,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _prefetchOlderAtEdge(double plotWidth, int count) {
     if (!_liveRequested || _loading || _olderLoading || _historyExhausted ||
-        _replayMinuteMode ||
+        _hasReplayIntrabarInterval ||
         _olderLoadError != null || count <= 0 ||
         _viewport.scrollBars <= count - plotWidth / _viewport.barWidth - 25) {
       return;
@@ -1138,7 +1141,7 @@ class _ChartScreenState extends State<ChartScreen>
         _loadRevision++;
         _recordTraining();
         _stopPlayback();
-        _clearReplayMinuteWindow();
+        _clearReplayIntrabarWindow();
         _replay = false;
         _training.clear();
         _trainingEverTraded = false;
@@ -1179,7 +1182,7 @@ class _ChartScreenState extends State<ChartScreen>
         _shortPositions..clear()..addAll(_analysisShortPositions);
         _rectangles..clear()..addAll(_analysisRectangles);
       }
-      _clearReplayMinuteWindow();
+      _clearReplayIntrabarWindow();
       _replay = false;
       _training.clear();
       _trainingEverTraded = false;
@@ -1679,7 +1682,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   Future<void> _loadOlderHistory({bool manual = false}) async {
     if (_olderLoading || _loading || _historyExhausted || !_liveRequested ||
-        _replayMinuteMode ||
+        _hasReplayIntrabarInterval ||
         (!manual && _olderLoadError != null) ||
         _mode == ChartMode.range || _actualBars.isEmpty) return;
     final revision = _loadRevision;
@@ -1852,16 +1855,16 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _seekReplay(int requestedCount, {
-    bool followCursor = false, bool keepMinuteMode = false,
+    bool followCursor = false, bool keepIntrabarInterval = false,
   }) {
     if (!_replay) return;
     if (_totalBars < 1) return;
     final next = requestedCount.clamp(1, _totalBars).toInt();
     _momentum.stop();
     setState(() {
-      if (!keepMinuteMode || next >= _totalBars) _stopPlayback();
+      if (!keepIntrabarInterval || next >= _totalBars) _stopPlayback();
       _replayAnchorScope = null;
-      _clearReplayMinuteWindow(keepMode: keepMinuteMode);
+      _clearReplayIntrabarWindow(keepMode: keepIntrabarInterval);
       _training.moveTo(_replayMarketCandles, next);
       _viewport = followCursor ? _viewport.jumpToLatest() :
         _viewport.afterReplaySeek(oldCount: _visibleThrough,
@@ -1877,11 +1880,11 @@ class _ChartScreenState extends State<ChartScreen>
     final wasPlaying = _playing;
     _stopPlayback();
     setState(() => _replaySpeed = speed);
-    if (wasPlaying) _togglePlay();
+    if (wasPlaying) _togglePlay(resumePendingInterval: true);
   }
 
   Future<void> _openTrainingOrderDialog() async {
-    if (!_replay || _replayMinuteMode ||
+    if (!_replay || _hasReplayIntrabarInterval ||
         _visibleThrough < 1 || _visibleThrough > _replayMarketCandles.length) return;
 
     // Freeze the revealed timeline while the ticket is on screen.
@@ -2131,7 +2134,7 @@ class _ChartScreenState extends State<ChartScreen>
     if (_replay) _recordTraining();
     setState(() {
         _replayAnchorScope = null;
-        _clearReplayMinuteWindow();
+        _clearReplayIntrabarWindow();
         _stopPlayback();
         if (!_replay) {
           _training.clear();
@@ -2189,14 +2192,15 @@ class _ChartScreenState extends State<ChartScreen>
       });
   }
 
-  void _togglePlay() {
+  void _togglePlay({bool resumePendingInterval = false}) {
     if (_playing) {
       setState(_stopPlayback);
       _recordTraining(); // Commit the last revealed cursor on manual pause.
       return;
     }
     if (_visibleThrough >= _totalBars ||
-        (_replayMinuteMode && _activeMinuteWindow == null)) return;
+        (_hasReplayIntrabarInterval && _activeIntrabarWindow == null &&
+          !(resumePendingInterval && _replayIntrabarLoading))) return;
     setState(() {
       _replayAnchorScope = null;
       _playing = true;
@@ -2211,8 +2215,8 @@ class _ChartScreenState extends State<ChartScreen>
         }
         return;
       }
-      if (_replayMinuteMode) {
-        _advanceMinuteReplay();
+      if (_hasReplayIntrabarInterval) {
+        _advanceIntrabarReplay();
         return;
       }
       final openBefore = _training.openTradeCount;
@@ -2257,8 +2261,8 @@ class _ChartScreenState extends State<ChartScreen>
     // No synthetic or demo chart may be rendered before broker authorization.
     // Binance crypto candles are allowed independently of cTrader.
     if (!_liveRequested) return const [];
-    if (_activeMinuteWindow != null && _replayMinuteDisplay != null) {
-      return _replayMinuteDisplay!;
+    if (_activeIntrabarWindow != null && _replayIntrabarDisplay != null) {
+      return _replayIntrabarDisplay!;
     }
     if (_mode == ChartMode.range) {
       return _replay
@@ -2288,7 +2292,7 @@ class _ChartScreenState extends State<ChartScreen>
     setState(() {
       _loadRevision++;
       _stopPlayback();
-      _clearReplayMinuteWindow();
+      _clearReplayIntrabarWindow();
       _replay = false;
       _training.clear();
       _trainingEverTraded = false;
@@ -2714,7 +2718,7 @@ class _ChartScreenState extends State<ChartScreen>
       if (!preset.indicatorOnly) {
         _chartKind = preset.kind!;
         _replayAnchorScope = null;
-        _clearReplayMinuteWindow();
+        _clearReplayIntrabarWindow();
         _mode = _chartKind == ChartKind.heikinAshi ? ChartMode.heikinAshi : ChartMode.candles;
         _panelSettings = preset.panel!;
         _scaleSettings = preset.scale!;
@@ -3573,7 +3577,7 @@ class _ChartScreenState extends State<ChartScreen>
               _chartKind = kind;
               if (_mode != nextMode) _studyVerticalZoom.clear();
               _replayAnchorScope = null;
-              _clearReplayMinuteWindow();
+              _clearReplayIntrabarWindow();
               _mode = nextMode;
               _manualPriceScale = null;
               if (reload) {
@@ -5963,34 +5967,40 @@ class _ChartScreenState extends State<ChartScreen>
     ]);
   }
 
-  bool get _canLoadReplayMinuteWindow => _replay && !_loading && !_olderLoading &&
-    !_replayMinuteLoading && _mode == ChartMode.candles && _training.trades.isEmpty &&
-    _visibleThrough < _totalBars &&
-    ReplayIntrabarWindow.supports(_selectedSymbol, _timeframe);
+  bool get _canLoadReplayIntrabarWindow => _replay && !_loading && !_olderLoading &&
+    _training.trades.isEmpty && _visibleThrough < _totalBars;
 
-  Future<void> _loadReplayMinuteWindow({bool continueMode = false}) async {
-    if (!_canLoadReplayMinuteWindow) return;
+  void _selectReplayUpdateInterval(String selection) {
+    if (selection == 'auto') {
+      if (_hasReplayIntrabarInterval) setState(_clearReplayIntrabarWindow);
+    } else if (selection != _replayUpdateInterval) {
+      unawaited(_loadReplayIntrabarWindow(selection));
+    }
+  }
+
+  Future<void> _loadReplayIntrabarWindow(String interval, {bool continueMode = false}) async {
+    if (!_canLoadReplayIntrabarWindow || !_replayUpdateOptions.contains(interval)) return;
     final revision = _loadRevision, session = _trainingSessionId;
     final target = _visibleThrough;
     final parent = _actualBars[target];
-    final request = _replayMinuteRevision + 1;
+    final request = _replayIntrabarRevision + 1;
     setState(() {
       if (!continueMode) _stopPlayback();
       _replayAnchorScope = null;
-      _clearReplayMinuteWindow(keepMode: true);
-      _replayMinuteMode = true;
-      _replayMinuteLoading = true;
+      _clearReplayIntrabarWindow(keepMode: true);
+      _replayUpdateInterval = interval;
+      _replayIntrabarLoading = true;
     });
     bool current() => mounted && _replay && revision == _loadRevision &&
-      _replayMinuteMode && session == _trainingSessionId &&
-      request == _replayMinuteRevision &&
+      interval == _replayUpdateInterval && session == _trainingSessionId &&
+      request == _replayIntrabarRevision &&
       _mode == ChartMode.candles && target == _visibleThrough &&
       target < _actualBars.length && identical(parent, _actualBars[target]);
     try {
-      final window = await widget.controller.replayMinuteWindow(
-        _selectedSymbol, _timeframe, parent);
+      final window = await widget.controller.replayIntrabarWindow(
+        _selectedSymbol, _timeframe, parent, interval: interval);
       if (!current()) return;
-      setState(() => _replayMinuteWindow = window);
+      setState(() => _replayIntrabarWindow = window);
     } on MarketDataException catch (error) {
       if (current()) {
         setState(_stopPlayback);
@@ -5998,8 +6008,8 @@ class _ChartScreenState extends State<ChartScreen>
           content: Text('توقف Replay عند آخر شمعة مكتملة. ${error.message}')));
       }
     } finally {
-      if (mounted && request == _replayMinuteRevision) {
-        setState(() => _replayMinuteLoading = false);
+      if (mounted && request == _replayIntrabarRevision) {
+        setState(() => _replayIntrabarLoading = false);
       }
     }
   }
@@ -6008,24 +6018,24 @@ class _ChartScreenState extends State<ChartScreen>
   /// The first N-1
   /// parts are shown but do not advance the closed-bar training ledger.
   /// The final step commits the original verified chart candle exactly once.
-  void _advanceMinuteReplay() {
-    final window = _activeMinuteWindow;
+  void _advanceIntrabarReplay() {
+    final window = _activeIntrabarWindow;
     if (window == null) return;
-    final next = _replayMinuteSteps + 1;
+    final next = _replayIntrabarSteps + 1;
     if (next >= window.steps) {
-      _seekReplay(_visibleThrough + 1, followCursor: true, keepMinuteMode: true);
+      _seekReplay(_visibleThrough + 1, followCursor: true, keepIntrabarInterval: true);
       if (_visibleThrough < _totalBars) {
-        unawaited(_loadReplayMinuteWindow(continueMode: true));
+        unawaited(_loadReplayIntrabarWindow(window.interval, continueMode: true));
       }
       return;
     }
     final confirmed = window.revealed(next)!;
     setState(() {
-      _replayMinuteSteps = next;
+      _replayIntrabarSteps = next;
       _replayAnchorScope = null;
       _crosshair = null;
       _studyCrosshairX = null;
-      _replayMinuteDisplay = List<TradeCandle>.unmodifiable([
+      _replayIntrabarDisplay = List<TradeCandle>.unmodifiable([
         ..._stableDisplayPrefix(_actualCandles), confirmed,
       ]);
       if (next == 1) _viewport = _viewport.jumpToLatest();
@@ -6033,8 +6043,8 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _replayForward() {
-    if (_replayMinuteMode) {
-      _advanceMinuteReplay();
+    if (_hasReplayIntrabarInterval) {
+      _advanceIntrabarReplay();
       return;
     }
     _seekReplay(_visibleThrough + 1);
@@ -6044,7 +6054,7 @@ class _ChartScreenState extends State<ChartScreen>
     (_mode == ChartMode.range ? _rangeHistoryTicks.isNotEmpty : _actualBars.isNotEmpty);
 
   bool get _canRequestOlderReplay => _hasReplayHistory &&
-    !_replayMinuteMode &&
+    !_hasReplayIntrabarInterval &&
     !_olderLoading && !_historyExhausted &&
     (_mode != ChartMode.range || _training.trades.isEmpty);
 
@@ -6126,30 +6136,20 @@ class _ChartScreenState extends State<ChartScreen>
                   enabled: _canPickRandomReplayBar,
                   onTap: _canPickRandomReplayBar ? () => select('random') : null,
                 ),
-                if (_replayMinuteMode || _canLoadReplayMinuteWindow)
+                if (_hasReplayIntrabarInterval && _activeIntrabarWindow == null &&
+                    !_replayIntrabarLoading && _canLoadReplayIntrabarWindow)
                   ListTile(
-                    key: const Key('replay-minute-window'),
-                    leading: const Icon(Icons.timer_outlined),
-                    title: Text(_replayMinuteMode
-                      ? 'العودة إلى فاصل الشارت'
-                      : 'تحديث Replay كل دقيقة'),
-                    subtitle: const Text('من شموع Binance المتحققة'),
-                    onTap: () => select('minute'),
-                  ),
-                if (_replayMinuteMode && _activeMinuteWindow == null &&
-                    _canLoadReplayMinuteWindow)
-                  ListTile(
-                    key: const Key('replay-minute-retry'),
+                    key: const Key('replay-interval-retry'),
                     leading: const Icon(Icons.refresh),
-                    title: const Text('إعادة تحميل شموع الدقيقة'),
-                    onTap: () => select('retry-minute'),
+                    title: const Text('إعادة تحميل بيانات فاصل التحديث'),
+                    onTap: () => select('retry-interval'),
                   ),
                 ListTile(
                   key: const Key('replay-practice-order'),
                   leading: const Icon(Icons.add_circle_outline),
                   title: const Text('صفقة تدريب'),
-                  enabled: !_replayMinuteMode,
-                  onTap: !_replayMinuteMode
+                  enabled: !_hasReplayIntrabarInterval,
+                  onTap: !_hasReplayIntrabarInterval
                     ? () => select('order') : null,
                 ),
                 ListTile(
@@ -6194,15 +6194,10 @@ class _ChartScreenState extends State<ChartScreen>
         if (count == _totalBars && visible == _visibleThrough && identical(times, current)) {
           _pickRandomReplayBar();
         }
-      case 'retry-minute':
-        if (_replayMinuteMode && _activeMinuteWindow == null) {
-          await _loadReplayMinuteWindow();
-        }
-      case 'minute':
-        if (_replayMinuteMode) {
-          setState(_clearReplayMinuteWindow);
-        } else {
-          await _loadReplayMinuteWindow();
+      case 'retry-interval':
+        final interval = _replayUpdateInterval;
+        if (interval != null && _activeIntrabarWindow == null && !_replayIntrabarLoading) {
+          await _loadReplayIntrabarWindow(interval);
         }
       case 'order':
         await _openTrainingOrderDialog();
@@ -6220,36 +6215,83 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
+  Widget _replayUpdatePicker(BuildContext context) {
+    final interval = _replayUpdateInterval;
+    final options = _replayUpdateOptions;
+    final window = _activeIntrabarWindow;
+    final colors = Theme.of(context).colorScheme;
+    final label = interval ?? _timeframe;
+    final canPick = options.isNotEmpty && _canLoadReplayIntrabarWindow;
+    return Semantics(
+      label: 'فاصل التحديث $label، الشمعة $_visibleThrough من $_totalBars'
+        '${window == null ? '' : '، الخطوة $_replayIntrabarSteps من ${window.steps}'}',
+      child: PopupMenuButton<String>(
+        key: const Key('replay-update-interval'),
+        tooltip: 'فاصل تحديث Replay',
+        enabled: canPick || interval != null,
+        initialValue: interval ?? 'auto',
+        padding: EdgeInsets.zero,
+        onSelected: _selectReplayUpdateInterval,
+        itemBuilder: (_) => [
+          PopupMenuItem(value: 'auto', key: const Key('replay-interval-auto'),
+            child: Text('تلقائي (فاصل الشارت: $_timeframe)')),
+          if (canPick)
+            for (final option in options)
+              PopupMenuItem(value: option, key: Key('replay-interval-$option'),
+                child: Text(option, textDirection: TextDirection.ltr)),
+        ],
+        child: SizedBox(height: 48, child: Center(child: Text(
+          _replayIntrabarLoading ? '$label…' : label,
+          textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: interval != null ? colors.primary : colors.onSurfaceVariant)))),
+      ),
+    );
+  }
+
   Widget _replayControls(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     Widget control({Key? key, required String label, required IconData icon,
-        required VoidCallback? onPressed, bool primary = false}) =>
+        required VoidCallback? onPressed, bool primary = false, required double width}) =>
       IconButton(key: key, tooltip: label, onPressed: onPressed,
         padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 44, height: 48),
+        style: IconButton.styleFrom(
+          fixedSize: Size(width, 48),
+          minimumSize: Size(width, 48),
+          maximumSize: Size(width, 48),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: EdgeInsets.zero,
+        ),
         icon: Icon(icon, size: primary ? 25 : 20),
         color: primary ? colors.primary : colors.onSurfaceVariant);
     return Material(color: colors.surface, child: Container(
       key: const Key('replay-compact-bar'),
       height: 49,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(border: Border(top: BorderSide(color: colors.outlineVariant))),
-      child: LayoutBuilder(builder: (context, bounds) => Row(children: [
-        control(key: const Key('replay-pick-in-session'),
+      child: LayoutBuilder(builder: (context, bounds) {
+        // Leave 44 logical pixels for the interval picker even when the shell
+        // insets the compact chart on a 320px display.
+        final actionWidth = ((bounds.maxWidth - 48 - 44) / 5).clamp(32.0, 44.0).toDouble();
+        return Row(children: [
+        control(width: actionWidth, key: const Key('replay-pick-in-session'),
           label: _choosingReplayAnchor ? 'إلغاء اختيار بداية Replay' : 'اختيار نقطة بداية Replay',
           icon: _choosingReplayAnchor ? Icons.flag : Icons.flag_outlined,
           onPressed: _canChooseReplayAnchor ? _chooseReplayAnchor : null),
-        control(label: 'رجوع شمعة', icon: Icons.skip_previous,
+        control(width: actionWidth, label: 'رجوع شمعة', icon: Icons.skip_previous,
           onPressed: _visibleThrough <= 1 ? null : () => _seekReplay(_visibleThrough - 1)),
-        control(key: const Key('replay-play-pause'),
+        control(width: actionWidth, key: const Key('replay-play-pause'),
           label: _playing ? 'إيقاف' : 'تشغيل',
           icon: _playing ? Icons.pause_circle : Icons.play_circle_fill,
           primary: true, onPressed: !_playing && (_visibleThrough >= _totalBars ||
-            (_replayMinuteMode && _activeMinuteWindow == null)) ? null : _togglePlay),
-        control(label: _replayMinuteMode ? 'تقدم دقيقة' : 'تقدم شمعة',
+            (_hasReplayIntrabarInterval && _activeIntrabarWindow == null)) ? null : _togglePlay),
+        control(width: actionWidth, label: switch (_replayUpdateInterval) {
+          null => 'تقدم شمعة', '1m' => 'تقدم دقيقة', final frame => 'تقدم $frame',
+        },
           icon: Icons.skip_next,
           onPressed: _visibleThrough >= _totalBars ||
-            (_replayMinuteMode && _activeMinuteWindow == null) ? null : _replayForward),
+            (_hasReplayIntrabarInterval && _activeIntrabarWindow == null) ? null : _replayForward),
         PopupMenuButton<ReplayPlaybackSpeed>(
           key: const Key('replay-speed-picker'),
           tooltip: 'سرعة Replay',
@@ -6260,7 +6302,7 @@ class _ChartScreenState extends State<ChartScreen>
             for (final speed in ReplayPlaybackSpeed.values)
               PopupMenuItem(value: speed, child: Text(speed.label)),
           ],
-          child: SizedBox(width: 56, height: 48,
+          child: SizedBox(width: 48, height: 48,
             child: Center(child: FittedBox(fit: BoxFit.scaleDown,
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Text(_replaySpeed.label, textDirection: TextDirection.ltr,
@@ -6269,24 +6311,11 @@ class _ChartScreenState extends State<ChartScreen>
               ]),
             ))),
         ),
-        if (bounds.maxWidth >= 335)
-          Expanded(child: Semantics(label: 'الشمعة $_visibleThrough من $_totalBars',
-            excludeSemantics: true,
-            child: Text(!_replayMinuteMode ? '$_visibleThrough / $_totalBars'
-              : _activeMinuteWindow == null ? (_replayMinuteLoading ? '1m …' : '1m')
-                : '1m  $_replayMinuteSteps / ${_activeMinuteWindow!.steps}',
-              maxLines: 1, textAlign: TextAlign.center, textDirection: TextDirection.ltr,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: colors.onSurfaceVariant)),
-          ))
-        else Expanded(child: !_replayMinuteMode
-          ? const SizedBox.shrink()
-          : Text('1m', textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.labelSmall)),
-        control(key: const Key('replay-options'), label: 'المزيد في Replay',
+        Expanded(child: _replayUpdatePicker(context)),
+        control(width: actionWidth, key: const Key('replay-options'), label: 'المزيد في Replay',
           icon: Icons.more_horiz, onPressed: _openReplayOptions),
-      ])),
+        ]);
+      }),
     ));
   }
 }

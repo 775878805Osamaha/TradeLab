@@ -558,4 +558,45 @@ void main() {
     await expectLater(load(valid,feed:tradeSymbols.first), throwsA(isA<MarketDataException>()));
   });
 
+  test('Replay update options require a smaller exact Binance divisor', () async {
+    const btc = TradeSymbol('BTCUSDT', 'BTC', InstrumentKind.crypto, TradeSource.binance);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '1m'), isEmpty);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '5m'), ['1m']);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '15m'), ['1m', '3m', '5m']);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '4h'),
+      ['1m', '3m', '5m', '15m', '30m', '1h']);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '1D'), isEmpty);
+    expect(ReplayIntrabarWindow.intervalsFor(tradeSymbols.first, '15m'), isEmpty);
+    final start = DateTime.utc(2025, 1, 1).millisecondsSinceEpoch;
+    const step = 300000, span = 900000;
+    final parent = MarketBar(start, const TradeCandle(100, 120, 90, 110));
+    var requests = 0;
+    final api = MarketApi(client: MockClient((request) async {
+      requests++;
+      expect(request.url.queryParameters, {
+        'symbol': 'BTCUSDT', 'interval': '5m', 'limit': '3', 'endTime': '${start+span-1}',
+      });
+      return http.Response(jsonEncode([
+        [start,'100','105','98','104','1',start+step-1],
+        [start+step,'104','108','95','106','1',start+2*step-1],
+        [start+2*step,'106','120','90','110','1',start+span-1],
+      ]), 200);
+    }));
+    Future<ReplayIntrabarWindow> read(String update, String chartFrame) =>
+      ReplayIntrabarWindow.loadBinance(api: api, symbol: btc, timeframe: chartFrame,
+        parent: parent, interval: update, now: DateTime.utc(2025, 1, 2));
+    await expectLater(read('3m', '5m'), throwsA(isA<MarketDataException>()));
+    await expectLater(read('15m', '15m'), throwsA(isA<MarketDataException>()));
+    expect(requests, 0);
+    final actual = await read('5m', '15m');
+    expect(actual.interval, '5m');
+    expect(actual.steps, 3);
+    expect(actual.revealed(0), isNull);
+    expect(actual.revealed(1)!.high, 105);
+    expect(actual.revealed(2)!.low, 95);
+    expect(actual.revealed(3)!.high, 120);
+    expect(actual.revealed(3)!.close, 110);
+    expect(requests, 1);
+  });
+
 }

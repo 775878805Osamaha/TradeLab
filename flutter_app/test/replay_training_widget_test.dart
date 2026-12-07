@@ -80,17 +80,16 @@ void main() {
       return painter.candles as List<TradeCandle>;
     }
     final more = find.byKey(const Key('replay-options'));
-    final minuteAction = find.byKey(const Key('replay-minute-window'));
-    Future<void> pickMinute() async {
-      await tester.tap(more);
+    final intervalPicker = find.byKey(const Key('replay-update-interval'));
+    Future<void> chooseInterval(String interval) async {
+      await tester.tap(intervalPicker);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(minuteAction);
-      await tester.tap(minuteAction);
+      await tester.tap(find.byKey(Key('replay-interval-$interval')));
       await tester.pumpAndSettle();
     }
     expect(candles().length,3);
     expect(windows,0);
-    await pickMinute();
+    await chooseInterval('1m');
     final minuteStep = find.byTooltip('تقدم دقيقة');
     final minuteButton = find.byWidgetPredicate(
       (widget) => widget is IconButton && widget.tooltip == 'تقدم دقيقة',
@@ -108,12 +107,12 @@ void main() {
     await tester.pumpAndSettle();
     final practice = tester.widget<ListTile>(find.byKey(const Key('replay-practice-order')));
     expect(practice.enabled,isFalse);
-    await tester.ensureVisible(minuteAction);
-    await tester.tap(minuteAction);
+    await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
+    await chooseInterval('auto');
     expect(candles().length,3, reason:'Cancel removes only the unfinished preview');
     expect(find.byTooltip('تقدم شمعة'),findsOneWidget);
-    await pickMinute();
+    await chooseInterval('1m');
     final play = find.byKey(const Key('replay-play-pause'));
     const tick = Duration(milliseconds: 650);
     await tester.tap(play);
@@ -148,10 +147,115 @@ void main() {
     expect(tester.widget<IconButton>(minuteButton).onPressed,isNull);
     expect(find.byTooltip('تقدم شمعة'),findsNothing);
 
-    await pickMinute();
+    await chooseInterval('auto');
     expect(find.byTooltip('تقدم شمعة'),findsOneWidget);
     expect(candles().length,5, reason:'Leaving fine mode does not advance replay');
     expect(tester.takeException(),isNull);
+  });
+
+  testWidgets('update picker separates finer Binance intervals from chart frame and speed',
+      (tester) async {
+    final base = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
+    const minute = 60000, chartFrame = 15 * minute;
+    final target = base + 3 * chartFrame;
+    final delayedMinute = Completer<void>();
+    final fineRequests = <String>[];
+    List<Object> row(int ts, int span, List<int> prices) =>
+      [ts, ...prices.map((p) => '$p'), '1', ts + span - 1];
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      final uri = request.url;
+      if (uri.path != '/api/v3/klines') return http.Response('[]', 200);
+      final interval = uri.queryParameters['interval']!;
+      if (uri.queryParameters['endTime'] != null) {
+        fineRequests.add(interval);
+        if (interval == '1m') {
+          await delayedMinute.future;
+          return http.Response('[]', 200);
+        }
+        expect(interval, '5m');
+        expect(uri.queryParameters['limit'], '3');
+        expect(uri.queryParameters['endTime'], '${target + chartFrame - 1}');
+        return http.Response(jsonEncode([
+          row(target, 5 * minute, [103, 105, 101, 104]),
+          row(target + 5 * minute, 5 * minute, [104, 108, 102, 106]),
+          row(target + 10 * minute, 5 * minute, [106, 110, 100, 109]),
+        ]), 200);
+      }
+      final duration = interval == '15m' ? chartFrame : minute;
+      return http.Response(jsonEncode([
+        for (var i = 0; i < 6; i++) row(base + i * duration, duration,
+          i == 3 ? [103, 110, 100, 109] : [100 + i, 104 + i, 98 + i, 101 + i]),
+      ]), 200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(320, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('timeframe-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('favorite-timeframe-15m')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
+    await tester.pumpAndSettle();
+    final intervalPicker = find.byKey(const Key('replay-update-interval'));
+    final strip = find.byKey(const Key('replay-compact-bar'));
+    expect(tester.getSize(strip).height, 49);
+    expect(tester.getSize(intervalPicker).width, greaterThanOrEqualTo(44));
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    List<TradeCandle> candles() {
+      final dynamic painter = tester.widget<CustomPaint>(find.descendant(
+        of: chart, matching: find.byType(CustomPaint)).first).painter;
+      return painter.candles as List<TradeCandle>;
+    }
+    Future<void> showIntervals() async {
+      await tester.tap(intervalPicker);
+      await tester.pumpAndSettle();
+    }
+    await showIntervals();
+    for (final option in ['auto', '1m', '3m', '5m']) {
+      expect(find.byKey(Key('replay-interval-$option')), findsOneWidget);
+    }
+    expect(find.byKey(const Key('replay-interval-15m')), findsNothing);
+    expect(find.byKey(const Key('replay-interval-30m')), findsNothing);
+    await tester.tap(find.byKey(const Key('replay-interval-1m')));
+    await tester.pumpAndSettle();
+    expect(fineRequests, ['1m']);
+    expect(candles().length, 3);
+    await showIntervals();
+    await tester.tap(find.byKey(const Key('replay-interval-5m')));
+    await tester.pumpAndSettle();
+    expect(fineRequests, ['1m', '5m']);
+    delayedMinute.complete();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('توقف Replay'), findsNothing,
+      reason: 'The obsolete request must not change the new selection');
+    final speed = find.byKey(const Key('replay-speed-picker'));
+    await tester.tap(speed);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2×').last);
+    await tester.pumpAndSettle();
+    final step = find.byTooltip('تقدم 5m');
+    expect(step, findsOneWidget);
+    expect(candles().length, 3);
+    await tester.tap(step);
+    await tester.pumpAndSettle();
+    expect(candles().length, 4);
+    expect(candles().last.high, 105);
+    expect(candles().last.close, 104);
+    expect(fineRequests, ['1m', '5m']);
+    await showIntervals();
+    await tester.tap(find.byKey(const Key('replay-interval-auto')));
+    await tester.pumpAndSettle();
+    expect(candles().length, 3);
+    expect(find.byTooltip('تقدم شمعة'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('verified Binance candles enable Replay training in same chart',
