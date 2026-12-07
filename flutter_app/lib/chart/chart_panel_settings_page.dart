@@ -194,6 +194,11 @@ class _ChartPanelSettingsPageState extends State<ChartPanelSettingsPage> {
                   children: [
                   SizedBox(height: 67 * unit),
                   _sectionTitle('أنماط الرسم البياني الأساسية', unit),
+                  TextButton(key:const Key('panel-mobile-compact'),
+                    onPressed:()=>setState(()=>_draft=_draft.copyWith(axisTextSize:10,
+                      verticalGridVisible:true,horizontalGridVisible:true,backgroundColor:0xFFFFFFFF,
+                      verticalGridColor:0xFFEEEEEE,horizontalGridColor:0xFFEEEEEE,axisTextColor:0xFF000000)),
+                    child:const Text('مظهر شارت مدمج')),
                   SizedBox(height: 25 * unit),
                   _row('الخلفية', unit, textSize, _picker(
                     value: 'ثابت', unit: unit,

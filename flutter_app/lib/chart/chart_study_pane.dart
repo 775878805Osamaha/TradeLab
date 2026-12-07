@@ -221,12 +221,8 @@ class _StudyPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final preferences = panel;
-    final fill = preferences == null ? background :
-      dark && preferences.backgroundColor == 0xFFFFFFFF
-        ? const Color(0xFF000D16) : Color(preferences.backgroundColor);
-    final ink = preferences == null ? foreground :
-      dark && preferences.axisTextColor == 0xFF000000
-        ? Colors.white70 : Color(preferences.axisTextColor);
+    final fill = preferences == null ? background : Color(preferences.resolvedBackground(dark));
+    final ink = preferences == null ? foreground : Color(preferences.resolvedAxisInk(dark));
     final font = (preferences?.axisTextSize ?? 12).toDouble();
     canvas.drawRect(Offset.zero & size, Paint()..color = fill);
     final width = size.width - 61;
@@ -254,7 +250,7 @@ class _StudyPainter extends CustomPainter {
       for (final mark in ChartSourceTimeGrid.verified(viewport: viewport,
           plotWidth: width, candleCount: count, timestamps: timestamps)) {
         _vertical(canvas, mark.x, 0, size.height,
-          Color(preferences.verticalGridColor), preferences.verticalGridStroke);
+          Color(preferences.resolvedGrid(preferences.verticalGridColor,dark)), preferences.verticalGridStroke);
       }
     }
     final ticks = ChartStudyGuides.ticks(study, domain.minimum,
@@ -289,7 +285,7 @@ class _StudyPainter extends CustomPainter {
       if (reference || preferences == null || preferences.horizontalGridVisible) {
         final paint = Paint()
           ..color = reference ? ink.withValues(alpha: .36) :
-            preferences == null ? border : Color(preferences.horizontalGridColor)
+            preferences == null ? border : Color(preferences.resolvedGrid(preferences.horizontalGridColor,dark))
           ..strokeWidth = .6;
         if (reference || preferences?.horizontalGridStroke == ChartGridStroke.dashed) {
           for (var x = 0.0; x < width; x += 8) {

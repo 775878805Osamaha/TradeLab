@@ -27,6 +27,13 @@ void main() {
     expect(tall, greaterThan(compact));
   });
 
+  test('compact mobile ticks avoid crowded labels on short price panes',(){
+    expect(ChartAxisTicks.mobileIntervals(440,10),10);
+    expect(ChartAxisTicks.mobileIntervals(200,10),4);
+    expect(ChartAxisTicks.mobileIntervals(200,24),2);
+    expect(ChartAxisTicks.mobileIntervals(double.nan,10),2);
+    expect(ChartAxisTicks.mobileIntervals(600,12),lessThan(ChartAxisTicks.intervalsForHeight(600,12)));
+  });
   test('extreme or invalid tick inputs cannot throw or loop', () {
     expect(ChartAxisTicks.interval(0, 1, desiredIntervals: 0), greaterThan(0));
     expect(ChartAxisTicks.ticks(-double.maxFinite, double.maxFinite).length,
