@@ -413,7 +413,7 @@ class _ChartScreenState extends State<ChartScreen>
   String _trainingSessionId = '';
   String _trainingSourceKey = '';
   bool _trainingEverTraded = false;
-  bool _replayLaunchPending = false;
+  Future<ReplayCheckpoint?>? _previousReplayCheckpoint;
   String? _replayCheckpointScopeAtStart;
   static const _replayCheckpointKey = 'tradelab-replay-checkpoint-v1';
   static Future<void> _replayCheckpointWrites = Future<void>.value();
@@ -1966,62 +1966,13 @@ class _ChartScreenState extends State<ChartScreen>
     ).catchError((Object _) {});
   }
 
-  Future<void> _openOrExitReplay() async {
-    if (_replay || !_liveRequested || _mode == ChartMode.range ||
-        _totalBars < 2) {
-      _toggleReplay();
-      return;
-    }
-    if (_replayLaunchPending || _loading || _olderLoading) return;
-    _replayLaunchPending = true;
-    final revision = _loadRevision;
-    final scope = _replayCheckpointScope;
-    final epoch = _marketRefreshEpoch;
-    bool current() => mounted && widget.active && !_replay &&
-      !_loading && !_olderLoading && revision == _loadRevision &&
-      scope == _replayCheckpointScope && epoch == _marketRefreshEpoch;
+  Future<ReplayCheckpoint?> _readReplayCheckpoint() async {
     try {
-      ReplayCheckpoint? checkpoint;
-      try {
-        await _replayCheckpointWrites;
-        checkpoint = ReplayCheckpoint.tryRead(
-          await _panelSettingsStorage.read(key: _replayCheckpointKey));
-      } catch (_) {
-        // No local storage: a new session remains available.
-      }
-      if (!current()) return;
-      if (checkpoint == null || checkpoint.cutoffIn(scope, _actualBars) == null) {
-        _toggleReplay();
-        return;
-      }
-      final verifiedCheckpoint = checkpoint;
-      final resume = await showDialog<bool>(context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('آخر جلسة Replay'),
-          content: Text('آخر شمعة مكتملة: ${_utcMinuteLabel(verifiedCheckpoint.timestamp)} UTC'),
-          actions: [
-            TextButton(key: const Key('replay-start-new'),
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('ابدأ من جديد')),
-            FilledButton(key: const Key('replay-continue-last'),
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('متابعة')),
-          ],
-        ));
-      if (!current() || resume == null) return;
-      if (!resume) {
-        _toggleReplay();
-        return;
-      }
-      final cutoff = verifiedCheckpoint.cutoffIn(scope, _actualBars);
-      if (cutoff == null) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('لم تعد شمعة الجلسة السابقة ضمن بيانات الشارت الموثقة.')));
-        return;
-      }
-      _toggleReplay(startThrough: cutoff, resumeSpeed: verifiedCheckpoint.speed);
-    } finally {
-      _replayLaunchPending = false;
+      await _replayCheckpointWrites;
+      return ReplayCheckpoint.tryRead(
+        await _panelSettingsStorage.read(key: _replayCheckpointKey));
+    } catch (_) {
+      return null;
     }
   }
 
@@ -2349,7 +2300,7 @@ class _ChartScreenState extends State<ChartScreen>
     _seekReplay(index + 1, followCursor: true);
   }
 
-  void _toggleReplay({int? startThrough, ReplayPlaybackSpeed? resumeSpeed}) {
+  void _toggleReplay({int? startThrough}) {
     _momentum.stop();
     if (!_replay && _totalBars < 2) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -2368,7 +2319,8 @@ class _ChartScreenState extends State<ChartScreen>
           _training.clear();
           _trainingEverTraded = false;
           _replayCheckpointScopeAtStart = _replayCheckpointScope;
-          if (resumeSpeed != null) _replaySpeed = resumeSpeed;
+          _previousReplayCheckpoint = _mode == ChartMode.range
+              ? null : _readReplayCheckpoint();
           _trainingSessionId =
               DateTime.now().toUtc().microsecondsSinceEpoch.toString();
           _trainingSourceKey =
@@ -2880,7 +2832,7 @@ class _ChartScreenState extends State<ChartScreen>
         await _showIndicatorCatalog();
       case AnalysisHubAction.replay:
         // Replay is always owned by this ChartScreen, never a separate page.
-        await _openOrExitReplay();
+        _toggleReplay();
       case AnalysisHubAction.chartType:
         await _showChartTypePicker();
       case AnalysisHubAction.objectTree:
@@ -5287,7 +5239,7 @@ class _ChartScreenState extends State<ChartScreen>
               label: 'نوع الشموع', onPressed: _showChartTypePicker),
           action(icon: Icons.replay_circle_filled_outlined,
               label: _replay ? 'إغلاق Replay' : 'تشغيل Replay داخل الشارت',
-              active: _replay, onPressed: _openOrExitReplay),
+              active: _replay, onPressed: _toggleReplay),
           action(icon: Icons.edit_outlined,
               label: 'أدوات الرسم', active: _drawing,
               onPressed: _showDrawingTools),
@@ -6351,6 +6303,7 @@ class _ChartScreenState extends State<ChartScreen>
     final visible = _visibleThrough;
     final times = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
     var destination = visible;
+    final previousCheckpoint = _previousReplayCheckpoint;
     final result = await showModalBottomSheet<({String action, int? bar})>(
       context: context, isScrollControlled: true, showDragHandle: true,
       builder: (sheetContext) => SafeArea(child: StatefulBuilder(
@@ -6366,6 +6319,24 @@ class _ChartScreenState extends State<ChartScreen>
                   title: const Text('خيارات Replay'),
                   subtitle: Text('الشمعة $destination من $count'),
                 ),
+                if (previousCheckpoint != null && !_trainingEverTraded)
+                  FutureBuilder<ReplayCheckpoint?>(
+                    future: previousCheckpoint,
+                    builder: (context, snapshot) {
+                      final checkpoint = snapshot.data;
+                      final cutoff = checkpoint?.cutoffIn(_replayCheckpointScope, _actualBars);
+                      if (checkpoint == null || cutoff == null || cutoff == visible) {
+                        return const SizedBox.shrink();
+                      }
+                      return ListTile(
+                        key: const Key('replay-continue-last'),
+                        leading: const Icon(Icons.restore),
+                        title: const Text('متابعة آخر جلسة'),
+                        subtitle: Text('${_utcMinuteLabel(checkpoint.timestamp)} UTC'),
+                        onTap: () => select('resume', cutoff),
+                      );
+                    },
+                  ),
                 if (count > 1)
                   Row(children: [
                     Expanded(child: Slider(
@@ -6480,6 +6451,16 @@ class _ChartScreenState extends State<ChartScreen>
         if (result.bar != null && count == _totalBars && identical(times, current)) {
           _seekReplay(result.bar!);
         }
+      case 'resume':
+        final checkpoint = previousCheckpoint == null ? null : await previousCheckpoint;
+        if (!mounted || !_replay || revision != _loadRevision ||
+            session != _trainingSessionId || visible != _visibleThrough ||
+            _trainingEverTraded || checkpoint == null) return;
+        final cutoff = checkpoint.cutoffIn(_replayCheckpointScope, _actualBars);
+        if (cutoff == null) return;
+        _replaySpeed = checkpoint.speed;
+        _previousReplayCheckpoint = null;
+        _seekReplay(cutoff, followCursor: true);
       case 'date':
         await _chooseReplayStartByDate();
       case 'first':

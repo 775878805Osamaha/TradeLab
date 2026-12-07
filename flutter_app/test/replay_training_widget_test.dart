@@ -197,9 +197,13 @@ void main() {
     expect(find.byTooltip('تقدم شمعة'),findsOneWidget);
     expect(candles().length,5, reason:'Leaving fine mode does not advance replay');
     final lastClosed = candles().last;
+    ScaffoldMessenger.of(tester.element(chart)).removeCurrentSnackBar();
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('إغلاق Replay'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
+    await tester.pumpAndSettle();
+    await tester.tap(more);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('replay-continue-last')));
     await tester.pumpAndSettle();
