@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -14,7 +15,7 @@ import 'package:tradelab_flutter/main.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('verified minute steps form a chart candle without exposing its final high early',
+  testWidgets('minute replay crosses verified candles and pauses without leaking unverified bars',
       (tester) async {
     final base = DateTime.utc(2026,1,1).millisecondsSinceEpoch;
     const frame = 300000, minute = 60000;
@@ -23,6 +24,7 @@ void main() {
       ts, ...prices.map((p) => '$p'), '1', ts + span - 1,
     ];
     var windows = 0;
+    final nextWindowReady = Completer<void>();
     final controller = MarketController(api: MarketApi(client: MockClient((request) async {
       final url = request.url;
       if (url.path != '/api/v3/klines') return http.Response('[]', 200);
@@ -30,14 +32,22 @@ void main() {
       if (url.queryParameters['endTime'] != null) {
         expect(url.queryParameters['interval'], '1m');
         expect(url.queryParameters['limit'], '5');
-        expect(url.queryParameters['endTime'], '${target+frame-1}');
+        final start = int.parse(url.queryParameters['endTime']!) + 1 - frame;
         windows++;
-        final parts = [
+        if (start == target + 2 * frame) {
+          return http.Response('[]', 200);
+        }
+        expect(start, anyOf(target, target+frame));
+        if (start == target + frame) await nextWindowReady.future;
+        final parts = start == target ? [
           [103,105,102,104],[104,107,101,106],[106,108,100,107],
           [107,109,105,108],[108,110,106,109],
+        ] : [
+          [104,105,103,104],[104,106,102,105],[105,107,103,106],
+          [106,108,104,107],[107,108,104,105],
         ];
         return http.Response(jsonEncode([
-          for (var i=0;i<parts.length;i++) row(target+i*minute, minute, parts[i]),
+          for (var i=0;i<parts.length;i++) row(start+i*minute, minute, parts[i]),
         ]),200);
       }
       final span = url.queryParameters['interval']=='5m' ? frame : minute;
@@ -101,18 +111,43 @@ void main() {
     expect(candles().length,3, reason:'Cancel removes only the unfinished preview');
     expect(find.byTooltip('تقدم شمعة'),findsOneWidget);
     await pickMinute();
+    final play = find.byKey(const Key('replay-play-pause'));
+    const tick = Duration(milliseconds: 650);
+    await tester.tap(play);
+    await tester.pump();
     for (var i=1;i<=4;i++) {
-      await tester.tap(minuteStep);
-      await tester.pumpAndSettle();
+      await tester.pump(tick);
       expect(candles().last.high, lessThan(110));
     }
-    await tester.tap(minuteStep);
-    await tester.pumpAndSettle();
+    await tester.pump(tick);
     expect(candles().length,4);
     expect(candles().last.high,110);
     expect(candles().last.close,109);
+    expect(windows,3);
+    expect(tester.widget<IconButton>(play).tooltip,'إيقاف');
+    expect(tester.widget<IconButton>(minuteStep).onPressed,isNull);
+
+    await tester.pump(tick);
+    expect(candles().length,4, reason:'Waiting must not reveal the next full bar');
+    nextWindowReady.complete();
+    await tester.pump();
+    await tester.pump(tick);
+    expect(candles().length,5);
+    expect(candles().last.high,105);
+    expect(candles().last.low,103);
+    await tester.pump(tick * 4);
+    await tester.pump();
+    expect(windows,4);
+    expect(candles().length,5);
+    expect(candles().last.close,105);
+    expect(find.textContaining('توقف Replay عند آخر شمعة مكتملة'),findsOneWidget);
+    expect(tester.widget<IconButton>(play).onPressed,isNull);
+    expect(tester.widget<IconButton>(minuteStep).onPressed,isNull);
+    expect(find.byTooltip('تقدم شمعة'),findsNothing);
+
+    await pickMinute();
     expect(find.byTooltip('تقدم شمعة'),findsOneWidget);
-    expect(windows,2);
+    expect(candles().length,5, reason:'Leaving fine mode does not advance replay');
     expect(tester.takeException(),isNull);
   });
 
