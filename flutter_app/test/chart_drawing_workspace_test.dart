@@ -123,7 +123,7 @@ void main() {
   });
   test('resistance settings survive timestamp restoration and coordinate edits',(){
     const style=ChartResistanceSettings(levels:[.25,.5,1],timeLevels:[.33,.66],reverse:true,showTrendLine:false,fullCircle:true);
-    for(final tool in [ChartDrawingTool.fibResistanceFan,ChartDrawingTool.fibResistanceArcs]){
+    for(final tool in [ChartDrawingTool.fibResistanceFan,ChartDrawingTool.fibResistanceArcs,ChartDrawingTool.fibCircles]){
       final pattern=ChartPattern(tool:tool,start:const ChartAnchor(1,100),end:const ChartAnchor(5,120),resistanceSettings:style);
       final raw=ChartDrawingWorkspace.encode((<double>[],[pattern],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
       final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;

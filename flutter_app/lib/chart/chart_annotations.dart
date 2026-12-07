@@ -4,13 +4,13 @@ enum ChartDrawingTool {
   horizontal, trendLine, fibonacci,
   ray, extendedLine, horizontalRay, verticalLine, parallelChannel,
   crossLine, infoLine, fibonacciExtension,
-  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork, schiffPitchfork, trendFibTime, fibResistanceFan, fibResistanceArcs;
+  ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork, schiffPitchfork, trendFibTime, fibResistanceFan, fibResistanceArcs, fibCircles;
 
   bool get oneAnchor =>
       this == horizontalRay || this == verticalLine || this == crossLine;
   bool get threeAnchors => this == parallelChannel || this == fibonacciExtension ||
       this == fibonacciChannel || this == flatTopBottom || this == disjointChannel || this == pitchfork || this == modifiedSchiffPitchfork || this == schiffPitchfork || this == trendFibTime;
-  bool get resistanceTool=>this==fibResistanceFan||this==fibResistanceArcs;
+  bool get resistanceTool=>this==fibResistanceFan||this==fibResistanceArcs||this==fibCircles;
   bool get timeProjectionTool=>this==fibonacciTimeZone||this==trendFibTime;
   bool get configurableChannel=>this==parallelChannel||this==fibonacciChannel;
   bool get pitchforkTool=>this==pitchfork||this==modifiedSchiffPitchfork||this==schiffPitchfork;

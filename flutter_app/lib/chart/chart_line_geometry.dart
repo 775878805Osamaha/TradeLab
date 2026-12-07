@@ -99,10 +99,11 @@ class ChartLineGeometry {
           !clip(direction.dx, bounds.right - a.dx) ||
           !clip(-direction.dy, a.dy - bounds.top) ||
           !clip(direction.dy, bounds.bottom - a.dy)) return null;
-      return (start: a + direction * minT, end: a + direction * maxT);
+      final first=a+direction*minT,last=a+direction*maxT;
+      return first.isFinite&&last.isFinite?(start:first,end:last):null;
     }
 
-    if (!start.isFinite || !end.isFinite || (offset != null && !offset.isFinite)) return [];
+    if (!bounds.isFinite||bounds.isEmpty||!start.isFinite || !end.isFinite || (offset != null && !offset.isFinite)) return [];
     if(tool.resistanceTool){
       final a=resistanceSettings.reverse?end:start,b=resistanceSettings.reverse?start:end;
       final d=b-a;
@@ -124,13 +125,15 @@ class ChartLineGeometry {
       }else{
         // Display-space arcs centered at B, facing A. Radius is the
         // chosen fraction of the projected A-B distance.
+        final circles=tool==ChartDrawingTool.fibCircles;
+        final center=circles?a+d/2:b;
         final angle=math.atan2(-d.dy,-d.dx);
-        final sweep=resistanceSettings.fullCircle?2*math.pi:math.pi;
+        final sweep=circles||resistanceSettings.fullCircle?2*math.pi:math.pi;
         for(final ratio in resistanceSettings.levels){
-          final radius=d.distance*ratio;
+          final radius=d.distance*ratio*(circles ? .5 : 1);
           if(!radius.isFinite||radius<1e-8)continue;
           final steps=(radius.clamp(1.0,500.0)*sweep/3).ceil().clamp(32,256);
-          Offset point(int i)=>b+Offset(math.cos(angle-sweep/2+sweep*i/steps),
+          Offset point(int i)=>center+Offset(math.cos(angle-sweep/2+sweep*i/steps),
             math.sin(angle-sweep/2+sweep*i/steps))*radius;
           for(var i=0;i<steps;i++){add(segment(point(i),point(i+1)));}
         }

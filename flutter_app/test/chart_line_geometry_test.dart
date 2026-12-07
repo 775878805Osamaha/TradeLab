@@ -192,6 +192,22 @@ void main() {
     expect(full.any((l)=>l.start.dx>70),isTrue);
     expect(ChartLineGeometry.strokes(tool:ChartDrawingTool.fibResistanceArcs,start:a,end:a,bounds:bounds),isEmpty);
   });
+  test('Fib circles use diameter anchors and retain the same center on reversal',(){
+    const a=Offset(30,50),b=Offset(70,50),center=Offset(50,50);
+    const style=ChartResistanceSettings(levels:[1],showTrendLine:false);
+    final lines=ChartLineGeometry.strokes(tool:ChartDrawingTool.fibCircles,start:a,end:b,bounds:bounds,resistanceSettings:style);
+    expect(lines,isNotEmpty);
+    expect((lines.first.start-lines.last.end).distance,lessThan(1e-8));
+    for(final l in lines){
+      expect((l.start-center).distance,closeTo(20,1e-8));
+    }
+    expect(lines.map((l)=>ChartLineGeometry.distanceToStroke(a,l)).reduce((a,b)=>a<b?a:b),lessThan(1e-8));
+    final reverse=ChartLineGeometry.strokes(tool:ChartDrawingTool.fibCircles,start:b,end:a,bounds:bounds,resistanceSettings:style);
+    expect(reverse.length,lines.length);
+    for(final l in reverse){expect((l.start-center).distance,closeTo(20,1e-8));}
+    expect(ChartLineGeometry.strokes(tool:ChartDrawingTool.fibCircles,start:a,end:a,bounds:bounds),isEmpty);
+    expect(ChartLineGeometry.strokes(tool:ChartDrawingTool.fibCircles,start:a,end:b,bounds:Rect.zero),isEmpty);
+  });
   test('clipped drawings never extend into the right price scale', () {
     for (final type in ChartDrawingTool.values) {
       if (type == ChartDrawingTool.fibonacci ||
