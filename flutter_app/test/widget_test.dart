@@ -1624,6 +1624,7 @@ void main() {
     await tester.tapAt(onBar(99));
     await tester.pumpAndSettle();
     expect(picker, findsOneWidget, reason: 'One future candle must remain');
+    expect(find.text('اختر شمعة أقدم ليتبقى ما يمكن تشغيله.'), findsOneWidget);
     expect(active, findsNothing);
     await tester.tapAt(onBar(85));
     await tester.pumpAndSettle();

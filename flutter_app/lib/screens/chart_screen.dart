@@ -156,6 +156,7 @@ class _ChartScreenState extends State<ChartScreen>
   int _rangeTicks = 1000;
   bool _replay = false;
   (int, ChartMode)? _replayAnchorScope;
+  bool _replayAnchorNeedsEarlier = false;
   bool get _choosingReplayAnchor => !_replay && !_loading && _totalBars > 1 &&
     _replayAnchorScope == (_loadRevision, _mode);
   bool _drawing = false;
@@ -1990,6 +1991,7 @@ class _ChartScreenState extends State<ChartScreen>
     _finishDrawingDrag();
     setState(() {
       _replayAnchorScope = (_loadRevision, _mode);
+      _replayAnchorNeedsEarlier = false;
       _crosshair = null;
       _studyCrosshairX = null;
     });
@@ -2016,8 +2018,7 @@ class _ChartScreenState extends State<ChartScreen>
       return;
     }
     if (picked >= _totalBars - 1) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('اختر شمعة أقدم ليتبقى ما يمكن تشغيله.')));
+      setState(() => _replayAnchorNeedsEarlier = true);
       return;
     }
     _toggleReplay(startThrough: picked + 1);
@@ -5129,7 +5130,9 @@ class _ChartScreenState extends State<ChartScreen>
           liveRegion: true,
           child: Row(key: const Key('replay-anchor-picker'), children: [
             const SizedBox(width: 12),
-            const Expanded(child: Text('المس شمعة لتبدأ Replay منها.')),
+            Expanded(child: Text(_replayAnchorNeedsEarlier
+              ? 'اختر شمعة أقدم ليتبقى ما يمكن تشغيله.'
+              : 'المس شمعة لتبدأ Replay منها.')),
             TextButton(key: const Key('replay-anchor-cancel'),
               onPressed: () => setState(() => _replayAnchorScope = null),
               child: const Text('إلغاء')),
