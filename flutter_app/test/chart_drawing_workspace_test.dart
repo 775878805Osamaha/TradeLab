@@ -158,6 +158,28 @@ void main() {
     bad['patterns'][0]['strokeOpacity']=.5;bad['patterns'][0]['strokeStyle']='unknown';
     expect(()=>ChartDrawingWorkspace.decode(jsonEncode(bad),times,scope:scope),throwsFormatException);
   });
+  test('hidden anchored drawings remain stored and obey replay cutoff',(){
+    const p=ChartPattern(tool:ChartDrawingTool.pitchfork,start:ChartAnchor(1,100),
+      end:ChartAnchor(5,120),offsetAnchor:ChartAnchor(8,110),
+      strokeStyle:ChartStrokeStyle.dashed,hidden:true);
+    expect(p.visibleAt(9),isTrue);expect(p.renderedAt(9),isFalse);
+    expect(p.styled(hidden:false).renderedAt(8),isFalse);
+    expect(p.styled(hidden:false).renderedAt(9),isTrue);
+    final raw=ChartDrawingWorkspace.encode((<double>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
+    final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
+    for(final edited in [next.shifted(2),next.moved(2,3),next.reanchored(2,6,offsetIndex:9),
+      next.styled(colorValue:0xFF123456),next.withPitchforkTool(ChartDrawingTool.schiffPitchfork)!,
+      next.withEndpoint(ChartAnchorEndpoint.start,const ChartAnchor(2,105)),
+      next.withAnchors(first:const ChartAnchor(2,105),last:next.end,third:next.offsetAnchor)]){
+      expect(edited.hidden,isTrue);expect(edited.strokeStyle,ChartStrokeStyle.dashed);
+    }
+    final visible=next.styled(hidden:false);
+    final legacy=ChartDrawingWorkspace.encode((<double>[],[visible],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
+    expect(legacy,isNot(contains('"hidden"')));
+    final bad=jsonDecode(raw) as Map<String,dynamic>;
+    bad['patterns'][0]['hidden']='true';
+    expect(()=>ChartDrawingWorkspace.decode(jsonEncode(bad),times,scope:scope),throwsFormatException);
+  });
   test('roundtrip all drawing families exactly, even after prepending old history', () {
     final raw = ChartDrawingWorkspace.encode(snapshot, times, scope: scope);
     final newTimes = [times.first - 120000, times.first - 60000, ...times,

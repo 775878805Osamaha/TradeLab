@@ -1072,6 +1072,60 @@ void main() {
     expect(tester.takeException(),isNull);
   });
 
+  testWidgets('object tree hides and restores an individual anchored drawing without deleting it',(tester)async{
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(()=>FlutterSecureStorage.setMockInitialValues({}));
+    final controller=MarketController(api:MarketApi(client:MockClient((request)async{
+      if(request.url.path!='/api/v3/klines')return http.Response('{"error":"offline fixture"}',503);
+      return http.Response(jsonEncode(List.generate(100,(i){
+        final p=35000+i;
+        return [1700000000000+i*900000,'$p','${p+10}','${p-10}','${p+3}','1',
+          1700000899999+i*900000];
+      })),200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390,844));
+    addTearDown(()=>tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller:controller));await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')),'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));await tester.pumpAndSettle();
+    final chart=find.byKey(const Key('chart-gesture-area'));
+    dynamic painter()=>tester.widget<CustomPaint>(find.descendant(of:chart,matching:find.byType(CustomPaint)).first).painter;
+    final catalog=find.byKey(const Key('drawing-rail-open-catalog'));
+    await tester.ensureVisible(catalog);await tester.tap(catalog);await tester.pumpAndSettle();
+    final search=find.byKey(const Key('drawing-tools-search'));
+    await tester.enterText(search,'رأسي');await tester.pumpAndSettle();
+    final tool=find.byKey(const Key('drawing-tool-verticalLine'));
+    await tester.ensureVisible(tool);await tester.tap(tool);await tester.pumpAndSettle();
+    final bounds=tester.getRect(chart),v=painter().viewport as ChartViewport;
+    final scale=painter().priceScale as ChartPriceScale;
+    await tester.tapAt(Offset(bounds.left+v.chartX(index:88,candleCount:100,plotWidth:bounds.width-61),
+      bounds.top+scale.y(35088)));
+    await tester.pumpAndSettle();
+    expect(painter().patterns.length,1);
+    final original=painter().patterns.single;
+    Future<void> tree()async{
+      final hub=find.byTooltip('محور التحليل');
+      await tester.ensureVisible(hub);await tester.tap(hub);await tester.pumpAndSettle();
+      final action=find.byKey(const Key('analysis-action-objectTree'));
+      await tester.ensureVisible(action);await tester.tap(action);await tester.pumpAndSettle();
+    }
+    final toggle=find.byKey(const Key('drawing-object-visibility-0'));
+    await tree();await tester.tap(toggle);await tester.pumpAndSettle();
+    expect(painter().patterns.length,1);
+    expect(painter().patterns.single.hidden,isTrue);
+    expect(painter().patterns.single.renderedAt(100),isFalse);
+    await tree();
+    expect(tester.widget<ListTile>(find.byKey(const Key('drawing-object-1-0'))).onTap,isNull);
+    await tester.tap(toggle);await tester.pumpAndSettle();
+    final restored=painter().patterns.single;
+    expect(restored.hidden,isFalse);expect(restored.renderedAt(100),isTrue);
+    expect(restored.start,same(original.start));expect(restored.end,same(original.end));
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('major upgrade changes chart kind and price scale without fetching different OHLC',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
