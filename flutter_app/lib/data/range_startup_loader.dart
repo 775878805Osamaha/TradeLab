@@ -12,7 +12,7 @@ class RangeStartupSnapshot {
   final List<MarketTick> ticks;
   final RangeBarTimeline timeline;
 
-  int get closedBars => timeline.bars.isEmpty ? 0 : timeline.bars.length - 1;
+  int get closedBars => timeline.closedBarCount;
 }
 
 class RangeStartupLoader {
@@ -42,7 +42,8 @@ class RangeStartupLoader {
     int minimumClosedBars = 12,
   }) async {
     if (endMs <= horizons.last.inMilliseconds ||
-        !priceDistance.isFinite || priceDistance <= 0 ||
+        !priceDistance.isFinite ||
+        priceDistance <= 0 ||
         minimumClosedBars < 1) {
       throw ArgumentError('Invalid Range startup bounds');
     }
@@ -56,8 +57,10 @@ class RangeStartupLoader {
       final page = await getTicks(fromMs, toMs);
       var previous = fromMs;
       for (final tick in page) {
-        if (tick.timestamp < previous || tick.timestamp > toMs ||
-            !tick.bid.isFinite || tick.bid <= 0) {
+        if (tick.timestamp < previous ||
+            tick.timestamp > toMs ||
+            !tick.bid.isFinite ||
+            tick.bid <= 0) {
           throw const MarketDataException(
               'تيكات cTrader لا تتوافق مع النوافذ الزمنية المطلوبة.');
         }
@@ -72,8 +75,8 @@ class RangeStartupLoader {
       priorFrom = fromMs;
       if (combined.isEmpty) continue;
 
-      final timeline = await RangeBarTimeline.buildAsync(
-          combined, priceDistance);
+      final timeline =
+          await RangeBarTimeline.buildAsync(combined, priceDistance);
       latest = RangeStartupSnapshot(
           fromMs, endMs, List<MarketTick>.unmodifiable(combined), timeline);
       await onSnapshot(latest);

@@ -229,7 +229,10 @@ class Channel {
   }
   async symbols(accountId,accessToken) {
     await this.account(accountId,accessToken);
-    return (await this.send(2114,{ctidTraderAccountId:accountId,includeArchivedSymbols:false})).symbol||[];
+    const result=await this.send(2114,{ctidTraderAccountId:accountId,includeArchivedSymbols:false});
+    if(String(result.ctidTraderAccountId)!==String(accountId))throw Error('symbol_account_mismatch');
+    if(result.symbol!=null&&!Array.isArray(result.symbol))throw Error('invalid_symbol_list');
+    return result.symbol??[];
   }
   /** Full broker metadata is account-specific; the light symbol list has no digits. */
   async symbolDetails(accountId,accessToken,symbolId) {

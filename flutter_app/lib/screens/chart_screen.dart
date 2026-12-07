@@ -130,6 +130,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
   List<int> _actualTimestamps = [];
   List<TradeCandle> _actualRange = [];
+  int _closedRangeBarCount = 0;
   // Ordered provider ticks backing Range mode. Keep their timestamps so older
   // pages can be requested without using a guessed time boundary.
   List<MarketTick> _rangeHistoryTicks = [];
@@ -507,10 +508,10 @@ class _ChartScreenState extends State<ChartScreen>
   }
   int get _totalBars {
     if (!_liveRequested) return 0;
-    // The last Range bar is still forming; never count it as a Replay
-    // entry/exit candle. The live chart can keep drawing it separately.
+    // Replay counts completed Range bars only; an optional forming candle
+    // remains visible on the live chart, never in the training ledger.
     return _mode == ChartMode.range
-        ? math.max(0, _actualRange.length - 1)
+        ? _closedRangeBarCount
         : _actualBars.length;
   }
 
@@ -1149,6 +1150,7 @@ class _ChartScreenState extends State<ChartScreen>
         _replaceActualCandles([]);
         _actualTimestamps = [];
         _actualRange = [];
+        _closedRangeBarCount = 0;
         _rangeHistoryTicks = [];
         _rangeBarEndTickIndices = [];
         _rangeBarTimestamps = [];
@@ -1199,6 +1201,7 @@ class _ChartScreenState extends State<ChartScreen>
       _replaceActualCandles([]);
       _actualTimestamps = [];
       _actualRange = [];
+      _closedRangeBarCount = 0;
       _rangeHistoryTicks = [];
       _rangeBarEndTickIndices = [];
       _rangeBarTimestamps = [];
@@ -1270,6 +1273,7 @@ class _ChartScreenState extends State<ChartScreen>
               _rangeHistoryTicks = page.ticks;
               _rangeOlderCursorMs = page.fromMs - 1;
               _actualRange = page.timeline.bars;
+              _closedRangeBarCount = page.timeline.closedBarCount;
               _rangeBarEndTickIndices = page.timeline.endTickIndices;
               _rangeBarTimestamps = page.timeline.endTimestamps;
             });
@@ -1633,6 +1637,7 @@ class _ChartScreenState extends State<ChartScreen>
         _rangeHistoryTicks = combined;
         _rangeOlderCursorMs = fromMs - 1;
         _actualRange = timeline.bars;
+        _closedRangeBarCount = timeline.closedBarCount;
         _rangeBarEndTickIndices = timeline.endTickIndices;
         _rangeBarTimestamps = timeline.endTimestamps;
         _patterns..clear()..addAll(rebasedPatterns);
@@ -2305,6 +2310,7 @@ class _ChartScreenState extends State<ChartScreen>
       _replaceActualCandles([]);
       _actualTimestamps = [];
       _actualRange = [];
+      _closedRangeBarCount = 0;
       _rangeHistoryTicks = [];
       _rangeBarEndTickIndices = [];
       _rangeBarTimestamps = [];
@@ -5236,7 +5242,7 @@ class _ChartScreenState extends State<ChartScreen>
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           color: TradeColors.blue.withValues(alpha: .07),
           child: Text(_liveRequested
-              ? 'مدى $_rangeTicks نقطة · ${!_rangeSourceSupported ? 'غير مدعوم لهذا المصدر' : _loading && _actualRange.isEmpty ? 'تحميل صفحات BID الموثقة' : _actualRange.isEmpty ? 'لا توجد تيكات BID موثقة' : _actualRange.length == 1 ? 'شمعة قيد التكوين من BID؛ جرّب مدى أصغر' : 'شموع محسوبة من تيكات BID لـ cTrader'}'
+              ? 'مدى $_rangeTicks نقطة · ${!_rangeSourceSupported ? 'غير مدعوم لهذا المصدر' : _loading && _actualRange.isEmpty ? 'تحميل صفحات BID الموثقة' : _actualRange.isEmpty ? 'لا توجد تيكات BID موثقة' : _closedRangeBarCount == 0 ? 'شمعة قيد التكوين من BID؛ جرّب مدى أصغر' : 'شموع محسوبة من تيكات BID لـ cTrader'}'
               : 'مدى $_rangeTicks · اربط حساب cTrader للحصول على تيكات BID الحقيقية',
               style: const TextStyle(fontSize: 11, color: TradeColors.blue)),
         ),

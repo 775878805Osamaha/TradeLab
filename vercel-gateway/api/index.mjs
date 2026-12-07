@@ -264,7 +264,7 @@ async function handler(req,res){
       if(to-from>604800000)return fail(res,400,'tick_window_exceeds_one_week');
       const data=await stage('ticks',()=>upstream.channel(entry.isLive)
         .historicalBidTicks(id,session.access,symbolId,from,to));
-      return tickReply(req,res,{symbolId:String(symbolId),source:'ctrader',quoteType:'bid',...data},sessionHeader);
+      return tickReply(req,res,{accountId:String(id),symbolId:String(symbolId),source:'ctrader',quoteType:'bid',...data},sessionHeader);
     }
     if(path==='/v1/spot'){
       const {id,entry}=await stage('spot',()=>accountAccess(session,url));

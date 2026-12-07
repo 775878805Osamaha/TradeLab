@@ -60,6 +60,21 @@
 - Gateway test: authenticated full symbol lookup uses the documented cTrader read-only operation 2116.
 - `vercel-gateway/test/tick-response.test.mjs`: large tick JSON gzip round-trip, small-page bypass, and client-negotiated opt-out. The truncated tick-history test verifies that `hasMore=true` emits a density marker instead of any partial prices. Gateway tests now total 28 passing cases.
 
+## Flutter observed-BID regression
+
+Flutter previously emitted multiple candles with invented intermediate closes
+on a single BID quote jump. The Flutter builder now follows the existing
+Android verified accumulator: close once when the observed high-low meets
+the decimal threshold, keep the actual quote as the close, and do not display
+a duplicate projection when the last quote closed a bar. Replay uses the
+explicit closed count, even if no forming candle follows.
+
+Tests cover an exact decimal EURUSD range, a Gold reversal that crosses the
+high-low threshold while still inside an open-centered threshold, two closes
+on different broker events at the same millisecond, and a Flutter chart Replay
+test driven by mocked authenticated BID responses. None of those tests
+establish live-broker or external-platform parity.
+
 ## On-device acceptance checklist (requires actual rebuilt APK)
 
 1. Open `XAUUSD → مدى 100`. Verify the status shows genuine candles by default, zero optional Phantom bars, a correctly labeled `مدى 100` interval, and the real Bid quote count.

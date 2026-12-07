@@ -3,7 +3,7 @@ import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/range_bar_timeline.dart';
 
 void main() {
-  test('Range bars are tied to the originating BID event, including jumps', () {
+  test('a quote jump makes one genuine bar tied to its source event', () {
     final ticks = [
       MarketTick(100, 100),
       MarketTick(101, 102.4),
@@ -11,20 +11,46 @@ void main() {
       MarketTick(103, 102),
     ];
     final timeline = RangeBarTimeline.build(ticks, 1);
-    expect(timeline.bars, hasLength(3));
-    expect(timeline.endTickIndices, [1, 1, 3]);
-    // A price gap may close multiple bars on one *real* BID event; do not
-    // manufacture different clock times for the extra price-based bars.
-    expect(timeline.endTimestamps, [101, 101, 103]);
+    expect(timeline.bars, hasLength(2));
+    expect(timeline.bars.first.close, 102.4);
+    expect(timeline.endTickIndices, [1, 3]);
+    expect(timeline.endTimestamps, [101, 103]);
     expect(timeline.visibleBarsThroughTick(-1), 0);
     expect(timeline.visibleBarsThroughTick(0), 0);
-    expect(timeline.visibleBarsThroughTick(1), 2);
-    expect(timeline.visibleBarsThroughTick(2), 2);
-    expect(timeline.visibleBarsThroughTick(3), 3);
-    // The trailing bar is the still-forming Range snapshot, not executable.
-    expect(timeline.closedBarCount, 2);
+    expect(timeline.visibleBarsThroughTick(1), 1);
+    expect(timeline.visibleBarsThroughTick(2), 1);
+    expect(timeline.visibleBarsThroughTick(3), 2);
+    expect(timeline.closedBarCount, 1);
+    expect(timeline.visibleClosedBarsThroughTick(3), 1);
+  });
+
+  test('same-millisecond exact Forex boundaries preserve provider event order',
+      () {
+    final timeline = RangeBarTimeline.build(const [
+      MarketTick(100, 1.10000),
+      MarketTick(101, 1.10009),
+      MarketTick(101, 1.10010),
+      MarketTick(101, 1.10000),
+    ], .0001);
+    expect(timeline.endTickIndices, [2, 3]);
+    expect(timeline.endTimestamps, [101, 101]);
+    expect(timeline.visibleClosedBarsThroughTick(1), 0);
+    expect(timeline.visibleClosedBarsThroughTick(2), 1);
     expect(timeline.visibleClosedBarsThroughTick(3), 2);
-    expect(timeline.visibleClosedBarsThroughTick(1), 2);
+  });
+
+  test('rejects unordered or unusable BID data', () {
+    expect(
+      () => RangeBarTimeline.build(const [
+        MarketTick(101, 1.1001),
+        MarketTick(100, 1.1),
+      ], .0001),
+      throwsA(isA<MarketDataException>()),
+    );
+    expect(
+      () => RangeBarTimeline.build(const [MarketTick(100, double.nan)], .0001),
+      throwsA(isA<MarketDataException>()),
+    );
   });
 
   test('one authentic tick produces a forming bar but zero Replay bars', () {
@@ -44,7 +70,7 @@ void main() {
       MarketTick(104, 120), // Future jump must stay hidden.
     ];
     final original = RangeBarTimeline.build(originalTicks, 1);
-    const visibleBars = 2;
+    const visibleBars = 1;
     final lastVisibleTick = original.endTickIndices[visibleBars - 1];
     final prefix = [
       MarketTick(80, 98),
@@ -52,8 +78,8 @@ void main() {
       MarketTick(82, 100),
     ];
     final rebuilt = RangeBarTimeline.build([...prefix, ...originalTicks], 1);
-    final safeVisible = rebuilt.visibleBarsThroughTick(
-        prefix.length + lastVisibleTick);
+    final safeVisible =
+        rebuilt.visibleBarsThroughTick(prefix.length + lastVisibleTick);
     expect(safeVisible, greaterThan(0));
     expect(rebuilt.endTickIndices[safeVisible - 1],
         lessThanOrEqualTo(prefix.length + lastVisibleTick));
@@ -63,32 +89,33 @@ void main() {
     }
   });
 
-  test('new Range origin can make every bar depend on future ticks', () {
-    // The original close at timestamp 101 was safe to show in Replay.
-    final old = RangeBarTimeline.build([
+  test('older data re-anchors a close without exposing a later one', () {
+    final old = RangeBarTimeline.build(const [
       MarketTick(100, 100),
-      MarketTick(101, 101),
-      MarketTick(102, 102),
+      MarketTick(101, 100.4),
+      MarketTick(102, 101),
+      MarketTick(103, 101.5),
     ], 1);
-    final cutoffTick = old.endTickIndices.first;
-    expect(cutoffTick, 1);
+    expect(old.endTickIndices.first, 2);
 
-    // Adding a preceding price changes the new Range origin to 100.5,
-    // so the first close occurs at timestamp 102 (still in the future).
-    final rebuilt = RangeBarTimeline.build([
-      MarketTick(90, 100.5),
+    final rebuilt = RangeBarTimeline.build(const [
+      MarketTick(90, 99.4),
       MarketTick(100, 100),
-      MarketTick(101, 101),
-      MarketTick(102, 102),
+      MarketTick(101, 100.4),
+      MarketTick(102, 101),
+      MarketTick(103, 101.5),
     ], 1);
-    expect(rebuilt.visibleBarsThroughTick(1 + cutoffTick), 0);
-    // The chart must NOT clamp this zero to one visible candle.
+    final cutoff = 1 + old.endTickIndices.first;
+    expect(rebuilt.endTickIndices, [2, 4]);
+    expect(rebuilt.visibleClosedBarsThroughTick(cutoff), 1);
+    expect(rebuilt.bars.first.close, 100.4);
   });
 
   test('large Range history builds on background isolate identically',
       () async {
-    final ticks = List<MarketTick>.generate(6001, (index) =>
-        MarketTick(1700000000000 + index,
+    final ticks = List<MarketTick>.generate(
+        6001,
+        (index) => MarketTick(1700000000000 + index,
             1900 + (index % 17) * .13 + (index % 5) * .02));
     final synchronous = RangeBarTimeline.build(ticks, .5);
     final asyncResult = await RangeBarTimeline.buildAsync(ticks, .5);
@@ -140,27 +167,29 @@ void main() {
     // No mapped bar can originate from ticks after the anchor market event.
     expect(rebuilt.endTickIndices[mapped!],
         lessThanOrEqualTo(prefix.length + previous.endTickIndices[oldBar]));
-    expect(rebuilt.rebaseOldBarIndex(
-      oldEndTickIndices: previous.endTickIndices,
-      oldIndex: -1,
-      prependedTicks: prefix.length,
-      anchorPrice: 100,
-    ), isNull);
+    expect(
+        rebuilt.rebaseOldBarIndex(
+          oldEndTickIndices: previous.endTickIndices,
+          oldIndex: -1,
+          prependedTicks: prefix.length,
+          anchorPrice: 100,
+        ),
+        isNull);
   });
 
   test('Range drawing rebase never borrows an unrevealed future event', () {
-    final previous = RangeBarTimeline.build([
-      MarketTick(100, 100), MarketTick(101, 101), MarketTick(102, 102),
-    ], 1);
-    final rebuilt = RangeBarTimeline.build([
+    final rebuilt = RangeBarTimeline.build(const [
       MarketTick(90, 100.5),
-      MarketTick(100, 100), MarketTick(101, 101), MarketTick(102, 102),
+      MarketTick(100, 100),
+      MarketTick(101, 101),
     ], 1);
-    expect(rebuilt.rebaseOldBarIndex(
-      oldEndTickIndices: previous.endTickIndices,
-      oldIndex: 0,
-      prependedTicks: 1,
-      anchorPrice: 101,
-    ), isNull);
+    expect(
+        rebuilt.rebaseOldBarIndex(
+          oldEndTickIndices: const [0], // the original forming candle
+          oldIndex: 0,
+          prependedTicks: 1,
+          anchorPrice: 100,
+        ),
+        isNull);
   });
 }

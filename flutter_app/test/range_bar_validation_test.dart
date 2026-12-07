@@ -17,14 +17,13 @@ void main() {
       expect(builder.snapshot(), isEmpty);
     });
 
-    test('a large BID jump closes multiple deterministic bars', () {
+    test('a large BID jump closes only at its true quote', () {
       final builder = RangeBarBuilder(1);
       builder.appendBidTick(100);
       builder.appendBidTick(103.5);
-      expect(builder.closed.length, 3);
-      expect(builder.closed.map((bar) => bar.close).toList(),
-          [101.0, 102.0, 103.0]);
-      expect(builder.forming!.close, 103.5);
+      expect(builder.closed.length, 1);
+      expect(builder.closed.map((bar) => bar.close).toList(), [103.5]);
+      expect(builder.forming, isNull);
     });
   });
 }
