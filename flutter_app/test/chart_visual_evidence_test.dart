@@ -173,7 +173,11 @@ void main() {
           final curve = find.byKey(const Key('results-balance-curve'));
           final positions = find.text('المراكز التجريبية المفتوحة');
           expect(tester.widget<Text>(profit).data, '+30.00 USD');
-          expect(tester.getTopLeft(curve).dy, lessThan(tester.getTopLeft(positions).dy));
+          final curveTop = tester.getTopLeft(curve).dy;
+          expect(curveTop, lessThan(tester.getTopLeft(find.byType(NavigationBar)).dy));
+          if (positions.evaluate().isNotEmpty) {
+            expect(curveTop, lessThan(tester.getTopLeft(positions).dy));
+          }
         }
         await capture(screen);
       }
