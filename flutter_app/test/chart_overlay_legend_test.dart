@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tradelab_flutter/chart/chart_indicator_preferences.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
+import 'package:tradelab_flutter/chart/chart_candle_readout.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/main.dart';
@@ -15,6 +17,20 @@ import 'package:tradelab_flutter/chart/chart_overlay_legend.dart';
 import 'package:tradelab_flutter/chart/chart_study_appearance.dart';
 
 void main(){
+  test('panned OHLC never describes the offscreen latest candle', () {
+    const viewport = ChartViewport(barWidth: 10, scrollBars: 20, rightMarginBars: 0);
+    final bars = List.generate(100, (i) => TradeCandle(
+      i + 100.0, i + 105.0, i + 95.0, i + 101.0,
+    ));
+    final readout = ChartCandleReadout.resolve(bars, viewport, 100)!;
+    expect(readout.index, 79);
+    expect(readout.candle.close, 180);
+    expect(readout.change, 1);
+    expect(ChartCandleReadout.resolve(bars, viewport.jumpToLatest(), 100)?.index, 99);
+    expect(ChartCandleReadout.resolve(bars, viewport, 100, touchX: 15)?.index, 71);
+    expect(ChartCandleReadout.resolve(bars, viewport, 0), isNull);
+  });
+
   test('legend uses only revealed selected values and respects hidden plots',(){
     final series=<ChartOverlaySeries>[
       (plot:ChartOverlayPlot.sma,label:'SMA 12',values:[null,100,101,102]),
