@@ -2047,18 +2047,42 @@ class _ChartScreenState extends State<ChartScreen>
       if (cutoff > _visibleThrough) return;
       // Normal rewind rolls back future practice events. The chart picker
       // must not do that from an incidental tap on a chart with trades.
-      final wouldChangeTrades = _training.trades.any((trade) =>
-        trade.entryIndex >= cutoff ||
-        (trade.exitIndex != null && trade.exitIndex! >= cutoff));
-      if (wouldChangeTrades) {
-        setState(() => _replayAnchorWarning =
-          'هذه النقطة تسبق صفقات تدريب. اختر شمعة أحدث أو ابدأ جلسة جديدة.');
+      if (_replayCutoffWouldChangeTrades(cutoff)) {
+        setState(() => _replayAnchorWarning = _replayTradeCutoffWarning);
         return;
       }
       _seekReplay(cutoff, followCursor: true);
     } else {
       _toggleReplay(startThrough: cutoff);
     }
+  }
+
+  static const _replayTradeCutoffWarning =
+    'هذه النقطة تسبق صفقات تدريب. اختر شمعة أحدث أو ابدأ جلسة جديدة.';
+
+  bool _replayCutoffWouldChangeTrades(int cutoff) => _training.trades.any((trade) =>
+    trade.entryIndex >= cutoff || (trade.exitIndex != null && trade.exitIndex! >= cutoff));
+
+  Future<void> _chooseReplayStartByDate() async {
+    if (!_replay || !_canChooseReplayAnchor) return;
+    final mode = _mode;
+    final revision = _loadRevision;
+    final visible = _visibleThrough;
+    final session = _trainingSessionId;
+    final timestamps = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+    final offered = math.min(timestamps.length, math.min(visible, _totalBars - 1));
+    if (offered < 1 || timestamps.first <= 0 || timestamps[offered - 1] <= 0) return;
+    final index = await showDialog<int>(context: context,
+      builder: (_) => _ReplayStartTimeDialog(
+        timestamps: timestamps, offeredCount: offered,
+        blocked: (index) => _replayCutoffWouldChangeTrades(index + 1)));
+    if (index == null || !mounted || !_replay || _mode != mode ||
+        revision != _loadRevision || session != _trainingSessionId ||
+        visible != _visibleThrough || index < 0 || index >= offered ||
+        index >= _totalBars - 1 || _replayCutoffWouldChangeTrades(index + 1)) return;
+    final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+    if (!identical(timestamps, current)) return;
+    _seekReplay(index + 1, followCursor: true);
   }
 
   void _toggleReplay({int? startThrough}) {
@@ -5942,6 +5966,13 @@ class _ChartScreenState extends State<ChartScreen>
                       child: const Text('انتقال')),
                   ]),
                 ListTile(
+                  key: const Key('replay-start-at-time'),
+                  leading: const Icon(Icons.event_outlined),
+                  title: const Text('اختيار بداية بتاريخ ووقت'),
+                  enabled: _canChooseReplayAnchor,
+                  onTap: _canChooseReplayAnchor ? () => select('date') : null,
+                ),
+                ListTile(
                   key: const Key('replay-practice-order'),
                   leading: const Icon(Icons.add_circle_outline),
                   title: const Text('صفقة تدريب'),
@@ -5982,6 +6013,8 @@ class _ChartScreenState extends State<ChartScreen>
         if (result.bar != null && count == _totalBars && identical(times, current)) {
           _seekReplay(result.bar!);
         }
+      case 'date':
+        await _chooseReplayStartByDate();
       case 'order':
         await _openTrainingOrderDialog();
       case 'trades':
@@ -6861,4 +6894,88 @@ class _ChartDateRangeDialogState extends State<_ChartDateRangeDialog> {
         child: const Text('عرض النطاق')),
     ],
   );
+}
+
+/// The requested minute and actual candle can differ on sparse sessions.
+class _ReplayStartTimeDialog extends StatefulWidget {
+  const _ReplayStartTimeDialog({required this.timestamps,
+    required this.offeredCount, required this.blocked});
+  final List<int> timestamps;
+  final int offeredCount;
+  final bool Function(int) blocked;
+
+  @override
+  State<_ReplayStartTimeDialog> createState() => _ReplayStartTimeDialogState();
+}
+
+class _ReplayStartTimeDialogState extends State<_ReplayStartTimeDialog> {
+  final _input = TextEditingController();
+  int? _candidate;
+  String? _error;
+
+  String _label(int index) => DateTime.fromMillisecondsSinceEpoch(
+    widget.timestamps[index], isUtc: true).toIso8601String().substring(0, 16)
+    .replaceFirst('T', ' ');
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  void _preview(int? index, {String? error}) => setState(() {
+    _candidate = null;
+    if (index == null) {
+      _error = error ?? 'الوقت خارج الشموع الظاهرة المتاحة للاختيار.';
+    } else if (widget.blocked(index)) {
+      _error = _ChartScreenState._replayTradeCutoffWarning;
+    } else {
+      _candidate = index;
+      _error = null;
+    }
+  });
+
+  void _previewTypedTime() {
+    final date = ChartNavigation.parseUtcMinute(_input.text);
+    if (date == null) {
+      _preview(null, error: 'اكتب التاريخ والوقت كما في المثال.');
+      return;
+    }
+    _preview(ChartNavigation.nearestLoadedIndex(
+      widget.timestamps, widget.offeredCount, date));
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    key: const Key('replay-time-dialog-evidence'),
+    child: AlertDialog(
+    scrollable: true,
+    title: const Text('بداية Replay بالتاريخ (UTC)'),
+    content: Column(mainAxisSize: MainAxisSize.min, children: [
+      const Text('تُعرض أقرب شمعة متاحة قبل تأكيد الاختيار.'),
+      TextField(key: const Key('replay-time-input'), controller: _input,
+        textDirection: TextDirection.ltr,
+        decoration: InputDecoration(labelText: 'التاريخ والوقت', hintText: _label(0)),
+        onChanged: (_) => setState(() { _candidate = null; _error = null; }),
+        onSubmitted: (_) => _previewTypedTime()),
+      Wrap(spacing: 8, children: [
+        TextButton(key: const Key('replay-time-preview'), onPressed: _previewTypedTime,
+          child: const Text('معاينة')),
+        TextButton(key: const Key('replay-time-first'), onPressed: () {
+          _input.text = _label(0);
+          _preview(0);
+        }, child: const Text('أقدم شمعة متاحة')),
+      ]),
+      if (_candidate case final index?) Text(_label(index),
+        key: const Key('replay-time-observed'), textDirection: TextDirection.ltr),
+      if (_error case final error?) Text(error,
+        style: TextStyle(color: Theme.of(context).colorScheme.error)),
+    ]),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+      FilledButton(key: const Key('replay-time-confirm'),
+        onPressed: _candidate == null ? null : () => Navigator.pop(context, _candidate),
+        child: const Text('اختيار الشمعة')),
+    ],
+  ));
 }

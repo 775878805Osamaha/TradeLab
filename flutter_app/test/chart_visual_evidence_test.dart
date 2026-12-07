@@ -604,6 +604,16 @@ void main() {
         evidence.last['sourceCandleCount'] = count;
 
 
+        await tester.tap(find.byKey(const Key('replay-options')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('replay-start-at-time')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('replay-time-first')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('replay-time-observed')), findsOneWidget);
+        await captureRoute('replay-start-at-time', 'replay-time-dialog-evidence');
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
         File('${dir.path}/$prefix.json').writeAsStringSync(jsonEncode({
           'source':'actual TradeLab ChartScreen rendered by Flutter widget test',
           'market_data':'synthetic offline Binance-shaped fixture, not external quotes',

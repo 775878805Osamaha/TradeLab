@@ -42,6 +42,31 @@ abstract final class ChartNavigation {
       ? date : null;
   }
 
+  /// The closest confirmed timestamp in the offered prefix, with ties
+  /// resolved towards the earlier candle. No clamping outside that history.
+  static int? nearestLoadedIndex(List<int> times, int offeredCount, DateTime requested) {
+    final count = offeredCount.clamp(0, times.length).toInt();
+    if (count == 0 || times.first <= 0 || times[count - 1] <= 0) return null;
+    final target = requested.millisecondsSinceEpoch;
+    final first = times.first;
+    final last = times[count - 1];
+    // The UI uses UTC minutes; support the minute containing a Range tick.
+    if (target < first - first.remainder(60000) ||
+        target >= last - last.remainder(60000) + 60000) return null;
+    var lower = 0, upper = count;
+    while (lower < upper) {
+      final middle = lower + (upper - lower) ~/ 2;
+      if (times[middle] < target) {
+        lower = middle + 1;
+      } else {
+        upper = middle;
+      }
+    }
+    if (lower == 0) return 0;
+    if (lower == count) return count - 1;
+    return target - times[lower - 1] <= times[lower] - target ? lower - 1 : lower;
+  }
+
   /// Both bounds are inclusive by UTC minute. Do not use hidden Replay
   /// candles, and do not silently display a truncated out-of-history range.
   static ({int first, int last})? withinMinutes(List<int> times,

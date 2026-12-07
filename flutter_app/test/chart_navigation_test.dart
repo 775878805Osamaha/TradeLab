@@ -55,6 +55,16 @@ void main() {
     expect(ChartNavigation.withinMinutes(values, 4, t(8), t(3)), isNull);
   });
 
+  test('nearest Replay time uses the visible prefix, earlier tie and real gaps', () {
+    final timestamps = [stamp(1, 1), stamp(1, 3), stamp(1, 6), stamp(1, 8)];
+    DateTime hour(int h, [int m = 0]) => DateTime.utc(2026,1,1,h,m);
+    expect(ChartNavigation.nearestLoadedIndex(timestamps, 4, hour(2)), 0);
+    expect(ChartNavigation.nearestLoadedIndex(timestamps, 3, hour(5)), 2);
+    expect(ChartNavigation.nearestLoadedIndex(timestamps, 3, hour(8)), isNull);
+    expect(ChartNavigation.nearestLoadedIndex(timestamps, 4, hour(0,30)), isNull);
+    expect(ChartNavigation.nearestLoadedIndex(timestamps, 0, hour(1)), isNull);
+  });
+
   test('date search cannot access hidden Replay candles', () {
     final timestamps = [stamp(1), stamp(2), stamp(3)];
     expect(ChartNavigation.firstOnDay(timestamps, 2, DateTime(2026,1,3)), isNull);
