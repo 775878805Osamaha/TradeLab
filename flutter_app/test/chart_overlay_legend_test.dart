@@ -40,10 +40,12 @@ void main(){
         onSettings:()=>opened=true)))));
     expect(find.text('EMA  —'),findsOneWidget);
     expect(find.text('SMA  35000.25'),findsOneWidget);
-    expect(tester.getSize(find.byType(ChartOverlayLegend)).height,lessThanOrEqualTo(36));
+    final settings = find.byKey(const Key('chart-overlay-legend-settings'));
+    expect(tester.getSize(find.byType(ChartOverlayLegend)).height, lessThanOrEqualTo(44));
+    expect(tester.getSize(settings), const Size(44, 44));
     await tester.drag(find.byKey(const Key('chart-overlay-legend-scroll')),const Offset(-500,0));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('chart-overlay-legend-settings')));
+    await tester.tap(settings);
     expect(opened,isTrue);expect(tester.takeException(),isNull);
   });
   testWidgets('price legend follows the inspected candle and actual chart precision',

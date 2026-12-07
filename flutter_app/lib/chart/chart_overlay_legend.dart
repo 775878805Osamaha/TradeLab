@@ -31,11 +31,18 @@ class ChartOverlayLegend extends StatelessWidget{
             ),
           ]),
         )),
-        if(onSettings!=null)IconButton(
-          key:const Key('chart-overlay-legend-settings'),tooltip:'إعدادات مؤشرات السعر',
-          onPressed:onSettings,icon:const Icon(Icons.tune,size:16),
-          color:foreground,visualDensity:VisualDensity.compact,
-          padding:EdgeInsets.zero,constraints:const BoxConstraints.tightFor(width:34,height:30)),
+        if (onSettings != null)
+          SizedBox.square(
+            dimension: 44,
+            child: IconButton(
+              key: const Key('chart-overlay-legend-settings'),
+              tooltip: 'إعدادات مؤشرات السعر',
+              onPressed: onSettings,
+              icon: const Icon(Icons.tune, size: 16),
+              color: foreground,
+              padding: EdgeInsets.zero,
+            ),
+          ),
       ])));
   }
 }
