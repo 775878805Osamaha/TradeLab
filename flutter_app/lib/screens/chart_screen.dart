@@ -5998,11 +5998,12 @@ class _ChartScreenState extends State<ChartScreen>
       target < _actualBars.length && identical(parent, _actualBars[target]);
     try {
       final window = await widget.controller.replayIntrabarWindow(
-        _selectedSymbol, _timeframe, parent, interval: interval);
+        _selectedSymbol, _timeframe, parent, interval: interval,
+        previousChartTimestamp: target > 0 ? _actualBars[target - 1].timestamp : null);
       if (!current()) return;
       setState(() => _replayIntrabarWindow = window);
     } on MarketDataException catch (error) {
-      if (current()) {
+      if (mounted && current()) {
         setState(_stopPlayback);
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('توقف Replay عند آخر شمعة مكتملة. ${error.message}')));

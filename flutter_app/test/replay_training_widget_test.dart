@@ -156,7 +156,7 @@ void main() {
   testWidgets('update picker separates finer Binance intervals from chart frame and speed',
       (tester) async {
     final base = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
-    const minute = 60000, chartFrame = 15 * minute;
+    const minute = 60000, chartFrame = 15 * minute, dayFrame = 1440 * minute;
     final target = base + 3 * chartFrame;
     final delayedMinute = Completer<void>();
     final fineRequests = <String>[];
@@ -172,6 +172,16 @@ void main() {
           await delayedMinute.future;
           return http.Response('[]', 200);
         }
+        if (interval == '4h') {
+          const span = 240 * minute;
+          final dayTarget = base + 3 * dayFrame;
+          expect(uri.queryParameters['limit'], '6');
+          expect(uri.queryParameters['endTime'], '${dayTarget + dayFrame - 1}');
+          return http.Response(jsonEncode([
+            for (var i = 0; i < 6; i++) row(dayTarget + i*span, span,
+              i == 5 ? [104, 110, 100, 109] : [103, 105, 101, 104]),
+          ]), 200);
+        }
         expect(interval, '5m');
         expect(uri.queryParameters['limit'], '3');
         expect(uri.queryParameters['endTime'], '${target + chartFrame - 1}');
@@ -181,9 +191,12 @@ void main() {
           row(target + 10 * minute, 5 * minute, [106, 110, 100, 109]),
         ]), 200);
       }
-      final duration = interval == '15m' ? chartFrame : minute;
+      final duration = switch (interval) {
+        '15m' => chartFrame, '1d' => dayFrame, _ => minute,
+      };
       return http.Response(jsonEncode([
-        for (var i = 0; i < 6; i++) row(base + i * duration, duration,
+        for (var i = 0; i < 6; i++)
+          row(base + ((interval == '15m' && i > 3) ? i + 1 : i) * duration, duration,
           i == 3 ? [103, 110, 100, 109] : [100 + i, 104 + i, 98 + i, 101 + i]),
       ]), 200);
     })));
@@ -255,6 +268,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(candles().length, 3);
     expect(find.byTooltip('تقدم شمعة'), findsOneWidget);
+
+    await showIntervals();
+    await tester.tap(find.byKey(const Key('replay-interval-5m')));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(step);
+      await tester.pumpAndSettle();
+    }
+    expect(candles().length, 4, reason: 'Only the verified parent was committed');
+    expect(candles().last.close, 109);
+    expect(find.textContaining('فجوة بين شمعتين على الشارت'), findsOneWidget);
+    expect(fineRequests, ['1m', '5m', '5m'],
+      reason: 'The next available candle is after a gap, so do not request it');
+    final nextButton = tester.widget<IconButton>(find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'تقدم 5m',
+    ));
+    expect(nextButton.onPressed, isNull);
+
+    // Let the history-gap feedback clear before opening the bottom toolbar.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('timeframe-picker')));
+    await tester.pumpAndSettle();
+    expect(find.text('الإطار الزمني'), findsOneWidget);
+    final daily = find.byKey(const Key('timeframe-option-1D'));
+    await tester.ensureVisible(daily);
+    await tester.pumpAndSettle();
+    await tester.tap(daily);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
+    await tester.pumpAndSettle();
+    await showIntervals();
+    expect(find.byKey(const Key('replay-interval-1m')), findsOneWidget);
+    expect(find.byKey(const Key('replay-interval-1D')), findsNothing);
+    await tester.tap(find.byKey(const Key('replay-interval-4h')));
+    await tester.pumpAndSettle();
+    expect(fineRequests.last, '4h');
+    expect(candles().length, 3);
+    await tester.tap(find.byTooltip('تقدم 4h'));
+    await tester.pumpAndSettle();
+    expect(candles().length, 4);
+    expect(candles().last.high, 105,
+      reason: 'The daily high is visible only after the corresponding update');
+    expect(candles().last.close, 104);
     expect(tester.takeException(), isNull);
   });
 

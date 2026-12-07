@@ -565,7 +565,9 @@ void main() {
     expect(ReplayIntrabarWindow.intervalsFor(btc, '15m'), ['1m', '3m', '5m']);
     expect(ReplayIntrabarWindow.intervalsFor(btc, '4h'),
       ['1m', '3m', '5m', '15m', '30m', '1h']);
-    expect(ReplayIntrabarWindow.intervalsFor(btc, '1D'), isEmpty);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '1D'),
+      ['1m', '3m', '5m', '15m', '30m', '1h', '4h']);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '1W'), isEmpty);
     expect(ReplayIntrabarWindow.intervalsFor(tradeSymbols.first, '15m'), isEmpty);
     final start = DateTime.utc(2025, 1, 1).millisecondsSinceEpoch;
     const step = 300000, span = 900000;
@@ -597,6 +599,63 @@ void main() {
     expect(actual.revealed(3)!.high, 120);
     expect(actual.revealed(3)!.close, 110);
     expect(requests, 1);
+  });
+
+  test('daily Replay verifies both 1m pages without exposing the day ahead', () async {
+    const btc = TradeSymbol('BTCUSDT', 'BTC', InstrumentKind.crypto, TradeSource.binance);
+    final start = DateTime.utc(2025, 1, 1).millisecondsSinceEpoch;
+    const stepMs = 60000, count = 1440;
+    final parent = MarketBar(start, const TradeCandle(100, 120, 90, 110));
+    final queryLog = <(int, int)>[];
+    bool endsWithGap = false;
+    bool incompleteFirstPage = false;
+    final api = MarketApi(client: MockClient((request) async {
+      final q = request.url.queryParameters;
+      expect(q['symbol'], 'BTCUSDT');
+      expect(q['interval'], '1m');
+      final limit = int.parse(q['limit']!);
+      final endTime = int.parse(q['endTime']!);
+      queryLog.add((limit, endTime));
+      final first = (endTime + 1 - start) ~/ stepMs - limit;
+      List<Object> bar(int i) {
+        final ts = start + (endsWithGap && i == 1000 ? i - 1 : i) * stepMs;
+        return [
+          ts, '100', i == 1439 ? '120' : '106', i == 1439 ? '90' : '98',
+          i == 1439 ? '110' : '104', '1', ts + stepMs - 1,
+        ];
+      }
+      final skip = (incompleteFirstPage && first == 0) ? 1 : 0;
+      return http.Response(jsonEncode([
+        for (var i = first+skip; i<first+limit; i++) bar(i),
+      ]), 200);
+    }));
+    Future<ReplayIntrabarWindow> read({int? previous}) =>
+      ReplayIntrabarWindow.loadBinance(api: api, symbol: btc, timeframe: '1D',
+        parent: parent, previousChartTimestamp: previous, now: DateTime.utc(2025,1,2));
+    final window = await read(previous: start-count*stepMs);
+    expect(queryLog, [
+      (1000, start+1000*stepMs-1), (440, start+count*stepMs-1),
+    ]);
+    expect(window.steps, 1440);
+    expect(window.revealed(1000)!.high, 106);
+    expect(window.revealed(1001)!.high, 106);
+    expect(window.revealed(1439)!.low, 98);
+    expect(window.revealed(1440)!.high, 120);
+    expect(window.revealed(1440)!.close, 110);
+    expect(window.revealed(1441), isNull);
+
+    queryLog.clear();
+    await expectLater(read(previous: start-2*count*stepMs),
+      throwsA(isA<MarketDataException>()));
+    expect(queryLog, isEmpty, reason: 'Do not fetch after a missing chart candle');
+    endsWithGap = true;
+    await expectLater(read(), throwsA(isA<MarketDataException>()));
+    expect(queryLog, hasLength(2));
+    queryLog.clear();
+    endsWithGap = false;
+    incompleteFirstPage = true;
+    await expectLater(read(), throwsA(isA<MarketDataException>()));
+    expect(queryLog, hasLength(1));
   });
 
 }
