@@ -21,6 +21,7 @@ class _MarketsScreenState extends State<MarketsScreen> {
   late final _watchlist = widget.watchlist ?? WatchlistController();
   String _filter = 'الكل';
   bool _favoritesOnly = false;
+  bool? _quoteAscending;
 
   @override
   void initState() {
@@ -40,18 +41,39 @@ class _MarketsScreenState extends State<MarketsScreen> {
     super.dispose();
   }
 
-  List<TradeSymbol> get _visible => _watchlist.visible(
-    query: _search.text, favoritesOnly: _favoritesOnly,
-    category: switch (_filter) {
-      'الذهب' => InstrumentKind.gold,
-      'فوركس' => InstrumentKind.forex,
-      'كريبتو' => InstrumentKind.crypto,
-      _ => null,
+  double? _quoteFor(TradeSymbol symbol) {
+    final value = symbol.source == TradeSource.ctrader
+        ? widget.controller.forexPrices[symbol.code]
+        : widget.controller.cryptoPrices[symbol.code];
+    return value != null && value.isFinite && value > 0 ? value : null;
+  }
+
+  List<TradeSymbol> get _visible {
+    final rows = _watchlist.visible(
+      query: _search.text, favoritesOnly: _favoritesOnly,
+      category: switch (_filter) {
+        'الذهب' => InstrumentKind.gold,
+        'فوركس' => InstrumentKind.forex,
+        'كريبتو' => InstrumentKind.crypto,
+        _ => null,
+      });
+    final ascending = _quoteAscending;
+    if (ascending == null) return rows;
+    final ranked = rows.indexed.toList();
+    ranked.sort((a, b) {
+      final left = _quoteFor(a.$2), right = _quoteFor(b.$2);
+      if (left == null) return right == null ? a.$1.compareTo(b.$1) : 1;
+      if (right == null) return -1;
+      final result = ascending ? left.compareTo(right) : right.compareTo(left);
+      return result == 0 ? a.$1.compareTo(b.$1) : result;
     });
+    return ranked.map((entry) => entry.$2).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final rows = _visible;
     return Column(children: [
       Container(
         padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
@@ -61,7 +83,7 @@ class _MarketsScreenState extends State<MarketsScreen> {
             const Expanded(child: TradePageHeading(title: 'الأسواق',
                 subtitle: 'قائمة المراقبة وأسعار السوق')),
             IconButton(
-              tooltip: 'تحديث أسعار Binance',
+              tooltip: 'تحديث أسعار السوق',
               onPressed: widget.controller.loadingQuotes ? null : widget.controller.refreshQuotes,
               icon: widget.controller.loadingQuotes
                   ? const SizedBox(width: 18,height: 18,child: CircularProgressIndicator(strokeWidth: 2))
@@ -100,7 +122,10 @@ class _MarketsScreenState extends State<MarketsScreen> {
             key: const Key('watchlist-sort'),
             tooltip: 'ترتيب قائمة المراقبة',
             initialValue: _watchlist.sort,
-            onSelected: _watchlist.setSort,
+            onSelected: (value) {
+              setState(() => _quoteAscending = null);
+              _watchlist.setSort(value);
+            },
             itemBuilder: (_) => const [
               PopupMenuItem(value: WatchlistSort.sourceOrder, child: Text('الترتيب الأصلي')),
               PopupMenuItem(value: WatchlistSort.alphabetical, child: Text('أبجديًا')),
@@ -111,12 +136,24 @@ class _MarketsScreenState extends State<MarketsScreen> {
               const SizedBox(width: 4), const Icon(Icons.sort, size: 16),
             ]),
           )),
-          Text('آخر سعر موثّق', style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
-          const SizedBox(width: 42),
+          TextButton.icon(
+            key: const Key('watchlist-price-sort'),
+            onPressed: () => setState(() => _quoteAscending = !(_quoteAscending ?? true)),
+            icon: Icon(switch (_quoteAscending) {
+              true => Icons.arrow_upward,
+              false => Icons.arrow_downward,
+              null => Icons.unfold_more,
+            }, size: 14),
+            style: TextButton.styleFrom(foregroundColor: _quoteAscending == null
+                ? colors.onSurfaceVariant : colors.primary,
+                padding: const EdgeInsets.symmetric(horizontal: 5)),
+            label: const Text('آخر سعر', maxLines: 1),
+          ),
+          const SizedBox(width: 44),
         ])),
       const Divider(height: 1),
       Expanded(
-        child: _visible.isEmpty
+        child: rows.isEmpty
             ? const TradeEmptyState(
                 icon: Icons.search_off,
                 title: 'لا توجد رموز مطابقة',
@@ -124,15 +161,16 @@ class _MarketsScreenState extends State<MarketsScreen> {
               )
             : ListView.separated(
                 padding: const EdgeInsets.only(bottom: 20),
-                itemCount: _visible.length,
+                itemCount: rows.length,
                 separatorBuilder: (context, index) => const Divider(height: 1, indent: 16, endIndent: 16),
                 itemBuilder: (context, index) {
-                  final symbol = _visible[index];
+                  final symbol = rows[index];
+                  final quote = _quoteFor(symbol);
                   return Material(color: colors.surface, child: InkWell(
                     key: Key('watchlist-row-${symbol.code}'),
                     onTap: widget.onOpenSymbol == null ? null : () => widget.onOpenSymbol!(symbol),
                     child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
                     child: Row(children: [
                       Container(
                         width: 36,
@@ -168,28 +206,26 @@ class _MarketsScreenState extends State<MarketsScreen> {
                                   fontSize: 12)),
                         ],
                       )),
-                      Expanded(flex: 2, child: Column(crossAxisAlignment: CrossAxisAlignment.end,
+                      const SizedBox(width: 8),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.end,
                           children: [
-                        Text((symbol.source == TradeSource.ctrader
-                            ? widget.controller.forexPrices[symbol.code]
-                            : widget.controller.cryptoPrices[symbol.code]) == null
-                            ? '—' : (symbol.source == TradeSource.ctrader
-                            ? widget.controller.forexPrices[symbol.code]!
-                            : widget.controller.cryptoPrices[symbol.code]!).toStringAsFixed(
-                                symbol.code == 'USDJPY' ? 3 : symbol.kind == InstrumentKind.forex ? 5 : 2),
+                        Text(quote?.toStringAsFixed(symbol.code == 'USDJPY'
+                            ? 3 : symbol.kind == InstrumentKind.forex ? 5 : 2) ?? '—',
+                            key: Key('watchlist-quote-${symbol.code}'),
                             textDirection: TextDirection.ltr, maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-                        Text(symbol.source == TradeSource.ctrader
-                            ? widget.controller.forexPrices.containsKey(symbol.code)
-                              ? 'cTrader · سعر BID فعلي'
-                              : widget.controller.ctraderConnected ? 'cTrader · اضغط تحديث' : 'cTrader · يتطلب الربط'
-                            : widget.controller.cryptoPrices.containsKey(symbol.code)
-                                ? 'Binance · سعر فعلي' : 'Binance · اضغط تحديث',
-                            maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 10,
-                                color: colors.onSurfaceVariant)),
+                        Text(switch ((symbol.source, quote != null)) {
+                          (TradeSource.ctrader, true) => 'BID · cTrader',
+                          (TradeSource.ctrader, false) => widget.controller.ctraderConnected
+                              ? 'لم يصل سعر' : 'يتطلب الربط',
+                          (TradeSource.binance, true) => 'Binance',
+                          (TradeSource.binance, false) => 'لم يصل سعر',
+                        }, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 10, color: colors.onSurfaceVariant)),
                       ])),
                       IconButton(
+                        constraints: const BoxConstraints.tightFor(width: 44, height: 44),
+                        padding: EdgeInsets.zero,
                         tooltip: _watchlist.isFavorite(symbol.code)
                             ? 'إزالة من المفضلة' : 'إضافة للمفضلة',
                         icon: Icon(_watchlist.isFavorite(symbol.code)

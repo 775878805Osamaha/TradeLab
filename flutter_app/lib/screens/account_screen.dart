@@ -53,53 +53,52 @@ class AccountScreen extends StatelessWidget {
       ),
       const SizedBox(height: 20),
       const TradeSectionTitle('مصادر البيانات'),
-      TradeSurface(
-        padding: EdgeInsets.zero,
-        child: Column(children: [
-          _sourceTile(context,
-              title: 'cTrader',
-              subtitle: controller.ctraderConnected
-                ? 'مصرّح للقراءة فقط · ${controller.accountId}'
-                : 'مصدر الذهب والفوركس · يتطلب ربط حسابك',
-              icon: Icons.show_chart),
-          const Divider(height: 1),
-          _sourceTile(context,
-              title: 'Binance',
-              subtitle: controller.binanceConnected
-                ? 'مصدر الكريبتو · الأسعار مستلمة من Binance'
-                : 'مصدر الكريبتو · اضغط التحديث لجلب الأسعار',
-              icon: Icons.currency_bitcoin),
-        ]),
-      ),
-      const SizedBox(height: 12),
       if (controller.busy) const LinearProgressIndicator(),
-      if (controller.error != null) Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Text(controller.error!, style: TextStyle(color: colors.error)),
-      ),
-      if (!controller.ctraderConnected)
-        FilledButton.icon(key: const Key('ctrader-connect'),
-          onPressed: controller.busy ? null : controller.connectCTrader,
-          icon: const Icon(Icons.link), label: const Text('ربط حساب cTrader للقراءة فقط')),
-      if (controller.ctraderConnected) ...[
-        DropdownButtonFormField<String>(
-          key: const Key('ctrader-account-selector'),
-          initialValue: controller.accounts.any((account) => account.id == controller.accountId)
-              ? controller.accountId : null,
-          isExpanded: true,
-          decoration: const InputDecoration(labelText: 'حساب وسيط cTrader'),
-          items: controller.accounts.map((account) => DropdownMenuItem(
-            value: account.id,
-            child: Text('${account.broker} · ${account.id} ${account.isLive ? '(Live)' : '(Demo)'}',
-              maxLines: 1, overflow: TextOverflow.ellipsis),
-          )).toList(),
-          onChanged: (value) {if (value != null) controller.chooseAccount(value);},
-        ),
-        TextButton.icon(onPressed: controller.disconnect,
-          icon: const Icon(Icons.link_off), label: const Text('فصل حساب cTrader')),
-      ],
-      OutlinedButton.icon(onPressed: controller.loadingQuotes ? null : controller.refreshQuotes,
-          icon: const Icon(Icons.refresh), label: const Text('جلب أحدث أسعار Binance')),
+      if (controller.error != null)
+        Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(controller.error!, style: TextStyle(color: colors.error))),
+      _sourceCard(context,
+        key: const Key('account-source-ctrader'),
+        title: 'cTrader', subtitle: 'الذهب والفوركس · قراءة الأسعار فقط',
+        status: controller.ctraderConnected ? 'مرتبط' : 'غير مرتبط',
+        ready: controller.ctraderConnected, icon: Icons.show_chart,
+        actions: [
+          if (!controller.ctraderConnected)
+            FilledButton.icon(key: const Key('ctrader-connect'),
+              onPressed: controller.busy ? null : controller.connectCTrader,
+              icon: const Icon(Icons.link), label: const Text('ربط حساب cTrader')),
+          if (controller.ctraderConnected) ...[
+            DropdownButtonFormField<String>(
+              key: const Key('ctrader-account-selector'),
+              initialValue: controller.accounts.any((a) => a.id == controller.accountId)
+                  ? controller.accountId : null,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'حساب وسيط cTrader'),
+              items: controller.accounts.map((account) => DropdownMenuItem(
+                value: account.id,
+                child: Text('${account.broker} · ${account.id} ${account.isLive ? '(Live)' : '(Demo)'}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis),
+              )).toList(),
+              onChanged: (value) { if (value != null) controller.chooseAccount(value); },
+            ),
+            TextButton.icon(onPressed: controller.disconnect,
+              icon: const Icon(Icons.link_off), label: const Text('فصل حساب cTrader')),
+          ],
+        ]),
+      const SizedBox(height: 10),
+      _sourceCard(context,
+        key: const Key('account-source-binance'),
+        title: 'Binance', subtitle: 'العملات الرقمية · أسعار عامة دون تسجيل دخول',
+        status: controller.loadingQuotes ? 'جارِ التحديث'
+            : controller.binanceConnected ? 'أسعار متوفرة' : 'لا أسعار بعد',
+        ready: controller.binanceConnected && !controller.loadingQuotes,
+        icon: Icons.currency_bitcoin,
+        actions: [
+          OutlinedButton.icon(
+            key: const Key('account-binance-refresh'),
+            onPressed: controller.loadingQuotes ? null : controller.refreshQuotes,
+            icon: const Icon(Icons.refresh), label: const Text('تحديث أسعار السوق')),
+        ]),
       const SizedBox(height: 20),
       const TradeSectionTitle('مظهر التطبيق'),
       TradeSurface(
@@ -131,23 +130,39 @@ class AccountScreen extends StatelessWidget {
     ]);
   }
 
-  Widget _sourceTile(BuildContext context, {
+  Widget _sourceCard(BuildContext context, {
+    required Key key,
     required String title,
     required String subtitle,
+    required String status,
+    required bool ready,
     required IconData icon,
-  }) => ListTile(
-        leading: Icon(icon, color: TradeColors.blue),
-        title: Text(title, textDirection: TextDirection.ltr,
-            textAlign: TextAlign.right,
-            style: const TextStyle(fontWeight: FontWeight.w700)),
-        subtitle: Text(subtitle),
-        trailing: Icon(title == 'cTrader' && controller.ctraderConnected ||
-          title == 'Binance' && controller.binanceConnected
-            ? Icons.check_circle_outline : Icons.link_off, size: 20,
-          color: (title == 'cTrader' && controller.ctraderConnected ||
-            title == 'Binance' && controller.binanceConnected)
-              ? TradeColors.positive : Theme.of(context).colorScheme.onSurfaceVariant),
-      );
+    required List<Widget> actions,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    return TradeSurface(
+      key: key,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Container(
+            width: 38, height: 38,
+            decoration: BoxDecoration(
+              color: colors.primary.withValues(alpha: .10),
+              borderRadius: BorderRadius.circular(9)),
+            child: Icon(icon, color: colors.primary, size: 21)),
+          const SizedBox(width: 10),
+          Expanded(child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w800))),
+          const SizedBox(width: 6),
+          Flexible(child: TradeStatusChip(label: status, connected: ready)),
+        ]),
+        const SizedBox(height: 7),
+        Text(subtitle, style: TextStyle(color: colors.onSurfaceVariant, fontSize: 12)),
+        const SizedBox(height: 10),
+        ...actions,
+      ]),
+    );
+  }
 
   Widget _infoRow(BuildContext context, String title, String value) => Row(
         children: [

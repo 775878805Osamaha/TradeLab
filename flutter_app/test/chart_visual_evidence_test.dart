@@ -124,6 +124,13 @@ void main() {
         if (request.url.path == '/api/v3/klines') {
           return _evidenceKlines(request.url);
         }
+        if (request.url.path == '/api/v3/ticker/price') {
+          final code = request.url.queryParameters['symbol'];
+          final prices = {'BTCUSDT': '35048.69', 'ETHUSDT': '2015.44'};
+          if (prices.containsKey(code)) {
+            return http.Response(jsonEncode({'symbol': code, 'price': prices[code]}), 200);
+          }
+        }
         return http.Response('{"error":"offline test fixture"}', 503);
       })));
       addTearDown(market.dispose);
@@ -180,6 +187,18 @@ void main() {
           }
         }
         await capture(screen);
+        if (screen == 'watchlist') {
+          await tester.tap(find.byTooltip('تحديث أسعار السوق'));
+          await tester.pumpAndSettle();
+          final order = find.byKey(const Key('watchlist-price-sort'));
+          await tester.tap(order);
+          await tester.pumpAndSettle();
+          expect(find.text('35048.69'), findsOneWidget);
+          expect(find.text('2015.44'), findsOneWidget);
+          expect(tester.getTopLeft(find.byKey(const Key('watchlist-row-BTCUSDT'))).dy,
+            lessThan(tester.getTopLeft(find.byKey(const Key('watchlist-row-XAUUSD'))).dy));
+          await capture('watchlist-sorted-prices');
+        }
       }
     }, skip: !enabled);
   }
