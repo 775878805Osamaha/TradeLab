@@ -251,7 +251,8 @@ class ChartViewport {
 
   double _rightMarginAtCapacity(double availableColumns) => math.min(
     math.max(0.0, rightMarginBars),
-    math.max(0.0, availableColumns - _minDataColumns),
+    math.max(0.0, math.min(availableColumns * .5,
+      availableColumns - _minDataColumns)),
   );
 
   double chartX({

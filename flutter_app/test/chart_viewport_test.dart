@@ -674,11 +674,14 @@ void main() {
       rightMarginBars: 10);
     final latest = initial.jumpToLatest();
     final dragged = latest.pan(deltaX: -3000, plotWidth: plotWidth, candleCount: count);
+    expect(latest.chartX(index: count - 1, candleCount: count, plotWidth: plotWidth),
+      greaterThan(plotWidth * .4), reason: 'Default live view is not mostly blank');
     for (final viewport in [latest, dragged]) {
       expect(viewport.rightMarginBars, 10, reason: 'The saved margin is not changed');
       final range = viewport.visibleIndices(plotWidth: plotWidth, candleCount: count,
         overdraw: 0);
-      expect(range, (117, 120));
+      expect(range.$2, count);
+      expect(range.$2 - range.$1, greaterThanOrEqualTo(3));
       final x = viewport.chartX(index: count - 1, candleCount: count, plotWidth: plotWidth);
       expect(x, inInclusiveRange(0.0, plotWidth));
       expect(viewport.indexAt(x: x, plotWidth: plotWidth, candleCount: count), count - 1);
