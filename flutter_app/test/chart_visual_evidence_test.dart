@@ -24,6 +24,21 @@ import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:tradelab_flutter/chart/drawing_tools_sheet.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+ThemeData _evidenceShellTheme(ThemeData theme) {
+  TextStyle? font(TextStyle? style) => style?.copyWith(
+    fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic']);
+  final buttonStyle = theme.filledButtonTheme.style;
+  final buttonText = buttonStyle?.textStyle;
+  return theme.copyWith(
+    textTheme: theme.textTheme.apply(
+      fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic']),
+    chipTheme: theme.chipTheme.copyWith(labelStyle: font(theme.chipTheme.labelStyle)),
+    filledButtonTheme: FilledButtonThemeData(style: buttonStyle?.copyWith(
+      textStyle: WidgetStateProperty.resolveWith((states) => font(buttonText?.resolve(states)) ??
+        const TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'])))),
+  );
+}
+
 Future<void> loadEvidenceFont(String family, String variable) async {
   final path=Platform.environment[variable];
   if(path==null || !File(path).existsSync()){
@@ -120,8 +135,7 @@ void main() {
         locale: const Locale('ar'), supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: const [GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
-        theme: theme.copyWith(textTheme: theme.textTheme.apply(
-          fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'])),
+        theme: _evidenceShellTheme(theme),
         builder: (context, child) => Directionality(textDirection: TextDirection.rtl,
           child: child ?? const SizedBox.shrink()),
         home: TradeLabShell(controller: market, journal: journal,
@@ -155,7 +169,11 @@ void main() {
         await tester.pumpAndSettle();
         if (screen == 'results') {
           expect(journal.error, isNull);
-          expect(find.text('+30.00 USD'), findsWidgets);
+          final profit = find.byKey(const Key('results-net-profit-value'));
+          final curve = find.byKey(const Key('results-balance-curve'));
+          final positions = find.text('المراكز التجريبية المفتوحة');
+          expect(tester.widget<Text>(profit).data, '+30.00 USD');
+          expect(tester.getTopLeft(curve).dy, lessThan(tester.getTopLeft(positions).dy));
         }
         await capture(screen);
       }
