@@ -14,6 +14,108 @@ import 'package:tradelab_flutter/main.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('verified minute steps form a chart candle without exposing its final high early',
+      (tester) async {
+    final base = DateTime.utc(2026,1,1).millisecondsSinceEpoch;
+    const frame = 300000, minute = 60000;
+    final target = base + 3 * frame;
+    List<Object> row(int ts, int span, List<int> prices) => [
+      ts, ...prices.map((p) => '$p'), '1', ts + span - 1,
+    ];
+    var windows = 0;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      final url = request.url;
+      if (url.path != '/api/v3/klines') return http.Response('[]', 200);
+      expect(url.host, 'api.binance.com');
+      if (url.queryParameters['endTime'] != null) {
+        expect(url.queryParameters['interval'], '1m');
+        expect(url.queryParameters['limit'], '5');
+        expect(url.queryParameters['endTime'], '${target+frame-1}');
+        windows++;
+        final parts = [
+          [103,105,102,104],[104,107,101,106],[106,108,100,107],
+          [107,109,105,108],[108,110,106,109],
+        ];
+        return http.Response(jsonEncode([
+          for (var i=0;i<parts.length;i++) row(target+i*minute, minute, parts[i]),
+        ]),200);
+      }
+      final span = url.queryParameters['interval']=='5m' ? frame : minute;
+      return http.Response(jsonEncode([
+        for (var i=0;i<6;i++) row(base+i*span, span,
+          i==3 ? [103,110,100,109] : [100+i,104+i,98+i,101+i]),
+      ]),200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller:controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('timeframe-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('favorite-timeframe-5m')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
+    await tester.pumpAndSettle();
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    List<TradeCandle> candles() {
+      final dynamic painter = tester.widget<CustomPaint>(find.descendant(of: chart,
+        matching: find.byType(CustomPaint)).first).painter;
+      return painter.candles as List<TradeCandle>;
+    }
+    final more = find.byKey(const Key('replay-options'));
+    final minuteAction = find.byKey(const Key('replay-minute-window'));
+    Future<void> pickMinute() async {
+      await tester.tap(more);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(minuteAction);
+      await tester.tap(minuteAction);
+      await tester.pumpAndSettle();
+    }
+    expect(candles().length,3);
+    expect(windows,0);
+    await pickMinute();
+    final minuteStep = find.byTooltip('تقدم دقيقة');
+    expect(minuteStep,findsOneWidget);
+    expect(windows,1);
+    expect(candles().length,3, reason:'Loading details never reveals them');
+    await tester.tap(minuteStep);
+    await tester.pumpAndSettle();
+    expect(candles().length,4);
+    expect(candles().last.high,105);
+    expect(candles().last.low,102);
+    expect(candles().last.close,104);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    final practice = tester.widget<ListTile>(find.byKey(const Key('replay-practice-order')));
+    expect(practice.enabled,isFalse);
+    await tester.ensureVisible(minuteAction);
+    await tester.tap(minuteAction);
+    await tester.pumpAndSettle();
+    expect(candles().length,3, reason:'Cancel removes only the unfinished preview');
+    expect(find.byTooltip('تقدم شمعة'),findsOneWidget);
+    await pickMinute();
+    for (var i=1;i<=4;i++) {
+      await tester.tap(minuteStep);
+      await tester.pumpAndSettle();
+      expect(candles().last.high, lessThan(110));
+    }
+    await tester.tap(minuteStep);
+    await tester.pumpAndSettle();
+    expect(candles().length,4);
+    expect(candles().last.high,110);
+    expect(candles().last.close,109);
+    expect(find.byTooltip('تقدم شمعة'),findsOneWidget);
+    expect(windows,2);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('verified Binance candles enable Replay training in same chart',
       (tester) async {
     // Reuse the fixed, known-good Binance fixture from widget_test.dart,
@@ -140,107 +242,6 @@ void main() {
 
     expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);
     expect(tester.takeException(), isNull);
-  });
-  testWidgets('verified minute steps form a chart candle without exposing its final high early',
-      (tester) async {
-    final base = DateTime.utc(2026,1,1).millisecondsSinceEpoch;
-    const frame = 300000, minute = 60000;
-    final target = base + 3 * frame;
-    List<Object> row(int ts, int span, List<int> prices) => [
-      ts, ...prices.map((p) => '$p'), '1', ts + span - 1,
-    ];
-    var windows = 0;
-    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
-      final url = request.url;
-      if (url.path != '/api/v3/klines') return http.Response('[]', 200);
-      expect(url.host, 'api.binance.com');
-      if (url.queryParameters['endTime'] != null) {
-        expect(url.queryParameters['interval'], '1m');
-        expect(url.queryParameters['limit'], '5');
-        expect(url.queryParameters['endTime'], '${target+frame-1}');
-        windows++;
-        final parts = [
-          [103,105,102,104],[104,107,101,106],[106,108,100,107],
-          [107,109,105,108],[108,110,106,109],
-        ];
-        return http.Response(jsonEncode([
-          for (var i=0;i<parts.length;i++) row(target+i*minute, minute, parts[i]),
-        ]),200);
-      }
-      final span = url.queryParameters['interval']=='5m' ? frame : minute;
-      return http.Response(jsonEncode([
-        for (var i=0;i<6;i++) row(base+i*span, span,
-          i==3 ? [103,110,100,109] : [100+i,104+i,98+i,101+i]),
-      ]),200);
-    })));
-    addTearDown(controller.dispose);
-    await tester.binding.setSurfaceSize(const Size(390, 844));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(TradeLabApp(controller:controller));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('symbol-picker')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('timeframe-picker')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('favorite-timeframe-5m')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
-    await tester.pumpAndSettle();
-    final chart = find.byKey(const Key('chart-gesture-area'));
-    List<TradeCandle> candles() {
-      final dynamic painter = tester.widget<CustomPaint>(find.descendant(of: chart,
-        matching: find.byType(CustomPaint)).first).painter;
-      return painter.candles as List<TradeCandle>;
-    }
-    final more = find.byKey(const Key('replay-options'));
-    final minuteAction = find.byKey(const Key('replay-minute-window'));
-    Future<void> pickMinute() async {
-      await tester.tap(more);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(minuteAction);
-      await tester.tap(minuteAction);
-      await tester.pumpAndSettle();
-    }
-    expect(candles().length,3);
-    expect(windows,0);
-    await pickMinute();
-    final minuteStep = find.byTooltip('تقدم دقيقة');
-    expect(minuteStep,findsOneWidget);
-    expect(windows,1);
-    expect(candles().length,3, reason:'Loading details never reveals them');
-    await tester.tap(minuteStep);
-    await tester.pumpAndSettle();
-    expect(candles().length,4);
-    expect(candles().last.high,105);
-    expect(candles().last.low,102);
-    expect(candles().last.close,104);
-    await tester.tap(more);
-    await tester.pumpAndSettle();
-    final practice = tester.widget<ListTile>(find.byKey(const Key('replay-practice-order')));
-    expect(practice.enabled,isFalse);
-    await tester.ensureVisible(minuteAction);
-    await tester.tap(minuteAction);
-    await tester.pumpAndSettle();
-    expect(candles().length,3, reason:'Cancel removes only the unfinished preview');
-    expect(find.byTooltip('تقدم شمعة'),findsOneWidget);
-    await pickMinute();
-    for (var i=1;i<=4;i++) {
-      await tester.tap(minuteStep);
-      await tester.pumpAndSettle();
-      expect(candles().last.high, lessThan(110));
-    }
-    await tester.tap(minuteStep);
-    await tester.pumpAndSettle();
-    expect(candles().length,4);
-    expect(candles().last.high,110);
-    expect(candles().last.close,109);
-    expect(find.byTooltip('تقدم شمعة'),findsOneWidget);
-    expect(windows,2);
-    expect(tester.takeException(),isNull);
   });
 
 }
