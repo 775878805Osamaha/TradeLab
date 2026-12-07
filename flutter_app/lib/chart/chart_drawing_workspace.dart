@@ -111,6 +111,7 @@ abstract final class ChartDrawingWorkspace {
           if(!p.pitchforkSettings.isDefault)'fork':p.pitchforkSettings.encode(),
           if(!p.channelSettings.isDefault)'channel':p.channelSettings.encode(),
           if(!p.timeZoneSettings.isDefault)'timeZone':p.timeZoneSettings.encode(),
+          if(!p.resistanceSettings.isDefault)'resistance':p.resistanceSettings.encode(),
         },
       ],
       'positions': [
@@ -174,13 +175,15 @@ abstract final class ChartDrawingWorkspace {
       if(p['fork']!=null&&!tool.pitchforkTool)return invalid();
       if(p['channel']!=null&&!tool.configurableChannel)return invalid();
       if(p['timeZone']!=null&&!tool.timeProjectionTool)return invalid();
+      if(p['resistance']!=null&&!tool.resistanceTool)return invalid();
+      final resistance=p['resistance']==null?ChartResistanceSettings.standard:ChartResistanceSettings.decode(p['resistance']);
       final zone=p['timeZone']==null?const ChartTimeZoneSettings():ChartTimeZoneSettings.decode(p['timeZone']);
       final channel=p['channel']==null?const ChartChannelSettings():ChartChannelSettings.decode(p['channel']);
       final fork=p['fork']==null?const ChartPitchforkSettings():ChartPitchforkSettings.decode(p['fork']);
       final fib=p['fib']==null?const ChartFibSettings():ChartFibSettings.decode(p['fib']);
       patterns.add(ChartPattern(tool: tool, start: start, end: end,
         offsetAnchor: offset, colorValue: color(p['color']),
-        strokeWidth: width(p['width']), showLabels: flag(p['labels']),fibSettings:fib,pitchforkSettings:fork,channelSettings:channel,timeZoneSettings:zone));
+        strokeWidth: width(p['width']), showLabels: flag(p['labels']),fibSettings:fib,pitchforkSettings:fork,channelSettings:channel,timeZoneSettings:zone,resistanceSettings:resistance));
     }
     final positions = <ChartShortPosition>[];
     for (final item in list(data['positions'])) {

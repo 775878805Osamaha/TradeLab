@@ -77,11 +77,12 @@ class ChartLineGeometry {
     ChartPitchforkSettings pitchforkSettings=const ChartPitchforkSettings(),
     ChartChannelSettings channelSettings=const ChartChannelSettings(),
     ChartTimeZoneSettings timeZoneSettings=const ChartTimeZoneSettings(),
+    ChartResistanceSettings resistanceSettings=ChartResistanceSettings.standard,
   }) {
     ChartStroke? segment(Offset a, Offset b,
         {double low = 0, double high = 1}) {
       final direction = b - a;
-      if (direction.distanceSquared < 1e-10) return null;
+      if (!a.isFinite||!b.isFinite||!direction.isFinite||!direction.distanceSquared.isFinite||direction.distanceSquared < 1e-10) return null;
       var minT = low;
       var maxT = high;
       bool clip(double p, double q) {
@@ -102,6 +103,40 @@ class ChartLineGeometry {
     }
 
     if (!start.isFinite || !end.isFinite || (offset != null && !offset.isFinite)) return [];
+    if(tool.resistanceTool){
+      final a=resistanceSettings.reverse?end:start,b=resistanceSettings.reverse?start:end;
+      final d=b-a;
+      if(!d.isFinite||!d.distanceSquared.isFinite||d.distanceSquared<1e-10||
+        !ChartResistanceSettings.valid(resistanceSettings.levels)||
+        !ChartResistanceSettings.valid(resistanceSettings.timeLevels))return [];
+      final result=<ChartStroke>[];
+      void add(ChartStroke? line){if(line!=null)result.add(line);}
+      if(resistanceSettings.showTrendLine)add(segment(a,b));
+      if(tool==ChartDrawingTool.fibResistanceFan){
+        // Rays through price fractions at B's time, and time fractions at B's price.
+        final targets=<Offset>{
+          for(final ratio in resistanceSettings.levels)a+Offset(d.dx,d.dy*ratio),
+          for(final ratio in resistanceSettings.timeLevels)a+Offset(d.dx*ratio,d.dy),
+        };
+        for(final target in targets){
+          add(segment(a,target,high:double.infinity));
+        }
+      }else{
+        // Display-space arcs centered at B, facing A. Radius is the
+        // chosen fraction of the projected A-B distance.
+        final angle=math.atan2(-d.dy,-d.dx);
+        final sweep=resistanceSettings.fullCircle?2*math.pi:math.pi;
+        for(final ratio in resistanceSettings.levels){
+          final radius=d.distance*ratio;
+          if(!radius.isFinite||radius<1e-8)continue;
+          final steps=(radius.clamp(1.0,500.0)*sweep/3).ceil().clamp(32,256);
+          Offset point(int i)=>b+Offset(math.cos(angle-sweep/2+sweep*i/steps),
+            math.sin(angle-sweep/2+sweep*i/steps))*radius;
+          for(var i=0;i<steps;i++){add(segment(point(i),point(i+1)));}
+        }
+      }
+      return result;
+    }
     if (tool == ChartDrawingTool.ellipse) {
       final center = (start + end) / 2;
       final rx = (end.dx - start.dx).abs() / 2;

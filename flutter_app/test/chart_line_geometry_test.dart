@@ -165,6 +165,33 @@ void main() {
     expect(ChartLineGeometry.strokes(tool:ChartDrawingTool.trendFibTime,
       start:a,end:b,offset:c,bounds:bounds).first,(start:a,end:b));
   });
+  test('resistance fan projects independent price and time rays',(){
+    const a=Offset(20,80),b=Offset(60,40);
+    const style=ChartResistanceSettings(levels:[.5,1],timeLevels:[.5,1],showTrendLine:false);
+    final lines=ChartLineGeometry.strokes(tool:ChartDrawingTool.fibResistanceFan,start:a,end:b,
+      bounds:bounds,resistanceSettings:style);
+    expect(lines.length,3);
+    expect(lines.every((l)=>l.start==a),isTrue);
+    expect(lines.map((l)=>((l.end.dy-l.start.dy)/(l.end.dx-l.start.dx))),[-.5,-1,-2]);
+    final reversed=ChartLineGeometry.strokes(tool:ChartDrawingTool.fibResistanceFan,start:a,end:b,
+      bounds:bounds,resistanceSettings:const ChartResistanceSettings(levels:[.5],timeLevels:[.5],reverse:true,showTrendLine:false));
+    expect(reversed.every((l)=>l.start==b),isTrue);
+  });
+  test('resistance arcs follow selected radius and full circles close',(){
+    const a=Offset(30,50),b=Offset(70,50);
+    final half=ChartLineGeometry.strokes(tool:ChartDrawingTool.fibResistanceArcs,start:a,end:b,bounds:bounds,
+      resistanceSettings:const ChartResistanceSettings(levels:[.5],showTrendLine:false));
+    expect(half,isNotEmpty);
+    for(final l in half){
+      expect((l.start-b).distance,closeTo(20,1e-8));
+      expect(l.start.dx,lessThanOrEqualTo(70.000001));
+    }
+    final full=ChartLineGeometry.strokes(tool:ChartDrawingTool.fibResistanceArcs,start:a,end:b,bounds:bounds,
+      resistanceSettings:const ChartResistanceSettings(levels:[.5],showTrendLine:false,fullCircle:true));
+    expect((full.first.start-full.last.end).distance,lessThan(1e-8));
+    expect(full.any((l)=>l.start.dx>70),isTrue);
+    expect(ChartLineGeometry.strokes(tool:ChartDrawingTool.fibResistanceArcs,start:a,end:a,bounds:bounds),isEmpty);
+  });
   test('clipped drawings never extend into the right price scale', () {
     for (final type in ChartDrawingTool.values) {
       if (type == ChartDrawingTool.fibonacci ||

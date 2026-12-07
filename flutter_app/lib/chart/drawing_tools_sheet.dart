@@ -56,7 +56,7 @@ enum DrawingCatalogKind {
     fibonacciRetracement || fibonacciExtension || trendLine || infoLine ||
       ray || extendedLine || horizontal || horizontalRay || verticalLine ||
       crossLine || parallelChannel || shortPosition || longPosition ||
-      priceRectangle || ellipse || fibonacciTimeZone || fibonacciTime || fibonacciChannel ||
+      priceRectangle || ellipse || fibonacciTimeZone || fibonacciTime || fibonacciChannel || resistanceFan || resistanceArcs ||
       flatTopBottom || disjointChannel || pitchfork || trendAngle || modifiedSchiffPitchfork || schiffPitchfork || magnet => true,
     _ => false,
   };
