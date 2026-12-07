@@ -50,6 +50,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(y('BTCUSDT'), lessThan(y('ETHUSDT')));
     expect(y('ETHUSDT'), lessThan(y('XAUUSD')));
+    final price = find.byKey(const Key('watchlist-quote-BTCUSDT'));
+    expect(tester.getTopLeft(sort).dx, closeTo(tester.getTopLeft(price).dx, 12));
     await tester.tap(sort);
     await tester.pumpAndSettle();
     expect(y('ETHUSDT'), lessThan(y('BTCUSDT')));

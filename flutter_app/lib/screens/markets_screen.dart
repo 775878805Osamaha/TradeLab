@@ -160,7 +160,9 @@ class _MarketsScreenState extends State<MarketsScreen> {
               const SizedBox(width: 4), const Icon(Icons.sort, size: 16),
             ]),
           )),
-          Flexible(flex: 2, child: TextButton(
+          Expanded(flex: 2, child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: TextButton(
             key: const Key('watchlist-price-sort'),
             onPressed: () => setState(() => _quoteAscending = !(_quoteAscending ?? true)),
             style: TextButton.styleFrom(foregroundColor: _quoteAscending == null
@@ -180,7 +182,7 @@ class _MarketsScreenState extends State<MarketsScreen> {
               const Text('تغيّر يومي', maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 10)),
             ]),
-          )),
+          ))),
           const SizedBox(width: 44),
         ])),
       const Divider(height: 1),
