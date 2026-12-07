@@ -127,6 +127,29 @@ void main() {
     expect(ChartLineGeometry.channelFill(tool:ChartDrawingTool.parallelChannel,start:a,end:a,
       offset:c,bounds:bounds,settings:settings),isEmpty);
   });
+  test('oblique channel fill reaches the same horizontal clip edges as extended strokes',(){
+    const a=Offset(40,60),b=Offset(50,20),c=Offset(45,80);
+    final fill=ChartLineGeometry.channelFill(tool:ChartDrawingTool.parallelChannel,
+      start:a,end:b,offset:c,bounds:bounds,
+      settings:const ChartChannelSettings(extendLeft:true,extendRight:true,fill:true));
+    expect(fill.first.dx,closeTo(0,1e-9));
+    expect(fill[1].dx,closeTo(100,1e-9));
+    expect(fill[2].dx,closeTo(100,1e-9));
+  });
+  test('custom time zones share exact mark positions with strokes and clipped fill',(){
+    const settings=ChartTimeZoneSettings(levels:[-1,0,.5,2,5],fill:true);
+    const a=Offset(20,80),b=Offset(40,30);
+    final marks=ChartLineGeometry.timeZoneMarks(a,b,settings);
+    expect(marks.map((m)=>m.x),[0,20,30,60,120]);
+    final lines=ChartLineGeometry.strokes(tool:ChartDrawingTool.fibonacciTimeZone,
+      start:a,end:b,bounds:bounds,timeZoneSettings:settings);
+    expect(lines.map((s)=>s.start.dx),[0,20,30,60]);
+    expect(ChartLineGeometry.timeZoneFill(a,b,bounds,settings),
+      [const Rect.fromLTRB(0,0,20,100),const Rect.fromLTRB(30,0,60,100)]);
+    expect(ChartLineGeometry.timeZoneMarks(b,a,settings).map((m)=>m.x),[60,40,30,0,-60]);
+    expect(ChartLineGeometry.timeZoneMarks(a,a,settings),isEmpty);
+    expect(ChartLineGeometry.timeZoneMarks(a,b,const ChartTimeZoneSettings()).length,13);
+  });
   test('clipped drawings never extend into the right price scale', () {
     for (final type in ChartDrawingTool.values) {
       if (type == ChartDrawingTool.fibonacci ||

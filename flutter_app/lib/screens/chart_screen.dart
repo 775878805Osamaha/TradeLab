@@ -12,6 +12,7 @@ import '../chart/chart_drawing_coordinates.dart';
 import '../chart/chart_fib_settings_dialog.dart';
 import '../chart/chart_pitchfork_settings_dialog.dart';
 import '../chart/chart_channel_settings_dialog.dart';
+import '../chart/chart_timezone_settings_dialog.dart';
 import '../chart/chart_drawing_workspace.dart';
 import '../chart/chart_layout_library.dart';
 import '../chart/chart_line_geometry.dart';
@@ -3804,6 +3805,7 @@ class _ChartScreenState extends State<ChartScreen>
           tool: pattern.tool,
           pitchforkSettings:pattern.pitchforkSettings,
           channelSettings:pattern.channelSettings,
+          timeZoneSettings:pattern.timeZoneSettings,
           start: Offset(x1, y1),
           end: Offset(x2, y2),
           offset: offset,
@@ -4466,6 +4468,17 @@ class _ChartScreenState extends State<ChartScreen>
                     if(!mounted||!sheetContext.mounted||settings==null||revision!=_loadRevision||
                       selected>=_patterns.length||!identical(before,_patterns[selected]))return;
                     setState((){_saveDrawingUndo();_patterns[selected]=before.styled(channelSettings:settings);});
+                    updateSheet((){});
+                  }),
+                if(pattern.tool==ChartDrawingTool.fibonacciTimeZone)ListTile(
+                  key:const Key('drawing-edit-timezone-levels'),leading:const Icon(Icons.tune),
+                  title:const Text('المستويات الزمنية'),onTap:()async{
+                    final before=_patterns[selected],revision=_loadRevision;
+                    final settings=await showDialog<ChartTimeZoneSettings>(context:sheetContext,
+                      builder:(_)=>ChartTimeZoneSettingsDialog(initial:before.timeZoneSettings));
+                    if(!mounted||!sheetContext.mounted||settings==null||revision!=_loadRevision||
+                      selected>=_patterns.length||!identical(before,_patterns[selected]))return;
+                    setState((){_saveDrawingUndo();_patterns[selected]=before.styled(timeZoneSettings:settings);});
                     updateSheet((){});
                   }),
                 if (pattern.tool.hasRatioLabels || pattern.tool.hasMeasurementLabels)
@@ -5904,6 +5917,7 @@ class _CandleChartPainter extends CustomPainter {
           tool: drawing.tool,
           pitchforkSettings:drawing.pitchforkSettings,
           channelSettings:drawing.channelSettings,
+          timeZoneSettings:drawing.timeZoneSettings,
           start: Offset(x1, y1),
           end: Offset(x2, y2),
           offset: offset,
@@ -5917,14 +5931,21 @@ class _CandleChartPainter extends CustomPainter {
             Paint()..color=Color(drawing.channelSettings.fillColor??drawing.colorValue)
               .withValues(alpha:drawing.channelSettings.fillOpacity));
         }
+        if(drawing.tool==ChartDrawingTool.fibonacciTimeZone){
+          for(final rect in ChartLineGeometry.timeZoneFill(Offset(x1,y1),Offset(x2,y2),
+            Rect.fromLTWH(0,0,axis,chartHeight),drawing.timeZoneSettings)){
+            canvas.drawRect(rect,Paint()..color=color.withValues(alpha:drawing.timeZoneSettings.opacity));
+          }
+        }
         for (final stroke in strokes) {
           canvas.drawLine(stroke.start, stroke.end, drawingPaint);
         }
         if (drawing.tool == ChartDrawingTool.fibonacciTimeZone && drawing.showLabels) {
-          for (final ratio in ChartLineGeometry.timeZoneRatios) {
-            final tx = x1 + (x2 - x1) * ratio;
+          for (final mark in ChartLineGeometry.timeZoneMarks(Offset(x1,y1),Offset(x2,y2),drawing.timeZoneSettings)) {
+            final tx=mark.x,ratio=mark.ratio;
             if (tx < 0 || tx > axis - 18) continue;
-            _text(canvas, '$ratio', Offset(tx + 3, 20), color, 10);
+            final label=ratio==ratio.roundToDouble()?ratio.toInt().toString():ratio.toString();
+            _axisText(canvas,label,Offset(tx+3,20),color,10,math.max(1,axis-tx-3));
           }
         }
         if (drawing.tool == ChartDrawingTool.fibonacciChannel &&

@@ -12,6 +12,24 @@ class ChartLineGeometry {
   static const timeZoneRatios = <int>[0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89, 144, 233];
   static const channelRatios = ChartChannelSettings.fibonacciLevels;
 
+  static List<({double ratio,double x})> timeZoneMarks(Offset start,Offset end,
+      ChartTimeZoneSettings settings){
+    final dx=end.dx-start.dx;
+    if(!start.isFinite||!end.isFinite||!dx.isFinite||dx.abs()<1e-8||
+      !ChartTimeZoneSettings.valid(settings.ratios))return [];
+    return [for(final ratio in settings.ratios)
+      if((start.dx+dx*ratio).isFinite)(ratio:ratio,x:start.dx+dx*ratio)];
+  }
+
+  static List<Rect> timeZoneFill(Offset start,Offset end,Rect bounds,ChartTimeZoneSettings settings){
+    if(!settings.fill||!bounds.isFinite||bounds.isEmpty)return [];
+    final positions=timeZoneMarks(start,end,settings).map((m)=>m.x).toList()..sort();
+    return [for(var i=1;i<positions.length;i+=2)
+      if(positions[i]>bounds.left&&positions[i-1]<bounds.right)
+        Rect.fromLTRB(math.max(bounds.left,positions[i-1]),bounds.top,
+          math.min(bounds.right,positions[i]),bounds.bottom)];
+  }
+
   static Offset channelDisplacement(Offset start,Offset end,Offset offset){
     final dx=end.dx-start.dx,dy=end.dy-start.dy;
     return dx.abs()>1e-8?Offset(0,offset.dy-(start.dy+dy*(offset.dx-start.dx)/dx)):
@@ -31,13 +49,16 @@ class ChartLineGeometry {
     final forward=d.dx>=0;
     final extendBefore=forward?settings.extendLeft:settings.rightFor(tool);
     final extendAfter=forward?settings.rightFor(tool):settings.extendLeft;
+    // Express each clip corner in the channel's skew basis. Orthogonal
+    // projection onto d underestimates coverage when the offset is oblique.
+    final determinant=d.dx*shift.dy-d.dy*shift.dx;
+    if(!determinant.isFinite||determinant.abs()<1e-10)return [];
     for(final corner in [bounds.topLeft,bounds.topRight,bounds.bottomLeft,bounds.bottomRight]){
-      for(final origin in [start,start+shift]){
-        final v=corner-origin,t=(v.dx*d.dx+v.dy*d.dy)/magnitude;
-        if(!t.isFinite)return [];
-        if(extendBefore)low=math.min(low,t);
-        if(extendAfter)high=math.max(high,t);
-      }
+      final v=corner-start;
+      final t=(v.dx*shift.dy-v.dy*shift.dx)/determinant;
+      if(!t.isFinite)return [];
+      if(extendBefore)low=math.min(low,t);
+      if(extendAfter)high=math.max(high,t);
     }
     final a=start+d*low,b=start+d*high;
     final result=[a,b,b+shift,a+shift];
@@ -52,6 +73,7 @@ class ChartLineGeometry {
     Offset? offset,
     ChartPitchforkSettings pitchforkSettings=const ChartPitchforkSettings(),
     ChartChannelSettings channelSettings=const ChartChannelSettings(),
+    ChartTimeZoneSettings timeZoneSettings=const ChartTimeZoneSettings(),
   }) {
     ChartStroke? segment(Offset a, Offset b,
         {double low = 0, double high = 1}) {
@@ -97,12 +119,10 @@ class ChartLineGeometry {
       ];
     }
     if (tool == ChartDrawingTool.fibonacciTimeZone) {
-      final dx = end.dx - start.dx;
-      if (dx.abs() < 1e-8) return [];
       return [
-        for (final ratio in timeZoneRatios)
-          if (segment(Offset(start.dx + dx * ratio, 0),
-            Offset(start.dx + dx * ratio, 1),
+        for (final mark in timeZoneMarks(start,end,timeZoneSettings))
+          if (segment(Offset(mark.x, 0),
+            Offset(mark.x, 1),
             low: double.negativeInfinity, high: double.infinity) case final line?) line,
       ];
     }
