@@ -299,6 +299,7 @@ class ChartPattern {
     this.strokeWidth = 1.5,
     this.strokeStyle=ChartStrokeStyle.solid,
     this.strokeOpacity=1,
+    this.hidden=false,
     this.showLabels = true,
     this.fibSettings=const ChartFibSettings(),
     this.pitchforkSettings=const ChartPitchforkSettings(),
@@ -316,6 +317,7 @@ class ChartPattern {
   final double strokeWidth;
   final ChartStrokeStyle strokeStyle;
   final double strokeOpacity;
+  final bool hidden;
   final bool showLabels;
   final ChartFibSettings fibSettings;
   final ChartPitchforkSettings pitchforkSettings;
@@ -348,7 +350,7 @@ class ChartPattern {
       offsetAnchor: offsetAnchor?.shifted(olderCount),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,
+      strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,hidden:hidden,
       showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
 
   ChartPattern reanchored(int startIndex, int endIndex,
@@ -360,7 +362,7 @@ class ChartPattern {
           : ChartAnchor(offsetIndex ?? offsetAnchor!.index, offsetAnchor!.price),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,
+      strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,hidden:hidden,
       showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
 
   ChartPattern moved(int bars, double priceDelta) => ChartPattern(
@@ -370,7 +372,7 @@ class ChartPattern {
       offsetAnchor: offsetAnchor?.moved(bars, priceDelta),
       colorValue: colorValue,
       strokeWidth: strokeWidth,
-      strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,
+      strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,hidden:hidden,
       showLabels: showLabels, fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
 
   /// Edit one real price/bar anchor without shifting the other endpoint.
@@ -387,12 +389,12 @@ class ChartPattern {
             ? anchor : offsetAnchor,
         colorValue: colorValue,
         strokeWidth: strokeWidth,
-      strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,
+      strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,hidden:hidden,
         showLabels: showLabels,
         fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings,
       );
 
-  ChartPattern styled({int? colorValue, double? strokeWidth, ChartStrokeStyle? strokeStyle,double? strokeOpacity,bool? showLabels,ChartFibSettings? fibSettings,ChartPitchforkSettings? pitchforkSettings,ChartChannelSettings? channelSettings,ChartTimeZoneSettings? timeZoneSettings,ChartResistanceSettings? resistanceSettings}) =>
+  ChartPattern styled({int? colorValue, double? strokeWidth, ChartStrokeStyle? strokeStyle,double? strokeOpacity,bool? hidden,bool? showLabels,ChartFibSettings? fibSettings,ChartPitchforkSettings? pitchforkSettings,ChartChannelSettings? channelSettings,ChartTimeZoneSettings? timeZoneSettings,ChartResistanceSettings? resistanceSettings}) =>
       ChartPattern(
         tool: tool,
         start: start,
@@ -400,7 +402,7 @@ class ChartPattern {
         offsetAnchor: offsetAnchor,
         colorValue: colorValue ?? this.colorValue,
         strokeWidth: strokeWidth ?? this.strokeWidth,
-        strokeStyle:strokeStyle??this.strokeStyle,strokeOpacity:strokeOpacity??this.strokeOpacity,
+        strokeStyle:strokeStyle??this.strokeStyle,strokeOpacity:strokeOpacity??this.strokeOpacity,hidden:hidden??this.hidden,
         showLabels: showLabels ?? this.showLabels,
         fibSettings:fibSettings??this.fibSettings,
         pitchforkSettings:pitchforkSettings??this.pitchforkSettings,
@@ -414,7 +416,7 @@ class ChartPattern {
   ChartPattern? withPitchforkTool(ChartDrawingTool next) {
     if (!tool.pitchforkTool || !next.pitchforkTool || offsetAnchor == null) return null;
     return ChartPattern(tool:next,start:start,end:end,offsetAnchor:offsetAnchor,
-      colorValue:colorValue,strokeWidth:strokeWidth,strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,showLabels:showLabels,
+      colorValue:colorValue,strokeWidth:strokeWidth,strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,hidden:hidden,showLabels:showLabels,
       fibSettings:fibSettings,pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
   }
 
@@ -424,7 +426,7 @@ class ChartPattern {
       ChartAnchor? third}) => ChartPattern(
         tool: tool, start: first, end: tool.oneAnchor ? first : last,
         offsetAnchor: third, colorValue: colorValue,
-        strokeWidth: strokeWidth, strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,showLabels: showLabels, fibSettings: fibSettings,
+        strokeWidth: strokeWidth, strokeStyle:strokeStyle,strokeOpacity:strokeOpacity,hidden:hidden,showLabels: showLabels, fibSettings: fibSettings,
         pitchforkSettings:pitchforkSettings,channelSettings:channelSettings,timeZoneSettings:timeZoneSettings,resistanceSettings:resistanceSettings);
 
   /// Apply all coordinate edits atomically. Only revealed source bars are valid.
@@ -438,6 +440,9 @@ class ChartPattern {
 
   /// A replayed historical series may show only a prefix. Never display an
   /// annotation whose endpoint refers to an as-yet-unrevealed candle.
+  /// Hidden objects remain in the object tree and in saved workspaces.
+  bool renderedAt(int revealedCount)=>!hidden&&visibleAt(revealedCount);
+
   bool visibleAt(int revealedCount) =>
       start.index < revealedCount && end.index < revealedCount &&
       (offsetAnchor == null || offsetAnchor!.index < revealedCount);

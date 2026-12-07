@@ -3191,11 +3191,18 @@ class _ChartScreenState extends State<ChartScreen>
               final item = objects[i];
               return ListTile(key: Key('drawing-object-${item.kind}-${item.index}'),
                 title: Text(item.title), subtitle: Text(item.detail, textDirection: TextDirection.ltr),
-                leading: const Icon(Icons.layers_outlined),
-                onTap: item.bar != null && item.bar! >= _displayCandles.length ? null :
+                leading: Icon(item.kind==1&&_patterns[item.index].hidden?
+                  Icons.visibility_off_outlined:Icons.layers_outlined),
+                onTap: (item.kind==1&&_patterns[item.index].hidden)||
+                  (item.bar != null && item.bar! >= _displayCandles.length) ? null :
                   () => Navigator.pop(sheetContext,
                     (action: 'focus', kind: item.kind, index: item.index, bar: item.bar)),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if(item.kind==1)IconButton(key:Key('drawing-object-visibility-${item.index}'),
+                    tooltip:_patterns[item.index].hidden?'إظهار الرسم':'إخفاء الرسم',
+                    icon:Icon(_patterns[item.index].hidden?Icons.visibility_off_outlined:Icons.visibility_outlined),
+                    onPressed:_drawingsLocked?null:()=>Navigator.pop(sheetContext,
+                      (action:'visibility',kind:item.kind,index:item.index,bar:item.bar))),
                   IconButton(key: Key('drawing-object-edit-${item.kind}-${item.index}'),
                     tooltip: 'تعديل الأسعار', icon: const Icon(Icons.edit_outlined),
                     onPressed: _drawingsLocked ? null : () => Navigator.pop(sheetContext,
@@ -3226,8 +3233,18 @@ class _ChartScreenState extends State<ChartScreen>
       _ => true,
     };
     if (!stillVisible) return;
+    if(result.action=='visibility'&&result.kind==1&&!_drawingsLocked){
+      setState((){
+        _saveDrawingUndo();
+        final p=_patterns[result.index];
+        _patterns[result.index]=p.styled(hidden:!p.hidden);
+        if(_selectedPattern==result.index&& !p.hidden)_selectedPattern=null;
+      });
+      return;
+    }
     if (result.action == 'edit') { await _editObjectPrices(result.kind, result.index); return; }
     if (result.action == 'focus') {
+      if(result.kind==1&&_patterns[result.index].hidden)return;
       // Re-read the current object's index after any history prepend
       // that occurred while the sheet was open.
       final bar = switch (result.kind) {
@@ -3780,7 +3797,7 @@ class _ChartScreenState extends State<ChartScreen>
       double width, int visibleCount) {
     for (var i = _patterns.length - 1; i >= 0; i--) {
       final pattern = _patterns[i];
-      if (!pattern.visibleAt(visibleCount)) continue;
+      if (!pattern.renderedAt(visibleCount)) continue;
       final x1 = _viewport.chartX(index: pattern.start.index,
           candleCount: visibleCount, plotWidth: width);
       final x2 = _viewport.chartX(index: pattern.end.index,
@@ -3834,7 +3851,7 @@ class _ChartScreenState extends State<ChartScreen>
     final index = _selectedPattern;
     if (index == null || index < 0 || index >= _patterns.length) return null;
     final pattern = _patterns[index];
-    if (!pattern.visibleAt(visibleCount)) return null;
+    if (!pattern.renderedAt(visibleCount)) return null;
     final start = Offset(
       _viewport.chartX(index: pattern.start.index,
           candleCount: visibleCount, plotWidth: width),
@@ -4372,6 +4389,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   Future<void> _editSelectedDrawing() async {
+    if(_drawingsLocked)return;
     final selected = _selectedPattern;
     if (selected != null && selected < _patterns.length) {
       final pattern = _patterns[selected];
@@ -4385,6 +4403,16 @@ class _ChartScreenState extends State<ChartScreen>
               padding: const EdgeInsets.fromLTRB(18, 0, 18, 20),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const TradeSectionTitle('خصائص الرسم'),
+                ListTile(key:const Key('drawing-hide-selected'),
+                  leading:const Icon(Icons.visibility_off_outlined),
+                  title:const Text('إخفاء هذا الرسم'),onTap:(){
+                    if(_drawingsLocked||selected>=_patterns.length)return;
+                    setState((){_saveDrawingUndo();
+                      _patterns[selected]=_patterns[selected].styled(hidden:true);
+                      _selectedPattern=null;
+                    });
+                    Navigator.pop(sheetContext);
+                  }),
                 const SizedBox(height: 12),
                 Wrap(spacing: 10, children: [
                   for (final color in const <int>[
@@ -4662,7 +4690,7 @@ class _ChartScreenState extends State<ChartScreen>
        _selectedShort != null || _selectedRectangle != null);
 
   void _deleteSelectedChartDrawing() {
-    if (!_hasSelectedDrawing) return;
+    if (!_hasSelectedDrawing||_drawingsLocked) return;
     setState(() {
       _saveDrawingUndo();
       if (_selectedRectangle != null && _selectedRectangle! < _rectangles.length) {
@@ -5913,7 +5941,7 @@ class _CandleChartPainter extends CustomPainter {
       final drawing = patterns[index];
       // Replay is strictly prefix-only: drawings ending in the future stay
       // invisible, even if their coordinates were created in analysis mode.
-      if (!drawing.visibleAt(candles.length)) continue;
+      if (!drawing.renderedAt(candles.length)) continue;
       final x1 = viewport.chartX(index: drawing.start.index,
           candleCount: candles.length, plotWidth: axis);
       final x2 = viewport.chartX(index: drawing.end.index,
