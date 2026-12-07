@@ -92,6 +92,9 @@ void main() {
     expect(windows,0);
     await pickMinute();
     final minuteStep = find.byTooltip('تقدم دقيقة');
+    final minuteButton = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'تقدم دقيقة',
+    );
     expect(minuteStep,findsOneWidget);
     expect(windows,1);
     expect(candles().length,3, reason:'Loading details never reveals them');
@@ -125,7 +128,7 @@ void main() {
     expect(candles().last.close,109);
     expect(windows,3);
     expect(tester.widget<IconButton>(play).tooltip,'إيقاف');
-    expect(tester.widget<IconButton>(minuteStep).onPressed,isNull);
+    expect(tester.widget<IconButton>(minuteButton).onPressed,isNull);
 
     await tester.pump(tick);
     expect(candles().length,4, reason:'Waiting must not reveal the next full bar');
@@ -142,7 +145,7 @@ void main() {
     expect(candles().last.close,105);
     expect(find.textContaining('توقف Replay عند آخر شمعة مكتملة'),findsOneWidget);
     expect(tester.widget<IconButton>(play).onPressed,isNull);
-    expect(tester.widget<IconButton>(minuteStep).onPressed,isNull);
+    expect(tester.widget<IconButton>(minuteButton).onPressed,isNull);
     expect(find.byTooltip('تقدم شمعة'),findsNothing);
 
     await pickMinute();
