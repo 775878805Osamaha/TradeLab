@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/replay/replay_intrabar_window.dart';
 
 void main() {
   test('Flutter login is blocked until compatible gateway version is deployed', () async {
@@ -516,4 +517,45 @@ void main() {
     await expectLater(api.binanceQuote('BTCUSDT'),
       throwsA(isA<MarketDataException>()));
   });
+  test('Replay minute window verifies exact provider periods and causal price prefixes', () async {
+    const symbol = TradeSymbol('BTCUSDT', 'BTC', InstrumentKind.crypto, TradeSource.binance);
+    final start = DateTime.utc(2026,1,1).millisecondsSinceEpoch;
+    final parent = MarketBar(start, const TradeCandle(100,119,88,110));
+    final before = DateTime.fromMillisecondsSinceEpoch(start + 180000, isUtc: true);
+    final valid = [
+      [start,'100','101','99','100','1',start + 59999],
+      [start+60000,'100','112','98','109','1',start + 119999],
+      [start+120000,'109','119','88','110','1',start + 179999],
+    ];
+    Future<ReplayIntrabarWindow> load(List rows, {TradeSymbol feed = symbol}) {
+      final api = MarketApi(client: MockClient((request) async {
+        expect(request.url.host, 'api.binance.com');
+        expect(request.url.path, '/api/v3/klines');
+        expect(request.url.queryParameters, {
+          'symbol':'BTCUSDT','interval':'1m','limit':'3','endTime':'${start+179999}',
+        });
+        return http.Response(jsonEncode(rows),200);
+      }));
+      return ReplayIntrabarWindow.loadBinance(api:api,symbol:feed,timeframe:'3m',
+        parent:parent,now:before);
+    }
+    final window = await load(valid);
+    expect(window.steps,3);
+    expect(window.revealed(0),isNull);
+    expect(window.revealed(1)!.high,101);
+    expect(window.revealed(1)!.low,99);
+    expect(window.revealed(2)!.close,109);
+    expect(window.revealed(2)!.high,112);
+    expect(window.revealed(3)!.low,88);
+    expect(window.revealed(3)!.close,110);
+    expect(window.revealed(4),isNull);
+    await expectLater(load([valid.first,valid.last]), throwsA(isA<MarketDataException>()));
+    final incompleteMinute = [valid.first,[...valid[1].take(6), start + 118999],valid.last];
+    await expectLater(load(incompleteMinute), throwsA(isA<MarketDataException>()));
+    final changedHigh = [...valid.last];
+    changedHigh[2] = '118';
+    await expectLater(load([valid.first, valid[1], changedHigh]), throwsA(isA<MarketDataException>()));
+    await expectLater(load(valid,feed:tradeSymbols.first), throwsA(isA<MarketDataException>()));
+  });
+
 }

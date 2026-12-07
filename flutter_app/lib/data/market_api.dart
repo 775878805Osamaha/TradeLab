@@ -431,7 +431,8 @@ class MarketApi {
   }
 
   Future<List<MarketBar>> binanceCandles({required String symbol,
-    required String timeframe, int limit = 500, DateTime? before}) async {
+    required String timeframe, int limit = 500, DateTime? before,
+    int? exactDurationMs}) async {
     if (!const {'BTCUSDT', 'ETHUSDT'}.contains(symbol)) {
       throw const MarketDataException('هذا الرمز ليس ضمن رموز Binance المعتمدة.');
     }
@@ -458,7 +459,9 @@ class MarketApi {
         final closeAt = (row[6] as num).toInt();
         // Binance daily klines use UTC by default. Only accept a full
         // calendar day's duration for this interval, not an intraday fragment.
-        if (timeframe == '1D' && closeAt != ts + const Duration(days: 1).inMilliseconds - 1) {
+        final duration = exactDurationMs ?? (timeframe == '1D'
+          ? const Duration(days: 1).inMilliseconds : null);
+        if (duration != null && closeAt != ts + duration - 1) {
           throw const FormatException();
         }
         // Exclude the current, unclosed candle to keep Replay look-ahead-free.

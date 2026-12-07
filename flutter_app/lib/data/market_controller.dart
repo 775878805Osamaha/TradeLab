@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../replay/replay_intrabar_window.dart';
 import 'market_api.dart';
 import 'tradelab_data.dart';
 
@@ -249,6 +250,10 @@ class MarketController extends ChangeNotifier {
         symbol: symbol.code, timeframe: timeframe,
         before: before ?? DateTime.now().toUtc());
   }
+
+  Future<ReplayIntrabarWindow> replayMinuteWindow(TradeSymbol symbol,
+      String timeframe, MarketBar parent) => ReplayIntrabarWindow.loadBinance(
+    api: _api, symbol: symbol, timeframe: timeframe, parent: parent);
 
   /// Poll only closed broker Trendbars since the last displayed candle.
   /// Includes the last candle so conflicting historical OHLC is detected.
