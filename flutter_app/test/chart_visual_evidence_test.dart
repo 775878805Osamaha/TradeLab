@@ -561,6 +561,12 @@ void main() {
         await capture('replay-picked-anchor');
         evidence.last['selectedCandleIndex'] = selectedIndex;
         evidence.last['revealedCandles'] = replayPainter.candles.length as int;
+        final replayBar = find.byKey(const Key('replay-compact-bar'));
+        expect(tester.getSize(replayBar).height, 49);
+        expect(find.byKey(const Key('replay-practice-order')), findsNothing);
+        evidence.last['replayBarHeightDp'] = tester.getSize(replayBar).height;
+        evidence.last['pricePaneHeightDp'] = tester.getSize(chart).height;
+
         evidence.last['sourceCandleCount'] = count;
 
 

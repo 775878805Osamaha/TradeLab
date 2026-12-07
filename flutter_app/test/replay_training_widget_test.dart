@@ -62,14 +62,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('replay-play-pause')), findsOneWidget);
     expect(find.byKey(const Key('replay-speed-picker')), findsOneWidget);
-    expect(find.byKey(const Key('replay-practice-order')), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('replay-practice-order')));
+    final bar = find.byKey(const Key('replay-compact-bar'));
+    final more = find.byKey(const Key('replay-options'));
+    final sheet = find.byKey(const Key('replay-options-sheet'));
+    final order = find.byKey(const Key('replay-practice-order'));
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    for (final width in [320.0, 390.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 844));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(bar).height, 49);
+      for (final control in [
+        find.byTooltip('رجوع شمعة'), find.byTooltip('تقدم شمعة'),
+        find.byKey(const Key('replay-play-pause')),
+        find.byKey(const Key('replay-speed-picker')), more,
+      ]) {
+        final rect = tester.getRect(control);
+        final toolbar = tester.getRect(bar);
+        expect(rect.left, greaterThanOrEqualTo(toolbar.left));
+        expect(rect.right, lessThanOrEqualTo(toolbar.right));
+        expect(rect.size.shortestSide, greaterThanOrEqualTo(44));
+      }
+      expect(order, findsNothing);
+      expect(tester.takeException(), isNull);
+    }
+    final speed = find.byKey(const Key('replay-speed-picker'));
+    await tester.tap(speed);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2×'));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: speed, matching: find.text('2×')), findsOneWidget);
+    final chartHeight = tester.getSize(chart).height;
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    expect(sheet, findsOneWidget);
+    expect(tester.getSize(chart).height, chartHeight);
+    expect(find.byKey(const Key('replay-position-slider')), findsOneWidget);
+    await tester.tap(order);
     await tester.pumpAndSettle();
     expect(find.text('صفقة تدريب داخل Replay'), findsOneWidget);
     await tester.tap(find.byKey(const Key('replay-trade-confirm')));
     await tester.pumpAndSettle();
 
+    expect(find.textContaining('صفقاتي (1)'), findsNothing);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
     expect(find.textContaining('صفقاتي (1)'), findsOneWidget);
     await tester.tap(find.byKey(const Key('replay-practice-list')));
     await tester.pumpAndSettle();

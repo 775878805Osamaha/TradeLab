@@ -5815,91 +5815,166 @@ class _ChartScreenState extends State<ChartScreen>
     ]);
   }
 
-  Widget _replayControls(BuildContext context) => Container(
-        color: Theme.of(context).colorScheme.surface,
-        padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            const Text('Replay', style: TextStyle(fontWeight: FontWeight.w800)),
-            const Spacer(),
-            Text('$_visibleThrough / $_totalBars شمعة',
-                style: Theme.of(context).textTheme.labelSmall),
-          ]),
-          Wrap(spacing: 8, runSpacing: 2, children: [
-            OutlinedButton.icon(
-              key: const Key('replay-practice-order'),
-              onPressed: _openTrainingOrderDialog,
-              icon: const Icon(Icons.add_circle_outline, size: 17),
-              label: const Text('صفقة تدريب'),
-            ),
-            TextButton(
-              key: const Key('replay-practice-list'),
-              onPressed: _showTrainingTrades,
-              child: Text('صفقاتي (${_training.trades.length})'),
-            ),
-            TextButton(
-              key: const Key('replay-practice-archive'),
-              onPressed: _showTrainingArchive,
-              child: const Text('الأرشيف'),
-            ),
-          ]),
-          if (_liveRequested && (_mode == ChartMode.range
-              ? _rangeHistoryTicks.isNotEmpty : _actualBars.isNotEmpty))
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: _olderLoading || _historyExhausted ||
-                      (_mode == ChartMode.range && _training.trades.isNotEmpty)
-                    ? null : () => _mode == ChartMode.range
-                        ? _loadOlderRangeHistory()
-                        : _loadOlderHistory(manual: true),
-                icon: _olderLoading
-                    ? const SizedBox(width: 15, height: 15,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.history, size: 18),
-                label: Text(_historyExhausted ? 'لا تتوفر شموع أقدم'
-                    : _mode == ChartMode.range
-                        ? 'تحميل تيكات مدى أقدم' : 'تحميل شموع أقدم'),
-              ),
-            ),
-          Row(children: [
-            IconButton(tooltip: 'رجوع شمعة',
-              onPressed: _visibleThrough <= 1
-                  ? null : () => _seekReplay(_visibleThrough - 1),
-              icon: const Icon(Icons.skip_previous)),
-            IconButton(key: const Key('replay-play-pause'),
-              tooltip: _playing ? 'إيقاف' : 'تشغيل',
-              onPressed: _togglePlay,
-              icon: Icon(_playing ? Icons.pause_circle : Icons.play_circle_fill,
-                  color: TradeColors.blue)),
-            DropdownButton<ReplayPlaybackSpeed>(
-              key: const Key('replay-speed-picker'),
-              value: _replaySpeed,
-              underline: const SizedBox.shrink(),
-              items: [
-                for (final speed in ReplayPlaybackSpeed.values)
-                  DropdownMenuItem(value: speed,
-                      child: Text(speed.label)),
-              ],
-              onChanged: (speed) {
-                if (speed != null) _setReplaySpeed(speed);
-              },
-            ),
-            IconButton(tooltip: 'تقدم شمعة',
-              onPressed: _visibleThrough >= _totalBars
-                  ? null : () => _seekReplay(_visibleThrough + 1),
-              icon: const Icon(Icons.skip_next)),
-            Expanded(child: Slider(
-              value: _visibleThrough.clamp(1, math.max(2, _totalBars)).toDouble(),
-              min: 1, max: math.max(2, _totalBars).toDouble(),
-              // Continuous thumb + rounded candle indices: do not ask the
-              // Slider to render tens of thousands of discrete tick marks.
-              label: '$_visibleThrough',
-              onChanged: (value) => _seekReplay(value.round()),
-            )),
-          ]),
-        ]),
-      );
+  bool get _hasReplayHistory => _liveRequested &&
+    (_mode == ChartMode.range ? _rangeHistoryTicks.isNotEmpty : _actualBars.isNotEmpty);
+
+  bool get _canRequestOlderReplay => _hasReplayHistory &&
+    !_olderLoading && !_historyExhausted &&
+    (_mode != ChartMode.range || _training.trades.isEmpty);
+
+  Future<void> _openReplayOptions() async {
+    if (!_replay || _totalBars == 0) return;
+    _momentum.stop();
+    if (_playing) {
+      setState(_stopPlayback);
+      _recordTraining();
+    }
+    final revision = _loadRevision;
+    final session = _trainingSessionId;
+    final count = _totalBars;
+    final visible = _visibleThrough;
+    final times = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+    var destination = visible;
+    final result = await showModalBottomSheet<({String action, int? bar})>(
+      context: context, isScrollControlled: true, showDragHandle: true,
+      builder: (sheetContext) => SafeArea(child: StatefulBuilder(
+        builder: (context, update) {
+          void select(String action, [int? bar]) =>
+            Navigator.pop(sheetContext, (action: action, bar: bar));
+          return SingleChildScrollView(key: const Key('replay-options-sheet'),
+            child: Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  title: const Text('خيارات Replay'),
+                  subtitle: Text('الشمعة $destination من $count'),
+                ),
+                if (count > 1)
+                  Row(children: [
+                    Expanded(child: Slider(
+                      key: const Key('replay-position-slider'),
+                      min: 1, max: count.toDouble(),
+                      value: destination.toDouble(),
+                      label: '$destination',
+                      semanticFormatterCallback: (value) => 'الشمعة ${value.round()} من $count',
+                      onChanged: (value) => update(() => destination = value.round()),
+                    )),
+                    TextButton(key: const Key('replay-position-apply'),
+                      onPressed: destination == visible ? null : () => select('seek', destination),
+                      child: const Text('انتقال')),
+                  ]),
+                ListTile(
+                  key: const Key('replay-practice-order'),
+                  leading: const Icon(Icons.add_circle_outline),
+                  title: const Text('صفقة تدريب'),
+                  onTap: () => select('order'),
+                ),
+                ListTile(
+                  key: const Key('replay-practice-list'),
+                  leading: const Icon(Icons.list_alt_outlined),
+                  title: Text('صفقاتي (${_training.trades.length})'),
+                  onTap: () => select('trades'),
+                ),
+                ListTile(
+                  key: const Key('replay-practice-archive'),
+                  leading: const Icon(Icons.archive_outlined),
+                  title: const Text('الأرشيف'),
+                  onTap: () => select('archive'),
+                ),
+                if (_hasReplayHistory)
+                  ListTile(
+                    key: const Key('replay-load-older'),
+                    leading: const Icon(Icons.history),
+                    title: Text(_historyExhausted ? 'لا تتوفر شموع أقدم'
+                      : _mode == ChartMode.range
+                          ? 'تحميل تيكات مدى أقدم' : 'تحميل شموع أقدم'),
+                    enabled: _canRequestOlderReplay,
+                    onTap: _canRequestOlderReplay ? () => select('older') : null,
+                  ),
+              ])));
+        },
+      )));
+    if (!mounted || !_replay || revision != _loadRevision ||
+        session != _trainingSessionId || result == null) return;
+    switch (result.action) {
+      case 'seek':
+        final current = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+        // The sheet only represents the original source positions. An older
+        // page can re-index a Range series while the sheet is open.
+        if (result.bar != null && count == _totalBars && identical(times, current)) {
+          _seekReplay(result.bar!);
+        }
+      case 'order':
+        await _openTrainingOrderDialog();
+      case 'trades':
+        await _showTrainingTrades();
+      case 'archive':
+        await _showTrainingArchive();
+      case 'older':
+        if (!_canRequestOlderReplay) return;
+        if (_mode == ChartMode.range) {
+          await _loadOlderRangeHistory();
+        } else {
+          await _loadOlderHistory(manual: true);
+        }
+    }
+  }
+
+  Widget _replayControls(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget control({Key? key, required String label, required IconData icon,
+        required VoidCallback? onPressed, bool primary = false}) =>
+      IconButton(key: key, tooltip: label, onPressed: onPressed,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 44, height: 48),
+        icon: Icon(icon, size: primary ? 25 : 20),
+        color: primary ? colors.primary : colors.onSurfaceVariant);
+    return Material(color: colors.surface, child: Container(
+      key: const Key('replay-compact-bar'),
+      height: 49,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: colors.outlineVariant))),
+      child: Row(children: [
+        control(label: 'رجوع شمعة', icon: Icons.skip_previous,
+          onPressed: _visibleThrough <= 1 ? null : () => _seekReplay(_visibleThrough - 1)),
+        control(key: const Key('replay-play-pause'),
+          label: _playing ? 'إيقاف' : 'تشغيل',
+          icon: _playing ? Icons.pause_circle : Icons.play_circle_fill,
+          primary: true, onPressed: _togglePlay),
+        control(label: 'تقدم شمعة', icon: Icons.skip_next,
+          onPressed: _visibleThrough >= _totalBars ? null : () => _seekReplay(_visibleThrough + 1)),
+        PopupMenuButton<ReplayPlaybackSpeed>(
+          key: const Key('replay-speed-picker'),
+          tooltip: 'سرعة Replay',
+          initialValue: _replaySpeed,
+          padding: EdgeInsets.zero,
+          onSelected: _setReplaySpeed,
+          itemBuilder: (_) => [
+            for (final speed in ReplayPlaybackSpeed.values)
+              PopupMenuItem(value: speed, child: Text(speed.label)),
+          ],
+          child: SizedBox(width: 56, height: 48,
+            child: Center(child: FittedBox(fit: BoxFit.scaleDown,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(_replaySpeed.label, textDirection: TextDirection.ltr,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                const Icon(Icons.arrow_drop_down, size: 16),
+              ]),
+            ))),
+        ),
+        Expanded(child: Semantics(label: 'الشمعة $_visibleThrough من $_totalBars',
+          excludeSemantics: true,
+          child: Text('$_visibleThrough / $_totalBars',
+            maxLines: 1, textAlign: TextAlign.center, textDirection: TextDirection.ltr,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              color: colors.onSurfaceVariant)),
+        )),
+        control(key: const Key('replay-options'), label: 'المزيد في Replay',
+          icon: Icons.more_horiz, onPressed: _openReplayOptions),
+      ]),
+    ));
+  }
 }
 
 /// Line-only angle glyph; keeps the reference toolbar's outlined style.
