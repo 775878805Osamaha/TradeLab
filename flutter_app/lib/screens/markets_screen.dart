@@ -155,23 +155,32 @@ class _MarketsScreenState extends State<MarketsScreen> {
               PopupMenuItem(value: WatchlistSort.favoritesFirst, child: Text('المفضلة أولًا')),
             ],
             child: Row(children: [
-              Text('الرمز', style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+              Flexible(child: Text('الرمز', maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant))),
               const SizedBox(width: 4), const Icon(Icons.sort, size: 16),
             ]),
           )),
-          TextButton.icon(
+          Flexible(flex: 2, child: TextButton(
             key: const Key('watchlist-price-sort'),
             onPressed: () => setState(() => _quoteAscending = !(_quoteAscending ?? true)),
-            icon: Icon(switch (_quoteAscending) {
-              true => Icons.arrow_upward,
-              false => Icons.arrow_downward,
-              null => Icons.unfold_more,
-            }, size: 14),
             style: TextButton.styleFrom(foregroundColor: _quoteAscending == null
                 ? colors.onSurfaceVariant : colors.primary,
                 padding: const EdgeInsets.symmetric(horizontal: 5)),
-            label: const Text('آخر سعر · تغيّر يومي', maxLines: 1),
-          ),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(switch (_quoteAscending) {
+                  true => Icons.arrow_upward,
+                  false => Icons.arrow_downward,
+                  null => Icons.unfold_more,
+                }, size: 14),
+                const SizedBox(width: 4),
+                const Flexible(child: Text('آخر سعر', maxLines: 1,
+                  overflow: TextOverflow.ellipsis)),
+              ]),
+              const Text('تغيّر يومي', maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 10)),
+            ]),
+          )),
           const SizedBox(width: 44),
         ])),
       const Divider(height: 1),
