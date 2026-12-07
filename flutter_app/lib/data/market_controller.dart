@@ -8,13 +8,17 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../replay/replay_intrabar_window.dart';
 import 'market_api.dart';
 import 'tradelab_data.dart';
 
+typedef MarketDailyChange = ({double amount, double percent});
+
 /// Owns authentication and explicit source states; never fabricates a quote.
 class MarketController extends ChangeNotifier {
-  MarketController({MarketApi? api, FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage() {
+  MarketController({MarketApi? api, FlutterSecureStorage? storage, DateTime Function()? clock})
+      : _storage = storage ?? const FlutterSecureStorage(),
+        _clock = clock ?? DateTime.now {
     _api = api ?? MarketApi(onSessionRefresh: _onRefreshedToken);
   }
 
@@ -28,6 +32,45 @@ class MarketController extends ChangeNotifier {
   List<CTraderAccount> accounts = const [];
   final Map<String, double> cryptoPrices = {};
   final Map<String, double> forexPrices = {};
+  final DateTime Function() _clock;
+  final Map<String, ({int dayStartMs, double previousClose})> _dailyReferences = {};
+
+  static DateTime _binanceDayStart(DateTime instant) {
+    final utc = instant.toUtc();
+    return DateTime.utc(utc.year, utc.month, utc.day);
+  }
+
+  /// Compare two prices from the same source and the same UTC session.
+  /// The broker daily-session cutoff is not supplied by this quote feed,
+  /// so cTrader changes remain unavailable rather than guessed.
+  MarketDailyChange? dailyChangeFor(TradeSymbol symbol) {
+    if (symbol.source != TradeSource.binance) return null;
+    final reference = _dailyReferences[symbol.code];
+    final last = cryptoPrices[symbol.code];
+    if (reference == null || last == null || !last.isFinite || last <= 0 ||
+        reference.dayStartMs != _binanceDayStart(_clock()).millisecondsSinceEpoch) {
+      return null;
+    }
+    final amount = last - reference.previousClose;
+    final percent = amount / reference.previousClose * 100;
+    return amount.isFinite && percent.isFinite ? (amount: amount, percent: percent) : null;
+  }
+
+  Future<double?> _previousBinanceClose(TradeSymbol symbol, DateTime dayStart) async {
+    try {
+      final bars = await _api.binanceCandles(symbol: symbol.code, timeframe: '1D',
+        limit: 1, before: dayStart).timeout(const Duration(seconds: 4));
+      final expectedOpen = dayStart.subtract(const Duration(days: 1)).millisecondsSinceEpoch;
+      if (bars.length != 1 || bars.single.timestamp != expectedOpen) return null;
+      final close = bars.single.candle.close;
+      return close.isFinite && close > 0 ? close : null;
+    } catch (_) {
+      // A missing close cannot silently become an open, a rolling 24h number,
+      // or an older candle; the last price remains independent.
+      return null;
+    }
+  }
+
   // Read-only, short-lived source quotes for optional bid/ask scale labels.
   // Changing a chart setting must never trigger a quote/network request.
   final Map<String, MarketQuote> _recentQuotes = {};
@@ -208,6 +251,10 @@ class MarketController extends ChangeNotifier {
         before: before ?? DateTime.now().toUtc());
   }
 
+  Future<ReplayIntrabarWindow> replayMinuteWindow(TradeSymbol symbol,
+      String timeframe, MarketBar parent) => ReplayIntrabarWindow.loadBinance(
+    api: _api, symbol: symbol, timeframe: timeframe, parent: parent);
+
   /// Poll only closed broker Trendbars since the last displayed candle.
   /// Includes the last candle so conflicting historical OHLC is detected.
   Future<List<MarketBar>> closedCandlesSince(
@@ -315,7 +362,17 @@ class MarketController extends ChangeNotifier {
     await Future.wait(tradeSymbols.map((symbol) async {
       try {
         if (symbol.source == TradeSource.binance) {
-          cryptoPrices[symbol.code] = await _api.binancePrice(symbol.code);
+          final day = _binanceDayStart(_clock());
+          final reference = _previousBinanceClose(symbol, day);
+          final price = await _api.binancePrice(symbol.code);
+          final previousClose = await reference;
+          cryptoPrices[symbol.code] = price;
+          if (previousClose != null && _binanceDayStart(_clock()) == day) {
+            _dailyReferences[symbol.code] = (
+              dayStartMs: day.millisecondsSinceEpoch, previousClose: previousClose);
+          } else {
+            _dailyReferences.remove(symbol.code);
+          }
         } else if (ctraderConnected && requestedAccount != null) {
           final quote = await _api.ctraderQuote(
               token: _token!, accountId: requestedAccount, symbol: symbol.code);
@@ -327,6 +384,7 @@ class MarketController extends ChangeNotifier {
       } catch (_) {
         if (symbol.source == TradeSource.binance) {
           cryptoPrices.remove(symbol.code);
+          _dailyReferences.remove(symbol.code);
         } else {forexPrices.remove(symbol.code);}
         _recentQuotes.remove(symbol.code);
       }

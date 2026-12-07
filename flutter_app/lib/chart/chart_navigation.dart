@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 /// Only provider-supported time intervals can be selected or saved.
 abstract final class ChartNavigation {
@@ -22,6 +23,87 @@ abstract final class ChartNavigation {
   static DateTime utcDay(int ms) {
     final date = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
     return DateTime.utc(date.year, date.month, date.day);
+  }
+
+  /// Parse an explicit UTC timestamp, rejecting normalized overflow dates.
+  static DateTime? parseUtcMinute(String input) {
+    const arabic = '٠١٢٣٤٥٦٧٨٩', persian = '۰۱۲۳۴۵۶۷۸۹';
+    final value = input.trim().replaceAllMapped(RegExp('[٠-٩۰-۹]'), (m) {
+      final digit = m[0]!;
+      final i = arabic.indexOf(digit);
+      return (i < 0 ? persian.indexOf(digit) : i).toString();
+    });
+    final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$')
+        .firstMatch(value);
+    if (match == null) return null;
+    final parts = [for (var i = 1; i <= 5; i++) int.parse(match[i]!)];
+    final date = DateTime.utc(parts[0], parts[1], parts[2], parts[3], parts[4]);
+    return date.year == parts[0] && date.month == parts[1] &&
+      date.day == parts[2] && date.hour == parts[3] && date.minute == parts[4]
+      ? date : null;
+  }
+
+  /// Uniformly pick an earlier revealed Replay cutoff (a candle count).
+  /// The lower limit protects practice entries and exits already recorded.
+  static int? randomEarlierCutoff({
+    required int visibleCount,
+    required int earliestSafeCount,
+    required math.Random random,
+  }) {
+    final first = math.max(1, earliestSafeCount);
+    final choices = visibleCount - first;
+    return choices <= 0 ? null : first + random.nextInt(choices);
+  }
+
+  /// The closest confirmed timestamp in the offered prefix, with ties
+  /// resolved towards the earlier candle. No clamping outside that history.
+  static int? nearestLoadedIndex(List<int> times, int offeredCount, DateTime requested) {
+    final count = offeredCount.clamp(0, times.length).toInt();
+    if (count == 0 || times.first <= 0 || times[count - 1] <= 0) return null;
+    final target = requested.millisecondsSinceEpoch;
+    final first = times.first;
+    final last = times[count - 1];
+    // The UI uses UTC minutes; support the minute containing a Range tick.
+    if (target < first - first.remainder(60000) ||
+        target >= last - last.remainder(60000) + 60000) return null;
+    var lower = 0, upper = count;
+    while (lower < upper) {
+      final middle = lower + (upper - lower) ~/ 2;
+      if (times[middle] < target) {
+        lower = middle + 1;
+      } else {
+        upper = middle;
+      }
+    }
+    if (lower == 0) return 0;
+    if (lower == count) return count - 1;
+    return target - times[lower - 1] <= times[lower] - target ? lower - 1 : lower;
+  }
+
+  /// Both bounds are inclusive by UTC minute. Do not use hidden Replay
+  /// candles, and do not silently display a truncated out-of-history range.
+  static ({int first, int last})? withinMinutes(List<int> times,
+      int revealedCount, DateTime start, DateTime end) {
+    final count = revealedCount.clamp(0, times.length).toInt();
+    final lower = start.millisecondsSinceEpoch;
+    final upper = end.millisecondsSinceEpoch + 59999;
+    if (count == 0 || times.first <= 0 || lower > end.millisecondsSinceEpoch ||
+        lower < times.first - times.first.remainder(60000) ||
+        end.millisecondsSinceEpoch > times[count - 1]) return null;
+    int boundary(int value) {
+      var lo = 0, hi = count;
+      while (lo < hi) {
+        final mid = lo + (hi - lo) ~/ 2;
+        if (times[mid] < value) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      return lo;
+    }
+    final first = boundary(lower), endExclusive = boundary(upper + 1);
+    return first < endExclusive ? (first: first, last: endExclusive - 1) : null;
   }
 
   /// First real candle on the requested UTC date, from the visible

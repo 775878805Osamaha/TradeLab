@@ -223,10 +223,16 @@ class _ResultsScreenState extends State<ResultsScreen> {
           const TradeSectionTitle('ملخص الحساب'),
           _summary(report),
           const SizedBox(height: 16),
+          if (report.balanceSeries.isNotEmpty) ...[
+            _curve(report),
+            const SizedBox(height: 16),
+          ],
           _openPositions(),
           const SizedBox(height: 20),
-          _curve(report),
-          const SizedBox(height: 20),
+          if (report.balanceSeries.isEmpty) ...[
+            _curve(report),
+            const SizedBox(height: 20),
+          ],
           _statistics(report),
           const SizedBox(height: 20),
           _recentTrades(report),
@@ -250,58 +256,52 @@ class _ResultsScreenState extends State<ResultsScreen> {
   }
 
   Widget _summary(LedgerReport report) {
-    final metrics = [
-          _metric('صافي الربح', Icons.trending_up, TradeColors.positive,
-            report.trades.isEmpty ? null : _money(report.netProfit, signed: true)),
-          _metric('إجمالي الإيداعات', Icons.south_west, TradeColors.blue,
-            report.entries.isEmpty ? null : _money(report.deposits)),
-          _metric('الرصيد الابتدائي', Icons.account_balance_wallet_outlined, TradeColors.blue,
-            widget.journal?.entries.isEmpty != false ? null : _money(report.openingBalance)),
-          _metric('الرصيد النهائي', Icons.account_balance_outlined, TradeColors.gold,
-            widget.journal?.entries.isEmpty != false ? null : _money(report.closingBalance)),
+    final profit = report.trades.isEmpty ? null : _money(report.netProfit, signed: true);
+    final hasLedger = widget.journal?.entries.isNotEmpty == true;
+    final balances = [
+      ('إجمالي الإيداعات', report.entries.isEmpty ? null : _money(report.deposits)),
+      ('الرصيد الابتدائي', hasLedger ? _money(report.openingBalance) : null),
+      ('الرصيد النهائي', hasLedger ? _money(report.closingBalance) : null),
     ];
-    // Use the measured content height rather than a fixed grid extent.
-    // Default Card margins, font metrics and accessibility scaling differ
-    // across themes; each row grows to fit both cards without clipping.
-    return Column(children: [
-      for (var i = 0; i < metrics.length; i += 2) ...[
-        if (i > 0) const SizedBox(height: 10),
-        IntrinsicHeight(child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: metrics[i]),
-            const SizedBox(width: 10),
-            Expanded(child: metrics[i + 1]),
-          ],
-        )),
-      ],
+    final colors = Theme.of(context).colorScheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      TradeSurface(
+        padding: const EdgeInsets.all(12),
+        child: Row(children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('صافي الربح', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(profit == null ? 'لا توجد صفقات مغلقة' : 'سجل محلي محقق',
+              style: TextStyle(fontSize: 11, color: colors.onSurfaceVariant)),
+          ])),
+          const SizedBox(width: 8),
+          Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(profit ?? '—',
+            key: const Key('results-net-profit-value'), textDirection: TextDirection.ltr,
+            style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800,
+              color: profit == null ? colors.onSurface : report.netProfit < 0
+                ? TradeColors.negative : TradeColors.positive)))),
+        ]),
+      ),
+      const SizedBox(height: 8),
+      IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (var i = 0; i < balances.length; i++) ...[
+          if (i > 0) const SizedBox(width: 6),
+          Expanded(child: TradeSurface(padding: const EdgeInsets.all(8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(balances[i].$1, style: TextStyle(fontSize: 10, color: colors.onSurfaceVariant)),
+              const SizedBox(height: 6),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(balances[i].$2 ?? '—',
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
+            ]))),
+        ],
+      ])),
     ]);
   }
 
-  Widget _metric(String title, IconData icon, Color color, String? value) => TradeSurface(
-        padding: const EdgeInsets.all(12),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 102),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
-            Icon(icon, color: color, size: 19),
-          ]),
-          const SizedBox(height: 12),
-          FittedBox(fit: BoxFit.scaleDown,
-            child: Text(value ?? '—', textDirection: TextDirection.ltr,
-              style: TextStyle(fontSize: 21, color: title == 'صافي الربح' && value != null
-                ? (value.startsWith('-') ? TradeColors.negative : TradeColors.positive)
-                : Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w700))),
-          const SizedBox(height: 4),
-          Text(value == null ? 'لا توجد بيانات' : 'سجل محلي محقق',
-              style: TextStyle(fontSize: 11,
-              color: Theme.of(context).colorScheme.onSurfaceVariant)),
-        ])),
-      );
-
-  Widget _curve(LedgerReport report) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget _curve(LedgerReport report) => Column(
+    key: const Key('results-balance-curve'),
+    crossAxisAlignment: CrossAxisAlignment.start, children: [
         const TradeSectionTitle('منحنى الرصيد المحقق (دون صفقات مفتوحة)'),
         TradeSurface(child: SizedBox(
           height: 240,

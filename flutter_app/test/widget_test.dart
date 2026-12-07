@@ -143,6 +143,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('phone chart toolbar never shows a partial action at rest',
+      (tester) async {
+    await openAtPhoneSize(tester);
+    final toolbar = find.byKey(const Key('chart-toolbar-scroll'));
+    final symbol = find.byKey(const Key('symbol-picker'));
+    final interval = find.byKey(const Key('timeframe-picker'));
+    final type = find.byTooltip('نوع الشموع');
+    final replay = find.byTooltip('تشغيل Replay داخل الشارت');
+    final drawings = find.byTooltip('أدوات الرسم');
+    final analysis = find.byTooltip('محور التحليل');
+    final indicator = find.descendant(of: toolbar, matching: find.byTooltip('المؤشرات'));
+    final date = find.byTooltip('الانتقال إلى تاريخ');
+    for (final width in [320.0, 390.0]) {
+      await tester.binding.setSurfaceSize(Size(width, 844));
+      await tester.pumpAndSettle();
+      final viewport = tester.getRect(toolbar);
+      for (final control in [symbol, interval, type, replay, drawings, analysis,
+        if (width == 390) indicator]) {
+        final bounds = tester.getRect(control);
+        expect(bounds.left, greaterThanOrEqualTo(viewport.left - .01));
+        expect(bounds.right, lessThanOrEqualTo(viewport.right + .01));
+        expect(bounds.height, greaterThanOrEqualTo(44));
+      }
+      final firstHidden = width == 320 ? indicator : date;
+      expect(tester.getRect(firstHidden).right, closeTo(viewport.left, .01));
+    }
+    await tester.ensureVisible(date);
+    await tester.tap(date);
+    await tester.pumpAndSettle();
+    expect(find.text('حمّل بيانات السوق أولًا للانتقال إلى تاريخ.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Replay cannot start without verified broker candles', (tester) async {
     await openAtPhoneSize(tester);
     await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
@@ -573,6 +606,8 @@ void main() {
     await tester.ensureVisible(go);
     await tester.tap(go);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-go-single')));
+    await tester.pumpAndSettle();
     expect(find.text('الانتقال إلى تاريخ (UTC)'), findsOneWidget);
     await tester.tap(find.text('انتقال'));
     await tester.pumpAndSettle();
@@ -581,6 +616,33 @@ void main() {
       of: chart, matching: find.byType(CustomPaint)).first).painter;
     final viewport = painter.viewport as ChartViewport;
     expect(viewport.scrollBars, greaterThan(0));
+    await tester.ensureVisible(go);
+    await tester.tap(go);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-go-range')));
+    await tester.pumpAndSettle();
+    final startField = find.byKey(const Key('chart-range-start'));
+    final endField = find.byKey(const Key('chart-range-end'));
+    final apply = find.byKey(const Key('chart-range-go'));
+    await tester.enterText(startField, '2026-01-01 12:20');
+    await tester.enterText(endField, '2026-01-01 12:10');
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.text('وقت النهاية يجب ألا يسبق البداية.'), findsOneWidget);
+    await tester.enterText(endField, '2026-01-01 12:30');
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('chart-range-go')), findsNothing);
+    final dynamic after = tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    final fitted = after.viewport as ChartViewport;
+    final plot = tester.getSize(chart).width - 61;
+    expect(fitted.indexAt(x: plot / 2, plotWidth: plot, candleCount: 120), 25);
+    expect(fitted.visibleIndices(plotWidth: plot, candleCount: 120, overdraw: 0).$1,
+      lessThanOrEqualTo(20));
+    expect(fitted.visibleIndices(plotWidth: plot, candleCount: 120, overdraw: 0).$2,
+      greaterThan(30));
+    expect(identical(after.candles, painter.candles), isTrue);
     expect(requests, 1);
     expect(find.text('شموع Binance'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -1020,6 +1082,8 @@ void main() {
     final resized=tester.widget<ChartStudyPane>(find.byKey(const Key('chart-native-study-pane-rsi')));
     final resizedBounds=tester.getRect(find.byKey(const Key('chart-gesture-area')));
     expect(resized.crosshairX,isNotNull);
+    expect(resized.crosshairX! / (resizedBounds.width - 61),
+      closeTo(updated.crosshairX! / (bounds.width - 61), .001));
     expect(ChartCrosshairSnap.resolve(viewport:resized.viewport,
       touchX:resized.crosshairX!,plotWidth:resizedBounds.width-61,
       candleCount:resized.candleCount).index,88);
@@ -1029,6 +1093,26 @@ void main() {
     expect(ChartCrosshairSnap.resolve(viewport:restoredSize.viewport,
       touchX:restoredSize.crosshairX!,plotWidth:bounds.width-61,
       candleCount:restoredSize.candleCount).index,88);
+    // Applying a new time margin on the settings screen keeps the exact
+    // inspected candle at the same on-screen position in both panes.
+    final analysisHub = find.byTooltip('محور التحليل');
+    await tester.ensureVisible(analysisHub);
+    await tester.tap(analysisHub);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إعداد التنسيق'));
+    await tester.pumpAndSettle();
+    final rightMargin = find.byKey(const Key('panel-margin-right'));
+    await tester.ensureVisible(rightMargin);
+    await tester.enterText(rightMargin, '12');
+    await tester.tap(find.byKey(const Key('panel-apply')));
+    await tester.pumpAndSettle();
+    final withNewMargin = tester.widget<ChartStudyPane>(
+      find.byKey(const Key('chart-native-study-pane-rsi')));
+    expect(withNewMargin.viewport.rightMarginBars, 12);
+    expect(withNewMargin.crosshairX, closeTo(restoredSize.crosshairX!, 1e-7));
+    expect(ChartCrosshairSnap.resolve(viewport: withNewMargin.viewport,
+      touchX: withNewMargin.crosshairX!, plotWidth: bounds.width - 61,
+      candleCount: withNewMargin.candleCount).index, 88);
     final bookmarkButton=find.byTooltip('علامات الشارت');
     await tester.ensureVisible(bookmarkButton);
     await tester.tap(bookmarkButton);await tester.pumpAndSettle();
@@ -1476,6 +1560,141 @@ void main() {
     expect(painter.alertLevels, [35010.0]);
     final stored = await const FlutterSecureStorage().read(key: 'tradelab-price-alerts-v1');
     expect(stored, contains('35010'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('pick exact Replay start on the price chart without revealing future bars',
+      (tester) async {
+    var requests = 0;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      requests++;
+      return http.Response(jsonEncode(List.generate(100, (i) {
+        final time = DateTime.utc(2026,1,1).millisecondsSinceEpoch + i * 900000;
+        final price = 35000 + i;
+        return [time, '$price', '${price + 4}', '${price - 2}', '${price + 1}',
+          '1', time + 899999];
+      })), 200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+
+    final button = find.byTooltip('اختيار بداية Replay من الشارت');
+    final picker = find.byKey(const Key('replay-anchor-picker'));
+    final active = find.byKey(const Key('replay-play-pause'));
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    dynamic painter() => tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    List<dynamic> displayed() => painter().candles as List<dynamic>;
+    Offset onBar(int index) {
+      final bounds = tester.getRect(chart);
+      final viewport = painter().viewport as ChartViewport;
+      return Offset(bounds.left + viewport.chartX(index: index,
+        candleCount: displayed().length, plotWidth: bounds.width - 61),
+        bounds.center.dy);
+    }
+    Future<void> arm() async {
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(picker, findsOneWidget);
+    }
+    final loaded = displayed();
+    expect(loaded.length, 100);
+    await arm();
+    await tester.tap(find.byKey(const Key('replay-anchor-cancel')));
+    await tester.pumpAndSettle();
+    expect(picker, findsNothing);
+    expect(active, findsNothing);
+
+    await arm();
+    final bounds = tester.getRect(chart);
+    await tester.tapAt(Offset(bounds.right - 65, bounds.center.dy));
+    await tester.pumpAndSettle();
+    expect(picker, findsOneWidget, reason: 'Empty space cannot start Replay');
+    await tester.tapAt(onBar(99));
+    await tester.pumpAndSettle();
+    expect(picker, findsOneWidget, reason: 'One future candle must remain');
+    expect(find.text('اختر شمعة أقدم ليتبقى ما يمكن تشغيله.'), findsOneWidget);
+    expect(active, findsNothing);
+    await tester.tapAt(onBar(85));
+    await tester.pumpAndSettle();
+    expect(picker, findsNothing);
+    expect(active, findsOneWidget);
+    expect(displayed().length, 86);
+    expect(displayed().last, same(loaded[85]));
+    expect(displayed(), isNot(contains(loaded[86])));
+    await tester.tap(find.byTooltip('تقدم شمعة'));
+    await tester.pumpAndSettle();
+    expect(displayed().length, 87);
+    expect(displayed().last, same(loaded[86]));
+    final reselect = find.byKey(const Key('replay-pick-in-session'));
+    await tester.tap(reselect);
+    await tester.pumpAndSettle();
+    expect(find.text('المس شمعة ظاهرة لتعود إليها.'), findsOneWidget);
+    await tester.tapAt(onBar(81));
+    await tester.pumpAndSettle();
+    expect(picker, findsNothing);
+    expect(active, findsOneWidget);
+    expect(displayed().length, 82);
+    expect(displayed().last, same(loaded[81]));
+    expect(displayed(), isNot(contains(loaded[82])));
+    expect((painter().viewport as ChartViewport).scrollBars, 0);
+    final more = find.byKey(const Key('replay-options'));
+    final timeOption = find.byKey(const Key('replay-start-at-time'));
+    final timeInput = find.byKey(const Key('replay-time-input'));
+    final previewTime = find.byKey(const Key('replay-time-preview'));
+    final confirmTime = find.byKey(const Key('replay-time-confirm'));
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    await tester.tap(timeOption);
+    await tester.pumpAndSettle();
+    await tester.enterText(timeInput, '2026-01-01 22:00');
+    await tester.tap(previewTime);
+    await tester.pumpAndSettle();
+    expect(find.text('الوقت خارج الشموع الظاهرة المتاحة للاختيار.'), findsOneWidget);
+    expect(tester.widget<FilledButton>(confirmTime).onPressed, isNull);
+    expect(displayed().length, 82);
+    await tester.tap(find.byKey(const Key('replay-time-first')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('replay-time-observed')), findsOneWidget);
+    expect(displayed().length, 82);
+    await tester.enterText(timeInput, '2026-01-01 19:52');
+    await tester.tap(previewTime);
+    await tester.pumpAndSettle();
+    final observed = tester.widget<Text>(find.byKey(const Key('replay-time-observed')));
+    expect(observed.data, '2026-01-01 19:45');
+    expect(displayed().length, 82, reason: 'Preview does not move the cutoff');
+    await tester.tap(confirmTime);
+    await tester.pumpAndSettle();
+    expect(displayed().length, 80);
+    expect(displayed().last, same(loaded[79]));
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    final randomStart = find.byKey(const Key('replay-random-start'));
+    expect(tester.widget<ListTile>(randomStart).enabled, isTrue);
+    await tester.tap(randomStart);
+    await tester.pumpAndSettle();
+    final randomCut = displayed().length;
+    expect(randomCut, inInclusiveRange(1, 79));
+    expect(displayed().last, same(loaded[randomCut - 1]));
+    expect(displayed(), isNot(contains(loaded[randomCut])));
+    final exit = find.byTooltip('إغلاق Replay');
+    await tester.ensureVisible(exit);
+    await tester.tap(exit);
+    await tester.pumpAndSettle();
+    expect(displayed().length, 100);
+    expect(picker, findsNothing);
+    expect(requests, 1);
     expect(tester.takeException(), isNull);
   });
 

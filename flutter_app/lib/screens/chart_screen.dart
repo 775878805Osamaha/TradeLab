@@ -49,6 +49,7 @@ import '../chart/chart_price_text_formatter.dart';
 import '../chart/chart_study_engine.dart';
 import '../chart/chart_study_appearance.dart';
 import '../chart/chart_overlay_appearance.dart';
+import '../chart/chart_overlay_legend.dart';
 import '../chart/chart_overlay_style_dialog.dart';
 import '../chart/chart_study_catalog.dart';
 import '../chart/chart_study_pane.dart';
@@ -67,6 +68,7 @@ import '../chart/chart_axis_source_labels.dart';
 import '../chart/chart_axis_ticks.dart';
 import '../chart/candle_prefix.dart';
 import '../replay/replay_playback_speed.dart';
+import '../replay/replay_intrabar_window.dart';
 import '../replay/replay_training_session.dart';
 import '../replay/replay_training_order_dialog.dart';
 import '../replay/replay_training_archive.dart';
@@ -154,6 +156,39 @@ class _ChartScreenState extends State<ChartScreen>
   ChartKind _chartKind = ChartKind.candles;
   int _rangeTicks = 1000;
   bool _replay = false;
+  ReplayIntrabarWindow? _replayMinuteWindow;
+  List<TradeCandle>? _replayMinuteDisplay;
+  int _replayMinuteSteps = 0;
+  int _replayMinuteRevision = 0;
+  bool _replayMinuteLoading = false;
+  bool _replayMinuteMode = false;
+
+  ReplayIntrabarWindow? get _activeMinuteWindow {
+    final window = _replayMinuteWindow;
+    return _replay && _mode == ChartMode.candles && window != null &&
+        _visibleThrough < _actualBars.length &&
+        identical(_actualBars[_visibleThrough], window.parent) ? window : null;
+  }
+
+  void _clearReplayMinuteWindow({bool keepMode = false}) {
+    if (!keepMode) {
+      if (_replayMinuteMode) _stopPlayback();
+      _replayMinuteMode = false;
+    }
+    _replayMinuteRevision++;
+    _replayMinuteWindow = null;
+    _replayMinuteDisplay = null;
+    _replayMinuteSteps = 0;
+    _replayMinuteLoading = false;
+  }
+  (int, ChartMode, bool)? _replayAnchorScope;
+  String? _replayAnchorWarning;
+  final _replayAnchorPointer = ValueNotifier<Offset?>(null);
+  bool get _canChooseReplayAnchor => !_loading && _totalBars > 1 &&
+    !_replayMinuteMode &&
+    (!_replay || _visibleThrough > 1);
+  bool get _choosingReplayAnchor => _canChooseReplayAnchor &&
+    _replayAnchorScope == (_loadRevision, _mode, _replay);
   bool _drawing = false;
   bool _drawingsVisible = true;
   bool _drawingsLocked = false;
@@ -324,6 +359,23 @@ class _ChartScreenState extends State<ChartScreen>
   Offset? _crosshair;
   double? _studyCrosshairX;
   double? get _sharedCrosshairX => _crosshair?.dx ?? _studyCrosshairX;
+
+  void _resizePlot(double width, int candleCount) {
+    final oldWidth = _momentumPlotWidth;
+    if (width == oldWidth || !width.isFinite || width <= 0) return;
+    _momentum.stop();
+    if (oldWidth > 1) {
+      final previous = _viewport;
+      final touch = _sharedCrosshairX;
+      final inspection = touch == null ? null : ChartCrosshairSnap.resolve(
+        viewport: previous, touchX: touch, plotWidth: oldWidth,
+        candleCount: candleCount).index;
+      _viewport = previous.resized(oldWidth: oldWidth, newWidth: width,
+        candleCount: candleCount, inspectedIndex: inspection);
+      _remapInspection(previous, _viewport, oldWidth, width, candleCount);
+    }
+    _momentumPlotWidth = width;
+  }
 
   void _remapInspection(ChartViewport previous,ChartViewport next,
       double oldWidth,double newWidth,int count){
@@ -1031,8 +1083,7 @@ class _ChartScreenState extends State<ChartScreen>
         setState(() {
           _crosshair = null;
           _studyCrosshairX = null;
-          _viewport = _viewport.pinch(scale: 10 / _viewport.barWidth,
-            initialFocalX: plotWidth, currentFocalX: plotWidth,
+          _viewport = _viewport.resetTimeScale(
             plotWidth: plotWidth, candleCount: count);
         });
       },
@@ -1051,6 +1102,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _prefetchOlderAtEdge(double plotWidth, int count) {
     if (!_liveRequested || _loading || _olderLoading || _historyExhausted ||
+        _replayMinuteMode ||
         _olderLoadError != null || count <= 0 ||
         _viewport.scrollBars <= count - plotWidth / _viewport.barWidth - 25) {
       return;
@@ -1086,6 +1138,7 @@ class _ChartScreenState extends State<ChartScreen>
         _loadRevision++;
         _recordTraining();
         _stopPlayback();
+        _clearReplayMinuteWindow();
         _replay = false;
         _training.clear();
         _trainingEverTraded = false;
@@ -1126,6 +1179,7 @@ class _ChartScreenState extends State<ChartScreen>
         _shortPositions..clear()..addAll(_analysisShortPositions);
         _rectangles..clear()..addAll(_analysisRectangles);
       }
+      _clearReplayMinuteWindow();
       _replay = false;
       _training.clear();
       _trainingEverTraded = false;
@@ -1625,6 +1679,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   Future<void> _loadOlderHistory({bool manual = false}) async {
     if (_olderLoading || _loading || _historyExhausted || !_liveRequested ||
+        _replayMinuteMode ||
         (!manual && _olderLoadError != null) ||
         _mode == ChartMode.range || _actualBars.isEmpty) return;
     final revision = _loadRevision;
@@ -1748,6 +1803,7 @@ class _ChartScreenState extends State<ChartScreen>
     _replayTimer?.cancel();
     _closedCandleTimer?.cancel();
     _momentum.dispose();
+    _replayAnchorPointer.dispose();
     super.dispose();
   }
 
@@ -1795,16 +1851,21 @@ class _ChartScreenState extends State<ChartScreen>
         const Duration(milliseconds: 300), _recordTraining);
   }
 
-  void _seekReplay(int requestedCount) {
+  void _seekReplay(int requestedCount, {
+    bool followCursor = false, bool keepMinuteMode = false,
+  }) {
     if (!_replay) return;
     if (_totalBars < 1) return;
     final next = requestedCount.clamp(1, _totalBars).toInt();
     _momentum.stop();
     setState(() {
-      _stopPlayback();
+      if (!keepMinuteMode || next >= _totalBars) _stopPlayback();
+      _replayAnchorScope = null;
+      _clearReplayMinuteWindow(keepMode: keepMinuteMode);
       _training.moveTo(_replayMarketCandles, next);
-      _viewport = _viewport.afterReplaySeek(oldCount: _visibleThrough,
-        newCount: next, plotWidth: _momentumPlotWidth);
+      _viewport = followCursor ? _viewport.jumpToLatest() :
+        _viewport.afterReplaySeek(oldCount: _visibleThrough,
+          newCount: next, plotWidth: _momentumPlotWidth);
       _crosshair = null;
       _studyCrosshairX = null;
       _visibleThrough = next;
@@ -1820,8 +1881,8 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   Future<void> _openTrainingOrderDialog() async {
-    if (!_replay || _visibleThrough < 1 ||
-        _visibleThrough > _replayMarketCandles.length) return;
+    if (!_replay || _replayMinuteMode ||
+        _visibleThrough < 1 || _visibleThrough > _replayMarketCandles.length) return;
 
     // Freeze the revealed timeline while the ticket is on screen.
     // Otherwise the playback timer could move the cursor during editing.
@@ -1964,15 +2025,113 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
-  void _toggleReplay() {
+  void _chooseReplayAnchor() {
+    if (!_canChooseReplayAnchor) return;
+    if (_choosingReplayAnchor) {
+      setState(() => _replayAnchorScope = null);
+      return;
+    }
+    _momentum.stop();
+    _replayAnchorPointer.value = null;
+    _finishDrawingDrag();
+    if (_replay && _playing) {
+      _stopPlayback();
+      _recordTraining();
+    }
+    setState(() {
+      _replayAnchorScope = (_loadRevision, _mode, _replay);
+      _replayAnchorWarning = null;
+      _crosshair = null;
+      _studyCrosshairX = null;
+    });
+  }
+
+  ({double x, int? index})? _resolveReplayAnchor(Offset position,
+      double plotWidth, double priceHeight, int displayCount) {
+    if (!position.isFinite || position.dx < 0 || position.dx >= plotWidth ||
+        position.dy < 0 || position.dy >= priceHeight) return null;
+    return ChartCrosshairSnap.resolve(viewport: _viewport,
+      touchX: position.dx, plotWidth: plotWidth, candleCount: displayCount);
+  }
+
+  void _pickReplayAnchor({
+    required Offset position,
+    required double plotWidth,
+    required double priceHeight,
+    required int displayCount,
+    required List<int> renderedTimestamps,
+  }) {
+    if (!_choosingReplayAnchor) return;
+    final currentTimes = _mode == ChartMode.range
+      ? _rangeBarTimestamps : _actualTimestamps;
+    if (!identical(renderedTimestamps, currentTimes)) return;
+    // Figure the index from the live geometry (which can include the
+    // unfinished Range bar), but let only confirmed bars start Replay.
+    final picked = _resolveReplayAnchor(
+      position, plotWidth, priceHeight, displayCount)?.index;
+    if (picked == null || picked >= currentTimes.length || currentTimes[picked] <= 0) {
+      return;
+    }
+    if (picked >= _totalBars - 1) {
+      setState(() => _replayAnchorWarning = 'اختر شمعة أقدم ليتبقى ما يمكن تشغيله.');
+      return;
+    }
+    final cutoff = picked + 1;
+    if (_replay) {
+      if (cutoff > _visibleThrough) return;
+      // Normal rewind rolls back future practice events. The chart picker
+      // must not do that from an incidental tap on a chart with trades.
+      if (_replayCutoffWouldChangeTrades(cutoff)) {
+        setState(() => _replayAnchorWarning = _replayTradeCutoffWarning);
+        return;
+      }
+      _seekReplay(cutoff, followCursor: true);
+    } else {
+      _toggleReplay(startThrough: cutoff);
+    }
+  }
+
+  static const _replayTradeCutoffWarning =
+    'هذه النقطة تسبق صفقات تدريب. اختر شمعة أحدث أو ابدأ جلسة جديدة.';
+
+  bool _replayCutoffWouldChangeTrades(int cutoff) => _training.trades.any((trade) =>
+    trade.entryIndex >= cutoff || (trade.exitIndex != null && trade.exitIndex! >= cutoff));
+
+  Future<void> _chooseReplayStartByDate() async {
+    if (!_replay || !_canChooseReplayAnchor) return;
+    final mode = _mode;
+    final revision = _loadRevision;
+    final visible = _visibleThrough;
+    final session = _trainingSessionId;
+    final timestamps = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+    final offered = math.min(timestamps.length, math.min(visible, _totalBars - 1));
+    if (offered < 1 || timestamps.first <= 0 || timestamps[offered - 1] <= 0) return;
+    final index = await showDialog<int>(context: context,
+      builder: (_) => _ReplayStartTimeDialog(
+        timestamps: timestamps, offeredCount: offered,
+        blocked: (index) => _replayCutoffWouldChangeTrades(index + 1)));
+    if (index == null || !mounted || !_replay || _mode != mode ||
+        revision != _loadRevision || session != _trainingSessionId ||
+        visible != _visibleThrough || index < 0 || index >= offered ||
+        index >= _totalBars - 1 || _replayCutoffWouldChangeTrades(index + 1)) return;
+    final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+    if (!identical(timestamps, current)) return;
+    _seekReplay(index + 1, followCursor: true);
+  }
+
+  void _toggleReplay({int? startThrough}) {
     _momentum.stop();
     if (_totalBars < 2) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('حمّل شمعتين مكتملتين على الأقل قبل بدء Replay.')));
       return;
     }
+    if (startThrough != null && (_replay || startThrough < 1 ||
+        startThrough >= _totalBars)) return;
     if (_replay) _recordTraining();
     setState(() {
+        _replayAnchorScope = null;
+        _clearReplayMinuteWindow();
         _stopPlayback();
         if (!_replay) {
           _training.clear();
@@ -2000,7 +2159,7 @@ class _ChartScreenState extends State<ChartScreen>
           _rectangles..clear()..addAll(_analysisRectangles);
         }
         _replay = !_replay;
-        _visibleThrough = math.max(1, _totalBars ~/ 2);
+        _visibleThrough = startThrough ?? math.max(1, _totalBars ~/ 2);
         if (_replay) {
           _training.moveTo(_replayMarketCandles, _visibleThrough);
         } else {
@@ -2036,7 +2195,12 @@ class _ChartScreenState extends State<ChartScreen>
       _recordTraining(); // Commit the last revealed cursor on manual pause.
       return;
     }
-    setState(() => _playing = true);
+    if (_visibleThrough >= _totalBars ||
+        (_replayMinuteMode && _activeMinuteWindow == null)) return;
+    setState(() {
+      _replayAnchorScope = null;
+      _playing = true;
+    });
     _replayTimer = Timer.periodic(_replaySpeed.interval, (timer) {
       if (!mounted || !widget.active || !_alertForeground ||
           !_replay || _visibleThrough >= _totalBars) {
@@ -2045,6 +2209,10 @@ class _ChartScreenState extends State<ChartScreen>
           setState(() => _playing = false);
           _recordTraining(); // Final cursor reached; flush the current session.
         }
+        return;
+      }
+      if (_replayMinuteMode) {
+        _advanceMinuteReplay();
         return;
       }
       final openBefore = _training.openTradeCount;
@@ -2089,6 +2257,9 @@ class _ChartScreenState extends State<ChartScreen>
     // No synthetic or demo chart may be rendered before broker authorization.
     // Binance crypto candles are allowed independently of cTrader.
     if (!_liveRequested) return const [];
+    if (_activeMinuteWindow != null && _replayMinuteDisplay != null) {
+      return _replayMinuteDisplay!;
+    }
     if (_mode == ChartMode.range) {
       return _replay
           ? _stableDisplayPrefix(_actualRange) : _actualRange;
@@ -2117,6 +2288,7 @@ class _ChartScreenState extends State<ChartScreen>
     setState(() {
       _loadRevision++;
       _stopPlayback();
+      _clearReplayMinuteWindow();
       _replay = false;
       _training.clear();
       _trainingEverTraded = false;
@@ -2272,6 +2444,46 @@ class _ChartScreenState extends State<ChartScreen>
     });
   }
 
+  List<ChartOverlaySeries> _overlaySeriesFor(List<TradeCandle> candles){
+    final sma=_smaFor(candles),ema=_emaFor(candles);
+    final trend=_supertrendFor(candles),bands=_bollingerFor(candles);
+    return [
+      for(final (plot,values) in <(ChartOverlayPlot,List<double?>?)>[
+        (ChartOverlayPlot.sma,sma),(ChartOverlayPlot.ema,ema),
+        (ChartOverlayPlot.supertrendUp,trend?.up),(ChartOverlayPlot.supertrendDown,trend?.down),
+        (ChartOverlayPlot.bollingerBasis,bands?.basis),(ChartOverlayPlot.bollingerUpper,bands?.upper),
+        (ChartOverlayPlot.bollingerLower,bands?.lower),
+      ])
+        if(values!=null)(plot:plot,label:switch(plot){
+          ChartOverlayPlot.sma=>'SMA $_smaLength',ChartOverlayPlot.ema=>'EMA $_emaLength',_=>plot.label,
+        },values:values),
+    ];
+  }
+
+  Widget _priceOverlayLegend(List<TradeCandle> candles, double width){
+    if(candles.isEmpty)return const SizedBox.shrink();
+    final series=_overlaySeriesFor(candles);
+    if(!series.any((s)=>_overlayAppearance.visible(s.plot)))return const SizedBox.shrink();
+    final index = ChartCandleReadout.resolve(candles, _viewport, width,
+      touchX: _sharedCrosshairX)?.index;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final entries=overlayLegendEntries(series,_overlayAppearance,index:index,revealedCount:candles.length);
+    // Price overlays inherit the candle readout's display precision.
+    // Only the domain is needed here; the memo reuses it for the plot.
+    final digits = _marketReadoutDigits(_priceScale(candles, width, 1));
+    return ChartOverlayLegend(key:const Key('chart-overlay-legend'),entries:entries,
+      background:Color(_panelSettings.resolvedBackground(dark)),
+      foreground:Color(_panelSettings.resolvedAxisInk(dark)),
+      format:(v)=>ChartPriceTextFormatter.price(v,digits),
+      onSettings:()async{
+        _momentum.stop();
+        final result=await showDialog<ChartOverlayAppearance>(context:context,
+          builder:(_)=>ChartOverlayStyleDialog(initial:_overlayAppearance));
+        if(!mounted||result==null)return;
+        _indicatorChanged(()=>_overlayAppearance=result);
+      });
+  }
+
   Future<void> _showDataWindow() async {
     _momentum.stop();
     final candles=_displayCandles;
@@ -2283,20 +2495,10 @@ class _ChartScreenState extends State<ChartScreen>
       return;
     }
     if(_playing)setState(_stopPlayback);
-    final series=<String,List<double?>>{};
-    final sma=_smaFor(candles),ema=_emaFor(candles);
-    final trend=_supertrendFor(candles),bands=_bollingerFor(candles);
-    for(final (plot,values) in <(ChartOverlayPlot,List<double?>?)>[
-      (ChartOverlayPlot.sma,sma),(ChartOverlayPlot.ema,ema),
-      (ChartOverlayPlot.supertrendUp,trend?.up),(ChartOverlayPlot.supertrendDown,trend?.down),
-      (ChartOverlayPlot.bollingerBasis,bands?.basis),(ChartOverlayPlot.bollingerUpper,bands?.upper),
-      (ChartOverlayPlot.bollingerLower,bands?.lower),
-    ]){
-      if(values==null||!_overlayAppearance.visible(plot))continue;
-      final name=switch(plot){ChartOverlayPlot.sma=>'SMA $_smaLength',
-        ChartOverlayPlot.ema=>'EMA $_emaLength',_=>plot.label};
-      series[name]=values;
-    }
+    final series=<String,List<double?>>{
+      for(final item in _overlaySeriesFor(candles))
+        if(_overlayAppearance.visible(item.plot))item.label:item.values,
+    };
     for(final study in _visibleStudies){
       for(final line in _studyValues(candles,study,_parametersFor(study))){
         if((_studyAppearance[study]??StudyAppearance.standard).visible(line.name)){
@@ -2354,20 +2556,62 @@ class _ChartScreenState extends State<ChartScreen>
     }
     final revision = _loadRevision;
     final wasReplay = _replay;
-    final first = ChartNavigation.utcDay(timestamps.first);
-    final last = ChartNavigation.utcDay(timestamps[count - 1]);
-    final selected = await showDatePicker(context: context,
-      firstDate: first, lastDate: last, initialDate: last,
-      helpText: 'الانتقال إلى تاريخ (UTC)',
-      confirmText: 'انتقال', cancelText: 'إلغاء');
-    if (!mounted || selected == null || revision != _loadRevision || wasReplay != _replay) return;
-    final current = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
-    final visibleCount = _displayCandles.length;
-    final index = ChartNavigation.firstOnDay(current, visibleCount, selected);
-    if (index == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('لا توجد شموع متاحة في هذا اليوم ضمن البيانات المحمّلة.')));
-      return;
+    final mode = _mode;
+    bool stillCurrent() => mounted && revision == _loadRevision &&
+      wasReplay == _replay && mode == _mode;
+    final useRange = await showDialog<bool>(context: context, builder: (context) =>
+      SimpleDialog(title: const Text('الانتقال على الشارت'), children: [
+        SimpleDialogOption(key: const Key('chart-go-single'),
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('تاريخ')),
+        SimpleDialogOption(key: const Key('chart-go-range'),
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('نطاق مخصص')),
+      ]));
+    if (useRange == null || !stillCurrent()) return;
+    final ChartViewport target;
+    if (useRange) {
+      final selected = await showDialog<({DateTime start, DateTime end})>(
+        context: context, builder: (_) => const _ChartDateRangeDialog());
+      if (selected == null || !stillCurrent()) return;
+      final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+      final visibleCount = _displayCandles.length;
+      final range = ChartNavigation.withinMinutes(
+        current, visibleCount, selected.start, selected.end);
+      if (range == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('لا توجد شموع في هذا النطاق ضمن التاريخ المتاح.')));
+        return;
+      }
+      final fitted = range.first == range.last
+        ? _viewport.focusBar(index: range.first, plotWidth: _momentumPlotWidth,
+            candleCount: visibleCount)
+        : _viewport.fitRange(first: range.first, last: range.last,
+            plotWidth: _momentumPlotWidth, candleCount: visibleCount);
+      if (fitted == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('النطاق أكبر من سعة العرض. اختر مدة أقصر أو فريمًا أكبر.')));
+        return;
+      }
+      target = fitted;
+    } else {
+      final first = ChartNavigation.utcDay(timestamps.first);
+      final last = ChartNavigation.utcDay(timestamps[count - 1]);
+      final selected = await showDatePicker(context: context,
+        firstDate: first, lastDate: last, initialDate: last,
+        helpText: 'الانتقال إلى تاريخ (UTC)',
+        confirmText: 'انتقال', cancelText: 'إلغاء');
+      if (selected == null || !stillCurrent()) return;
+      final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+      final visibleCount = _displayCandles.length;
+      final index = ChartNavigation.firstOnDay(current, visibleCount, selected);
+      if (index == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('لا توجد شموع متاحة في هذا اليوم ضمن البيانات المحمّلة.')));
+        return;
+      }
+      target = _viewport.focusBar(index: index,
+        plotWidth: _momentumPlotWidth, candleCount: visibleCount);
     }
     _momentum.stop();
     setState(() {
@@ -2375,8 +2619,7 @@ class _ChartScreenState extends State<ChartScreen>
       _crosshair = null;
       _studyCrosshairX = null;
       _manualPriceScale = null;
-      _viewport = _viewport.focusBar(index: index,
-        plotWidth: _momentumPlotWidth, candleCount: visibleCount);
+      _viewport = target;
     });
   }
 
@@ -2470,6 +2713,8 @@ class _ChartScreenState extends State<ChartScreen>
       _applyIndicatorPreferences(preset.indicators);
       if (!preset.indicatorOnly) {
         _chartKind = preset.kind!;
+        _replayAnchorScope = null;
+        _clearReplayMinuteWindow();
         _mode = _chartKind == ChartKind.heikinAshi ? ChartMode.heikinAshi : ChartMode.candles;
         _panelSettings = preset.panel!;
         _scaleSettings = preset.scale!;
@@ -3327,6 +3572,8 @@ class _ChartScreenState extends State<ChartScreen>
             setState(() {
               _chartKind = kind;
               if (_mode != nextMode) _studyVerticalZoom.clear();
+              _replayAnchorScope = null;
+              _clearReplayMinuteWindow();
               _mode = nextMode;
               _manualPriceScale = null;
               if (reload) {
@@ -3759,6 +4006,10 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   bool get _sharedRuler => _visibleStudies.isNotEmpty && _displayCandles.isNotEmpty;
+
+  int _marketReadoutDigits(ChartPriceScale scale) =>
+      _symbolSettings.digitsForTickStep(ChartAxisTicks.decimals(
+        ChartAxisTicks.interval(scale.minimum, scale.maximum)));
 
   ChartPriceScale _priceScale(List<TradeCandle> candles, double width, double height) {
     final h = math.max(1.0, height - (_sharedRuler ? 0 : ChartTimeRulerPainter.height));
@@ -4751,102 +5002,125 @@ class _ChartScreenState extends State<ChartScreen>
     decoration: BoxDecoration(color: surface,
       border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))),
     height: 54,
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        TextButton(
-          key: const Key('symbol-picker'),
-          onPressed: _showSymbolPicker,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            minimumSize: const Size(0, 48)),
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(_selectedSymbol.kind == InstrumentKind.gold
-                ? 'GOLD' : _symbol,
-                textDirection: TextDirection.ltr,
-                style: TextStyle(fontSize: 16,
-                    color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w800)),
-            Text(_symbol, textDirection: TextDirection.ltr,
-                style: const TextStyle(fontSize: 10,
-                    color: Color(0xFF9B9B9B))),
-          ]),
-        ),
-        TextButton(
-          key: const Key('timeframe-picker'),
-          onPressed: _showTimeframePicker,
-          style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            minimumSize: const Size(0, 48)),
-          child: Text(_timeframe == '1m' ? '1 دق' : _timeframe,
-            style: TextStyle(fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: Theme.of(context).colorScheme.onSurface)),
-        ),
-        // Most used controls remain in the first 390dp; extra tools scroll.
-        _iconAction(icon: Icons.more_horiz,
-            label: 'نوع الشموع', onPressed: _showChartTypePicker),
-        _iconAction(icon: Icons.replay_circle_filled_outlined,
-            label: _replay ? 'إغلاق Replay' : 'تشغيل Replay داخل الشارت',
-            active: _replay, onPressed: _toggleReplay),
-        _iconAction(icon: Icons.edit_outlined,
-            label: 'أدوات الرسم', active: _drawing,
-            onPressed: _showDrawingTools),
-        _iconAction(icon: Icons.tune_outlined,
-            label: 'محور التحليل', onPressed: _showAnalysisHub),
-        _iconAction(icon: Icons.functions, label: 'المؤشرات',
-            active: _showIndicators || _showEma || _showSupertrend || _showBollinger || _activeStudies.isNotEmpty,
-            onPressed: _showIndicatorCatalog),
-        _iconAction(icon: Icons.calendar_month_outlined,
-            label: 'الانتقال إلى تاريخ', onPressed: _goToChartDate),
-        _iconAction(icon: Icons.table_chart_outlined,
-            label: 'نافذة البيانات', onPressed: _showDataWindow),
-        if(!_replay&&_mode!=ChartMode.range)
-          _iconAction(icon:Icons.bookmarks_outlined,label:'علامات الشارت',onPressed:_showBookmarks),
-        if (_hasSelectedDrawing)
-          _iconAction(icon: Icons.tune,
-              label: 'خصائص الرسم المحدد',
-              onPressed: _selectedRectangle != null ? _rectangleProperties :
-                  _selectedShort != null ? _shortProperties : _editSelectedDrawing),
-        if (_hasSelectedDrawing)
-          _iconAction(icon: Icons.delete_outline,
-              label: 'حذف الرسم المحدد', onPressed: _deleteSelectedChartDrawing),
-        if (_lineUndo.isNotEmpty)
-          _iconAction(icon: Icons.undo, label: 'تراجع',
-              onPressed: _undoDrawing),
-        if (_lineRedo.isNotEmpty)
-          IconButton(
-            key: const Key('drawing-redo'),
-            tooltip: 'إعادة الرسم',
-            onPressed: _redoDrawing,
-            icon: const Icon(Icons.redo, size: 22)),
-        if (_panelSettings.paneButtons == ChartButtonVisibility.always ||
-            (_panelSettings.paneButtons == ChartButtonVisibility.onTap &&
-              _panelChartTouched)) ...[
-          _iconAction(icon: Icons.zoom_in_outlined,
-              label: 'تكبير الشارت', onPressed: () => _zoomBy(1.25)),
-          _iconAction(icon: Icons.zoom_out_outlined,
-              label: 'تصغير الشارت', onPressed: () => _zoomBy(.8)),
-        ],
-        if (_panelSettings.navigationButtons == ChartButtonVisibility.always ||
-            (_panelSettings.navigationButtons == ChartButtonVisibility.onTap &&
-              _panelChartTouched))
-          _iconAction(icon: Icons.last_page, label: 'العودة إلى أحدث شمعة',
-              onPressed: () {
-                _momentum.stop();
-                setState(() {
-                  _viewport = _viewport.jumpToLatest();
-                  _crosshair = null;
-                  _studyCrosshairX = null;
-                });
-              }),
-        if (widget.journal != null && !_replay)
-          _iconAction(icon: Icons.add_chart, label: 'صفقة تجريبية',
-              onPressed: _openPaperOrder),
-        if (_mode == ChartMode.range)
-          TextButton(onPressed: _showRangeSettings,
-              child: Text('مدى $_rangeTicks')),
-      ]),
-    ),
+    child: LayoutBuilder(builder: (context, constraints) {
+      const minSymbolWidth = 80.0;
+      const timeframeWidth = 48.0;
+      final width = constraints.maxWidth;
+      final available = math.max(44.0, width - minSymbolWidth - timeframeWidth);
+      final visibleSlots = (available / 44).floor();
+      final slotWidth = (available / visibleSlots).clamp(44.0, 48.0).toDouble();
+      final symbolWidth = math.max(minSymbolWidth,
+          width - timeframeWidth - visibleSlots * slotWidth);
+      Widget action({required IconData icon, required String label,
+          required VoidCallback onPressed, bool active = false}) =>
+        SizedBox(width: slotWidth, child: _iconAction(
+          icon: icon, label: label, onPressed: onPressed, active: active));
+      return SingleChildScrollView(
+        key: const Key('chart-toolbar-scroll'),
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          SizedBox(width: symbolWidth, child: TextButton(
+            key: const Key('symbol-picker'),
+            onPressed: _showSymbolPicker,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              minimumSize: const Size(0, 48)),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Text(_selectedSymbol.kind == InstrumentKind.gold
+                  ? 'GOLD' : _symbol,
+                  textDirection: TextDirection.ltr, maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 16,
+                      color: Theme.of(context).colorScheme.onSurface, fontWeight: FontWeight.w800)),
+              if (_selectedSymbol.kind == InstrumentKind.gold)
+                Text(_symbol, textDirection: TextDirection.ltr, maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 10,
+                        color: Color(0xFF9B9B9B))),
+            ]),
+          )),
+          SizedBox(width: timeframeWidth, child: TextButton(
+            key: const Key('timeframe-picker'),
+            onPressed: _showTimeframePicker,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              minimumSize: const Size(0, 48)),
+            child: Text(_timeframe == '1m' ? '1 دق' : _timeframe,
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: Theme.of(context).colorScheme.onSurface)),
+          )),
+          // Whole action slots fit at rest in both directions; extra tools
+          // remain available through the same horizontal scroll surface.
+          action(icon: Icons.more_horiz,
+              label: 'نوع الشموع', onPressed: _showChartTypePicker),
+          action(icon: Icons.replay_circle_filled_outlined,
+              label: _replay ? 'إغلاق Replay' : 'تشغيل Replay داخل الشارت',
+              active: _replay, onPressed: _toggleReplay),
+          action(icon: Icons.edit_outlined,
+              label: 'أدوات الرسم', active: _drawing,
+              onPressed: _showDrawingTools),
+          action(icon: Icons.tune_outlined,
+              label: 'محور التحليل', onPressed: _showAnalysisHub),
+          action(icon: Icons.functions, label: 'المؤشرات',
+              active: _showIndicators || _showEma || _showSupertrend || _showBollinger || _activeStudies.isNotEmpty,
+              onPressed: _showIndicatorCatalog),
+          action(icon: Icons.calendar_month_outlined,
+              label: 'الانتقال إلى تاريخ', onPressed: _goToChartDate),
+          if (!_replay && _totalBars > 1)
+            action(icon: Icons.flag_outlined, label: 'اختيار بداية Replay من الشارت',
+              active: _choosingReplayAnchor, onPressed: _chooseReplayAnchor),
+          action(icon: Icons.table_chart_outlined,
+              label: 'نافذة البيانات', onPressed: _showDataWindow),
+          if(!_replay&&_mode!=ChartMode.range)
+            action(icon:Icons.bookmarks_outlined,label:'علامات الشارت',onPressed:_showBookmarks),
+          if (_hasSelectedDrawing)
+            action(icon: Icons.tune,
+                label: 'خصائص الرسم المحدد',
+                onPressed: _selectedRectangle != null ? _rectangleProperties :
+                    _selectedShort != null ? _shortProperties : _editSelectedDrawing),
+          if (_hasSelectedDrawing)
+            action(icon: Icons.delete_outline,
+                label: 'حذف الرسم المحدد', onPressed: _deleteSelectedChartDrawing),
+          if (_lineUndo.isNotEmpty)
+            action(icon: Icons.undo, label: 'تراجع',
+                onPressed: _undoDrawing),
+          if (_lineRedo.isNotEmpty)
+            IconButton(
+              key: const Key('drawing-redo'),
+              tooltip: 'إعادة الرسم',
+              onPressed: _redoDrawing,
+              icon: const Icon(Icons.redo, size: 22)),
+          if (_panelSettings.paneButtons == ChartButtonVisibility.always ||
+              (_panelSettings.paneButtons == ChartButtonVisibility.onTap &&
+                _panelChartTouched)) ...[
+            action(icon: Icons.zoom_in_outlined,
+                label: 'تكبير الشارت', onPressed: () => _zoomBy(1.25)),
+            action(icon: Icons.zoom_out_outlined,
+                label: 'تصغير الشارت', onPressed: () => _zoomBy(.8)),
+          ],
+          if (_panelSettings.navigationButtons == ChartButtonVisibility.always ||
+              (_panelSettings.navigationButtons == ChartButtonVisibility.onTap &&
+                _panelChartTouched))
+            action(icon: Icons.last_page, label: 'العودة إلى أحدث شمعة',
+                onPressed: () {
+                  _momentum.stop();
+                  setState(() {
+                    _viewport = _viewport.jumpToLatest();
+                    _crosshair = null;
+                    _studyCrosshairX = null;
+                  });
+                }),
+          if (widget.journal != null && !_replay)
+            action(icon: Icons.add_chart, label: 'صفقة تجريبية',
+                onPressed: _openPaperOrder),
+          if (_mode == ChartMode.range)
+            TextButton(onPressed: _showRangeSettings,
+                child: Text('مدى $_rangeTicks')),
+        ]),
+      );
+    }),
   );
 
   @override
@@ -4902,21 +5176,41 @@ class _ChartScreenState extends State<ChartScreen>
         onCancel: () => setState(() => _panelSettingsOpen = false),
         onApply: (updated) {
           setState(() {
+            if (_panelSettings.topMarginPercent != updated.topMarginPercent ||
+                _panelSettings.bottomMarginPercent != updated.bottomMarginPercent) {
+              _manualPriceScale = null;
+            }
             _panelSettings = updated;
-            _manualPriceScale = null;
-            final previous=_viewport;
-            _viewport = _viewport.withRightMarginBars(
-              updated.rightMarginBars.toDouble());
-            _remapInspection(previous,_viewport,_momentumPlotWidth,
-              _momentumPlotWidth,_displayCandles.length);
+            final previous = _viewport;
+            final count = _displayCandles.length;
+            final x = _sharedCrosshairX;
+            final inspected = x != null && ChartCrosshairSnap.resolve(
+              viewport: previous, touchX: x, plotWidth: _momentumPlotWidth,
+              candleCount: count).index != null;
+            _viewport = previous.withAdjustedRightMargin(
+              updated.rightMarginBars.toDouble(), plotWidth: _momentumPlotWidth,
+              candleCount: count, preserveInspection: inspected);
+            if (_viewport != previous) {
+              _remapInspection(previous, _viewport, _momentumPlotWidth,
+                _momentumPlotWidth, count);
+            }
             _panelSettingsOpen = false;
           });
           unawaited(_savePanelSettings(updated));
         },
       );
     }
+    return LayoutBuilder(builder: _buildChartScaffold);
+  }
+
+  Widget _buildChartScaffold(BuildContext context, BoxConstraints bounds) {
     final colors = Theme.of(context).colorScheme;
     final candles = _displayCandles;
+    final timestampsForReplayPick = _mode == ChartMode.range
+      ? _rangeBarTimestamps : _actualTimestamps;
+    final plotWidth = math.max(1.0, bounds.maxWidth - 61);
+    // Synchronize once before building the price plot, legend and studies.
+    _resizePlot(plotWidth, candles.length);
     final surface = colors.surface;
     final chartHint = _activeChartHint;
     final studies = _visibleStudies;
@@ -4931,6 +5225,7 @@ class _ChartScreenState extends State<ChartScreen>
         ? _rectangles[rectangleIndex] : null;
     return Column(children: [
       _referenceChartHeader(candles),
+      _priceOverlayLegend(candles, plotWidth),
       if (_mode == ChartMode.range)
         Container(
           width: double.infinity,
@@ -4941,6 +5236,19 @@ class _ChartScreenState extends State<ChartScreen>
               : 'مدى $_rangeTicks · اربط حساب cTrader للحصول على تيكات BID الحقيقية',
               style: const TextStyle(fontSize: 11, color: TradeColors.blue)),
         ),
+      if (_choosingReplayAnchor)
+        Material(color: colors.secondaryContainer, child: Semantics(
+          liveRegion: true,
+          child: Row(key: const Key('replay-anchor-picker'), children: [
+            const SizedBox(width: 12),
+            Expanded(child: Text(_replayAnchorWarning ?? (_replay
+              ? 'المس شمعة ظاهرة لتعود إليها.'
+              : 'المس شمعة لتبدأ Replay منها.'))),
+            TextButton(key: const Key('replay-anchor-cancel'),
+              onPressed: () => setState(() => _replayAnchorScope = null),
+              child: const Text('إلغاء')),
+          ]),
+        )),
       if (_loading) const LinearProgressIndicator(minHeight: 2),
       if (_loadError != null && _liveRequested)
         MaterialBanner(content: Text(_loadError!), actions: [
@@ -4977,12 +5285,6 @@ class _ChartScreenState extends State<ChartScreen>
       Expanded(
         flex: sharedRuler&&!allCollapsed ? ((1 - _effectiveStudyFraction) * 100).round() : 100,
         child: LayoutBuilder(builder: (context, constraints) {
-          final plotWidth = math.max(1.0, constraints.maxWidth - 61);
-          if(_momentumPlotWidth!=plotWidth){
-            _momentum.stop();
-            _remapInspection(_viewport,_viewport,_momentumPlotWidth,plotWidth,candles.length);
-          }
-          _momentumPlotWidth = plotWidth;
           if (sharedRuler&&!allCollapsed) {
             _studyResizeExtent = constraints.maxHeight /
               (1 - _effectiveStudyFraction);
@@ -4990,8 +5292,22 @@ class _ChartScreenState extends State<ChartScreen>
           final priceScale = _priceScale(candles, plotWidth, constraints.maxHeight);
           final readout = ChartCandleReadout.resolve(candles, _viewport, plotWidth,
             touchX: _sharedCrosshairX);
-          return Listener(
-            onPointerDown: (_) => _momentum.stop(),
+          final timeRulerHeight = sharedRuler ? 0.0 : ChartTimeRulerPainter.height;
+          final replayPickHeight = priceScale.height - timeRulerHeight;
+          void previewReplay(Offset position) {
+            if (_choosingReplayAnchor) _replayAnchorPointer.value = position;
+          }
+          return MouseRegion(
+            onHover: _choosingReplayAnchor ? (e) => previewReplay(e.localPosition) : null,
+            onExit: _choosingReplayAnchor ? (_) => _replayAnchorPointer.value = null : null,
+            child: Listener(
+            onPointerDown: (event) {
+              _momentum.stop();
+              previewReplay(event.localPosition);
+            },
+            onPointerMove: _choosingReplayAnchor ? (e) => previewReplay(e.localPosition) : null,
+            onPointerUp: _choosingReplayAnchor ? (_) => _replayAnchorPointer.value = null : null,
+            onPointerCancel: _choosingReplayAnchor ? (_) => _replayAnchorPointer.value = null : null,
             child: Stack(children: [
           Positioned.fill(child: GestureDetector(
             key: const Key('chart-gesture-area'),
@@ -5006,7 +5322,7 @@ class _ChartScreenState extends State<ChartScreen>
               _gestureFocalX = details.localFocalPoint.dx;
               _gestureFocalY = details.localFocalPoint.dy;
               _finishDrawingDrag();
-              if (_drawing && !_drawingsLocked && _drawingsVisible &&
+              if (!_choosingReplayAnchor && _drawing && !_drawingsLocked && _drawingsVisible &&
                   !_eraserMode && !_rulerMode && details.pointerCount == 1) {
                 final scale = _priceScale(candles, plotWidth, constraints.maxHeight);
                 final rectangleHit = PriceRectangleGeometry.hitTest(
@@ -5190,12 +5506,12 @@ class _ChartScreenState extends State<ChartScreen>
             // Drawing points must be committed immediately. A reset
             // double-tap recognizer delays ordinary taps and can consume two
             // nearby intentional anchors as a zoom reset.
-            onDoubleTap: _drawing || _sharedCrosshairX != null ? null : () {
+            onDoubleTap: _choosingReplayAnchor || _drawing || _sharedCrosshairX != null ? null : () {
               _momentum.stop();
               setState(() { _viewport = _freshViewport(); _crosshair = null; _studyCrosshairX = null; });
             },
             onLongPressStart: (details) {
-              if (candles.isEmpty || !details.localPosition.isFinite ||
+              if (_choosingReplayAnchor || candles.isEmpty || !details.localPosition.isFinite ||
                   details.localPosition.dx<0 || details.localPosition.dy<0 ||
                   details.localPosition.dx > plotWidth ||
                   details.localPosition.dy > priceScale.height) return;
@@ -5212,6 +5528,14 @@ class _ChartScreenState extends State<ChartScreen>
                 details.localPosition.dy.clamp(0.0, priceScale.height).toDouble()));
             },
             onTapUp: (details) {
+              if (_choosingReplayAnchor) {
+                _pickReplayAnchor(position: details.localPosition,
+                  plotWidth: plotWidth,
+                  priceHeight: replayPickHeight,
+                  displayCount: candles.length,
+                  renderedTimestamps: timestampsForReplayPick);
+                return;
+              }
               // Inspection is dismissed by an explicit tap, not finger lift.
               if (_sharedCrosshairX != null) {
                 setState(() { _crosshair = null; _studyCrosshairX = null; });
@@ -5469,6 +5793,30 @@ class _ChartScreenState extends State<ChartScreen>
                 ]),
               ),
             ))),
+          if (_choosingReplayAnchor)
+            Positioned(left: 0, right: 61, top: 0, bottom: timeRulerHeight,
+              child: IgnorePointer(child: ValueListenableBuilder<Offset?>(
+                valueListenable: _replayAnchorPointer,
+                builder: (context, position, _) {
+                  final snap = position == null ? null : _resolveReplayAnchor(
+                    position, plotWidth, replayPickHeight, candles.length);
+                  final index = snap?.index;
+                  if (snap == null || index == null || index >= _totalBars - 1 ||
+                      index >= timestampsForReplayPick.length ||
+                      timestampsForReplayPick[index] <= 0) return const SizedBox.shrink();
+                  return Stack(clipBehavior: Clip.hardEdge, children: [
+                    Positioned(top: 0, bottom: 0, left: snap.x - 1, width: 2,
+                      child: const ColoredBox(key: Key('replay-cut-line'),
+                        color: TradeColors.blue)),
+                    Positioned(top: 30, left: snap.x - 10,
+                      child: const DecoratedBox(
+                        decoration: BoxDecoration(color: TradeColors.blue,
+                          borderRadius: BorderRadius.all(Radius.circular(3))),
+                        child: SizedBox(width: 20, height: 18,
+                          child: Icon(Icons.content_cut, size: 13, color: Colors.white)))),
+                  ]);
+                },
+              ))),
           if (candles.isNotEmpty)
             Positioned(right: 0, top: 0,
               bottom: (sharedRuler ? 0 : ChartTimeRulerPainter.height) +
@@ -5525,8 +5873,7 @@ class _ChartScreenState extends State<ChartScreen>
                   borderRadius: BorderRadius.circular(2)),
                 child: Builder(builder: (context) {
                   final c = readout.candle;
-                  final digits = _symbolSettings.digitsForTickStep(
-                    ChartAxisTicks.decimals(ChartAxisTicks.interval(priceScale.minimum, priceScale.maximum)));
+                  final digits = _marketReadoutDigits(priceScale);
                   String f(double value) => ChartPriceTextFormatter.price(value, digits);
                   final change = readout.change;
                   final percent = readout.percent;
@@ -5577,7 +5924,7 @@ class _ChartScreenState extends State<ChartScreen>
           if (_drawing && _selectedRectangle != null &&
               _selectedRectangle! < _rectangles.length && candles.isNotEmpty)
             _buildRectangleFloatingToolbar(constraints.maxWidth),
-          ]));
+          ])));
         }),
       ),
       if (sharedRuler&&!allCollapsed) _studyResizeHandle(),
@@ -5616,91 +5963,332 @@ class _ChartScreenState extends State<ChartScreen>
     ]);
   }
 
-  Widget _replayControls(BuildContext context) => Container(
-        color: Theme.of(context).colorScheme.surface,
-        padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            const Text('Replay', style: TextStyle(fontWeight: FontWeight.w800)),
-            const Spacer(),
-            Text('$_visibleThrough / $_totalBars شمعة',
-                style: Theme.of(context).textTheme.labelSmall),
-          ]),
-          Wrap(spacing: 8, runSpacing: 2, children: [
-            OutlinedButton.icon(
-              key: const Key('replay-practice-order'),
-              onPressed: _openTrainingOrderDialog,
-              icon: const Icon(Icons.add_circle_outline, size: 17),
-              label: const Text('صفقة تدريب'),
-            ),
-            TextButton(
-              key: const Key('replay-practice-list'),
-              onPressed: _showTrainingTrades,
-              child: Text('صفقاتي (${_training.trades.length})'),
-            ),
-            TextButton(
-              key: const Key('replay-practice-archive'),
-              onPressed: _showTrainingArchive,
-              child: const Text('الأرشيف'),
-            ),
-          ]),
-          if (_liveRequested && (_mode == ChartMode.range
-              ? _rangeHistoryTicks.isNotEmpty : _actualBars.isNotEmpty))
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: _olderLoading || _historyExhausted ||
-                      (_mode == ChartMode.range && _training.trades.isNotEmpty)
-                    ? null : () => _mode == ChartMode.range
-                        ? _loadOlderRangeHistory()
-                        : _loadOlderHistory(manual: true),
-                icon: _olderLoading
-                    ? const SizedBox(width: 15, height: 15,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.history, size: 18),
-                label: Text(_historyExhausted ? 'لا تتوفر شموع أقدم'
-                    : _mode == ChartMode.range
-                        ? 'تحميل تيكات مدى أقدم' : 'تحميل شموع أقدم'),
-              ),
-            ),
-          Row(children: [
-            IconButton(tooltip: 'رجوع شمعة',
-              onPressed: _visibleThrough <= 1
-                  ? null : () => _seekReplay(_visibleThrough - 1),
-              icon: const Icon(Icons.skip_previous)),
-            IconButton(key: const Key('replay-play-pause'),
-              tooltip: _playing ? 'إيقاف' : 'تشغيل',
-              onPressed: _togglePlay,
-              icon: Icon(_playing ? Icons.pause_circle : Icons.play_circle_fill,
-                  color: TradeColors.blue)),
-            DropdownButton<ReplayPlaybackSpeed>(
-              key: const Key('replay-speed-picker'),
-              value: _replaySpeed,
-              underline: const SizedBox.shrink(),
-              items: [
-                for (final speed in ReplayPlaybackSpeed.values)
-                  DropdownMenuItem(value: speed,
-                      child: Text(speed.label)),
-              ],
-              onChanged: (speed) {
-                if (speed != null) _setReplaySpeed(speed);
-              },
-            ),
-            IconButton(tooltip: 'تقدم شمعة',
-              onPressed: _visibleThrough >= _totalBars
-                  ? null : () => _seekReplay(_visibleThrough + 1),
-              icon: const Icon(Icons.skip_next)),
-            Expanded(child: Slider(
-              value: _visibleThrough.clamp(1, math.max(2, _totalBars)).toDouble(),
-              min: 1, max: math.max(2, _totalBars).toDouble(),
-              // Continuous thumb + rounded candle indices: do not ask the
-              // Slider to render tens of thousands of discrete tick marks.
-              label: '$_visibleThrough',
-              onChanged: (value) => _seekReplay(value.round()),
-            )),
-          ]),
-        ]),
-      );
+  bool get _canLoadReplayMinuteWindow => _replay && !_loading && !_olderLoading &&
+    !_replayMinuteLoading && _mode == ChartMode.candles && _training.trades.isEmpty &&
+    _visibleThrough < _totalBars &&
+    ReplayIntrabarWindow.supports(_selectedSymbol, _timeframe);
+
+  Future<void> _loadReplayMinuteWindow({bool continueMode = false}) async {
+    if (!_canLoadReplayMinuteWindow) return;
+    final revision = _loadRevision, session = _trainingSessionId;
+    final target = _visibleThrough;
+    final parent = _actualBars[target];
+    final request = _replayMinuteRevision + 1;
+    setState(() {
+      if (!continueMode) _stopPlayback();
+      _replayAnchorScope = null;
+      _clearReplayMinuteWindow(keepMode: true);
+      _replayMinuteMode = true;
+      _replayMinuteLoading = true;
+    });
+    bool current() => mounted && _replay && revision == _loadRevision &&
+      _replayMinuteMode && session == _trainingSessionId &&
+      request == _replayMinuteRevision &&
+      _mode == ChartMode.candles && target == _visibleThrough &&
+      target < _actualBars.length && identical(parent, _actualBars[target]);
+    try {
+      final window = await widget.controller.replayMinuteWindow(
+        _selectedSymbol, _timeframe, parent);
+      if (!current()) return;
+      setState(() => _replayMinuteWindow = window);
+    } on MarketDataException catch (error) {
+      if (current()) {
+        setState(_stopPlayback);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('توقف Replay عند آخر شمعة مكتملة. ${error.message}')));
+      }
+    } finally {
+      if (mounted && request == _replayMinuteRevision) {
+        setState(() => _replayMinuteLoading = false);
+      }
+    }
+  }
+
+  /// Wait for a verified window without falling back to a full chart bar.
+  /// The first N-1
+  /// parts are shown but do not advance the closed-bar training ledger.
+  /// The final step commits the original verified chart candle exactly once.
+  void _advanceMinuteReplay() {
+    final window = _activeMinuteWindow;
+    if (window == null) return;
+    final next = _replayMinuteSteps + 1;
+    if (next >= window.steps) {
+      _seekReplay(_visibleThrough + 1, followCursor: true, keepMinuteMode: true);
+      if (_visibleThrough < _totalBars) {
+        unawaited(_loadReplayMinuteWindow(continueMode: true));
+      }
+      return;
+    }
+    final confirmed = window.revealed(next)!;
+    setState(() {
+      _replayMinuteSteps = next;
+      _replayAnchorScope = null;
+      _crosshair = null;
+      _studyCrosshairX = null;
+      _replayMinuteDisplay = List<TradeCandle>.unmodifiable([
+        ..._stableDisplayPrefix(_actualCandles), confirmed,
+      ]);
+      if (next == 1) _viewport = _viewport.jumpToLatest();
+    });
+  }
+
+  void _replayForward() {
+    if (_replayMinuteMode) {
+      _advanceMinuteReplay();
+      return;
+    }
+    _seekReplay(_visibleThrough + 1);
+  }
+
+  bool get _hasReplayHistory => _liveRequested &&
+    (_mode == ChartMode.range ? _rangeHistoryTicks.isNotEmpty : _actualBars.isNotEmpty);
+
+  bool get _canRequestOlderReplay => _hasReplayHistory &&
+    !_replayMinuteMode &&
+    !_olderLoading && !_historyExhausted &&
+    (_mode != ChartMode.range || _training.trades.isEmpty);
+
+  final _replayRandom = math.Random();
+
+  int get _earliestRetainedReplayCutoff => _training.trades.fold<int>(1,
+    (cutoff, trade) => math.max(cutoff,
+      1 + math.max(trade.entryIndex, trade.exitIndex ?? trade.entryIndex)));
+
+  bool get _canPickRandomReplayBar => _replay &&
+    _earliestRetainedReplayCutoff < math.min(_visibleThrough, _totalBars);
+
+  void _pickRandomReplayBar() {
+    if (!_canPickRandomReplayBar) return;
+    final cutoff = ChartNavigation.randomEarlierCutoff(
+      visibleCount: math.min(_visibleThrough, _totalBars),
+      earliestSafeCount: _earliestRetainedReplayCutoff, random: _replayRandom);
+    if (cutoff != null) _seekReplay(cutoff, followCursor: true);
+  }
+
+  Future<void> _openReplayOptions() async {
+    if (!_replay || _totalBars == 0) return;
+    if (_choosingReplayAnchor) setState(() => _replayAnchorScope = null);
+    _momentum.stop();
+    if (_playing) {
+      setState(_stopPlayback);
+      _recordTraining();
+    }
+    final revision = _loadRevision;
+    final session = _trainingSessionId;
+    final count = _totalBars;
+    final visible = _visibleThrough;
+    final times = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+    var destination = visible;
+    final result = await showModalBottomSheet<({String action, int? bar})>(
+      context: context, isScrollControlled: true, showDragHandle: true,
+      builder: (sheetContext) => SafeArea(child: StatefulBuilder(
+        builder: (context, update) {
+          void select(String action, [int? bar]) =>
+            Navigator.pop(sheetContext, (action: action, bar: bar));
+          return RepaintBoundary(key: const Key('replay-options-evidence'),
+            child: SingleChildScrollView(key: const Key('replay-options-sheet'),
+              child: Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  title: const Text('خيارات Replay'),
+                  subtitle: Text('الشمعة $destination من $count'),
+                ),
+                if (count > 1)
+                  Row(children: [
+                    Expanded(child: Slider(
+                      key: const Key('replay-position-slider'),
+                      min: 1, max: count.toDouble(),
+                      value: destination.toDouble(),
+                      label: '$destination',
+                      semanticFormatterCallback: (value) => 'الشمعة ${value.round()} من $count',
+                      onChanged: (value) => update(() => destination = value.round()),
+                    )),
+                    TextButton(key: const Key('replay-position-apply'),
+                      onPressed: destination == visible ? null : () => select('seek', destination),
+                      child: const Text('انتقال')),
+                  ]),
+                ListTile(
+                  key: const Key('replay-start-at-time'),
+                  leading: const Icon(Icons.event_outlined),
+                  title: const Text('اختيار بداية بتاريخ ووقت'),
+                  enabled: _canChooseReplayAnchor,
+                  onTap: _canChooseReplayAnchor ? () => select('date') : null,
+                ),
+                ListTile(
+                  key: const Key('replay-random-start'),
+                  leading: const Icon(Icons.shuffle),
+                  title: const Text('شمعة عشوائية'),
+                  subtitle: Text(_canPickRandomReplayBar
+                    ? 'من الشموع الظاهرة سابقًا'
+                    : _visibleThrough <= 1 ? 'لا توجد شمعة أقدم ظاهرة'
+                    : 'لا توجد شمعة أقدم متاحة دون تغيير صفقات التدريب'),
+                  enabled: _canPickRandomReplayBar,
+                  onTap: _canPickRandomReplayBar ? () => select('random') : null,
+                ),
+                if (_replayMinuteMode || _canLoadReplayMinuteWindow)
+                  ListTile(
+                    key: const Key('replay-minute-window'),
+                    leading: const Icon(Icons.timer_outlined),
+                    title: Text(_replayMinuteMode
+                      ? 'العودة إلى فاصل الشارت'
+                      : 'تحديث Replay كل دقيقة'),
+                    subtitle: const Text('من شموع Binance المتحققة'),
+                    onTap: () => select('minute'),
+                  ),
+                if (_replayMinuteMode && _activeMinuteWindow == null &&
+                    _canLoadReplayMinuteWindow)
+                  ListTile(
+                    key: const Key('replay-minute-retry'),
+                    leading: const Icon(Icons.refresh),
+                    title: const Text('إعادة تحميل شموع الدقيقة'),
+                    onTap: () => select('retry-minute'),
+                  ),
+                ListTile(
+                  key: const Key('replay-practice-order'),
+                  leading: const Icon(Icons.add_circle_outline),
+                  title: const Text('صفقة تدريب'),
+                  enabled: !_replayMinuteMode,
+                  onTap: !_replayMinuteMode
+                    ? () => select('order') : null,
+                ),
+                ListTile(
+                  key: const Key('replay-practice-list'),
+                  leading: const Icon(Icons.list_alt_outlined),
+                  title: Text('صفقاتي (${_training.trades.length})'),
+                  onTap: () => select('trades'),
+                ),
+                ListTile(
+                  key: const Key('replay-practice-archive'),
+                  leading: const Icon(Icons.archive_outlined),
+                  title: const Text('الأرشيف'),
+                  onTap: () => select('archive'),
+                ),
+                if (_hasReplayHistory)
+                  ListTile(
+                    key: const Key('replay-load-older'),
+                    leading: const Icon(Icons.history),
+                    title: Text(_historyExhausted ? 'لا تتوفر شموع أقدم'
+                      : _mode == ChartMode.range
+                          ? 'تحميل تيكات مدى أقدم' : 'تحميل شموع أقدم'),
+                    enabled: _canRequestOlderReplay,
+                    onTap: _canRequestOlderReplay ? () => select('older') : null,
+                  ),
+              ]))));
+        },
+      )));
+    if (!mounted || !_replay || revision != _loadRevision ||
+        session != _trainingSessionId || result == null) return;
+    switch (result.action) {
+      case 'seek':
+        final current = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+        // The sheet only represents the original source positions. An older
+        // page can re-index a Range series while the sheet is open.
+        if (result.bar != null && count == _totalBars && identical(times, current)) {
+          _seekReplay(result.bar!);
+        }
+      case 'date':
+        await _chooseReplayStartByDate();
+      case 'random':
+        final current = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+        if (count == _totalBars && visible == _visibleThrough && identical(times, current)) {
+          _pickRandomReplayBar();
+        }
+      case 'retry-minute':
+        if (_replayMinuteMode && _activeMinuteWindow == null) {
+          await _loadReplayMinuteWindow();
+        }
+      case 'minute':
+        if (_replayMinuteMode) {
+          setState(_clearReplayMinuteWindow);
+        } else {
+          await _loadReplayMinuteWindow();
+        }
+      case 'order':
+        await _openTrainingOrderDialog();
+      case 'trades':
+        await _showTrainingTrades();
+      case 'archive':
+        await _showTrainingArchive();
+      case 'older':
+        if (!_canRequestOlderReplay) return;
+        if (_mode == ChartMode.range) {
+          await _loadOlderRangeHistory();
+        } else {
+          await _loadOlderHistory(manual: true);
+        }
+    }
+  }
+
+  Widget _replayControls(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget control({Key? key, required String label, required IconData icon,
+        required VoidCallback? onPressed, bool primary = false}) =>
+      IconButton(key: key, tooltip: label, onPressed: onPressed,
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 44, height: 48),
+        icon: Icon(icon, size: primary ? 25 : 20),
+        color: primary ? colors.primary : colors.onSurfaceVariant);
+    return Material(color: colors.surface, child: Container(
+      key: const Key('replay-compact-bar'),
+      height: 49,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: colors.outlineVariant))),
+      child: LayoutBuilder(builder: (context, bounds) => Row(children: [
+        control(key: const Key('replay-pick-in-session'),
+          label: _choosingReplayAnchor ? 'إلغاء اختيار بداية Replay' : 'اختيار نقطة بداية Replay',
+          icon: _choosingReplayAnchor ? Icons.flag : Icons.flag_outlined,
+          onPressed: _canChooseReplayAnchor ? _chooseReplayAnchor : null),
+        control(label: 'رجوع شمعة', icon: Icons.skip_previous,
+          onPressed: _visibleThrough <= 1 ? null : () => _seekReplay(_visibleThrough - 1)),
+        control(key: const Key('replay-play-pause'),
+          label: _playing ? 'إيقاف' : 'تشغيل',
+          icon: _playing ? Icons.pause_circle : Icons.play_circle_fill,
+          primary: true, onPressed: !_playing && (_visibleThrough >= _totalBars ||
+            (_replayMinuteMode && _activeMinuteWindow == null)) ? null : _togglePlay),
+        control(label: _replayMinuteMode ? 'تقدم دقيقة' : 'تقدم شمعة',
+          icon: Icons.skip_next,
+          onPressed: _visibleThrough >= _totalBars ||
+            (_replayMinuteMode && _activeMinuteWindow == null) ? null : _replayForward),
+        PopupMenuButton<ReplayPlaybackSpeed>(
+          key: const Key('replay-speed-picker'),
+          tooltip: 'سرعة Replay',
+          initialValue: _replaySpeed,
+          padding: EdgeInsets.zero,
+          onSelected: _setReplaySpeed,
+          itemBuilder: (_) => [
+            for (final speed in ReplayPlaybackSpeed.values)
+              PopupMenuItem(value: speed, child: Text(speed.label)),
+          ],
+          child: SizedBox(width: 56, height: 48,
+            child: Center(child: FittedBox(fit: BoxFit.scaleDown,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Text(_replaySpeed.label, textDirection: TextDirection.ltr,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                const Icon(Icons.arrow_drop_down, size: 16),
+              ]),
+            ))),
+        ),
+        if (bounds.maxWidth >= 335)
+          Expanded(child: Semantics(label: 'الشمعة $_visibleThrough من $_totalBars',
+            excludeSemantics: true,
+            child: Text(!_replayMinuteMode ? '$_visibleThrough / $_totalBars'
+              : _activeMinuteWindow == null ? (_replayMinuteLoading ? '1m …' : '1m')
+                : '1m  $_replayMinuteSteps / ${_activeMinuteWindow!.steps}',
+              maxLines: 1, textAlign: TextAlign.center, textDirection: TextDirection.ltr,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant)),
+          ))
+        else Expanded(child: !_replayMinuteMode
+          ? const SizedBox.shrink()
+          : Text('1m', textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.labelSmall)),
+        control(key: const Key('replay-options'), label: 'المزيد في Replay',
+          icon: Icons.more_horiz, onPressed: _openReplayOptions),
+      ])),
+    ));
+  }
 }
 
 /// Line-only angle glyph; keeps the reference toolbar's outlined style.
@@ -6449,4 +7037,143 @@ class _CandleChartPainter extends CustomPainter {
       !listEquals(old.shortPositions, shortPositions) ||
       old.selectedLine != selectedLine || old.selectedPattern != selectedPattern ||
       old.selectedShort != selectedShort || old.showShortLabels != showShortLabels;
+}
+
+class _ChartDateRangeDialog extends StatefulWidget {
+  const _ChartDateRangeDialog();
+
+  @override
+  State<_ChartDateRangeDialog> createState() => _ChartDateRangeDialogState();
+}
+
+class _ChartDateRangeDialogState extends State<_ChartDateRangeDialog> {
+  final _start = TextEditingController();
+  final _end = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _start.dispose();
+    _end.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final start = ChartNavigation.parseUtcMinute(_start.text);
+    final end = ChartNavigation.parseUtcMinute(_end.text);
+    if (start == null || end == null || end.isBefore(start)) {
+      setState(() => _error = start == null || end == null
+        ? 'اكتب التاريخ والوقت كما في المثال.'
+        : 'وقت النهاية يجب ألا يسبق البداية.');
+      return;
+    }
+    Navigator.pop(context, (start: start, end: end));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('نطاق مخصص (UTC)'),
+    content: Column(mainAxisSize: MainAxisSize.min, children: [
+      const Text('اكتب وقت البداية والنهاية ضمن الشموع المحمّلة.'),
+      TextField(key: const Key('chart-range-start'), controller: _start,
+        textDirection: TextDirection.ltr, textInputAction: TextInputAction.next,
+        decoration: const InputDecoration(labelText: 'من', hintText: '2026-01-01 12:00')),
+      TextField(key: const Key('chart-range-end'), controller: _end,
+        textDirection: TextDirection.ltr, onSubmitted: (_) => _apply(),
+        decoration: const InputDecoration(labelText: 'إلى', hintText: '2026-01-01 12:30')),
+      if (_error case final error?) Padding(padding: const EdgeInsets.only(top: 8),
+        child: Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+    ]),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+      FilledButton(key: const Key('chart-range-go'), onPressed: _apply,
+        child: const Text('عرض النطاق')),
+    ],
+  );
+}
+
+/// The requested minute and actual candle can differ on sparse sessions.
+class _ReplayStartTimeDialog extends StatefulWidget {
+  const _ReplayStartTimeDialog({required this.timestamps,
+    required this.offeredCount, required this.blocked});
+  final List<int> timestamps;
+  final int offeredCount;
+  final bool Function(int) blocked;
+
+  @override
+  State<_ReplayStartTimeDialog> createState() => _ReplayStartTimeDialogState();
+}
+
+class _ReplayStartTimeDialogState extends State<_ReplayStartTimeDialog> {
+  final _input = TextEditingController();
+  int? _candidate;
+  String? _error;
+
+  String _label(int index) => DateTime.fromMillisecondsSinceEpoch(
+    widget.timestamps[index], isUtc: true).toIso8601String().substring(0, 16)
+    .replaceFirst('T', ' ');
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  void _preview(int? index, {String? error}) => setState(() {
+    _candidate = null;
+    if (index == null) {
+      _error = error ?? 'الوقت خارج الشموع الظاهرة المتاحة للاختيار.';
+    } else if (widget.blocked(index)) {
+      _error = _ChartScreenState._replayTradeCutoffWarning;
+    } else {
+      _candidate = index;
+      _error = null;
+    }
+  });
+
+  void _previewTypedTime() {
+    final date = ChartNavigation.parseUtcMinute(_input.text);
+    if (date == null) {
+      _preview(null, error: 'اكتب التاريخ والوقت كما في المثال.');
+      return;
+    }
+    _preview(ChartNavigation.nearestLoadedIndex(
+      widget.timestamps, widget.offeredCount, date));
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    key: const Key('replay-time-dialog-evidence'),
+    child: AlertDialog(
+    scrollable: true,
+    title: const Text('بداية Replay بالتاريخ (UTC)'),
+    content: Column(mainAxisSize: MainAxisSize.min, children: [
+      const Text('تُعرض أقرب شمعة متاحة قبل تأكيد الاختيار.'),
+      const SizedBox(height: 10),
+      TextField(key: const Key('replay-time-input'), controller: _input,
+        textDirection: TextDirection.ltr,
+        decoration: InputDecoration(labelText: 'التاريخ والوقت', hintText: _label(0)),
+        onChanged: (_) => setState(() { _candidate = null; _error = null; }),
+        onSubmitted: (_) => _previewTypedTime()),
+      Wrap(spacing: 8, children: [
+        TextButton(key: const Key('replay-time-preview'), onPressed: _previewTypedTime,
+          child: const Text('معاينة')),
+        TextButton(key: const Key('replay-time-first'), onPressed: () {
+          _input.text = _label(0);
+          _preview(0);
+        }, child: const Text('أقدم شمعة متاحة')),
+      ]),
+      if (_candidate case final index?) Text(_label(index),
+        key: const Key('replay-time-observed'), textDirection: TextDirection.ltr),
+      if (_error case final error?) Text(error,
+        style: TextStyle(color: Theme.of(context).colorScheme.error)),
+    ]),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+      FilledButton(key: const Key('replay-time-confirm'),
+        onPressed: _candidate == null ? null : () => Navigator.pop(context, _candidate),
+        child: const Text('اختيار الشمعة')),
+    ],
+  ));
 }

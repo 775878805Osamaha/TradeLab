@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_navigation.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
@@ -34,6 +36,48 @@ void main() {
     expect(v.fitRange(first:0,last:99,plotWidth:320,candleCount:100),isNull);
     expect(v.fitRange(first:20,last:60,plotWidth:320,candleCount:40),isNull);
     expect(v.fitRange(first:0,last:10,plotWidth:double.nan,candleCount:100),isNull);
+  });
+
+  test('strict UTC minute entry supports Arabic digits and rejects overflow', () {
+    expect(ChartNavigation.parseUtcMinute('٢٠٢٦-٠١-٠١ ١٢:٣٠'),
+      DateTime.utc(2026,1,1,12,30));
+    expect(ChartNavigation.parseUtcMinute('2026-02-30 12:00'), isNull);
+    expect(ChartNavigation.parseUtcMinute('2026-01-01 24:00'), isNull);
+    expect(ChartNavigation.parseUtcMinute('2026-01-01 12:60'), isNull);
+  });
+
+  test('custom UTC range includes endpoints, but not hidden Replay or missing history', () {
+    DateTime t(int minute) => DateTime.utc(2026,1,1,12,minute);
+    final values = [t(1).millisecondsSinceEpoch + 1500,
+      t(3).millisecondsSinceEpoch, t(5).millisecondsSinceEpoch, t(8).millisecondsSinceEpoch];
+    expect(ChartNavigation.withinMinutes(values, 4, t(1), t(5)), (first:0,last:2));
+    expect(ChartNavigation.withinMinutes(values, 3, t(1), t(8)), isNull);
+    expect(ChartNavigation.withinMinutes(values, 4, t(4), t(4)), isNull);
+    expect(ChartNavigation.withinMinutes(values, 4, t(0), t(3)), isNull);
+    expect(ChartNavigation.withinMinutes(values, 4, t(8), t(3)), isNull);
+  });
+
+  test('random Replay cut excludes the current bar and protects practice events', () {
+    final random = math.Random(34);
+    int? pick(int visible, int minimum) => ChartNavigation.randomEarlierCutoff(
+      visibleCount: visible, earliestSafeCount: minimum, random: random);
+    expect(pick(0, 1), isNull);
+    expect(pick(1, 1), isNull);
+    expect(pick(10, 10), isNull);
+    expect(pick(10, 11), isNull);
+    expect(pick(10, 9), 9);
+    final sampled = {for (var i = 0; i < 200; i++) pick(10, 6)};
+    expect(sampled, {6, 7, 8, 9});
+  });
+
+  test('nearest Replay time uses the visible prefix, earlier tie and real gaps', () {
+    final timestamps = [stamp(1, 1), stamp(1, 3), stamp(1, 6), stamp(1, 8)];
+    DateTime hour(int h, [int m = 0]) => DateTime.utc(2026,1,1,h,m);
+    expect(ChartNavigation.nearestLoadedIndex(timestamps, 4, hour(2)), 0);
+    expect(ChartNavigation.nearestLoadedIndex(timestamps, 3, hour(5)), 2);
+    expect(ChartNavigation.nearestLoadedIndex(timestamps, 3, hour(8)), isNull);
+    expect(ChartNavigation.nearestLoadedIndex(timestamps, 4, hour(0,30)), isNull);
+    expect(ChartNavigation.nearestLoadedIndex(timestamps, 0, hour(1)), isNull);
   });
 
   test('date search cannot access hidden Replay candles', () {

@@ -40,7 +40,13 @@ void main() {
       }
     }
     final changed=memo.valuesFor(bars,a,320,300,overlays:[overlay]);
-    expect(memo.valuesFor(bars,a,320,400,overlays:[overlay]).height,400);
+    final calculations = memo.calculations;
+    final resized = memo.valuesFor(bars,a,320,400,overlays:[overlay]);
+    expect(resized.height,400);
+    expect(resized.minimum,changed.minimum);
+    expect(resized.maximum,changed.maximum);
+    expect(resized.y(changed.minimum),closeTo(400,1e-9));
+    expect(memo.calculations,calculations);
     expect(memo.valuesFor(bars,a,320,300,overlays:[List.filled(120,500.0)]).maximum,
       greaterThan(changed.maximum));
     final prefix=CandlePrefix(bars,10);
@@ -659,6 +665,112 @@ void main() {
       scale: 100, initialFocalX: 150, currentFocalX: 150,
       plotWidth: 300, candleCount: 90);
     expect(zoomed.barWidth, 30);
+  });
+
+  test('narrow maximum zoom and future pan cannot put all real candles out of view', () {
+    const plotWidth = 259.0;
+    const count = 120;
+    const initial = ChartViewport(barWidth: ChartViewport.maxBarWidth,
+      rightMarginBars: 10);
+    final latest = initial.jumpToLatest();
+    final dragged = latest.pan(deltaX: -3000, plotWidth: plotWidth, candleCount: count);
+    expect(latest.chartX(index: count - 1, candleCount: count, plotWidth: plotWidth),
+      greaterThan(plotWidth * .4), reason: 'Default live view is not mostly blank');
+    for (final viewport in [latest, dragged]) {
+      expect(viewport.rightMarginBars, 10, reason: 'The saved margin is not changed');
+      final range = viewport.visibleIndices(plotWidth: plotWidth, candleCount: count,
+        overdraw: 0);
+      expect(range.$2, count);
+      expect(range.$2 - range.$1, greaterThanOrEqualTo(3));
+      final x = viewport.chartX(index: count - 1, candleCount: count, plotWidth: plotWidth);
+      expect(x, inInclusiveRange(0.0, plotWidth));
+      expect(viewport.indexAt(x: x, plotWidth: plotWidth, candleCount: count), count - 1);
+    }
+  });
+
+  test('pinch anchors the same source candle when effective right padding shrinks', () {
+    const plotWidth = 259.0;
+    const count = 120;
+    const source = 103;
+    const initial = ChartViewport(barWidth: 10, rightMarginBars: 10, scrollBars: 18);
+    final x = initial.chartX(index: source, candleCount: count, plotWidth: plotWidth);
+    final zoomed = initial.pinch(scale: 3, initialFocalX: x, currentFocalX: x,
+      plotWidth: plotWidth, candleCount: count);
+    expect(zoomed.barWidth, ChartViewport.maxBarWidth);
+    expect(zoomed.chartX(index: source, candleCount: count, plotWidth: plotWidth),
+      closeTo(x, 1e-7));
+    expect(zoomed.indexAt(x: x, plotWidth: plotWidth, candleCount: count), source);
+  });
+
+  test('resizing a scrolled chart holds its time center without changing zoom', () {
+    const before = ChartViewport(barWidth: 10, scrollBars: 30, rightMarginBars: 10);
+    const oldWidth = 329.0, newWidth = 259.0, count = 120;
+    final index = before.indexAt(x: oldWidth / 2, plotWidth: oldWidth, candleCount: count)!;
+    final offset = before.chartX(index: index, candleCount: count,
+      plotWidth: oldWidth) - oldWidth / 2;
+    final next = before.resized(oldWidth: oldWidth, newWidth: newWidth, candleCount: count);
+    expect(next.indexAt(x: newWidth / 2, plotWidth: newWidth, candleCount: count), index);
+    expect(next.chartX(index: index, candleCount: count, plotWidth: newWidth) - newWidth / 2,
+      closeTo(offset, 1e-8));
+    expect(next.barWidth, before.barWidth);
+    expect(next.resized(oldWidth: newWidth, newWidth: oldWidth, candleCount: count).scrollBars,
+      closeTo(before.scrollBars, 1e-8));
+    final live = before.jumpToLatest();
+    expect(live.resized(oldWidth: oldWidth, newWidth: newWidth, candleCount: count), same(live));
+  });
+
+  test('an inspected candle retains its relative x even when resized padding changes', () {
+    const before = ChartViewport(barWidth: 30, scrollBars: 10, rightMarginBars: 10);
+    const oldWidth = 329.0, newWidth = 259.0, count = 120, index = 110;
+    final fraction = before.chartX(index: index, candleCount: count, plotWidth: oldWidth) / oldWidth;
+    expect(fraction, inInclusiveRange(0.0, 1.0));
+    final next = before.resized(oldWidth: oldWidth, newWidth: newWidth, candleCount: count,
+      inspectedIndex: index);
+    final x = next.chartX(index: index, candleCount: count, plotWidth: newWidth);
+    expect(x / newWidth, closeTo(fraction, 1e-8));
+    expect(next.indexAt(x: x, plotWidth: newWidth, candleCount: count), index);
+  });
+
+  test('right margin preserves a historical range and an inspected live candle', () {
+    const plot = 259.0, count = 120;
+    const historical = ChartViewport(barWidth: 30, scrollBars: 23, rightMarginBars: 10);
+    final changed = historical.withAdjustedRightMargin(18,
+      plotWidth: plot, candleCount: count);
+    expect(changed.rightMarginBars, 18);
+    expect(changed.barWidth, historical.barWidth);
+    expect(changed.visibleIndices(plotWidth: plot, candleCount: count),
+      historical.visibleIndices(plotWidth: plot, candleCount: count));
+    for (final index in [90, 93, 95]) {
+      expect(changed.chartX(index: index, candleCount: count, plotWidth: plot),
+        closeTo(historical.chartX(index: index, candleCount: count, plotWidth: plot), 1e-8));
+    }
+    final live = const ChartViewport(rightMarginBars: 10);
+    final free = live.withAdjustedRightMargin(12, plotWidth: plot, candleCount: count);
+    expect(free.scrollBars, 0);
+    expect(free.chartX(index: count - 1, candleCount: count, plotWidth: plot),
+      live.chartX(index: count - 1, candleCount: count, plotWidth: plot) - 20);
+    final inspected = live.withAdjustedRightMargin(12, plotWidth: plot,
+      candleCount: count, preserveInspection: true);
+    expect(inspected.chartX(index: count - 1, candleCount: count, plotWidth: plot),
+      live.chartX(index: count - 1, candleCount: count, plotWidth: plot));
+    expect(live.withAdjustedRightMargin(double.nan, plotWidth: plot,
+      candleCount: count), same(live));
+  });
+
+  test('time-scale reset distinguishes history, live edge, and deliberate gap', () {
+    const plot = 259.0, count = 120;
+    const before = ChartViewport(barWidth: 30, scrollBars: 26, rightMarginBars: 10);
+    final selected = before.indexAt(x: plot / 2, plotWidth: plot, candleCount: count);
+    final reset = before.resetTimeScale(plotWidth: plot, candleCount: count);
+    expect(reset.indexAt(x: plot / 2, plotWidth: plot, candleCount: count), selected);
+    expect(reset.barWidth, ChartViewport.defaultBarWidth);
+    expect(reset.rightMarginBars, before.rightMarginBars);
+    expect(reset.resetTimeScale(plotWidth: plot, candleCount: count), same(reset));
+    final live = before.jumpToLatest().resetTimeScale(plotWidth: plot, candleCount: count);
+    expect(live.scrollBars, 0);
+    expect(live.afterAppending(1), same(live));
+    const gap = ChartViewport(barWidth: 25, scrollBars: -2, rightMarginBars: 10);
+    expect(gap.resetTimeScale(plotWidth: plot, candleCount: count).scrollBars, -2);
   });
 
   test('historical Range regrouping keeps the same BID bar at the same x', () {

@@ -24,6 +24,21 @@ import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:tradelab_flutter/chart/drawing_tools_sheet.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+ThemeData _evidenceShellTheme(ThemeData theme) {
+  TextStyle? font(TextStyle? style) => style?.copyWith(
+    fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic']);
+  final buttonStyle = theme.filledButtonTheme.style;
+  final buttonText = buttonStyle?.textStyle;
+  return theme.copyWith(
+    textTheme: theme.textTheme.apply(
+      fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic']),
+    chipTheme: theme.chipTheme.copyWith(labelStyle: font(theme.chipTheme.labelStyle)),
+    filledButtonTheme: FilledButtonThemeData(style: buttonStyle?.copyWith(
+      textStyle: WidgetStateProperty.resolveWith((states) => font(buttonText?.resolve(states)) ??
+        const TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'])))),
+  );
+}
+
 Future<void> loadEvidenceFont(String family, String variable) async {
   final path=Platform.environment[variable];
   if(path==null || !File(path).existsSync()){
@@ -31,6 +46,26 @@ Future<void> loadEvidenceFont(String family, String variable) async {
   }
   final bytes=File(path).readAsBytesSync();
   await (FontLoader(family)..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+}
+
+// The picture's timeframe label must agree with every fixture candle.
+const _fixtureIntervalsMs = {'1m': 60000, '15m': 900000};
+
+http.Response _evidenceKlines(Uri uri) {
+  final interval = uri.queryParameters['interval'];
+  final period = _fixtureIntervalsMs[interval];
+  if (period == null) {
+    throw StateError('No capture fixture for Binance interval: $interval');
+  }
+  final start = (1700000000000 ~/ period) * period;
+  return http.Response(jsonEncode(List.generate(120, (i) {
+    final ms = start + i * period;
+    final open = 35000 + 60 * math.sin(i * .2) + i;
+    final close = open + (i.isEven ? 15 : -12);
+    return [ms, open.toStringAsFixed(2), (math.max(open, close) + 8).toStringAsFixed(2),
+      (math.min(open, close) - 8).toStringAsFixed(2),
+      close.toStringAsFixed(2), '1', ms + period - 1];
+  })), 200);
 }
 
 // Test-only store: deliberately isolated from the user's database.
@@ -61,6 +96,18 @@ class _EvidenceJournalStore implements PaperJournalStore {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final enabled = Platform.environment['TRADELAB_CAPTURE_EVIDENCE'] == '1';
+  test('render fixtures match the requested timeframe', () {
+    for (final entry in _fixtureIntervalsMs.entries) {
+      final uri = Uri.https('api.binance.com', '/api/v3/klines',
+          {'interval': entry.key});
+      final bars = jsonDecode(_evidenceKlines(uri).body) as List;
+      final first = bars.first as List;
+      final second = bars[1] as List;
+      expect((first[0] as int) % entry.value, 0);
+      expect((second[0] as int) - (first[0] as int), entry.value);
+      expect((first[6] as int) - (first[0] as int), entry.value - 1);
+    }
+  });
   setUpAll(() async {
     if (!enabled) return;
     await loadEvidenceFont('Roboto','EVIDENCE_ROBOTO');
@@ -73,15 +120,24 @@ void main() {
       addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
       await tester.binding.setSurfaceSize(const Size(390, 844));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final market = MarketController(api: MarketApi(client: MockClient((request) async {
+      final market = MarketController(clock: () => DateTime.utc(2026, 12, 7, 12),
+          api: MarketApi(client: MockClient((request) async {
         if (request.url.path == '/api/v3/klines') {
-          return http.Response(jsonEncode(List.generate(120, (i) {
-            final ms = 1700000000000 + i * 900000;
-            final open = 35000 + 60 * math.sin(i * .2) + i;
-            final close = open + (i.isEven ? 15 : -12);
-            return [ms, open.toStringAsFixed(2), (math.max(open, close) + 8).toStringAsFixed(2),
-              (math.min(open, close) - 8).toStringAsFixed(2), close.toStringAsFixed(2), '1', ms + 899999];
-          })), 200);
+          if (request.url.queryParameters['interval'] == '1d') {
+            final open = DateTime.utc(2026, 12, 6).millisecondsSinceEpoch;
+            final symbol = request.url.queryParameters['symbol'];
+            final close = symbol == 'BTCUSDT' ? '34900.00' : '2100.00';
+            return http.Response(jsonEncode([[open, close, close, close, close,
+              '1', open + 86400000 - 1]]), 200);
+          }
+          return _evidenceKlines(request.url);
+        }
+        if (request.url.path == '/api/v3/ticker/price') {
+          final code = request.url.queryParameters['symbol'];
+          final prices = {'BTCUSDT': '35048.69', 'ETHUSDT': '2015.44'};
+          if (prices.containsKey(code)) {
+            return http.Response(jsonEncode({'symbol': code, 'price': prices[code]}), 200);
+          }
         }
         return http.Response('{"error":"offline test fixture"}', 503);
       })));
@@ -94,8 +150,7 @@ void main() {
         locale: const Locale('ar'), supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: const [GlobalMaterialLocalizations.delegate,
           GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
-        theme: theme.copyWith(textTheme: theme.textTheme.apply(
-          fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'])),
+        theme: _evidenceShellTheme(theme),
         builder: (context, child) => Directionality(textDirection: TextDirection.rtl,
           child: child ?? const SizedBox.shrink()),
         home: TradeLabShell(controller: market, journal: journal,
@@ -129,9 +184,31 @@ void main() {
         await tester.pumpAndSettle();
         if (screen == 'results') {
           expect(journal.error, isNull);
-          expect(find.text('+30.00 USD'), findsWidgets);
+          final profit = find.byKey(const Key('results-net-profit-value'));
+          final curve = find.byKey(const Key('results-balance-curve'));
+          final positions = find.text('المراكز التجريبية المفتوحة');
+          expect(tester.widget<Text>(profit).data, '+30.00 USD');
+          final curveTop = tester.getTopLeft(curve).dy;
+          expect(curveTop, lessThan(tester.getTopLeft(find.byType(NavigationBar)).dy));
+          if (positions.evaluate().isNotEmpty) {
+            expect(curveTop, lessThan(tester.getTopLeft(positions).dy));
+          }
         }
         await capture(screen);
+        if (screen == 'watchlist') {
+          await tester.tap(find.byTooltip('تحديث أسعار السوق'));
+          await tester.pumpAndSettle();
+          final order = find.byKey(const Key('watchlist-price-sort'));
+          await tester.tap(order);
+          await tester.pumpAndSettle();
+          expect(find.text('35048.69'), findsOneWidget);
+          expect(find.text('2015.44'), findsOneWidget);
+          expect(find.text('+148.69 (+0.43%)'), findsOneWidget);
+          expect(find.text('-84.56 (-4.03%)'), findsOneWidget);
+          expect(tester.getTopLeft(find.byKey(const Key('watchlist-row-BTCUSDT'))).dy,
+            lessThan(tester.getTopLeft(find.byKey(const Key('watchlist-row-XAUUSD'))).dy));
+          await capture('watchlist-sorted-prices');
+        }
       }
     }, skip: !enabled);
   }
@@ -145,15 +222,7 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
         final client = MockClient((request) async {
           if (request.url.path == '/api/v3/klines') {
-            return http.Response(jsonEncode(List.generate(120, (i) {
-              final ms = 1700000000000 + i * 900000;
-              final open = 35000 + 60 * math.sin(i * .2) + i;
-              final close = open + (i.isEven ? 15 : -12);
-              return [ms, open.toStringAsFixed(2),
-                (math.max(open,close)+8).toStringAsFixed(2),
-                (math.min(open,close)-8).toStringAsFixed(2),
-                close.toStringAsFixed(2), '1', ms+899999];
-            })), 200);
+            return _evidenceKlines(request.url);
           }
           return http.Response('{"error":"offline test fixture"}',503);
         });
@@ -169,9 +238,7 @@ void main() {
             GlobalWidgetsLocalizations.delegate,
             GlobalCupertinoLocalizations.delegate,
           ],
-          theme:(dark?TradeTheme.dark():TradeTheme.light()).copyWith(
-            textTheme:(dark?TradeTheme.dark():TradeTheme.light()).textTheme.apply(
-              fontFamily:'Roboto',fontFamilyFallback:['Noto Sans Arabic'])),
+          theme: _evidenceShellTheme(dark ? TradeTheme.dark() : TradeTheme.light()),
           builder:(context,child)=>Directionality(textDirection:TextDirection.rtl,
             child:child??const SizedBox.shrink()),
           home:RepaintBoundary(key:key,child:Scaffold(body:ChartScreen(
@@ -221,7 +288,7 @@ void main() {
             'rail_clearance_dp':pricePane.bottom-rail.bottom,
             'status_left_dp':status.left,'wave_left_dp':wave.left,
             'shared_ruler':hasStudies,
-            'scrollBars':v.scrollBars,'logicalWidth':width,'logicalHeight':844,
+            'scrollBars':v.scrollBars,'logicalWidth':pricePane.width,'logicalHeight':844,
             'pixelRatio':2,'theme':dark?'dark':'light'});
         }
         Future<void> captureRoute(String phase,String boundaryKey) async {
@@ -276,6 +343,27 @@ void main() {
         await tester.pumpAndSettle();
         expect(viewport().scrollBars,isNot(first.scrollBars));
         await capture('pan');
+        final widthBeforeResize = rect.width - 61;
+        final beforeResize = viewport();
+        final dynamic resizePainter = tester.widget<CustomPaint>(find.descendant(
+          of: chart, matching: find.byType(CustomPaint)).first).painter;
+        final int resizeCandleCount = resizePainter.candles.length as int;
+        final centerBeforeResize = beforeResize.indexAt(x: widthBeforeResize / 2,
+          plotWidth: widthBeforeResize, candleCount: resizeCandleCount);
+        expect(centerBeforeResize, isNotNull);
+        await tester.binding.setSurfaceSize(Size(width + 56, 844));
+        await tester.pumpAndSettle();
+        final resizedWidth = tester.getRect(chart).width - 61;
+        expect(viewport().indexAt(x: resizedWidth / 2, plotWidth: resizedWidth,
+          candleCount: resizeCandleCount), centerBeforeResize);
+        expect(viewport().barWidth, beforeResize.barWidth);
+        await capture('historical-width-resize');
+        evidence.last['centerCandleIndexBeforeResize'] = centerBeforeResize!;
+        evidence.last['centerCandleIndexAfterResize'] = viewport().indexAt(
+          x: resizedWidth / 2, plotWidth: resizedWidth, candleCount: resizeCandleCount)!;
+        await tester.binding.setSurfaceSize(Size(width, 844));
+        await tester.pumpAndSettle();
+        expect(viewport().scrollBars, closeTo(beforeResize.scrollBars, 1e-7));
         final beforeZoom=viewport().barWidth;
         final left=await tester.startGesture(center-const Offset(30,0),pointer:1);
         final right=await tester.startGesture(center+const Offset(30,0),pointer:2);
@@ -394,9 +482,154 @@ void main() {
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(tester.takeException(),isNull);
+
+        // Real two-finger gestures, followed by the live-edge action, must
+        // not leave the narrow price pane with only the right padding.
+        final endRect = tester.getRect(chart);
+        final plotWidth = endRect.width - 61;
+        final endCenter = Offset(endRect.left + plotWidth * .56, endRect.center.dy);
+        for (var zoom = 0; zoom < 3 && viewport().barWidth < 29.9; zoom++) {
+          final a = await tester.startGesture(endCenter - const Offset(18, 0), pointer: 21);
+          final b = await tester.startGesture(endCenter + const Offset(18, 0), pointer: 22);
+          await tester.pump();
+          for (var i = 0; i < 8; i++) {
+            await a.moveBy(const Offset(-5, 0));
+            await b.moveBy(const Offset(5, 0));
+            await tester.pump(const Duration(milliseconds: 16));
+          }
+          await a.up();
+          await b.up();
+          await tester.pumpAndSettle();
+        }
+        expect(viewport().barWidth, greaterThanOrEqualTo(29.9));
+        final latest = find.byTooltip('العودة إلى أحدث شمعة');
+        await tester.ensureVisible(latest);
+        await tester.tap(latest);
+        await tester.pumpAndSettle();
+        expect(viewport().scrollBars, 0);
+        final dynamic painter = tester.widget<CustomPaint>(find.descendant(
+          of: chart, matching: find.byType(CustomPaint)).first).painter;
+        final int count = painter.candles.length as int;
+        final visible = viewport().visibleIndices(plotWidth: plotWidth,
+          candleCount: count, overdraw: 0);
+        expect(visible.$2, count);
+        expect(visible.$2 - visible.$1, greaterThanOrEqualTo(3));
+        await capture('maximum-zoom-latest');
+        evidence.last['visibleSourceCandles'] = visible.$2 - visible.$1;
+        evidence.last['sourceCandleCount'] = count;
+
+        await tester.timedDragFrom(endCenter, const Offset(95, 0),
+          const Duration(milliseconds: 700));
+        await tester.pumpAndSettle();
+        final beforeReset = viewport();
+        expect(beforeReset.scrollBars, greaterThan(0));
+        final centerBeforeReset = beforeReset.indexAt(x: plotWidth / 2,
+          plotWidth: plotWidth, candleCount: count);
+        expect(centerBeforeReset, isNotNull);
+        await capture('time-reset-before');
+        final ruler = tester.getRect(timeAxis);
+        final resetPoint = Offset(ruler.left + 90, ruler.center.dy);
+        await tester.tapAt(resetPoint);
+        await tester.pump(const Duration(milliseconds: 70));
+        await tester.tapAt(resetPoint);
+        await tester.pumpAndSettle();
+        final centerAfterReset = viewport().indexAt(x: plotWidth / 2,
+          plotWidth: plotWidth, candleCount: count);
+        expect(centerAfterReset, centerBeforeReset);
+        expect(viewport().barWidth, ChartViewport.defaultBarWidth);
+        await capture('time-reset-after');
+        evidence.last['centerCandleIndexBeforeReset'] = centerBeforeReset!;
+        final selectedIndex = centerAfterReset!;
+        evidence.last['centerCandleIndexAfterReset'] = selectedIndex;
+        final chooseStart = find.byTooltip('اختيار بداية Replay من الشارت');
+        await tester.ensureVisible(chooseStart);
+        await tester.tap(chooseStart);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('replay-anchor-picker')), findsOneWidget);
+        await capture('replay-pick-start');
+        final pickBounds = tester.getRect(chart);
+        final anchorX = viewport().chartX(index: selectedIndex,
+          candleCount: count, plotWidth: plotWidth);
+        await tester.tapAt(Offset(pickBounds.left + anchorX, pickBounds.center.dy));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('replay-play-pause')), findsOneWidget);
+        final dynamic replayPainter = tester.widget<CustomPaint>(find.descendant(
+          of: chart, matching: find.byType(CustomPaint)).first).painter;
+        expect(replayPainter.candles.length, selectedIndex + 1);
+        await capture('replay-picked-anchor');
+        evidence.last['selectedCandleIndex'] = selectedIndex;
+        evidence.last['revealedCandles'] = replayPainter.candles.length as int;
+        final replayBar = find.byKey(const Key('replay-compact-bar'));
+        expect(tester.getSize(replayBar).height, 49);
+        expect(find.byKey(const Key('replay-practice-order')), findsNothing);
+        evidence.last['replayBarHeightDp'] = tester.getSize(replayBar).height;
+        evidence.last['pricePaneHeightDp'] = tester.getSize(chart).height;
+        await tester.tap(find.byKey(const Key('replay-pick-in-session')));
+        await tester.pumpAndSettle();
+        expect(find.text('المس شمعة ظاهرة لتعود إليها.'), findsOneWidget);
+        final earlier = selectedIndex - 5;
+        final currentBounds = tester.getRect(chart);
+        final earlierX = viewport().chartX(index: earlier,
+          candleCount: selectedIndex + 1, plotWidth: plotWidth);
+        final target = Offset(currentBounds.left + earlierX, currentBounds.center.dy);
+        final hover = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
+        final cutLine = find.byKey(const Key('replay-cut-line'));
+        final blank = Offset(currentBounds.right - 64, currentBounds.center.dy);
+        await hover.addPointer(location: blank);
+        await hover.moveTo(blank - const Offset(1, 0));
+        await tester.pumpAndSettle();
+        expect(cutLine, findsNothing, reason: 'No Replay marker in future whitespace');
+        await hover.moveTo(target + const Offset(2, 0));
+        await tester.pumpAndSettle();
+        expect(cutLine, findsOneWidget);
+        expect(tester.getCenter(cutLine).dx, closeTo(target.dx, 1e-6));
+        await capture('replay-reselect');
+        await hover.removePointer();
+        await tester.tapAt(target);
+        await tester.pumpAndSettle();
+        expect(cutLine, findsNothing);
+        expect(find.byKey(const Key('replay-anchor-picker')), findsNothing);
+        final dynamic reseekPainter = tester.widget<CustomPaint>(find.descendant(
+          of: chart, matching: find.byType(CustomPaint)).first).painter;
+        expect(reseekPainter.candles.length, earlier + 1);
+        expect(tester.getSize(replayBar).height, 49);
+        await capture('replay-reselected');
+        evidence.last['selectedCandleIndex'] = earlier;
+        evidence.last['revealedCandles'] = reseekPainter.candles.length as int;
+        evidence.last['sourceCandleCount'] = count;
+
+
+        evidence.last['sourceCandleCount'] = count;
+
+
+        await tester.tap(find.byKey(const Key('replay-options')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('replay-start-at-time')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('replay-time-first')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('replay-time-observed')), findsOneWidget);
+        await captureRoute('replay-start-at-time', 'replay-time-dialog-evidence');
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('replay-options')));
+        await tester.pumpAndSettle();
+        final randomStart = find.byKey(const Key('replay-random-start'));
+        expect(randomStart, findsOneWidget);
+        await captureRoute('replay-random-start', 'replay-options-evidence');
+        await tester.tap(randomStart);
+        await tester.pumpAndSettle();
+        final dynamic randomPainter = tester.widget<CustomPaint>(find.descendant(
+          of: chart, matching: find.byType(CustomPaint)).first).painter;
+        expect(randomPainter.candles.length, inInclusiveRange(1, earlier));
+        expect(tester.getSize(replayBar).height, 49);
+        evidence.last['previouslyRevealed'] = earlier + 1;
+        evidence.last['revealedAtRandomStart'] = randomPainter.candles.length as int;
         File('${dir.path}/$prefix.json').writeAsStringSync(jsonEncode({
           'source':'actual TradeLab ChartScreen rendered by Flutter widget test',
           'market_data':'synthetic offline Binance-shaped fixture, not external quotes',
+          'fixture_symbol':'BINANCE:BTCUSDT','fixture_interval':'1m',
+          'fixture_interval_ms':_fixtureIntervalsMs['1m'],
           'visual_parity_verified':false,'device_fps_verified':false,
           'font_scope':'CI Roboto, Noto Sans Arabic and Flutter MaterialIcons; not native Android font verification',
           'captures':evidence,'git_sha':Platform.environment['GITHUB_SHA'],
