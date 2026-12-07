@@ -247,13 +247,18 @@ class ChartViewport {
   // Keep the stored preference, but do not let padding consume the entire
   // plot when the viewport is narrow or the candle spacing is large.
   double _rightMarginFor(double plotWidth, double spacing) =>
-    _rightMarginAtCapacity(plotWidth / spacing);
+    _rightMarginAtCapacity(plotWidth / spacing, spacing);
 
-  double _rightMarginAtCapacity(double availableColumns) => math.min(
-    math.max(0.0, rightMarginBars),
-    math.max(0.0, math.min(availableColumns * .5,
-      availableColumns - _minDataColumns)),
-  );
+  double _rightMarginAtCapacity(double availableColumns, double spacing) {
+    final configured = math.max(0.0, rightMarginBars);
+    // Preserve the configured bar count at normal spacing. At large
+    // spacing the padding may occupy half the pane, or its normal-size
+    // pixel width when a larger gap was explicitly requested.
+    final visualLimit = math.max(availableColumns * .5,
+      configured * math.min(1.0, 10.0 / spacing));
+    return math.min(configured,
+      math.max(0.0, math.min(visualLimit, availableColumns - _minDataColumns)));
+  }
 
   double chartX({
     required int index,
@@ -282,7 +287,7 @@ class ChartViewport {
       double newWidth) {
     final columns = plotWidth / newWidth;
     final paddingRoom = math.max(0.0,
-      columns - _minDataColumns - _rightMarginAtCapacity(columns));
+      columns - _minDataColumns - _rightMarginAtCapacity(columns, newWidth));
     final forwardSpace = math.min(math.max(1.0, columns * .68), paddingRoom);
     final oldest = math.max(0, candleCount - 1).toDouble();
     return proposed.clamp(-forwardSpace, oldest).toDouble();
