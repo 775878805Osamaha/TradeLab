@@ -92,6 +92,61 @@ class RangeBarTimeline {
         bars, endTickIndices, endTimestamps, builder.closedCount);
   }
 
+  /// Extend only the active tail of a broker-verified timeline.
+  ///
+  /// Coverage is inclusive. The new page starts exactly one millisecond
+  /// after the checked boundary, even if the last window was empty near
+  /// that boundary. Same-ms events within the new page stay in source order.
+  Future<RangeBarTimeline> appendVerifiedSuffix({
+    required List<MarketTick> existingTicks,
+    required List<MarketTick> suffix,
+    required int coveredThroughMs,
+    required int fromMs,
+    required int toMs,
+    required double priceDistance,
+    int maxTicks = 1000000,
+  }) async {
+    if (existingTicks.isEmpty || existingTicks.last.timestamp > coveredThroughMs ||
+        fromMs != coveredThroughMs + 1 || fromMs > toMs ||
+        existingTicks.length + suffix.length > maxTicks) {
+      throw const MarketDataException(
+          'تعذر وصل نافذة تيكات المدى دون فجوة أو تجاوز حد التاريخ.');
+    }
+    var previous = fromMs;
+    for (final tick in suffix) {
+      if (tick.timestamp < previous || tick.timestamp > toMs ||
+          !tick.bid.isFinite || tick.bid <= 0) {
+        throw const MarketDataException(
+            'أعاد cTrader تيكات خارج النافذة الموثقة أو بترتيب غير صالح.');
+      }
+      previous = tick.timestamp;
+    }
+    if (suffix.isEmpty) return this;
+
+    // A closed candle's last observed BID seeds the next candle, but isn't
+    // emitted twice. Rebuild from that event instead of scanning the full
+    // archive. If nothing has closed yet, the whole tail is still forming.
+    final offset = closedBarCount == 0 ? 0 : endTickIndices[closedBarCount - 1];
+    final tail = await buildAsync(
+      [...existingTicks.skip(offset), ...suffix], priceDistance);
+    final count = closedBarCount + tail.closedBarCount;
+    if (count > RangeBarBuilder.defaultMaxClosedBars) {
+      throw const MarketDataException(
+          'عدد شموع المدى يتجاوز الحد الآمن. اختر مدى أكبر.');
+    }
+    return RangeBarTimeline._(
+      List.unmodifiable([...bars.take(closedBarCount), ...tail.bars]),
+      List.unmodifiable([
+        ...endTickIndices.take(closedBarCount),
+        ...tail.endTickIndices.map((index) => index + offset),
+      ]),
+      List.unmodifiable([
+        ...endTimestamps.take(closedBarCount), ...tail.endTimestamps,
+      ]),
+      count,
+    );
+  }
+
   /// Remap an old drawing anchor by the *source BID tick* rather than by
   /// subtracting bar counts. Prepending ticks can change every Range close.
   /// Returns null when no bar existed yet at that market event, avoiding a

@@ -192,4 +192,60 @@ void main() {
         ),
         isNull);
   });
+
+  test('verified suffix matches a full rebuild at every cut and keeps closed bars',
+      () async {
+    final ticks = [
+      const MarketTick(100, 110.17), const MarketTick(100, 110.50),
+      const MarketTick(101, 111.17), const MarketTick(101, 112.55),
+      const MarketTick(102, 112.73), const MarketTick(115, 112.11),
+      const MarketTick(121, 111.55), const MarketTick(121, 113.00),
+      const MarketTick(124, 113.23), const MarketTick(129, 113.34),
+    ];
+    for (final size in [0.3, 1.0, 100.0]) {
+      final whole = RangeBarTimeline.build(ticks, size);
+      for (var cut = 1; cut < ticks.length; cut++) {
+        final covered = ticks[cut - 1].timestamp;
+        if (covered == ticks[cut].timestamp) continue;
+        final prefix = ticks.take(cut).toList();
+        final prior = RangeBarTimeline.build(prefix, size);
+        final extended = await prior.appendVerifiedSuffix(
+          existingTicks: prefix, suffix: ticks.skip(cut).toList(),
+          coveredThroughMs: covered, fromMs: covered + 1,
+          toMs: ticks.last.timestamp, priceDistance: size,
+        );
+        expect(extended.closedBarCount, whole.closedBarCount);
+        expect(extended.endTickIndices, whole.endTickIndices);
+        expect(extended.endTimestamps, whole.endTimestamps);
+        expect(
+          extended.bars.map((b) => (b.open, b.high, b.low, b.close)),
+          whole.bars.map((b) => (b.open, b.high, b.low, b.close)),
+        );
+        for (var i = 0; i < prior.closedBarCount; i++) {
+          expect(extended.bars[i], same(prior.bars[i]));
+        }
+      }
+    }
+  });
+
+  test('suffix refuses coverage gaps, overlap or cap overflow', () async {
+    const original = [MarketTick(100, 12), MarketTick(103, 13)];
+    final base = RangeBarTimeline.build(original, 1);
+    Future<RangeBarTimeline> extend(int start, List<MarketTick> ticks,
+        {int maxTicks = 1000000}) =>
+      base.appendVerifiedSuffix(
+        existingTicks: original, suffix: ticks,
+        coveredThroughMs: 108, fromMs: start, toMs: 114,
+        priceDistance: 1, maxTicks: maxTicks,
+      );
+    expect(await extend(109, []), same(base));
+    await expectLater(extend(110, [const MarketTick(110, 14)]),
+        throwsA(isA<MarketDataException>()));
+    await expectLater(extend(109, [const MarketTick(108, 14)]),
+        throwsA(isA<MarketDataException>()));
+    await expectLater(extend(109, [const MarketTick(109, 14)], maxTicks: 2),
+        throwsA(isA<MarketDataException>()));
+    expect(base.closedBarCount, 1);
+    expect(base.bars.single.close, 13);
+  });
 }

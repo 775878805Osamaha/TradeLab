@@ -59,6 +59,9 @@ class MarketController extends ChangeNotifier {
   final DateTime Function() _clock;
   final Map<String, ({int dayStartMs, double previousClose})> _dailyReferences = {};
 
+  /// Shared clock for bounded market history checks.
+  DateTime marketNowUtc() => _clock().toUtc();
+
   static DateTime _binanceDayStart(DateTime instant) {
     final utc = instant.toUtc();
     return DateTime.utc(utc.year, utc.month, utc.day);

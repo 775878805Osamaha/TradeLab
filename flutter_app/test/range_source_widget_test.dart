@@ -17,16 +17,20 @@ void main() {
       (tester) => _verifyRangeReplay(tester, hasProjection: hasProjection),
     );
   }
+  testWidgets('Range polling advances only verified coverage and freezes in Replay',
+    (tester) => _verifyRangeReplay(tester, hasProjection: true, refresh: true));
 }
 
 Future<void> _verifyRangeReplay(WidgetTester tester,
-    {required bool hasProjection}) async {
+    {required bool hasProjection, bool refresh = false}) async {
   const account = '887123498';
   FlutterSecureStorage.setMockInitialValues({
     'tradelab_flutter_ctrader_session': 'read-only-mock-session',
   });
   addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
   int tickRequests = 0;
+  var clock = DateTime.utc(2026, 11, 30, 12);
+  final windows = <(int, int)>[];
   final api = MarketApi(client: MockClient((request) async {
     final path = request.url.path;
     if (request.url.host == 'api.binance.com')
@@ -36,6 +40,9 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
     if (path == '/v1/ticks') {
       tickRequests++;
       final start = int.parse(query['from']!);
+      final end = int.parse(query['to']!);
+      windows.add((start, end));
+      if (refresh && tickRequests == 3) return http.Response('{}', 503);
       return http.Response(
           jsonEncode({
             'accountId': account,
@@ -44,12 +51,18 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
             'symbolId': '42',
             'hasMore': false,
             'ticks': [
-              {'timestamp': start, 'price': 2330.17},
-              {'timestamp': start + 1, 'price': 2337.17},
-              for (var i = 1; i <= 11; i++)
-                {'timestamp': start + i + 1, 'price': 2337.17 + i},
-              if (hasProjection)
-                {'timestamp': start + 13, 'price': 2348.50},
+              if (tickRequests == 1) ...[
+                {'timestamp': start, 'price': 2330.17},
+                {'timestamp': start + 1, 'price': 2337.17},
+                for (var i = 1; i <= 11; i++)
+                  {'timestamp': start + i + 1, 'price': 2337.17 + i},
+                if (hasProjection)
+                  {'timestamp': start + 13, 'price': 2348.50},
+              ],
+              if (refresh && tickRequests == 4) ...[
+                {'timestamp': start, 'price': 2349.17},
+                {'timestamp': start, 'price': 2349.50},
+              ],
             ],
           }),
           200);
@@ -85,7 +98,7 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
         }),
         200);
   }));
-  final controller = MarketController(api: api);
+  final controller = MarketController(api: api, clock: () => clock);
   addTearDown(controller.dispose);
   await controller.initialize(enableDeepLinks: false);
   expect(controller.ctraderConnected, isTrue);
@@ -127,18 +140,57 @@ Future<void> _verifyRangeReplay(WidgetTester tester,
   expect(candles().first.close, 2337.17);
   expect(candles().last.close, hasProjection ? 2348.50 : 2348.17);
 
+  var closed = 12;
+  var finalClosed = 2348.17;
+  if (refresh) {
+    Future<void> poll() async {
+      clock = clock.add(const Duration(seconds: 30));
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+    }
+    final prior = candles().first;
+    await poll(); // Confirmed window without any bids.
+    expect(tickRequests, 2);
+    expect(windows[1].$1, windows[0].$2 + 1);
+    expect(candles().last.close, 2348.50);
+    await poll(); // Failed request must not advance the checked boundary.
+    expect(tickRequests, 3);
+    expect(windows[2].$1, windows[1].$2 + 1);
+    expect(find.byKey(const Key('chart-refresh-warning')), findsOneWidget);
+    expect(candles().last.close, 2348.50);
+    await poll();
+    expect(tickRequests, 4);
+    expect(windows[3].$1, windows[2].$1);
+    expect(find.byKey(const Key('chart-refresh-warning')), findsNothing);
+    expect(candles().first, same(prior));
+    expect(candles(), hasLength(14));
+    expect(candles()[12].close, 2349.17);
+    expect(candles().last.close, 2349.50);
+    expect(chartPainter().rangeProjectionIndex, 13);
+    closed = 13;
+    finalClosed = 2349.17;
+  }
+
   await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
   await tester.pumpAndSettle();
   expect(chartPainter().rangeProjectionIndex, isNull);
   expect(find.textContaining('آخر شمعة قيد التكوين'), findsNothing);
+  if (refresh) {
+    final replayCount = candles().length;
+    clock = clock.add(const Duration(minutes: 1));
+    await tester.pump(const Duration(minutes: 1));
+    await tester.pumpAndSettle();
+    expect(tickRequests, 4);
+    expect(candles(), hasLength(replayCount));
+  }
   final advance = find.byTooltip('تقدم شمعة');
-  final steps = 12 - candles().length;
+  final steps = closed - candles().length;
   for (var i = 0; i < steps; i++) {
     await tester.tap(advance);
     await tester.pumpAndSettle();
   }
-  expect(candles(), hasLength(12));
-  expect(candles().last.close, 2348.17,
+  expect(candles(), hasLength(closed));
+  expect(candles().last.close, finalClosed,
       reason:
           'The last genuine closed bar must not be mistaken for a projection');
   expect(tester.takeException(), isNull);

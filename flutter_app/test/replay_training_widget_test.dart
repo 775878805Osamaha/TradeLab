@@ -564,6 +564,18 @@ void main() {
     expect(chartCandles(), hasLength(4));
     expect(chartCandles().last.close, 35400);
     expect(find.byTooltip('تشغيل Replay داخل الشارت'), findsOneWidget);
+    await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
+    await tester.pumpAndSettle();
+    expect(chartCandles(), hasLength(2));
+    final play = find.byKey(const Key('replay-play-pause'));
+    await tester.tap(play);
+    await tester.pump(const Duration(milliseconds: 325));
+    expect(chartCandles(), hasLength(3));
+    await tester.pump(const Duration(milliseconds: 325));
+    expect(chartCandles(), hasLength(4));
+    expect(tester.widget<IconButton>(play).tooltip, 'تشغيل');
+    expect(tester.widget<IconButton>(play).onPressed, isNull,
+        reason: 'Playback stops on the final candle, not one timer tick later.');
     expect(find.byKey(const Key('chart-gesture-area')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

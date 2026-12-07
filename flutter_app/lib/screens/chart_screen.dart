@@ -134,6 +134,11 @@ class _ChartScreenState extends State<ChartScreen>
   // Ordered provider ticks backing Range mode. Keep their timestamps so older
   // pages can be requested without using a guessed time boundary.
   List<MarketTick> _rangeHistoryTicks = [];
+  RangeBarTimeline? _rangeTimeline;
+  int? _rangeVerifiedThroughMs;
+  bool _refreshingRange = false;
+  static const _rangeHistoryLag = Duration(seconds: 5);
+  static const _rangeMaximumRefreshSpan = Duration(hours: 6);
   List<int> _rangeBarEndTickIndices = [];
   List<int> _rangeBarTimestamps = [];
   int? _rangeOlderCursorMs;
@@ -541,11 +546,10 @@ class _ChartScreenState extends State<ChartScreen>
     _ctraderScopeBefore = widget.controller.ctraderScope;
     widget.controller.addListener(_onMarketUpdate);
     widget.symbolRequest?.addListener(_onSymbolRequest);
-    // Poll only verified closed candles for the selected provider.
-    // Never update Replay, background tabs or tick-based Range history.
+    // Poll verified market data only on the active chart outside Replay.
     _closedCandleTimer = Timer.periodic(
       const Duration(seconds: 30),
-      (_) => unawaited(_refreshClosedCandles()),
+      (_) => unawaited(_refreshMarketData()),
     );
     // Binance does not require a cTrader session. Load its chart immediately
     // when selected, even on a device that has never linked a broker.
@@ -861,16 +865,14 @@ class _ChartScreenState extends State<ChartScreen>
   // Resume only closed-bar synchronization, never unattended Replay.
   void _pauseChartActivity(){
     _momentum.stop();
-    if(_playing){
-      _stopPlayback();
-      _recordTraining();
-    }
+    if (_playing) _stopPlayback();
+    if (_replay && _trainingEverTraded) _recordTraining();
   }
 
   void _scheduleForegroundRefresh(){
     WidgetsBinding.instance.addPostFrameCallback((_){
       if(mounted&&widget.active&&_alertForeground){
-        unawaited(_refreshClosedCandles());
+        unawaited(_refreshMarketData());
       }
     });
   }
@@ -1158,6 +1160,8 @@ class _ChartScreenState extends State<ChartScreen>
         _actualRange = [];
         _closedRangeBarCount = 0;
         _rangeHistoryTicks = [];
+        _rangeTimeline = null;
+        _rangeVerifiedThroughMs = null;
         _rangeBarEndTickIndices = [];
         _rangeBarTimestamps = [];
         _rangeOlderCursorMs = null;
@@ -1209,6 +1213,8 @@ class _ChartScreenState extends State<ChartScreen>
       _actualRange = [];
       _closedRangeBarCount = 0;
       _rangeHistoryTicks = [];
+      _rangeTimeline = null;
+      _rangeVerifiedThroughMs = null;
       _rangeBarEndTickIndices = [];
       _rangeBarTimestamps = [];
       _rangeOlderCursorMs = null;
@@ -1241,7 +1247,8 @@ class _ChartScreenState extends State<ChartScreen>
           }
           _rangePointCache[cacheKey] = point;
         }
-        final windowEnd = DateTime.now().toUtc().millisecondsSinceEpoch;
+        final windowEnd = widget.controller.marketNowUtc()
+            .subtract(_rangeHistoryLag).millisecondsSinceEpoch;
         final snapshot = await RangeStartupLoader.load(
           endMs: windowEnd,
           priceDistance: _rangeTicks * point,
@@ -1277,6 +1284,8 @@ class _ChartScreenState extends State<ChartScreen>
             // formed to make the chart useful.
             setState(() {
               _rangeHistoryTicks = page.ticks;
+              _rangeTimeline = page.timeline;
+              _rangeVerifiedThroughMs = page.toMs;
               _rangeOlderCursorMs = page.fromMs - 1;
               _actualRange = page.timeline.bars;
               _closedRangeBarCount = page.timeline.closedBarCount;
@@ -1378,6 +1387,87 @@ class _ChartScreenState extends State<ChartScreen>
     for (final alert in fired) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
         content: Text('تنبيه $_symbol: عبور ${alert.target} عند إغلاق ${alert.triggeredPrice}')));
+    }
+  }
+
+  Future<void> _refreshMarketData({bool manual = false}) =>
+      _mode == ChartMode.range
+          ? _refreshRangeHistory(manual: manual)
+          : _refreshClosedCandles(manual: manual);
+
+  bool get _canRefreshRange => mounted && widget.active && _alertForeground &&
+      _mode == ChartMode.range && _rangeSourceSupported && _liveRequested &&
+      !_loading && !_olderLoading && !_replay && !_editingDrawing &&
+      _loadError == null && _rangeTimeline != null &&
+      _rangeVerifiedThroughMs != null && _rangeHistoryTicks.isNotEmpty;
+
+  Future<void> _refreshRangeHistory({required bool manual}) async {
+    final now = widget.controller.marketNowUtc();
+    if (!_canRefreshRange || _refreshingRange || _refreshState.blocked ||
+        (!manual && !_refreshState.canAttempt(now))) return;
+    final account = widget.controller.accountId;
+    final scope = widget.controller.ctraderScope;
+    final symbol = _selectedSymbol;
+    final point = _rangePointCache['$account:${symbol.code}'];
+    if (account == null || point == null) return;
+    final covered = _rangeVerifiedThroughMs!;
+    final target = now.subtract(_rangeHistoryLag).millisecondsSinceEpoch;
+    if (target <= covered) return;
+    final from = covered + 1;
+    final until = math.min(target, from + _rangeMaximumRefreshSpan.inMilliseconds - 1);
+    final revision = _loadRevision;
+    final snapshot = _rangeTimeline!;
+    final ticks = _rangeHistoryTicks;
+    bool stillCurrent() => _canRefreshRange && revision == _loadRevision &&
+        scope == widget.controller.ctraderScope && _rangeVerifiedThroughMs == covered &&
+        identical(_rangeTimeline, snapshot) && identical(_rangeHistoryTicks, ticks);
+
+    _refreshingRange = true;
+    try {
+      final suffix = await widget.controller.rangeTicksBetween(
+        symbol, fromMs: from, toMs: until);
+      if (!stillCurrent()) return;
+      final RangeBarTimeline timeline;
+      try {
+        timeline = await snapshot.appendVerifiedSuffix(
+          existingTicks: ticks, suffix: suffix, coveredThroughMs: covered,
+          fromMs: from, toMs: until, priceDistance: _rangeTicks * point,
+          maxTicks: RangeStartupLoader.maxStartupTicks,
+        );
+      } on MarketDataException catch (error) {
+        if (stillCurrent()) setState(() => _refreshState.failed(
+          now, error.message, integrity: true));
+        return;
+      }
+      if (!stillCurrent()) return;
+      setState(() {
+        _refreshState.succeeded(now);
+        // Always remember verified coverage, including a successful empty
+        // interval. Never advance the cursor on a failure or partial reply.
+        _rangeVerifiedThroughMs = until;
+        if (suffix.isEmpty) return;
+        final appended = timeline.bars.length - _actualRange.length;
+        _rangeHistoryTicks = [...ticks, ...suffix];
+        _rangeTimeline = timeline;
+        _actualRange = timeline.bars;
+        _closedRangeBarCount = timeline.closedBarCount;
+        _rangeBarEndTickIndices = timeline.endTickIndices;
+        _rangeBarTimestamps = timeline.endTimestamps;
+        if (appended > 0) {
+          _viewport = _viewport.afterAppending(appended,
+            preserveAnchor: _sharedCrosshairX != null);
+        }
+      });
+      unawaited(RangeTickStore.archiveVerifiedWindow(
+        account, symbol.code, suffix, fromMs: from, toMs: until,
+      ).then<void>((_) {}, onError: (Object _, StackTrace __) {}));
+    } on MarketDataException catch (error) {
+      if (stillCurrent()) setState(() => _refreshState.failed(now, error.message));
+    } catch (_) {
+      if (stillCurrent()) setState(() => _refreshState.failed(
+        now, 'تعذر تحديث تيكات المدى. بقي آخر تاريخ موثّق على الشارت.'));
+    } finally {
+      _refreshingRange = false;
     }
   }
 
@@ -1641,6 +1731,7 @@ class _ChartScreenState extends State<ChartScreen>
         _crosshair=null;
         _studyCrosshairX=null;
         _rangeHistoryTicks = combined;
+        _rangeTimeline = timeline;
         _rangeOlderCursorMs = fromMs - 1;
         _actualRange = timeline.bars;
         _closedRangeBarCount = timeline.closedBarCount;
@@ -1868,6 +1959,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _seekReplay(int requestedCount, {
     bool followCursor = false, bool keepIntrabarInterval = false,
+    bool keepPlayback = false,
   }) {
     if (!_replay) return;
     if (_totalBars < 1) return;
@@ -1883,11 +1975,17 @@ class _ChartScreenState extends State<ChartScreen>
         content: Text(_replayTradeCutoffWarning)));
       return;
     }
-    _momentum.stop();
+    final wasPlaying = _playing;
+    final openBefore = _training.openTradeCount;
+    if (!keepPlayback) _momentum.stop();
     setState(() {
-      if (!keepIntrabarInterval || next >= _totalBars) _stopPlayback();
+      if ((!keepPlayback && !keepIntrabarInterval) || next >= _totalBars) {
+        _stopPlayback();
+      }
       _replayAnchorScope = null;
-      _clearReplayIntrabarWindow(keepMode: keepIntrabarInterval);
+      if (!keepPlayback || keepIntrabarInterval) {
+        _clearReplayIntrabarWindow(keepMode: keepIntrabarInterval);
+      }
       _training.moveTo(_replayMarketCandles, next);
       _viewport = followCursor ? _viewport.jumpToLatest() :
         _viewport.afterReplaySeek(oldCount: _visibleThrough,
@@ -1896,7 +1994,11 @@ class _ChartScreenState extends State<ChartScreen>
       _studyCrosshairX = null;
       _visibleThrough = next;
     });
-    _scheduleTrainingSave();
+    if ((wasPlaying && !_playing) || openBefore != _training.openTradeCount) {
+      _recordTraining();
+    } else {
+      _scheduleTrainingSave();
+    }
   }
 
   void _setReplaySpeed(ReplayPlaybackSpeed speed) {
@@ -2221,7 +2323,8 @@ class _ChartScreenState extends State<ChartScreen>
       _recordTraining(); // Commit the last revealed cursor on manual pause.
       return;
     }
-    if (_visibleThrough >= _totalBars ||
+    if (!mounted || !widget.active || !_alertForeground || !_replay ||
+        _visibleThrough >= _totalBars ||
         (_hasReplayIntrabarInterval && _activeIntrabarWindow == null &&
           !(resumePendingInterval && _replayIntrabarLoading))) return;
     setState(() {
@@ -2233,7 +2336,7 @@ class _ChartScreenState extends State<ChartScreen>
           !_replay || _visibleThrough >= _totalBars) {
         timer.cancel();
         if (mounted) {
-          setState(() => _playing = false);
+          setState(_stopPlayback);
           _recordTraining(); // Final cursor reached; flush the current session.
         }
         return;
@@ -2242,16 +2345,7 @@ class _ChartScreenState extends State<ChartScreen>
         _advanceIntrabarReplay();
         return;
       }
-      final openBefore = _training.openTradeCount;
-      setState(() {
-        _training.moveTo(_replayMarketCandles, _visibleThrough + 1);
-        _viewport = _viewport.afterReplaySeek(oldCount: _visibleThrough,
-          newCount: _visibleThrough + 1, plotWidth: _momentumPlotWidth);
-        _crosshair = null;
-        _studyCrosshairX = null;
-        _visibleThrough++;
-      });
-      if (openBefore != _training.openTradeCount) _recordTraining();
+      _seekReplay(_visibleThrough + 1, keepPlayback: true);
     });
   }
 
@@ -2330,6 +2424,8 @@ class _ChartScreenState extends State<ChartScreen>
       _actualRange = [];
       _closedRangeBarCount = 0;
       _rangeHistoryTicks = [];
+      _rangeTimeline = null;
+      _rangeVerifiedThroughMs = null;
       _rangeBarEndTickIndices = [];
       _rangeBarTimestamps = [];
       _rangeOlderCursorMs = null;
@@ -5291,7 +5387,7 @@ class _ChartScreenState extends State<ChartScreen>
             Expanded(child: Text(_refreshState.message!, maxLines: 2,
               overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11))),
             TextButton(onPressed: _refreshState.blocked ? _loadRealHistory :
-              () => _refreshClosedCandles(manual: true),
+              () => _refreshMarketData(manual: true),
               child: Text(_refreshState.blocked ? 'إعادة تحميل التاريخ' : 'إعادة الاتصال')),
           ]),
         ),
