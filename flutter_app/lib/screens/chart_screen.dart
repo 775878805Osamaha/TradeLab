@@ -2605,7 +2605,7 @@ class _ChartScreenState extends State<ChartScreen>
     try {
       var bars = await widget.controller.history(symbol, frame);
       if (!current()) return;
-      if (bars.isNotEmpty && bars.first.timestamp >= anchor) {
+      if (bars.isEmpty || bars.first.timestamp + targetMs > anchor) {
         // One bounded historical fetch around the cursor, with verified bars
         // on both sides when available. Do not splice disjoint windows.
         final until = math.min(anchor + targetMs * 96,

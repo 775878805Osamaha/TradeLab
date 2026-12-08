@@ -20,15 +20,23 @@ import 'package:tradelab_flutter/replay/replay_playback_speed.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('intraday timeframe switch preserves the visible Replay time',
+  for (final latestPageEmpty in [false, true]) {
+  testWidgets('intraday timeframe switch preserves the visible Replay time (empty latest page: $latestPageEmpty)',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     final base = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
+    var boundedRequests = 0;
     final controller = MarketController(api: MarketApi(client: MockClient((request) async {
       if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
       final minutes = request.url.queryParameters['interval'] == '5m' ? 5 : 1;
       final step = minutes * 60000;
+      if (minutes == 5 && latestPageEmpty) {
+        final endTime = request.url.queryParameters['endTime'];
+        if (endTime == null) return http.Response('[]', 200);
+        boundedRequests++;
+        expect(int.parse(endTime), base + 15 * 60000 + 96 * step - 1);
+      }
       return http.Response(jsonEncode([
         for (var i=0; i < 30 ~/ minutes; i++)
           [base + i*step, '${100 + i*minutes}', '${105 + i*minutes}',
@@ -62,6 +70,7 @@ void main() {
     await tester.tap(find.byKey(const Key('favorite-timeframe-5m')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('replay-play-pause')), findsOneWidget);
+    expect(boundedRequests, latestPageEmpty ? 1 : 0);
     expect(candles(), hasLength(3));
     expect(candles().last.close, 113);
     expect(candles().any((bar) => bar.open >= 115), isFalse);
@@ -72,6 +81,8 @@ void main() {
     await tester.tap(find.byTooltip('إغلاق Replay'));
     await tester.pumpAndSettle();
   });
+
+  }
 
   test('Replay timeframe switch exposes only closes at or before the cursor', () {
     final candle = TradeCandle(11, 14, 9, 12);
