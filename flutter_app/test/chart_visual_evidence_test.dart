@@ -64,7 +64,7 @@ http.Response _evidenceKlines(Uri uri) {
     final close = open + (i.isEven ? 15 : -12);
     return [ms, open.toStringAsFixed(2), (math.max(open, close) + 8).toStringAsFixed(2),
       (math.min(open, close) - 8).toStringAsFixed(2),
-      close.toStringAsFixed(2), '1', ms + period - 1];
+      close.toStringAsFixed(2), (4 + i % 19 + (i % 13 == 0 ? 24 : 0)).toString(), ms + period - 1];
   })), 200);
 }
 
@@ -325,6 +325,29 @@ void main() {
             reason: 'Drawing rail must stay readable in both themes');
         }
         await capture('initial');
+        final indicatorButton = find.byKey(const Key('chart-header-indicator-action'));
+        final volumeToggle = find.byKey(const Key('analysis-source-volume-toggle'));
+        Future<void> toggleVolume() async {
+          await tester.ensureVisible(indicatorButton);
+          await tester.tap(indicatorButton);
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(volumeToggle);
+          await tester.tap(volumeToggle);
+          await tester.pumpAndSettle();
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
+        dynamic pricePainter() => tester.widget<CustomPaint>(find.descendant(
+            of: chart, matching: find.byType(CustomPaint)).first).painter;
+        final scaleBefore = pricePainter().priceScale;
+        await toggleVolume();
+        expect(pricePainter().volumeLabel, 'حجم التداول');
+        expect(pricePainter().closedVolumeCount, greaterThan(0));
+        expect(pricePainter().priceScale.minimum, scaleBefore.minimum);
+        expect(pricePainter().priceScale.maximum, scaleBefore.maximum);
+        await capture('source-volume');
+        await toggleVolume();
+        expect(pricePainter().volumeLabel, isNull);
         final railToggle=find.byKey(const Key('chart-toggle-drawing-rail'));
         final railViewport=viewport();
         await tester.tap(railToggle);await tester.pumpAndSettle();
