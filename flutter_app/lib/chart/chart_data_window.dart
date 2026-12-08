@@ -11,8 +11,9 @@ class ChartDataWindow {
   ChartDataWindow({required List<TradeCandle> candles,required List<int> timestamps,
     required Map<String,List<double?>> series,required this.symbol,required this.source,
     required this.timeframe,required this.replay,required int selected,
-    this.priceKind='OHLC', List<TradeCandle>? sourceCandles})
+    this.priceKind='OHLC', List<TradeCandle>? sourceCandles, int? closedCount})
     : candles=List.unmodifiable(candles),
+      closedCount=(closedCount??candles.length).clamp(0,candles.length).toInt(),
       sourceCandles=sourceCandles==null?null:List<TradeCandle>.unmodifiable(sourceCandles.take(candles.length)),
       timestamps=List.unmodifiable(timestamps.take(candles.length)),
       series=Map.unmodifiable({for(final e in series.entries)
@@ -30,6 +31,11 @@ class ChartDataWindow {
   final bool replay;
   final int initial;
   int get count=>candles.length;
+  /// All remaining visible rows are provisional, not finalized OHLC.
+  final int closedCount;
+  bool isProvisional(int index)=>index>=closedCount&&index<count;
+  bool canExportRange(int start,int end)=>start>=0&&end>=start&&
+    end<closedCount&&end-start+1<=maxExportRows;
   String? timestampAt(int index){
     if(index<0||index>=count||index>=timestamps.length||timestamps[index]<=0||
       timestamps[index]>8640000000000000)return null;
@@ -87,7 +93,7 @@ class ChartDataWindow {
   /// Source prices only. Time gaps are diagnostic observations, not proof
   /// of missing trades: session closures can create the same pattern.
   ChartGapEvidence? gapAt(int index){
-    if(index<=0||index>=count)return null;
+    if(index<=0||index>=closedCount)return null;
     if(priceKind=='Heikin-Ashi'&&!hasSourcePrices)return null;
     final bars=hasSourcePrices?sourceCandles!:candles;
     final previous=bars[index-1].close,open=bars[index].open;
@@ -112,6 +118,7 @@ class ChartDataWindow {
     return [
       'Symbol\t$symbol','Source\t$source','Interval\t$timeframe',
       'UTC\t${timestampAt(index)??"—"}','Replay\t$replay','Price kind\t$priceKind',
+      if (isProvisional(index)) 'Candle status\tProvisional',
       for(final e in valuesAt(index).entries)'${e.key}\t${format(e.value)}',
       if (gap != null) ...[
         'Previous UTC\t${timestampAt(index - 1) ?? "—"}',
@@ -196,6 +203,7 @@ class ChartDataWindow {
   /// Cap clipboard export size explicitly rather than silently truncating.
   String csv(int start,int end){
     _validateRange(start,end);
+    if(end>=closedCount)throw StateError('CSV requires fully closed candles');
     if(end-start+1>maxExportRows)throw RangeError('Export limit exceeded');
     final columns=[...baseColumns,if(hasSourcePrices)...sourceColumns,
       ...series.keys.where((k)=>!baseColumns.contains(k)&&!sourceColumns.contains(k))];

@@ -2455,6 +2455,12 @@ class _ChartScreenState extends State<ChartScreen>
           quotes: LivePaperQuoteProvider(widget.controller), journal: journal)));
   }
 
+  int _closedDisplayedCandleCount(int displayedCount) {
+    final closed = _replay ? _visibleThrough :
+        _mode == ChartMode.range ? _closedRangeBarCount : displayedCount;
+    return math.min(closed, displayedCount);
+  }
+
   List<TradeCandle> get _displayCandles {
     // No synthetic or demo chart may be rendered before broker authorization.
     // Binance crypto candles are allowed independently of cTrader.
@@ -2831,6 +2837,7 @@ class _ChartScreenState extends State<ChartScreen>
       timeframe:_mode==ChartMode.range?'Range':_timeframe,replay:_replay,
       priceKind:mode==ChartMode.heikinAshi?'Heikin-Ashi':mode==ChartMode.range?'BID Range':'OHLC',
       sourceCandles:mode==ChartMode.heikinAshi?_actualCandles:null,
+      closedCount:_closedDisplayedCandleCount(candles.length),
       selected:readout.index);
     final selected=await Navigator.of(context).push(MaterialPageRoute<ChartDataSelection>(
       builder:(_)=>ChartDataWindowPage(data:window)));
@@ -2864,8 +2871,7 @@ class _ChartScreenState extends State<ChartScreen>
   Future<void> _goToChartDate() async {
     _momentum.stop();
     final timestamps = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
-    int searchableCount() => _replay
-        ? math.min(_visibleThrough, _displayCandles.length) : _displayCandles.length;
+    int searchableCount() => _closedDisplayedCandleCount(_displayCandles.length);
     final count = math.min(searchableCount(), timestamps.length);
     if (count == 0 || timestamps.first <= 0 || timestamps[count - 1] <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -6251,7 +6257,10 @@ class _ChartScreenState extends State<ChartScreen>
                   String f(double value) => ChartPriceTextFormatter.price(value, digits);
                   final change = readout.change;
                   final percent = readout.percent;
-                  return Text('O ${f(c.open)}  H ${f(c.high)}  L ${f(c.low)}  C ${f(c.close)}'
+                  final provisional =
+                      readout.index >= _closedDisplayedCandleCount(candles.length);
+                  return Text('${provisional ? 'قيد التكوين · ' : ''}'
+                    'O ${f(c.open)}  H ${f(c.high)}  L ${f(c.low)}  C ${f(c.close)}'
                     '${change == null || percent == null ? "" : "  ${change >= 0 ? '+' : ''}${f(change)} (${percent.toStringAsFixed(2)}%)"}',
                     textDirection: TextDirection.ltr, maxLines: 2,
                     overflow: TextOverflow.ellipsis,

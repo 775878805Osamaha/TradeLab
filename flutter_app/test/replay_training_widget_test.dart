@@ -332,6 +332,7 @@ void main() {
     expect(candles().last.high,105);
     expect(candles().last.low,102);
     expect(candles().last.close,104);
+    expect(find.textContaining('قيد التكوين · O'), findsOneWidget);
     expect(firstCandleX(), closeTo(inspectedX, 1e-8),
       reason: 'A partial candle must not snap the historical viewport');
     await tester.tap(more);
@@ -360,6 +361,7 @@ void main() {
     expect(candles().length,4);
     expect(candles().last.high,110);
     expect(candles().last.close,109);
+    expect(find.textContaining('قيد التكوين · O'), findsNothing);
     expect(firstCandleX(), closeTo(inspectedX, 1e-8),
       reason: 'Replacing a preview with the verified candle must not shift history');
     expect(windows,3);
