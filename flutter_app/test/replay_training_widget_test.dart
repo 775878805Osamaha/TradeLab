@@ -21,14 +21,15 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   for (final scenario in ['latest', 'empty latest', 'seek during request', 'round trip',
-    'round trip after rewind', 'unavailable target', 'mobile zoom']) {
+    'round trip after rewind', 'unavailable target', 'mobile zoom', 'cancel request']) {
   testWidgets('intraday timeframe switch preserves the visible Replay time ($scenario)',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     final base = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
     final latestPageEmpty = scenario == 'empty latest';
-    final delayed = scenario == 'seek during request';
+    final cancel = scenario == 'cancel request';
+    final delayed = scenario == 'seek during request' || cancel;
     final rewind = scenario == 'round trip after rewind';
     final roundTrip = scenario == 'round trip' || rewind;
     final unavailable = scenario == 'unavailable target';
@@ -107,11 +108,22 @@ void main() {
     }
     if (delayed) {
       expect(newFrameRequests, 1);
-      await tester.tap(find.byTooltip('تقدم شمعة'));
-      await tester.pumpAndSettle();
-      expect(candles(), hasLength(16));
-      await tester.tap(find.byTooltip('رجوع شمعة'));
-      await tester.pumpAndSettle();
+      final waiting = find.byKey(const Key('replay-timeframe-pending'));
+      expect(waiting, findsOneWidget);
+      expect(candles(), hasLength(15));
+      if (cancel) {
+        await tester.tap(find.byKey(const Key('timeframe-picker')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('favorite-timeframe-1m')));
+        await tester.pumpAndSettle();
+      } else {
+        await tester.tap(find.byTooltip('تقدم شمعة'));
+        await tester.pumpAndSettle();
+        expect(candles(), hasLength(16));
+        await tester.tap(find.byTooltip('رجوع شمعة'));
+        await tester.pumpAndSettle();
+      }
+      expect(waiting, findsNothing);
       expect(candles(), hasLength(15));
       releaseFirstFrame.complete();
       await tester.pumpAndSettle();

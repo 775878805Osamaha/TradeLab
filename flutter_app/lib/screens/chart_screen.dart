@@ -163,6 +163,7 @@ class _ChartScreenState extends State<ChartScreen>
   String _symbol = 'XAUUSD';
   String _timeframe = '1m';
   int _replayFrameRequest = 0;
+  String? _pendingReplayFrame;
   (MarketBar, String, int)? _replayFrameAnchor;
   List<String> _favoriteTimeframes = List.of(ChartNavigation.defaults);
   int _timeframeFavoritesRevision = 0;
@@ -191,6 +192,8 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _clearReplayIntrabarWindow({bool keepMode = false}) {
     _replayFrameAnchor = null;
+    _pendingReplayFrame = null;
+    _replayFrameRequest++;
     if (!keepMode) {
       if (_hasReplayIntrabarInterval) _stopPlayback();
       _replayUpdateInterval = null;
@@ -880,6 +883,8 @@ class _ChartScreenState extends State<ChartScreen>
   // Resume only closed-bar synchronization, never unattended Replay.
   void _pauseChartActivity(){
     _marketRefreshEpoch++;
+    _pendingReplayFrame = null;
+    _replayFrameRequest++;
     _momentum.stop();
     if (_playing) _stopPlayback();
     if (_replay) _recordTraining();
@@ -909,7 +914,7 @@ class _ChartScreenState extends State<ChartScreen>
     if(state==AppLifecycleState.resumed){
       if(widget.active)_scheduleForegroundRefresh();
     }else{
-      if(_playing){setState(_pauseChartActivity);}
+      if(_playing || _pendingReplayFrame != null){setState(_pauseChartActivity);}
       else{_pauseChartActivity();}
     }
   }
@@ -2037,6 +2042,7 @@ class _ChartScreenState extends State<ChartScreen>
     // immediately returns to the original candle before history completes.
     if (next != _visibleThrough) {
       _replayFrameRequest++;
+      _pendingReplayFrame = null;
       _replayFrameAnchor = null;
     }
     final wasPlaying = _playing;
@@ -2579,6 +2585,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   Future<void> _switchReplayFrame(String frame) async {
     final request = ++_replayFrameRequest;
+    if (_pendingReplayFrame != null) setState(() => _pendingReplayFrame = null);
     if (frame == _timeframe || !_replay) return;
     void explain(String message) => ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)));
@@ -2604,7 +2611,10 @@ class _ChartScreenState extends State<ChartScreen>
       explain('تغيير الإطار مع تثبيت موضع Replay متاح للشموع الزمنية داخل اليوم.');
       return;
     }
-    if (_playing) setState(_stopPlayback);
+    setState(() {
+      if (_playing) _stopPlayback();
+      _pendingReplayFrame = frame;
+    });
     _momentum.stop();
     final revision = _loadRevision, epoch = _marketRefreshEpoch;
     final scope = _alertScope, visible = _visibleThrough;
@@ -2667,6 +2677,10 @@ class _ChartScreenState extends State<ChartScreen>
       });
     } catch (_) {
       if (current()) explain('تعذر جلب شموع الإطار من المصدر. بقيت جلسة Replay كما هي.');
+    } finally {
+      if (mounted && request == _replayFrameRequest && _pendingReplayFrame != null) {
+        setState(() => _pendingReplayFrame = null);
+      }
     }
   }
 
@@ -5340,11 +5354,25 @@ class _ChartScreenState extends State<ChartScreen>
             style: TextButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               minimumSize: const Size(0, 48)),
-            child: Text(_timeframe == '1m' ? '1 دق' : _timeframe,
-              maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: Theme.of(context).colorScheme.onSurface)),
+            child: Semantics(
+              liveRegion: _pendingReplayFrame != null,
+              label: _pendingReplayFrame == null ? null
+                  : 'جارٍ جلب إطار $_pendingReplayFrame للري بلاي',
+              child: SizedBox(width: 40, height: 44, child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  Text(_timeframe == '1m' ? '1 دق' : _timeframe,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: Theme.of(context).colorScheme.onSurface)),
+                  if (_pendingReplayFrame != null)
+                    Positioned(bottom: 1, child: Icon(Icons.hourglass_top,
+                      key: const Key('replay-timeframe-pending'),
+                      size: 11, color: Theme.of(context).colorScheme.primary)),
+                ],
+              )),
+            ),
           )),
           // Whole action slots fit at rest in both directions; extra tools
           // remain available through the same horizontal scroll surface.
