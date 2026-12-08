@@ -675,7 +675,7 @@ void main() {
     await tester.ensureVisible(replayToggle);
     await tester.tap(replayToggle);
     await tester.pumpAndSettle();
-    final replayCount = (currentPainter().candles as List<TradeCandle>).length;
+    final replayCount = (currentPainter().candles as List<Object?>).length;
     expect(replayCount, 60);
     final replayViewport = currentPainter().viewport as ChartViewport;
     await openExactMinute();
@@ -685,7 +685,7 @@ void main() {
     expect(find.text('لا توجد شمعة مُغلقة في الدقيقة المحددة ضمن التاريخ المعروض.'),
       findsOneWidget);
     expect(currentPainter().viewport, same(replayViewport));
-    expect((currentPainter().candles as List<TradeCandle>).length, replayCount);
+    expect((currentPainter().candles as List<Object?>).length, replayCount);
     expect(requests, 1);
     expect(tester.takeException(), isNull);
   });
