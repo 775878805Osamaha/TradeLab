@@ -163,6 +163,7 @@ class _ChartScreenState extends State<ChartScreen>
   String _symbol = 'XAUUSD';
   String _timeframe = '1m';
   int _replayFrameRequest = 0;
+  (MarketBar, String, int)? _replayFrameAnchor;
   List<String> _favoriteTimeframes = List.of(ChartNavigation.defaults);
   int _timeframeFavoritesRevision = 0;
   Future<void> _timeframeWrites = Future.value();
@@ -189,6 +190,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _clearReplayIntrabarWindow({bool keepMode = false}) {
+    _replayFrameAnchor = null;
     if (!keepMode) {
       if (_hasReplayIntrabarInterval) _stopPlayback();
       _replayUpdateInterval = null;
@@ -2033,7 +2035,10 @@ class _ChartScreenState extends State<ChartScreen>
     }
     // A seek invalidates an outstanding frame change even if the trader
     // immediately returns to the original candle before history completes.
-    if (next != _visibleThrough) _replayFrameRequest++;
+    if (next != _visibleThrough) {
+      _replayFrameRequest++;
+      _replayFrameAnchor = null;
+    }
     final wasPlaying = _playing;
     final openBefore = _training.openTradeCount;
     if (!keepPlayback) _momentum.stop();
@@ -2586,8 +2591,14 @@ class _ChartScreenState extends State<ChartScreen>
       return;
     }
     if (_visibleThrough < 1 || _visibleThrough > _actualBars.length) return;
-    final anchor = ReplayFrameBoundary.confirmedThrough(
-      _actualBars[_visibleThrough - 1], _timeframe);
+    final visibleBar = _actualBars[_visibleThrough - 1];
+    final remembered = _replayFrameAnchor;
+    // A coarse frame may stop before the last instant proven by the finer
+    // source. Keep that instant only while the same confirmed bar is active.
+    final anchor = remembered != null && identical(remembered.$1, visibleBar) &&
+            remembered.$2 == _timeframe
+        ? remembered.$3
+        : ReplayFrameBoundary.confirmedThrough(visibleBar, _timeframe);
     final targetMs = ChartTimeGap.nominalMs(frame);
     if (anchor == null || targetMs == null || _mode != ChartMode.candles) {
       explain('تغيير الإطار مع تثبيت موضع Replay متاح للشموع الزمنية داخل اليوم.');
@@ -2642,6 +2653,7 @@ class _ChartScreenState extends State<ChartScreen>
         _studyVerticalZoom.clear();
         _viewport = _freshViewport();
         _visibleThrough = cutoff;
+        _replayFrameAnchor = (bars[cutoff - 1], frame, anchor);
         _training.clear();
         _training.moveTo(_replayMarketCandles, cutoff);
         _trainingSourceKey = '$_alertScope:${_mode.name}';

@@ -20,7 +20,8 @@ import 'package:tradelab_flutter/replay/replay_playback_speed.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  for (final scenario in ['latest', 'empty latest', 'seek during request']) {
+  for (final scenario in ['latest', 'empty latest', 'seek during request', 'round trip',
+    'round trip after rewind', 'unavailable target']) {
   testWidgets('intraday timeframe switch preserves the visible Replay time ($scenario)',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
@@ -28,6 +29,9 @@ void main() {
     final base = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
     final latestPageEmpty = scenario == 'empty latest';
     final delayed = scenario == 'seek during request';
+    final rewind = scenario == 'round trip after rewind';
+    final roundTrip = scenario == 'round trip' || rewind;
+    final unavailable = scenario == 'unavailable target';
     final releaseFirstFrame = Completer<void>();
     var newFrameRequests = 0;
     var boundedRequests = 0;
@@ -35,6 +39,7 @@ void main() {
       if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
       final minutes = request.url.queryParameters['interval'] == '5m' ? 5 : 1;
       final step = minutes * 60000;
+      if (minutes == 5 && unavailable) return http.Response('[]', 200);
       if (minutes == 5 && ++newFrameRequests == 1 && delayed) {
         await releaseFirstFrame.future;
       }
@@ -72,10 +77,25 @@ void main() {
     }
     final before = candles().length;
     expect(before, 15);
+    if (roundTrip) {
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byTooltip('تقدم شمعة'));
+        await tester.pumpAndSettle();
+      }
+      expect(candles(), hasLength(17));
+    }
     await tester.tap(find.byKey(const Key('timeframe-picker')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('favorite-timeframe-5m')));
     await tester.pumpAndSettle();
+    if (unavailable) {
+      expect(candles(), hasLength(15));
+      expect(candles().last.close, 117);
+      expect(find.textContaining('بقي الإطار الحالي'), findsOneWidget);
+      await tester.tap(find.byTooltip('إغلاق Replay'));
+      await tester.pumpAndSettle();
+      return;
+    }
     if (delayed) {
       expect(newFrameRequests, 1);
       await tester.tap(find.byTooltip('تقدم شمعة'));
@@ -98,6 +118,22 @@ void main() {
     expect(candles(), hasLength(3));
     expect(candles().last.close, 113);
     expect(candles().any((bar) => bar.open >= 115), isFalse);
+    if (roundTrip) {
+      if (rewind) {
+        await tester.tap(find.byTooltip('رجوع شمعة'));
+        await tester.pumpAndSettle();
+        expect(candles(), hasLength(2));
+      }
+      await tester.tap(find.byKey(const Key('timeframe-picker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('favorite-timeframe-1m')));
+      await tester.pumpAndSettle();
+      expect(candles(), hasLength(rewind ? 10 : 17));
+      expect(candles().last.close, rewind ? 112 : 119);
+      await tester.tap(find.byTooltip('إغلاق Replay'));
+      await tester.pumpAndSettle();
+      return;
+    }
     await tester.tap(find.byTooltip('تقدم شمعة'));
     await tester.pumpAndSettle();
     expect(candles(), hasLength(4));
