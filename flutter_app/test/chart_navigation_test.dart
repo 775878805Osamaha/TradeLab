@@ -110,6 +110,19 @@ void main() {
     expect(sampled, {6, 7, 8, 9});
   });
 
+  test('Replay start bounds exclude the last closed bar, forming bars, and unrevealed history', () {
+    final opens = [for (var hour = 0; hour < 6; hour++) stamp(1, hour)];
+    int count({int closed = 5, int bars = 6, int? revealed}) =>
+      ChartNavigation.replayStartCount(timestamps: opens,
+        candleCount: bars, closedCount: closed, revealedCount: revealed);
+    expect(count(), 4);
+    expect(count(revealed: 2), 2);
+    expect(count(revealed: 6), 4);
+    expect(count(bars: 3), 3);
+    expect(count(closed: 1), 0);
+    expect(count(closed: 0), 0);
+  });
+
   test('nearest Replay time uses the visible prefix, earlier tie and real gaps', () {
     final timestamps = [stamp(1, 1), stamp(1, 3), stamp(1, 6), stamp(1, 8)];
     DateTime hour(int h, [int m = 0]) => DateTime.utc(2026,1,1,h,m);

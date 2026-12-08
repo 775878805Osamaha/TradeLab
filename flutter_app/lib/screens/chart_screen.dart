@@ -2316,25 +2316,51 @@ class _ChartScreenState extends State<ChartScreen>
     trade.entryIndex >= cutoff || (trade.exitIndex != null && trade.exitIndex! >= cutoff));
 
   Future<void> _chooseReplayStartByDate() async {
-    if (!_replay || !_canChooseReplayAnchor) return;
+    if (!_canChooseReplayAnchor) return;
+    final wasReplay = _replay;
     final mode = _mode;
     final revision = _loadRevision;
     final visible = _visibleThrough;
     final session = _trainingSessionId;
+    final scope = _alertScope;
+    final brokerRevision = widget.controller.ctraderScope;
     final timestamps = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
-    final offered = math.min(timestamps.length, math.min(visible, _totalBars - 1));
-    if (offered < 1 || timestamps.first <= 0 || timestamps[offered - 1] <= 0) return;
+    final candles = _replayMarketCandles;
+    final offered = ChartNavigation.replayStartCount(
+      timestamps: timestamps, candleCount: candles.length,
+      closedCount: _totalBars, revealedCount: wasReplay ? visible : null);
+    if (offered == 0) {
+      _rangeNavigationNotice('لا تتوفر شمعتان مؤكدتان لاختيار بداية Replay بالتاريخ.');
+      return;
+    }
+    final digits = _marketReadoutDigits(_priceScale(
+      _displayCandles, _momentumPlotWidth, 1));
     final index = await showDialog<int>(context: context,
       builder: (_) => _ReplayStartTimeDialog(
-        timestamps: timestamps, offeredCount: offered,
-        blocked: (index) => _replayCutoffWouldChangeTrades(index + 1)));
-    if (index == null || !mounted || !_replay || _mode != mode ||
-        revision != _loadRevision || session != _trainingSessionId ||
-        visible != _visibleThrough || index < 0 || index >= offered ||
-        index >= _totalBars - 1 || _replayCutoffWouldChangeTrades(index + 1)) return;
+        timestamps: timestamps, offeredCount: offered, chartZone: _symbolSettings.timeZone,
+        rangeMode: mode == ChartMode.range,
+        closeAt: (index) => ChartPriceTextFormatter.price(candles[index].close, digits),
+        blocked: (index) => wasReplay && _replayCutoffWouldChangeTrades(index + 1)));
+    if (index == null || !mounted || !widget.active || _replay != wasReplay ||
+        !_canChooseReplayAnchor || _mode != mode || revision != _loadRevision ||
+        _alertScope != scope || (_selectedSymbol.source == TradeSource.ctrader &&
+          brokerRevision != widget.controller.ctraderScope) ||
+        (wasReplay && (session != _trainingSessionId || visible != _visibleThrough)) ||
+        index < 0 || index >= offered || index >= _totalBars - 1 ||
+        (wasReplay && _replayCutoffWouldChangeTrades(index + 1))) return;
     final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
-    if (!identical(timestamps, current)) return;
-    _seekReplay(index + 1, followCursor: true);
+    final actual = _replayMarketCandles;
+    if (index >= current.length || index >= actual.length ||
+        timestamps[index] != current[index] || candles[index].close != actual[index].close ||
+        (mode == ChartMode.range && !identical(timestamps, current))) {
+      _rangeNavigationNotice('تغيرت بيانات الشمعة أثناء الاختيار. أعد معاينتها قبل بدء Replay.');
+      return;
+    }
+    if (wasReplay) {
+      _seekReplay(index + 1, followCursor: true);
+    } else {
+      _toggleReplay(startThrough: index + 1);
+    }
   }
 
   void _toggleReplay({int? startThrough}) {
@@ -3012,6 +3038,10 @@ class _ChartScreenState extends State<ChartScreen>
           SimpleDialogOption(key: const Key('chart-go-range'),
             onPressed: () => Navigator.pop(context, _ChartDateDestination.range),
             child: const Text('نطاق مخصص')),
+          if (!wasReplay && _canChooseReplayAnchor)
+            SimpleDialogOption(key: const Key('chart-go-replay-at-time'),
+              onPressed: () => Navigator.pop(context, _ChartDateDestination.replayStart),
+              child: const Text('بدء Replay بتاريخ ووقت')),
           if (fixedStep != null) ...[
             const Divider(),
             const Padding(padding: EdgeInsets.symmetric(horizontal: 24),
@@ -3025,6 +3055,10 @@ class _ChartScreenState extends State<ChartScreen>
           ],
         ]));
     if (destination == null || !stillCurrent()) return;
+    if (destination == _ChartDateDestination.replayStart) {
+      await _chooseReplayStartByDate();
+      return;
+    }
     final ChartViewport target;
     int? selectedMinuteIndex;
     final duration = destination.duration;
@@ -7818,7 +7852,7 @@ class _CandleChartPainter extends CustomPainter {
 }
 
 enum _ChartDateDestination {
-  day(), minute(), range(),
+  day(), minute(), range(), replayStart(),
   halfHour(Duration(minutes: 30), 'آخر 30 دقيقة'),
   fourHours(Duration(hours: 4), 'آخر 4 ساعات'),
   dayWindow(Duration(days: 1), 'آخر 24 ساعة'),
@@ -7987,9 +8021,13 @@ class _ChartDateRangeDialogState extends State<_ChartDateRangeDialog> {
 /// The requested minute and actual candle can differ on sparse sessions.
 class _ReplayStartTimeDialog extends StatefulWidget {
   const _ReplayStartTimeDialog({required this.timestamps,
-    required this.offeredCount, required this.blocked});
+    required this.offeredCount, required this.chartZone, required this.rangeMode,
+    required this.closeAt, required this.blocked});
   final List<int> timestamps;
   final int offeredCount;
+  final ChartTimeZone chartZone;
+  final bool rangeMode;
+  final String Function(int) closeAt;
   final bool Function(int) blocked;
 
   @override
@@ -8001,9 +8039,13 @@ class _ReplayStartTimeDialogState extends State<_ReplayStartTimeDialog> {
   int? _candidate;
   String? _error;
 
-  String _label(int index) => DateTime.fromMillisecondsSinceEpoch(
-    widget.timestamps[index], isUtc: true).toIso8601String().substring(0, 16)
-    .replaceFirst('T', ' ');
+  bool _useChartZone = false;
+  bool _snapped = false;
+  ChartTimeZone get _zone => _useChartZone ? widget.chartZone : ChartTimeZone.utc;
+
+  String _label(int index, {ChartTimeZone? zone, bool exact = false}) =>
+    (zone ?? _zone).displayDate(widget.timestamps[index]).toIso8601String()
+      .substring(0, exact && widget.rangeMode ? 23 : 16).replaceFirst('T', ' ');
 
   @override
   void dispose() {
@@ -8011,26 +8053,33 @@ class _ReplayStartTimeDialogState extends State<_ReplayStartTimeDialog> {
     super.dispose();
   }
 
-  void _preview(int? index, {String? error}) => setState(() {
+  void _preview(int? index, {String? error, bool snapped = false}) => setState(() {
     _candidate = null;
+    _snapped = false;
     if (index == null) {
       _error = error ?? 'الوقت خارج الشموع الظاهرة المتاحة للاختيار.';
     } else if (widget.blocked(index)) {
       _error = _ChartScreenState._replayTradeCutoffWarning;
     } else {
       _candidate = index;
+      _snapped = snapped;
       _error = null;
     }
   });
 
   void _previewTypedTime() {
-    final date = ChartNavigation.parseUtcMinute(_input.text);
-    if (date == null) {
-      _preview(null, error: 'اكتب التاريخ والوقت كما في المثال.');
+    final result = _readChartInputMinute(_input.text, _zone);
+    final instant = result.instant;
+    if (instant == null) {
+      _preview(null, error: result.error == _chartInvalidTime
+        ? 'اكتب التاريخ والوقت كما في المثال.' : result.error);
       return;
     }
-    _preview(ChartNavigation.nearestLoadedIndex(
-      widget.timestamps, widget.offeredCount, date));
+    final index = ChartNavigation.nearestLoadedIndex(
+      widget.timestamps, widget.offeredCount, instant);
+    final requestedMs = instant.millisecondsSinceEpoch;
+    _preview(index, snapped: index != null &&
+      widget.timestamps[index] ~/ 60000 != requestedMs ~/ 60000);
   }
 
   @override
@@ -8038,10 +8087,16 @@ class _ReplayStartTimeDialogState extends State<_ReplayStartTimeDialog> {
     key: const Key('replay-time-dialog-evidence'),
     child: AlertDialog(
     scrollable: true,
-    title: const Text('بداية Replay بالتاريخ (UTC)'),
+    title: Text('بداية Replay بالتاريخ (${_zone.nameArabic})'),
     content: Column(mainAxisSize: MainAxisSize.min, children: [
       const Text('تُعرض أقرب شمعة متاحة قبل تأكيد الاختيار.'),
-      const SizedBox(height: 10),
+      _ChartInputClock(chartZone: widget.chartZone, useChartZone: _useChartZone,
+        onChanged: () => setState(() {
+          _useChartZone = !_useChartZone;
+          _input.clear();
+          _candidate = null;
+          _error = null;
+        })),
       TextField(key: const Key('replay-time-input'), controller: _input,
         textDirection: TextDirection.ltr,
         decoration: InputDecoration(labelText: 'التاريخ والوقت', hintText: _label(0)),
@@ -8055,8 +8110,17 @@ class _ReplayStartTimeDialogState extends State<_ReplayStartTimeDialog> {
           _preview(0);
         }, child: const Text('أقدم شمعة متاحة')),
       ]),
-      if (_candidate case final index?) Text(_label(index),
-        key: const Key('replay-time-observed'), textDirection: TextDirection.ltr),
+      if (_candidate case final index?) ...[
+        if (_snapped) const Text('لا توجد شمعة في الدقيقة المدخلة. هذه أقرب شمعة متاحة.',
+          key: Key('replay-time-snapped')),
+        Text(_label(index, exact: true),
+          key: const Key('replay-time-observed'), textDirection: TextDirection.ltr),
+        if (_zone != ChartTimeZone.utc)
+          Text('${_label(index, zone: ChartTimeZone.utc, exact: true)} UTC',
+            key: const Key('replay-time-utc'), textDirection: TextDirection.ltr),
+        Text('إغلاق الشمعة: ${widget.closeAt(index)}',
+          key: const Key('replay-time-close'), textDirection: TextDirection.rtl),
+      ],
       if (_error case final error?) Text(error,
         style: TextStyle(color: Theme.of(context).colorScheme.error)),
     ]),

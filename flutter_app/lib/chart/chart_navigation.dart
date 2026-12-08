@@ -43,6 +43,18 @@ abstract final class ChartNavigation {
       ? date : null;
   }
 
+  /// Only confirmed candles are eligible. Keep one closed source bar
+  /// beyond the new start, and restrict reselecting to the revealed prefix.
+  static int replayStartCount({required List<int> timestamps,
+      required int closedCount, required int candleCount, int? revealedCount}) {
+    final count = math.min(
+      math.min(timestamps.length, candleCount),
+      math.min(closedCount - 1, revealedCount ?? closedCount),
+    );
+    return count > 0 && timestamps.first > 0 && timestamps[count - 1] > 0
+      ? count : 0;
+  }
+
   /// Uniformly pick an earlier revealed Replay cutoff (a candle count).
   /// The lower limit protects practice entries and exits already recorded.
   static int? randomEarlierCutoff({

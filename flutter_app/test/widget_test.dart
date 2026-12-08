@@ -1936,6 +1936,88 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('start Replay from live chart by Sana’a time at compact width',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'tradelab-chart-symbol-settings-v1':
+        const ChartSymbolSettings(timeZone: ChartTimeZone.sanaa).encode(),
+    });
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    var requests = 0;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      requests++;
+      return bars(60000, 100, omitIndex: 40);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(320, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+
+    final go = find.byTooltip('الانتقال إلى تاريخ');
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    final live = find.byKey(const Key('replay-play-pause'));
+    final pick = find.byKey(const Key('chart-go-replay-at-time'));
+    final input = find.byKey(const Key('replay-time-input'));
+    final confirm = find.byKey(const Key('replay-time-confirm'));
+    final preview = find.byKey(const Key('replay-time-preview'));
+    List<dynamic> candles() => (tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter as dynamic)
+      .candles as List<dynamic>;
+    Future<void> openTimeStart() async {
+      await tester.ensureVisible(go);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(pick);
+      await tester.tap(pick);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chart-input-clock')));
+      await tester.pumpAndSettle();
+    }
+    final initial = candles();
+    expect(initial.length, 99);
+    await openTimeStart();
+    await tester.enterText(input, '2026-01-01 04:39'); // Final closed bar.
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    expect(candles().length, initial.length);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(live, findsNothing);
+
+    await openTimeStart();
+    await tester.enterText(input, '٢٠٢٦-٠١-٠١ ٠٣:٤٠'); // Missing 00:40 UTC.
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('replay-time-snapped')), findsOneWidget);
+    expect(find.text('2026-01-01 03:39'), findsOneWidget);
+    expect(find.text('2026-01-01 00:39 UTC'), findsOneWidget);
+    expect(find.byKey(const Key('replay-time-close')), findsOneWidget);
+    expect(live, findsNothing);
+    expect(candles().length, initial.length);
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(live, findsOneWidget);
+    expect(candles().length, 40);
+    expect(candles().last, same(initial[39]));
+    expect(candles(), isNot(contains(initial[40])));
+    await tester.tap(find.byTooltip('تقدم شمعة'));
+    await tester.pumpAndSettle();
+    expect(candles().length, 41);
+    expect(candles().last, same(initial[40]));
+    expect(requests, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('analysis hub retains Binance candles and starts Replay without refetch',
       (tester) async {
     var historyRequests = 0;
