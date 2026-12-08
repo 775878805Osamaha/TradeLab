@@ -80,6 +80,20 @@ abstract final class ChartNavigation {
     return target - times[lower - 1] <= times[lower] - target ? lower - 1 : lower;
   }
 
+  /// Choose the finest supported frame that fits the plot without changing
+  /// candle geometry limits. History is still independently verified.
+  static String? fittingIntradayFrame({
+    required int spanMs, required int currentStepMs, required int capacity,
+    required Map<String, int> allowedSteps,
+  }) {
+    if (spanMs <= 0 || currentStepMs <= 0 || capacity < 2) return null;
+    final candidates = allowedSteps.entries.where((e) =>
+        e.value >= currentStepMs && e.value <= spanMs &&
+        (spanMs + e.value - 1) ~/ e.value <= capacity).toList()
+      ..sort((a,b)=>a.value.compareTo(b.value));
+    return candidates.isEmpty ? null : candidates.first.key;
+  }
+
   /// Latest fully loaded window ending at the last confirmed candle's
   /// nominal close. Search only confirmed opens; a market closure can
   /// remain empty in the domain and a truncated history is never fitted.

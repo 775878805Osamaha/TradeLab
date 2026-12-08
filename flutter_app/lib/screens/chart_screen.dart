@@ -165,6 +165,8 @@ class _ChartScreenState extends State<ChartScreen>
   String _timeframe = '1m';
   int _replayFrameRequest = 0;
   String? _pendingReplayFrame;
+  String? _pendingAutoRangeFrame;
+  int _autoRangeRequest = 0;
   (MarketBar, String, int)? _replayFrameAnchor;
   List<String> _favoriteTimeframes = List.of(ChartNavigation.defaults);
   int _timeframeFavoritesRevision = 0;
@@ -901,6 +903,8 @@ class _ChartScreenState extends State<ChartScreen>
   // Resume only closed-bar synchronization, never unattended Replay.
   void _pauseChartActivity(){
     _marketRefreshEpoch++;
+    _pendingAutoRangeFrame = null;
+    _autoRangeRequest++;
     _pendingReplayFrame = null;
     _replayFrameRequest++;
     _momentum.stop();
@@ -1517,6 +1521,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   bool get _canRefreshClosedCandles => mounted && widget.active &&
     _alertForeground && !_loading && !_olderLoading && !_replay &&
+    _pendingAutoRangeFrame == null &&
     !_editingDrawing && _liveRequested && _loadError == null &&
     _mode != ChartMode.range && _actualBars.isNotEmpty;
 
@@ -2495,8 +2500,9 @@ class _ChartScreenState extends State<ChartScreen>
 
   /// One atomic transition for watchlist, search and timeframe selection.
   /// Invalidate old requests even when the next feed cannot be accessed.
-  void _changeChartContext({String? symbol, String? timeframe}) {
-    if ((symbol == null || symbol == _symbol) &&
+  void _changeChartContext({String? symbol, String? timeframe,
+      ({List<MarketBar> bars, ChartViewport viewport})? verifiedRange}) {
+    if (verifiedRange == null && (symbol == null || symbol == _symbol) &&
         (timeframe == null || timeframe == _timeframe)) return;
     _momentum.stop();
     if (_replay) _recordTraining();
@@ -2509,6 +2515,8 @@ class _ChartScreenState extends State<ChartScreen>
       _trainingEverTraded = false;
       _trainingSessionId = '';
       _trainingSourceKey = '';
+      _pendingAutoRangeFrame = null;
+      _autoRangeRequest++;
       _symbol = symbol ?? _symbol;
       _timeframe = timeframe ?? _timeframe;
       _studyVerticalZoom.clear();
@@ -2540,9 +2548,17 @@ class _ChartScreenState extends State<ChartScreen>
       _measureStart = null;
       _finishDrawingDrag();
       _resetDrawingObjects();
-      _viewport = _freshViewport();
+      if (verifiedRange == null) {
+        _viewport = _freshViewport();
+      } else {
+        _actualBars = verifiedRange.bars;
+        _replaceActualCandles(_actualBars.map((bar) => bar.candle).toList(growable: false));
+        _actualTimestamps = _actualBars.map((bar) => bar.timestamp).toList(growable: false);
+        _olderCursorMs = _actualBars.first.timestamp;
+        _viewport = verifiedRange.viewport;
+      }
     });
-    if (_liveRequested) unawaited(_loadRealHistory());
+    if (verifiedRange == null && _liveRequested) unawaited(_loadRealHistory());
   }
 
   Future<void> _showSymbolPicker() async {
@@ -2875,6 +2891,92 @@ class _ChartScreenState extends State<ChartScreen>
     });
   }
 
+  void _rangeNavigationNotice(String message, {VoidCallback? auto}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(12, 0, 12, 106),
+        content: Text(message),
+        action: auto == null ? null : SnackBarAction(label: 'ضبط تلقائي', onPressed: auto),
+      ));
+  }
+
+  Future<void> _autoFitChartRange(Duration duration, int currentStep) async {
+    if (!mounted || _replay || _mode == ChartMode.range || !_liveRequested ||
+        _loading || _olderLoading || _editingDrawing || _replayHasDrawings || _drawing) {
+      if (mounted) _rangeNavigationNotice(
+        'بقي الشارت كما هو. الضبط التلقائي غير متاح أثناء Replay أو عند وجود رسومات أو تحميل جارٍ.');
+      return;
+    }
+    final width = _momentumPlotWidth;
+    final capacity = width.isFinite ? (width / ChartViewport.minBarWidth).floor() - 1 : 0;
+    final symbol = _selectedSymbol;
+    final allowed = <String,int>{
+      for (final frame in ChartNavigation.frames)
+        if (ChartTimeGap.nominalMs(frame) case final step?) frame: step,
+      if (symbol.source == TradeSource.binance) '1D': const Duration(days:1).inMilliseconds,
+    };
+    final frame = ChartNavigation.fittingIntradayFrame(
+      spanMs: duration.inMilliseconds, currentStepMs: currentStep,
+      capacity: capacity, allowedSteps: allowed);
+    if (frame == null) {
+      _rangeNavigationNotice('هذا النطاق لا يسع الشاشة في الفواصل الزمنية المدعومة.');
+      return;
+    }
+    final request = ++_autoRangeRequest;
+    final revision = _loadRevision;
+    final epoch = _marketRefreshEpoch;
+    final account = symbol.source == TradeSource.ctrader ? widget.controller.accountId : null;
+    final scope = widget.controller.ctraderScope;
+    final mode = _mode;
+    bool current() => mounted && widget.active && _alertForeground &&
+      request == _autoRangeRequest && revision == _loadRevision &&
+      epoch == _marketRefreshEpoch && mode == _mode && !_replay &&
+      !_loading && !_olderLoading && !_editingDrawing && !_replayHasDrawings && !_drawing &&
+      (symbol.source != TradeSource.ctrader ||
+        (account == widget.controller.accountId && scope == widget.controller.ctraderScope));
+    _momentum.stop();
+    setState(() => _pendingAutoRangeFrame = frame);
+    try {
+      final bars = await widget.controller.history(symbol, frame);
+      if (!current()) return;
+      try {
+        final archived = await MarketCandleStore.read(symbol, frame, account);
+        // Validate shared OHLC without splicing disconnected data into the chart.
+        MarketCandleStore.mergeVerified(archived, bars);
+      } on MarketDataException {
+        rethrow;
+      } catch (_) {
+        // Offline storage is optional; the verified provider is not.
+      }
+      if (!current()) return;
+      final timestamps = bars.map((bar) => bar.timestamp).toList(growable: false);
+      final range = ChartNavigation.recentLoadedWindow(timestamps, bars.length,
+        spanMs: duration.inMilliseconds, stepMs: allowed[frame]!);
+      if (range == null) {
+        _rangeNavigationNotice('المصدر لم يرجع تاريخًا يغطي كامل المدة. لم يتغير الشارت.');
+        return;
+      }
+      final fitted = range.first == range.last
+        ? _viewport.focusBar(index: range.first, plotWidth: _momentumPlotWidth,
+            candleCount: bars.length)
+        : _viewport.fitRange(first: range.first, last: range.last,
+            plotWidth: _momentumPlotWidth, candleCount: bars.length);
+      if (fitted == null) {
+        _rangeNavigationNotice('النطاق لا يسع عرض الشاشة الحالي. لم يتغير الشارت.');
+        return;
+      }
+      _changeChartContext(timeframe: frame, verifiedRange: (bars: bars, viewport: fitted));
+    } catch (_) {
+      if (current()) _rangeNavigationNotice('تعذر التحقق من نطاق المصدر. بقي الشارت والفاصل كما هما.');
+    } finally {
+      if (mounted && request == _autoRangeRequest) {
+        setState(() => _pendingAutoRangeFrame = null);
+      }
+    }
+  }
+
   Future<void> _goToChartDate() async {
     _momentum.stop();
     final timestamps = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
@@ -2935,16 +3037,14 @@ class _ChartScreenState extends State<ChartScreen>
             spanMs: duration.inMilliseconds, stepMs: fixedStep!)
         : ChartNavigation.withinMinutes(
             current, searchableCount(), selected!.start, selected.end);
+      final auto = duration != null && fixedStep != null && !wasReplay
+        ? () {
+            if (stillCurrent()) unawaited(_autoFitChartRange(duration, fixedStep));
+          } : null;
       if (range == null) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(
-            behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.fromLTRB(12, 0, 12, 106),
-            content: Text(duration != null
-              ? 'التاريخ المحمّل لا يغطي هذه المدة. اختر مدة أقصر أو حمّل شموعًا أقدم.'
-              : 'لا توجد شموع في هذا النطاق ضمن التاريخ المتاح.')));
-
+        _rangeNavigationNotice(duration != null
+          ? 'التاريخ المحمّل لا يغطي هذه المدة. اختر مدة أقصر أو حمّل شموعًا أقدم.'
+          : 'لا توجد شموع في هذا النطاق ضمن التاريخ المتاح.', auto: auto);
         return;
       }
       final fitted = range.first == range.last
@@ -2953,12 +3053,8 @@ class _ChartScreenState extends State<ChartScreen>
         : _viewport.fitRange(first: range.first, last: range.last,
             plotWidth: _momentumPlotWidth, candleCount: visibleCount);
       if (fitted == null) {
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(const SnackBar(
-            behavior: SnackBarBehavior.floating,
-            margin: EdgeInsets.fromLTRB(12, 0, 12, 106),
-            content: Text('النطاق أكبر من سعة العرض. اختر مدة أقصر أو فريمًا أكبر.')));
+        _rangeNavigationNotice(
+          'النطاق أكبر من سعة العرض. اختر مدة أقصر أو فريمًا أكبر.', auto: auto);
         return;
       }
       target = fitted;
@@ -5682,6 +5778,14 @@ class _ChartScreenState extends State<ChartScreen>
               child: const Text('إلغاء')),
           ]),
         )),
+      if (_pendingAutoRangeFrame case final frame?)
+        Material(color: colors.secondaryContainer, child: Row(children: [
+          Expanded(child: Text('جارٍ التحقق من النطاق · $frame',
+            textDirection: TextDirection.rtl)),
+          TextButton(key: const Key('chart-auto-range-cancel'), onPressed: () {
+            setState(() { _autoRangeRequest++; _pendingAutoRangeFrame = null; });
+          }, child: const Text('إلغاء')),
+        ])),
       if (_loading) const LinearProgressIndicator(minHeight: 2),
       if (_loadError != null && _liveRequested)
         MaterialBanner(content: Text(_loadError!), actions: [

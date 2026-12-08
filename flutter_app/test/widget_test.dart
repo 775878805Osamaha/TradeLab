@@ -17,6 +17,14 @@ import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/main.dart';
 
+http.Response bars(int ms,int count) {
+  final start=DateTime.utc(2026,1,1).millisecondsSinceEpoch;
+  return http.Response(jsonEncode(List.generate(count,(i){
+    final time=start+i*ms;
+    return [time,'10','12','9','11','1',time+ms-1];
+  })),200);
+}
+
 void main() {
   testWidgets('price ruler anchors linear log and inverted scales at first contact',
       (tester) async {
@@ -578,6 +586,66 @@ void main() {
     expect(find.descendant(of: find.byKey(const Key('timeframe-picker')),
       matching: find.text('3m')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('automatic range preflights source and switches only on full verified coverage',
+      (tester) async {
+    Completer<http.Response>? coarse;
+    var coarseCalls = 0;
+    final controller = MarketController(api:MarketApi(client:MockClient((request) async {
+      if(request.url.path!='/api/v3/klines') return http.Response('[]',200);
+      final interval=request.url.queryParameters['interval'];
+      if(interval=='30m') {
+        coarseCalls++;
+        coarse = Completer<http.Response>();
+        return coarse!.future;
+      }
+      expect(interval,'1m');
+      return bars(60000,120);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(320,844));
+    addTearDown(()=>tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller:controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')),'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    final go=find.byTooltip('الانتقال إلى تاريخ');
+    final frame=find.byKey(const Key('timeframe-picker'));
+    void expectFrame(String value) => expect(
+      find.descendant(of:frame,matching:find.text(value)),findsOneWidget);
+    Future<void> tryDay() async {
+      await tester.ensureVisible(go);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      final day=find.byKey(const Key('chart-go-preset-dayWindow'));
+      await tester.ensureVisible(day);
+      await tester.tap(day);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ضبط تلقائي'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chart-auto-range-cancel')),findsOneWidget);
+    }
+    await tryDay();
+    expectFrame('1m');
+    coarse!.complete(bars(1800000,4));
+    await tester.pumpAndSettle();
+    expectFrame('1m');
+    expect(find.text('المصدر لم يرجع تاريخًا يغطي كامل المدة. لم يتغير الشارت.'),findsOneWidget);
+    await tester.pump(const Duration(seconds:5));
+    await tester.pumpAndSettle();
+    await tryDay();
+    expectFrame('1m');
+    coarse!.complete(bars(1800000,60));
+    await tester.pumpAndSettle();
+    expectFrame('30m');
+    expect(coarseCalls,2);
+    expect(find.byKey(const Key('chart-auto-range-cancel')),findsNothing);
+    expect(tester.takeException(),isNull);
   });
 
   testWidgets('go to date uses only loaded timestamps and keeps chart source', (tester) async {

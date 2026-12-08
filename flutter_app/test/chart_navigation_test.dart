@@ -46,6 +46,18 @@ void main() {
     expect(ChartNavigation.parseUtcMinute('2026-01-01 12:60'), isNull);
   });
 
+  test('automatic time range picks the finest larger supported frame that fits', () {
+    const minute = 60000;
+    const steps = {'1m': minute, '5m': 5*minute, '15m': 15*minute,
+      '30m': 30*minute, '1h': 60*minute, '4h': 240*minute};
+    String? fit(int span,int step,int capacity) => ChartNavigation.fittingIntradayFrame(
+      spanMs:span*minute,currentStepMs:step*minute,capacity:capacity,allowedSteps:steps);
+    expect(fit(24*60,1,51),'30m');
+    expect(fit(24*60,1,47),'1h');
+    expect(fit(24*60,60,70),'1h');
+    expect(fit(5*24*60,1,30),'4h');
+    expect(fit(5*24*60,1,20),isNull);
+  });
   test('quick range uses last closed candle and never fills gaps or truncates history', () {
     final start = stamp(1, 12);
     final times = [for (final m in [0,3,6,15,18,21,24,27,30]) start+m*60000];
