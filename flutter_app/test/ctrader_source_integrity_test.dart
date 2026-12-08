@@ -1,12 +1,65 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tradelab_flutter/chart/chart_data_window.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('captured XAUUSD M3 reference remains exact in a simulated cTrader chart and CSV',
+      () async {
+    final fixture = jsonDecode(File(
+      'test/fixtures/xauusd_fxcm_tradingview_3m_reference.json').readAsStringSync())
+        as Map<String, dynamic>;
+    final rows = (fixture['referenceBars'] as List).cast<Map<String, dynamic>>();
+    final cutoff = DateTime.parse(fixture['cutoffUtc'] as String);
+    const fields = ['open', 'high', 'low', 'close'];
+    final api = MarketApi(client: MockClient((request) async {
+      if (request.url.path == '/v1/symbols') {
+        return http.Response(jsonEncode({
+          'accountId': '7',
+          'symbols': [{'symbolName': 'XAUUSD', 'symbolId': 42}],
+        }), 200);
+      }
+      expect(request.url.path, '/v1/candles');
+      expect(request.url.queryParameters['period'], 'M3');
+      expect(request.url.queryParameters['symbolId'], '42');
+      expect(request.url.queryParameters['accountId'], '7');
+      expect(request.url.queryParameters['to'],
+        cutoff.millisecondsSinceEpoch.toString());
+      // The fixture is from TradingView, not from a live cTrader account.
+      return http.Response(jsonEncode({
+        'accountId': '7', 'source': 'ctrader', 'symbolId': '42',
+        'period': 'M3', 'hasMore': false,
+        'candles': [
+          for (final r in rows) {
+            'timestamp': DateTime.parse(r['utc'] as String).millisecondsSinceEpoch,
+            for (final k in fields) k: double.parse(r[k] as String),
+          },
+        ],
+      }), 200);
+    }));
+    addTearDown(api.close);
+    final candles = await api.ctraderCandles(
+      token: 'fixture', accountId: '7', symbol: 'XAUUSD', timeframe: '3m', before: cutoff);
+    expect(candles, hasLength(3));
+    final window = ChartDataWindow(
+      candles: [for (final b in candles) b.candle],
+      timestamps: [for (final b in candles) b.timestamp],
+      series: const {}, symbol: 'XAUUSD', source: 'fixture', timeframe: '3m',
+      replay: false, selected: 0);
+    final csv = window.csv(0, 2).trim().split('\n');
+    for (var i = 0; i < rows.length; i++) {
+      final cells = csv[i + 1].split(',').map((v) => v.replaceAll('"', '')).toList();
+      expect(DateTime.parse(cells[5]), DateTime.parse(rows[i]['utc'] as String));
+      expect(cells.sublist(6, 10).map((v) => double.parse(v).toStringAsFixed(2)),
+        [for (final field in fields) rows[i][field]]);
+    }
+  });
+
   test('history resolves broker IDs again when cTrader session changes',
       () async {
     final requests = <String>[];

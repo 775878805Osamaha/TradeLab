@@ -1,0 +1,13 @@
+{
+  "symbol": "XAUUSD",
+  "referenceFeed": "FX:XAUUSD (FXCM on TradingView)",
+  "referenceUrl": "https://www.tradingview.com/chart/?symbol=FX%3AXAUUSD",
+  "timeframe": "3m",
+  "cutoffUtc": "2026-12-08T13:51:00Z",
+  "provenance": "Closed bars manually observed on the UTC chart. The public TradingView chart labels the feed indicative. These are not signed-in cTrader prices and do not establish broker or quote-side parity.",
+  "referenceBars": [
+    {"utc":"2026-12-08T13:42:00Z","open":"3766.58","high":"3767.23","low":"3765.30","close":"3765.91"},
+    {"utc":"2026-12-08T13:45:00Z","open":"3765.91","high":"3765.91","low":"3762.76","close":"3763.21"},
+    {"utc":"2026-12-08T13:48:00Z","open":"3763.21","high":"3766.32","low":"3762.98","close":"3766.32"}
+  ]
+}
