@@ -88,6 +88,7 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         ]),
         const Divider(),
         for(final e in d.valuesAt(_index).entries)
+          if(e.key!=d.volumeColumn||e.value!=null)
           Padding(padding:const EdgeInsets.symmetric(vertical:7),child:Row(children:[
             Expanded(child:Text(switch (e.key) {
               'Base asset volume' => 'حجم التداول بالعملة الأساسية',
