@@ -1436,14 +1436,22 @@ void main() {
     addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     var requests = 0, count = 3;
     var fail = false;
+    var disconnectedLatest = false;
+    final pageEnds = <int>[];
+    const base = 1700000000000;
+    const minute = 60000;
     final controller = MarketController(api: MarketApi(client: MockClient((request) async {
       if (request.url.path != '/api/v3/klines') return http.Response('[]',200);
       requests++;
       if (fail) return http.Response('unavailable',503);
-      return http.Response(jsonEncode(List.generate(count,(i) {
-        final t = 1700000000000+i*60000;
-        return [t,'35000','35200','34700','35100','1',t+59999];
-      })),200);
+      final end = request.url.queryParameters['endTime'];
+      if (end != null) pageEnds.add(int.parse(end));
+      final selected = end != null ? [4, 5, 6] : disconnectedLatest
+          ? [7, 8] : List.generate(count, (i) => i);
+      return http.Response(jsonEncode(selected.map((i) {
+        final t = base + i * minute;
+        return [t, '35000','35200','34700','${35100 + i}','1',t + minute - 1];
+      }).toList()),200);
     })));
     addTearDown(controller.dispose);
     await tester.binding.setSurfaceSize(const Size(390,844));
@@ -1494,6 +1502,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(requests,5);
     expect(painter().candles.length,6);
+    disconnectedLatest = true;
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(requests,7);
+    expect(pageEnds, [base + 7 * minute - 1],
+      reason: 'The previous Binance candle closes exactly at this inclusive API cutoff');
+    expect(painter().candles.length,9);
+    expect(painter().candles[6].close,35106,
+      reason: 'The seam candle must be the real provider value, not a gap or fill');
     await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('replay-play-pause')),findsOneWidget);
@@ -1506,7 +1523,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();await tester.pumpAndSettle();
-    expect(requests,5,reason:'Resume must never fetch into Replay');
+    expect(requests,7,reason:'Resume must never fetch into Replay');
     expect(tester.takeException(),isNull);
   });
 

@@ -37,6 +37,32 @@ void main() {
     expect(bars.single.candle.close, 101);
   });
 
+  test('Binance rejects fractional, reversed and repeated provider timestamps', () async {
+    List<Object> row(num open, num close) =>
+        [open, '100', '102', '99', '101', '7', close];
+    final invalid = [
+      [row(1000.25, 59999)],
+      [row(1000, 59999.25)],
+      [row(1000, 999)],
+      [row(1000, 59999), row(1000, 59999)],
+    ];
+    for (final rows in invalid) {
+      final api = MarketApi(client: MockClient((_) async =>
+        http.Response(jsonEncode(rows), 200)));
+      await expectLater(api.binanceCandles(symbol: 'BTCUSDT', timeframe: '1m'),
+        throwsA(isA<MarketDataException>()));
+    }
+  });
+
+  test('a future Binance cutoff cannot mark a forming candle as closed', () async {
+    final future = DateTime.now().toUtc().add(const Duration(minutes: 15));
+    final start = future.millisecondsSinceEpoch;
+    final api = MarketApi(client: MockClient((_) async => http.Response(
+      jsonEncode([[start, '100', '102', '99', '101', '7', start + 59999]]), 200)));
+    expect(await api.binanceCandles(symbol: 'BTCUSDT', timeframe: '1m',
+      before: future.add(const Duration(hours: 1))), isEmpty);
+  });
+
   test('forbids unapproved Binance symbols', () async {
     final api = MarketApi(client: MockClient((_) async => http.Response('[]', 200)));
     expect(() => api.binanceCandles(symbol: 'XAUUSD', timeframe: '15m'),

@@ -18,11 +18,10 @@ class MarketCandleStore {
         (accountId == null || accountId.isEmpty)) {
       throw ArgumentError('A cTrader account is required for cached candles');
     }
-    // Preserve legacy rows on disk but do not display previously stitched
-    // cTrader windows as continuous history: the old cache could contain
-    // disconnected pages. Rebuild from the broker under the new policy.
+    // Preserve legacy rows on disk. Old windows could contain disconnected
+    // pages or miss the last candle at a Binance page boundary.
     final closedPolicy = symbol.source == TradeSource.ctrader
-        ? ':broker-continuity-v3' : '';
+        ? ':broker-continuity-v3' : ':exchange-continuity-v1';
     return '${symbol.source.name}:${accountId ?? 'public'}:${symbol.code}:$timeframe$closedPolicy';
   }
 
@@ -72,7 +71,7 @@ class MarketCandleStore {
     if (existing.isEmpty || fetched.isEmpty) return mergeVerified(existing,fetched);
     final boundary=existing.last.timestamp;
     if(fetched.last.timestamp<boundary){
-      throw const MarketDataException('أعاد cTrader تاريخًا أقدم من آخر شمعة محفوظة.');
+      throw const MarketDataException('أعاد مصدر السوق تاريخًا أقدم من آخر شمعة محفوظة.');
     }
     var verified=List<MarketBar>.of(fetched);
     var pages=0;
@@ -94,7 +93,7 @@ class MarketCandleStore {
     }
     if(!verified.any((bar)=>bar.timestamp==boundary)){
       throw const MarketDataException(
-        'توجد فترة غير محمّلة بين تاريخ cTrader المحفوظ والجديد. لم ندمج الصفحات المنفصلة.');
+        'توجد فترة غير محمّلة بين الشموع المحفوظة والجديدة. لم ندمج الصفحات المنفصلة.');
     }
     return mergeVerified(existing,verified);
   }

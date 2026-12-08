@@ -24,7 +24,7 @@ void main() {
           endsWith(':broker-continuity-v3'));
     }
     expect(MarketCandleStore.key(btc, '1D', null),
-        isNot(contains('broker-closed-v2')));
+        endsWith(':exchange-continuity-v1'));
   });
 
   test('persist 120 verified market candles; no fabricated gaps', () async {

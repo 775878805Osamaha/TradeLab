@@ -482,11 +482,19 @@ class MarketApi {
     try {
       final rows = jsonDecode(response.body);
       if (rows is! List) throw const FormatException();
-      final end = (before ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+      final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final requestedEnd = before?.toUtc().millisecondsSinceEpoch;
+      final end = requestedEnd != null && requestedEnd < now ? requestedEnd : now;
+      var lastOpen = -1;
       final bars = rows.map((row) {
         if (row is! List || row.length < 7) throw const FormatException();
-        final ts = (row[0] as num).toInt();
-        final closeAt = (row[6] as num).toInt();
+        final ts = row[0];
+        final closeAt = row[6];
+        if (ts is! int || closeAt is! int || ts < 0 || ts <= lastOpen ||
+            closeAt < ts) {
+          throw const FormatException();
+        }
+        lastOpen = ts;
         // Binance daily klines use UTC by default. Only accept a full
         // calendar day's duration for this interval, not an intraday fragment.
         final duration = exactDurationMs ?? (timeframe == '1D'

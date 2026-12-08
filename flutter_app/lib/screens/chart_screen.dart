@@ -1363,17 +1363,16 @@ class _ChartScreenState extends State<ChartScreen>
         // MarketApi already validated strictly ascending broker timestamps
         // and OHLC. Do not sort or deduplicate again in the UI: doing so
         // would conceal a source/protocol defect behind plausible candles.
-        final merged = sourceSymbol.source == TradeSource.ctrader
-          ? await MarketCandleStore.bridgeVerified(cached,bars,
-              verifiedEmptyWindowMs: MarketApi.ctraderCandleLookback(sourceTimeframe).inMilliseconds,
-              olderPage:(beforeMs) async {
-              if (!mounted || revision != _loadRevision) {
-                throw const MarketDataException('تغير الشارت أثناء التحقق من استمرارية التاريخ.');
-              }
-              return widget.controller.history(sourceSymbol,sourceTimeframe,
-                before:DateTime.fromMillisecondsSinceEpoch(beforeMs,isUtc:true));
-            })
-          : MarketCandleStore.mergeVerified(cached,bars);
+        final merged = await MarketCandleStore.bridgeVerified(cached, bars,
+          verifiedEmptyWindowMs: sourceSymbol.source == TradeSource.ctrader
+              ? MarketApi.ctraderCandleLookback(sourceTimeframe).inMilliseconds : 0,
+          olderPage: (beforeMs) async {
+            if (!mounted || revision != _loadRevision) {
+              throw const MarketDataException('تغير الشارت أثناء التحقق من استمرارية التاريخ.');
+            }
+            return widget.controller.historyBeforeOpen(
+              sourceSymbol, sourceTimeframe, beforeMs + 1);
+          });
         if (revision != _loadRevision || !mounted) return;
         _observePriceAlerts(bars);
         _actualBars = merged;
@@ -1384,8 +1383,7 @@ class _ChartScreenState extends State<ChartScreen>
         if (bars.isNotEmpty) {
           // Persist the bridge as well as the latest page. Never mark the
           // cache fresh if only the two disconnected endpoints were saved.
-          final archiveBars = sourceSymbol.source == TradeSource.ctrader &&
-              cached.isNotEmpty
+          final archiveBars = cached.isNotEmpty
             ? merged.where((bar)=>bar.timestamp>=cached.last.timestamp).toList()
             : bars;
           unawaited(MarketCandleStore.archive(sourceSymbol, sourceTimeframe,
@@ -1536,16 +1534,16 @@ class _ChartScreenState extends State<ChartScreen>
         ? await widget.controller.closedCandlesSince(symbol, timeframe, lastTimestamp)
         : await widget.controller.history(symbol, timeframe);
       if (!stillCurrent()) return;
-      if(symbol.source==TradeSource.ctrader){
-        recent=await ChartClosedRefresh.recoverRecent(_actualBars,recent,
-          verifiedEmptyWindowMs: MarketApi.ctraderCandleLookback(timeframe).inMilliseconds,
-          olderPage:(beforeMs) async {
-            if(!stillCurrent())throw const MarketDataException('تغير الشارت أثناء استكمال التاريخ.');
-            return widget.controller.history(symbol,timeframe,
-              before:DateTime.fromMillisecondsSinceEpoch(beforeMs,isUtc:true));
-          });
-        if(!stillCurrent())return;
-      }
+      recent = await ChartClosedRefresh.recoverRecent(_actualBars, recent,
+        verifiedEmptyWindowMs: symbol.source == TradeSource.ctrader
+            ? MarketApi.ctraderCandleLookback(timeframe).inMilliseconds : 0,
+        olderPage: (beforeMs) async {
+          if (!stillCurrent()) {
+            throw const MarketDataException('تغير الشارت أثناء استكمال التاريخ.');
+          }
+          return widget.controller.historyBeforeOpen(symbol, timeframe, beforeMs + 1);
+        });
+      if (!stillCurrent()) return;
       final combined = ChartClosedRefresh.append(_actualBars, recent,
         requireOverlap: true);
       final appended = combined.length - _actualBars.length;
@@ -1843,11 +1841,8 @@ class _ChartScreenState extends State<ChartScreen>
         if (mounted) setState(() => _historyExhausted = true);
         return;
       }
-      // The cursor is exclusive; never re-request the same broker minute.
-      final before = DateTime.fromMillisecondsSinceEpoch(
-          cursor - 1, isUtc: true);
-      final older = await widget.controller.history(
-          _selectedSymbol, _timeframe, before: before);
+      final older = await widget.controller.historyBeforeOpen(
+          _selectedSymbol, _timeframe, cursor);
       if (revision != _loadRevision || !mounted) return;
       final earliest = _actualBars.first.timestamp;
       // Providers can return pages out of order or with duplicate timestamps.

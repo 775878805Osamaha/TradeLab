@@ -293,6 +293,15 @@ class MarketController extends ChangeNotifier {
     return bars;
   }
 
+  /// The next older page must contain the candle that closes one
+  /// millisecond before the earliest loaded open. Binance already applies
+  /// an exclusive close-time boundary; cTrader bounds opens inclusively.
+  Future<List<MarketBar>> historyBeforeOpen(
+      TradeSymbol symbol, String timeframe, int earliestOpenMs) =>
+    history(symbol, timeframe, before: DateTime.fromMillisecondsSinceEpoch(
+        symbol.source == TradeSource.binance ? earliestOpenMs : earliestOpenMs - 1,
+        isUtc: true));
+
   Future<ReplayIntrabarWindow> replayIntrabarWindow(TradeSymbol symbol,
       String timeframe, MarketBar parent, {required String interval,
       required int? previousChartTimestamp}) => ReplayIntrabarWindow.loadBinance(
