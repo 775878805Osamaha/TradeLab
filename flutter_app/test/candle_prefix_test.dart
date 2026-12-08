@@ -16,6 +16,19 @@ void main() {
     expect(() => visible.length = 20, throwsUnsupportedError);
   });
 
+  test('a preview replaces the future slot without copying or exposing it', () {
+    const closed = TradeCandle(1, 2, .5, 1.5);
+    const future = TradeCandle(50, 90, 40, 80);
+    const preview = TradeCandle(2, 3, 1, 2.5);
+    final candles = CandlePrefix([closed, future, future], 1, preview: preview);
+    expect(candles.length, 2);
+    expect(candles[0], same(closed));
+    expect(candles[1], same(preview));
+    expect(candles.contains(future), isFalse);
+    expect(() => candles[2], throwsRangeError);
+    expect(() => candles[1] = future, throwsUnsupportedError);
+  });
+
   test('Replay prefix length is bounded by available market history', () {
     final source = [const TradeCandle(1, 2, .5, 1.5)];
     expect(CandlePrefix(source, 50).length, 1);

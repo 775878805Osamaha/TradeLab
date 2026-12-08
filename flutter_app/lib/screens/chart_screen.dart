@@ -190,6 +190,17 @@ class _ChartScreenState extends State<ChartScreen>
         identical(_actualBars[_visibleThrough], window.parent) ? window : null;
   }
 
+  int get _replayDisplayedCount => _visibleThrough +
+      (_activeIntrabarWindow != null && _replayIntrabarDisplay != null ? 1 : 0);
+
+  // Changing the update interval can remove a preview without seeking or
+  // resetting the chart. Keep the inspected bar anchored across that removal.
+  void _cancelReplayPreview({bool keepMode = false}) {
+    _viewport = _viewport.afterReplaySeek(oldCount: _replayDisplayedCount,
+      newCount: _visibleThrough, plotWidth: _momentumPlotWidth);
+    _clearReplayIntrabarWindow(keepMode: keepMode);
+  }
+
   void _clearReplayIntrabarWindow({bool keepMode = false}) {
     _replayFrameAnchor = null;
     _pendingReplayFrame = null;
@@ -2046,6 +2057,7 @@ class _ChartScreenState extends State<ChartScreen>
       _replayFrameAnchor = null;
     }
     final wasPlaying = _playing;
+    final oldDisplayCount = _replayDisplayedCount;
     final openBefore = _training.openTradeCount;
     if (!keepPlayback) _momentum.stop();
     setState(() {
@@ -2058,7 +2070,7 @@ class _ChartScreenState extends State<ChartScreen>
       }
       _training.moveTo(_replayMarketCandles, next);
       _viewport = followCursor ? _viewport.jumpToLatest() :
-        _viewport.afterReplaySeek(oldCount: _visibleThrough,
+        _viewport.afterReplaySeek(oldCount: oldDisplayCount,
           newCount: next, plotWidth: _momentumPlotWidth);
       _crosshair = null;
       _studyCrosshairX = null;
@@ -6310,7 +6322,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _selectReplayUpdateInterval(String selection) {
     if (selection == 'auto') {
-      if (_hasReplayIntrabarInterval) setState(_clearReplayIntrabarWindow);
+      if (_hasReplayIntrabarInterval) setState(_cancelReplayPreview);
     } else if (selection != _replayUpdateInterval) {
       unawaited(_loadReplayIntrabarWindow(selection));
     }
@@ -6325,7 +6337,7 @@ class _ChartScreenState extends State<ChartScreen>
     setState(() {
       if (!continueMode) _stopPlayback();
       _replayAnchorScope = null;
-      _clearReplayIntrabarWindow(keepMode: true);
+      _cancelReplayPreview(keepMode: true);
       _replayUpdateInterval = interval;
       _replayIntrabarLoading = true;
     });
@@ -6362,7 +6374,7 @@ class _ChartScreenState extends State<ChartScreen>
     if (window == null) return;
     final next = _replayIntrabarSteps + 1;
     if (next >= window.steps) {
-      _seekReplay(_visibleThrough + 1, followCursor: true, keepIntrabarInterval: true);
+      _seekReplay(_visibleThrough + 1, keepIntrabarInterval: true);
       if (_visibleThrough < _totalBars) {
         unawaited(_loadReplayIntrabarWindow(window.interval, continueMode: true));
       }
@@ -6374,10 +6386,14 @@ class _ChartScreenState extends State<ChartScreen>
       _replayAnchorScope = null;
       _crosshair = null;
       _studyCrosshairX = null;
-      _replayIntrabarDisplay = List<TradeCandle>.unmodifiable([
-        ..._stableDisplayPrefix(_actualCandles), confirmed,
-      ]);
-      if (next == 1) _viewport = _viewport.jumpToLatest();
+      if (next == 1) {
+        _viewport = _viewport.afterReplaySeek(oldCount: _visibleThrough,
+          newCount: _visibleThrough + 1, plotWidth: _momentumPlotWidth);
+      }
+      // Only append the already-verified partial bar to the closed prefix.
+      // This view does not copy history or include any future parent bars.
+      _replayIntrabarDisplay =
+          CandlePrefix(_actualCandles, _visibleThrough, preview: confirmed);
     });
   }
 
@@ -6586,6 +6602,13 @@ class _ChartScreenState extends State<ChartScreen>
                     onTap: _canRequestOlderReplay ? () => select('older') : null,
                   ),
                 const Divider(height: 12),
+                if (_viewport.scrollBars != 0)
+                  ListTile(
+                    key: const Key('replay-recenter-current'),
+                    leading: const Icon(Icons.my_location_outlined),
+                    title: const Text('إظهار شمعة Replay الحالية'),
+                    onTap: () => select('recenter'),
+                  ),
                 ListTile(
                   key: const Key('replay-return-to-current'),
                   leading: const Icon(Icons.last_page),
@@ -6623,6 +6646,13 @@ class _ChartScreenState extends State<ChartScreen>
             identical(times, current) && _canUseFirstReplayBar) {
           _seekReplay(1, followCursor: true);
         }
+      case 'recenter':
+        _momentum.stop();
+        setState(() {
+          _viewport = _viewport.jumpToLatest();
+          _crosshair = null;
+          _studyCrosshairX = null;
+        });
       case 'current':
         _toggleReplay();
       case 'random':

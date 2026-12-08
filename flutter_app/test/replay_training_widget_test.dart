@@ -281,11 +281,12 @@ void main() {
     await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
     await tester.pumpAndSettle();
     final chart = find.byKey(const Key('chart-gesture-area'));
-    List<TradeCandle> candles() {
-      final dynamic painter = tester.widget<CustomPaint>(find.descendant(of: chart,
-        matching: find.byType(CustomPaint)).first).painter;
-      return painter.candles as List<TradeCandle>;
-    }
+    dynamic painter() => tester.widget<CustomPaint>(find.descendant(of: chart,
+      matching: find.byType(CustomPaint)).first).painter;
+    List<TradeCandle> candles() => painter().candles as List<TradeCandle>;
+    ChartViewport viewport() => painter().viewport as ChartViewport;
+    double firstCandleX() => viewport().chartX(index: 0,
+      candleCount: candles().length, plotWidth: tester.getSize(chart).width - 61);
     final more = find.byKey(const Key('replay-options'));
     final intervalPicker = find.byKey(const Key('replay-update-interval'));
     Future<void> chooseInterval(String interval) async {
@@ -316,6 +317,11 @@ void main() {
     expect(minuteStep,findsOneWidget);
     expect(windows,1);
     expect(candles().length,3, reason:'Loading details never reveals them');
+    await tester.timedDragFrom(tester.getCenter(chart), const Offset(-65, 0),
+      const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(viewport().scrollBars, lessThan(0));
+    final inspectedX = firstCandleX();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
     await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
@@ -326,6 +332,8 @@ void main() {
     expect(candles().last.high,105);
     expect(candles().last.low,102);
     expect(candles().last.close,104);
+    expect(firstCandleX(), closeTo(inspectedX, 1e-8),
+      reason: 'A partial candle must not snap the historical viewport');
     await tester.tap(more);
     await tester.pumpAndSettle();
     final practice = tester.widget<ListTile>(find.byKey(const Key('replay-practice-order')));
@@ -334,6 +342,7 @@ void main() {
     await tester.pumpAndSettle();
     await chooseInterval('auto');
     expect(candles().length,3, reason:'Cancel removes only the unfinished preview');
+    expect(firstCandleX(), closeTo(inspectedX, 1e-8));
     expect(find.byTooltip('تقدم شمعة'),findsOneWidget);
     await chooseInterval('1m');
     final play = find.byKey(const Key('replay-play-pause'));
@@ -351,6 +360,8 @@ void main() {
     expect(candles().length,4);
     expect(candles().last.high,110);
     expect(candles().last.close,109);
+    expect(firstCandleX(), closeTo(inspectedX, 1e-8),
+      reason: 'Replacing a preview with the verified candle must not shift history');
     expect(windows,3);
     expect(tester.widget<IconButton>(play).tooltip,'إيقاف');
     expect(tester.widget<IconButton>(minuteButton).onPressed,isNull);
@@ -380,6 +391,15 @@ void main() {
     final lastClosed = candles().last;
     ScaffoldMessenger.of(tester.element(chart)).removeCurrentSnackBar();
     await tester.pumpAndSettle();
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    final recenter = find.byKey(const Key('replay-recenter-current'));
+    await tester.ensureVisible(recenter);
+    await tester.tap(recenter);
+    await tester.pumpAndSettle();
+    expect(viewport().scrollBars, 0);
+    expect(candles().length, 5, reason: 'Recenter does not seek or exit Replay');
+    expect(candles().last, same(lastClosed));
     await tester.tap(find.byTooltip('إغلاق Replay'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
