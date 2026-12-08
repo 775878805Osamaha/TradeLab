@@ -528,6 +528,11 @@ void main() {
     expect(ChartCrosshairTimeLabel.fromSource(
       utcTimestampMs: date.millisecondsSinceEpoch,
       zone: ChartTimeZone.utc, rangeMode: true), '05/12 00:00:07.321');
+    final sanaaInstant = DateTime.utc(2026, 12, 8, 22, 42);
+    expect(ChartTimeZone.sanaa.offsetLabelAt(sanaaInstant), 'UTC+3');
+    expect(ChartCrosshairTimeLabel.fromSource(
+      utcTimestampMs: sanaaInstant.millisecondsSinceEpoch,
+      zone: ChartTimeZone.sanaa, rangeMode: false), '09/12 01:42');
     expect(ChartTimeZone.newYorkOffset(DateTime.utc(2026, 7, 1)).inHours, -4);
     expect(ChartTimeZone.newYorkOffset(DateTime.utc(2026, 12, 1)).inHours, -5);
   });

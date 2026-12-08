@@ -124,16 +124,7 @@ class ChartTimeRulerPainter extends CustomPainter {
         final zone = symbolSettings.timeZone;
         final instant = DateTime.fromMillisecondsSinceEpoch(
           timestamps[end - 1], isUtc: true);
-        final offset = zone == ChartTimeZone.newYork
-            ? ChartTimeZone.newYorkOffset(instant)
-            : zone == ChartTimeZone.device
-                ? instant.toLocal().timeZoneOffset : Duration.zero;
-        final minutes = offset.inMinutes;
-        final hours = minutes.abs() ~/ 60;
-        final remainder = minutes.abs() % 60;
-        final suffix = remainder == 0 ? '' : ':${remainder.toString().padLeft(2, '0')}';
-        final label = minutes == 0 ? 'UTC' :
-            'UTC${minutes < 0 ? '-' : '+'}$hours$suffix';
+        final label = zone.offsetLabelAt(instant);
         final painter = TextPainter(text: TextSpan(text: label,
           style: TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], color: ink, fontSize: 9)),
           textDirection: TextDirection.ltr, maxLines: 1)..layout();

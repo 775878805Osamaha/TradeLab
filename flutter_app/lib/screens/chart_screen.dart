@@ -683,9 +683,10 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   Future<void> _loadSymbolSettings() async {
+    final initial = _symbolSettings;
     try {
       final stored = await _panelSettingsStorage.read(key: _symbolSettingsKey);
-      if (stored != null && mounted) {
+      if (stored != null && mounted && identical(initial, _symbolSettings)) {
         setState(() => _symbolSettings = ChartSymbolSettings.decode(stored));
       }
     } catch (_) {
@@ -6392,6 +6393,11 @@ class _ChartScreenState extends State<ChartScreen>
               height: ChartTimeRulerPainter.height,
               child: _timeAxisGesture(plotWidth, candles.length,
                 child: const SizedBox.expand())),
+          if (candles.isNotEmpty && !sharedRuler)
+            Positioned(right: 0, bottom: 0,
+              width: ChartTimeRulerPainter.axisWidth,
+              height: ChartTimeRulerPainter.height,
+              child: _chartTimeZoneMenu(context)),
           // Keep Auto a sibling, not a descendant of the double-tap
           // recognizer. A reset tap must commit immediately.
           if (candles.isNotEmpty && _manualPriceScale != null)
@@ -6483,22 +6489,33 @@ class _ChartScreenState extends State<ChartScreen>
       if (sharedRuler)
         SizedBox(height: ChartTimeRulerPainter.height, width: double.infinity,
           key: const Key('chart-shared-time-ruler'),
-          child: LayoutBuilder(builder: (context, constraints) =>
-            _timeAxisGesture(math.max(1.0, constraints.maxWidth - 61),
-              candles.length, child: RepaintBoundary(child: CustomPaint(
-            painter: ChartTimeRulerPainter(
-              viewport: _viewport, candleCount: candles.length,
-              timestamps: _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps,
-              timeframe: _timeframe, rangeMode: _mode == ChartMode.range,
-              panel: _panelSettings, scaleSettings: _scaleSettings,
-              symbolSettings: _symbolSettings,
-              dark: Theme.of(context).brightness == Brightness.dark,
-              crosshairX: _sharedCrosshairX,
-              rectangleEndIndex: selectedRectangle?.endIndex,
-              rectangleCenterIndex: selectedRectangle == null ? null :
-                (selectedRectangle.startIndex + selectedRectangle.endIndex) / 2,
-            ),
-          ))))),
+          child: LayoutBuilder(builder: (context, constraints) => Stack(
+            fit: StackFit.expand,
+            children: [
+              _timeAxisGesture(
+                math.max(1.0, constraints.maxWidth - ChartTimeRulerPainter.axisWidth),
+                candles.length,
+                child: RepaintBoundary(child: CustomPaint(
+                  painter: ChartTimeRulerPainter(
+                    viewport: _viewport, candleCount: candles.length,
+                    timestamps: _mode == ChartMode.range
+                        ? _rangeBarTimestamps : _actualTimestamps,
+                    timeframe: _timeframe, rangeMode: _mode == ChartMode.range,
+                    panel: _panelSettings, scaleSettings: _scaleSettings,
+                    symbolSettings: _symbolSettings,
+                    dark: Theme.of(context).brightness == Brightness.dark,
+                    crosshairX: _sharedCrosshairX,
+                    rectangleEndIndex: selectedRectangle?.endIndex,
+                    rectangleCenterIndex: selectedRectangle == null ? null :
+                      (selectedRectangle.startIndex + selectedRectangle.endIndex) / 2,
+                  ),
+                )),
+              ),
+              Positioned(right: 0, top: 0, bottom: 0,
+                width: ChartTimeRulerPainter.axisWidth,
+                child: _chartTimeZoneMenu(context)),
+            ],
+          ))),
       // The chart stays the dominant surface; its tool strip sits below the
       // time axis, as in the supplied mobile reference.
       // No broker-info or drawing-hint footer: chart tools meet navigation.
@@ -6506,6 +6523,44 @@ class _ChartScreenState extends State<ChartScreen>
       _referenceChartToolbar(surface),
       if (_replay) _replayControls(context),
     ]);
+  }
+
+  Widget _chartTimeZoneMenu(BuildContext context) {
+    final zone = _symbolSettings.timeZone;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return PopupMenuButton<ChartTimeZone>(
+      key: const Key('chart-time-zone-menu'),
+      tooltip: 'توقيت الشارت: ${zone.nameArabic}',
+      initialValue: zone,
+      position: PopupMenuPosition.under,
+      padding: EdgeInsets.zero,
+      onOpened: _momentum.stop,
+      onSelected: (selected) {
+        if (!mounted || selected == _symbolSettings.timeZone) return;
+        final updated = _symbolSettings.copyWith(timeZone: selected);
+        // Time labels only: preserve source, view, drawings and Replay cursor.
+        setState(() => _symbolSettings = updated);
+        unawaited(_saveSymbolSettings(updated));
+      },
+      itemBuilder: (_) => [
+        for (final option in ChartTimeZone.values)
+          PopupMenuItem<ChartTimeZone>(
+            key: Key('chart-time-zone-${option.name}'),
+            value: option,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(width: 18, child: option == zone
+                  ? const Icon(Icons.check, size: 16) : null),
+              const SizedBox(width: 8),
+              Text(option.labelAt(DateTime.now().toUtc()),
+                textDirection: TextDirection.rtl),
+            ]),
+          ),
+      ],
+      child: Align(alignment: Alignment.centerRight,
+        child: Padding(padding: const EdgeInsets.only(right: 2),
+          child: Icon(Icons.arrow_drop_down, size: 11,
+            color: Color(_panelSettings.resolvedAxisInk(dark))))),
+    );
   }
 
   bool get _canLoadReplayIntrabarWindow => _replay && !_loading && !_olderLoading &&

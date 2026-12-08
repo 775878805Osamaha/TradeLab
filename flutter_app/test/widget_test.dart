@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:tradelab_flutter/chart/chart_time_ruler.dart';
+import 'package:tradelab_flutter/chart/chart_symbol_settings.dart';
 import 'package:tradelab_flutter/chart/chart_time_axis_gesture.dart';
 import 'package:tradelab_flutter/chart/chart_price_axis_gesture.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -660,6 +661,8 @@ void main() {
   });
 
   testWidgets('go to date uses only loaded timestamps and keeps chart source', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     final first = DateTime.utc(2026, 1, 1, 12).millisecondsSinceEpoch;
     var requests = 0;
     final controller = MarketController(api: MarketApi(client: MockClient((request) async {
@@ -785,6 +788,21 @@ void main() {
       findsOneWidget);
     expect(currentPainter().viewport, same(replayViewport));
     expect((currentPainter().candles as List<Object?>).length, replayCount);
+    final times = currentPainter().timestamps as List<int>;
+    final timeZone = find.byKey(const Key('chart-time-zone-menu'));
+    expect(timeZone, findsOneWidget);
+    await tester.tap(timeZone);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-time-zone-sanaa')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('توقيت الشارت: صنعاء'), findsOneWidget);
+    expect(currentPainter().symbolSettings.timeZone, ChartTimeZone.sanaa);
+    expect(currentPainter().viewport, same(replayViewport));
+    expect(currentPainter().timestamps, times);
+    expect((currentPainter().candles as List<Object?>).length, replayCount);
+    final saved = await const FlutterSecureStorage().read(
+      key: 'tradelab-chart-symbol-settings-v1');
+    expect(ChartSymbolSettings.decode(saved!).timeZone, ChartTimeZone.sanaa);
     expect(requests, 1);
     expect(tester.takeException(), isNull);
   });
@@ -1030,6 +1048,15 @@ void main() {
     expect(stack.top, greaterThanOrEqualTo(pricePane.bottom - .01));
     expect(ruler.left, closeTo(pricePane.left, .01));
     expect(ruler.width, closeTo(pricePane.width, .01));
+    final timeZone = find.byKey(const Key('chart-time-zone-menu'));
+    expect(timeZone, findsOneWidget);
+    expect(tester.getRect(timeZone).right, ruler.right);
+    await tester.tap(timeZone);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-time-zone-utc')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('توقيت الشارت: UTC'), findsOneWidget);
+    expect(tester.getRect(sharedRuler), ruler);
     final gesture = await tester.startGesture(pricePane.center);
     await tester.pump(const Duration(milliseconds: 650));
     final studyPane = tester.widget<ChartStudyPane>(

@@ -5,12 +5,14 @@ import 'dart:convert';
 enum ChartTimeZone {
   newYork,
   utc,
-  device;
+  device,
+  sanaa;
 
   String get nameArabic => switch (this) {
     ChartTimeZone.newYork => 'نيويورك',
     ChartTimeZone.utc => 'UTC',
     ChartTimeZone.device => 'توقيت الجهاز',
+    ChartTimeZone.sanaa => 'صنعاء',
   };
 
   /// Eastern US DST: since 2007 it runs from the second Sunday in March at
@@ -41,11 +43,27 @@ enum ChartTimeZone {
     return lastDay.day - lastDay.weekday % 7;
   }
 
+  Duration offsetAt(DateTime timestampUtc) => switch (this) {
+    ChartTimeZone.newYork => newYorkOffset(timestampUtc),
+    ChartTimeZone.utc => Duration.zero,
+    ChartTimeZone.device => timestampUtc.toLocal().timeZoneOffset,
+    ChartTimeZone.sanaa => const Duration(hours: 3),
+  };
+
+  String offsetLabelAt(DateTime timestampUtc) {
+    final minutes = offsetAt(timestampUtc).inMinutes;
+    if (minutes == 0) return 'UTC';
+    final hours = minutes.abs() ~/ 60;
+    final rest = minutes.abs() % 60;
+    final suffix = rest == 0 ? '' : ':${rest.toString().padLeft(2, '0')}';
+    return 'UTC${minutes < 0 ? '-' : '+'}$hours$suffix';
+  }
+
   DateTime displayDate(int utcMilliseconds) {
     final instant = DateTime.fromMillisecondsSinceEpoch(
       utcMilliseconds, isUtc: true);
     return switch (this) {
-      ChartTimeZone.newYork => instant.add(newYorkOffset(instant)),
+      ChartTimeZone.newYork || ChartTimeZone.sanaa => instant.add(offsetAt(instant)),
       ChartTimeZone.utc => instant,
       ChartTimeZone.device => instant.toLocal(),
     };
@@ -56,6 +74,7 @@ enum ChartTimeZone {
       'نيويورك (UTC${newYorkOffset(timestampUtc).inHours})',
     ChartTimeZone.utc => 'UTC',
     ChartTimeZone.device => 'توقيت الجهاز',
+    ChartTimeZone.sanaa => 'صنعاء (UTC+3)',
   };
 }
 
