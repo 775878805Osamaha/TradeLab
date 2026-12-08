@@ -41,10 +41,10 @@ export function normalizeBar(raw) {
   const deltaOpen = Number(raw.deltaOpen ?? 0);
   const deltaHigh = Number(raw.deltaHigh ?? 0);
   const deltaClose = Number(raw.deltaClose ?? 0);
-  const volume = Number(raw.volume ?? 0);
-  if (![tsMinutes,rawLow,deltaOpen,deltaHigh,deltaClose,volume]
+  const volume = raw.volume == null ? null : Number(raw.volume);
+  if (![tsMinutes,rawLow,deltaOpen,deltaHigh,deltaClose]
     .every(Number.isSafeInteger) || tsMinutes <= 0 || rawLow <= 0 ||
-    deltaOpen < 0 || deltaHigh < 0 || deltaClose < 0 || volume < 0 ||
+    deltaOpen < 0 || deltaHigh < 0 || deltaClose < 0 || (volume !== null && (!Number.isSafeInteger(volume) || volume < 0)) ||
     deltaOpen > deltaHigh || deltaClose > deltaHigh)
     throw Error('invalid_ctrader_trendbar');
   const timestamp=tsMinutes*60000;

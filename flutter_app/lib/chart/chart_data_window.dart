@@ -71,6 +71,18 @@ class ChartDataWindow {
         delta:a[key]!=null&&b[key]!=null&&a[key]!.isFinite&&b[key]!.isFinite
           ? b[key]!-a[key]!:null)});
   }
+  String? get volumeColumn => priceKind == 'BID Range' ? null : switch (source) {
+    'binance' => 'Base asset volume',
+    'ctrader' => 'Broker tick count',
+    _ => null,
+  };
+  double? volumeAt(int index) {
+    if (volumeColumn == null || index < 0 || index >= closedCount ||
+        (priceKind == 'Heikin-Ashi' && !hasSourcePrices)) return null;
+    final value = (hasSourcePrices ? sourceCandles! : candles)[index].sourceVolume;
+    return value != null && value.isFinite && value >= 0 ? value : null;
+  }
+
   Map<String,double?> valuesAt(int index){
     RangeError.checkValidIndex(index,candles);
     final c=candles[index];
@@ -85,8 +97,9 @@ class ChartDataWindow {
         'Source Low':sourceCandles![index].low,
         'Source Close':sourceCandles![index].close,
       },
+      if(volumeColumn case final column?) column:volumeAt(index),
       for(final e in series.entries)
-        if(!baseColumns.contains(e.key)&&!sourceColumns.contains(e.key))
+        if(!baseColumns.contains(e.key)&&!sourceColumns.contains(e.key)&&e.key!=volumeColumn)
           e.key:index<e.value.length?e.value[index]:null,
     };
   }
@@ -206,7 +219,8 @@ class ChartDataWindow {
     if(end>=closedCount)throw StateError('CSV requires fully closed candles');
     if(end-start+1>maxExportRows)throw RangeError('Export limit exceeded');
     final columns=[...baseColumns,if(hasSourcePrices)...sourceColumns,
-      ...series.keys.where((k)=>!baseColumns.contains(k)&&!sourceColumns.contains(k))];
+      if(volumeColumn case final column?) column,
+      ...series.keys.where((k)=>!baseColumns.contains(k)&&!sourceColumns.contains(k)&&k!=volumeColumn)];
     final out=StringBuffer();
     out.writeln(['Symbol','Source','Interval','Price kind','Replay','UTC',...columns]
       .map(_csvCell).join(','));

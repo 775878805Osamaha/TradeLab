@@ -9,6 +9,23 @@ void main(){
     candles:[TradeCandle(10,13,9,12),TradeCandle(12,15,11,14)],
     timestamps:[1000,2000,3000],series:{'RSI':[null,67,99]},
     symbol:'BTCUSDT',source:'binance',timeframe:'1m',replay:true,selected:1);
+  test('broker tick count is separate from exchange volume and hidden during formation', () {
+    ChartDataWindow window(String source, {String kind = 'OHLC'}) => ChartDataWindow(
+      candles: const [TradeCandle(10,13,9,12,sourceVolume:0),
+        TradeCandle(12,15,11,14), TradeCandle(13,15,12,14,sourceVolume:999)],
+      timestamps: const [60000,120000,180000], series: const {},
+      symbol:'XAUUSD', source:source, timeframe:'1m', priceKind:kind,
+      replay:true, selected:0, closedCount:2);
+    final broker = window('ctrader');
+    expect(broker.volumeColumn, 'Broker tick count');
+    expect(broker.volumeAt(0), 0);
+    expect(broker.volumeAt(1), isNull);
+    expect(broker.volumeAt(2), isNull);
+    expect(broker.csv(0,1), contains('"Broker tick count"'));
+    expect(broker.csv(0,1), isNot(contains('999')));
+    expect(window('binance').volumeColumn, 'Base asset volume');
+    expect(window('ctrader', kind:'BID Range').volumeColumn, isNull);
+  });
   test('inspection copies only revealed values and never substitutes missing indicators',(){
     final d=sample();
     expect(d.timestamps,[1000,2000]);

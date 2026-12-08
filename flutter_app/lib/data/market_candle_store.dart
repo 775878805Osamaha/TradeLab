@@ -51,7 +51,10 @@ class MarketCandleStore {
           'تعارض بين الشموع المحفوظة وبيانات المصدر. '
           'أوقفنا تحديث الشارت لحماية Replay؛ تحقق من مصدر البيانات.');
       }
-      byTime[bar.timestamp] = bar;
+      // Keep already archived volume stable; use new metadata only to fill
+      // a previously unknown value for exactly the same closed candle.
+      byTime[bar.timestamp] =
+          archived != null && archived.candle.sourceVolume != null ? archived : bar;
     }
     final timestamps = byTime.keys.toList()..sort();
     final start = timestamps.length > maxCount ? timestamps.length - maxCount : 0;
@@ -112,7 +115,12 @@ class MarketCandleStore {
   static Future<Database> _openDatabase() async {
     final root = await getDatabasesPath();
     return openDatabase(path.join(root, 'tradelab_market_candles.db'),
-      version: 1,
+      version: 2,
+      onUpgrade: (db, oldVersion, _) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE candle_history ADD COLUMN source_volume REAL');
+        }
+      },
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE candle_history (
@@ -122,6 +130,7 @@ class MarketCandleStore {
             high REAL NOT NULL,
             low REAL NOT NULL,
             close REAL NOT NULL,
+            source_volume REAL,
             PRIMARY KEY (cache_key, timestamp_ms)
           )
         ''');
@@ -151,6 +160,7 @@ class MarketCandleStore {
         (row['high'] as num).toDouble(),
         (row['low'] as num).toDouble(),
         (row['close'] as num).toDouble(),
+        sourceVolume: (row['source_volume'] as num?)?.toDouble(),
       ),
     )).toList(growable: false);
     validateBars(bars);
@@ -216,7 +226,13 @@ class MarketCandleStore {
             'high': bar.candle.high,
             'low': bar.candle.low,
             'close': bar.candle.close,
+            'source_volume': bar.candle.sourceVolume,
           }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          if (bar.candle.sourceVolume case final volume?) {
+            batch.update('candle_history', {'source_volume': volume},
+              where: 'cache_key = ? AND timestamp_ms = ? AND source_volume IS NULL',
+              whereArgs: [cacheKey, bar.timestamp]);
+          }
         }
         await batch.commit(noResult: true);
       }

@@ -505,7 +505,8 @@ class MarketApi {
         // Exclude the current, unclosed candle to keep Replay look-ahead-free.
         if (closeAt >= end) return null;
         return MarketBar(ts, TradeCandle(double.parse('${row[1]}'), double.parse('${row[2]}'),
-          double.parse('${row[3]}'), double.parse('${row[4]}')));
+          double.parse('${row[3]}'), double.parse('${row[4]}'),
+          sourceVolume: _readSourceVolume(row[5], tickCount: false)));
       }).whereType<MarketBar>().toList(growable: false);
       validateBars(bars);
       return bars;
@@ -566,6 +567,16 @@ class MarketTick {
   final double bid;
 }
 
+double? _readSourceVolume(Object? raw, {required bool tickCount}) {
+  final value = raw is num ? raw.toDouble() :
+      raw is String ? double.tryParse(raw) : null;
+  if (value == null || !value.isFinite || value < 0) return null;
+  if (tickCount && (value > 9007199254740991 || value != value.truncateToDouble())) {
+    return null;
+  }
+  return value;
+}
+
 class MarketBar {
   const MarketBar(this.timestamp, this.candle);
   final int timestamp;
@@ -591,7 +602,8 @@ List<MarketBar> parseVerifiedBars(dynamic source, {required TradeSource sourceTy
         o is! num || h is! num || l is! num || c is! num) {
       throw const MarketDataException('شمعة خارج الفترة المطلوبة أو بها حقول غير صالحة.');
     }
-    return MarketBar(ts, TradeCandle(o.toDouble(), h.toDouble(), l.toDouble(), c.toDouble()));
+    return MarketBar(ts, TradeCandle(o.toDouble(), h.toDouble(), l.toDouble(), c.toDouble(),
+      sourceVolume: _readSourceVolume(item['volume'], tickCount: sourceType == TradeSource.ctrader)));
   }).toList(growable: false);
   validateBars(bars);
   return bars;

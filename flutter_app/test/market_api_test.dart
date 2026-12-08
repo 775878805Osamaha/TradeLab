@@ -103,6 +103,9 @@ void main() {
         final csv = csvRows[i + 1].split(',').map((cell) => cell.replaceAll('"', '')).toList();
         expect(DateTime.parse(csv[5]), expectedUtc);
         expect(csv.sublist(6, 10).map((v) => double.parse(v).toStringAsFixed(2)), expected);
+        final marketVolume = double.parse((fixture['binanceRows'] as List)[i][5] as String);
+        expect(window.volumeAt(i), marketVolume);
+        expect(double.parse(csv.last), marketVolume);
       }
     });
   }

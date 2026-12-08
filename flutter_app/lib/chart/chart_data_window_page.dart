@@ -89,7 +89,12 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         const Divider(),
         for(final e in d.valuesAt(_index).entries)
           Padding(padding:const EdgeInsets.symmetric(vertical:7),child:Row(children:[
-            Expanded(child:Text(e.key,textDirection:TextDirection.ltr)),
+            Expanded(child:Text(switch (e.key) {
+              'Base asset volume' => 'حجم التداول بالعملة الأساسية',
+              'Broker tick count' => 'عدد تحديثات السعر لدى الوسيط',
+              _ => e.key,
+            }, textDirection: e.key == 'Base asset volume' || e.key == 'Broker tick count'
+              ? TextDirection.rtl : TextDirection.ltr)),
             Flexible(child:SelectableText(ChartDataWindow.format(e.value),
               key:ValueKey('chart-data-${e.key}'),textDirection:TextDirection.ltr,
               style:const TextStyle(fontWeight:FontWeight.w500))),

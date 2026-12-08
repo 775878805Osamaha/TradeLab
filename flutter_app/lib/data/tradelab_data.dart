@@ -21,12 +21,15 @@ const tradeSymbols = <TradeSymbol>[
 ];
 
 class TradeCandle {
-  const TradeCandle(this.open, this.high, this.low, this.close);
+  const TradeCandle(this.open, this.high, this.low, this.close, {this.sourceVolume});
 
   final double open;
   final double high;
   final double low;
   final double close;
+  // Binance: base-asset quantity. cTrader: broker tick count.
+  // Missing volume is unknown, never zero by default.
+  final double? sourceVolume;
 
   bool get positive => close >= open;
 }
