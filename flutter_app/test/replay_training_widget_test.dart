@@ -69,6 +69,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(candles(), hasLength(4));
     expect(candles().last.close,118);
+    await tester.tap(find.byTooltip('إغلاق Replay'));
+    await tester.pumpAndSettle();
   });
 
   test('Replay timeframe switch exposes only closes at or before the cursor', () {

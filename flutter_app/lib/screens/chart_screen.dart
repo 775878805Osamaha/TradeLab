@@ -419,7 +419,7 @@ class _ChartScreenState extends State<ChartScreen>
   Future<ReplayCheckpoint?>? _previousReplayCheckpoint;
   String? _replayCheckpointScopeAtStart;
   static const _replayCheckpointKey = 'tradelab-replay-checkpoint-v1';
-  static Future<void> _replayCheckpointWrites = Future<void>.value();
+  Future<void> _replayCheckpointWrites = Future<void>.value();
   Timer? _trainingSaveDebounce;
   Future<void> _trainingSaveQueue = Future<void>.value();
   Timer? _closedCandleTimer;
