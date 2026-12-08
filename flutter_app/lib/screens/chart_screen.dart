@@ -4304,6 +4304,17 @@ class _ChartScreenState extends State<ChartScreen>
               unawaited(_saveScaleSettings(updated));
               Navigator.pop(sheetContext);
             }),
+          ListTile(
+            key: const Key('price-scale-price-only'),
+            title: const Text('تحجيم السعر فقط'),
+            trailing: _scaleSettings.scalePriceOnly ? const Icon(Icons.check) : null,
+            onTap: () {
+              final updated =
+                  _scaleSettings.copyWith(scalePriceOnly: !_scaleSettings.scalePriceOnly);
+              setState(() { _scaleSettings = updated; _manualPriceScale = null; });
+              unawaited(_saveScaleSettings(updated));
+              Navigator.pop(sheetContext);
+            }),
           ListTile(title: const Text('إعادة التحجيم التلقائي'),
             onTap: () {
               setState(() => _manualPriceScale = null);
@@ -4327,9 +4338,11 @@ class _ChartScreenState extends State<ChartScreen>
     return _priceScaleMemo.valuesFor(candles, _viewport, width, h,
       topMarginPercent: _panelSettings.topMarginPercent,
       bottomMarginPercent: _panelSettings.bottomMarginPercent,
-      smaValues: _overlayAppearance.visibleValues(ChartOverlayPlot.sma,_smaFor(candles)),
-      emaValues: _overlayAppearance.visibleValues(ChartOverlayPlot.ema,_emaFor(candles)),
-      overlays: [
+      smaValues: _scaleSettings.scalePriceOnly ? null :
+          _overlayAppearance.visibleValues(ChartOverlayPlot.sma,_smaFor(candles)),
+      emaValues: _scaleSettings.scalePriceOnly ? null :
+          _overlayAppearance.visibleValues(ChartOverlayPlot.ema,_emaFor(candles)),
+      overlays: _scaleSettings.scalePriceOnly ? const [] : [
         if (_supertrendFor(candles) case final value?) ...[
           if(_overlayAppearance.visible(ChartOverlayPlot.supertrendUp))value.up,
           if(_overlayAppearance.visible(ChartOverlayPlot.supertrendDown))value.down],

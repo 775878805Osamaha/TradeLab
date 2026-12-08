@@ -29,6 +29,7 @@ class ChartScaleSettings {
     this.lockPriceToBar = false,
     this.scaleMode = 'تلقائي',
     this.inverted = false,
+    this.scalePriceOnly = false,
     this.avoidOverlappingLabels = true,
     this.plusButton = true,
     this.countdown = true,
@@ -54,6 +55,7 @@ class ChartScaleSettings {
   static const scaleModes = ['تلقائي', 'لوغاريتمي', 'النسبة المئوية', 'مؤشر 100'];
   final String scaleMode;
   final bool inverted;
+  final bool scalePriceOnly;
   final bool avoidOverlappingLabels;
   final bool plusButton;
   final bool countdown;
@@ -78,6 +80,7 @@ class ChartScaleSettings {
     bool? lockPriceToBar,
     String? scaleMode,
     bool? inverted,
+    bool? scalePriceOnly,
     bool? avoidOverlappingLabels,
     bool? plusButton,
     bool? countdown,
@@ -101,6 +104,7 @@ class ChartScaleSettings {
     lockPriceToBar: lockPriceToBar ?? this.lockPriceToBar,
     scaleMode: scaleMode ?? this.scaleMode,
     inverted: inverted ?? this.inverted,
+    scalePriceOnly: scalePriceOnly ?? this.scalePriceOnly,
     avoidOverlappingLabels: avoidOverlappingLabels ?? this.avoidOverlappingLabels,
     plusButton: plusButton ?? this.plusButton,
     countdown: countdown ?? this.countdown,
@@ -126,6 +130,7 @@ class ChartScaleSettings {
     'lockPriceToBar': lockPriceToBar,
     'scaleMode': scaleMode,
     'inverted': inverted,
+    'scalePriceOnly': scalePriceOnly,
     'avoidOverlappingLabels': avoidOverlappingLabels,
     'plusButton': plusButton,
     'countdown': countdown,
@@ -164,6 +169,7 @@ class ChartScaleSettings {
       lockPriceToBar: flag('lockPriceToBar', defaults.lockPriceToBar),
       scaleMode: scaleModes.contains(data['scaleMode']) ? data['scaleMode'] as String : defaults.scaleMode,
       inverted: flag('inverted', defaults.inverted),
+      scalePriceOnly: flag('scalePriceOnly', defaults.scalePriceOnly),
       avoidOverlappingLabels: flag('avoidOverlappingLabels', defaults.avoidOverlappingLabels),
       plusButton: flag('plusButton', defaults.plusButton),
       countdown: flag('countdown', defaults.countdown),

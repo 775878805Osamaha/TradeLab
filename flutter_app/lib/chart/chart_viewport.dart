@@ -82,19 +82,27 @@ class ChartPriceScale {
     final upperMargin = inverted ? bottomMarginPercent : topMarginPercent;
     if (logarithmic && minPrice > 0 && maxPrice > 0) {
       final low = math.log(minPrice), high = math.log(maxPrice);
-      final span = math.max(high - low, 1e-5) / visibleFraction;
-      final lower = math.exp(low - span * lowerMargin / 100);
-      final upper = math.exp(high + span * upperMargin / 100);
+      final dataSpan = high - low;
+      final basisSpan = math.max(dataSpan, 1e-5);
+      final halfPadding = (basisSpan - dataSpan) / 2;
+      final span = basisSpan / visibleFraction;
+      final lower = math.exp(low - halfPadding - span * lowerMargin / 100);
+      final upper = math.exp(high + halfPadding + span * upperMargin / 100);
       if (lower > 0 && upper > lower && upper.isFinite) {
         return ChartPriceScale(lower, upper, height, logarithmic: true,
           inverted: inverted);
       }
     }
-    final span = math.max(maxPrice - minPrice,
-      math.max(maxPrice.abs() * .00001, 1e-12)) / visibleFraction;
+    final dataSpan = maxPrice - minPrice;
+    final basisSpan =
+        math.max(dataSpan, math.max(maxPrice.abs() * .00001, 1e-12));
+    // A flat window still needs a real, nonzero display domain when the
+    // user sets both margins to zero. Do not alter the source candles.
+    final halfPadding = (basisSpan - dataSpan) / 2;
+    final span = basisSpan / visibleFraction;
     final base = candles[start].close;
-    return ChartPriceScale(minPrice - span * lowerMargin / 100,
-      maxPrice + span * upperMargin / 100, height, inverted: inverted,
+    return ChartPriceScale(minPrice - halfPadding - span * lowerMargin / 100,
+      maxPrice + halfPadding + span * upperMargin / 100, height, inverted: inverted,
       referenceMode: referenceMode,
       referencePrice: base.isFinite && base > 0 ? base : null);
   }

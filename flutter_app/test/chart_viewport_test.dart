@@ -20,6 +20,40 @@ import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('flat visible candles stay centered at zero margins in regular and log scales', () {
+    for (final sourcePrice in [0.00000001, 3850.25]) {
+      final candles = List.filled(24,
+          TradeCandle(sourcePrice, sourcePrice, sourcePrice, sourcePrice));
+      for (final log in [false, true]) {
+        for (final inverted in [false, true]) {
+          const height = 240.0;
+          final scale = ChartPriceScale.visible(candles, const ChartViewport(), 320, height,
+            topMarginPercent: 0, bottomMarginPercent: 0,
+            logarithmic: log, inverted: inverted);
+          expect(scale.maximum, greaterThan(scale.minimum));
+          expect(scale.y(sourcePrice), closeTo(height / 2, 1e-6));
+          expect(scale.price(height / 2), closeTo(sourcePrice, sourcePrice * 1e-10));
+          expect(scale.usesLogarithmic, log);
+        }
+      }
+    }
+  });
+
+  test('price-only domain excludes distant overlays without changing candle data', () {
+    const candle = TradeCandle(100, 105, 97, 103);
+    final candles = List.filled(40, candle);
+    final overlay = List<double?>.filled(40, 1000);
+    final memo = ChartPriceScaleMemo();
+    const viewport = ChartViewport();
+    final wide = memo.valuesFor(candles, viewport, 320, 280, overlays: [overlay]);
+    final candleOnly = memo.valuesFor(candles, viewport, 320, 280);
+    expect(wide.maximum, greaterThanOrEqualTo(1000));
+    expect(candleOnly.maximum, lessThan(110));
+    expect(candleOnly.minimum, lessThan(97));
+    expect(candles.every((item) => identical(item, candle)), isTrue);
+    expect(overlay.every((value) => value == 1000), isTrue);
+  });
+
   test('price domain memo reuses unchanged visible bars and invalidates all price inputs',(){
     final bars=List.generate(120,(i)=>TradeCandle(100+i.toDouble(),104+i.toDouble(),98+i.toDouble(),102+i.toDouble()));
     final overlay=List<double?>.filled(120,250);
