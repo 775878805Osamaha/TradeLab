@@ -2897,7 +2897,9 @@ class _ChartScreenState extends State<ChartScreen>
       ..removeCurrentSnackBar()
       ..showSnackBar(SnackBar(
         behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(12, 0, 12, 106),
+        // Keep the time-zone control and price-axis affordances tappable.
+        margin: const EdgeInsets.fromLTRB(
+          12, 0, ChartTimeRulerPainter.axisWidth + 12, 106),
         content: Text(message),
         action: auto == null ? null : SnackBarAction(label: 'ضبط تلقائي', onPressed: auto),
       ));
