@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tradelab_flutter/chart/chart_data_window.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/replay/replay_intrabar_window.dart';
@@ -61,6 +62,47 @@ void main() {
       jsonEncode([[start, '100', '102', '99', '101', '7', start + 59999]]), 200)));
     expect(await api.binanceCandles(symbol: 'BTCUSDT', timeframe: '1m',
       before: future.add(const Duration(hours: 1))), isEmpty);
+  });
+
+  test('three observed TradingView BTCUSDT daily candles match TradeLab OHLC and UTC exports', () async {
+    final fixture = jsonDecode(File('test/fixtures/tradingview_binance_daily_parity.json')
+        .readAsStringSync()) as Map<String, dynamic>;
+    final captured = (fixture['tradingViewRows'] as List).cast<Map<String, dynamic>>();
+    final symbol = fixture['symbol'] as String;
+    final frame = fixture['interval'] as String;
+    final cutoff = DateTime.parse(fixture['cutoffUtc'] as String);
+    final source = MarketApi(client: MockClient((request) async {
+      expect(request.url.host, 'api.binance.com');
+      expect(request.url.path, '/api/v3/klines');
+      expect(request.url.queryParameters, {
+        'symbol': symbol, 'interval': '1d', 'limit': '3',
+        'endTime': (cutoff.millisecondsSinceEpoch - 1).toString(),
+      });
+      return http.Response(jsonEncode(fixture['binanceRows']), 200);
+    }));
+    final bars = await source.binanceCandles(
+      symbol: symbol, timeframe: frame, limit: 3, before: cutoff);
+    expect(bars, hasLength(captured.length));
+    final window = ChartDataWindow(
+      candles: [for (final bar in bars) bar.candle],
+      timestamps: [for (final bar in bars) bar.timestamp],
+      series: const {}, symbol: symbol, source: 'binance', timeframe: frame,
+      replay: false, selected: 0,
+    );
+    final csvRows = window.csv(0, bars.length - 1).trim().split('\n');
+    expect(csvRows, hasLength(captured.length + 1));
+    const fields = ['Open', 'High', 'Low', 'Close'];
+    for (var i = 0; i < captured.length; i++) {
+      final row = captured[i];
+      final expectedUtc = DateTime.parse(row['utc'] as String);
+      final expected = (row['ohlc'] as List).cast<String>();
+      expect(bars[i].timestamp, expectedUtc.millisecondsSinceEpoch);
+      final data = window.valuesAt(i);
+      expect([for (final field in fields) data[field]!.toStringAsFixed(2)], expected);
+      final csv = csvRows[i + 1].split(',').map((cell) => cell.replaceAll('"', '')).toList();
+      expect(DateTime.parse(csv[5]), expectedUtc);
+      expect(csv.sublist(6, 10).map((v) => double.parse(v).toStringAsFixed(2)), expected);
+    }
   });
 
   test('forbids unapproved Binance symbols', () async {
