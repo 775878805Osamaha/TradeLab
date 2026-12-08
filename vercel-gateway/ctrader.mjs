@@ -41,7 +41,9 @@ export function normalizeBar(raw) {
   const deltaOpen = Number(raw.deltaOpen ?? 0);
   const deltaHigh = Number(raw.deltaHigh ?? 0);
   const deltaClose = Number(raw.deltaClose ?? 0);
-  const volume = raw.volume == null ? null : Number(raw.volume);
+  const volume = raw.volume == null ? null :
+    typeof raw.volume === 'number' ? raw.volume :
+    typeof raw.volume === 'string' && /^[0-9]+$/.test(raw.volume) ? Number(raw.volume) : NaN;
   if (![tsMinutes,rawLow,deltaOpen,deltaHigh,deltaClose]
     .every(Number.isSafeInteger) || tsMinutes <= 0 || rawLow <= 0 ||
     deltaOpen < 0 || deltaHigh < 0 || deltaClose < 0 || (volume !== null && (!Number.isSafeInteger(volume) || volume < 0)) ||
