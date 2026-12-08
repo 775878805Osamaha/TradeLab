@@ -80,6 +80,31 @@ abstract final class ChartNavigation {
     return target - times[lower - 1] <= times[lower] - target ? lower - 1 : lower;
   }
 
+  /// Latest fully loaded window ending at the last confirmed candle's
+  /// nominal close. Search only confirmed opens; a market closure can
+  /// remain empty in the domain and a truncated history is never fitted.
+  static ({int first, int last})? recentLoadedWindow(List<int> times,
+      int closedCount, {required int spanMs, required int stepMs}) {
+    final count = closedCount.clamp(0, times.length).toInt();
+    if (count == 0 || stepMs <= 0 || spanMs < stepMs || times.first <= 0) {
+      return null;
+    }
+    final last = times[count - 1];
+    if (last < times.first) return null;
+    final lower = last + stepMs - spanMs;
+    if (lower < times.first) return null;
+    var lo = 0, hi = count;
+    while (lo < hi) {
+      final mid = lo + (hi - lo) ~/ 2;
+      if (times[mid] < lower) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo < count ? (first: lo, last: count - 1) : null;
+  }
+
   /// Both bounds are inclusive by UTC minute. Do not use hidden Replay
   /// candles, and do not silently display a truncated out-of-history range.
   static ({int first, int last})? withinMinutes(List<int> times,

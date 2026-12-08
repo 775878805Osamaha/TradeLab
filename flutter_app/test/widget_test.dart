@@ -656,6 +656,26 @@ void main() {
     }
     dynamic currentPainter() => tester.widget<CustomPaint>(find.descendant(
       of: chart, matching: find.byType(CustomPaint)).first).painter;
+    Future<void> choosePreset(String id) async {
+      await tester.ensureVisible(go);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      final action = find.byKey(Key('chart-go-preset-$id'));
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+    }
+    final beforeShortcut = currentPainter().viewport as ChartViewport;
+    await choosePreset('dayWindow');
+    expect(find.text('التاريخ المحمّل لا يغطي هذه المدة. اختر مدة أقصر أو حمّل شموعًا أقدم.'), findsOneWidget);
+    expect(currentPainter().viewport, same(beforeShortcut));
+    await choosePreset('halfHour');
+    final shortcutView = currentPainter().viewport as ChartViewport;
+    final quickPlot = tester.getSize(chart).width - 61;
+    final quickIndices = shortcutView.visibleIndices(plotWidth: quickPlot,candleCount:120,overdraw:0);
+    expect(quickIndices.$1,lessThanOrEqualTo(90));
+    expect(quickIndices.$2,120);
+    expect(requests,1);
     final minuteInput = find.byKey(const Key('chart-minute-input'));
     final minuteGo = find.byKey(const Key('chart-minute-go'));
     await openExactMinute();

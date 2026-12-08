@@ -2890,6 +2890,10 @@ class _ChartScreenState extends State<ChartScreen>
     final mode = _mode;
     bool stillCurrent() => mounted && revision == _loadRevision &&
       wasReplay == _replay && mode == _mode;
+    final fixedStep = mode == ChartMode.range ? null :
+      ChartTimeGap.nominalMs(_timeframe) ??
+        (_timeframe == '1D' && _selectedSymbol.source == TradeSource.binance
+          ? const Duration(days: 1).inMilliseconds : null);
     final destination = await showDialog<_ChartDateDestination>(
       context: context, builder: (context) =>
         SimpleDialog(title: const Text('الانتقال على الشارت'), children: [
@@ -2902,21 +2906,40 @@ class _ChartScreenState extends State<ChartScreen>
           SimpleDialogOption(key: const Key('chart-go-range'),
             onPressed: () => Navigator.pop(context, _ChartDateDestination.range),
             child: const Text('نطاق مخصص')),
+          if (fixedStep != null) ...[
+            const Divider(),
+            const Padding(padding: EdgeInsets.symmetric(horizontal: 24),
+              child: Text('من آخر شمعة مغلقة · دون تغيير الفاصل',
+                textDirection: TextDirection.rtl)),
+            for (final preset in _ChartDateDestination.values.where((v) =>
+                (v.duration?.inMilliseconds ?? 0) >= fixedStep))
+              SimpleDialogOption(key: Key('chart-go-preset-${preset.name}'),
+                onPressed: () => Navigator.pop(context, preset),
+                child: Text(preset.label!, textDirection: TextDirection.rtl)),
+          ],
         ]));
     if (destination == null || !stillCurrent()) return;
     final ChartViewport target;
     int? selectedMinuteIndex;
-    if (destination == _ChartDateDestination.range) {
-      final selected = await showDialog<({DateTime start, DateTime end})>(
-        context: context, builder: (_) => const _ChartDateRangeDialog());
-      if (selected == null || !stillCurrent()) return;
+    final duration = destination.duration;
+    if (destination == _ChartDateDestination.range || duration != null) {
+      final selected = duration == null
+        ? await showDialog<({DateTime start, DateTime end})>(
+            context: context, builder: (_) => const _ChartDateRangeDialog())
+        : null;
+      if ((duration == null && selected == null) || !stillCurrent()) return;
       final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
       final visibleCount = _displayCandles.length;
-      final range = ChartNavigation.withinMinutes(
-        current, searchableCount(), selected.start, selected.end);
+      final range = duration != null
+        ? ChartNavigation.recentLoadedWindow(current, searchableCount(),
+            spanMs: duration.inMilliseconds, stepMs: fixedStep!)
+        : ChartNavigation.withinMinutes(
+            current, searchableCount(), selected!.start, selected.end);
       if (range == null) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('لا توجد شموع في هذا النطاق ضمن التاريخ المتاح.')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(duration != null
+            ? 'التاريخ المحمّل لا يغطي هذه المدة. اختر مدة أقصر أو حمّل شموعًا أقدم.'
+            : 'لا توجد شموع في هذا النطاق ضمن التاريخ المتاح.')));
         return;
       }
       final fitted = range.first == range.last
@@ -7621,7 +7644,17 @@ class _CandleChartPainter extends CustomPainter {
       old.selectedShort != selectedShort || old.showShortLabels != showShortLabels;
 }
 
-enum _ChartDateDestination { day, minute, range }
+enum _ChartDateDestination {
+  day(), minute(), range(),
+  halfHour(Duration(minutes: 30), 'آخر 30 دقيقة'),
+  fourHours(Duration(hours: 4), 'آخر 4 ساعات'),
+  dayWindow(Duration(days: 1), 'آخر 24 ساعة'),
+  fiveDays(Duration(days: 5), 'آخر 5 أيام');
+
+  const _ChartDateDestination([this.duration, this.label]);
+  final Duration? duration;
+  final String? label;
+}
 
 class _ChartMinuteDialog extends StatefulWidget {
   const _ChartMinuteDialog();

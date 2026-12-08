@@ -46,6 +46,20 @@ void main() {
     expect(ChartNavigation.parseUtcMinute('2026-01-01 12:60'), isNull);
   });
 
+  test('quick range uses last closed candle and never fills gaps or truncates history', () {
+    final start = stamp(1, 12);
+    final times = [for (final m in [0,3,6,15,18,21,24,27,30]) start+m*60000];
+    ({int first,int last})? recent(int closed,int minutes) =>
+      ChartNavigation.recentLoadedWindow(times,closed,
+        spanMs:minutes*60000,stepMs:180000);
+    expect(recent(6,18),(first:2,last:5)); // exact window start is 12:06
+    expect(recent(6,15),(first:3,last:5)); // no fabricated 12:09 slot
+    expect(recent(6,30),isNull); // no full coverage yet
+    expect(recent(9,30),(first:1,last:8));
+    expect(recent(9,3),(first:8,last:8));
+    expect(recent(9,2),isNull);
+  });
+
   test('custom UTC range includes endpoints, but not hidden Replay or missing history', () {
     DateTime t(int minute) => DateTime.utc(2026,1,1,12,minute);
     final values = [t(1).millisecondsSinceEpoch + 1500,
