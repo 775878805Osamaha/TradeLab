@@ -2936,10 +2936,15 @@ class _ChartScreenState extends State<ChartScreen>
         : ChartNavigation.withinMinutes(
             current, searchableCount(), selected!.start, selected.end);
       if (range == null) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(duration != null
-            ? 'التاريخ المحمّل لا يغطي هذه المدة. اختر مدة أقصر أو حمّل شموعًا أقدم.'
-            : 'لا توجد شموع في هذا النطاق ضمن التاريخ المتاح.')));
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.fromLTRB(12, 0, 12, 106),
+            content: Text(duration != null
+              ? 'التاريخ المحمّل لا يغطي هذه المدة. اختر مدة أقصر أو حمّل شموعًا أقدم.'
+              : 'لا توجد شموع في هذا النطاق ضمن التاريخ المتاح.')));
+
         return;
       }
       final fitted = range.first == range.last
@@ -2948,8 +2953,12 @@ class _ChartScreenState extends State<ChartScreen>
         : _viewport.fitRange(first: range.first, last: range.last,
             plotWidth: _momentumPlotWidth, candleCount: visibleCount);
       if (fitted == null) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('النطاق أكبر من سعة العرض. اختر مدة أقصر أو فريمًا أكبر.')));
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(const SnackBar(
+            behavior: SnackBarBehavior.floating,
+            margin: EdgeInsets.fromLTRB(12, 0, 12, 106),
+            content: Text('النطاق أكبر من سعة العرض. اختر مدة أقصر أو فريمًا أكبر.')));
         return;
       }
       target = fitted;
