@@ -5,12 +5,14 @@ import 'dart:convert';
 enum ChartTimeZone {
   newYork,
   utc,
-  device;
+  device,
+  sanaa;
 
   String get nameArabic => switch (this) {
     ChartTimeZone.newYork => 'نيويورك',
     ChartTimeZone.utc => 'UTC',
     ChartTimeZone.device => 'توقيت الجهاز',
+    ChartTimeZone.sanaa => 'صنعاء',
   };
 
   /// Eastern US DST: since 2007 it runs from the second Sunday in March at
@@ -41,14 +43,61 @@ enum ChartTimeZone {
     return lastDay.day - lastDay.weekday % 7;
   }
 
+  Duration offsetAt(DateTime timestampUtc) => switch (this) {
+    ChartTimeZone.newYork => newYorkOffset(timestampUtc),
+    ChartTimeZone.utc => Duration.zero,
+    ChartTimeZone.device => timestampUtc.toLocal().timeZoneOffset,
+    ChartTimeZone.sanaa => const Duration(hours: 3),
+  };
+
+  String offsetLabelAt(DateTime timestampUtc) {
+    final minutes = offsetAt(timestampUtc).inMinutes;
+    if (minutes == 0) return 'UTC';
+    final hours = minutes.abs() ~/ 60;
+    final rest = minutes.abs() % 60;
+    final suffix = rest == 0 ? '' : ':${rest.toString().padLeft(2, '0')}';
+    return 'UTC${minutes < 0 ? '-' : '+'}$hours$suffix';
+  }
+
   DateTime displayDate(int utcMilliseconds) {
     final instant = DateTime.fromMillisecondsSinceEpoch(
       utcMilliseconds, isUtc: true);
     return switch (this) {
-      ChartTimeZone.newYork => instant.add(newYorkOffset(instant)),
+      ChartTimeZone.newYork || ChartTimeZone.sanaa => instant.add(offsetAt(instant)),
       ChartTimeZone.utc => instant,
       ChartTimeZone.device => instant.toLocal(),
     };
+  }
+
+  /// Invert displayed wall-clock fields without normalizing an absent
+  /// minute or arbitrarily choosing one side of a repeated minute.
+  List<DateTime> utcCandidatesForWallMinute(DateTime wallFields) {
+    final wall = DateTime.utc(wallFields.year, wallFields.month,
+      wallFields.day, wallFields.hour, wallFields.minute);
+    final offsets = switch (this) {
+      ChartTimeZone.utc => {Duration.zero},
+      ChartTimeZone.sanaa => {const Duration(hours: 3)},
+      ChartTimeZone.newYork => {
+        const Duration(hours: -5), const Duration(hours: -4),
+      },
+      ChartTimeZone.device => {
+        // Sample real offsets on both sides of the candidate date, including
+        // UTC offsets beyond 12 hours and non-hour DST changes.
+        for (var h = -36; h <= 36; h += 6)
+          offsetAt(wall.add(Duration(hours: h))),
+      },
+    };
+    final matches = <DateTime>[];
+    for (final offset in offsets) {
+      final utc = wall.subtract(offset);
+      final display = displayDate(utc.millisecondsSinceEpoch);
+      if (display.year == wall.year && display.month == wall.month &&
+          display.day == wall.day && display.hour == wall.hour &&
+          display.minute == wall.minute && display.second == 0) {
+        matches.add(utc);
+      }
+    }
+    return matches..sort();
   }
 
   String labelAt(DateTime timestampUtc) => switch (this) {
@@ -56,6 +105,7 @@ enum ChartTimeZone {
       'نيويورك (UTC${newYorkOffset(timestampUtc).inHours})',
     ChartTimeZone.utc => 'UTC',
     ChartTimeZone.device => 'توقيت الجهاز',
+    ChartTimeZone.sanaa => 'صنعاء (UTC+3)',
   };
 }
 

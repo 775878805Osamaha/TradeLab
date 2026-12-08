@@ -1,8 +1,11 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tradelab_flutter/chart/chart_data_window.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/replay/replay_intrabar_window.dart';
@@ -34,6 +37,78 @@ void main() {
     expect(bars.length, 1);
     expect(bars.single.candle.close, 101);
   });
+
+  test('Binance rejects fractional, reversed and repeated provider timestamps', () async {
+    List<Object> row(num open, num close) =>
+        [open, '100', '102', '99', '101', '7', close];
+    final invalid = [
+      [row(1000.25, 59999)],
+      [row(1000, 59999.25)],
+      [row(1000, 999)],
+      [row(1000, 59999), row(1000, 59999)],
+    ];
+    for (final rows in invalid) {
+      final api = MarketApi(client: MockClient((_) async =>
+        http.Response(jsonEncode(rows), 200)));
+      await expectLater(api.binanceCandles(symbol: 'BTCUSDT', timeframe: '1m'),
+        throwsA(isA<MarketDataException>()));
+    }
+  });
+
+  test('a future Binance cutoff cannot mark a forming candle as closed', () async {
+    final future = DateTime.now().toUtc().add(const Duration(minutes: 15));
+    final start = future.millisecondsSinceEpoch;
+    final api = MarketApi(client: MockClient((_) async => http.Response(
+      jsonEncode([[start, '100', '102', '99', '101', '7', start + 59999]]), 200)));
+    expect(await api.binanceCandles(symbol: 'BTCUSDT', timeframe: '1m',
+      before: future.add(const Duration(hours: 1))), isEmpty);
+  });
+
+  for (final capture in ['daily', 'minute']) {
+    test('observed TradingView BTCUSDT $capture candles match TradeLab OHLC and UTC exports', () async {
+      final fixture = jsonDecode(File('test/fixtures/tradingview_binance_${capture}_parity.json')
+          .readAsStringSync()) as Map<String, dynamic>;
+      final captured = (fixture['tradingViewRows'] as List).cast<Map<String, dynamic>>();
+      final symbol = fixture['symbol'] as String;
+      final frame = fixture['interval'] as String;
+      final cutoff = DateTime.parse(fixture['cutoffUtc'] as String);
+      final source = MarketApi(client: MockClient((request) async {
+        expect(request.url.host, 'api.binance.com');
+        expect(request.url.path, '/api/v3/klines');
+        expect(request.url.queryParameters, {
+          'symbol': symbol, 'interval': frame == '1D' ? '1d' : '1m', 'limit': '3',
+          'endTime': (cutoff.millisecondsSinceEpoch - 1).toString(),
+        });
+        return http.Response(jsonEncode(fixture['binanceRows']), 200);
+      }));
+      final bars = await source.binanceCandles(
+        symbol: symbol, timeframe: frame, limit: 3, before: cutoff);
+      expect(bars, hasLength(captured.length));
+      final window = ChartDataWindow(
+        candles: [for (final bar in bars) bar.candle],
+        timestamps: [for (final bar in bars) bar.timestamp],
+        series: const {}, symbol: symbol, source: 'binance', timeframe: frame,
+        replay: false, selected: 0,
+      );
+      final csvRows = window.csv(0, bars.length - 1).trim().split('\n');
+      expect(csvRows, hasLength(captured.length + 1));
+      const fields = ['Open', 'High', 'Low', 'Close'];
+      for (var i = 0; i < captured.length; i++) {
+        final row = captured[i];
+        final expectedUtc = DateTime.parse(row['utc'] as String);
+        final expected = (row['ohlc'] as List).cast<String>();
+        expect(bars[i].timestamp, expectedUtc.millisecondsSinceEpoch);
+        final data = window.valuesAt(i);
+        expect([for (final field in fields) data[field]!.toStringAsFixed(2)], expected);
+        final csv = csvRows[i + 1].split(',').map((cell) => cell.replaceAll('"', '')).toList();
+        expect(DateTime.parse(csv[5]), expectedUtc);
+        expect(csv.sublist(6, 10).map((v) => double.parse(v).toStringAsFixed(2)), expected);
+        final marketVolume = double.parse((fixture['binanceRows'] as List)[i][5] as String);
+        expect(window.volumeAt(i), marketVolume);
+        expect(double.parse(csv.last), marketVolume);
+      }
+    });
+  }
 
   test('forbids unapproved Binance symbols', () async {
     final api = MarketApi(client: MockClient((_) async => http.Response('[]', 200)));
@@ -556,6 +631,173 @@ void main() {
     changedHigh[2] = '118';
     await expectLater(load([valid.first, valid[1], changedHigh]), throwsA(isA<MarketDataException>()));
     await expectLater(load(valid,feed:tradeSymbols.first), throwsA(isA<MarketDataException>()));
+  });
+
+  test('Replay update options require a smaller exact Binance divisor', () async {
+    const btc = TradeSymbol('BTCUSDT', 'BTC', InstrumentKind.crypto, TradeSource.binance);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '1m'), isEmpty);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '5m'), ['1m']);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '15m'), ['1m', '3m', '5m']);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '4h'),
+      ['1m', '3m', '5m', '15m', '30m', '1h']);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '1D'),
+      ['1m', '3m', '5m', '15m', '30m', '1h', '4h']);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '1W'), ['1D']);
+    expect(ReplayIntrabarWindow.intervalsFor(btc, '1M'), ['1D']);
+    expect(ReplayIntrabarWindow.intervalsFor(tradeSymbols.first, '1W'), isEmpty);
+    expect(ReplayIntrabarWindow.intervalsFor(tradeSymbols.first, '15m'), isEmpty);
+    final start = DateTime.utc(2025, 1, 1).millisecondsSinceEpoch;
+    const step = 300000, span = 900000;
+    final parent = MarketBar(start, const TradeCandle(100, 120, 90, 110));
+    var requests = 0;
+    final api = MarketApi(client: MockClient((request) async {
+      requests++;
+      expect(request.url.queryParameters, {
+        'symbol': 'BTCUSDT', 'interval': '5m', 'limit': '3', 'endTime': '${start+span-1}',
+      });
+      return http.Response(jsonEncode([
+        [start,'100','105','98','104','1',start+step-1],
+        [start+step,'104','108','95','106','1',start+2*step-1],
+        [start+2*step,'106','120','90','110','1',start+span-1],
+      ]), 200);
+    }));
+    Future<ReplayIntrabarWindow> read(String update, String chartFrame) =>
+      ReplayIntrabarWindow.loadBinance(api: api, symbol: btc, timeframe: chartFrame,
+        parent: parent, interval: update, now: DateTime.utc(2025, 1, 2));
+    await expectLater(read('3m', '5m'), throwsA(isA<MarketDataException>()));
+    await expectLater(read('15m', '15m'), throwsA(isA<MarketDataException>()));
+    expect(requests, 0);
+    final actual = await read('5m', '15m');
+    expect(actual.interval, '5m');
+    expect(actual.steps, 3);
+    expect(actual.revealed(0), isNull);
+    expect(actual.revealed(1)!.high, 105);
+    expect(actual.revealed(2)!.low, 95);
+    expect(actual.revealed(3)!.high, 120);
+    expect(actual.revealed(3)!.close, 110);
+    expect(requests, 1);
+  });
+
+  test('daily Replay verifies both 1m pages without exposing the day ahead', () async {
+    const btc = TradeSymbol('BTCUSDT', 'BTC', InstrumentKind.crypto, TradeSource.binance);
+    final start = DateTime.utc(2025, 1, 1).millisecondsSinceEpoch;
+    const stepMs = 60000, count = 1440;
+    final parent = MarketBar(start, const TradeCandle(100, 120, 90, 110));
+    final queryLog = <(int, int)>[];
+    bool endsWithGap = false;
+    bool incompleteFirstPage = false;
+    final api = MarketApi(client: MockClient((request) async {
+      final q = request.url.queryParameters;
+      expect(q['symbol'], 'BTCUSDT');
+      expect(q['interval'], '1m');
+      final limit = int.parse(q['limit']!);
+      final endTime = int.parse(q['endTime']!);
+      queryLog.add((limit, endTime));
+      final first = (endTime + 1 - start) ~/ stepMs - limit;
+      List<Object> bar(int i) {
+        final ts = start + (endsWithGap && i == 1000 ? i - 1 : i) * stepMs;
+        return [
+          ts, '100', i == 1439 ? '120' : '106', i == 1439 ? '90' : '98',
+          i == 1439 ? '110' : '104', '1', ts + stepMs - 1,
+        ];
+      }
+      final skip = (incompleteFirstPage && first == 0) ? 1 : 0;
+      return http.Response(jsonEncode([
+        for (var i = first+skip; i<first+limit; i++) bar(i),
+      ]), 200);
+    }));
+    Future<ReplayIntrabarWindow> read({int? previous}) =>
+      ReplayIntrabarWindow.loadBinance(api: api, symbol: btc, timeframe: '1D',
+        parent: parent, previousChartTimestamp: previous, now: DateTime.utc(2025,1,2));
+    final window = await read(previous: start-count*stepMs);
+    expect(queryLog, [
+      (1000, start+1000*stepMs-1), (440, start+count*stepMs-1),
+    ]);
+    expect(window.steps, 1440);
+    expect(window.revealed(1000)!.high, 106);
+    expect(window.revealed(1001)!.high, 106);
+    expect(window.revealed(1439)!.low, 98);
+    expect(window.revealed(1440)!.high, 120);
+    expect(window.revealed(1440)!.close, 110);
+    expect(window.revealed(1441), isNull);
+
+    queryLog.clear();
+    await expectLater(read(previous: start-2*count*stepMs),
+      throwsA(isA<MarketDataException>()));
+    expect(queryLog, isEmpty, reason: 'Do not fetch after a missing chart candle');
+    endsWithGap = true;
+    await expectLater(read(), throwsA(isA<MarketDataException>()));
+    expect(queryLog, hasLength(2));
+    queryLog.clear();
+    endsWithGap = false;
+    incompleteFirstPage = true;
+    await expectLater(read(), throwsA(isA<MarketDataException>()));
+    expect(queryLog, hasLength(1));
+  });
+
+  test('calendar Replay verifies Binance weekly and monthly history, day by day', () async {
+    final cases = jsonDecode(File('test/fixtures/binance_calendar_replay.json')
+        .readAsStringSync()) as List;
+    for (final data in cases) {
+      final symbolCode = data['symbol'] as String;
+      final symbol = TradeSymbol(symbolCode, symbolCode, InstrumentKind.crypto, TradeSource.binance);
+      final frame = data['frame'] == '1w' ? '1W' : '1M';
+      final raw = data['parent'] as List;
+      final start = raw[0] as int;
+      final end = (raw[6] as int) + 1;
+      final date = DateTime.fromMillisecondsSinceEpoch(start, isUtc: true);
+      final previous = (frame == '1W' ? date.subtract(const Duration(days: 7))
+          : DateTime.utc(date.year, date.month - 1)).millisecondsSinceEpoch;
+      const dayMs = Duration.millisecondsPerDay;
+      double price(List row, int index) => double.parse(row[index] as String);
+      final parent = MarketBar(start, TradeCandle(
+        price(raw, 1), price(raw, 2), price(raw, 3), price(raw, 4)));
+      final days = data['daily'] as List;
+      final requests = <Uri>[];
+      List rows = days;
+      final api = MarketApi(client: MockClient((r) async {
+        requests.add(r.url);
+        return http.Response(jsonEncode(rows), 200);
+      }));
+      Future<ReplayIntrabarWindow> load({
+        int? last, int? nowMs, int? offset, String interval = '1D',
+      }) => ReplayIntrabarWindow.loadBinance(api: api, symbol: symbol,
+        timeframe: frame, parent: MarketBar(start + (offset ?? 0), parent.candle),
+        interval: interval, previousChartTimestamp: last ?? previous,
+        now: DateTime.fromMillisecondsSinceEpoch(nowMs ?? end, isUtc: true));
+
+      await expectLater(load(nowMs: end - 1), throwsA(isA<MarketDataException>()));
+      await expectLater(load(offset: dayMs), throwsA(isA<MarketDataException>()));
+      await expectLater(load(last: previous - dayMs), throwsA(isA<MarketDataException>()));
+      await expectLater(load(interval: '4h'), throwsA(isA<MarketDataException>()));
+      expect(requests, isEmpty, reason: 'Reject unclosed, unaligned or unsupported windows before I/O');
+
+      final window = await load();
+      expect(window.steps, (end - start) ~/ dayMs);
+      expect(requests.single.queryParameters, {
+        'symbol': symbolCode, 'interval': '1d', 'limit': '${days.length}', 'endTime': '${end - 1}',
+      });
+      expect(window.revealed(0), isNull);
+      var high = double.negativeInfinity, low = double.infinity;
+      for (var i = 0; i < days.length; i++) {
+        high = math.max(high, price(days[i] as List, 2));
+        low = math.min(low, price(days[i] as List, 3));
+        final revealed = window.revealed(i + 1)!;
+        expect(revealed.open, price(days.first as List, 1));
+        expect(revealed.high, high);
+        expect(revealed.low, low);
+        expect(revealed.close, price(days[i] as List, 4));
+      }
+      expect(window.revealed(days.length + 1), isNull);
+      expect(window.revealed(days.length)!.close, parent.candle.close);
+
+      rows = [...days.take(2), ...days.skip(3)];
+      await expectLater(load(), throwsA(isA<MarketDataException>()));
+      final changed = List.of(days.last as List);
+      changed[4] = changed[1];
+      rows = [...days.take(days.length - 1), changed];
+      await expectLater(load(), throwsA(isA<MarketDataException>()));
+    }
   });
 
 }

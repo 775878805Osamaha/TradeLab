@@ -9,6 +9,7 @@ import 'package:tradelab_flutter/chart/chart_study_engine.dart';
 import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
+import 'package:tradelab_flutter/chart/chart_volume_layout.dart';
 import 'package:tradelab_flutter/chart/chart_source_time_grid.dart';
 import 'package:tradelab_flutter/chart/chart_time_axis_label_layout.dart';
 import 'package:tradelab_flutter/chart/chart_crosshair_time_label.dart';
@@ -20,6 +21,66 @@ import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('volume uses actual x positions and never normalizes against forming or off-screen bars', () {
+    const view=ChartViewport(barWidth:12,rightMarginBars:2);
+    final source=List<TradeCandle>.filled(50,const TradeCandle(10,12,9,11));
+    source[0]=const TradeCandle(10,12,9,11,sourceVolume:99999);
+    source[45]=const TradeCandle(10,12,9,11,sourceVolume:30);
+    source[46]=const TradeCandle(11,12,9,10,sourceVolume:60);
+    source[47]=const TradeCandle(10,12,9,11,sourceVolume:0);
+    source[49]=const TradeCandle(10,12,9,11,sourceVolume:99999);
+    final volume=ChartVolumeLayout.visible(sourceCandles:source,viewport:view,
+      closedCount:49,displayedCount:50,plotWidth:260);
+    expect(volume.map((v)=>v.index),[45,46,47]);
+    expect(volume.map((v)=>v.fraction),[.5,1.0,0.0]);
+    expect(volume.map((v)=>v.rising),[true,false,true]);
+    for(final col in volume) {
+      expect(col.x,view.chartX(index:col.index,candleCount:50,plotWidth:260));
+    }
+    expect(ChartVolumeLayout.visible(sourceCandles:source,viewport:view,
+      closedCount:0,displayedCount:50,plotWidth:260),isEmpty);
+  });
+
+  test('volume preference round-trips and older chart settings default to hidden', () {
+    expect(ChartIndicatorPreferences.decode('{"version":1}').volume,isFalse);
+    expect(ChartIndicatorPreferences.decode(ChartIndicatorPreferences(volume:true).encode()).volume,isTrue);
+    expect(ChartIndicatorPreferences.decode('{"version":1,"volume":1}').volume,isFalse);
+  });
+
+  test('flat visible candles stay centered at zero margins in regular and log scales', () {
+    for (final sourcePrice in [0.00000001, 3850.25]) {
+      final candles = List.filled(24,
+          TradeCandle(sourcePrice, sourcePrice, sourcePrice, sourcePrice));
+      for (final log in [false, true]) {
+        for (final inverted in [false, true]) {
+          const height = 240.0;
+          final scale = ChartPriceScale.visible(candles, const ChartViewport(), 320, height,
+            topMarginPercent: 0, bottomMarginPercent: 0,
+            logarithmic: log, inverted: inverted);
+          expect(scale.maximum, greaterThan(scale.minimum));
+          expect(scale.y(sourcePrice), closeTo(height / 2, 1e-6));
+          expect(scale.price(height / 2), closeTo(sourcePrice, sourcePrice * 1e-10));
+          expect(scale.usesLogarithmic, log);
+        }
+      }
+    }
+  });
+
+  test('price-only domain excludes distant overlays without changing candle data', () {
+    const candle = TradeCandle(100, 105, 97, 103);
+    final candles = List.filled(40, candle);
+    final overlay = List<double?>.filled(40, 1000);
+    final memo = ChartPriceScaleMemo();
+    const viewport = ChartViewport();
+    final wide = memo.valuesFor(candles, viewport, 320, 280, overlays: [overlay]);
+    final candleOnly = memo.valuesFor(candles, viewport, 320, 280);
+    expect(wide.maximum, greaterThanOrEqualTo(1000));
+    expect(candleOnly.maximum, lessThan(110));
+    expect(candleOnly.minimum, lessThan(97));
+    expect(candles.every((item) => identical(item, candle)), isTrue);
+    expect(overlay.every((value) => value == 1000), isTrue);
+  });
+
   test('price domain memo reuses unchanged visible bars and invalidates all price inputs',(){
     final bars=List.generate(120,(i)=>TradeCandle(100+i.toDouble(),104+i.toDouble(),98+i.toDouble(),102+i.toDouble()));
     final overlay=List<double?>.filled(120,250);
@@ -467,6 +528,11 @@ void main() {
     expect(ChartCrosshairTimeLabel.fromSource(
       utcTimestampMs: date.millisecondsSinceEpoch,
       zone: ChartTimeZone.utc, rangeMode: true), '05/12 00:00:07.321');
+    final sanaaInstant = DateTime.utc(2026, 12, 8, 22, 42);
+    expect(ChartTimeZone.sanaa.offsetLabelAt(sanaaInstant), 'UTC+3');
+    expect(ChartCrosshairTimeLabel.fromSource(
+      utcTimestampMs: sanaaInstant.millisecondsSinceEpoch,
+      zone: ChartTimeZone.sanaa, rangeMode: false), '09/12 01:42');
     expect(ChartTimeZone.newYorkOffset(DateTime.utc(2026, 7, 1)).inHours, -4);
     expect(ChartTimeZone.newYorkOffset(DateTime.utc(2026, 12, 1)).inHours, -5);
   });

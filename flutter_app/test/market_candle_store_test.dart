@@ -24,7 +24,7 @@ void main() {
           endsWith(':broker-continuity-v3'));
     }
     expect(MarketCandleStore.key(btc, '1D', null),
-        isNot(contains('broker-closed-v2')));
+        endsWith(':exchange-continuity-v1'));
   });
 
   test('persist 120 verified market candles; no fabricated gaps', () async {
@@ -147,6 +147,20 @@ void main() {
         throwsArgumentError);
     final limited = MarketCandleStore.mergeVerified(old, recent, maxCount: 2);
     expect(limited.map((bar) => bar.timestamp), [2000, 3000]);
+  });
+  test('SQLite preserves known tick count and fills only unknown metadata', () async {
+    final account = 'volume-${DateTime.now().microsecondsSinceEpoch}';
+    const t = 1700000200000;
+    const bare = MarketBar(t, TradeCandle(10,12,9,11));
+    const known = MarketBar(t, TradeCandle(10,12,9,11,sourceVolume:733));
+    const later = MarketBar(t, TradeCandle(10,12,9,11,sourceVolume:999));
+    await MarketCandleStore.archive(gold,'3m',account,[bare]);
+    expect((await MarketCandleStore.read(gold,'3m',account)).single.candle.sourceVolume,isNull);
+    await MarketCandleStore.archive(gold,'3m',account,[known]);
+    await MarketCandleStore.archive(gold,'3m',account,[later]);
+    await MarketCandleStore.archive(gold,'3m',account,[bare]);
+    expect((await MarketCandleStore.read(gold,'3m',account)).single.candle.sourceVolume,733);
+    expect(MarketCandleStore.mergeVerified([known],[later]).single.candle.sourceVolume,733);
   });
   test('SQLite archive is idempotent and never overwrites broker OHLC', () async {
     final account = 'integrity-${DateTime.now().microsecondsSinceEpoch}';

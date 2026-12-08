@@ -33,7 +33,10 @@ class FakeBrokerSocket extends EventEmitter {
         ?respond(2142,{errorCode:this.accountAuthError})
         :respond(2103,{ctidTraderAccountId:packet.payload.ctidTraderAccountId}),15);
     } else if(packet.payloadType===2114) {
-      queueMicrotask(()=>respond(2115,{symbol:[{symbolName:'XAUUSD',symbolId:987}]}));
+      queueMicrotask(()=>respond(2115,{
+        ctidTraderAccountId:this.symbolAccountOverride??packet.payload.ctidTraderAccountId,
+        symbol:this.symbolPayloadOverride??[{symbolName:'XAUUSD',symbolId:987}],
+      }));
     } else if(packet.payloadType===2137) {
       // A broker trendbar response must identify the authorized account,
       // selected symbol and requested period, not just contain plausible OHLC.
@@ -154,5 +157,20 @@ test('account authorization failures still block downstream reads',async()=>{
     await assert.rejects(gateway.channel(false).symbols(12345,'unauthorized-test-token'),
       {brokerCode:'ACCOUNT_NOT_AUTHORIZED'});
     assert.deepEqual(socket.packets,[2100,2102]);
+  } finally {socket.close();}
+});
+
+test('a symbol-list response cannot be relabeled as another cTrader account',async()=>{
+  const socket=new FakeBrokerSocket();
+  const gateway=new CTraderGateway('test-client','test-secret',{socketFactory:()=>socket});
+  try {
+    const channel=gateway.channel(false);
+    socket.symbolAccountOverride=54321;
+    await assert.rejects(channel.symbols(12345,'read-only-test-token'), /symbol_account_mismatch/);
+    socket.symbolAccountOverride=12345;
+    socket.symbolPayloadOverride={symbolName:'XAUUSD',symbolId:987};
+    await assert.rejects(channel.symbols(12345,'read-only-test-token'), /invalid_symbol_list/);
+    socket.symbolPayloadOverride=[];
+    assert.deepEqual(await channel.symbols(12345,'read-only-test-token'),[]);
   } finally {socket.close();}
 });

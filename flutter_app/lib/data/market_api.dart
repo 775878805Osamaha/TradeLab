@@ -13,12 +13,16 @@ class MarketApi {
 
   final http.Client _client;
   final String gateway;
-  final void Function(String)? onSessionRefresh;
-  // One broker symbol-list request per authorized account, including when
-  // quote requests for several forex instruments arrive concurrently.
+  final void Function(String requestToken, String refreshedToken)? onSessionRefresh;
+  // Coalesce simultaneous symbol requests only within the current OAuth
+  // session. cTrader symbol IDs are not portable across brokers/servers.
   final Map<String, Future<Map<String, int>>> _symbolLists = {};
+  String? _symbolListToken;
 
-  void forgetCTraderSymbols() => _symbolLists.clear();
+  void forgetCTraderSymbols() {
+    _symbolLists.clear();
+    _symbolListToken = null;
+  }
 
   void close() => _client.close();
 
@@ -35,8 +39,6 @@ class MarketApi {
     } catch (_) {
       throw const MarketDataException('تعذر الوصول إلى مصدر السوق. تحقق من الإنترنت وأعد المحاولة.');
     }
-    final refreshed = response.headers['x-tradelab-session'];
-    if (refreshed != null && refreshed.isNotEmpty) onSessionRefresh?.call(refreshed);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       if (response.statusCode == 401) {
         throw const MarketDataException('انتهت جلسة cTrader. أعد ربط الحساب.', sessionExpired: true);
@@ -96,6 +98,10 @@ class MarketApi {
     try {
       final data = jsonDecode(response.body);
       if (data is! Map<String, dynamic>) throw const FormatException();
+      final refreshed = response.headers['x-tradelab-session'];
+      if (token != null && refreshed != null && refreshed.isNotEmpty) {
+        onSessionRefresh?.call(token, refreshed);
+      }
       return data;
     } catch (_) {
       throw const MarketDataException('أعاد مصدر السوق استجابة غير صالحة.');
@@ -136,10 +142,14 @@ class MarketApi {
 
   Future<int> symbolId({required String token, required String accountId,
     required String symbol}) async {
+    if (_symbolListToken != token) {
+      _symbolLists.clear();
+      _symbolListToken = token;
+    }
     final pending = _symbolLists.putIfAbsent(accountId,
         () => _fetchSymbolList(token: token, accountId: accountId));
     try {
-      final id = (await pending)[symbol.toUpperCase()];
+      final id = (await pending)[_normalizeCTraderSymbol(symbol)];
       if (id != null) return id;
     } catch (_) {
       // A rejected request must be retryable on the next deliberate refresh.
@@ -149,17 +159,33 @@ class MarketApi {
     throw MarketDataException('رمز $symbol غير متاح لدى وسيط حساب cTrader المحدد.');
   }
 
+  static String _normalizeCTraderSymbol(String symbol) =>
+      symbol.trim().toUpperCase().replaceAll('/', '');
+
   Future<Map<String, int>> _fetchSymbolList({required String token,
     required String accountId}) async {
     final data = await _json(_gateway('/v1/symbols', {'accountId': accountId}), token: token);
+    if (data.containsKey('accountId') && '${data['accountId']}' != accountId) {
+      throw const MarketDataException('قائمة رموز cTrader لا تخص الحساب المحدد.');
+    }
     final entries = data['symbols'];
     if (entries is! List) throw const MarketDataException('قائمة رموز cTrader غير صالحة.');
     final ids = <String, int>{};
+    final ambiguous = <String>{};
     for (final item in entries) {
       if (item is! Map || item['archived'] == true) continue;
-      final name = (item['symbolName'] ?? item['name'])?.toString().toUpperCase().replaceAll('/', '');
+      final rawName = item['symbolName'] ?? item['name'];
+      if (rawName is! String) continue;
+      final name = _normalizeCTraderSymbol(rawName);
       final id = int.tryParse('${item['symbolId']}');
-      if (name != null && id != null && id > 0) ids[name] = id;
+      if (name.isEmpty || id == null || id <= 0 || ambiguous.contains(name)) continue;
+      final previous = ids[name];
+      if (previous != null && previous != id) {
+        ids.remove(name);
+        ambiguous.add(name);
+        continue;
+      }
+      ids[name] = id;
     }
     return ids;
   }
@@ -322,6 +348,7 @@ class MarketApi {
       }), token: token);
       if (data['source'] != 'ctrader' ||
           data['quoteType'] != 'bid' ||
+          (data.containsKey('accountId') && '${data['accountId']}' != accountId) ||
           '${data['symbolId']}' != '$id' ||
           data['hasMore'] is! bool) {
         throw const MarketDataException(
@@ -352,15 +379,15 @@ class MarketApi {
         if (entry is! Map) {
           throw const MarketDataException('تيكات cTrader غير صالحة.');
         }
-        final time = (entry['timestamp'] as num?)?.toInt();
-        final price = (entry['price'] as num?)?.toDouble();
-        if (time == null || time < fromMs || time > toMs ||
-            time < previous || price == null ||
+        final time = entry['timestamp'];
+        final price = entry['price'];
+        if (time is! int || time < fromMs || time > toMs ||
+            time < previous || price is! num ||
             !price.isFinite || price <= 0) {
           throw const MarketDataException(
               'ترتيب تيكات cTrader أو أسعارها غير صالح.');
         }
-        results.add(MarketTick(time, price));
+        results.add(MarketTick(time, price.toDouble()));
         previous = time;
       }
     }
@@ -377,11 +404,12 @@ class MarketApi {
     final data = await _json(_gateway('/v1/symbol-detail', {
       'accountId': accountId, 'symbolId': '$id',
     }), token: token);
-    if (data['source'] != 'ctrader') {
+    if (data['source'] != 'ctrader' ||
+        '${data['accountId']}' != accountId || '${data['symbolId']}' != '$id') {
       throw const MarketDataException('تعذر التحقق من دقة تسعير cTrader.');
     }
-    final digits = (data['digits'] as num?)?.toInt();
-    if (digits == null || digits < 0 || digits > 10) {
+    final digits = data['digits'];
+    if (digits is! int || digits < 0 || digits > 10) {
       throw const MarketDataException('دقة تسعير الرمز غير متاحة من cTrader.');
     }
     var point = 1.0;
@@ -395,16 +423,18 @@ class MarketApi {
     final data = await _json(_gateway('/v1/spot', {
       'accountId': accountId, 'symbolId': '$id',
     }), token: token);
-    final bid = (data['bid'] as num?)?.toDouble();
-    final ask = (data['ask'] as num?)?.toDouble();
-    final timestamp = (data['timestamp'] as num?)?.toInt();
+    final bid = data['bid'];
+    final ask = data['ask'];
+    final timestamp = data['timestamp'];
     if (data['source'] != 'ctrader' || '${data['symbolId']}' != '$id' ||
-        timestamp == null || timestamp <= 0 || bid == null || ask == null ||
+        (data.containsKey('accountId') && '${data['accountId']}' != accountId) ||
+        timestamp is! int || timestamp <= 0 ||
+        bid is! num || ask is! num ||
         !bid.isFinite || !ask.isFinite || bid <= 0 || ask < bid) {
       throw const MarketDataException('تعذر التحقق من السعر المباشر لـcTrader.');
     }
     return MarketQuote(symbol: symbol, source: TradeSource.ctrader,
-      bid: bid, ask: ask, timestampMs: timestamp);
+      bid: bid.toDouble(), ask: ask.toDouble(), timestampMs: timestamp);
   }
 
   Future<double> ctraderBid({required String token, required String accountId,
@@ -452,11 +482,19 @@ class MarketApi {
     try {
       final rows = jsonDecode(response.body);
       if (rows is! List) throw const FormatException();
-      final end = (before ?? DateTime.now().toUtc()).millisecondsSinceEpoch;
+      final now = DateTime.now().toUtc().millisecondsSinceEpoch;
+      final requestedEnd = before?.toUtc().millisecondsSinceEpoch;
+      final end = requestedEnd != null && requestedEnd < now ? requestedEnd : now;
+      var lastOpen = -1;
       final bars = rows.map((row) {
         if (row is! List || row.length < 7) throw const FormatException();
-        final ts = (row[0] as num).toInt();
-        final closeAt = (row[6] as num).toInt();
+        final ts = row[0];
+        final closeAt = row[6];
+        if (ts is! int || closeAt is! int || ts < 0 || ts <= lastOpen ||
+            closeAt < ts) {
+          throw const FormatException();
+        }
+        lastOpen = ts;
         // Binance daily klines use UTC by default. Only accept a full
         // calendar day's duration for this interval, not an intraday fragment.
         final duration = exactDurationMs ?? (timeframe == '1D'
@@ -467,7 +505,8 @@ class MarketApi {
         // Exclude the current, unclosed candle to keep Replay look-ahead-free.
         if (closeAt >= end) return null;
         return MarketBar(ts, TradeCandle(double.parse('${row[1]}'), double.parse('${row[2]}'),
-          double.parse('${row[3]}'), double.parse('${row[4]}')));
+          double.parse('${row[3]}'), double.parse('${row[4]}'),
+          sourceVolume: _readSourceVolume(row[5], tickCount: false)));
       }).whereType<MarketBar>().toList(growable: false);
       validateBars(bars);
       return bars;
@@ -528,6 +567,16 @@ class MarketTick {
   final double bid;
 }
 
+double? _readSourceVolume(Object? raw, {required bool tickCount}) {
+  final value = raw is num ? raw.toDouble() :
+      raw is String ? double.tryParse(raw) : null;
+  if (value == null || !value.isFinite || value < 0) return null;
+  if (tickCount && (value > 9007199254740991 || value != value.truncateToDouble())) {
+    return null;
+  }
+  return value;
+}
+
 class MarketBar {
   const MarketBar(this.timestamp, this.candle);
   final int timestamp;
@@ -544,15 +593,17 @@ List<MarketBar> parseVerifiedBars(dynamic source, {required TradeSource sourceTy
   if (source is! List) throw const MarketDataException('الشموع المستلمة غير صالحة.');
   final bars = source.map((item) {
     if (item is! Map) throw const MarketDataException('الشموع المستلمة غير صالحة.');
-    final ts = (item['timestamp'] as num?)?.toInt();
-    final o = (item['open'] as num?)?.toDouble();
-    final h = (item['high'] as num?)?.toDouble();
-    final l = (item['low'] as num?)?.toDouble();
-    final c = (item['close'] as num?)?.toDouble();
-    if (ts == null || ts < minTime || ts > maxTime || o == null || h == null || l == null || c == null) {
-      throw const MarketDataException('شمعة خارج الفترة المطلوبة أو بها حقول ناقصة.');
+    final ts = item['timestamp'];
+    final o = item['open'];
+    final h = item['high'];
+    final l = item['low'];
+    final c = item['close'];
+    if (ts is! int || ts < minTime || ts > maxTime ||
+        o is! num || h is! num || l is! num || c is! num) {
+      throw const MarketDataException('شمعة خارج الفترة المطلوبة أو بها حقول غير صالحة.');
     }
-    return MarketBar(ts, TradeCandle(o, h, l, c));
+    return MarketBar(ts, TradeCandle(o.toDouble(), h.toDouble(), l.toDouble(), c.toDouble(),
+      sourceVolume: _readSourceVolume(item['volume'], tickCount: sourceType == TradeSource.ctrader)));
   }).toList(growable: false);
   validateBars(bars);
   return bars;

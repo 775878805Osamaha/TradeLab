@@ -41,10 +41,12 @@ export function normalizeBar(raw) {
   const deltaOpen = Number(raw.deltaOpen ?? 0);
   const deltaHigh = Number(raw.deltaHigh ?? 0);
   const deltaClose = Number(raw.deltaClose ?? 0);
-  const volume = Number(raw.volume ?? 0);
-  if (![tsMinutes,rawLow,deltaOpen,deltaHigh,deltaClose,volume]
+  const volume = raw.volume == null ? null :
+    typeof raw.volume === 'number' ? raw.volume :
+    typeof raw.volume === 'string' && /^[0-9]+$/.test(raw.volume) ? Number(raw.volume) : NaN;
+  if (![tsMinutes,rawLow,deltaOpen,deltaHigh,deltaClose]
     .every(Number.isSafeInteger) || tsMinutes <= 0 || rawLow <= 0 ||
-    deltaOpen < 0 || deltaHigh < 0 || deltaClose < 0 || volume < 0 ||
+    deltaOpen < 0 || deltaHigh < 0 || deltaClose < 0 || (volume !== null && (!Number.isSafeInteger(volume) || volume < 0)) ||
     deltaOpen > deltaHigh || deltaClose > deltaHigh)
     throw Error('invalid_ctrader_trendbar');
   const timestamp=tsMinutes*60000;
@@ -229,7 +231,10 @@ class Channel {
   }
   async symbols(accountId,accessToken) {
     await this.account(accountId,accessToken);
-    return (await this.send(2114,{ctidTraderAccountId:accountId,includeArchivedSymbols:false})).symbol||[];
+    const result=await this.send(2114,{ctidTraderAccountId:accountId,includeArchivedSymbols:false});
+    if(String(result.ctidTraderAccountId)!==String(accountId))throw Error('symbol_account_mismatch');
+    if(result.symbol!=null&&!Array.isArray(result.symbol))throw Error('invalid_symbol_list');
+    return result.symbol??[];
   }
   /** Full broker metadata is account-specific; the light symbol list has no digits. */
   async symbolDetails(accountId,accessToken,symbolId) {

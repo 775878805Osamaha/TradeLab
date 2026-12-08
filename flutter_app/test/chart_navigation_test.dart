@@ -46,6 +46,46 @@ void main() {
     expect(ChartNavigation.parseUtcMinute('2026-01-01 12:60'), isNull);
   });
 
+  test('automatic time range picks the finest larger supported frame that fits', () {
+    const minute = 60000;
+    const steps = {'1m': minute, '5m': 5*minute, '15m': 15*minute,
+      '30m': 30*minute, '1h': 60*minute, '4h': 240*minute};
+    String? fit(int span,int step,int capacity) => ChartNavigation.fittingIntradayFrame(
+      spanMs:span*minute,currentStepMs:step*minute,capacity:capacity,allowedSteps:steps);
+    expect(fit(24*60,1,51),'30m');
+    expect(fit(24*60,1,47),'1h');
+    expect(fit(24*60,60,70),'1h');
+    expect(fit(5*24*60,1,30),'4h');
+    expect(fit(5*24*60,1,20),isNull);
+  });
+  test('quick range uses last closed candle and never fills gaps or truncates history', () {
+    final start = stamp(1, 12);
+    final times = [for (final m in [0,3,6,15,18,21,24,27,30]) start+m*60000];
+    ({int first,int last})? recent(int closed,int minutes) =>
+      ChartNavigation.recentLoadedWindow(times,closed,
+        spanMs:minutes*60000,stepMs:180000);
+    expect(recent(6,18),(first:2,last:5)); // exact window start is 12:06
+    expect(recent(6,15),(first:3,last:5)); // no fabricated 12:09 slot
+    expect(recent(6,30),isNull); // no full coverage yet
+    expect(recent(9,30),(first:1,last:8));
+    expect(recent(9,3),(first:8,last:8));
+    expect(recent(9,2),isNull);
+  });
+
+  test('continuous quick range rejects missing or repeated intervals only inside the window', () {
+    final start = stamp(1, 12);
+    ({int first, int last})? range(List<int> minutes, int closed, int span) =>
+      ChartNavigation.recentLoadedWindow(
+        [for (final minute in minutes) start + minute * 60000], closed,
+        spanMs: span * 60000, stepMs: 180000, requireContinuous: true);
+    expect(range([0, 3, 6, 12, 15, 18], 6, 18), isNull); // Missing 12:09.
+    expect(range([0, 3, 6, 12, 15, 18], 6, 9), (first: 3, last: 5));
+    expect(range([0, 3, 6, 12, 15, 18], 6, 12), isNull); // Missing start.
+    expect(range([0, 3, 6, 6, 12, 15], 6, 18), isNull); // Duplicate masks a gap.
+    expect(range([0, 3, 6, 9, 12, 17], 5, 10), (first: 2, last: 4));
+    expect(range([0, 3, 6, 9, 12, 17], 6, 10), isNull); // Unaligned last open.
+  });
+
   test('custom UTC range includes endpoints, but not hidden Replay or missing history', () {
     DateTime t(int minute) => DateTime.utc(2026,1,1,12,minute);
     final values = [t(1).millisecondsSinceEpoch + 1500,
@@ -68,6 +108,19 @@ void main() {
     expect(pick(10, 9), 9);
     final sampled = {for (var i = 0; i < 200; i++) pick(10, 6)};
     expect(sampled, {6, 7, 8, 9});
+  });
+
+  test('Replay start bounds exclude the last closed bar, forming bars, and unrevealed history', () {
+    final opens = [for (var hour = 0; hour < 6; hour++) stamp(1, hour)];
+    int count({int closed = 5, int bars = 6, int? revealed}) =>
+      ChartNavigation.replayStartCount(timestamps: opens,
+        candleCount: bars, closedCount: closed, revealedCount: revealed);
+    expect(count(), 4);
+    expect(count(revealed: 2), 2);
+    expect(count(revealed: 6), 4);
+    expect(count(bars: 3), 3);
+    expect(count(closed: 1), 0);
+    expect(count(closed: 0), 0);
   });
 
   test('nearest Replay time uses the visible prefix, earlier tie and real gaps', () {

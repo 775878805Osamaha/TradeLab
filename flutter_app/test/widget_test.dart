@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:tradelab_flutter/chart/chart_time_ruler.dart';
+import 'package:tradelab_flutter/chart/chart_symbol_settings.dart';
 import 'package:tradelab_flutter/chart/chart_time_axis_gesture.dart';
 import 'package:tradelab_flutter/chart/chart_price_axis_gesture.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -16,6 +17,15 @@ import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/main.dart';
+
+http.Response bars(int ms,int count,{int? omitIndex}) {
+  final start=DateTime.utc(2026,1,1).millisecondsSinceEpoch;
+  return http.Response(jsonEncode([
+    for (var i = 0; i < count; i++)
+      if (i != omitIndex)
+        [start + i * ms, '10', '12', '9', '11', '1', start + (i + 1) * ms - 1],
+  ]),200);
+}
 
 void main() {
   testWidgets('price ruler anchors linear log and inverted scales at first contact',
@@ -580,7 +590,79 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('automatic range preflights source and switches only on full verified coverage',
+      (tester) async {
+    Completer<http.Response>? coarse;
+    var coarseCalls = 0;
+    final controller = MarketController(api:MarketApi(client:MockClient((request) async {
+      if(request.url.path!='/api/v3/klines') return http.Response('[]',200);
+      final interval=request.url.queryParameters['interval'];
+      if(interval=='30m') {
+        coarseCalls++;
+        coarse = Completer<http.Response>();
+        return coarse!.future;
+      }
+      expect(interval,'1m');
+      return bars(60000,120);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(320,844));
+    addTearDown(()=>tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller:controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')),'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    final go=find.byTooltip('الانتقال إلى تاريخ');
+    final chart=find.byKey(const Key('chart-gesture-area'));
+    void expectFrame(String value) {
+      final dynamic painter = tester.widget<CustomPaint>(find.descendant(
+        of:chart,matching:find.byType(CustomPaint)).first).painter;
+      expect(painter.timeframe,value);
+    }
+    Future<void> tryDay() async {
+      await tester.ensureVisible(go);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      final day=find.byKey(const Key('chart-go-preset-dayWindow'));
+      await tester.ensureVisible(day);
+      await tester.tap(day);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ضبط تلقائي'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('chart-auto-range-cancel')),findsOneWidget);
+    }
+    await tryDay();
+    expectFrame('1m');
+    coarse!.complete(bars(1800000,4));
+    await tester.pumpAndSettle();
+    expectFrame('1m');
+    expect(find.text('المصدر لم يرجع تاريخًا يغطي كامل المدة. لم يتغير الشارت.'),findsOneWidget);
+    await tester.pump(const Duration(seconds:5));
+    await tester.pumpAndSettle();
+    await tryDay();
+    expectFrame('1m');
+    coarse!.complete(bars(1800000,60,omitIndex:30));
+    await tester.pumpAndSettle();
+    expectFrame('1m');
+    expect(find.text('المصدر لم يرجع تاريخًا يغطي كامل المدة. لم يتغير الشارت.'),findsOneWidget);
+    await tester.pump(const Duration(seconds:5));
+    await tester.pumpAndSettle();
+    await tryDay();
+    coarse!.complete(bars(1800000,60));
+    await tester.pumpAndSettle();
+    expectFrame('30m');
+    expect(coarseCalls,3);
+    expect(find.byKey(const Key('chart-auto-range-cancel')),findsNothing);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('go to date uses only loaded timestamps and keeps chart source', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     final first = DateTime.utc(2026, 1, 1, 12).millisecondsSinceEpoch;
     var requests = 0;
     final controller = MarketController(api: MarketApi(client: MockClient((request) async {
@@ -643,8 +725,123 @@ void main() {
     expect(fitted.visibleIndices(plotWidth: plot, candleCount: 120, overdraw: 0).$2,
       greaterThan(30));
     expect(identical(after.candles, painter.candles), isTrue);
-    expect(requests, 1);
+
     expect(find.text('شموع Binance'), findsOneWidget);
+    await tester.binding.setSurfaceSize(const Size(320, 844));
+    await tester.pumpAndSettle();
+    Future<void> openExactMinute() async {
+      await tester.ensureVisible(go);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chart-go-minute')));
+      await tester.pumpAndSettle();
+    }
+    dynamic currentPainter() => tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    Future<void> choosePreset(String id) async {
+      await tester.ensureVisible(go);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      final action = find.byKey(Key('chart-go-preset-$id'));
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+    }
+    final beforeShortcut = currentPainter().viewport as ChartViewport;
+    await choosePreset('dayWindow');
+    expect(find.text('التاريخ المحمّل لا يغطي هذه المدة. اختر مدة أقصر أو حمّل شموعًا أقدم.'), findsOneWidget);
+    expect(currentPainter().viewport, same(beforeShortcut));
+    await choosePreset('halfHour');
+    final shortcutView = currentPainter().viewport as ChartViewport;
+    final quickPlot = tester.getSize(chart).width - 61;
+    final quickIndices = shortcutView.visibleIndices(plotWidth: quickPlot,candleCount:120,overdraw:0);
+    expect(quickIndices.$1,lessThanOrEqualTo(90));
+    expect(quickIndices.$2,120);
+    expect(requests,1);
+    final minuteInput = find.byKey(const Key('chart-minute-input'));
+    final minuteGo = find.byKey(const Key('chart-minute-go'));
+    await openExactMinute();
+    await tester.enterText(minuteInput, '٢٠٢٦-٠٢-٣٠ ١٢:٤٢');
+    await tester.tap(minuteGo);
+    await tester.pumpAndSettle();
+    expect(find.text('اكتب تاريخًا ووقتًا صالحين كما في المثال.'), findsOneWidget);
+    await tester.enterText(minuteInput, '٢٠٢٦-٠١-٠١ ١٢:٤٢');
+    await tester.tap(minuteGo);
+    await tester.pumpAndSettle();
+    final minuteViewport = currentPainter().viewport as ChartViewport;
+    final compactPlot = tester.getSize(chart).width - 61;
+    expect(minuteViewport.indexAt(x: compactPlot / 2,
+      plotWidth: compactPlot, candleCount: 120), 42);
+
+    final replayToggle = find.byTooltip('تشغيل Replay داخل الشارت');
+    await tester.ensureVisible(replayToggle);
+    await tester.tap(replayToggle);
+    await tester.pumpAndSettle();
+    final replayCount = (currentPainter().candles as List<Object?>).length;
+    expect(replayCount, 60);
+    final replayViewport = currentPainter().viewport as ChartViewport;
+    await openExactMinute();
+    await tester.enterText(minuteInput, '2026-01-01 13:50');
+    await tester.tap(minuteGo);
+    await tester.pumpAndSettle();
+    expect(find.text('لا توجد شمعة مُغلقة في الدقيقة المحددة ضمن التاريخ المعروض.'),
+      findsOneWidget);
+    expect(currentPainter().viewport, same(replayViewport));
+    expect((currentPainter().candles as List<Object?>).length, replayCount);
+    final times = currentPainter().timestamps as List<int>;
+    final timeZone = find.byKey(const Key('chart-time-zone-menu'));
+    expect(timeZone, findsOneWidget);
+    await tester.tap(timeZone);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-time-zone-sanaa')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('توقيت الشارت: صنعاء'), findsOneWidget);
+    expect(currentPainter().symbolSettings.timeZone, ChartTimeZone.sanaa);
+    expect(currentPainter().viewport, same(replayViewport));
+    expect(currentPainter().timestamps, times);
+    expect((currentPainter().candles as List<Object?>).length, replayCount);
+    final saved = await const FlutterSecureStorage().read(
+      key: 'tradelab-chart-symbol-settings-v1');
+    expect(ChartSymbolSettings.decode(saved!).timeZone, ChartTimeZone.sanaa);
+
+    // A Sana'a wall-clock request maps to a verified UTC open, and a
+    // future request in the same zone still cannot reveal Replay data.
+    final inputClock = find.byKey(const Key('chart-input-clock'));
+    await openExactMinute();
+    await tester.tap(inputClock);
+    await tester.pumpAndSettle();
+    await tester.enterText(minuteInput, '٢٠٢٦-٠١-٠١ ١٥:٢٥');
+    await tester.tap(minuteGo);
+    await tester.pumpAndSettle();
+    final localView = currentPainter().viewport as ChartViewport;
+    expect(localView.indexAt(x: compactPlot / 2, plotWidth: compactPlot,
+      candleCount: replayCount), 25);
+    await openExactMinute();
+    await tester.tap(inputClock);
+    await tester.pumpAndSettle();
+    await tester.enterText(minuteInput, '2026-01-01 16:50');
+    await tester.tap(minuteGo);
+    await tester.pumpAndSettle();
+    expect(currentPainter().viewport, same(localView));
+    expect((currentPainter().candles as List<Object?>).length, replayCount);
+
+    await tester.ensureVisible(go);
+    await tester.tap(go);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-go-range')));
+    await tester.pumpAndSettle();
+    await tester.tap(inputClock);
+    await tester.pumpAndSettle();
+    await tester.enterText(startField, '2026-01-01 15:10');
+    await tester.enterText(endField, '2026-01-01 15:20');
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(apply, findsNothing);
+    final localRange = currentPainter().viewport as ChartViewport;
+    expect(localRange.indexAt(x: compactPlot / 2, plotWidth: compactPlot,
+      candleCount: replayCount), 15);
+    expect(currentPainter().timestamps, times);
+    expect(requests, 1);
     expect(tester.takeException(), isNull);
   });
 
@@ -889,6 +1086,15 @@ void main() {
     expect(stack.top, greaterThanOrEqualTo(pricePane.bottom - .01));
     expect(ruler.left, closeTo(pricePane.left, .01));
     expect(ruler.width, closeTo(pricePane.width, .01));
+    final timeZone = find.byKey(const Key('chart-time-zone-menu'));
+    expect(timeZone, findsOneWidget);
+    expect(tester.getRect(timeZone).right, ruler.right);
+    await tester.tap(timeZone);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-time-zone-utc')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('توقيت الشارت: UTC'), findsOneWidget);
+    expect(tester.getRect(sharedRuler), ruler);
     final gesture = await tester.startGesture(pricePane.center);
     await tester.pump(const Duration(milliseconds: 650));
     final studyPane = tester.widget<ChartStudyPane>(
@@ -1284,6 +1490,21 @@ void main() {
     await tester.tap(find.byKey(const Key('price-mode-invert')));
     await tester.pumpAndSettle();
     expect((painter().priceScale as ChartPriceScale).inverted, isTrue);
+    final priceOnly = find.byKey(const Key('price-scale-price-only'));
+    await tester.longPress(axis);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(priceOnly);
+    await tester.tap(priceOnly);
+    await tester.pumpAndSettle();
+    expect(identical(painter().candles, original), isTrue);
+    expect(painter().viewport, beforeViewport);
+    expect(find.byKey(const Key('chart-reset-price-scale')), findsNothing);
+    await tester.longPress(axis);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListTile>(priceOnly).trailing, isA<Icon>());
+    await tester.ensureVisible(priceOnly);
+    await tester.tap(priceOnly);
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('chart-ohlc-readout')), findsOneWidget);
     final longTool = find.byKey(const Key('drawing-rail-favorite-longPosition'));
     expect(longTool, findsOneWidget);
@@ -1421,14 +1642,22 @@ void main() {
     addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     var requests = 0, count = 3;
     var fail = false;
+    var disconnectedLatest = false;
+    final pageEnds = <int>[];
+    const base = 1700000000000;
+    const minute = 60000;
     final controller = MarketController(api: MarketApi(client: MockClient((request) async {
       if (request.url.path != '/api/v3/klines') return http.Response('[]',200);
       requests++;
       if (fail) return http.Response('unavailable',503);
-      return http.Response(jsonEncode(List.generate(count,(i) {
-        final t = 1700000000000+i*60000;
-        return [t,'35000','35200','34700','35100','1',t+59999];
-      })),200);
+      final end = request.url.queryParameters['endTime'];
+      if (end != null) pageEnds.add(int.parse(end));
+      final selected = end != null ? [4, 5, 6] : disconnectedLatest
+          ? [7, 8] : List.generate(count, (i) => i);
+      return http.Response(jsonEncode(selected.map((i) {
+        final t = base + i * minute;
+        return [t, '35000','35200','34700','${35100 + i}','1',t + minute - 1];
+      }).toList()),200);
     })));
     addTearDown(controller.dispose);
     await tester.binding.setSurfaceSize(const Size(390,844));
@@ -1479,6 +1708,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(requests,5);
     expect(painter().candles.length,6);
+    disconnectedLatest = true;
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pumpAndSettle();
+    expect(requests,7);
+    expect(pageEnds, [base + 7 * minute - 1],
+      reason: 'The previous Binance candle closes exactly at this inclusive API cutoff');
+    expect(painter().candles.length,9);
+    expect(painter().candles[6].close,35106,
+      reason: 'The seam candle must be the real provider value, not a gap or fill');
     await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('replay-play-pause')),findsOneWidget);
@@ -1491,7 +1729,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();await tester.pumpAndSettle();
-    expect(requests,5,reason:'Resume must never fetch into Replay');
+    expect(requests,7,reason:'Resume must never fetch into Replay');
     expect(tester.takeException(),isNull);
   });
 
@@ -1694,6 +1932,88 @@ void main() {
     await tester.pumpAndSettle();
     expect(displayed().length, 100);
     expect(picker, findsNothing);
+    expect(requests, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('start Replay from live chart by Sana’a time at compact width',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({
+      'tradelab-chart-symbol-settings-v1':
+        const ChartSymbolSettings(timeZone: ChartTimeZone.sanaa).encode(),
+    });
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    var requests = 0;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      requests++;
+      return bars(60000, 100, omitIndex: 40);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(320, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+
+    final go = find.byTooltip('الانتقال إلى تاريخ');
+    final chart = find.byKey(const Key('chart-gesture-area'));
+    final live = find.byKey(const Key('replay-play-pause'));
+    final pick = find.byKey(const Key('chart-go-replay-at-time'));
+    final input = find.byKey(const Key('replay-time-input'));
+    final confirm = find.byKey(const Key('replay-time-confirm'));
+    final preview = find.byKey(const Key('replay-time-preview'));
+    List<dynamic> candles() => (tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter as dynamic)
+      .candles as List<dynamic>;
+    Future<void> openTimeStart() async {
+      await tester.ensureVisible(go);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(pick);
+      await tester.tap(pick);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chart-input-clock')));
+      await tester.pumpAndSettle();
+    }
+    final initial = candles();
+    expect(initial.length, 99);
+    await openTimeStart();
+    await tester.enterText(input, '2026-01-01 04:39'); // Final closed bar.
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    expect(candles().length, initial.length);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(live, findsNothing);
+
+    await openTimeStart();
+    await tester.enterText(input, '٢٠٢٦-٠١-٠١ ٠٣:٤٠'); // Missing 00:40 UTC.
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('replay-time-snapped')), findsOneWidget);
+    expect(find.text('2026-01-01 03:39'), findsOneWidget);
+    expect(find.text('2026-01-01 00:39 UTC'), findsOneWidget);
+    expect(find.byKey(const Key('replay-time-close')), findsOneWidget);
+    expect(live, findsNothing);
+    expect(candles().length, initial.length);
+    await tester.ensureVisible(confirm);
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(live, findsOneWidget);
+    expect(candles().length, 40);
+    expect(candles().last, same(initial[39]));
+    expect(candles(), isNot(contains(initial[40])));
+    await tester.tap(find.byTooltip('تقدم شمعة'));
+    await tester.pumpAndSettle();
+    expect(candles().length, 41);
+    expect(candles().last, same(initial[40]));
     expect(requests, 1);
     expect(tester.takeException(), isNull);
   });

@@ -56,6 +56,9 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
           textDirection:TextDirection.ltr,style:Theme.of(context).textTheme.titleLarge),
         const SizedBox(height:8),
         Text(d.replay?'لقطة من الشموع المكشوفة عند فتح النافذة':'لقطة ثابتة من الشموع المحملة عند فتح النافذة'),
+        if(d.isProvisional(_index))
+          const Text('شمعة قيد التكوين؛ قيمها ليست إغلاقًا نهائيًا.',
+            key: Key('chart-data-provisional')),
         if(d.priceKind=='Heikin-Ashi')
           const Text('Heikin-Ashi: القيم المعروضة محسوبة وليست أسعار تنفيذ السوق.'),
         if(d.hasSourcePrices)
@@ -85,8 +88,14 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
         ]),
         const Divider(),
         for(final e in d.valuesAt(_index).entries)
+          if(e.key!=d.volumeColumn||e.value!=null)
           Padding(padding:const EdgeInsets.symmetric(vertical:7),child:Row(children:[
-            Expanded(child:Text(e.key,textDirection:TextDirection.ltr)),
+            Expanded(child:Text(switch (e.key) {
+              'Base asset volume' => 'حجم التداول بالعملة الأساسية',
+              'Broker tick count' => 'عدد تحديثات السعر لدى الوسيط',
+              _ => e.key,
+            }, textDirection: e.key == 'Base asset volume' || e.key == 'Broker tick count'
+              ? TextDirection.rtl : TextDirection.ltr)),
             Flexible(child:SelectableText(ChartDataWindow.format(e.value),
               key:ValueKey('chart-data-${e.key}'),textDirection:TextDirection.ltr,
               style:const TextStyle(fontWeight:FontWeight.w500))),
@@ -99,6 +108,8 @@ class _ChartDataWindowPageState extends State<ChartDataWindowPage>{
             ('إغلاق الشمعة السابقة',ChartDataWindow.format(gap.previousClose)),
             ('افتتاح الشمعة الحالية',ChartDataWindow.format(gap.currentOpen)),
             ('فرق الافتتاح عن الإغلاق',ChartDataWindow.format(gap.priceGap)),
+            if(d.timestampAt(_index - 1)!=null)
+              ('توقيت الشمعة السابقة UTC',d.timestampAt(_index - 1)!),
             if(gap.elapsedMs!=null)('الفاصل الزمني بالثواني',(gap.elapsedMs!/1000).toString()),
             if(gap.nominalIntervals!=null)('عدد الفترات الزمنية الاسمية',gap.nominalIntervals.toString()),
           ]) ListTile(dense:true,contentPadding:EdgeInsets.zero,
@@ -143,7 +154,8 @@ class _ChartDataRangePageState extends State<ChartDataRangePage>{
     if(d.count==0)return Scaffold(appBar:AppBar(title:const Text('إحصاءات النطاق')),
       body:const Center(child:Text('لا توجد بيانات')));
     final stats=d.statistics(_start,_end,source:_sourceStats);
-    final allowed=stats.count<=ChartDataWindow.maxExportRows;
+    final provisional = d.isProvisional(_end);
+    final allowed = d.canExportRange(_start,_end);
     return RepaintBoundary(key:const Key('chart-range-evidence-root'),
       child:Scaffold(appBar:AppBar(title:const Text('إحصاءات النطاق')),
       body:SafeArea(child:ListView(padding:const EdgeInsets.all(16),children:[
@@ -175,7 +187,17 @@ class _ChartDataRangePageState extends State<ChartDataRangePage>{
           title:Text(e.key),trailing:Text(ChartDataWindow.format(e.value),textDirection:TextDirection.ltr)),
         Text('${stats.count} شمعة',key:const Key('chart-range-total')),
         const SizedBox(height:12),
-        Text(allowed?(d.hasSourcePrices?'CSV يتضمن OHLC المحسوب والأصلي في أعمدة مستقلة وقيم المؤشرات الظاهرة.':'CSV يتضمن توقيت UTC وOHLC وقيم المؤشرات الظاهرة. القيم الناقصة تبقى فارغة.'):
+        if(provisional)...[
+          const Text('النطاق يشمل شمعة قيد التكوين. تصدير CSV متاح للشموع المغلقة فقط.',
+            key: Key('chart-range-provisional')),
+          if(d.closedCount>0)
+            TextButton(key: const Key('chart-range-closed-only'),
+              onPressed: ()=>setState(() {
+                _end=d.closedCount-1;
+                if(_start>_end)_start=_end;
+              }),
+              child: const Text('اختيار الشموع المغلقة')),
+        ] else Text(allowed?(d.hasSourcePrices?'CSV يتضمن OHLC المحسوب والأصلي في أعمدة مستقلة وقيم المؤشرات الظاهرة.':'CSV يتضمن توقيت UTC وOHLC وقيم المؤشرات الظاهرة. القيم الناقصة تبقى فارغة.'):
           'حدد 5000 شمعة أو أقل للنسخ. لا يتم اقتطاع البيانات تلقائيًا.'),
         OutlinedButton.icon(key:const Key('chart-range-focus'),
           onPressed:()=>Navigator.pop(context,(first:_start,last:_end)),
@@ -259,6 +281,8 @@ class _ChartDataComparePageState extends State<ChartDataComparePage>{
           _selector('B',_second,(i)=>setState(()=>_second=i)),
           Text(d.timestampAt(_second)??'—',textDirection:TextDirection.ltr),
           Text('الفرق B − A · ${d.priceKind}'),
+          if(d.isProvisional(_first)||d.isProvisional(_second))
+            const Text('المقارنة تشمل شمعة قيد التكوين.'),
         ])),
         const Divider(),
         Expanded(child:ListView(padding:const EdgeInsets.all(12),children:[

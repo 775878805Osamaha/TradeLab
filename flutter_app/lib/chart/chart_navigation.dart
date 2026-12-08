@@ -43,6 +43,18 @@ abstract final class ChartNavigation {
       ? date : null;
   }
 
+  /// Only confirmed candles are eligible. Keep one closed source bar
+  /// beyond the new start, and restrict reselecting to the revealed prefix.
+  static int replayStartCount({required List<int> timestamps,
+      required int closedCount, required int candleCount, int? revealedCount}) {
+    final count = math.min(
+      math.min(timestamps.length, candleCount),
+      math.min(closedCount - 1, revealedCount ?? closedCount),
+    );
+    return count > 0 && timestamps.first > 0 && timestamps[count - 1] > 0
+      ? count : 0;
+  }
+
   /// Uniformly pick an earlier revealed Replay cutoff (a candle count).
   /// The lower limit protects practice entries and exits already recorded.
   static int? randomEarlierCutoff({
@@ -78,6 +90,58 @@ abstract final class ChartNavigation {
     if (lower == 0) return 0;
     if (lower == count) return count - 1;
     return target - times[lower - 1] <= times[lower] - target ? lower - 1 : lower;
+  }
+
+  /// Choose the finest supported frame that fits the plot without changing
+  /// candle geometry limits. History is still independently verified.
+  static String? fittingIntradayFrame({
+    required int spanMs, required int currentStepMs, required int capacity,
+    required Map<String, int> allowedSteps,
+  }) {
+    if (spanMs <= 0 || currentStepMs <= 0 || capacity < 2) return null;
+    final candidates = allowedSteps.entries.where((e) =>
+        e.value >= currentStepMs && e.value <= spanMs &&
+        (spanMs + e.value - 1) ~/ e.value <= capacity).toList()
+      ..sort((a,b)=>a.value.compareTo(b.value));
+    return candidates.isEmpty ? null : candidates.first.key;
+  }
+
+  /// Latest fully loaded window ending at the last confirmed candle's
+  /// nominal close. Search only confirmed opens; a market closure can
+  /// remain empty in the domain and a truncated history is never fitted.
+  /// Continuous markets also need every interval inside the selected window.
+  static ({int first, int last})? recentLoadedWindow(List<int> times,
+      int closedCount, {required int spanMs, required int stepMs,
+      bool requireContinuous = false}) {
+    final count = closedCount.clamp(0, times.length).toInt();
+    if (count == 0 || stepMs <= 0 || spanMs < stepMs || times.first <= 0) {
+      return null;
+    }
+    final last = times[count - 1];
+    if (last < times.first) return null;
+    final lower = last + stepMs - spanMs;
+    if (lower < times.first) return null;
+    var lo = 0, hi = count;
+    while (lo < hi) {
+      final mid = lo + (hi - lo) ~/ 2;
+      if (times[mid] < lower) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    if (lo >= count) return null;
+    if (requireContinuous) {
+      // A non-aligned start excludes the candle overlapping the left edge.
+      // Check that the first included open is the expected aligned open,
+      // then prove adjacency through the last closed candle.
+      final expectedCount = spanMs ~/ stepMs;
+      if (count - lo != expectedCount) return null;
+      for (var i = lo + 1; i < count; i++) {
+        if (times[i] - times[i - 1] != stepMs) return null;
+      }
+    }
+    return (first: lo, last: count - 1);
   }
 
   /// Both bounds are inclusive by UTC minute. Do not use hidden Replay

@@ -17,6 +17,13 @@ test('cTrader trendbar normalizer requires actual price fields',()=>{
     assert.equal(bar.high,2300.5);
     assert.equal(bar.close,2300.2);
     assert.equal(bar.volume,65);
+    const noVolume={low:230000000,deltaHigh:50000,utcTimestampInMinutes:29000000};
+    assert.equal(normalizeBar(noVolume).volume,null);
+    assert.equal(normalizeBar({...noVolume,volume:0}).volume,0);
+    assert.equal(normalizeBar({...noVolume,volume:'0'}).volume,0);
+    for(const volume of ['', ' ', false, -1, '2.5']) {
+      assert.throws(()=>normalizeBar({...noVolume,volume}),/invalid_ctrader_trendbar/);
+    }
     assert.equal(bar.timestamp,29000000*60_000);
 });
 

@@ -36,6 +36,18 @@ void main() {
       ChartPriceLabelMode.hidden);
   });
 
+  test('price-only autoscale preference is saved and legacy settings keep overlays', () {
+    const initial = ChartScaleSettings();
+    expect(initial.scalePriceOnly, isFalse);
+    final edited = initial.copyWith(scalePriceOnly: true, inverted: true);
+    final restored = ChartScaleSettings.decode(edited.encode());
+    expect(restored.scalePriceOnly, isTrue);
+    expect(restored.inverted, isTrue);
+    expect(restored.copyWith(scalePriceOnly: false).scalePriceOnly, isFalse);
+    expect(ChartScaleSettings.decode('{}').scalePriceOnly, isFalse);
+    expect(ChartScaleSettings.decode('{"scalePriceOnly":"true"}').scalePriceOnly, isFalse);
+  });
+
   test('previous close uses provider bars in the visible replay prefix only', () {
     const candle1 = TradeCandle(100, 105, 95, 102);
     const candle2 = TradeCandle(102, 108, 101, 107);

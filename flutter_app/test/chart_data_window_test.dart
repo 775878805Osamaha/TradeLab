@@ -9,6 +9,23 @@ void main(){
     candles:[TradeCandle(10,13,9,12),TradeCandle(12,15,11,14)],
     timestamps:[1000,2000,3000],series:{'RSI':[null,67,99]},
     symbol:'BTCUSDT',source:'binance',timeframe:'1m',replay:true,selected:1);
+  test('broker tick count is separate from exchange volume and hidden during formation', () {
+    ChartDataWindow window(String source, {String kind = 'OHLC'}) => ChartDataWindow(
+      candles: const [TradeCandle(10,13,9,12,sourceVolume:0),
+        TradeCandle(12,15,11,14), TradeCandle(13,15,12,14,sourceVolume:999)],
+      timestamps: const [60000,120000,180000], series: const {},
+      symbol:'XAUUSD', source:source, timeframe:'1m', priceKind:kind,
+      replay:true, selected:0, closedCount:2);
+    final broker = window('ctrader');
+    expect(broker.volumeColumn, 'Broker tick count');
+    expect(broker.volumeAt(0), 0);
+    expect(broker.volumeAt(1), isNull);
+    expect(broker.volumeAt(2), isNull);
+    expect(broker.csv(0,1), contains('"Broker tick count"'));
+    expect(broker.csv(0,1), isNot(contains('999')));
+    expect(window('binance').volumeColumn, 'Base asset volume');
+    expect(window('ctrader', kind:'BID Range').volumeColumn, isNull);
+  });
   test('inspection copies only revealed values and never substitutes missing indicators',(){
     final d=sample();
     expect(d.timestamps,[1000,2000]);
@@ -17,6 +34,9 @@ void main(){
     expect(d.valuesAt(1)['Change'],2);
     expect(d.valuesAt(1)['Change %'],closeTo(100/6,1e-9));
     expect(d.copyAt(1),contains('RSI\t67.0'));
+    expect(d.copyAt(1),contains('Previous UTC\t'));
+    expect(d.copyAt(1),contains('Previous close\t'));
+    expect(d.copyAt(0),isNot(contains('Previous UTC\t')));
     expect(()=>d.valuesAt(2),throwsRangeError);
     expect(()=>d.candles.add(TradeCandle(1,1,1,1)),throwsUnsupportedError);
     expect(d.timestampAt(2),isNull);
@@ -56,6 +76,51 @@ void main(){
     final oversized=ChartDataWindow(candles:List.filled(5001,d.candles.first),
       timestamps:[],series:{},symbol:'A',source:'B',timeframe:'1m',replay:false,selected:0);
     expect(()=>oversized.csv(0,5000),throwsRangeError);
+  });
+  ChartDataWindow withPreview({int closed = 1}) => ChartDataWindow(
+    candles: [TradeCandle(10, 13, 9, 12), TradeCandle(12, 15, 11, 14)],
+    timestamps: [1000, 2000, 3000], series: {}, symbol: 'BTCUSDT',
+    source: 'binance', timeframe: '5m', replay: true, selected: 1,
+    closedCount: closed,
+  );
+
+  test('in-progress OHLC is inspectable but cannot be passed off in a CSV', () {
+    final d = withPreview();
+    expect(d.closedCount, 1);
+    expect(d.isProvisional(0), isFalse);
+    expect(d.isProvisional(1), isTrue);
+    expect(d.isProvisional(2), isFalse);
+    expect(d.valuesAt(1)['Close'], 14);
+    expect(d.copyAt(1), contains('Candle status\tProvisional'));
+    expect(d.gapAt(1), isNull);
+    expect(d.canExportRange(0, 0), isTrue);
+    expect(d.canExportRange(0, 1), isFalse);
+    expect(d.csv(0, 0).trim().split('\n'), hasLength(2));
+    expect(() => d.csv(0, 1), throwsStateError);
+    expect(() => d.csv(1, 1), throwsStateError);
+    expect(withPreview(closed: 0).canExportRange(0, 0), isFalse);
+  });
+
+  testWidgets('mobile range CSV cannot copy a preview, then allows closed rows', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 740));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: ChartDataWindowPage(data: withPreview())));
+    expect(find.byKey(const Key('chart-data-provisional')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('chart-data-range')));
+    await tester.pumpAndSettle();
+    final copy = find.byKey(const Key('chart-range-copy'));
+    final chooseClosed = find.byKey(const Key('chart-range-closed-only'));
+    await tester.scrollUntilVisible(chooseClosed, 140);
+    expect(find.byKey(const Key('chart-range-provisional')), findsOneWidget);
+    await tester.scrollUntilVisible(copy, 140);
+    expect(tester.widget<FilledButton>(copy).onPressed, isNull);
+    await tester.ensureVisible(chooseClosed);
+    await tester.tap(chooseClosed);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(copy, 140);
+    expect(find.byKey(const Key('chart-range-provisional')), findsNothing);
+    expect(tester.widget<FilledButton>(copy).onPressed, isNotNull);
+    expect(tester.takeException(), isNull);
   });
   test('return navigation identifies original candle after prepend, rejects ambiguity',(){
     final d=sample();

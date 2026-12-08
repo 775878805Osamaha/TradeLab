@@ -21,11 +21,11 @@ class ChartClosedRefresh {
     validateBars(recent);
     if(existing.isEmpty)return recent;
     if(recent.isEmpty){
-      throw const MarketDataException('لم يُرجع cTrader شموعًا للتحقق من استمرارية التاريخ.');
+      throw const MarketDataException('لم يُرجع مصدر السوق شموعًا للتحقق من استمرارية التاريخ.');
     }
     final boundary=existing.last.timestamp;
     if(recent.last.timestamp<boundary){
-      throw const ChartRefreshIntegrityException('أعاد cTrader تاريخًا أقدم من آخر شمعة معروضة.');
+      throw const ChartRefreshIntegrityException('أعاد مصدر السوق تاريخًا أقدم من آخر شمعة معروضة.');
     }
     var pages=0;
     var recovered=List<MarketBar>.of(recent);

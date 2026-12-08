@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import '../data/tradelab_data.dart';
+import 'chart_time_gap.dart';
 
 typedef ChartDataSelection = ({int first,int last});
 typedef ChartGapEvidence = ({double previousClose,double currentOpen,
@@ -10,8 +11,9 @@ class ChartDataWindow {
   ChartDataWindow({required List<TradeCandle> candles,required List<int> timestamps,
     required Map<String,List<double?>> series,required this.symbol,required this.source,
     required this.timeframe,required this.replay,required int selected,
-    this.priceKind='OHLC', List<TradeCandle>? sourceCandles})
+    this.priceKind='OHLC', List<TradeCandle>? sourceCandles, int? closedCount})
     : candles=List.unmodifiable(candles),
+      closedCount=(closedCount??candles.length).clamp(0,candles.length).toInt(),
       sourceCandles=sourceCandles==null?null:List<TradeCandle>.unmodifiable(sourceCandles.take(candles.length)),
       timestamps=List.unmodifiable(timestamps.take(candles.length)),
       series=Map.unmodifiable({for(final e in series.entries)
@@ -29,6 +31,11 @@ class ChartDataWindow {
   final bool replay;
   final int initial;
   int get count=>candles.length;
+  /// All remaining visible rows are provisional, not finalized OHLC.
+  final int closedCount;
+  bool isProvisional(int index)=>index>=closedCount&&index<count;
+  bool canExportRange(int start,int end)=>start>=0&&end>=start&&
+    end<closedCount&&end-start+1<=maxExportRows;
   String? timestampAt(int index){
     if(index<0||index>=count||index>=timestamps.length||timestamps[index]<=0||
       timestamps[index]>8640000000000000)return null;
@@ -64,6 +71,18 @@ class ChartDataWindow {
         delta:a[key]!=null&&b[key]!=null&&a[key]!.isFinite&&b[key]!.isFinite
           ? b[key]!-a[key]!:null)});
   }
+  String? get volumeColumn => priceKind == 'BID Range' ? null : switch (source) {
+    'binance' => 'Base asset volume',
+    'ctrader' => 'Broker tick count',
+    _ => null,
+  };
+  double? volumeAt(int index) {
+    if (volumeColumn == null || index < 0 || index >= closedCount ||
+        (priceKind == 'Heikin-Ashi' && !hasSourcePrices)) return null;
+    final value = (hasSourcePrices ? sourceCandles! : candles)[index].sourceVolume;
+    return value != null && value.isFinite && value >= 0 ? value : null;
+  }
+
   Map<String,double?> valuesAt(int index){
     RangeError.checkValidIndex(index,candles);
     final c=candles[index];
@@ -78,15 +97,16 @@ class ChartDataWindow {
         'Source Low':sourceCandles![index].low,
         'Source Close':sourceCandles![index].close,
       },
+      if(volumeColumn case final column?) column:volumeAt(index),
       for(final e in series.entries)
-        if(!baseColumns.contains(e.key)&&!sourceColumns.contains(e.key))
+        if(!baseColumns.contains(e.key)&&!sourceColumns.contains(e.key)&&e.key!=volumeColumn)
           e.key:index<e.value.length?e.value[index]:null,
     };
   }
   /// Source prices only. Time gaps are diagnostic observations, not proof
   /// of missing trades: session closures can create the same pattern.
   ChartGapEvidence? gapAt(int index){
-    if(index<=0||index>=count)return null;
+    if(index<=0||index>=closedCount)return null;
     if(priceKind=='Heikin-Ashi'&&!hasSourcePrices)return null;
     final bars=hasSourcePrices?sourceCandles!:candles;
     final previous=bars[index-1].close,open=bars[index].open;
@@ -98,22 +118,28 @@ class ChartDataWindow {
       if(delta>=0)elapsed=delta;
     }
     // Calendar and Range bars do not have a fixed elapsed-time interval.
-    final minutes=priceKind=='BID Range'?null:switch(timeframe){
-      '1m'=>1,'2m'=>2,'3m'=>3,'5m'=>5,'15m'=>15,'30m'=>30,
-      '1h'=>60,'4h'=>240,_=>null,
-    };
-    if(minutes!=null&&elapsed!=null&&elapsed>0&&elapsed%(minutes*60000)==0){
-      intervals=elapsed~/(minutes*60000);
+    final nominal=priceKind=='BID Range'?null:ChartTimeGap.nominalMs(timeframe);
+    if(nominal!=null&&elapsed!=null&&elapsed>0&&elapsed%nominal==0){
+      intervals=elapsed~/nominal;
     }
     return (previousClose:previous,currentOpen:open,priceGap:gap,
       elapsedMs:elapsed,nominalIntervals:intervals);
   }
 
-  String copyAt(int index)=>[
-    'Symbol\t$symbol','Source\t$source','Interval\t$timeframe',
-    'UTC\t${timestampAt(index)??"—"}','Replay\t$replay','Price kind\t$priceKind',
-    for(final e in valuesAt(index).entries)'${e.key}\t${format(e.value)}',
-  ].join('\n');
+  String copyAt(int index) {
+    final gap = gapAt(index);
+    return [
+      'Symbol\t$symbol','Source\t$source','Interval\t$timeframe',
+      'UTC\t${timestampAt(index)??"—"}','Replay\t$replay','Price kind\t$priceKind',
+      if (isProvisional(index)) 'Candle status\tProvisional',
+      for(final e in valuesAt(index).entries)'${e.key}\t${format(e.value)}',
+      if (gap != null) ...[
+        'Previous UTC\t${timestampAt(index - 1) ?? "—"}',
+        'Previous close\t${format(gap.previousClose)}',
+        if (gap.elapsedMs != null) 'Elapsed milliseconds\t${gap.elapsedMs}',
+      ],
+    ].join('\n');
+  }
 
   /// Exact candle identity for navigation after an append or history prepend.
   /// Duplicate tick timestamps are possible in Range charts; ambiguous
@@ -190,9 +216,11 @@ class ChartDataWindow {
   /// Cap clipboard export size explicitly rather than silently truncating.
   String csv(int start,int end){
     _validateRange(start,end);
+    if(end>=closedCount)throw StateError('CSV requires fully closed candles');
     if(end-start+1>maxExportRows)throw RangeError('Export limit exceeded');
     final columns=[...baseColumns,if(hasSourcePrices)...sourceColumns,
-      ...series.keys.where((k)=>!baseColumns.contains(k)&&!sourceColumns.contains(k))];
+      if(volumeColumn case final column?) column,
+      ...series.keys.where((k)=>!baseColumns.contains(k)&&!sourceColumns.contains(k)&&k!=volumeColumn)];
     final out=StringBuffer();
     out.writeln(['Symbol','Source','Interval','Price kind','Replay','UTC',...columns]
       .map(_csvCell).join(','));

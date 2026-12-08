@@ -18,11 +18,10 @@ class MarketCandleStore {
         (accountId == null || accountId.isEmpty)) {
       throw ArgumentError('A cTrader account is required for cached candles');
     }
-    // Preserve legacy rows on disk but do not display previously stitched
-    // cTrader windows as continuous history: the old cache could contain
-    // disconnected pages. Rebuild from the broker under the new policy.
+    // Preserve legacy rows on disk. Old windows could contain disconnected
+    // pages or miss the last candle at a Binance page boundary.
     final closedPolicy = symbol.source == TradeSource.ctrader
-        ? ':broker-continuity-v3' : '';
+        ? ':broker-continuity-v3' : ':exchange-continuity-v1';
     return '${symbol.source.name}:${accountId ?? 'public'}:${symbol.code}:$timeframe$closedPolicy';
   }
 
@@ -52,7 +51,10 @@ class MarketCandleStore {
           'تعارض بين الشموع المحفوظة وبيانات المصدر. '
           'أوقفنا تحديث الشارت لحماية Replay؛ تحقق من مصدر البيانات.');
       }
-      byTime[bar.timestamp] = bar;
+      // Keep already archived volume stable; use new metadata only to fill
+      // a previously unknown value for exactly the same closed candle.
+      byTime[bar.timestamp] =
+          archived != null && archived.candle.sourceVolume != null ? archived : bar;
     }
     final timestamps = byTime.keys.toList()..sort();
     final start = timestamps.length > maxCount ? timestamps.length - maxCount : 0;
@@ -72,7 +74,7 @@ class MarketCandleStore {
     if (existing.isEmpty || fetched.isEmpty) return mergeVerified(existing,fetched);
     final boundary=existing.last.timestamp;
     if(fetched.last.timestamp<boundary){
-      throw const MarketDataException('أعاد cTrader تاريخًا أقدم من آخر شمعة محفوظة.');
+      throw const MarketDataException('أعاد مصدر السوق تاريخًا أقدم من آخر شمعة محفوظة.');
     }
     var verified=List<MarketBar>.of(fetched);
     var pages=0;
@@ -94,7 +96,7 @@ class MarketCandleStore {
     }
     if(!verified.any((bar)=>bar.timestamp==boundary)){
       throw const MarketDataException(
-        'توجد فترة غير محمّلة بين تاريخ cTrader المحفوظ والجديد. لم ندمج الصفحات المنفصلة.');
+        'توجد فترة غير محمّلة بين الشموع المحفوظة والجديدة. لم ندمج الصفحات المنفصلة.');
     }
     return mergeVerified(existing,verified);
   }
@@ -113,7 +115,12 @@ class MarketCandleStore {
   static Future<Database> _openDatabase() async {
     final root = await getDatabasesPath();
     return openDatabase(path.join(root, 'tradelab_market_candles.db'),
-      version: 1,
+      version: 2,
+      onUpgrade: (db, oldVersion, _) async {
+        if (oldVersion < 2) {
+          await db.execute('ALTER TABLE candle_history ADD COLUMN source_volume REAL');
+        }
+      },
       onCreate: (db, _) async {
         await db.execute('''
           CREATE TABLE candle_history (
@@ -123,6 +130,7 @@ class MarketCandleStore {
             high REAL NOT NULL,
             low REAL NOT NULL,
             close REAL NOT NULL,
+            source_volume REAL,
             PRIMARY KEY (cache_key, timestamp_ms)
           )
         ''');
@@ -152,6 +160,7 @@ class MarketCandleStore {
         (row['high'] as num).toDouble(),
         (row['low'] as num).toDouble(),
         (row['close'] as num).toDouble(),
+        sourceVolume: (row['source_volume'] as num?)?.toDouble(),
       ),
     )).toList(growable: false);
     validateBars(bars);
@@ -217,7 +226,13 @@ class MarketCandleStore {
             'high': bar.candle.high,
             'low': bar.candle.low,
             'close': bar.candle.close,
+            'source_volume': bar.candle.sourceVolume,
           }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          if (bar.candle.sourceVolume case final volume?) {
+            batch.update('candle_history', {'source_volume': volume},
+              where: 'cache_key = ? AND timestamp_ms = ? AND source_volume IS NULL',
+              whereArgs: [cacheKey, bar.timestamp]);
+          }
         }
         await batch.commit(noResult: true);
       }
