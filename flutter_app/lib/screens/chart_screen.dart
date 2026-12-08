@@ -2893,7 +2893,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _rangeNavigationNotice(String message, {VoidCallback? auto}) {
     ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
+      ..removeCurrentSnackBar()
       ..showSnackBar(SnackBar(
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.fromLTRB(12, 0, 12, 106),
@@ -3066,8 +3066,7 @@ class _ChartScreenState extends State<ChartScreen>
       final match = ChartNavigation.withinMinutes(
         current, searchableCount(), selected, selected);
       if (match == null) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('لا توجد شمعة مُغلقة في الدقيقة المحددة ضمن التاريخ المعروض.')));
+        _rangeNavigationNotice('لا توجد شمعة مُغلقة في الدقيقة المحددة ضمن التاريخ المعروض.');
         return;
       }
       selectedMinuteIndex = match.first;

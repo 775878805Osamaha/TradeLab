@@ -615,9 +615,12 @@ void main() {
     await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pumpAndSettle();
     final go=find.byTooltip('الانتقال إلى تاريخ');
-    final frame=find.byKey(const Key('timeframe-picker'));
-    void expectFrame(String value) => expect(
-      find.descendant(of:frame,matching:find.text(value)),findsOneWidget);
+    final chart=find.byKey(const Key('chart-gesture-area'));
+    void expectFrame(String value) {
+      final dynamic painter = tester.widget<CustomPaint>(find.descendant(
+        of:chart,matching:find.byType(CustomPaint)).first).painter;
+      expect(painter.timeframe,value);
+    }
     Future<void> tryDay() async {
       await tester.ensureVisible(go);
       await tester.tap(go);
