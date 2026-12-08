@@ -64,46 +64,48 @@ void main() {
       before: future.add(const Duration(hours: 1))), isEmpty);
   });
 
-  test('three observed TradingView BTCUSDT daily candles match TradeLab OHLC and UTC exports', () async {
-    final fixture = jsonDecode(File('test/fixtures/tradingview_binance_daily_parity.json')
-        .readAsStringSync()) as Map<String, dynamic>;
-    final captured = (fixture['tradingViewRows'] as List).cast<Map<String, dynamic>>();
-    final symbol = fixture['symbol'] as String;
-    final frame = fixture['interval'] as String;
-    final cutoff = DateTime.parse(fixture['cutoffUtc'] as String);
-    final source = MarketApi(client: MockClient((request) async {
-      expect(request.url.host, 'api.binance.com');
-      expect(request.url.path, '/api/v3/klines');
-      expect(request.url.queryParameters, {
-        'symbol': symbol, 'interval': '1d', 'limit': '3',
-        'endTime': (cutoff.millisecondsSinceEpoch - 1).toString(),
-      });
-      return http.Response(jsonEncode(fixture['binanceRows']), 200);
-    }));
-    final bars = await source.binanceCandles(
-      symbol: symbol, timeframe: frame, limit: 3, before: cutoff);
-    expect(bars, hasLength(captured.length));
-    final window = ChartDataWindow(
-      candles: [for (final bar in bars) bar.candle],
-      timestamps: [for (final bar in bars) bar.timestamp],
-      series: const {}, symbol: symbol, source: 'binance', timeframe: frame,
-      replay: false, selected: 0,
-    );
-    final csvRows = window.csv(0, bars.length - 1).trim().split('\n');
-    expect(csvRows, hasLength(captured.length + 1));
-    const fields = ['Open', 'High', 'Low', 'Close'];
-    for (var i = 0; i < captured.length; i++) {
-      final row = captured[i];
-      final expectedUtc = DateTime.parse(row['utc'] as String);
-      final expected = (row['ohlc'] as List).cast<String>();
-      expect(bars[i].timestamp, expectedUtc.millisecondsSinceEpoch);
-      final data = window.valuesAt(i);
-      expect([for (final field in fields) data[field]!.toStringAsFixed(2)], expected);
-      final csv = csvRows[i + 1].split(',').map((cell) => cell.replaceAll('"', '')).toList();
-      expect(DateTime.parse(csv[5]), expectedUtc);
-      expect(csv.sublist(6, 10).map((v) => double.parse(v).toStringAsFixed(2)), expected);
-    }
-  });
+  for (final capture in ['daily', 'minute']) {
+    test('observed TradingView BTCUSDT $capture candles match TradeLab OHLC and UTC exports', () async {
+      final fixture = jsonDecode(File('test/fixtures/tradingview_binance_${capture}_parity.json')
+          .readAsStringSync()) as Map<String, dynamic>;
+      final captured = (fixture['tradingViewRows'] as List).cast<Map<String, dynamic>>();
+      final symbol = fixture['symbol'] as String;
+      final frame = fixture['interval'] as String;
+      final cutoff = DateTime.parse(fixture['cutoffUtc'] as String);
+      final source = MarketApi(client: MockClient((request) async {
+        expect(request.url.host, 'api.binance.com');
+        expect(request.url.path, '/api/v3/klines');
+        expect(request.url.queryParameters, {
+          'symbol': symbol, 'interval': frame == '1D' ? '1d' : '1m', 'limit': '3',
+          'endTime': (cutoff.millisecondsSinceEpoch - 1).toString(),
+        });
+        return http.Response(jsonEncode(fixture['binanceRows']), 200);
+      }));
+      final bars = await source.binanceCandles(
+        symbol: symbol, timeframe: frame, limit: 3, before: cutoff);
+      expect(bars, hasLength(captured.length));
+      final window = ChartDataWindow(
+        candles: [for (final bar in bars) bar.candle],
+        timestamps: [for (final bar in bars) bar.timestamp],
+        series: const {}, symbol: symbol, source: 'binance', timeframe: frame,
+        replay: false, selected: 0,
+      );
+      final csvRows = window.csv(0, bars.length - 1).trim().split('\n');
+      expect(csvRows, hasLength(captured.length + 1));
+      const fields = ['Open', 'High', 'Low', 'Close'];
+      for (var i = 0; i < captured.length; i++) {
+        final row = captured[i];
+        final expectedUtc = DateTime.parse(row['utc'] as String);
+        final expected = (row['ohlc'] as List).cast<String>();
+        expect(bars[i].timestamp, expectedUtc.millisecondsSinceEpoch);
+        final data = window.valuesAt(i);
+        expect([for (final field in fields) data[field]!.toStringAsFixed(2)], expected);
+        final csv = csvRows[i + 1].split(',').map((cell) => cell.replaceAll('"', '')).toList();
+        expect(DateTime.parse(csv[5]), expectedUtc);
+        expect(csv.sublist(6, 10).map((v) => double.parse(v).toStringAsFixed(2)), expected);
+      }
+    });
+  }
 
   test('forbids unapproved Binance symbols', () async {
     final api = MarketApi(client: MockClient((_) async => http.Response('[]', 200)));
