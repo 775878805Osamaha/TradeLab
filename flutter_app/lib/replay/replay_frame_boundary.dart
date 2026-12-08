@@ -1,5 +1,6 @@
 import '../data/market_api.dart';
 import '../chart/chart_time_gap.dart';
+import '../chart/chart_viewport.dart';
 
 /// Translate a historical cursor by the CLOSE time of the last revealed
 /// source candle. Never show a wider candle that straddles that cursor.
@@ -10,6 +11,46 @@ class ReplayFrameBoundary {
     final duration = ChartTimeGap.nominalMs(frame);
     if (duration == null || bar.timestamp <= 0) return null;
     return bar.timestamp + duration;
+  }
+
+  /// Keep the chosen candle spacing and an inspected historical time when
+  /// its containing target bar is already visible. A history gap returns to
+  /// the latest confirmed bar, never a later or synthetic candle.
+  static ChartViewport transferViewport(
+    ChartViewport viewport, {
+    required double plotWidth,
+    required List<MarketBar> oldBars,
+    required int oldCount,
+    required List<MarketBar> newBars,
+    required int newCount,
+    required int targetDurationMs,
+  }) {
+    final latest = viewport.jumpToLatest();
+    if (oldCount < 1 || oldCount > oldBars.length ||
+        newCount < 1 || newCount > newBars.length ||
+        targetDurationMs <= 0) return latest;
+    if (viewport.scrollBars <= 0) {
+      return latest.pan(deltaX: viewport.scrollBars * viewport.barWidth,
+        plotWidth: plotWidth, candleCount: newCount);
+    }
+    final oldIndex = viewport.indexAt(x: plotWidth / 2,
+      plotWidth: plotWidth, candleCount: oldCount);
+    if (oldIndex == null) return latest;
+    final timestamp = oldBars[oldIndex].timestamp;
+    var lo = 0, hi = newCount;
+    while (lo < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (newBars[mid].timestamp <= timestamp) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    if (lo == 0 || timestamp - newBars[lo - 1].timestamp >= targetDurationMs) {
+      return latest;
+    }
+    return viewport.remapHistoricalAnchor(
+      oldCount: oldCount, oldIndex: oldIndex, newCount: newCount, newIndex: lo - 1);
   }
 
   static int? cutoff(List<MarketBar> verified, String frame, int through) {

@@ -21,7 +21,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   for (final scenario in ['latest', 'empty latest', 'seek during request', 'round trip',
-    'round trip after rewind', 'unavailable target']) {
+    'round trip after rewind', 'unavailable target', 'mobile zoom']) {
   testWidgets('intraday timeframe switch preserves the visible Replay time ($scenario)',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
@@ -32,6 +32,7 @@ void main() {
     final rewind = scenario == 'round trip after rewind';
     final roundTrip = scenario == 'round trip' || rewind;
     final unavailable = scenario == 'unavailable target';
+    final zoom = scenario == 'mobile zoom';
     final releaseFirstFrame = Completer<void>();
     var newFrameRequests = 0;
     var boundedRequests = 0;
@@ -57,7 +58,7 @@ void main() {
       ]), 200);
     })));
     addTearDown(controller.dispose);
-    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.binding.setSurfaceSize(Size(zoom ? 320 : 390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(TradeLabApp(controller: controller));
     await tester.pumpAndSettle();
@@ -69,14 +70,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
     await tester.pumpAndSettle();
-    List<TradeCandle> candles() {
+    dynamic painter() {
       final chart = find.byKey(const Key('chart-gesture-area'));
-      final paint = tester.widget<CustomPaint>(
-        find.descendant(of: chart, matching: find.byType(CustomPaint)).first);
-      return (paint.painter as dynamic).candles as List<TradeCandle>;
+      return tester.widget<CustomPaint>(
+        find.descendant(of: chart, matching: find.byType(CustomPaint)).first).painter;
     }
+    List<TradeCandle> candles() => painter().candles as List<TradeCandle>;
+    ChartViewport viewport() => painter().viewport as ChartViewport;
     final before = candles().length;
     expect(before, 15);
+    double? zoomedWidth;
+    if (zoom) {
+      await tester.drag(find.byKey(const Key('chart-time-axis-gesture')), const Offset(62, 0));
+      await tester.pumpAndSettle();
+      zoomedWidth = viewport().barWidth;
+      expect(zoomedWidth, greaterThan(ChartViewport.defaultBarWidth));
+    }
     if (roundTrip) {
       for (var i = 0; i < 2; i++) {
         await tester.tap(find.byTooltip('تقدم شمعة'));
@@ -117,6 +126,7 @@ void main() {
     expect(boundedRequests, latestPageEmpty ? 1 : 0);
     expect(candles(), hasLength(3));
     expect(candles().last.close, 113);
+    if (zoomedWidth != null) expect(viewport().barWidth, zoomedWidth);
     expect(candles().any((bar) => bar.open >= 115), isFalse);
     if (roundTrip) {
       if (rewind) {
@@ -156,6 +166,26 @@ void main() {
     expect(ReplayFrameBoundary.cutoff(rows, '5m', 2000000), isNull);
     expect(ReplayFrameBoundary.cutoff([rows[0], rows[3]], '5m', 1250000), isNull);
     expect(ReplayFrameBoundary.cutoff(rows, '1D', 1200000), isNull);
+  });
+
+  test('Replay transfer anchors a panned view only to confirmed source time', () {
+    const minute = 60000, plot = 200.0;
+    final candle = TradeCandle(11, 14, 9, 12);
+    final old = [for (var i = 0; i < 100; i++) MarketBar((i + 5) * minute, candle)];
+    final next = [for (var i = 0; i < 22; i++) MarketBar((i + 1) * 5 * minute, candle)];
+    const viewport = ChartViewport(barWidth: 10, scrollBars: 70);
+    ChartViewport transfer(List<MarketBar> bars, int through) =>
+      ReplayFrameBoundary.transferViewport(viewport, plotWidth: plot,
+        oldBars: old, oldCount: 100, newBars: bars, newCount: through,
+        targetDurationMs: 5 * minute);
+    final oldIndex = viewport.indexAt(x: 100, plotWidth: plot, candleCount: 100)!;
+    final newIndex = next.lastIndexWhere((bar) => bar.timestamp <= old[oldIndex].timestamp);
+    final x = viewport.chartX(index: oldIndex, candleCount: 100, plotWidth: plot);
+    final mapped = transfer(next, 20);
+    expect(mapped.chartX(index: newIndex, candleCount: 20, plotWidth: plot), x);
+    expect(mapped.scrollBars, greaterThan(0));
+    expect(transfer(next, newIndex).scrollBars, 0); // Candidate is hidden.
+    expect(transfer(next.skip(newIndex + 1).toList(), 20 - newIndex - 1).scrollBars, 0);
   });
 
   test('Replay checkpoint accepts only exact source and confirmed OHLC', () {

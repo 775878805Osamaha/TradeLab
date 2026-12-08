@@ -2633,6 +2633,10 @@ class _ChartScreenState extends State<ChartScreen>
         explain('ما في شموع موثقة حول نفس وقت Replay بهذا الإطار. بقي الإطار الحالي.');
         return;
       }
+      final nextViewport = ReplayFrameBoundary.transferViewport(
+        _viewport, plotWidth: _momentumPlotWidth,
+        oldBars: snapshot, oldCount: visible, newBars: bars,
+        newCount: cutoff, targetDurationMs: targetMs);
       _recordTraining();
       setState(() {
         _loadRevision++;
@@ -2651,7 +2655,8 @@ class _ChartScreenState extends State<ChartScreen>
         _crosshair = null;
         _studyCrosshairX = null;
         _studyVerticalZoom.clear();
-        _viewport = _freshViewport();
+        _manualPriceScale = null;
+        _viewport = nextViewport;
         _visibleThrough = cutoff;
         _replayFrameAnchor = (bars[cutoff - 1], frame, anchor);
         _training.clear();
