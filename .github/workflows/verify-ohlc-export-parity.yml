@@ -1,0 +1,18 @@
+name: Verify offline OHLC comparison
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'scripts/compare_ohlc_exports.py'
+      - 'scripts/test_compare_ohlc_exports.py'
+      - '.github/workflows/verify-ohlc-export-parity.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s scripts -p test_compare_ohlc_exports.py -v
