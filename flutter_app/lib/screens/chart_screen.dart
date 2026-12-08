@@ -38,6 +38,7 @@ import '../chart/chart_bookmarks_page.dart';
 import '../chart/analysis_hub_sheet.dart';
 import '../chart/drawing_tools_sheet.dart';
 import '../chart/chart_viewport.dart';
+import '../chart/chart_volume_layout.dart';
 import '../chart/chart_revealed_cache.dart';
 import '../chart/chart_replay_study.dart';
 import '../chart/chart_heikin_ashi_cache.dart';
@@ -269,6 +270,10 @@ class _ChartScreenState extends State<ChartScreen>
   ChartShortPosition? _shortAtDragStart;
   ChartMagnetMode _magnetMode = ChartMagnetMode.off;
   bool _showIndicators = false;
+  bool _showVolume = false;
+  bool get _volumeVisible => _showVolume && _mode != ChartMode.range;
+  String get _volumeTitle => _selectedSymbol.source == TradeSource.ctrader
+      ? 'عدد تحديثات السعر' : 'حجم التداول';
   bool _showEma = false;
   bool _showSupertrend = false;
   bool _showBollinger = false;
@@ -729,6 +734,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   void _applyIndicatorPreferences(ChartIndicatorPreferences settings) {
     _showIndicators = settings.sma;
+    _showVolume = settings.volume;
     _showEma = settings.ema;
     _showSupertrend = settings.supertrend;
     _showBollinger = settings.bollinger;
@@ -760,6 +766,7 @@ class _ChartScreenState extends State<ChartScreen>
 
   ChartIndicatorPreferences _captureIndicatorPreferences() => ChartIndicatorPreferences(
       sma: _showIndicators, ema: _showEma, supertrend: _showSupertrend,
+      volume: _showVolume,
       bollinger: _showBollinger, bollingerLength: _bollingerLength,
       bollingerFactor: _bollingerFactor,
       smaLength: _smaLength, emaLength: _emaLength,
@@ -3379,6 +3386,21 @@ class _ChartScreenState extends State<ChartScreen>
                 updateSheet(() {});
               },
             ),
+            SwitchListTile(
+              key: const Key('analysis-source-volume-toggle'),
+              title: Text(_volumeTitle, textDirection: TextDirection.rtl),
+              subtitle: Text(_mode == ChartMode.range
+                ? 'غير متاح لشموع المدى'
+                : _selectedSymbol.source == TradeSource.ctrader
+                  ? 'تيكات الوسيط للشموع المغلقة فقط'
+                  : 'حجم الأصل في Binance للشموع المغلقة فقط',
+                textDirection: TextDirection.rtl),
+              value: _volumeVisible,
+              onChanged: _mode == ChartMode.range ? null : (value) {
+                _indicatorChanged(() => _showVolume = value);
+                updateSheet(() {});
+              },
+            ),
             ListTile(key:const Key('overlay-open-style'),
               leading:const Icon(Icons.palette_outlined),title:const Text('مظهر مؤشرات السعر'),
               trailing:const Icon(Icons.chevron_left),onTap:()async{
@@ -5233,7 +5255,7 @@ class _ChartScreenState extends State<ChartScreen>
     final statusColor = fetchingRangeTicks ? TradeColors.blue : verified
       ? (isDark ? const Color(0xFF5ED6B7) : const Color(0xFF047660)) : TradeColors.negative;
     final active = _visibleStudies.length + (_showIndicators ? 1 : 0) +
-      (_showEma ? 1 : 0) + (_showSupertrend ? 1 : 0) + (_showBollinger ? 1 : 0);
+      (_showEma ? 1 : 0) + (_showSupertrend ? 1 : 0) + (_showBollinger ? 1 : 0) + (_volumeVisible ? 1 : 0);
     return Container(
       key: const Key('chart-reference-header'),
       height: 62,
@@ -5438,7 +5460,7 @@ class _ChartScreenState extends State<ChartScreen>
           action(icon: Icons.tune_outlined,
               label: 'محور التحليل', onPressed: _showAnalysisHub),
           action(icon: Icons.functions, label: 'المؤشرات',
-              active: _showIndicators || _showEma || _showSupertrend || _showBollinger || _activeStudies.isNotEmpty,
+              active: _showIndicators || _showEma || _showSupertrend || _showBollinger || _volumeVisible || _activeStudies.isNotEmpty,
               onPressed: _showIndicatorCatalog),
           action(icon: Icons.calendar_month_outlined,
               label: 'الانتقال إلى تاريخ', onPressed: _goToChartDate),
@@ -6133,6 +6155,9 @@ class _ChartScreenState extends State<ChartScreen>
                   sourceQuote: _replay ? null
                     : widget.controller.recentQuoteFor(_selectedSymbol),
                   replayActive: _replay,
+                  volumeLabel: _volumeVisible ? _volumeTitle : null,
+                  closedVolumeCount: _volumeVisible
+                    ? _closedDisplayedCandleCount(candles.length) : 0,
                 ),
               ),
             ),
@@ -6881,6 +6906,8 @@ class _CandleChartPainter extends CustomPainter {
     required this.previousSessionClose,
     required this.sourceQuote,
     required this.replayActive,
+    required this.volumeLabel,
+    required this.closedVolumeCount,
   });
 
   final List<TradeCandle> candles;
@@ -6916,6 +6943,8 @@ class _CandleChartPainter extends CustomPainter {
   final double? previousSessionClose;
   final MarketQuote? sourceQuote;
   final bool replayActive;
+  final String? volumeLabel;
+  final int closedVolumeCount;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -6973,6 +7002,24 @@ class _CandleChartPainter extends CustomPainter {
     }
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, 0, axis, chartHeight));
+    if (volumeLabel case final label?) {
+      final columns = ChartVolumeLayout.visible(
+        sourceCandles: actualPriceCandles, viewport: viewport,
+        displayedCount: candles.length, closedCount: closedVolumeCount,
+        plotWidth: axis);
+      if (columns.isNotEmpty && chartHeight >= 100) {
+        final height = math.min(82.0, chartHeight * .17);
+        final half = viewport.barWidth * .35;
+        final rising = Paint()..color = Color(symbolSettings.bodyBull).withValues(alpha: .32);
+        final falling = Paint()..color = Color(symbolSettings.bodyBear).withValues(alpha: .32);
+        for (final column in columns) {
+          if (column.fraction <= 0) continue;
+          canvas.drawRect(Rect.fromLTRB(column.x-half, chartHeight-column.fraction*height,
+            column.x+half, chartHeight), column.rising ? rising : falling);
+        }
+        _text(canvas, label, Offset(45, chartHeight-height-14), axisInk, 9, rtl: true);
+      }
+    }
     final positiveWick = Paint()
       ..color = Color(symbolSettings.wickBull)
       ..strokeWidth = 1.0;
@@ -7555,6 +7602,7 @@ class _CandleChartPainter extends CustomPainter {
       old.previousSessionClose != previousSessionClose ||
       old.sourceQuote != sourceQuote ||
       old.replayActive != replayActive ||
+      old.volumeLabel != volumeLabel || old.closedVolumeCount != closedVolumeCount ||
       old.crosshair != crosshair || old.studyCrosshairX != studyCrosshairX ||
       !identical(old.smaValues, smaValues) ||
       !identical(old.emaValues, emaValues) ||

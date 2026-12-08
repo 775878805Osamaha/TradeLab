@@ -8,7 +8,7 @@ import 'chart_overlay_appearance.dart';
 /// Replay state is included. Unknown/corrupt fields keep safe defaults.
 class ChartIndicatorPreferences {
   ChartIndicatorPreferences({
-    this.sma = false, this.ema = false, this.supertrend = false,
+    this.sma = false, this.ema = false, this.supertrend = false, this.volume = false,
     this.bollinger = false, this.bollingerLength = 20, this.bollingerFactor = 2,
     this.smaLength = 12, this.emaLength = 14,
     this.trendLength = 10, this.trendFactor = 3,
@@ -30,7 +30,7 @@ class ChartIndicatorPreferences {
              entry.key: entry.value,
        });
 
-  final bool sma, ema, supertrend, bollinger;
+  final bool sma, ema, supertrend, bollinger, volume;
   final int bollingerLength;
   final double bollingerFactor;
   final int smaLength, emaLength, trendLength;
@@ -56,7 +56,7 @@ class ChartIndicatorPreferences {
 
   String encode() => jsonEncode({
     'version': 1,
-    'sma': sma, 'ema': ema, 'supertrend': supertrend,
+    'sma': sma, 'ema': ema, 'supertrend': supertrend, 'volume': volume,
     'bollinger': bollinger, 'bollingerLength': bollingerLength,
     'bollingerFactor': bollingerFactor,
     'smaLength': smaLength, 'emaLength': emaLength,
@@ -141,7 +141,7 @@ class ChartIndicatorPreferences {
       final hiddenStudies = hidden is List
         ? active.where((s) => hidden.contains(s.name)).toSet() : <ChartStudy>{};
       return ChartIndicatorPreferences(
-        sma: raw['sma'] == true, ema: raw['ema'] == true,
+        sma: raw['sma'] == true, ema: raw['ema'] == true, volume: raw['volume'] == true,
         supertrend: raw['supertrend'] == true,
         bollinger: raw['bollinger'] == true,
         bollingerLength: bandLength >= 2 ? bandLength : 20,

@@ -9,6 +9,7 @@ import 'package:tradelab_flutter/chart/chart_study_engine.dart';
 import 'package:tradelab_flutter/chart/chart_study_pane.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
+import 'package:tradelab_flutter/chart/chart_volume_layout.dart';
 import 'package:tradelab_flutter/chart/chart_source_time_grid.dart';
 import 'package:tradelab_flutter/chart/chart_time_axis_label_layout.dart';
 import 'package:tradelab_flutter/chart/chart_crosshair_time_label.dart';
@@ -20,6 +21,32 @@ import 'package:tradelab_flutter/chart/candle_prefix.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('volume uses actual x positions and never normalizes against forming or off-screen bars', () {
+    const view=ChartViewport(barWidth:12,rightMarginBars:2);
+    final source=List<TradeCandle>.filled(50,const TradeCandle(10,12,9,11));
+    source[0]=const TradeCandle(10,12,9,11,sourceVolume:99999);
+    source[45]=const TradeCandle(10,12,9,11,sourceVolume:30);
+    source[46]=const TradeCandle(11,12,9,10,sourceVolume:60);
+    source[47]=const TradeCandle(10,12,9,11,sourceVolume:0);
+    source[49]=const TradeCandle(10,12,9,11,sourceVolume:99999);
+    final volume=ChartVolumeLayout.visible(sourceCandles:source,viewport:view,
+      closedCount:49,displayedCount:50,plotWidth:260);
+    expect(volume.map((v)=>v.index),[45,46,47]);
+    expect(volume.map((v)=>v.fraction),[.5,1.0,0.0]);
+    expect(volume.map((v)=>v.rising),[true,false,true]);
+    for(final col in volume) {
+      expect(col.x,view.chartX(index:col.index,candleCount:50,plotWidth:260));
+    }
+    expect(ChartVolumeLayout.visible(sourceCandles:source,viewport:view,
+      closedCount:0,displayedCount:50,plotWidth:260),isEmpty);
+  });
+
+  test('volume preference round-trips and older chart settings default to hidden', () {
+    expect(ChartIndicatorPreferences.decode('{"version":1}').volume,isFalse);
+    expect(ChartIndicatorPreferences.decode(ChartIndicatorPreferences(volume:true).encode()).volume,isTrue);
+    expect(ChartIndicatorPreferences.decode('{"version":1,"volume":1}').volume,isFalse);
+  });
+
   test('flat visible candles stay centered at zero margins in regular and log scales', () {
     for (final sourcePrice in [0.00000001, 3850.25]) {
       final candles = List.filled(24,
