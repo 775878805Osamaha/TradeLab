@@ -2031,6 +2031,9 @@ class _ChartScreenState extends State<ChartScreen>
         content: Text(_replayTradeCutoffWarning)));
       return;
     }
+    // A seek invalidates an outstanding frame change even if the trader
+    // immediately returns to the original candle before history completes.
+    if (next != _visibleThrough) _replayFrameRequest++;
     final wasPlaying = _playing;
     final openBefore = _training.openTradeCount;
     if (!keepPlayback) _momentum.stop();

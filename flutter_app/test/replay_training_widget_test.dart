@@ -20,17 +20,24 @@ import 'package:tradelab_flutter/replay/replay_playback_speed.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  for (final latestPageEmpty in [false, true]) {
-  testWidgets('intraday timeframe switch preserves the visible Replay time (empty latest page: $latestPageEmpty)',
+  for (final scenario in ['latest', 'empty latest', 'seek during request']) {
+  testWidgets('intraday timeframe switch preserves the visible Replay time ($scenario)',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});
     addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
     final base = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
+    final latestPageEmpty = scenario == 'empty latest';
+    final delayed = scenario == 'seek during request';
+    final releaseFirstFrame = Completer<void>();
+    var newFrameRequests = 0;
     var boundedRequests = 0;
     final controller = MarketController(api: MarketApi(client: MockClient((request) async {
       if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
       final minutes = request.url.queryParameters['interval'] == '5m' ? 5 : 1;
       final step = minutes * 60000;
+      if (minutes == 5 && ++newFrameRequests == 1 && delayed) {
+        await releaseFirstFrame.future;
+      }
       if (minutes == 5 && latestPageEmpty) {
         final endTime = request.url.queryParameters['endTime'];
         if (endTime == null) return http.Response('[]', 200);
@@ -69,6 +76,23 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('favorite-timeframe-5m')));
     await tester.pumpAndSettle();
+    if (delayed) {
+      expect(newFrameRequests, 1);
+      await tester.tap(find.byTooltip('تقدم شمعة'));
+      await tester.pumpAndSettle();
+      expect(candles(), hasLength(16));
+      await tester.tap(find.byTooltip('رجوع شمعة'));
+      await tester.pumpAndSettle();
+      expect(candles(), hasLength(15));
+      releaseFirstFrame.complete();
+      await tester.pumpAndSettle();
+      expect(candles(), hasLength(15));
+      await tester.tap(find.byKey(const Key('timeframe-picker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('favorite-timeframe-5m')));
+      await tester.pumpAndSettle();
+      expect(newFrameRequests, 2);
+    }
     expect(find.byKey(const Key('replay-play-pause')), findsOneWidget);
     expect(boundedRequests, latestPageEmpty ? 1 : 0);
     expect(candles(), hasLength(3));
