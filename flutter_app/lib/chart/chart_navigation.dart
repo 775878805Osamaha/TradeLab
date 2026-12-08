@@ -97,8 +97,10 @@ abstract final class ChartNavigation {
   /// Latest fully loaded window ending at the last confirmed candle's
   /// nominal close. Search only confirmed opens; a market closure can
   /// remain empty in the domain and a truncated history is never fitted.
+  /// Continuous markets also need every interval inside the selected window.
   static ({int first, int last})? recentLoadedWindow(List<int> times,
-      int closedCount, {required int spanMs, required int stepMs}) {
+      int closedCount, {required int spanMs, required int stepMs,
+      bool requireContinuous = false}) {
     final count = closedCount.clamp(0, times.length).toInt();
     if (count == 0 || stepMs <= 0 || spanMs < stepMs || times.first <= 0) {
       return null;
@@ -116,7 +118,18 @@ abstract final class ChartNavigation {
         hi = mid;
       }
     }
-    return lo < count ? (first: lo, last: count - 1) : null;
+    if (lo >= count) return null;
+    if (requireContinuous) {
+      // A non-aligned start excludes the candle overlapping the left edge.
+      // Check that the first included open is the expected aligned open,
+      // then prove adjacency through the last closed candle.
+      final expectedCount = spanMs ~/ stepMs;
+      if (count - lo != expectedCount) return null;
+      for (var i = lo + 1; i < count; i++) {
+        if (times[i] - times[i - 1] != stepMs) return null;
+      }
+    }
+    return (first: lo, last: count - 1);
   }
 
   /// Both bounds are inclusive by UTC minute. Do not use hidden Replay

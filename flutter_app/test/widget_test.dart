@@ -17,12 +17,13 @@ import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/main.dart';
 
-http.Response bars(int ms,int count) {
+http.Response bars(int ms,int count,{int? omitIndex}) {
   final start=DateTime.utc(2026,1,1).millisecondsSinceEpoch;
-  return http.Response(jsonEncode(List.generate(count,(i){
-    final time=start+i*ms;
-    return [time,'10','12','9','11','1',time+ms-1];
-  })),200);
+  return http.Response(jsonEncode([
+    for (var i = 0; i < count; i++)
+      if (i != omitIndex)
+        [start + i * ms, '10', '12', '9', '11', '1', start + (i + 1) * ms - 1],
+  ]),200);
 }
 
 void main() {
@@ -643,10 +644,17 @@ void main() {
     await tester.pumpAndSettle();
     await tryDay();
     expectFrame('1m');
+    coarse!.complete(bars(1800000,60,omitIndex:30));
+    await tester.pumpAndSettle();
+    expectFrame('1m');
+    expect(find.text('المصدر لم يرجع تاريخًا يغطي كامل المدة. لم يتغير الشارت.'),findsOneWidget);
+    await tester.pump(const Duration(seconds:5));
+    await tester.pumpAndSettle();
+    await tryDay();
     coarse!.complete(bars(1800000,60));
     await tester.pumpAndSettle();
     expectFrame('30m');
-    expect(coarseCalls,2);
+    expect(coarseCalls,3);
     expect(find.byKey(const Key('chart-auto-range-cancel')),findsNothing);
     expect(tester.takeException(),isNull);
   });

@@ -2953,7 +2953,8 @@ class _ChartScreenState extends State<ChartScreen>
       if (!current()) return;
       final timestamps = bars.map((bar) => bar.timestamp).toList(growable: false);
       final range = ChartNavigation.recentLoadedWindow(timestamps, bars.length,
-        spanMs: duration.inMilliseconds, stepMs: allowed[frame]!);
+        spanMs: duration.inMilliseconds, stepMs: allowed[frame]!,
+        requireContinuous: symbol.source == TradeSource.binance);
       if (range == null) {
         _rangeNavigationNotice('المصدر لم يرجع تاريخًا يغطي كامل المدة. لم يتغير الشارت.');
         return;
@@ -3034,7 +3035,8 @@ class _ChartScreenState extends State<ChartScreen>
       final visibleCount = _displayCandles.length;
       final range = duration != null
         ? ChartNavigation.recentLoadedWindow(current, searchableCount(),
-            spanMs: duration.inMilliseconds, stepMs: fixedStep!)
+            spanMs: duration.inMilliseconds, stepMs: fixedStep!,
+            requireContinuous: _selectedSymbol.source == TradeSource.binance)
         : ChartNavigation.withinMinutes(
             current, searchableCount(), selected!.start, selected.end);
       final auto = duration != null && fixedStep != null && !wasReplay

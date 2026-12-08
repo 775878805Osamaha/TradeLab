@@ -72,6 +72,20 @@ void main() {
     expect(recent(9,2),isNull);
   });
 
+  test('continuous quick range rejects missing or repeated intervals only inside the window', () {
+    final start = stamp(1, 12);
+    ({int first, int last})? range(List<int> minutes, int closed, int span) =>
+      ChartNavigation.recentLoadedWindow(
+        [for (final minute in minutes) start + minute * 60000], closed,
+        spanMs: span * 60000, stepMs: 180000, requireContinuous: true);
+    expect(range([0, 3, 6, 12, 15, 18], 6, 18), isNull); // Missing 12:09.
+    expect(range([0, 3, 6, 12, 15, 18], 6, 9), (first: 3, last: 5));
+    expect(range([0, 3, 6, 12, 15, 18], 6, 12), isNull); // Missing start.
+    expect(range([0, 3, 6, 6, 12, 15], 6, 18), isNull); // Duplicate masks a gap.
+    expect(range([0, 3, 6, 9, 12, 17], 5, 10), (first: 2, last: 4));
+    expect(range([0, 3, 6, 9, 12, 17], 6, 10), isNull); // Unaligned last open.
+  });
+
   test('custom UTC range includes endpoints, but not hidden Replay or missing history', () {
     DateTime t(int minute) => DateTime.utc(2026,1,1,12,minute);
     final values = [t(1).millisecondsSinceEpoch + 1500,
