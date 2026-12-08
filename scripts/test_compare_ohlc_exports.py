@@ -1,5 +1,6 @@
 import contextlib
 import io
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -36,6 +37,47 @@ class OhlcAuditTest(unittest.TestCase):
                          {"utc_ms": 2000, "kind": "missing_in_actual"})
         self.assertEqual(report["mismatch_count"], 2)
         self.assertEqual(compare({}, {}, 1000, 2000, A(0))["status"], "no_overlap")
+
+    def test_continuous_gold_window_detects_candle_both_exports_omit(self):
+        fixture = Path(__file__).resolve().parents[1] / (
+            "flutter_app/test/fixtures/xauusd_fxcm_tradingview_3m_reference.json")
+        rows = json.loads(fixture.read_text())["referenceBars"]
+        original = {stamp(row["utc"], "iso"): tuple(
+            A(row[key]) for key in ("open", "high", "low", "close")) for row in rows}
+        start, middle, end = original
+        strict = {"continuous_step_ms": 180_000}
+        full = compare(original, original, start, end, A(0), **strict)
+        self.assertEqual((full["status"], full["expected_count"], full["match_count"]),
+                         ("match", 3, 3))
+        shortened = {key: original[key] for key in (start, end)}
+        self.assertEqual(compare(shortened, shortened, start, end, A(0))["status"], "match")
+        report = compare(shortened, shortened, start, end, A(0), **strict)
+        self.assertEqual(report["first_difference"], {"utc_ms": middle, "kind": "missing_in_both"})
+        self.assertEqual(report["missing_in_both_count"], 1)
+        self.assertEqual(report["match_count"], 2)
+        self.assertEqual(report["status"], "different")
+        with self.assertRaisesRegex(ValueError, "off-grid"):
+            compare({start + 60_000: PRICE}, original, start, end, A(0), **strict)
+        with self.assertRaisesRegex(ValueError, "aligned"):
+            compare(original, original, start, end - 60_000, A(0), **strict)
+
+    def test_cli_continuous_reports_missing_final_candle(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            a = Path(tmp) / "export.csv"
+            a.write_text("UTC,Open,High,Low,Close\n2026-12-08T13:42:00Z,10,12,9,11\n")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                result = main(["--actual", str(a), "--reference", str(a),
+                               "--actual-feed", "Broker A", "--reference-feed", "Broker A",
+                               "--actual-unit", "iso", "--reference-unit", "iso",
+                               "--actual-quote", "bid", "--reference-quote", "bid",
+                               "--symbol", "XAUUSD", "--interval", "3m",
+                               "--from-utc", "2026-12-08T13:42:00Z",
+                               "--to-utc", "2026-12-08T13:45:00Z",
+                               "--require-contiguous"])
+            report = json.loads(out.getvalue())
+            self.assertEqual(result, 1)
+            self.assertEqual(report["first_difference"]["kind"], "missing_in_both")
+            self.assertEqual(report["expected_count"], 2)
 
     def test_duplicate_invalid_or_synthetic_candle_fails(self):
         header = "symbol,interval,price kind,time,open,high,low,close\n"

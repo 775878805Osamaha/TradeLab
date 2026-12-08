@@ -73,16 +73,32 @@ def read_bars(file, unit, feed, symbol, interval):
     return bars
 
 
-def compare(actual, reference, start, end, tolerance):
+def compare(actual, reference, start, end, tolerance, *, continuous_step_ms=None):
     keys = sorted(t for t in actual.keys() | reference.keys() if start <= t <= end)
+    if continuous_step_ms is not None:
+        if (continuous_step_ms <= 0 or end < start or start % 60_000
+                or (end - start) % continuous_step_ms):
+            raise ValueError("continuous window requires aligned candle-open bounds")
+        if (end - start) // continuous_step_ms + 1 > MAX_ROWS:
+            raise ValueError("continuous window exceeds candle limit")
+        if any((key - start) % continuous_step_ms for key in keys):
+            raise ValueError("off-grid candle in continuous window")
+        keys = range(start, end + 1, continuous_step_ms)
     result = {"status": "match", "match_count": 0, "mismatch_count": 0,
               "first_difference": None, "tolerance": str(tolerance),
               "scope": "supplied_rows_only_not_proof_of_market_coverage"}
+    if continuous_step_ms is not None:
+        result["scope"] = "every_expected_open_in_declared_continuous_window"
+        result["expected_count"] = len(keys)
+        result["missing_in_both_count"] = 0
     if not keys:
         return {**result, "status": "no_overlap"}
     for key in keys:
         a, r = actual.get(key), reference.get(key)
-        if a is None:
+        if a is None and r is None:
+            result["missing_in_both_count"] += 1
+            difference = {"kind": "missing_in_both"}
+        elif a is None:
             difference = {"kind": "missing_in_actual"}
         elif r is None:
             difference = {"kind": "missing_in_reference"}
@@ -115,6 +131,8 @@ def main(argv=None):
     parser.add_argument("--from-utc", required=True)
     parser.add_argument("--to-utc", required=True)
     parser.add_argument("--tolerance", default="0")
+    parser.add_argument("--require-contiguous", action="store_true",
+                        help="require every expected minute/hour candle open in a known continuous session window")
     args = parser.parse_args(argv)
     try:
         if (not args.actual_feed.strip() or args.actual_feed != args.reference_feed
@@ -130,7 +148,14 @@ def main(argv=None):
             actual = read_bars(fa, args.actual_unit, args.actual_feed, args.symbol, args.interval)
         with open(args.reference, encoding="utf-8-sig", newline="") as fr:
             reference = read_bars(fr, args.reference_unit, args.reference_feed, args.symbol, args.interval)
-        report = compare(actual, reference, start, end, tolerance)
+        continuous_step = None
+        if args.require_contiguous:
+            match = re.fullmatch(r"([1-9][0-9]{0,5})(m|h)", args.interval)
+            if not match:
+                raise ValueError("continuous check supports only minute and hour intervals")
+            continuous_step = int(match[1]) * (60_000 if match[2] == "m" else 3_600_000)
+        report = compare(actual, reference, start, end, tolerance,
+                         continuous_step_ms=continuous_step)
         report.update({"feed": args.actual_feed, "quote": args.actual_quote,
                        "symbol": args.symbol, "interval": args.interval,
                        "from_utc_ms": start, "to_utc_ms": end,

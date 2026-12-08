@@ -17,3 +17,15 @@ python3 scripts/compare_ohlc_exports.py \
 ```
 
 The CSV requires one of UTC/time/timestamp and Open, High, Low, Close. ISO timestamps must have a timezone; numeric units are always explicit. Any Symbol/Interval/Feed column present must match the declared identity. The default price tolerance is exact; set one only if the source's published precision justifies it. Exit codes: 0 matching supplied rows, 1 differences or no comparable rows, 2 invalid inputs. A match does not prove both exports did not omit the same rows.
+
+### Closed, continuous comparison windows
+
+Use `--require-contiguous` for a known continuous minute/hour session window only.
+Both bounds are **inclusive candle opening timestamps**, not closing timestamps.
+For the three recorded 3m XAUUSD reference rows, the window is
+`13:42:00Z` through `13:48:00Z` on 2026-12-08. A row omitted by both inputs is
+reported as `missing_in_both`, even at the beginning or end. Off-grid timestamps
+are rejected; no prices are filled or invented. Do not use this mode across
+weekends, maintenance, or market gaps that legitimately have no candle.
+The FXCM TradingView sample does not establish the feed or quote side of
+any private cTrader account.
