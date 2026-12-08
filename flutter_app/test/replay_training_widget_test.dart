@@ -14,10 +14,76 @@ import 'package:tradelab_flutter/data/market_controller.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/main.dart';
 import 'package:tradelab_flutter/replay/replay_checkpoint.dart';
+import 'package:tradelab_flutter/replay/replay_frame_boundary.dart';
 import 'package:tradelab_flutter/replay/replay_playback_speed.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('intraday timeframe switch preserves the visible Replay time',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final base = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
+    final controller = MarketController(api: MarketApi(client: MockClient((request) async {
+      if (request.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      final minutes = request.url.queryParameters['interval'] == '5m' ? 5 : 1;
+      final step = minutes * 60000;
+      return http.Response(jsonEncode([
+        for (var i=0; i < 30 ~/ minutes; i++)
+          [base + i*step, '${100 + i*minutes}', '${105 + i*minutes}',
+            '${99 + i*minutes}', '${103 + i*minutes}', '1',
+            base + (i+1)*step - 1],
+      ]), 200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
+    await tester.pumpAndSettle();
+    List<TradeCandle> candles() {
+      final chart = find.byKey(const Key('chart-gesture-area'));
+      final paint = tester.widget<CustomPaint>(
+        find.descendant(of: chart, matching: find.byType(CustomPaint)).first);
+      return (paint.painter as dynamic).candles as List<TradeCandle>;
+    }
+    final before = candles().length;
+    expect(before, 15);
+    await tester.tap(find.byKey(const Key('timeframe-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('favorite-timeframe-5m')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('replay-play-pause')), findsOneWidget);
+    expect(candles(), hasLength(3));
+    expect(candles().last.close, 113);
+    expect(candles().any((bar) => bar.open >= 115), isFalse);
+    await tester.tap(find.byTooltip('تقدم شمعة'));
+    await tester.pumpAndSettle();
+    expect(candles(), hasLength(4));
+    expect(candles().last.close,118);
+  });
+
+  test('Replay timeframe switch exposes only closes at or before the cursor', () {
+    final candle = TradeCandle(11, 14, 9, 12);
+    final rows = [for (final t in [600000, 900000, 1200000, 1500000])
+      MarketBar(t, candle)];
+    expect(ReplayFrameBoundary.confirmedThrough(MarketBar(1140000, candle), '1m'),
+      1200000);
+    expect(ReplayFrameBoundary.cutoff(rows, '5m', 1200000), 2);
+    expect(ReplayFrameBoundary.cutoff(rows, '5m', 1199999), 1);
+    expect(ReplayFrameBoundary.cutoff(rows, '5m', 600000), isNull);
+    expect(ReplayFrameBoundary.cutoff(rows, '5m', 2000000), isNull);
+    expect(ReplayFrameBoundary.cutoff([rows[0], rows[3]], '5m', 1250000), isNull);
+    expect(ReplayFrameBoundary.cutoff(rows, '1D', 1200000), isNull);
+  });
 
   test('Replay checkpoint accepts only exact source and confirmed OHLC', () {
     const scope = 'ctrader:A:XAUUSD:5m:candles';

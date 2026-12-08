@@ -70,6 +70,8 @@ import '../chart/chart_axis_ticks.dart';
 import '../chart/candle_prefix.dart';
 import '../replay/replay_playback_speed.dart';
 import '../replay/replay_checkpoint.dart';
+import '../replay/replay_frame_boundary.dart';
+import '../chart/chart_time_gap.dart';
 import '../replay/replay_intrabar_window.dart';
 import '../replay/replay_training_session.dart';
 import '../replay/replay_training_order_dialog.dart';
@@ -160,6 +162,7 @@ class _ChartScreenState extends State<ChartScreen>
   int? _ctraderScopeBefore;
   String _symbol = 'XAUUSD';
   String _timeframe = '1m';
+  int _replayFrameRequest = 0;
   List<String> _favoriteTimeframes = List.of(ChartNavigation.defaults);
   int _timeframeFavoritesRevision = 0;
   Future<void> _timeframeWrites = Future.value();
@@ -2552,8 +2555,98 @@ class _ChartScreenState extends State<ChartScreen>
     if (_mode == ChartMode.range) {
       // Range candles use ticks, not time intervals.
       setState(() => _timeframe = frame);
+    } else if (_replay && _mode == ChartMode.candles &&
+        ChartTimeGap.nominalMs(_timeframe) != null &&
+        ChartTimeGap.nominalMs(frame) != null) {
+      unawaited(_switchReplayFrame(frame));
     } else {
       _changeChartContext(timeframe: frame);
+    }
+  }
+
+  bool get _replayHasDrawings => _levels.isNotEmpty || _patterns.isNotEmpty ||
+    _shortPositions.isNotEmpty || _rectangles.isNotEmpty ||
+    _analysisLevels.isNotEmpty || _analysisPatterns.isNotEmpty ||
+    _analysisShortPositions.isNotEmpty || _analysisRectangles.isNotEmpty;
+
+  Future<void> _switchReplayFrame(String frame) async {
+    final request = ++_replayFrameRequest;
+    if (frame == _timeframe || !_replay) return;
+    void explain(String message) => ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)));
+    if (_trainingEverTraded || _replayHasDrawings || _hasReplayIntrabarInterval) {
+      explain('أنهِ وضع التحديث الدقيق أو احفظ الرسومات والصفقات قبل تغيير إطار جلسة Replay.');
+      return;
+    }
+    if (_olderLoading) {
+      explain('انتظر اكتمال تحميل التاريخ ثم اختر الإطار من جديد.');
+      return;
+    }
+    if (_visibleThrough < 1 || _visibleThrough > _actualBars.length) return;
+    final anchor = ReplayFrameBoundary.confirmedThrough(
+      _actualBars[_visibleThrough - 1], _timeframe);
+    final targetMs = ChartTimeGap.nominalMs(frame);
+    if (anchor == null || targetMs == null || _mode != ChartMode.candles) {
+      explain('تغيير الإطار مع تثبيت موضع Replay متاح للشموع الزمنية داخل اليوم.');
+      return;
+    }
+    if (_playing) setState(_stopPlayback);
+    _momentum.stop();
+    final revision = _loadRevision, epoch = _marketRefreshEpoch;
+    final scope = _alertScope, visible = _visibleThrough;
+    final symbol = _selectedSymbol;
+    final snapshot = _actualBars;
+    bool current() => mounted && widget.active && _replay &&
+      _mode == ChartMode.candles && request == _replayFrameRequest &&
+      revision == _loadRevision && epoch == _marketRefreshEpoch &&
+      scope == _alertScope && visible == _visibleThrough && !_playing &&
+      !_olderLoading && identical(snapshot, _actualBars) &&
+      !_trainingEverTraded && !_replayHasDrawings && !_hasReplayIntrabarInterval;
+    try {
+      var bars = await widget.controller.history(symbol, frame);
+      if (!current()) return;
+      if (bars.isNotEmpty && bars.first.timestamp >= anchor) {
+        // One bounded historical fetch around the cursor, with verified bars
+        // on both sides when available. Do not splice disjoint windows.
+        final until = math.min(anchor + targetMs * 96,
+          widget.controller.marketNowUtc().millisecondsSinceEpoch);
+        bars = await widget.controller.history(symbol, frame,
+          before: DateTime.fromMillisecondsSinceEpoch(until, isUtc: true));
+        if (!current()) return;
+      }
+      final cutoff = ReplayFrameBoundary.cutoff(bars, frame, anchor);
+      if (cutoff == null) {
+        explain('ما في شموع موثقة حول نفس وقت Replay بهذا الإطار. بقي الإطار الحالي.');
+        return;
+      }
+      _recordTraining();
+      setState(() {
+        _loadRevision++;
+        _marketRefreshEpoch++;
+        _timeframe = frame;
+        _actualBars = bars;
+        _actualTimestamps = bars.map((bar) => bar.timestamp).toList(growable: false);
+        _replaceActualCandles(bars.map((bar) => bar.candle).toList(growable: false));
+        _olderCursorMs = bars.first.timestamp;
+        _historyExhausted = false;
+        _olderLoadError = null;
+        _loadError = null;
+        _refreshState.reset();
+        _replayAnchorScope = null;
+        _clearReplayIntrabarWindow();
+        _crosshair = null;
+        _studyCrosshairX = null;
+        _studyVerticalZoom.clear();
+        _viewport = _freshViewport();
+        _visibleThrough = cutoff;
+        _training.clear();
+        _training.moveTo(_replayMarketCandles, cutoff);
+        _trainingSourceKey = '$_alertScope:${_mode.name}';
+        _replayCheckpointScopeAtStart = _replayCheckpointScope;
+        _previousReplayCheckpoint = null;
+      });
+    } catch (_) {
+      if (current()) explain('تعذر جلب شموع الإطار من المصدر. بقيت جلسة Replay كما هي.');
     }
   }
 
