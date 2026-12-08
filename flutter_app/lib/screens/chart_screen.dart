@@ -2864,7 +2864,9 @@ class _ChartScreenState extends State<ChartScreen>
   Future<void> _goToChartDate() async {
     _momentum.stop();
     final timestamps = _mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
-    final count = math.min(_displayCandles.length, timestamps.length);
+    int searchableCount() => _replay
+        ? math.min(_visibleThrough, _displayCandles.length) : _displayCandles.length;
+    final count = math.min(searchableCount(), timestamps.length);
     if (count == 0 || timestamps.first <= 0 || timestamps[count - 1] <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('حمّل بيانات السوق أولًا للانتقال إلى تاريخ.')));
@@ -2875,25 +2877,30 @@ class _ChartScreenState extends State<ChartScreen>
     final mode = _mode;
     bool stillCurrent() => mounted && revision == _loadRevision &&
       wasReplay == _replay && mode == _mode;
-    final useRange = await showDialog<bool>(context: context, builder: (context) =>
-      SimpleDialog(title: const Text('الانتقال على الشارت'), children: [
-        SimpleDialogOption(key: const Key('chart-go-single'),
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('تاريخ')),
-        SimpleDialogOption(key: const Key('chart-go-range'),
-          onPressed: () => Navigator.pop(context, true),
-          child: const Text('نطاق مخصص')),
-      ]));
-    if (useRange == null || !stillCurrent()) return;
+    final destination = await showDialog<_ChartDateDestination>(
+      context: context, builder: (context) =>
+        SimpleDialog(title: const Text('الانتقال على الشارت'), children: [
+          SimpleDialogOption(key: const Key('chart-go-single'),
+            onPressed: () => Navigator.pop(context, _ChartDateDestination.day),
+            child: const Text('تاريخ')),
+          SimpleDialogOption(key: const Key('chart-go-minute'),
+            onPressed: () => Navigator.pop(context, _ChartDateDestination.minute),
+            child: const Text('تاريخ ووقت محدد')),
+          SimpleDialogOption(key: const Key('chart-go-range'),
+            onPressed: () => Navigator.pop(context, _ChartDateDestination.range),
+            child: const Text('نطاق مخصص')),
+        ]));
+    if (destination == null || !stillCurrent()) return;
     final ChartViewport target;
-    if (useRange) {
+    int? selectedMinuteIndex;
+    if (destination == _ChartDateDestination.range) {
       final selected = await showDialog<({DateTime start, DateTime end})>(
         context: context, builder: (_) => const _ChartDateRangeDialog());
       if (selected == null || !stillCurrent()) return;
       final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
       final visibleCount = _displayCandles.length;
       final range = ChartNavigation.withinMinutes(
-        current, visibleCount, selected.start, selected.end);
+        current, searchableCount(), selected.start, selected.end);
       if (range == null) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('لا توجد شموع في هذا النطاق ضمن التاريخ المتاح.')));
@@ -2910,6 +2917,21 @@ class _ChartScreenState extends State<ChartScreen>
         return;
       }
       target = fitted;
+    } else if (destination == _ChartDateDestination.minute) {
+      final selected = await showDialog<DateTime>(
+        context: context, builder: (_) => const _ChartMinuteDialog());
+      if (selected == null || !stillCurrent()) return;
+      final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
+      final match = ChartNavigation.withinMinutes(
+        current, searchableCount(), selected, selected);
+      if (match == null) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('لا توجد شمعة مُغلقة في الدقيقة المحددة ضمن التاريخ المعروض.')));
+        return;
+      }
+      selectedMinuteIndex = match.first;
+      target = _viewport.focusBar(index: match.first, plotWidth: _momentumPlotWidth,
+        candleCount: _displayCandles.length);
     } else {
       final first = ChartNavigation.utcDay(timestamps.first);
       final last = ChartNavigation.utcDay(timestamps[count - 1]);
@@ -2920,7 +2942,7 @@ class _ChartScreenState extends State<ChartScreen>
       if (selected == null || !stillCurrent()) return;
       final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
       final visibleCount = _displayCandles.length;
-      final index = ChartNavigation.firstOnDay(current, visibleCount, selected);
+      final index = ChartNavigation.firstOnDay(current, searchableCount(), selected);
       if (index == null) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('لا توجد شموع متاحة في هذا اليوم ضمن البيانات المحمّلة.')));
@@ -2930,10 +2952,13 @@ class _ChartScreenState extends State<ChartScreen>
         plotWidth: _momentumPlotWidth, candleCount: visibleCount);
     }
     _momentum.stop();
+    final minuteIndex = selectedMinuteIndex;
     setState(() {
       _stopPlayback();
       _crosshair = null;
-      _studyCrosshairX = null;
+      _studyCrosshairX = minuteIndex == null ? null : target.chartX(
+        index: minuteIndex, candleCount: _displayCandles.length,
+        plotWidth: _momentumPlotWidth);
       _manualPriceScale = null;
       _viewport = target;
     });
@@ -7537,6 +7562,53 @@ class _CandleChartPainter extends CustomPainter {
       !listEquals(old.shortPositions, shortPositions) ||
       old.selectedLine != selectedLine || old.selectedPattern != selectedPattern ||
       old.selectedShort != selectedShort || old.showShortLabels != showShortLabels;
+}
+
+enum _ChartDateDestination { day, minute, range }
+
+class _ChartMinuteDialog extends StatefulWidget {
+  const _ChartMinuteDialog();
+
+  @override
+  State<_ChartMinuteDialog> createState() => _ChartMinuteDialogState();
+}
+
+class _ChartMinuteDialogState extends State<_ChartMinuteDialog> {
+  final _input = TextEditingController();
+  bool _invalid = false;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  void _apply() {
+    final minute = ChartNavigation.parseUtcMinute(_input.text);
+    if (minute == null) {
+      setState(() => _invalid = true);
+      return;
+    }
+    Navigator.pop(context, minute);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    scrollable: true,
+    title: const Text('تاريخ ووقت محدد (UTC)'),
+    content: TextField(key: const Key('chart-minute-input'), controller: _input,
+      textDirection: TextDirection.ltr, textInputAction: TextInputAction.go,
+      onSubmitted: (_) => _apply(),
+      onChanged: (_) { if (_invalid) setState(() => _invalid = false); },
+      decoration: InputDecoration(labelText: 'التاريخ والوقت',
+        hintText: '2026-01-01 12:30',
+        errorText: _invalid ? 'اكتب تاريخًا ووقتًا صالحين كما في المثال.' : null)),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+      FilledButton(key: const Key('chart-minute-go'), onPressed: _apply,
+        child: const Text('انتقال')),
+    ],
+  );
 }
 
 class _ChartDateRangeDialog extends StatefulWidget {

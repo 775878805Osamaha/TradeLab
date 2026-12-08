@@ -643,8 +643,50 @@ void main() {
     expect(fitted.visibleIndices(plotWidth: plot, candleCount: 120, overdraw: 0).$2,
       greaterThan(30));
     expect(identical(after.candles, painter.candles), isTrue);
-    expect(requests, 1);
+
     expect(find.text('شموع Binance'), findsOneWidget);
+    await tester.binding.setSurfaceSize(const Size(320, 844));
+    await tester.pumpAndSettle();
+    Future<void> openExactMinute() async {
+      await tester.ensureVisible(go);
+      await tester.tap(go);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('chart-go-minute')));
+      await tester.pumpAndSettle();
+    }
+    dynamic currentPainter() => tester.widget<CustomPaint>(find.descendant(
+      of: chart, matching: find.byType(CustomPaint)).first).painter;
+    final minuteInput = find.byKey(const Key('chart-minute-input'));
+    final minuteGo = find.byKey(const Key('chart-minute-go'));
+    await openExactMinute();
+    await tester.enterText(minuteInput, '٢٠٢٦-٠٢-٣٠ ١٢:٤٢');
+    await tester.tap(minuteGo);
+    await tester.pumpAndSettle();
+    expect(find.text('اكتب تاريخًا ووقتًا صالحين كما في المثال.'), findsOneWidget);
+    await tester.enterText(minuteInput, '٢٠٢٦-٠١-٠١ ١٢:٤٢');
+    await tester.tap(minuteGo);
+    await tester.pumpAndSettle();
+    final minuteViewport = currentPainter().viewport as ChartViewport;
+    final compactPlot = tester.getSize(chart).width - 61;
+    expect(minuteViewport.indexAt(x: compactPlot / 2,
+      plotWidth: compactPlot, candleCount: 120), 42);
+
+    final replayToggle = find.byTooltip('تشغيل Replay داخل الشارت');
+    await tester.ensureVisible(replayToggle);
+    await tester.tap(replayToggle);
+    await tester.pumpAndSettle();
+    final replayCount = (currentPainter().candles as List<TradeCandle>).length;
+    expect(replayCount, 60);
+    final replayViewport = currentPainter().viewport as ChartViewport;
+    await openExactMinute();
+    await tester.enterText(minuteInput, '2026-01-01 13:50');
+    await tester.tap(minuteGo);
+    await tester.pumpAndSettle();
+    expect(find.text('لا توجد شمعة مُغلقة في الدقيقة المحددة ضمن التاريخ المعروض.'),
+      findsOneWidget);
+    expect(currentPainter().viewport, same(replayViewport));
+    expect((currentPainter().candles as List<TradeCandle>).length, replayCount);
+    expect(requests, 1);
     expect(tester.takeException(), isNull);
   });
 
