@@ -3031,7 +3031,8 @@ class _ChartScreenState extends State<ChartScreen>
     if (destination == _ChartDateDestination.range || duration != null) {
       final selected = duration == null
         ? await showDialog<({DateTime start, DateTime end})>(
-            context: context, builder: (_) => const _ChartDateRangeDialog())
+            context: context, builder: (_) => _ChartDateRangeDialog(
+              chartZone: _symbolSettings.timeZone))
         : null;
       if ((duration == null && selected == null) || !stillCurrent()) return;
       final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
@@ -3065,7 +3066,8 @@ class _ChartScreenState extends State<ChartScreen>
       target = fitted;
     } else if (destination == _ChartDateDestination.minute) {
       final selected = await showDialog<DateTime>(
-        context: context, builder: (_) => const _ChartMinuteDialog());
+        context: context, builder: (_) => _ChartMinuteDialog(
+          chartZone: _symbolSettings.timeZone));
       if (selected == null || !stillCurrent()) return;
       final current = mode == ChartMode.range ? _rangeBarTimestamps : _actualTimestamps;
       final match = ChartNavigation.withinMinutes(
@@ -7827,8 +7829,44 @@ enum _ChartDateDestination {
   final String? label;
 }
 
+const _chartInvalidTime = 'اكتب تاريخًا ووقتًا صالحين كما في المثال.';
+
+({DateTime? instant, String? error}) _readChartInputMinute(
+    String raw, ChartTimeZone zone) {
+  final fields = ChartNavigation.parseUtcMinute(raw);
+  if (fields == null) return (instant: null, error: _chartInvalidTime);
+  final candidates = zone.utcCandidatesForWallMinute(fields);
+  return switch (candidates.length) {
+    0 => (instant: null, error: 'هذا الوقت غير موجود في هذا التوقيت. جرّب UTC.'),
+    1 => (instant: candidates.single, error: null),
+    _ => (instant: null, error: 'هذا الوقت يتكرر في هذا التوقيت. استخدم UTC لتحديد الشمعة.'),
+  };
+}
+
+class _ChartInputClock extends StatelessWidget {
+  const _ChartInputClock({required this.chartZone, required this.useChartZone,
+    required this.onChanged});
+  final ChartTimeZone chartZone;
+  final bool useChartZone;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (chartZone == ChartTimeZone.utc) return const SizedBox.shrink();
+    return TextButton(
+      key: const Key('chart-input-clock'),
+      onPressed: onChanged,
+      child: Text(useChartZone
+        ? 'إدخال الوقت: ${chartZone.nameArabic} · بدّل إلى UTC'
+        : 'إدخال الوقت: UTC · استخدم ${chartZone.nameArabic}',
+        textAlign: TextAlign.center),
+    );
+  }
+}
+
 class _ChartMinuteDialog extends StatefulWidget {
-  const _ChartMinuteDialog();
+  const _ChartMinuteDialog({required this.chartZone});
+  final ChartTimeZone chartZone;
 
   @override
   State<_ChartMinuteDialog> createState() => _ChartMinuteDialogState();
@@ -7836,7 +7874,10 @@ class _ChartMinuteDialog extends StatefulWidget {
 
 class _ChartMinuteDialogState extends State<_ChartMinuteDialog> {
   final _input = TextEditingController();
-  bool _invalid = false;
+  bool _useChartZone = false;
+  String? _error;
+
+  ChartTimeZone get _zone => _useChartZone ? widget.chartZone : ChartTimeZone.utc;
 
   @override
   void dispose() {
@@ -7845,25 +7886,31 @@ class _ChartMinuteDialogState extends State<_ChartMinuteDialog> {
   }
 
   void _apply() {
-    final minute = ChartNavigation.parseUtcMinute(_input.text);
-    if (minute == null) {
-      setState(() => _invalid = true);
+    final result = _readChartInputMinute(_input.text, _zone);
+    if (result.instant == null) {
+      setState(() => _error = result.error);
       return;
     }
-    Navigator.pop(context, minute);
+    Navigator.pop(context, result.instant);
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
-    title: const Text('تاريخ ووقت محدد (UTC)'),
-    content: TextField(key: const Key('chart-minute-input'), controller: _input,
-      textDirection: TextDirection.ltr, textInputAction: TextInputAction.go,
-      onSubmitted: (_) => _apply(),
-      onChanged: (_) { if (_invalid) setState(() => _invalid = false); },
-      decoration: InputDecoration(labelText: 'التاريخ والوقت',
-        hintText: '2026-01-01 12:30',
-        errorText: _invalid ? 'اكتب تاريخًا ووقتًا صالحين كما في المثال.' : null)),
+    title: Text('تاريخ ووقت محدد (${_zone.nameArabic})'),
+    content: Column(mainAxisSize: MainAxisSize.min, children: [
+      _ChartInputClock(chartZone: widget.chartZone, useChartZone: _useChartZone,
+        onChanged: () => setState(() {
+          _useChartZone = !_useChartZone;
+          _error = null;
+        })),
+      TextField(key: const Key('chart-minute-input'), controller: _input,
+        textDirection: TextDirection.ltr, textInputAction: TextInputAction.go,
+        onSubmitted: (_) => _apply(),
+        onChanged: (_) { if (_error != null) setState(() => _error = null); },
+        decoration: InputDecoration(labelText: 'التاريخ والوقت',
+          hintText: '2026-01-01 12:30', errorText: _error, errorMaxLines: 3)),
+    ]),
     actions: [
       TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
       FilledButton(key: const Key('chart-minute-go'), onPressed: _apply,
@@ -7873,7 +7920,8 @@ class _ChartMinuteDialogState extends State<_ChartMinuteDialog> {
 }
 
 class _ChartDateRangeDialog extends StatefulWidget {
-  const _ChartDateRangeDialog();
+  const _ChartDateRangeDialog({required this.chartZone});
+  final ChartTimeZone chartZone;
 
   @override
   State<_ChartDateRangeDialog> createState() => _ChartDateRangeDialogState();
@@ -7882,7 +7930,10 @@ class _ChartDateRangeDialog extends StatefulWidget {
 class _ChartDateRangeDialogState extends State<_ChartDateRangeDialog> {
   final _start = TextEditingController();
   final _end = TextEditingController();
+  bool _useChartZone = false;
   String? _error;
+
+  ChartTimeZone get _zone => _useChartZone ? widget.chartZone : ChartTimeZone.utc;
 
   @override
   void dispose() {
@@ -7892,12 +7943,14 @@ class _ChartDateRangeDialogState extends State<_ChartDateRangeDialog> {
   }
 
   void _apply() {
-    final start = ChartNavigation.parseUtcMinute(_start.text);
-    final end = ChartNavigation.parseUtcMinute(_end.text);
+    final from = _readChartInputMinute(_start.text, _zone);
+    final to = _readChartInputMinute(_end.text, _zone);
+    final start = from.instant, end = to.instant;
     if (start == null || end == null || end.isBefore(start)) {
-      setState(() => _error = start == null || end == null
+      final error = from.error ?? to.error;
+      setState(() => _error = error == _chartInvalidTime
         ? 'اكتب التاريخ والوقت كما في المثال.'
-        : 'وقت النهاية يجب ألا يسبق البداية.');
+        : error ?? 'وقت النهاية يجب ألا يسبق البداية.');
       return;
     }
     Navigator.pop(context, (start: start, end: end));
@@ -7906,9 +7959,14 @@ class _ChartDateRangeDialogState extends State<_ChartDateRangeDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
-    title: const Text('نطاق مخصص (UTC)'),
+    title: Text('نطاق مخصص (${_zone.nameArabic})'),
     content: Column(mainAxisSize: MainAxisSize.min, children: [
       const Text('اكتب وقت البداية والنهاية ضمن الشموع المحمّلة.'),
+      _ChartInputClock(chartZone: widget.chartZone, useChartZone: _useChartZone,
+        onChanged: () => setState(() {
+          _useChartZone = !_useChartZone;
+          _error = null;
+        })),
       TextField(key: const Key('chart-range-start'), controller: _start,
         textDirection: TextDirection.ltr, textInputAction: TextInputAction.next,
         decoration: const InputDecoration(labelText: 'من', hintText: '2026-01-01 12:00')),

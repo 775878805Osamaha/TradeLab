@@ -62,6 +62,23 @@ void main() {
       'نيويورك (UTC-5)');
   });
 
+  test('wall-minute search handles midnight and rejects missing or repeated DST times', () {
+    final midnight = DateTime.utc(2026, 12, 9, 1, 42);
+    expect(ChartTimeZone.sanaa.utcCandidatesForWallMinute(midnight),
+      [DateTime.utc(2026, 12, 8, 22, 42)]);
+    expect(ChartTimeZone.utc.utcCandidatesForWallMinute(midnight), [midnight]);
+    final zone = ChartTimeZone.newYork;
+    expect(zone.utcCandidatesForWallMinute(DateTime.utc(2026, 3, 8, 2, 30)),
+      isEmpty);
+    expect(zone.utcCandidatesForWallMinute(DateTime.utc(2026, 11, 1, 1, 30)),
+      [DateTime.utc(2026, 11, 1, 5, 30), DateTime.utc(2026, 11, 1, 6, 30)]);
+    expect(zone.utcCandidatesForWallMinute(DateTime.utc(2026, 11, 1, 2, 30)),
+      [DateTime.utc(2026, 11, 1, 7, 30)]);
+    final machineLocal = ChartTimeZone.device.displayDate(midnight.millisecondsSinceEpoch);
+    expect(ChartTimeZone.device.utcCandidatesForWallMinute(machineLocal),
+      contains(midnight));
+  });
+
   Future<void> mount(WidgetTester tester, {
     required ValueChanged<ChartSymbolSettings> onApply,
     required VoidCallback onCancel,

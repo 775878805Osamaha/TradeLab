@@ -69,6 +69,37 @@ enum ChartTimeZone {
     };
   }
 
+  /// Invert displayed wall-clock fields without normalizing an absent
+  /// minute or arbitrarily choosing one side of a repeated minute.
+  List<DateTime> utcCandidatesForWallMinute(DateTime wallFields) {
+    final wall = DateTime.utc(wallFields.year, wallFields.month,
+      wallFields.day, wallFields.hour, wallFields.minute);
+    final offsets = switch (this) {
+      ChartTimeZone.utc => {Duration.zero},
+      ChartTimeZone.sanaa => {const Duration(hours: 3)},
+      ChartTimeZone.newYork => {
+        const Duration(hours: -5), const Duration(hours: -4),
+      },
+      ChartTimeZone.device => {
+        // Sample real offsets on both sides of the candidate date, including
+        // UTC offsets beyond 12 hours and non-hour DST changes.
+        for (var h = -36; h <= 36; h += 6)
+          offsetAt(wall.add(Duration(hours: h))),
+      },
+    };
+    final matches = <DateTime>[];
+    for (final offset in offsets) {
+      final utc = wall.subtract(offset);
+      final display = displayDate(utc.millisecondsSinceEpoch);
+      if (display.year == wall.year && display.month == wall.month &&
+          display.day == wall.day && display.hour == wall.hour &&
+          display.minute == wall.minute && display.second == 0) {
+        matches.add(utc);
+      }
+    }
+    return matches..sort();
+  }
+
   String labelAt(DateTime timestampUtc) => switch (this) {
     ChartTimeZone.newYork =>
       'نيويورك (UTC${newYorkOffset(timestampUtc).inHours})',

@@ -803,6 +803,44 @@ void main() {
     final saved = await const FlutterSecureStorage().read(
       key: 'tradelab-chart-symbol-settings-v1');
     expect(ChartSymbolSettings.decode(saved!).timeZone, ChartTimeZone.sanaa);
+
+    // A Sana'a wall-clock request maps to a verified UTC open, and a
+    // future request in the same zone still cannot reveal Replay data.
+    final inputClock = find.byKey(const Key('chart-input-clock'));
+    await openExactMinute();
+    await tester.tap(inputClock);
+    await tester.pumpAndSettle();
+    await tester.enterText(minuteInput, '٢٠٢٦-٠١-٠١ ١٥:٢٥');
+    await tester.tap(minuteGo);
+    await tester.pumpAndSettle();
+    final localView = currentPainter().viewport as ChartViewport;
+    expect(localView.indexAt(x: compactPlot / 2, plotWidth: compactPlot,
+      candleCount: replayCount), 25);
+    await openExactMinute();
+    await tester.tap(inputClock);
+    await tester.pumpAndSettle();
+    await tester.enterText(minuteInput, '2026-01-01 16:50');
+    await tester.tap(minuteGo);
+    await tester.pumpAndSettle();
+    expect(currentPainter().viewport, same(localView));
+    expect((currentPainter().candles as List<Object?>).length, replayCount);
+
+    await tester.ensureVisible(go);
+    await tester.tap(go);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-go-range')));
+    await tester.pumpAndSettle();
+    await tester.tap(inputClock);
+    await tester.pumpAndSettle();
+    await tester.enterText(startField, '2026-01-01 15:10');
+    await tester.enterText(endField, '2026-01-01 15:20');
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(apply, findsNothing);
+    final localRange = currentPainter().viewport as ChartViewport;
+    expect(localRange.indexAt(x: compactPlot / 2, plotWidth: compactPlot,
+      candleCount: replayCount), 15);
+    expect(currentPainter().timestamps, times);
     expect(requests, 1);
     expect(tester.takeException(), isNull);
   });
