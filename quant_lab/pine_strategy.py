@@ -10,6 +10,7 @@ from __future__ import annotations
 from copy import copy
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 
 D = Decimal
 
@@ -47,6 +48,7 @@ class StrategyConfig:
     commission_percent: Decimal = D(0)
     slippage_ticks: int = 0
     process_orders_on_close: bool = False
+    verified_sell_stop_grid: bool = False
 
     def __post_init__(self):
         for name in ("initial_capital", "default_qty", "tick_size", "point_value", "commission_percent"):
@@ -55,6 +57,8 @@ class StrategyConfig:
             raise PineBrokerError("slippage_ticks must be a bounded nonnegative integer")
         if type(self.process_orders_on_close) is not bool:
             raise PineBrokerError("process_orders_on_close must be bool")
+        if type(self.verified_sell_stop_grid) is not bool:
+            raise PineBrokerError("verified_sell_stop_grid must be boolean")
         if self.commission_percent > 100:
             raise PineBrokerError("commission_percent above 100% is unsupported")
 
@@ -116,6 +120,7 @@ class ExitBracket:
     submitted_bar: int
     stop: Decimal | None = None
     limit: Decimal | None = None
+    requested_stop: Decimal | None = None
 
 
 class PineBroker:
@@ -295,13 +300,27 @@ class PineBroker:
         if self._bracket is not None and (self._bracket.id!=name or self._bracket.from_entry!=source):
             raise PineBrokerError("competing price reservations are unsupported")
         q=available if qty is None else min(available,_number(qty,"exit qty"))
-        s=None if stop is None else self._price(stop)
+        raw_stop=None if stop is None else _number(stop,"stop price")
+        s=raw_stop
+        if raw_stop is not None and raw_stop % self.config.tick_size:
+            if not (self.config.verified_sell_stop_grid and direction>0
+                    and self.config.process_orders_on_close and not self.config.slippage_ticks
+                    and not self.config.commission_percent and raw_stop<self._mark):
+                raise PineBrokerError("market price outside instrument ticks")
+            # On positive, on-grid OHLC, price <= raw sell stop is
+            # equivalent to price <= floor(raw/tick)*tick. Native receipts
+            # show that fill level as well. No inference about buy stops,
+            # marketable stops, limit rounding or subsequent realtime ticks.
+            units=Fraction(raw_stop)//Fraction(self.config.tick_size)
+            s=self.config.tick_size*units
+            if s<=0:
+                raise PineBrokerError("effective stop is outside the positive grid")
         l=None if limit is None else self._price(limit)
         if s is None and l is None:
             raise PineBrokerError("strategy.exit requires an absolute stop or limit")
         if s is not None and l is not None and not (s<l if direction>0 else s>l):
             raise PineBrokerError("exit protective and target price ordering is invalid")
-        self._bracket=ExitBracket(name,source,"sell" if direction>0 else "buy",q,self._index,s,l)
+        self._bracket=ExitBracket(name,source,"sell" if direction>0 else "buy",q,self._index,s,l,raw_stop)
         return True
 
     def _match_bracket(self,index,opening,high,low,closing):

@@ -89,4 +89,34 @@ Official references:
 [Explicit tick rounding](https://www.tradingview.com/pine-script-reference/v6/#fun_math.round_to_mintick),
 [Broker Emulator](https://www.tradingview.com/pine-script-docs/concepts/strategies/#broker-emulator).
 
-Local Python suite: 391 cases, 363 passed and 28 optional skips.
+Local Python suite: 394 cases, 366 passed and 28 optional skips.
+
+## Native reference extension and scoped stop emulator
+
+Fresh TradingView captures from the January 1–20 overlap contain 297
+TVC:GOLD 60m bars, 155 native requested GOLD 120m bars and 297 direct
+OANDA:XAGUSD 60m bars. All 2,079 requested gold fields (including missing
+values) and 594 independently referenced silver high/low fields matched.
+Aggregation of the complete raw 60m gold buckets also matched all 155
+native 120m OHLCV bars, including 12 one-hour and one 30-minute bucket.
+Private original Pine Logs and SHA-256 are delivered outside source control.
+
+In an independent native 60m script, the exact first AHV10 inputs were
+accepted and the long protective stop filled at 4400.282, not at the raw
+fractional argument. The discriminating 4419.0246 sell stop did not fire
+on the 4419.025 low touch, then filled at 4419.024 at the later non-gap
+crossing. The aligned 4419.025 and off-grid 4419.0254 both triggered at
+the 4419.025 touch. This rules out nearest-tick treatment for the below-
+tick input. On positive and on-grid chart quotes, floor-to-grid is
+equivalent to a raw sell-stop threshold for touch detection, and it
+reproduces the observed fill price.
+
+The explicit offline compatibility profile retains the requested stop
+and applies only to non-marketable protective sell stops of a long
+position under the tested on-close, zero-slippage, zero-commission
+settings. It does not infer buy-stop, target, negative-price, or realtime
+behavior. The strict default remains unchanged. The unchanged AHV10
+source with that profile committed 76 instead of 31 bars using the
+fresh native overlap; the next off-grid buy stop on a short halted at
+2026-01-07 06:00 UTC. This is a capability diagnostic, not full signal,
+trade or equity parity.
