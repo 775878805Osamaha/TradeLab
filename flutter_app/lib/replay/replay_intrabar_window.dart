@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../data/binance_calendar.dart';
 import '../data/market_api.dart';
 import '../data/tradelab_data.dart';
 
@@ -10,7 +11,6 @@ class ReplayIntrabarWindow {
   const ReplayIntrabarWindow._(this.parent, this.interval, this._prefixes);
 
   static const minuteMs = 60000;
-  static const _dayMs = Duration.millisecondsPerDay;
   static const _minuteCounts = {
     '1m': 1,
     '3m': 3,
@@ -51,15 +51,8 @@ class ReplayIntrabarWindow {
   /// Spot weeks start Monday. Months follow the calendar, not a 30-day span.
   static int? _chartEnd(int start, String timeframe) {
     if (start <= 0) return null;
-    if (timeframe == '1W' || timeframe == '1M') {
-      if (start % _dayMs != 0) return null;
-      final date = DateTime.fromMillisecondsSinceEpoch(start, isUtc: true);
-      if (timeframe == '1W') {
-        return date.weekday == DateTime.monday ? start + 7 * _dayMs : null;
-      }
-      return date.day == 1
-          ? DateTime.utc(date.year, date.month + 1).millisecondsSinceEpoch
-          : null;
+    if (BinanceCalendar.windowMs(timeframe) != null) {
+      return BinanceCalendar.closeExclusive(start, timeframe);
     }
     final span = _minuteCounts[timeframe]! * minuteMs;
     return start % span == 0 ? start + span : null;

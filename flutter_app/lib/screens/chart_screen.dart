@@ -2632,9 +2632,7 @@ class _ChartScreenState extends State<ChartScreen>
     if (_mode == ChartMode.range) {
       // Range candles use ticks, not time intervals.
       setState(() => _timeframe = frame);
-    } else if (_replay && _mode == ChartMode.candles &&
-        ChartTimeGap.nominalMs(_timeframe) != null &&
-        ChartTimeGap.nominalMs(frame) != null) {
+    } else if (_replay) {
       unawaited(_switchReplayFrame(frame));
     } else {
       _changeChartContext(timeframe: frame);
@@ -2652,6 +2650,13 @@ class _ChartScreenState extends State<ChartScreen>
     if (frame == _timeframe || !_replay) return;
     void explain(String message) => ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)));
+    final binance = _selectedSymbol.source == TradeSource.binance;
+    final targetMs = ReplayFrameBoundary.requestWindowMs(frame, binance: binance);
+    if (_mode != ChartMode.candles || targetMs == null ||
+        ReplayFrameBoundary.requestWindowMs(_timeframe, binance: binance) == null) {
+      explain('لا يمكن تغيير هذا الإطار مع الحفاظ على توقيت Replay الموثّق. بقي الإطار الحالي.');
+      return;
+    }
     if (_trainingEverTraded || _replayHasDrawings || _hasReplayIntrabarInterval) {
       explain('أنهِ وضع التحديث الدقيق أو احفظ الرسومات والصفقات قبل تغيير إطار جلسة Replay.');
       return;
@@ -2668,10 +2673,10 @@ class _ChartScreenState extends State<ChartScreen>
     final anchor = remembered != null && identical(remembered.$1, visibleBar) &&
             remembered.$2 == _timeframe
         ? remembered.$3
-        : ReplayFrameBoundary.confirmedThrough(visibleBar, _timeframe);
-    final targetMs = ChartTimeGap.nominalMs(frame);
-    if (anchor == null || targetMs == null || _mode != ChartMode.candles) {
-      explain('تغيير الإطار مع تثبيت موضع Replay متاح للشموع الزمنية داخل اليوم.');
+        : ReplayFrameBoundary.confirmedThrough(visibleBar, _timeframe,
+            binance: binance);
+    if (anchor == null) {
+      explain('وقت إغلاق آخر شمعة غير موثّق. بقي الإطار الحالي.');
       return;
     }
     setState(() {
@@ -2692,7 +2697,9 @@ class _ChartScreenState extends State<ChartScreen>
     try {
       var bars = await widget.controller.history(symbol, frame);
       if (!current()) return;
-      if (bars.isEmpty || bars.first.timestamp + targetMs > anchor) {
+      if (bars.isEmpty ||
+          (ReplayFrameBoundary.confirmedThrough(bars.first, frame,
+            binance: binance) ?? anchor + 1) > anchor) {
         // One bounded historical fetch around the cursor, with verified bars
         // on both sides when available. Do not splice disjoint windows.
         final until = math.min(anchor + targetMs * 96,
@@ -2701,7 +2708,7 @@ class _ChartScreenState extends State<ChartScreen>
           before: DateTime.fromMillisecondsSinceEpoch(until, isUtc: true));
         if (!current()) return;
       }
-      final cutoff = ReplayFrameBoundary.cutoff(bars, frame, anchor);
+      final cutoff = ReplayFrameBoundary.cutoff(bars, frame, anchor, binance: binance);
       if (cutoff == null) {
         explain('ما في شموع موثقة حول نفس وقت Replay بهذا الإطار. بقي الإطار الحالي.');
         return;
@@ -2709,7 +2716,8 @@ class _ChartScreenState extends State<ChartScreen>
       final nextViewport = ReplayFrameBoundary.transferViewport(
         _viewport, plotWidth: _momentumPlotWidth,
         oldBars: snapshot, oldCount: visible, newBars: bars,
-        newCount: cutoff, targetDurationMs: targetMs);
+        newCount: cutoff, targetDurationMs: targetMs,
+        targetFrame: frame, binance: binance);
       _recordTraining();
       setState(() {
         _loadRevision++;
