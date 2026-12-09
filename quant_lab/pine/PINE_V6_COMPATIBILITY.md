@@ -1,62 +1,63 @@
 # TradeLab Quant Lab Pine v6 compatibility
 
-This is a **generic experimental source runtime**, isolated from the Flutter
-chart and all execution/risk services. Do not use it to approve a strategy.
-The existing Dart `ChartStudyEngine.calculate(List<TradeCandle>, ChartStudy, …)`
-and Android calculators select known studies; they are not a source compiler.
-Existing AHV10 fixtures, tests, reference Pine sources, and policies are unchanged.
+The research runtime is generic and does not alter the Flutter chart, the
+existing AHV10 path, order execution, or the risk policy. The Dart chart's
+typed study selector is not a Pine source compiler.
 
-| Feature | Status in the new runtime | Test coverage / boundary |
+| Feature | Status | Scope and acceptance boundary |
 | --- | --- | --- |
-| Lexer, parser, AST | Partial | Source spans, version directive, comments and strings, precedence, resource limits. Top-level single-line statements only. |
-| Scalar types and series | Partial | int, float, bool, string; scalar type checks and explicit numeric missing values. Typed constant scalar expressions; no full Pine qualifier or overload inference. |
-| History | Partial | Literal offsets 0–5,000 on named series, final confirmed values, v6 boolean defaults; not on arbitrary call results or scoped series. |
-| var, varip | Partial | Global scalar retention and failed-tick atomicity tested; no local scope, object or field persistence. |
-| Rollback/commit | Partial | Scalars: repeated updates share the committed history, only varip escapes rollback, close commits once. |
-| Historical and Bar Replay input | Partial | Closed bars only, ordered and non-overlapping. The Replay mode consumes supplied closed bars, not TradingView's Replay feed or pick-point behavior. |
-| Realtime | Partial | Caller-supplied cumulative OHLCV updates; no TradingView tick feed, object rollback, or intrabar fill simulator. |
-| barstate | Partial | isfirst, isnew, ishistory, isrealtime, isconfirmed in the modes above. Other flags rejected. |
-| Indicator declaration / plot / Pine Logs | Partial | Positional and supported named indicator metadata; numeric plot result, single-string log per evaluation. No rendering, formatter overload, alert, or log transport. Log output is returned per invocation. |
-| Indicator functions | Partial | Numeric math.abs/min/max and na/nz. No ta.* implementations in this frontend. |
-| Built-in and user-defined functions / methods | Partial / unsupported | Allowlisted built-ins; user-defined functions, methods, imports and closures unsupported. |
-| Maps, arrays, matrices, UDTs, object references | Unsupported | Parser rejection tests include an array construct. No stubs returning artificial values. |
-| Loops, local scopes | Unsupported | Parser rejects nested/wrapped input and control flow. |
-| request.security, MTF, gaps, lookahead | Unsupported | Compile-time explicit rejection. No implicit alternate feed or future data. |
-| Line, Box, Label | Unsupported | No drawing integration or side effects. |
-| Strategy declaration and functions | Unsupported | No strategy order/fill logic or broker hooks. |
+| Lexer, AST, multiline and indentation | Partial | Parenthesized/bracketed continuations, four-space or tab nesting, source spans, version and size limits. Unparenthesized wraps and hex-color tokens not yet supported. |
+| Binding, types and qualifiers | Partial | Global and block-local bindings, reassignment, scalar and first-class reference types, lexical checks, inferred simple scalars, typed constants. No general qualifier inference, local persistence, or name shadowing. |
+| Historical references | Partial | Literal and dynamic integer offsets 0–5,000 on named global series. No arbitrary-expression, block-local, or reference-value history. |
+| Control flow | Partial | Nested if/else statements, counted for incl. dynamic upper bound, while, for-in over arrays incl. indexed pairs, break/continue. No expression-valued blocks, switch, or resizing during for-in. |
+| Functions, overloads and named arguments | Partial | Allowlisted built-ins and basic overloads; named fields/options for supported constructors. No user-defined functions, tuple returns, or user-defined methods. |
+| Arrays | Partial | Bounded scalar and UDT arrays, generic/legacy constructors, namespace/method dispatch, copy and aliasing, reverse/search/fill/join. Nested storage through UDT fields; direct arrays-of-arrays rejected per Pine type restrictions. |
+| UDT and object state | Partial | Typed fields, default literals/constant expressions, named and positional construction, field mutations, shared IDs, shallow copy, transactional rollback for var-held object graphs. No field-level varip or varip object arrays; mixed references across persistence banks explicitly rejected. |
+| Maps and matrices | Unsupported | Rejected; no dummy values. |
+| Historical / Replay / realtime | Partial | Explicit OHLCV inputs, confirmed histories, provisional realtime updates, copy-on-step, var/varip scalar and supported array behavior. Local replay is not TradingView Replay and does not reproduce its feed or pick-point semantics. |
+| Barstate | Partial | isfirst, isnew, isconfirmed, ishistory, isrealtime. Other flags unsupported. |
+| ta.* | Partial | SMA, EMA, RMA, ATR, RSI, extrema and extrema offsets, pivots, change and crosses. Fixed bounded parameters, global calls evaluated each update. Local/conditional execution, vendor tie/gap parity and dynamic lengths not verified. |
+| MTF, multi-symbol, sessions, request APIs, lookahead, gaps | Unsupported | No fetch or time-alignment semantics are emulated. |
+| Drawings and outputs | Partial / unsupported | Numeric plot and one-string log output. Lines, boxes, labels, tables, plotshape, plotchar, coordinates, deletion and rendering/GC not implemented. |
+| Strategy functions | Unsupported | No order, fill, broker or simulator hooks. |
 
-Tests: `python -m unittest discover -s quant_lab -p test_pine_runtime.py -v`.
-The pinned Forever capture fails explicitly at the UDT `type OmxForeverEvent`
-(line 29); Fractal fails at the typed `array.new<int>` constructor (line 38).
-Both indicator headers are accepted. These are frontend boundaries, not
-event-level mismatches; no events from either script were simulated.
+The two pinned captures are **not executable**. The current first lexical
+rejections are Fractal line 84, hex color in input syntax, and Forever line
+109, hex color in input syntax. Removing these rejections alone would not
+establish that the remainder of either program is supported. AHV10 source
+runtime parity remains unverified; no established AHV10 implementation or
+fixtures changed.
 
-Real-input smoke (not empirical Pine/TradingView parity): ran a small generic
-`close - close[1]` and persistent bar-count script in both modes on the 4,608
-private BTCUSDT 5m bars. Zero mismatches across modes and maximum difference
-1.40e-11 versus independent Decimal subtraction. Verified the time grid.
-Input SHA-256:
-`cf1536f5437a8f839049884da2552af2cf6e5b48f8bdedce5964e963d8852515`.
-The data and per-bar output are not distributed by this repository.
+## Evidence
 
-## Forever alternate native snapshots
+- [Independent conformance probes](conformance/pine_conformance_readme.md):
+  the generic base probe matched six analytical outputs locally on 4,608
+  private BTCUSDT candles in historical and Replay modes; five controlled
+  realtime invocations exercised open/update/commit/next-bar behavior.
+  TradingView Pine Editor opened, but Add to chart required login. No fresh
+  native logs, compile result or native parity are claimed.
+- [Prior Forever divergence evidence](REPLAY_REFERENCE_2025-12.md) remains
+  unchanged. No fresh paired native replay and no root-cause conclusion.
+- Run focused tests with
+  `PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s quant_lab -p 'test_pine*.py'`.
+- Run the synthetic UDT+array+EMA benchmark with
+  `python quant_lab/benchmark_pine_runtime.py`. It measures compiler/step
+  time, Replay, realtime update and tracemalloc Python heap separately.
+  It does not measure MTF, native drawing, Android, or strategy performance.
 
-All 14 semantic differences were bearish sweeps missing from the repeat.
-Both exports had 17 FVG and 57 bullish sweeps; bearish counts were 97 vs 83.
-The archived 5m series shows no earlier strict breach of the first divergent
-selected pivot between its anchor and the trigger, if both runs saw the
-supplied bars. This does not establish why the active pivot or its parent
-state differed. The peer's lookahead-on request can affect upstream state;
-the direct sweep predicate is a high/top-level (or low/bottom-level) breach.
+## Flutter integration decision
 
-Do not drop either run. Before interpreting a new discrepancy, produce two
-native captures with the same script digest, inputs, confirmed bar sequence,
-replay start/end, and logged **first loaded bar**; the older baseline does
-not record the last property. In the observers, log the stable FVG parent
-identifier, lifecycle mutations, pivot-tier transitions and chosen winner,
-raw chart and peer HTF tuples, and historical/realtime flags. Compare the first
-divergence in that order before changing either implementation or reference.
+Keep this reference implementation isolated until a validated operation set
+and performance budget exist. A research HTTP service can expose versioned,
+bounded JSON output streams, but incurs hosting, auth, network latency,
+offline loss and review of who can access symbols and script inputs. A
+Python Android embedding can work offline but adds ABI packaging, memory,
+lifecycle and native dependency maintenance. A Dart port consumes no Python
+runtime on-device but requires the same cross-runtime fixtures and duplicates
+implementation effort. Do not substitute any candidate for the public chart
+or AHV10 before native event-by-event tests, Android device benchmarks and
+a release decision. No paid service or mobile code change is included.
 
-References: [target execution semantics](https://www.tradingview.com/pine-script-docs/language/execution-model/),
-[v6 migration rules](https://www.tradingview.com/pine-script-docs/migration-guides/to-pine-version-6/),
-[language operators](https://www.tradingview.com/pine-script-docs/language/operators/).
+References: [Pine execution model](https://www.tradingview.com/pine-script-docs/language/execution-model/),
+[Pine type system](https://www.tradingview.com/pine-script-docs/language/type-system/),
+[v6 migration](https://www.tradingview.com/pine-script-docs/migration-guides/to-pine-version-6/).

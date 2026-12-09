@@ -38,7 +38,7 @@ class FrontendTests(unittest.TestCase):
 
     def test_source_rejects_unsupported_before_execution(self):
         for code in ('x = request.security("X", "60", close)', 'if true\n    plot(1)',
-                     'var array<float> x = array.new_float()', 'x = close[bar_index]',
+                     'var map<int,float> x = map.new<int,float>()', 'x = close[invalidVar]',
                      'log.info(ghost)', 'x += 1', 'plot(1, title="x")',
                      'if 1', 'plot(plot(1))', 'x = close[-1]', 'x = close[5001]',
                      'x = close\nx = open', 'strategy("test")'):
@@ -52,7 +52,7 @@ class FrontendTests(unittest.TestCase):
                 compile_pine((folder / name).read_text(encoding="utf-8"))
 
     def test_version_and_limits(self):
-        for code in ("", '//@version=5\nindicator("x")', "x=1\n" + script("plot(1)"),
+        for code in ("", script("var"), script("varip"), '//@version=5\nindicator("x")', "x=1\n" + script("plot(1)"),
                      script("x = " + "(1+" * 40 + "1" + ")" * 40),
                      script("x = " + "1+" * 130 + "1")):
             with self.subTest(code=code[:30]), self.assertRaises(PineError):

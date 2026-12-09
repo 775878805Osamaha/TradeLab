@@ -1,0 +1,17 @@
+//@version=6
+indicator("TradeLab Pine v6 Intrabar Conformance", overlay=false)
+var int ordinary = 0
+varip int ticks = 0
+var array<int> sample = array.new<int>(0)
+if barstate.isnew
+    ticks := 0
+ordinary := ordinary + 1
+ticks := ticks + 1
+if barstate.isrealtime
+    sample.push(ordinary)
+plot(ordinary, "Committed counter")
+plot(ordinary[1], "Prior counter")
+plot(ticks, "Intrabar ticks")
+plot(sample.size(), "Provisional array length")
+if barstate.isrealtime
+    log.info("OMXCONF_RT1|" + str.tostring(time) + "|" + str.tostring(time_close) + "|" + str.tostring(barstate.isnew) + "|" + str.tostring(barstate.isconfirmed) + "|" + str.tostring(ordinary) + "|" + str.tostring(ordinary[1]) + "|" + str.tostring(ticks) + "|" + str.tostring(sample.size()))

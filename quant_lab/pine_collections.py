@@ -1,0 +1,220 @@
+"""Bounded Pine v6 arrays: mutable IDs, value types and explicitly typed refs.
+
+Nested data in Pine uses UDT fields containing collection IDs. An array
+can store those UDT IDs, not another collection directly. The optional
+reference_type bridge validates opaque runtime IDs without importing the VM.
+"""
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Callable, Iterable
+from typing import Any
+
+MAX_ARRAY_SIZE = 100_000
+ReferenceType = Callable[[Any], str | None]
+_VALUE_TYPES = frozenset({"int", "float", "bool", "string"})
+_TYPE_NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*")
+_RESERVED = frozenset({"array", "matrix", "map", "void", "na", "plot", "hline"})
+
+
+class PineCollectionError(ValueError):
+    """Invalid Pine collection operation."""
+
+
+def _type_name(name: str) -> str:
+    if not isinstance(name, str) or not _TYPE_NAME.fullmatch(name) or name in _RESERVED:
+        raise PineCollectionError(f"unsupported array element type: {name!r}")
+    return name
+
+
+def _integer(value: Any, label: str) -> int:
+    if type(value) is not int:
+        raise PineCollectionError(f"{label} must be an int")
+    return value
+
+
+def _inferred(value: Any, bridge: ReferenceType | None) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, PineArray):
+        raise PineCollectionError("collections cannot directly store other collections")
+    for klass, name in ((bool, "bool"), (int, "int"), (float, "float"), (str, "string")):
+        if type(value) is klass:
+            return name
+    if bridge is not None and (name := bridge(value)) is not None:
+        name = _type_name(name)
+        if name in _VALUE_TYPES:
+            raise PineCollectionError("opaque reference cannot claim a primitive type")
+        return name
+    raise PineCollectionError("array element type could not be resolved")
+
+
+class PineArray:
+    __slots__ = ("_kind", "_items", "_reference_type")
+
+    def __init__(self, element_type: str, values: Iterable[Any] = (),
+                 reference_type: ReferenceType | None = None) -> None:
+        self._kind = _type_name(element_type)
+        self._reference_type = reference_type
+        self._items: list[Any] = []
+        for value in values:
+            self._check_growth()
+            self._items.append(self._coerce(value))
+
+    @property
+    def element_type(self) -> str:
+        return self._kind
+
+    @property
+    def values(self) -> tuple[Any, ...]:
+        """Read-only view of current values, preserving contained reference IDs."""
+        return tuple(self._items)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+    def _check_growth(self) -> None:
+        if len(self) >= MAX_ARRAY_SIZE:
+            raise PineCollectionError(f"array size cannot exceed {MAX_ARRAY_SIZE}")
+
+    def _coerce(self, value: Any) -> Any:
+        if value is None:
+            if self._kind == "bool":
+                raise PineCollectionError("Pine v6 bool does not support na")
+            return None
+        actual = _inferred(value, self._reference_type)
+        if actual != self._kind and (actual, self._kind) != ("int", "float"):
+            raise PineCollectionError(f"expected array<{self._kind}> element, got {actual}")
+        if self._kind == "float":
+            try:
+                value = float(value)
+            except OverflowError as exc:
+                raise PineCollectionError("array float must be finite") from exc
+            if not math.isfinite(value):
+                raise PineCollectionError("array float must be finite; use na")
+        return value
+
+    def _index(self, value: Any, *, insertion: bool = False) -> int:
+        index = _integer(value, "array index")
+        if index < 0:
+            index += len(self)
+        upper = len(self) if insertion else len(self) - 1
+        if not 0 <= index <= upper:
+            raise PineCollectionError(f"array index {value} outside size {len(self)}")
+        return index
+
+    def __getitem__(self, index: int) -> Any:
+        return self._items[self._index(index)]
+
+
+_METHOD_ARITIES = {
+    "get": 1, "set": 2, "push": 1, "pop": 0, "shift": 0, "unshift": 1,
+    "clear": 0, "size": 0, "remove": 1, "insert": 2, "first": 0, "last": 0,
+    "copy": 0, "reverse": 0, "includes": 1, "indexof": 1, "lastindexof": 1,
+    "fill": (1, 3), "join": 1,
+}
+
+ARRAY_METHODS = frozenset(_METHOD_ARITIES)
+ARRAY_FACTORIES = frozenset({"from", "new_int", "new_float", "new_bool", "new_string"})
+
+
+def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
+    """Dispatch namespace and method syntax to the same array operation."""
+    if not isinstance(receiver, PineArray):
+        raise PineCollectionError("array operation requires a non-na PineArray ID")
+    method = method.removeprefix("array.")
+    if method not in _METHOD_ARITIES:
+        raise PineCollectionError(f"unsupported array method: {method}")
+    arity = _METHOD_ARITIES[method]
+    low, high = arity if isinstance(arity, tuple) else (arity, arity)
+    if not low <= len(args) <= high:
+        expected = str(low) if low == high else f"{low} to {high}"
+        raise PineCollectionError(f"array.{method} expects {expected} argument(s) after ID")
+    items = receiver._items
+    if method == "size":
+        return len(receiver)
+    if method == "copy":
+        return PineArray(receiver.element_type, items, receiver._reference_type)
+    if method == "clear":
+        items.clear()
+    elif method == "fill":
+        value = receiver._coerce(args[0])
+        start = _integer(args[1], "fill start") if len(args) > 1 else 0
+        end = _integer(args[2], "fill end") if len(args) > 2 else len(receiver)
+        if not 0 <= start <= end <= len(receiver):
+            raise PineCollectionError("array.fill range is outside array bounds")
+        items[start:end] = [value] * (end - start)
+    elif method == "join":
+        if receiver.element_type not in {"int", "float", "string"} or type(args[0]) is not str:
+            raise PineCollectionError("array.join requires a numeric or string array and a string separator")
+        return args[0].join("NaN" if x is None else str(x) for x in items)
+    elif method == "reverse":
+        items.reverse()
+    elif method in {"first", "last"}:
+        return receiver[0 if method == "first" else -1]
+    elif method in {"get", "set", "remove"}:
+        index = receiver._index(args[0])
+        if method == "get":
+            return items[index]
+        if method == "remove":
+            return items.pop(index)
+        items[index] = receiver._coerce(args[1])
+    elif method in {"push", "unshift", "insert"}:
+        receiver._check_growth()
+        if method == "push":
+            items.append(receiver._coerce(args[0]))
+        elif method == "unshift":
+            items.insert(0, receiver._coerce(args[0]))
+        else:
+            items.insert(receiver._index(args[0], insertion=True), receiver._coerce(args[1]))
+    elif method in {"shift", "pop"}:
+        return items.pop(receiver._index(0 if method == "shift" else -1))
+    else:
+        # Search reports -1 when absent; negative indexing is a distinct operation.
+        value = receiver._coerce(args[0])
+        positions = range(len(items) - 1, -1, -1) if method == "lastindexof" else range(len(items))
+        refs = receiver.element_type not in _VALUE_TYPES and receiver.element_type != "color"
+        for i in positions:
+            same = items[i] is value if refs else items[i] == value
+            if same:
+                return True if method == "includes" else i
+        return False if method == "includes" else -1
+    return None
+
+
+def construct_array(factory: str, element_type: str | None = None, *args: Any,
+                    reference_type: ReferenceType | None = None) -> PineArray:
+    """Construct array.new<T>, deprecated array.new_T, or array.from.
+
+    Parser should normalize named size/initial_value arguments before dispatch.
+    Array IDs supplied as default objects are repeated by reference, not cloned.
+    """
+    factory = factory.removeprefix("array.")
+    if factory == "from":
+        if len(args) > MAX_ARRAY_SIZE:
+            raise PineCollectionError(f"array size cannot exceed {MAX_ARRAY_SIZE}")
+        if element_type is None:
+            kinds = {_inferred(value, reference_type) for value in args} - {None}
+            if kinds == {"int", "float"}:
+                kinds = {"float"}
+            if len(kinds) != 1:
+                raise PineCollectionError("array.from requires an unambiguous element type")
+            element_type = kinds.pop()
+        return PineArray(element_type, args, reference_type)
+    if factory.startswith("new_"):
+        encoded = factory[4:]
+        if element_type is not None and element_type != encoded:
+            raise PineCollectionError("conflicting array constructor types")
+        element_type, factory = encoded, "new"
+    if factory != "new" or element_type is None:
+        raise PineCollectionError("array.new requires an element type")
+    if len(args) > 2:
+        raise PineCollectionError("array.new takes size and optional initial_value")
+    size = _integer(args[0], "array size") if args else 0
+    if not 0 <= size <= MAX_ARRAY_SIZE:
+        raise PineCollectionError(f"array size must be in [0, {MAX_ARRAY_SIZE}]")
+    arr = PineArray(element_type, reference_type=reference_type)
+    value = arr._coerce(args[1] if len(args) == 2 else False if element_type == "bool" else None)
+    arr._items = [value] * size
+    return arr

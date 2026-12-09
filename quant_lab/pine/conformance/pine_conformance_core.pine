@@ -1,0 +1,21 @@
+//@version=6
+indicator("TradeLab Pine v6 Conformance", overlay=false)
+var int ordinary = 0
+varip int ticks = 0
+if barstate.isnew
+    ticks := 0
+ordinary := ordinary + 1
+ticks := ticks + 1
+int prior = ordinary[1]
+var array<int> sample = array.new<int>(0)
+if bar_index < 8
+    sample.push(ordinary * 3)
+int count = sample.size()
+int head = sample.get(0)
+int tail = sample.get(count - 1)
+plot(ordinary, "Committed counter")
+plot(prior, "Prior counter")
+plot(ticks, "Intrabar ticks")
+plot(count, "Array length")
+plot(head, "Array head")
+plot(tail, "Array tail")
