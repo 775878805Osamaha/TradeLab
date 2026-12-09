@@ -1,0 +1,60 @@
+//@version=6
+strategy("TradeLab S6: price-grid probe (paper only)", overlay=true, initial_capital=10000000, pyramiding=0, process_orders_on_close=true, calc_on_every_tick=false, calc_on_order_fills=false, slippage=0, commission_type=strategy.commission.percent, commission_value=0, backtest_fill_limits_assumption=0, use_bar_magnifier=false)
+
+signalTime = input.time(timestamp("5 Jan 2026 07:00 +0000"), "Exact confirmed bar open")
+traceBars = input.int(30, "Trace bars after order", minval=3, maxval=200)
+testCase = input.string("Exit stop", "Case", options=["Market", "Entry limit", "Entry stop", "Entry stop-limit", "Exit stop", "Exit target", "Exit bracket"])
+side = input.string("Long", "Side", options=["Long", "Short"])
+primary = input.float(2.4, "Primary distance in ticks", minval=0)
+secondary = input.float(2.6, "Secondary distance in ticks", minval=0)
+rounded = input.bool(false, "Explicit rounding control")
+useAbsolute = input.bool(false, "Use absolute prices")
+absoluteStop = input.float(0, "Absolute stop")
+absoluteLimit = input.float(0, "Absolute limit")
+num(float v) => na(v) ? "na" : str.tostring(v, "0.###############")
+submitPrice(float v) => rounded ? math.round_to_mintick(v) : v
+
+bool buy = side == "Long"
+int sgn = buy ? 1 : -1
+float tick = syminfo.mintick
+var int first = na
+var bool openLogged = false
+var int closedCount = 0
+if barstate.isconfirmed and time == signalTime and na(first)
+    first := bar_index
+    log.info("TV6|META|" + syminfo.tickerid + "|" + timeframe.period + "|" + syminfo.timezone + "|" + syminfo.session + "|" + num(tick) + "|" + str.tostring(syminfo.minmove) + "|" + str.tostring(syminfo.pricescale) + "|" + num(syminfo.pointvalue))
+    for i = -6 to 6
+        float sample = i * tick / 4
+        log.info("TV6|MATH|" + str.tostring(i) + "|" + num(sample) + "|" + num(math.round_to_mintick(sample)))
+    float base = math.round_to_mintick(close)
+    bool exiting = testCase == "Exit stop" or testCase == "Exit target" or testCase == "Exit bracket"
+    float limitRaw = useAbsolute ? absoluteLimit : testCase == "Entry stop-limit" ? base + sgn * (primary - secondary) * tick : base + (exiting ? sgn : -sgn) * (testCase == "Exit bracket" ? secondary : primary) * tick
+    float stopRaw = useAbsolute ? absoluteStop : base + (exiting ? -sgn : sgn) * primary * tick
+    float limitSent = submitPrice(limitRaw)
+    float stopSent = submitPrice(stopRaw)
+    log.info("TV6|REQUEST|" + str.tostring(time) + "|" + str.tostring(time_close) + "|" + side + "|" + testCase + "|" + num(close) + "|" + num(limitRaw) + "|" + num(stopRaw) + "|" + num(limitSent) + "|" + num(stopSent))
+    if testCase == "Entry limit"
+        strategy.entry("E", buy ? strategy.long : strategy.short, qty=1, limit=limitSent)
+    else if testCase == "Entry stop"
+        strategy.entry("E", buy ? strategy.long : strategy.short, qty=1, stop=stopSent)
+    else if testCase == "Entry stop-limit"
+        strategy.entry("E", buy ? strategy.long : strategy.short, qty=1, stop=stopSent, limit=limitSent)
+    else
+        strategy.entry("E", buy ? strategy.long : strategy.short, qty=1)
+        if exiting
+            strategy.exit("X", "E", stop=testCase != "Exit target" ? stopSent : na, limit=testCase != "Exit stop" ? limitSent : na)
+
+if barstate.isconfirmed and not na(first) and bar_index <= first + traceBars
+    log.info("TV6|BAR|" + str.tostring(time) + "|" + str.tostring(time_close) + "|" + num(open) + "|" + num(high) + "|" + num(low) + "|" + num(close) + "|" + num(strategy.position_size))
+    if strategy.opentrades > 0 and not openLogged
+        openLogged := true
+        log.info("TV6|OPEN|" + str.tostring(strategy.opentrades.entry_time(0)) + "|" + num(strategy.opentrades.entry_price(0)) + "|" + num(strategy.opentrades.size(0)) + "|" + num(strategy.opentrades.commission(0)))
+    if strategy.closedtrades > closedCount
+        int i = strategy.closedtrades - 1
+        closedCount := strategy.closedtrades
+        log.info("TV6|CLOSED|" + str.tostring(strategy.closedtrades.entry_time(i)) + "|" + str.tostring(strategy.closedtrades.exit_time(i)) + "|" + num(strategy.closedtrades.entry_price(i)) + "|" + num(strategy.closedtrades.exit_price(i)) + "|" + strategy.closedtrades.exit_id(i) + "|" + num(strategy.closedtrades.size(i)) + "|" + num(strategy.closedtrades.commission(i)) + "|" + num(strategy.closedtrades.profit(i)))
+    if bar_index == first + traceBars
+        strategy.cancel_all()
+        log.info("TV6|END|" + str.tostring(time) + "|" + str.tostring(strategy.opentrades) + "|" + str.tostring(strategy.closedtrades))
+if barstate.islastconfirmedhistory and na(first)
+    log.warning("TV6|NOT_RUN|Exact confirmed signal bar not available.")

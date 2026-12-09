@@ -77,8 +77,42 @@ def historical_change(reference, prior_levels, horizon):
                  for earlier, later in zip(prior_levels, prior_levels[horizon:]))
 
 
+def _crps(actual, samples):
+    # Integrate squared CDF error across adjacent sorted coordinates. This
+    # computes empirical CRPS with equal masses, without quadratic pairs or
+    # cancellation between absolute error and the ensemble distance.
+    count = len(samples)
+    previous = min(samples[0], actual)
+
+    def segments():
+        nonlocal previous
+        for rank, value in enumerate(samples):
+            p = rank / count
+            if previous < actual < value:
+                yield _finite(actual - previous) * p ** 2
+                yield _finite(value - actual) * (1 - p) ** 2
+            elif value > previous:
+                delta = p if value <= actual else 1 - p
+                yield _finite(value - previous) * delta ** 2
+            previous = max(previous, value)
+        if previous < actual:
+            yield _finite(actual - previous)
+
+    return _finite(math.fsum(segments()))
+
+
+def empirical_crps(actual, samples):
+    """CRPS of the equally weighted empirical CDF; smaller is better.
+
+    This is ordinary empirical CRPS, not a finite-ensemble bias correction
+    or an independence test. See Gneiting & Raftery (2007), section 4.2,
+    https://doi.org/10.1198/016214506000001437.
+    """
+    return _crps(_finite(actual), _samples(samples))
+
+
 def _score(entries, coverage, bins):
-    abs_err, squares, brier, intervals, widths, hits = ([] for _ in range(6))
+    abs_err, squares, brier, intervals, widths, hits, crps = ([] for _ in range(7))
     buckets = [[] for _ in range(bins)]
     low_tail = (1 - coverage) / 2
     for actual, reference, samples in entries:
@@ -94,6 +128,7 @@ def _score(entries, coverage, bins):
         intervals.append(interval_score(actual, lo, hi, coverage))
         widths.append(hi - lo)
         hits.append(lo <= actual <= hi)
+        crps.append(_crps(actual, samples))
         buckets[min(int(p * bins), bins - 1)].append((p, up))
     reliability = [
         {"lower": i / bins, "upper": (i + 1) / bins, "n": len(bucket),
@@ -102,7 +137,7 @@ def _score(entries, coverage, bins):
         for i, bucket in enumerate(buckets)
     ]
     return {"n": len(entries), "mae": fmean(abs_err), "rmse": math.sqrt(fmean(squares)),
-            "up_brier": fmean(brier), "mean_interval_score": fmean(intervals),
+            "crps": fmean(crps), "up_brier": fmean(brier), "mean_interval_score": fmean(intervals),
             "mean_interval_width": fmean(widths), "empirical_coverage": fmean(hits),
             "reliability": reliability}
 

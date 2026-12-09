@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections import deque
 from datetime import datetime, timezone
+from fractions import Fraction
 from copy import deepcopy
 from dataclasses import dataclass, replace
 import math
@@ -19,6 +20,9 @@ from pine_primitives import (COLOR_CONSTANTS, INPUT_NAMES, MISSING, PineColor,
                              bind_args, call_color, call_input, call_string,
                              timeframe_seconds, parse_timestamp)
 from pine_mtf import FixedTimeframeFeed, IncrementalFixedFeed, TimedValue
+from pine_session_feed import ObservedTimeframeFeed, ObservedValue
+from pine_graph import PineObject
+from pine_request_receipt import capture as capture_request
 from pine_ta_extended import DYNAMIC_EXTREMA, make_ta_call
 from pine_series_ops import SERIES_TA_NAMES, SeriesCall, lagged_expression
 from pine_alerts import ALERT_FREQUENCIES, AlertIteration
@@ -54,12 +58,6 @@ class PinePlotRef:
     owner: object
     def __deepcopy__(self,memo):
         return self
-
-
-@dataclass(eq=False)
-class PineObject:
-    kind: str
-    fields: dict
 
 
 def ref_type(value):
@@ -168,12 +166,13 @@ class PineRuntime:
     """Coordinates historical bars and caller supplied realtime updates.
 
     An open realtime bar is provisional, one close commits per timestamp. A
-    failed evaluation never changes the runtime. Values are scalar, so shallow
-    snapshots suffice; object semantics are deliberately not implemented.
+    failed evaluation does not commit chart state. Pine reference graphs use
+    alias-preserving snapshots.
     """
     def __init__(self, source, *, inputs=None, feeds=None, chart_symbol=None, chart_timeframe=None,
                  allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None, right_visible_bar_time=None,
-                 statement_budget=10000, _program=None, _probe=None):
+                 statement_budget=10000, observed_feeds=None, observed_chart=False, audit_requests=False,
+                 _program=None, _probe=None):
         self.program = compile_pine(source) if _program is None else _program
         self._numeric_literals = {}
         self.measure_operations=False
@@ -185,6 +184,11 @@ class PineRuntime:
         self.statement_budget=statement_budget
         self._probe=_probe
         self.probe_value=None
+        if type(audit_requests) is not bool:
+            raise PineError("audit_requests must be bool")
+        self.audit_requests=audit_requests
+        self.last_request_receipts=()
+        self.last_request_receipts_truncated=False
         self.remote_contexts={}
         self.inputs=dict(inputs or {})
         if not all(isinstance(k,str) and k for k in self.inputs):
@@ -194,6 +198,10 @@ class PineRuntime:
         self.allow_future=allow_future
         self.chart_symbol=chart_symbol
         self.chart_timeframe=chart_timeframe
+        if type(observed_chart) is not bool or (observed_chart and not chart_timeframe):
+            raise PineError("observed chart requires an explicit chart resolution")
+        self.observed_chart=observed_chart
+        self.nominal_chart_ms=timeframe_seconds(chart_timeframe)*1000 if (observed_chart or observed_feeds) and chart_timeframe else None
         if chart_standard is not None and type(chart_standard) is not bool:
             raise PineError("chart_standard requires bool when known")
         self.chart_meta={}
@@ -271,6 +279,24 @@ class PineRuntime:
                 self.feeds[(key[0],period)] = FixedTimeframeFeed(period,tuple(TimedValue(b.time,b) for b in rows))
             except (ValueError,TypeError) as err:
                 raise PineError(str(err)) from err
+        for key,bars in (observed_feeds or {}).items():
+            if (not isinstance(key,tuple) or len(key)!=2 or not isinstance(key[0],str)
+                    or not key[0] or len(key[0])>128):
+                raise PineError("observed feeds keyed by (symbol, timeframe)")
+            try:
+                period=timeframe_seconds(key[1])*1000
+                ctx=(key[0],period)
+                rows=tuple(bars)
+                if ctx in self.feeds:
+                    raise ValueError("duplicate fixed and observed feed")
+                if not 0<len(rows)<=1_000_000 or any(not valid_bar(b) for b in rows):
+                    raise ValueError("observed feed requires 1..1000000 valid OHLCV bars")
+                self.feeds[ctx]=ObservedTimeframeFeed(period,
+                    (ObservedValue(b.time,b.time_close,b) for b in rows))
+                if chart_symbol==key[0] and period==self.nominal_chart_ms:
+                    self.observed_chart=True
+            except (ValueError,TypeError) as err:
+                raise PineError(str(err)) from err
         self.history = {}
         self.expression_history={}
         self.local_history={}
@@ -321,6 +347,8 @@ class PineRuntime:
             raise PineError("historical/replay inputs must be closed")
         if not valid_bar(bar):
             raise PineError("invalid OHLCV or timestamp")
+        if self.observed_chart and bar.time_close-bar.time>self.nominal_chart_ms:
+            raise PineError("observed chart bar exceeds its nominal resolution")
         if self.last_close is not None and bar.time < self.last_close:
             raise PineError("overlapping or already committed bar")
         if self.pending is not None:
@@ -330,6 +358,8 @@ class PineRuntime:
                     or bar.volume < prior.volume):
                 raise PineError("invalid update of the still-open realtime bar")
         live = mode == "realtime"
+        request_receipts=[] if self.audit_requests else None
+        requests_truncated=False
         current = dict(open=bar.open, high=bar.high, low=bar.low, close=bar.close,
                        volume=bar.volume, time=bar.time, time_close=bar.time_close, bar_index=self.count)
         current.update(self.chart_meta)
@@ -474,7 +504,9 @@ class PineRuntime:
                 item=item.args[0]
             if not offset and security and lookahead=="on":
                 offset,item=lagged_expression(item)
-            if (security and lookahead=="on" and feed.interval_ms>bar.time_close-bar.time
+            observed=isinstance(feed,ObservedTimeframeFeed)
+            nominal=(self.nominal_chart_ms if observed else None) or bar.time_close-bar.time
+            if (security and lookahead=="on" and feed.interval_ms>nominal
                     and not offset and not self.allow_future):
                 raise ValueError("unoffset higher-timeframe lookahead would expose future data")
             key=(*key,item.token.line,item.token.column,offset)
@@ -487,12 +519,12 @@ class PineRuntime:
                 program=replace(self.program,statements=declarations)
                 child=PineRuntime("",inputs=self.inputs,chart_symbol=symbol,chart_timeframe=frame,
                                   chart_standard=self.chart_meta.get("chart.is_standard"),
-                                  _program=program,_probe=item)
-                self.remote_contexts[key]=(child,IncrementalFixedFeed(feed.interval_ms))
+                                  observed_chart=observed,_program=program,_probe=item)
+                self.remote_contexts[key]=(child,feed.calculated([]) if observed else IncrementalFixedFeed(feed.interval_ms))
             child,series=self.remote_contexts[key]
             cutoff=bar.time_close
-            if security and lookahead=="on" and feed.interval_ms>bar.time_close-bar.time and not offset:
-                cutoff=(bar.time//feed.interval_ms+1)*feed.interval_ms
+            if security and lookahead=="on" and feed.interval_ms>nominal and not offset:
+                cutoff=feed.diagnostic_cutoff(bar.time,cutoff) if observed else (bar.time//feed.interval_ms+1)*feed.interval_ms
             for i in range(child.count,len(feed.samples)):
                 item_bar=feed.samples[i].value
                 if item_bar.time_close>cutoff:
@@ -501,10 +533,14 @@ class PineRuntime:
                 result=child.probe_value
                 if result is not None and type(result) not in (int,float,str,bool,PineColor):
                     raise ValueError("requested expressions must return scalar components in this subset")
-                series.append(TimedValue(item_bar.time,result))
+                if observed:
+                    series._value_prefix.append(result)
+                else:
+                    series.append(TimedValue(item_bar.time,result))
             return series,offset
 
         def request(e):
+            nonlocal requests_truncated
             if measured is not None:
                 measured["requested_calls"]=measured.get("requested_calls",0)+1
             t=e.token
@@ -529,16 +565,18 @@ class PineRuntime:
                 if isinstance(ticker,PineTicker):
                     context=(*context,ticker.modifier)
                     if context not in self.remote_series:
-                        samples=[]
                         prior=None
-                        for sample in feed.samples:
+                        def heikin(_i,sample):
+                            nonlocal prior
                             b=sample.value
                             closing=(b.open+b.high+b.low+b.close)/4
                             opening=(b.open+b.close)/2 if prior is None else (prior.open+prior.close)/2
                             new=Bar(b.time,b.time_close,opening,max(b.high,opening,closing),min(b.low,opening,closing),closing,b.volume)
-                            samples.append(TimedValue(b.time,new))
                             prior=new
-                        self.remote_series[context]=FixedTimeframeFeed(feed.interval_ms,tuple(samples))
+                            return new
+                        self.remote_series[context]=(feed.projected(heikin) if isinstance(feed,ObservedTimeframeFeed)
+                            else FixedTimeframeFeed(feed.interval_ms,tuple(TimedValue(sample.open_ms,heikin(i,sample))
+                                       for i,sample in enumerate(feed.samples))))
                     feed=self.remote_series[context]
                 selection=args["expression"]
                 items=selection.args if selection.tag=="tuple" else (selection,)
@@ -551,20 +589,27 @@ class PineRuntime:
                         name,offset=item.value if item.tag=="history" else (item.value,0)
                         key=(*context,name)
                         if key not in self.remote_series:
-                            self.remote_series[key]=FixedTimeframeFeed(feed.interval_ms,tuple(
-                                TimedValue(sample.open_ms,i if name=="bar_index" else getattr(sample.value,name))
-                                for i,sample in enumerate(feed.samples)))
+                            def raw(i,sample):
+                                return i if name=="bar_index" else getattr(sample.value,name)
+                            self.remote_series[key]=(feed.projected(raw) if isinstance(feed,ObservedTimeframeFeed)
+                                else FixedTimeframeFeed(feed.interval_ms,tuple(TimedValue(sample.open_ms,raw(i,sample))
+                                                  for i,sample in enumerate(feed.samples))))
                         series=self.remote_series[key]
                     else:
                         name=None
                         series,offset=calculated_series(context,feed,symbol,frame,item,args.get("gaps","off"),
                                                         args.get("lookahead","off"),security)
+                    observed=isinstance(series,ObservedTimeframeFeed)
+                    nominal=self.nominal_chart_ms or bar.time_close-bar.time
                     if security:
-                        v=series.security(bar.time,bar.time_close-bar.time,gaps=args.get("gaps","off"),
+                        bounds=(bar.time,bar.time_close,nominal) if observed else (bar.time,bar.time_close-bar.time)
+                        v=series.security(*bounds,gaps=args.get("gaps","off"),
                                           lookahead=args.get("lookahead","off"),offset=offset,
                                           allow_future=self.allow_future)
                     else:
-                        if offset:
+                        if observed:
+                            v=series.lower_tf(bar.time,bar.time_close,nominal,offset)
+                        elif offset:
                             chart_width=bar.time_close-bar.time
                             if series.interval_ms>chart_width:
                                 raise ValueError("lower_tf does not accept a higher timeframe")
@@ -577,6 +622,13 @@ class PineRuntime:
                             nonmissing=next((x for x in v if x is not None),None)
                             typ=infer(nonmissing) or "float"
                         v=PineArray(typ,v,reference_type=ref_type)
+                    if request_receipts is not None and security:
+                        if len(request_receipts)<256:
+                            request_receipts.append(capture_request(feed,bar,(t.line,t.column),symbol,frame,
+                                args.get("gaps","off"),args.get("lookahead","off"),offset,name or "expression",v,
+                                self.allow_future))
+                        else:
+                            requests_truncated=True
                     values.append(v)
                 return tuple(values) if selection.tag=="tuple" else values[0]
             except (ValueError,OverflowError) as err:
@@ -727,12 +779,19 @@ class PineRuntime:
             if frame and frame.endswith(("W","M")):
                 raise t.error("exchange-calendar weeks/months are not implemented")
             width=timeframe_seconds(frame)*1000 if frame else interval
-            if width<interval or width%interval or bar.time%interval:
-                raise t.error("time() only supports fixed aligned UTC upper/equal frames")
-            opened=bar.time//width*width
+            comparison_width=self.nominal_chart_ms if self.observed_chart else interval
+            if self.observed_chart:
+                if width!=comparison_width:
+                    raise t.error("time() on observed charts requires the chart resolution")
+                opened,closed=bar.time,bar.time_close
+            else:
+                if width<interval or width%interval or bar.time%interval:
+                    raise t.error("time() only supports fixed aligned UTC upper/equal frames")
+                opened=bar.time//width*width
+                closed=opened+width
             session=p.get("session")
             if session and session!="24x7":
-                if width!=interval:
+                if width!=comparison_width:
                     raise t.error("session time only supports chart resolution")
                 zone=p.get("timezone") or self.chart_meta.get("syminfo.timezone")
                 if not zone:
@@ -760,7 +819,7 @@ class PineRuntime:
                     return None
             elif p.get("timezone") not in (None,"UTC"):
                 raise t.error("timezone conversion not implemented")
-            return opened if name=="time" else opened+width
+            return opened if name=="time" else closed
 
         def evaluate(e):
             t=e.token
@@ -1193,6 +1252,20 @@ class PineRuntime:
                 if not all(x is None or number(x) for x in v):
                     raise t.error("nz accepts numeric values only in this subset")
                 return v[0] if v[0] is not None else (0 if len(v) == 1 else v[1])
+            elif name=="math.round_to_mintick":
+                value=v[0]
+                if value is None:
+                    return None
+                tick=self.chart_meta.get("syminfo.mintick")
+                if tick is None:
+                    raise t.error("math.round_to_mintick requires explicit symbol mintick")
+                if not number(value):
+                    raise t.error("math.round_to_mintick requires numeric input")
+                step=Fraction(str(tick))
+                result=float(math.floor(Fraction(str(value))/step+Fraction(1,2))*step)
+                if not number(result):
+                    raise t.error("rounded value outside supported range")
+                return result
             elif name=="math.sign":
                 a=v[0]
                 if a is None:
@@ -1304,7 +1377,7 @@ class PineRuntime:
                     return e.value
                 if e.value in {"line.new","box.new","label.new","table.new"}:
                     return e.value.split(".")[0]
-                if e.value in {"str.tonumber","color.r","color.g","color.b","color.t","math.abs"}:
+                if e.value in {"str.tonumber","color.r","color.g","color.b","color.t","math.abs","math.round_to_mintick"}:
                     return "float"
                 if e.value in {"str.length","str.pos","time","time_close","math.floor","math.ceil","ta.barssince"}:
                     return "int"
@@ -1581,6 +1654,9 @@ class PineRuntime:
             measured["visible_drawings"]=len(self.drawings.visible()) if self.drawings is not None else 0
             self.last_operation_counts=measured
         self.probe_value=probe_result
+        if request_receipts is not None:
+            self.last_request_receipts=tuple(request_receipts)
+            self.last_request_receipts_truncated=requests_truncated
         if alert_eval is not None and alert_eval.once_already:
             self.alert_once_bar=bar.time
         return TickOutput(self.count - int(confirmed), confirmed, tuple(plots), tuple(logs),
