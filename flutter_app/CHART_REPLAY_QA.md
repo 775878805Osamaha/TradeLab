@@ -134,3 +134,11 @@ faster without before/after measurements.
   For a small price rectangle with overlapping touch targets, drag the nearest
   visible corner; do not select an earlier-enumerated or off-canvas handle.
   Reference: [TradingView Pitchfork](https://www.tradingview.com/support/solutions/43000518141-pitchfork-drawing-tool/).
+- Under Drawings → Tools → Price magnet, choose Strong and return to the
+  chart after restarting. The selected mode should still be marked. Place
+  a horizontal line and drag it to another visible candle price. Resize a
+  rectangle by a handle: both placement and drag use the same OHLC snapping
+  on the revealed candle only. A quick drag starts from the first contact,
+  not the point where the gesture passed touch slop. Whole-object translation
+  still preserves geometry.
+  Reference: [TradingView drawing tools and magnet modes](https://www.tradingview.com/support/solutions/43000703396-drawing-tools-available-on-tradingview/).

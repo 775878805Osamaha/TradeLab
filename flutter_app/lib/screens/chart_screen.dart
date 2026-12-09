@@ -273,7 +273,10 @@ class _ChartScreenState extends State<ChartScreen>
   int? _selectedShort;
   ShortPositionHandle? _draggingShortHandle;
   ChartShortPosition? _shortAtDragStart;
+  static const _magnetModeKey = 'tradelab-drawing-magnet-v1';
   ChartMagnetMode _magnetMode = ChartMagnetMode.off;
+  var _magnetRevision = 0;
+  Future<void> _magnetWrites = Future<void>.value();
   bool _showIndicators = false;
   bool _showVolume = false;
   bool get _volumeVisible => _showVolume && _mode != ChartMode.range;
@@ -471,6 +474,8 @@ class _ChartScreenState extends State<ChartScreen>
   bool get _editingDrawing => _draggingLine || _draggingPattern ||
       _draggingRectangle || _draggingShortHandle != null;
 
+  final Map<int, Offset> _chartPointerOrigins = {};
+
   void _finishDrawingDrag() {
     _draggingLine = false;
     _lineAtDragStart = null;
@@ -573,6 +578,7 @@ class _ChartScreenState extends State<ChartScreen>
     unawaited(_priceAlerts.restore());
     _bookmarkRestore=_restoreBookmarks();
     unawaited(_loadDrawingFavorites());
+    unawaited(_loadMagnetMode());
     unawaited(_loadPanelSettings());
     unawaited(_loadScaleSettings());
     unawaited(_loadSymbolSettings());
@@ -4182,6 +4188,33 @@ class _ChartScreenState extends State<ChartScreen>
     );
   }
 
+  Future<void> _loadMagnetMode() async {
+    final revision = _magnetRevision;
+    try {
+      final stored = await _drawingFavoritesStorage.read(key: _magnetModeKey);
+      if (!mounted || revision != _magnetRevision) return;
+      for (final mode in ChartMagnetMode.values) {
+        if (mode.name != stored) continue;
+        if (_magnetMode != mode) setState(() => _magnetMode = mode);
+        break;
+      }
+    } catch (_) {
+      // Leave magnet off if the setting cannot be loaded.
+    }
+  }
+
+  void _selectMagnetMode(ChartMagnetMode next) {
+    _magnetRevision++;
+    if (_magnetMode != next) setState(() => _magnetMode = next);
+    _magnetWrites = _magnetWrites.then((_) async {
+      try {
+        await _drawingFavoritesStorage.write(key: _magnetModeKey, value: next.name);
+      } catch (_) {
+        // A storage error must not disable the active drawing session.
+      }
+    });
+  }
+
   Future<void> _showMagnetSettings() async {
     await showDialog<void>(context: context,
       builder: (dialogContext) => SimpleDialog(
@@ -4192,11 +4225,19 @@ class _ChartScreenState extends State<ChartScreen>
             (ChartMagnetMode.weak, 'ضعيف'),
             (ChartMagnetMode.strong, 'قوي'),
           ]) SimpleDialogOption(
+            key: Key('chart-magnet-${option.$1.name}'),
             onPressed: () {
-              setState(() => _magnetMode = option.$1);
+              _selectMagnetMode(option.$1);
               Navigator.pop(dialogContext);
             },
-            child: Text(option.$2, textDirection: TextDirection.rtl),
+            child: Semantics(
+              key: Key('chart-magnet-selection-${option.$1.name}'),
+              selected: _magnetMode == option.$1,
+              child: Row(textDirection: TextDirection.rtl, children: [
+                Expanded(child: Text(option.$2, textDirection: TextDirection.rtl)),
+                if (_magnetMode == option.$1) const Icon(Icons.check, size: 18),
+              ]),
+            ),
           ),
         ],
       ),
@@ -4797,7 +4838,8 @@ class _ChartScreenState extends State<ChartScreen>
         plotWidth: plotWidth, candleCount: count);
       final price = scale.price(target.dy.clamp(0.0, scale.height).toDouble());
       if (bar == null) return;
-      next = original.withHandle(handle, bar, price, inverted: scale.inverted);
+      next = original.withHandle(handle, bar, _magneticPrice(bar, price, scale),
+        inverted: scale.inverted);
     } else {
       final proposedBars = ((current.dx - _gestureFocalX) /
           _viewport.barWidth).round();
@@ -5191,14 +5233,22 @@ class _ChartScreenState extends State<ChartScreen>
     if (index == null) return null;
     final rawPrice = scale.price(point.dy.clamp(0.0, scale.height).toDouble());
     if (!rawPrice.isFinite) return null;
-    final bar = _displayCandles[index];
-    return ChartAnchor(index, snapDrawingPriceByProjection(
-      requestedPrice: rawPrice,
+    return ChartAnchor(index, _magneticPrice(index, rawPrice, scale));
+  }
+
+  double _magneticPrice(int index, double price, ChartPriceScale scale) {
+    final visible = _displayCandles;
+    if (_magnetMode == ChartMagnetMode.off || index < 0 || index >= visible.length) {
+      return price;
+    }
+    final bar = visible[index];
+    return snapDrawingPriceByProjection(
+      requestedPrice: price,
       ohlc: [bar.open, bar.high, bar.low, bar.close],
       mode: _magnetMode,
       projectY: scale.y,
       weakPixelTolerance: 12,
-    ));
+    );
   }
 
   Future<void> _editSelectedDrawing() async {
@@ -5907,11 +5957,18 @@ class _ChartScreenState extends State<ChartScreen>
             child: Listener(
             onPointerDown: (event) {
               _momentum.stop();
+              _chartPointerOrigins[event.pointer] = event.localPosition;
               previewReplay(event.localPosition);
             },
             onPointerMove: _choosingReplayAnchor ? (e) => previewReplay(e.localPosition) : null,
-            onPointerUp: _choosingReplayAnchor ? (_) => _replayAnchorPointer.value = null : null,
-            onPointerCancel: _choosingReplayAnchor ? (_) => _replayAnchorPointer.value = null : null,
+            onPointerUp: (event) {
+              _chartPointerOrigins.remove(event.pointer);
+              if (_choosingReplayAnchor) _replayAnchorPointer.value = null;
+            },
+            onPointerCancel: (event) {
+              _chartPointerOrigins.remove(event.pointer);
+              if (_choosingReplayAnchor) _replayAnchorPointer.value = null;
+            },
             child: Stack(children: [
           Positioned.fill(child: GestureDetector(
             key: const Key('chart-gesture-area'),
@@ -5928,12 +5985,18 @@ class _ChartScreenState extends State<ChartScreen>
               _finishDrawingDrag();
               if (!_choosingReplayAnchor && _drawing && !_drawingsLocked && _drawingsVisible &&
                   !_eraserMode && !_rulerMode && details.pointerCount == 1) {
+                // ScaleStart arrives after touch slop. Hit-test the original
+                // contact so a fast drag doesn't miss the small handle/line.
+                final origin = _chartPointerOrigins.length == 1
+                    ? _chartPointerOrigins.values.single : details.localFocalPoint;
+                _gestureFocalX = origin.dx;
+                _gestureFocalY = origin.dy;
                 final scale = _priceScale(candles, plotWidth, constraints.maxHeight);
                 final rectangleHit = PriceRectangleGeometry.hitTest(
-                    details.localFocalPoint, _rectangles, _viewport,
+                    origin, _rectangles, _viewport,
                     scale, candles.length, plotWidth);
                 final shortHit = rectangleHit == null
-                    ? _hitShortPosition(details.localFocalPoint,
+                    ? _hitShortPosition(origin,
                         scale, plotWidth, candles.length) : null;
                 if (rectangleHit != null) {
                   _selectedRectangle = rectangleHit.$1;
@@ -5946,7 +6009,7 @@ class _ChartScreenState extends State<ChartScreen>
                   _saveDrawingUndo();
                 }
                 _draggedEndpoint = rectangleHit == null && shortHit == null
-                    ? _hitSelectedHandle(details.localFocalPoint,
+                    ? _hitSelectedHandle(origin,
                         scale, plotWidth, candles.length) : null;
                 if (shortHit != null) {
                   _selectedShort = shortHit.$1;
@@ -5958,7 +6021,7 @@ class _ChartScreenState extends State<ChartScreen>
                 }
                 _selectedLine = rectangleHit == null && shortHit == null &&
                     _draggedEndpoint == null
-                    ? _hitLine(details.localFocalPoint.dy, scale) : null;
+                    ? _hitLine(origin.dy, scale) : null;
                 _draggingLine = _selectedLine != null;
                 _lineAtDragStart = _draggingLine ? _levels[_selectedLine!] : null;
                 if (_draggedEndpoint != null) {
@@ -5966,7 +6029,7 @@ class _ChartScreenState extends State<ChartScreen>
                 } else {
                   _selectedPattern = rectangleHit != null || shortHit != null ||
                       _draggingLine ? null :
-                      _hitPattern(details.localFocalPoint, scale,
+                      _hitPattern(origin, scale,
                           plotWidth, candles.length);
                   _draggingPattern = _selectedPattern != null;
                 }
@@ -6027,7 +6090,14 @@ class _ChartScreenState extends State<ChartScreen>
                 if (initial != null) {
                   final next = ChartDrawingDrag.translatedPrice(initial,
                     _gestureFocalY, details.localFocalPoint.dy, scale);
-                  if (next != null) _levels[_selectedLine!] = next;
+                  if (next != null) {
+                    final point = details.localFocalPoint;
+                    final bar = _viewport.indexAt(x: point.dx,
+                      plotWidth: plotWidth, candleCount: candles.length);
+                    final returnedToStart = point == Offset(_gestureFocalX, _gestureFocalY);
+                    _levels[_selectedLine!] = bar == null || returnedToStart
+                        ? next : _magneticPrice(bar, next, scale);
+                  }
                 }
               } else if (_draggingPattern && _selectedPattern != null &&
                   _patternAtDragStart != null && details.pointerCount == 1) {
