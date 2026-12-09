@@ -15,13 +15,13 @@ from pine_frontend import (MODE_CONSTANTS, REMOTE_NAMES, STRATEGY_COMMANDS, STRA
 from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS,
                               TABLE_POINT_CONSTANTS, PineTableStore, PineChartPoint,
                               call_chart_point, dispatch_point_drawing)
-from pine_strategy import PineBroker, PineBrokerError, StrategyConfig
+from pine_strategy import BrokerSnapshot, PineBroker, PineBrokerError, StrategyConfig
 from pine_primitives import (COLOR_CONSTANTS, INPUT_NAMES, MISSING, PineColor,
                              bind_args, call_color, call_input, call_string,
                              timeframe_seconds, parse_timestamp)
 from pine_mtf import FixedTimeframeFeed, IncrementalFixedFeed, TimedValue
 from pine_session_feed import ObservedTimeframeFeed, ObservedValue
-from pine_graph import PineObject
+from pine_graph import PineObject, object_ids
 from pine_request_receipt import capture as capture_request
 from pine_ta_extended import DYNAMIC_EXTREMA, make_ta_call
 from pine_series_ops import SERIES_TA_NAMES, SeriesCall, lagged_expression
@@ -64,35 +64,12 @@ def ref_type(value):
     return value.kind if isinstance(value, (PineObject,PineDrawingRef,PineChartPoint)) else "color" if isinstance(value,PineColor) else None
 
 
-def object_ids(values):
-    seen = set()
-    todo = [(v,0) for v in values]
-    cells = 0
-    while todo:
-        value, depth = todo.pop()
-        if not isinstance(value,(PineObject,PineArray,PineMap,PineMatrix,PineDrawingRef,PineChartPoint)) or id(value) in seen:
-            continue
-        if depth > 32:
-            raise PineError("persistent object graph exceeds depth 32")
-        seen.add(id(value))
-        if isinstance(value,(PineObject,PineChartPoint)):
-            children=value.fields.values()
-        elif isinstance(value,PineMap):
-            children=tuple(v for _,v in value.entries)
-        elif isinstance(value,PineMatrix):
-            children=tuple(v for row in value.row_arrays() for v in row.values)
-        elif isinstance(value,PineDrawingRef):
-            children=()
-        elif value.element_type in {"int","float","bool","string","color"}:
-            cells+=len(value)
-            children=()
-        else:
-            children=value.values
-        cells += len(children)
-        if cells > 100_000:
-            raise PineError("persistent object graph exceeds 100000 cells")
-        todo.extend((v,depth+1) for v in children)
-    return seen
+@dataclass(frozen=True)
+class StrategyStepReceipt:
+    time: int
+    time_close: int
+    evaluation: BrokerSnapshot
+    post_fill: BrokerSnapshot
 
 
 @dataclass(frozen=True)
@@ -172,7 +149,7 @@ class PineRuntime:
     def __init__(self, source, *, inputs=None, feeds=None, chart_symbol=None, chart_timeframe=None,
                  allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None, right_visible_bar_time=None,
                  statement_budget=10000, observed_feeds=None, observed_chart=False, audit_requests=False,
-                 verified_protective_stop_grid=False,
+                 verified_protective_stop_grid=False, audit_strategy=False, diagnostic_equity_sizing=None,
                  _program=None, _probe=None):
         self.program = compile_pine(source) if _program is None else _program
         self._numeric_literals = {}
@@ -224,8 +201,16 @@ class PineRuntime:
                     raise PineError(f"{k} requires positive finite metadata")
                 self.chart_meta[k]=v
         self.broker=None
+        if type(audit_strategy) is not bool:
+            raise PineError("audit_strategy must be bool")
+        self.audit_strategy=audit_strategy
+        self.last_strategy_receipt: StrategyStepReceipt | None = None
+        self._strategy_evaluation_cursor=(0,0)
+        self._strategy_post_fill_cursor=(0,0)
         if type(verified_protective_stop_grid) is not bool or (verified_protective_stop_grid and symbol_mintick is None):
             raise PineError("verified protective-stop grid profile requires an explicit mintick")
+        if diagnostic_equity_sizing is not None and (symbol_mintick is None or symbol_pointvalue is None):
+            raise PineError("diagnostic equity sizing requires explicit tick size and point value")
         options=dict(self.program.indicator_options)
         if self.program.statements and self.program.statements[0].expr.value=="strategy":
             if (options.get("pyramiding",1) not in {0,1} or options.get("commission_type","percent")!="percent"
@@ -240,10 +225,13 @@ class PineRuntime:
                     default_qty=options.get("default_qty_value",1),tick_size=symbol_mintick or 0.01,
                     point_value=symbol_pointvalue or 1,commission_percent=options.get("commission_value",0),
                     verified_protective_stop_grid=verified_protective_stop_grid,
+                    diagnostic_equity_sizing=diagnostic_equity_sizing,
                     slippage_ticks=options.get("slippage",0),process_orders_on_close=options.get("process_orders_on_close",False))
                 self.broker=PineBroker(cfg)
             except PineBrokerError as err:
                 raise PineError(str(err)) from err
+        if diagnostic_equity_sizing is not None and self.broker is None:
+            raise PineError("diagnostic equity sizing requires a strategy")
         if chart_standard is not None:
             self.chart_meta["chart.is_standard"]=chart_standard
         if chart_timeframe:
@@ -1627,6 +1615,7 @@ class PineRuntime:
             drawing_store()
         if self.tables is not None:
             table_store()
+        strategy_receipt=None
         try:
             block(self.program.statements)
             probe_result=evaluate(self._probe) if self._probe is not None else None
@@ -1639,7 +1628,11 @@ class PineRuntime:
                    if isinstance(value,PineArray) for item in value.values):
                 raise PineError("varip arrays of drawing references are not implemented")
             if broker is not None:
+                evaluation = broker.snapshot(*self._strategy_evaluation_cursor) if self.audit_strategy else None
                 broker.on_bar_close(self.count,bar.close)
+                if evaluation is not None:
+                    strategy_receipt = StrategyStepReceipt(bar.time, bar.time_close, evaluation,
+                                broker.snapshot(*self._strategy_post_fill_cursor))
         except Exception:
             if drawing_previous is not None:
                 self.drawings.restore(drawing_previous)
@@ -1649,6 +1642,11 @@ class PineRuntime:
         if confirmed:
             if broker is not None:
                 self.broker=broker
+                if strategy_receipt is not None:
+                    a,b = strategy_receipt.evaluation,strategy_receipt.post_fill
+                    self._strategy_evaluation_cursor=(a.closed_count, self._strategy_evaluation_cursor[1]+len(a.fills))
+                    self._strategy_post_fill_cursor=(b.closed_count, self._strategy_post_fill_cursor[1]+len(b.fills))
+                    self.last_strategy_receipt=strategy_receipt
             if table_previous is not None:
                 self.committed_tables=self.tables.snapshot()
             if drawing_previous is not None:

@@ -2,6 +2,12 @@
 from copy import deepcopy
 from dataclasses import dataclass
 
+from pine_collections import PineArray
+from pine_drawings import PineDrawingRef
+from pine_frontend import PineError
+from pine_table_point import PineChartPoint
+from pine_tabular_collections import PineMap, PineMatrix
+
 _ATOMIC = frozenset((int, float, str, bool, type(None)))
 _MISSING = object()
 
@@ -60,3 +66,55 @@ class PineObject:
                             continue
                         entry.__set__(out, deepcopy(value, memo))
         return out
+
+
+_REFERENCE_TYPES = (PineObject, PineArray, PineMap, PineMatrix, PineDrawingRef, PineChartPoint)
+_FLAT_ARRAY_TYPES = frozenset(("int", "float", "bool", "string", "color"))
+
+
+def object_ids(values):
+    """Validate one persistence bank without materializing scalar work items.
+
+    Every container cell is counted even when its child is scalar, missing,
+    or a duplicate reference. Reference children are still visited in the
+    same last-in-first-out order as the original VM validator.
+    """
+    refs = _REFERENCE_TYPES
+    atoms = _ATOMIC
+    todo = [(child, 0) for child in values if isinstance(child, refs)]
+    seen = set()
+    cells = 0
+    while todo:
+        value, depth = todo.pop()
+        identity = id(value)
+        if identity in seen:
+            continue
+        if depth > 32:
+            raise PineError("persistent object graph exceeds depth 32")
+        seen.add(identity)
+
+        if isinstance(value, (PineObject, PineChartPoint)):
+            children = value.fields.values()
+        elif type(value) is PineMap:
+            children = value._pairs.values()
+        elif isinstance(value, PineMap):
+            children = tuple(child for _, child in value.entries)
+        elif isinstance(value, PineMatrix):
+            children = tuple(child for row in value.row_arrays() for child in row.values)
+        elif isinstance(value, PineDrawingRef):
+            continue
+        elif value.element_type in _FLAT_ARRAY_TYPES:
+            cells += len(value)
+            if cells > 100_000:
+                raise PineError("persistent object graph exceeds 100000 cells")
+            continue
+        else:
+            children = value._items if type(value) is PineArray else value.values
+
+        cells += len(children)
+        if cells > 100_000:
+            raise PineError("persistent object graph exceeds 100000 cells")
+        next_depth = depth + 1
+        todo.extend((child, next_depth) for child in children
+                    if type(child) not in atoms and isinstance(child, refs))
+    return seen

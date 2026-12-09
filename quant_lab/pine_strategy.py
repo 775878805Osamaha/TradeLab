@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 
+from pine_equity_sizing import EquityPercentSizing
+
 D = Decimal
 
 
@@ -49,6 +51,7 @@ class StrategyConfig:
     slippage_ticks: int = 0
     process_orders_on_close: bool = False
     verified_protective_stop_grid: bool = False
+    diagnostic_equity_sizing: EquityPercentSizing | None = None
 
     def __post_init__(self):
         for name in ("initial_capital", "default_qty", "tick_size", "point_value", "commission_percent"):
@@ -59,6 +62,11 @@ class StrategyConfig:
             raise PineBrokerError("process_orders_on_close must be bool")
         if type(self.verified_protective_stop_grid) is not bool:
             raise PineBrokerError("verified_protective_stop_grid must be boolean")
+        if self.diagnostic_equity_sizing is not None:
+            if not isinstance(self.diagnostic_equity_sizing, EquityPercentSizing):
+                raise PineBrokerError("invalid diagnostic equity sizing")
+            if not self.process_orders_on_close or self.commission_percent or self.slippage_ticks:
+                raise PineBrokerError("diagnostic equity sizing requires on-close, zero-cost orders")
         if self.commission_percent > 100:
             raise PineBrokerError("commission_percent above 100% is unsupported")
 
@@ -99,6 +107,30 @@ class ClosedTrade:
     entry_fee: Decimal
     exit_fee: Decimal
     net_profit: Decimal
+    exit_id: str | None = None
+    exit_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class OpenTradeState:
+    entry_id: str
+    entry_bar: int
+    quantity_signed: Decimal
+    entry_price: Decimal
+    commission: Decimal
+    openprofit: Decimal
+
+
+@dataclass(frozen=True)
+class BrokerSnapshot:
+    closed_count: int
+    position: OpenTradeState | None
+    netprofit: Decimal
+    openprofit: Decimal
+    equity: Decimal
+    new_closed: tuple[ClosedTrade, ...]
+    fills: tuple[Fill, ...]
+    pending: tuple[MarketOrder | ExitBracket, ...]
 
 
 @dataclass
@@ -186,6 +218,17 @@ class PineBroker:
     def equity(self):
         return self.config.initial_capital + self.netprofit + self.openprofit
 
+    def snapshot(self, closed_from: int, fills_from: int) -> BrokerSnapshot:
+        if (type(closed_from) is not int or not 0 <= closed_from <= len(self._closed)
+                or type(fills_from) is not int or not 0 <= fills_from <= len(self._fills)):
+            raise PineBrokerError("invalid strategy snapshot cursor")
+        p = self._position
+        state = None if p is None else OpenTradeState(p.id, p.bar, p.direction*p.quantity,
+                                                       p.price, p.entry_fee, self.openprofit)
+        return BrokerSnapshot(len(self._closed), state, self.netprofit, self.openprofit, self.equity,
+                              tuple(self._closed[closed_from:]), tuple(self._fills[fills_from:]),
+                              self.pending_orders)
+
     def _price(self, price):
         value = _number(price, "market price")
         if value % self.config.tick_size:
@@ -254,9 +297,18 @@ class PineBroker:
         if direction not in ("long", "short"):
             raise PineBrokerError("entry direction must be long or short")
         sign = 1 if direction == "long" else -1
-        quantity = self.config.default_qty if qty is None else _number(qty, "entry qty")
+        sizing = self.config.diagnostic_equity_sizing
+        explicit = None if qty is None else _number(qty, "entry qty")
         if self._position and self._position.direction == sign:
             return False
+        if qty is None and sizing is not None:
+            if self._position is not None:
+                raise PineBrokerError("diagnostic equity sizing does not model a reversal")
+            quantity = sizing.quantity(equity=self.equity, exchange_price=self._mark, point_value=self.config.point_value)
+            if not quantity:
+                return False
+        else:
+            quantity = self.config.default_qty if explicit is None else explicit
         return self._stage(MarketOrder(name, "entry", sign, quantity, self._index))
 
     def close(self, id, qty=None, *, immediately=False):
@@ -415,7 +467,8 @@ class PineBroker:
             gross = (slipped - p.price) * old_qty * p.direction * self.config.point_value
             net = gross - entry_alloc - close_fee
             self._closed.append(ClosedTrade(p.id, "long" if p.direction > 0 else "short",
-                                old_qty, p.bar, index, p.price, slipped, gross, entry_alloc, close_fee, net))
+                                old_qty, p.bar, index, p.price, slipped, gross, entry_alloc, close_fee, net,
+                                order.id, order.action))
             self._net += net
             if old_qty == p.quantity:
                 self._position = None
