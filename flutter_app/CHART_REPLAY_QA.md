@@ -142,3 +142,14 @@ faster without before/after measurements.
   not the point where the gesture passed touch slop. Whole-object translation
   still preserves geometry.
   Reference: [TradingView drawing tools and magnet modes](https://www.tradingview.com/support/solutions/43000703396-drawing-tools-available-on-tradingview/).
+
+### Drawing rail and visual regression
+
+- At 320 and 390 logical pixels, check the narrow left rail uses circular
+  icons with readable Arabic labels, and stays clear of the time ruler.
+  The magnet shortcut stays visible as the favorite tools scroll, and opens
+  the same persisted setting. The existing rail toggle still hides it.
+- Use the supplied `docs/chart-reference/reference.png` for qualitative comparison
+  of the rail layout only; the evidence harness uses a different symbol and
+  deterministic market fixtures. For exact TradeLab regression testing, use
+  the separate baseline snapshots and provenance in `test/goldens/README.md`.

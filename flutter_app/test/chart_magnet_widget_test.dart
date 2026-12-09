@@ -81,6 +81,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
     await tester.pumpAndSettle();
+    final rail = find.byKey(const Key('chart-drawing-rail'));
+    final pinnedMagnet = find.byKey(const Key('drawing-rail-magnet'));
+    expect(tester.getSize(rail).width, 48);
+    expect(pinnedMagnet.hitTestable(), findsOneWidget);
+    expect(tester.getSize(pinnedMagnet).height, greaterThanOrEqualTo(48));
+    expect(find.descendant(of: pinnedMagnet, matching: find.text('مغناطيس')),
+      findsOneWidget);
+    await tester.tap(pinnedMagnet);
+    await tester.pumpAndSettle();
+    expect(selection('strong').properties.selected, isTrue);
+    await tester.tap(find.byKey(const Key('chart-magnet-strong')));
+    await tester.pumpAndSettle();
     final replay = find.byTooltip('تشغيل Replay داخل الشارت');
     await tester.ensureVisible(replay);
     await tester.tap(replay);

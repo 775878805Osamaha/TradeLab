@@ -4947,63 +4947,122 @@ class _ChartScreenState extends State<ChartScreen>
     });
   }
 
-  Widget _buildDrawingRail(double height) => Positioned(
-    left: 0, top: math.min(56.0, height * .11),
-    bottom: _sharedRuler ? 8 : 32, width: 38,
-    child: Container(
-      key: const Key('chart-drawing-rail'),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-        boxShadow: const [BoxShadow(color: Color(0x0A000000), blurRadius: 6)],
-      ),
-      child: SingleChildScrollView(
+  Widget _buildDrawingRail(double height) {
+    final colors = Theme.of(context).colorScheme;
+    final magnetActive = _magnetMode != ChartMagnetMode.off;
+    Widget item({required Key key, required String title, required String short,
+        required Widget glyph, required VoidCallback onPressed, bool active = false}) {
+      return Tooltip(
+        message: title,
+        // The button's semantic name already contains the full description.
+        excludeFromSemantics: true,
+        child: Semantics(
+          button: true,
+          label: title,
+          selected: active,
+          excludeSemantics: true,
+          onTap: onPressed,
+          child: InkWell(
+            key: key,
+            onTap: onPressed,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 46, minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Container(
+                    width: 29,
+                    height: 29,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: active
+                          ? colors.primary : colors.outlineVariant),
+                      color: active ? colors.primary.withValues(alpha: .10) : null,
+                    ),
+                    child: glyph,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(short, textDirection: TextDirection.rtl, textAlign: TextAlign.center,
+                    maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 9, height: 1.05,
+                      color: active ? colors.primary : colors.onSurface)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    String shortLabel(DrawingCatalogKind tool) => switch (tool) {
+      DrawingCatalogKind.priceRectangle => 'مستطيل',
+      DrawingCatalogKind.fibonacciRetracement => 'فيبوناتشي',
+      DrawingCatalogKind.shortPosition => 'بيع',
+      DrawingCatalogKind.longPosition => 'شراء',
+      DrawingCatalogKind.fixedVolumeProfile => 'الحجم',
+      _ => tool.label,
+    };
+
+    final measuredHeight = height - math.min(56.0, height * .11) - (_sharedRuler ? 8 : 32);
+    // Keep an escape hatch even when the keyboard or landscape compresses the plot.
+    if (measuredHeight < 48) return const SizedBox.shrink();
+    return Positioned(
+      left: 0, top: math.min(56.0, height * .11),
+      bottom: _sharedRuler ? 8 : 32, width: 48,
+      child: Material(
+        key: const Key('chart-drawing-rail'),
+        color: colors.surface,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.horizontal(right: Radius.circular(11)),
+          side: BorderSide(color: colors.outlineVariant),
+        ),
         child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
-            child: Icon(Icons.drag_indicator, size: 18,
-              color: Theme.of(context).colorScheme.onSurfaceVariant),
-          ),
-          IconButton(
-            key: const Key('drawing-rail-cursor'),
-            tooltip: 'تحريك الشارت',
-            onPressed: () => setState(() {
-              _drawing = false;
-              _eraserMode = false;
-              _rulerMode = false;
-              _measureStart = null;
-              _placingShort = false;
-              _placingRectangle = false;
-              _pendingAnchor = null;
-              _secondChannelAnchor = null;
-              _rectangleFirstCorner = null;
-            }),
-            icon: const Icon(Icons.vertical_align_center, size: 22),
-          ),
-          if (_showFavoriteShortcuts)
-            for (final tool in DrawingFavoriteGroups.fromSelection(
-                    _favoriteDrawingTools).values.expand((items) => items))
-              if (tool.implemented)
-                IconButton(
-                  key: Key('drawing-rail-favorite-${tool.name}'),
-                  tooltip: tool.label,
-                  onPressed: () => _activateCatalogDrawingTool(tool),
-                  icon: SizedBox(width: 24, height: 24,
-                    child: CustomPaint(painter: DrawingToolGlyphPainter(tool,
-                      ink: Theme.of(context).colorScheme.onSurface,
-                      anchorFill: Theme.of(context).colorScheme.surface))),
-                ),
-          IconButton(
-            key: const Key('drawing-rail-open-catalog'),
-            tooltip: 'أدوات الرسم',
-            onPressed: _showDrawingTools,
-            icon: const Icon(Icons.edit_outlined, size: 22),
-          ),
+          Expanded(child: SingleChildScrollView(
+            child: Column(children: [
+              const SizedBox(height: 3),
+              item(key: const Key('drawing-rail-cursor'), title: 'تحريك الشارت',
+                short: 'المؤشر', active: !_drawing,
+                onPressed: () => setState(() {
+                  _drawing = false;
+                  _eraserMode = false;
+                  _rulerMode = false;
+                  _measureStart = null;
+                  _placingShort = false;
+                  _placingRectangle = false;
+                  _pendingAnchor = null;
+                  _secondChannelAnchor = null;
+                  _rectangleFirstCorner = null;
+                }),
+                glyph: Icon(Icons.my_location, size: 17,
+                  color: !_drawing ? colors.primary : colors.onSurface)),
+              if (_showFavoriteShortcuts)
+                for (final tool in DrawingFavoriteGroups.fromSelection(
+                        _favoriteDrawingTools).values.expand((items) => items))
+                  if (tool.implemented && tool != DrawingCatalogKind.magnet)
+                    item(key: Key('drawing-rail-favorite-${tool.name}'),
+                      title: tool.label, short: shortLabel(tool),
+                      onPressed: () => _activateCatalogDrawingTool(tool),
+                      glyph: SizedBox(width: 19, height: 19,
+                        child: CustomPaint(painter: DrawingToolGlyphPainter(tool,
+                          ink: colors.onSurface, anchorFill: colors.surface)))),
+              item(key: const Key('drawing-rail-open-catalog'), title: 'أدوات الرسم',
+                short: 'الأدوات', onPressed: _showDrawingTools,
+                glyph: Icon(Icons.keyboard_arrow_down, size: 19, color: colors.onSurface)),
+            ]),
+          )),
+          if (measuredHeight >= 110)
+            item(key: const Key('drawing-rail-magnet'), title: 'مغناطيس الأسعار',
+              short: 'مغناطيس', active: magnetActive, onPressed: _showMagnetSettings,
+              glyph: SizedBox(width: 19, height: 19,
+                child: CustomPaint(painter: DrawingToolGlyphPainter(
+                  DrawingCatalogKind.magnet,
+                  ink: colors.onSurface, anchorFill: colors.surface)))),
         ]),
       ),
-    ),
-  );
+    );
+  }
 
   void _deleteSelectedShort() {
     final index = _selectedShort;
