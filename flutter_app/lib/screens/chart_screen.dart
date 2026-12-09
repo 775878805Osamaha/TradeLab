@@ -3975,22 +3975,24 @@ class _ChartScreenState extends State<ChartScreen>
   Future<void> _showObjectTree() async {
     _momentum.stop();
     final revealedCount = _displayCandles.length;
-    final objects = <({int kind, int index, String title, String detail, int? bar})>[
+    final objects = <({int kind, int index, String title, String detail, int? bar, bool hidden})>[
       for (var i = 0; i < _levels.length; i++)
-        (kind: 0, index: i, title: 'خط أفقي', detail: _levels[i].toString(), bar: null),
+        (kind: 0, index: i, title: 'خط أفقي', detail: _levels[i].toString(), bar: null, hidden: false),
       for (var i = 0; i < _patterns.length; i++)
         if (_patterns[i].visibleAt(revealedCount))
-        (kind: 1, index: i, title: _patterns[i].tool.name,
+        (kind: 1, index: i, title: _patterns[i].tool.arabicLabel,
           detail: '${_patterns[i].start.price} — ${_patterns[i].end.price}',
-          bar: _patterns[i].start.index),
+          bar: _patterns[i].start.index, hidden: _patterns[i].hidden),
       for (var i = 0; i < _shortPositions.length; i++)
         if (_shortPositions[i].visibleAt(revealedCount))
         (kind: 2, index: i, title: _shortPositions[i].isLong ? 'مركز شراء' : 'مركز بيع',
-          detail: 'دخول ${_shortPositions[i].entry}', bar: _shortPositions[i].startIndex),
+          detail: 'دخول ${_shortPositions[i].entry}', bar: _shortPositions[i].startIndex,
+          hidden: _shortPositions[i].hidden),
       for (var i = 0; i < _rectangles.length; i++)
         if (_rectangles[i].visibleAt(revealedCount))
         (kind: 3, index: i, title: 'مستطيل سعري',
-          detail: '${_rectangles[i].lower} — ${_rectangles[i].upper}', bar: _rectangles[i].startIndex),
+          detail: '${_rectangles[i].lower} — ${_rectangles[i].upper}', bar: _rectangles[i].startIndex,
+          hidden: _rectangles[i].hidden),
     ];
     final revision = _loadRevision;
     final replay = _replay;
@@ -4020,16 +4022,17 @@ class _ChartScreenState extends State<ChartScreen>
               final item = objects[i];
               return ListTile(key: Key('drawing-object-${item.kind}-${item.index}'),
                 title: Text(item.title), subtitle: Text(item.detail, textDirection: TextDirection.ltr),
-                leading: Icon(item.kind==1&&_patterns[item.index].hidden?
-                  Icons.visibility_off_outlined:Icons.layers_outlined),
-                onTap: (item.kind==1&&_patterns[item.index].hidden)||
+                leading: Icon(item.hidden ? Icons.visibility_off_outlined : Icons.layers_outlined),
+                onTap: item.hidden ||
                   (item.bar != null && item.bar! >= _displayCandles.length) ? null :
                   () => Navigator.pop(sheetContext,
                     (action: 'focus', kind: item.kind, index: item.index, bar: item.bar)),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  if(item.kind==1)IconButton(key:Key('drawing-object-visibility-${item.index}'),
-                    tooltip:_patterns[item.index].hidden?'إظهار الرسم':'إخفاء الرسم',
-                    icon:Icon(_patterns[item.index].hidden?Icons.visibility_off_outlined:Icons.visibility_outlined),
+                  if (item.kind != 0) IconButton(
+                    key: Key(item.kind == 1 ? 'drawing-object-visibility-${item.index}'
+                        : 'drawing-object-visibility-${item.kind}-${item.index}'),
+                    tooltip: item.hidden ? 'إظهار الرسم' : 'إخفاء الرسم',
+                    icon: Icon(item.hidden ? Icons.visibility_off_outlined : Icons.visibility_outlined),
                     onPressed:_drawingsLocked?null:()=>Navigator.pop(sheetContext,
                       (action:'visibility',kind:item.kind,index:item.index,bar:item.bar))),
                   IconButton(key: Key('drawing-object-edit-${item.kind}-${item.index}'),
@@ -4062,18 +4065,34 @@ class _ChartScreenState extends State<ChartScreen>
       _ => true,
     };
     if (!stillVisible) return;
-    if(result.action=='visibility'&&result.kind==1&&!_drawingsLocked){
-      setState((){
+    bool hiddenDrawing(int kind, int index) => switch (kind) {
+      1 => _patterns[index].hidden,
+      2 => _shortPositions[index].hidden,
+      3 => _rectangles[index].hidden,
+      _ => false,
+    };
+    if (result.action == 'visibility' && result.kind != 0 && !_drawingsLocked) {
+      final index = result.index;
+      final hide = !hiddenDrawing(result.kind, index);
+      setState(() {
         _saveDrawingUndo();
-        final p=_patterns[result.index];
-        _patterns[result.index]=p.styled(hidden:!p.hidden);
-        if(_selectedPattern==result.index&& !p.hidden)_selectedPattern=null;
+        switch (result.kind) {
+          case 1:
+            _patterns[index] = _patterns[index].styled(hidden: hide);
+            if (hide && _selectedPattern == index) _selectedPattern = null;
+          case 2:
+            _shortPositions[index] = _shortPositions[index].edited(hidden: hide)!;
+            if (hide && _selectedShort == index) _selectedShort = null;
+          case 3:
+            _rectangles[index] = _rectangles[index].edited(hidden: hide)!;
+            if (hide && _selectedRectangle == index) _selectedRectangle = null;
+        }
       });
       return;
     }
     if (result.action == 'edit') { await _editObjectPrices(result.kind, result.index); return; }
     if (result.action == 'focus') {
-      if(result.kind==1&&_patterns[result.index].hidden)return;
+      if (hiddenDrawing(result.kind, result.index)) return;
       // Re-read the current object's index after any history prepend
       // that occurred while the sheet was open.
       final bar = switch (result.kind) {
@@ -4798,7 +4817,7 @@ class _ChartScreenState extends State<ChartScreen>
       ChartPriceScale scale, double plotWidth, int count) {
     for (var i = _shortPositions.length - 1; i >= 0; i--) {
       final item = _shortPositions[i];
-      if (!item.visibleAt(count)) continue;
+      if (!item.renderedAt(count)) continue;
       final left = _viewport.chartX(index: item.startIndex,
           candleCount: count, plotWidth: plotWidth);
       final right = _viewport.chartX(index: item.endIndex,
@@ -5878,6 +5897,8 @@ class _ChartScreenState extends State<ChartScreen>
               active: _choosingReplayAnchor, onPressed: _chooseReplayAnchor),
           action(icon: Icons.table_chart_outlined,
               label: 'نافذة البيانات', onPressed: _showDataWindow),
+          action(icon: Icons.layers_outlined,
+              label: 'شجرة الكائنات', onPressed: _showObjectTree),
           if(!_replay&&_mode!=ChartMode.range)
             action(icon:Icons.bookmarks_outlined,label:'علامات الشارت',onPressed:_showBookmarks),
           if (_hasSelectedDrawing)
@@ -6051,7 +6072,7 @@ class _ChartScreenState extends State<ChartScreen>
     final selectedRectangle = _drawing && _drawingsVisible &&
         rectangleIndex != null && rectangleIndex >= 0 &&
         rectangleIndex < _rectangles.length &&
-        _rectangles[rectangleIndex].visibleAt(candles.length)
+        _rectangles[rectangleIndex].renderedAt(candles.length)
         ? _rectangles[rectangleIndex] : null;
     return Column(children: [
       _referenceChartHeader(candles),
@@ -7895,7 +7916,7 @@ class _CandleChartPainter extends CustomPainter {
     }
     for (var i = 0; i < shortPositions.length; i++) {
       final item = shortPositions[i];
-      if (!item.visibleAt(candles.length)) continue;
+      if (!item.renderedAt(candles.length)) continue;
       annotate(item.stop, TradeColors.shortLabelRed, ChartPriceLabelMode.value);
       annotate(item.target, TradeColors.shortLabelBlue, ChartPriceLabelMode.value);
     }
@@ -8008,7 +8029,7 @@ class _CandleChartPainter extends CustomPainter {
       double axis, int count, int decimals) {
     for (var i = 0; i < shortPositions.length; i++) {
       final item = shortPositions[i];
-      if (!item.visibleAt(count)) continue;
+      if (!item.renderedAt(count)) continue;
       final x1 = viewport.chartX(index: item.startIndex,
           candleCount: count, plotWidth: axis);
       final x2 = viewport.chartX(index: item.endIndex,

@@ -35,6 +35,37 @@ void main() {
     ],
   );
 
+  test('hidden position and rectangle preserve anchor identity and compatibility', () {
+    final position = snapshot.$3.first.edited(hidden: true)!;
+    final rectangle = snapshot.$4.single.edited(hidden: true)!;
+    final source = (<double>[], <ChartPattern>[], [position], [rectangle]);
+    final raw = ChartDrawingWorkspace.encode(source, times, scope: scope);
+    final opened = ChartDrawingWorkspace.decode(raw, times, scope: scope);
+    expect(opened.$3.single.visibleAt(50), isTrue);
+    expect(opened.$4.single.visibleAt(50), isTrue);
+    expect(opened.$3.single.renderedAt(50), isFalse);
+    expect(opened.$4.single.renderedAt(50), isFalse);
+    expect(opened.$3.single.shifted(3).hidden, isTrue);
+    expect(opened.$4.single.shifted(3).hidden, isTrue);
+    expect(opened.$3.single.edited(hidden: false)!.renderedAt(50), isTrue);
+    final rectangleVisible = opened.$4.single.edited(hidden: false)!;
+    expect(rectangleVisible.renderedAt(50), isTrue);
+    expect(rectangleVisible.upper, rectangle.upper);
+    expect(rectangleVisible.startIndex, rectangle.startIndex);
+
+    final old = jsonDecode(raw) as Map<String, dynamic>;
+    for (final section in ['positions', 'rectangles']) {
+      (old[section][0] as Map).remove('hidden');
+      final invalid = jsonDecode(raw) as Map<String, dynamic>;
+      invalid[section][0]['hidden'] = 'true';
+      expect(() => ChartDrawingWorkspace.decode(jsonEncode(invalid), times, scope: scope),
+        throwsFormatException);
+    }
+    final legacy = ChartDrawingWorkspace.decode(jsonEncode(old), times, scope: scope);
+    expect(legacy.$3.single.hidden, isFalse);
+    expect(legacy.$4.single.hidden, isFalse);
+  });
+
   test('custom Fibonacci settings persist with exact source anchors and reject invalid levels',(){
     final p=ChartPattern(tool:ChartDrawingTool.fibonacci,start:const ChartAnchor(1,100),
       end:const ChartAnchor(5,120),fibSettings:ChartFibSettings.parse('0, .5, 1.618',

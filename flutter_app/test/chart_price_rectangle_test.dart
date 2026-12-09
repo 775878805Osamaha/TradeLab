@@ -53,6 +53,18 @@ void main() {
     expect(rectangle.visibleAt(95), isTrue);
   });
 
+  test('a hidden rectangle is not interactive even at its old handles', () {
+    const viewport = ChartViewport(barWidth: 10);
+    const scale = ChartPriceScale(100, 120, 200);
+    final handle = PriceRectangleGeometry.rect(rectangle, viewport, scale, 100, 400).topLeft;
+    final hidden = rectangle.edited(hidden: true)!;
+    expect(hidden.visibleAt(100), isTrue);
+    expect(PriceRectangleGeometry.hitTest(handle, [hidden], viewport, scale, 100, 400),
+        isNull);
+    expect(PriceRectangleGeometry.hitTest(handle, [rectangle, hidden], viewport,
+        scale, 100, 400)?.$1, 0);
+  });
+
   test('hit-testing prioritizes handles and gives body a distinct drag', () {
     const viewport = ChartViewport(barWidth: 10);
     const scale = ChartPriceScale(100, 120, 200);

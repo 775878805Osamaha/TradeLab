@@ -121,6 +121,7 @@ abstract final class ChartDrawingWorkspace {
         for (final p in value.$3) {
           'start': time(p.startIndex), 'end': time(p.endIndex),
           'entry': p.entry, 'stop': p.stop, 'target': p.target, 'long': p.isLong,
+          if (p.hidden) 'hidden': true,
         },
       ],
       'rectangles': [
@@ -128,6 +129,7 @@ abstract final class ChartDrawingWorkspace {
           'start': time(p.startIndex), 'end': time(p.endIndex),
           'upper': p.upper, 'lower': p.lower,
           'border': p.borderColorValue, 'fill': p.fillColorValue, 'width': p.strokeWidth,
+          if (p.hidden) 'hidden': true,
         },
       ],
     });
@@ -202,7 +204,8 @@ abstract final class ChartDrawingWorkspace {
       if (first > last || entry <= 0 || stop <= 0 || target <= 0 ||
           !(long ? stop < entry && entry < target : target < entry && entry < stop)) return invalid();
       positions.add(ChartShortPosition(startIndex: first, endIndex: last,
-        entry: entry, stop: stop, target: target, isLong: long));
+        entry: entry, stop: stop, target: target, isLong: long,
+        hidden: p.containsKey('hidden') ? flag(p['hidden']) : false));
     }
     final rectangles = <ChartPriceRectangle>[];
     for (final item in list(data['rectangles'])) {
@@ -212,7 +215,8 @@ abstract final class ChartDrawingWorkspace {
       if (first >= last || lower <= 0 || upper <= lower) return invalid();
       rectangles.add(ChartPriceRectangle(startIndex: first, endIndex: last,
         upper: upper, lower: lower, borderColorValue: color(p['border']),
-        fillColorValue: color(p['fill']), strokeWidth: width(p['width'])));
+        fillColorValue: color(p['fill']), strokeWidth: width(p['width']),
+        hidden: p.containsKey('hidden') ? flag(p['hidden']) : false));
     }
     final result = (levels, patterns, positions, rectangles);
     if (count(result) > maxObjects) return invalid();

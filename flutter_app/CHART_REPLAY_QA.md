@@ -168,3 +168,13 @@ faster without before/after measurements.
   historical views or when a timely source receipt cannot prove the window.
   At expiry it never rolls forward until later closed history is verified.
   [TradingView countdown availability](https://www.tradingview.com/support/solutions/43000476233-the-countdown-is-not-displayed-on-the-chart/).
+
+### Hide individual drawing objects
+
+In the chart toolbar or Analysis → Object Tree, hide a trend drawing, price rectangle or
+long/short annotation. It disappears from the chart and cannot intercept
+touches, but remains listed and can be shown at the exact same time/price
+anchors. Hiding is undoable and persists when you save the local drawing
+workspace. Horizontal lines still have the existing global visibility
+control. Hidden drawings are not orders and do not change data or training.
+[TradingView object tree reference](https://www.tradingview.com/support/solutions/43000484389-how-to-restore-hidden-drawings-indicators-charts/).
