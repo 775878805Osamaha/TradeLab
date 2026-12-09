@@ -182,3 +182,7 @@ Do not pass it in URLs or place it in files committed to Git. Endpoints are
 `GET /v1/research/jobs/{job_id}/report`. A private deployed API still needs
 TLS, credential rotation and principal-level authorization, rate limits,
 backup/monitoring, and device connection testing.
+
+For the verified DuckDB/Parquet, APScheduler, and TA-Lib integration, runbook,
+role matrix boundaries and measured timings, see [Infrastructure](INFRASTRUCTURE.md).
+The broader upstream review is in [Dependencies](DEPENDENCIES.md).

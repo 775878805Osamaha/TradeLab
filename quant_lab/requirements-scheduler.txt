@@ -1,0 +1,3 @@
+# Stable APScheduler release; direct and transitive dependencies pinned.
+APScheduler==3.11.3
+tzlocal==5.3.1
