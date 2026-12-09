@@ -79,20 +79,29 @@ def signals(bars, idea):
             out.append(fast > slow*(1+idea.edge))
     return out
 
-def simulate(bars, idea, cost_multiplier=1., policy=POLICY):
+def simulate(bars, idea, cost_multiplier=1., policy=POLICY, *, capture=False):
     if not bars or cost_multiplier < 1:
         raise ValueError("invalid simulation input")
     sig = signals(bars, idea)
     cost = (policy.fee_bps+policy.slippage_bps)*cost_multiplier/10000
     cash, qty, entry, peak, dd = 1.,0.,0.,1.,0.
     pnl, months = [],Counter()
+    events, equity_curve, trade_r = [], [], []
+    costs, position_bars, entry_fees = 0., 0, 0.
     day, start, halted, halts = None,1.,False,0
     pending_exit, prior_equity = False,1.
     def sell(price, stamp):
-        nonlocal cash,qty,entry
+        nonlocal cash,qty,entry,costs
+        exit_cost = qty*price*cost
         proceeds = qty*price*(1-cost)
+        costs += exit_cost
         cash += proceeds
         pnl.append(proceeds-entry)
+        if capture:
+            trade_r.append((proceeds-entry)/entry)
+            events.append({"type":"exit", "at":stamp.isoformat(), "price":price,
+                           "quantity":qty,"execution_cost":exit_cost,
+                           "round_trip_cost":exit_cost+entry_fees,"net":proceeds-entry})
         months[stamp.strftime("%Y-%m")] += 1
         qty = entry = 0.
     for i,b in enumerate(bars):
@@ -110,6 +119,12 @@ def simulate(bars, idea, cost_multiplier=1., policy=POLICY):
             entry = cash*policy.position_fraction
             cash -= entry
             qty = entry/(b.open*(1+cost))
+            entry_fees = qty*b.open*cost
+            costs += entry_fees
+            if capture:
+                events.append({"type":"entry","at":b.time.isoformat(),"price":b.open,
+                               "quantity":qty,"execution_cost":entry_fees})
+        position_bars += bool(qty)
         equity = cash+qty*b.close
         # A close-based loss breach schedules exit at the next open, not a guaranteed fill.
         if equity <= start*(1-policy.daily_loss) and not halted:
@@ -117,16 +132,40 @@ def simulate(bars, idea, cost_multiplier=1., policy=POLICY):
             pending_exit=True
             halts+=1
         prior_equity=equity
+        if capture:
+            equity_curve.append(equity)
         peak=max(peak,equity)
         dd=max(dd,1-equity/peak)
     if qty:
-        sell(bars[-1].close,bars[-1].time)
+        last = bars[-1]
+        sell(last.close,getattr(last,"close_time",last.time))
+        if capture:
+            equity_curve[-1] = cash
     dd=max(dd,1-cash/peak)
     gain=sum(x for x in pnl if x>0)
     loss=-sum(x for x in pnl if x<0)
-    return {"return":cash-1,"max_drawdown":dd,"trades":len(pnl),
+    summary = {"return":cash-1,"max_drawdown":dd,"trades":len(pnl),
             "profit_factor":gain/loss if loss else None,
             "max_monthly_trades":max(months.values(),default=0),"daily_halts":halts}
+    if capture:
+        losing_streak = longest_loss = 0
+        for profit in pnl:
+            losing_streak = losing_streak+1 if profit < 0 else 0
+            longest_loss = max(longest_loss,losing_streak)
+        wins = sum(profit>0 for profit in pnl)
+        losses = sum(profit<0 for profit in pnl)
+        summary.update(
+            net_profit=cash-1, gross_profit=gain, gross_loss=loss,
+            win_rate=wins/len(pnl) if pnl else None,
+            average_trade=mean(pnl) if pnl else None,
+            expectancy=mean(pnl) if pnl else None,
+            realized_payoff_ratio=(gain/wins)/(loss/losses) if wins and losses else None,
+            recovery_factor=(cash-1)/dd if dd else None,
+            max_consecutive_losses=longest_loss,
+            exposure_fraction=position_bars/len(bars),
+            transaction_costs=costs, events=events, equity=equity_curve,
+            position_returns=trade_r)
+    return summary
 
 def acceptable(m, policy=POLICY):
     return (m["trades"]>=policy.min_trades and m["return"]>0

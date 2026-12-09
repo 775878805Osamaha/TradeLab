@@ -1,0 +1,122 @@
+"""Owner-only local research worker, not a cloud service or scheduler."""
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import stat
+from tempfile import NamedTemporaryFile
+
+from jobs import JobQueue
+from market_data import MAX_BYTES, load_dataset
+from pipeline import arabic_report, canonical, development, scope
+
+
+class LocalLab:
+    def __init__(self, root):
+        self.root=Path(root)
+        self.root.mkdir(mode=0o700,parents=True,exist_ok=True)
+        mode=self.root.lstat().st_mode
+        if not stat.S_ISDIR(mode) or mode & 0o077 or self.root.stat().st_uid != os.getuid():
+            raise ValueError("worker directory must be owner-only (mode 0700)")
+        self.queue=JobQueue(self.root/"jobs.sqlite")
+
+    def put(self, blob):
+        key=sha256(blob).hexdigest()
+        target=self.root/key
+        # Publish a fully written content-addressed file without replacing an
+        # existing artifact even if two workers produce identical output.
+        with NamedTemporaryFile(dir=self.root,delete=False) as temp:
+            try:
+                temp.write(blob)
+                temp.flush()
+                os.fsync(temp.fileno())
+                try:
+                    os.link(temp.name,target)
+                except FileExistsError:
+                    self.get(key,max_bytes=len(blob))
+                directory_fd=os.open(self.root,os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
+            finally:
+                os.unlink(temp.name)
+        return key
+
+    def get(self, key, *,max_bytes=MAX_BYTES):
+        if len(key)!=64 or any(c not in "0123456789abcdef" for c in key):
+            raise ValueError("invalid artifact identifier")
+        fd=os.open(self.root/key,os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd,"rb") as f:
+            blob=f.read(max_bytes+1)
+        if len(blob)>max_bytes or sha256(blob).hexdigest()!=key:
+            raise ValueError("artifact integrity check failed")
+        return blob
+
+    def enqueue_development(self,request_id,csv,manifest,study_bars):
+        data=load_dataset(csv,manifest)
+        expected=data.receipt
+        if type(study_bars) is not int or study_bars<500 or len(data.bars)!=study_bars*4//5:
+            raise ValueError("only the 80% development segment can be queued")
+        # Import immutable copies. Detect changes between check and copy.
+        with Path(csv).open("rb") as f:
+            raw=f.read(MAX_BYTES+1)
+        with Path(manifest).open("rb") as f:
+            meta=f.read(131073)
+        if (len(raw)>MAX_BYTES or len(meta)>131072
+                or expected["sha256"]!=sha256(raw).hexdigest()
+                or expected["manifest_sha256"]!=sha256(meta).hexdigest()):
+            raise ValueError("input changed during enqueue")
+        input_id=self.put(raw)
+        receipt={"study_bars":study_bars,"manifest":self.put(meta),"receipt":expected}
+        plan_id=self.put(canonical(receipt).encode())
+        return self.queue.enqueue(request_id,"development",*scope(data),input_id,plan_id)
+
+    def run_development(self,lease):
+        plan=json.loads(self.get(lease.receipt_sha256,max_bytes=512000))
+        self.get(lease.input_sha256)
+        self.get(plan["manifest"],max_bytes=131072)
+        dataset=load_dataset(self.root/lease.input_sha256,self.root/plan["manifest"])
+        if (dataset.receipt!=plan["receipt"] or dataset.receipt["sha256"]!=lease.input_sha256
+                or scope(dataset)!=(lease.provider,lease.symbol,lease.timeframe)):
+            raise ValueError("queued source does not match its audited receipt")
+        report=development(dataset,plan["study_bars"])
+        report["arabic_report"]=arabic_report(report)
+        report["queue_job_id"]=lease.job_id
+        report["research_spec_sha256"]=lease.receipt_sha256
+        return self.put((canonical(report)+"\n").encode())
+
+    def once(self):
+        return self.queue.run_one({"development":self.run_development},lease_seconds=900)
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--root",required=True,type=Path)
+    commands=p.add_subparsers(dest="command",required=True)
+    q=commands.add_parser("enqueue")
+    for field in ("request_id","csv","manifest"):
+        q.add_argument(field)
+    q.add_argument("--study-bars",type=int,required=True)
+    commands.add_parser("work-once")
+    for name in ("status","result"):
+        commands.add_parser(name).add_argument("job_id")
+    a=p.parse_args()
+    lab=LocalLab(a.root)
+    if a.command=="enqueue":
+        print(lab.enqueue_development(a.request_id,a.csv,a.manifest,a.study_bars))
+    elif a.command=="work-once":
+        print(lab.once() or "")
+    else:
+        state=lab.queue.status(a.job_id)
+        if a.command=="status":
+            print(json.dumps(state,allow_nan=False))
+        elif state and state["state"]=="completed":
+            print(lab.get(state["result_sha256"]).decode(),end="")
+        else:
+            p.error("no completed result")
+
+
+if __name__=="__main__":
+    main()
