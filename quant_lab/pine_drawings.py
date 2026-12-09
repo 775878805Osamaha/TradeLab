@@ -223,6 +223,14 @@ class PineDrawingStore:
             raise PineDrawingError(f"unsupported drawing kind: {kind}")
         return tuple(obj.ref for obj in self._objects[kind].values())
 
+    def xloc_of(self, ref):
+        if not isinstance(ref,PineDrawingRef) or ref._owner is not self._owner:
+            raise PineDrawingError("expected a drawing reference for this store")
+        record=self._objects.get(ref.kind,{}).get(ref.id)
+        if record is None:
+            raise PineDrawingError("drawing no longer exists")
+        return record.fields["xloc"]
+
     def visible(self):
         """JSON-ready copies of renderable objects in global creation order."""
         return sorted(

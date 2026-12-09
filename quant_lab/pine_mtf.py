@@ -107,3 +107,18 @@ class FixedTimeframeFeed:
         if gaps == "on" and (index < 0 or self._opens[index] + self.interval_ms <= start):
             return None
         return self._value(index, offset)
+
+class IncrementalFixedFeed(FixedTimeframeFeed):
+    """Bounded append-only closed evaluation prefix; same alignment implementation."""
+    def __init__(self, interval_ms):
+        super().__init__(interval_ms, ())
+        object.__setattr__(self,"samples",[])
+        object.__setattr__(self,"_opens",[])
+
+    def append(self, sample):
+        if (not isinstance(sample,TimedValue) or type(sample.open_ms) is not int
+                or sample.open_ms % self.interval_ms
+                or self._opens and sample.open_ms<=self._opens[-1]):
+            raise ValueError("invalid incremental requested observation")
+        self.samples.append(sample)
+        self._opens.append(sample.open_ms)

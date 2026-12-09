@@ -2,17 +2,24 @@
 from __future__ import annotations
 
 from collections import deque
+from datetime import datetime, timezone
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import operator
 
-from pine_frontend import MODE_CONSTANTS, REMOTE_NAMES, PineError, compile_pine
+from pine_frontend import (MODE_CONSTANTS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES,
+                           STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, PineError, compile_pine)
+from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS,
+                              TABLE_POINT_CONSTANTS, PineTableStore, PineChartPoint,
+                              call_chart_point, dispatch_point_drawing)
+from pine_strategy import PineBroker, PineBrokerError, StrategyConfig
 from pine_primitives import (COLOR_CONSTANTS, INPUT_NAMES, MISSING, PineColor,
                              bind_args, call_color, call_input, call_string,
                              timeframe_seconds, parse_timestamp)
-from pine_mtf import FixedTimeframeFeed, TimedValue
-from pine_ta import TACall
+from pine_mtf import FixedTimeframeFeed, IncrementalFixedFeed, TimedValue
+from pine_ta_extended import DYNAMIC_EXTREMA, make_ta_call
+from pine_alerts import ALERT_FREQUENCIES, AlertIteration
 from pine_tabular_collections import PineMap, PineMatrix, construct_map, construct_matrix, dispatch_map, dispatch_matrix
 from pine_drawings import DRAWING_CONSTANTS, DRAWING_OPERATIONS, PineDrawingRef, PineDrawingError, PineDrawingStore
 from pine_collections import PineArray, PineCollectionError, ARRAY_FACTORIES, construct_array, dispatch_array
@@ -29,6 +36,12 @@ class Bar:
     close: float
     volume: float
 
+@dataclass(frozen=True)
+class PineTicker:
+    symbol: str
+    modifier: str
+
+
 @dataclass(eq=False)
 class PineObject:
     kind: str
@@ -36,7 +49,7 @@ class PineObject:
 
 
 def ref_type(value):
-    return value.kind if isinstance(value, (PineObject,PineDrawingRef)) else "color" if isinstance(value,PineColor) else None
+    return value.kind if isinstance(value, (PineObject,PineDrawingRef,PineChartPoint)) else "color" if isinstance(value,PineColor) else None
 
 
 def object_ids(values):
@@ -45,18 +58,21 @@ def object_ids(values):
     cells = 0
     while todo:
         value, depth = todo.pop()
-        if not isinstance(value,(PineObject,PineArray,PineMap,PineMatrix,PineDrawingRef)) or id(value) in seen:
+        if not isinstance(value,(PineObject,PineArray,PineMap,PineMatrix,PineDrawingRef,PineChartPoint)) or id(value) in seen:
             continue
         if depth > 32:
             raise PineError("persistent object graph exceeds depth 32")
         seen.add(id(value))
-        if isinstance(value,PineObject):
+        if isinstance(value,(PineObject,PineChartPoint)):
             children=value.fields.values()
         elif isinstance(value,PineMap):
             children=tuple(v for _,v in value.entries)
         elif isinstance(value,PineMatrix):
             children=tuple(v for row in value.row_arrays() for v in row.values)
         elif isinstance(value,PineDrawingRef):
+            children=()
+        elif value.element_type in {"int","float","bool","string","color"}:
+            cells+=len(value)
             children=()
         else:
             children=value.values
@@ -73,6 +89,8 @@ class TickOutput:
     confirmed: bool
     plots: tuple[tuple[str, int | float | None], ...]
     logs: tuple[str, ...]
+    alerts: tuple = ()
+    visuals: tuple = ()
 
 
 def number(value):
@@ -97,11 +115,14 @@ COMPARE = {"==": operator.eq, "!=": operator.ne, "<": operator.lt, "<=": operato
 
 def binary(op, a, b, t):
     if op in COMPARE:
-        # This subset intentionally accepts comparisons involving na only via na().
+        # Comparison expressions are bool in v6 even when their inputs have
+        # no data. A literal na operand is rejected by the frontend.
         if a is None or b is None:
-            raise t.error("compare missing values using na()")
+            return False
         if not (number(a) and number(b) or type(a) is type(b) and type(a) in (bool, str, PineColor) and op in {"==", "!="}):
             raise t.error("unsupported comparison operand types")
+        if number(a) and number(b) and (type(a) is float or type(b) is float):
+            a,b=round(float(a),9),round(float(b),9)
         return COMPARE[op](a, b)
     if a is None or b is None:
         if all(x is None or number(x) for x in (a, b)):
@@ -115,7 +136,7 @@ def binary(op, a, b, t):
         raise t.error("expected numeric operands")
     if op in {"/", "%"} and b == 0:
         return None
-    result = ARITHMETIC[op](a, b)
+    result = a//b if op=="/" and type(a) is type(b) is int and a%b==0 else ARITHMETIC[op](a,b)
     if not number(result):
         raise t.error("numeric result is outside supported range")
     return result
@@ -137,8 +158,15 @@ class PineRuntime:
     snapshots suffice; object semantics are deliberately not implemented.
     """
     def __init__(self, source, *, inputs=None, feeds=None, chart_symbol=None, chart_timeframe=None,
-                 allow_future=False, chart_standard=None):
-        self.program = compile_pine(source)
+                 allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None,
+                 statement_budget=10000, _program=None, _probe=None):
+        self.program = compile_pine(source) if _program is None else _program
+        if type(statement_budget) is not int or not 1000<=statement_budget<=100000:
+            raise PineError("statement_budget must be in [1000,100000]")
+        self.statement_budget=statement_budget
+        self._probe=_probe
+        self.probe_value=None
+        self.remote_contexts={}
         self.inputs=dict(inputs or {})
         if not all(isinstance(k,str) and k for k in self.inputs):
             raise PineError("input overrides use nonempty titles or line:column keys")
@@ -150,6 +178,37 @@ class PineRuntime:
         if chart_standard is not None and type(chart_standard) is not bool:
             raise PineError("chart_standard requires bool when known")
         self.chart_meta={}
+        if symbol_type is not None:
+            if type(symbol_type) is not str or not symbol_type:
+                raise PineError("symbol_type requires explicit nonempty metadata")
+            self.chart_meta["syminfo.type"]=symbol_type
+        if exchange_timezone is not None:
+            if type(exchange_timezone) is not str or not exchange_timezone:
+                raise PineError("exchange_timezone requires explicit nonempty metadata")
+            self.chart_meta["syminfo.timezone"]=exchange_timezone
+        for k,v in (("syminfo.mintick",symbol_mintick),("syminfo.pointvalue",symbol_pointvalue)):
+            if v is not None:
+                if not number(v) or v<=0:
+                    raise PineError(f"{k} requires positive finite metadata")
+                self.chart_meta[k]=v
+        self.broker=None
+        options=dict(self.program.indicator_options)
+        if self.program.statements and self.program.statements[0].expr.value=="strategy":
+            if (options.get("pyramiding",1)!=1 or options.get("commission_type","percent")!="percent"
+                    or options.get("default_qty_type","fixed")!="fixed"
+                    or any(options.get(k,False) is not False for k in
+                           ("calc_on_every_tick","calc_on_order_fills","use_bar_magnifier"))):
+                raise PineError("strategy only supports one entry, fixed sizing, percent fees and bar-close evaluation")
+            if options.get("slippage",0) and symbol_mintick is None:
+                raise PineError("nonzero slippage requires explicit symbol_mintick")
+            try:
+                cfg=StrategyConfig(initial_capital=options.get("initial_capital",100000),
+                    default_qty=options.get("default_qty_value",1),tick_size=symbol_mintick or 0.01,
+                    point_value=symbol_pointvalue or 1,commission_percent=options.get("commission_value",0),
+                    slippage_ticks=options.get("slippage",0),process_orders_on_close=options.get("process_orders_on_close",False))
+                self.broker=PineBroker(cfg)
+            except PineBrokerError as err:
+                raise PineError(str(err)) from err
         if chart_standard is not None:
             self.chart_meta["chart.is_standard"]=chart_standard
         if chart_timeframe:
@@ -191,10 +250,14 @@ class PineRuntime:
                 raise PineError(str(err)) from err
         self.history = {}
         self.expression_history={}
+        self.local_history={}
+        self.alert_once_bar=None
         self.persistent = {}
         self.intrabar = {}
         self.types = {}
         self.ta = {}
+        self.tables=None
+        self.committed_tables=None
         self.drawings=None
         self.committed_drawings=None
         self.drawing_limits={k:v for k,v in self.program.indicator_options if k.endswith("_count")}
@@ -208,6 +271,9 @@ class PineRuntime:
         self.count = 0
         self._depth = {}
         def collect(e):
+            if e.tag=="call" and e.value=="max_bars_back":
+                series,length=e.args
+                self._depth[series.value]=max(self._depth.get(series.value,0),int(length.value))
             if e.tag == "history":
                 name, offset = e.value
                 self._depth[name] = max(self._depth.get(name, 0), offset)
@@ -222,8 +288,10 @@ class PineRuntime:
                     scan(s.body)
                 scan(s.alternative)
         scan(self.program.statements)
+        if _probe is not None:
+            collect(_probe)
 
-    def step(self, bar, *, mode="historical", confirmed=True):
+    def step(self, bar, *, mode="historical", confirmed=True, dataset_last=None, last_confirmed_history=None):
         if mode not in {"historical", "replay", "realtime"} or type(confirmed) is not bool:
             raise PineError("invalid execution mode or confirmed flag")
         if mode != "realtime" and not confirmed:
@@ -251,8 +319,72 @@ class PineRuntime:
         persistent = deepcopy(self.persistent)
         intrabar = deepcopy(self.intrabar)
         types = self.types.copy()
-        ta = deepcopy(self.ta)
-        plots, logs = [], []
+        ta_updates={}
+        local_samples={}
+        local_keys={}
+        alert_eval=None
+
+        if dataset_last is not None:
+            if type(dataset_last) is not bool:
+                raise PineError("dataset_last must be boolean")
+            current["barstate.islast"]=dataset_last
+        if live:
+            current["barstate.islast"]=True
+        if last_confirmed_history is not None:
+            if type(last_confirmed_history) is not bool:
+                raise PineError("last_confirmed_history must be boolean")
+            current["barstate.islastconfirmedhistory"]=last_confirmed_history
+
+        def ta_call(t, fn,args, *, dynamic=False):
+            site=(tuple(callsites),t.line,t.column)
+            # Only the closing execution is persisted; repeated evaluations of
+            # a lexical site in this same bar start from its prior committed state.
+            old=self.ta.get(site)
+            call=deepcopy(old) if old is not None else make_ta_call(fn,dynamic=dynamic)
+            try:
+                out=call.update(*args)
+            except (ValueError,OverflowError) as err:
+                raise t.error(str(err)) from err
+            ta_updates[site]=call
+            return out
+
+        def observe_binding(name):
+            key=local_keys.get(name)
+            depth=self._depth.get(name,0)
+            if key is None or not depth:
+                return
+            v=current[name]
+            if v is not None and type(v) not in (int,float,str,bool,PineColor):
+                return
+            local_samples[key]=(v,depth)
+
+        def alert_call(e):
+            nonlocal alert_eval
+            t=e.token
+            args,kws=args_values(e.args,t)
+            if alert_eval is None:
+                alert_eval=AlertIteration(bar,live,confirmed,self.alert_once_bar==bar.time)
+            try:
+                if e.value=="alert":
+                    p=bind_args(args,kws,("message","freq"),required=1)
+                    alert_eval.emit(p["message"],p.get("freq","once_per_bar"),(t.line,t.column))
+                else:
+                    p=bind_args(args,kws,("condition","title","message"),required=1)
+                    alert_eval.condition(p["condition"],p.get("title",""),p.get("message",""),(t.line,t.column))
+            except ValueError as err:
+                raise t.error(str(err)) from err
+            return None
+        plots, logs, visuals = [], [], []
+        broker=None
+        if self.broker is not None:
+            if live:
+                raise PineError("strategy realtime intrabar execution is not modeled")
+            broker=deepcopy(self.broker)
+            try:
+                broker.on_bar_open(self.count,bar.open)
+                broker.mark_close(self.count,bar.close)
+            except PineBrokerError as err:
+                raise PineError(str(err)) from err
         expression_samples={}
 
         def typed(value,dtype,t):
@@ -260,7 +392,9 @@ class PineRuntime:
                 okay = value is None or isinstance(value,PineArray) and dtype == f"array<{value.element_type}>"
             elif dtype.startswith(("map<","matrix<")):
                 okay=value is None or infer(value)==dtype
-            elif dtype in self.schema or dtype in {"line","box","label"}:
+            elif dtype=="string" and isinstance(value,PineTicker):
+                okay=True
+            elif dtype in self.schema or dtype in {"line","box","label","table","chart.point"}:
                 okay = value is None or ref_type(value) == dtype
             else:
                 okay = (dtype == "float" and number(value)
@@ -274,7 +408,7 @@ class PineRuntime:
             bits = path.split(".")
             obj = current[bits[0]]
             for part in bits[1:]:
-                if not isinstance(obj,PineObject) or part not in obj.fields:
+                if not isinstance(obj,(PineObject,PineChartPoint)) or part not in obj.fields:
                     raise t.error(f"unknown field or invalid receiver: {path}")
                 obj = obj.fields[part]
             return obj
@@ -298,6 +432,41 @@ class PineRuntime:
             return PineObject(kind,{f.name:typed(result[f.name] if f.name in result else evaluate(f.expr),
                                                   f.dtype,f.token) for f in fields})
 
+        def calculated_series(key,feed,symbol,frame,item,gaps,lookahead,security):
+            offset=0
+            if item.tag=="expr_history" and isinstance(item.value,int):
+                offset=item.value
+                item=item.args[0]
+            if (security and lookahead=="on" and feed.interval_ms>bar.time_close-bar.time
+                    and not offset and not self.allow_future):
+                raise ValueError("unoffset higher-timeframe lookahead would expose future data")
+            key=(*key,item.token.line,item.token.column,offset)
+            if key not in self.remote_contexts:
+                if len(self.remote_contexts)>=40:
+                    raise ValueError("requested context budget exhausted")
+                # The child shares grammar/symbol definitions, not chart
+                # variables, intrabar state, broker, alerts, or drawing state.
+                declarations=tuple(x for x in self.program.statements if x.mode in {"type","function","method"})
+                program=replace(self.program,statements=declarations)
+                child=PineRuntime("",inputs=self.inputs,chart_symbol=symbol,chart_timeframe=frame,
+                                  chart_standard=self.chart_meta.get("chart.is_standard"),
+                                  _program=program,_probe=item)
+                self.remote_contexts[key]=(child,IncrementalFixedFeed(feed.interval_ms))
+            child,series=self.remote_contexts[key]
+            cutoff=bar.time_close
+            if security and lookahead=="on" and feed.interval_ms>bar.time_close-bar.time and not offset:
+                cutoff=(bar.time//feed.interval_ms+1)*feed.interval_ms
+            for i in range(child.count,len(feed.samples)):
+                item_bar=feed.samples[i].value
+                if item_bar.time_close>cutoff:
+                    break
+                child.step(item_bar)
+                result=child.probe_value
+                if result is not None and type(result) not in (int,float,str,bool,PineColor):
+                    raise ValueError("requested expressions must return scalar components in this subset")
+                series.append(TimedValue(item_bar.time,result))
+            return series,offset
+
         def request(e):
             t=e.token
             security=e.value=="request.security"
@@ -308,7 +477,8 @@ class PineRuntime:
                 args[key]=expr if key=="expression" else evaluate(expr)
             if live:
                 raise t.error("realtime request merging is not implemented")
-            symbol=args["symbol"] or self.chart_symbol
+            ticker=args["symbol"] or self.chart_symbol
+            symbol=ticker.symbol if isinstance(ticker,PineTicker) else ticker
             frame=args["timeframe"] or self.chart_timeframe
             if not isinstance(symbol,str) or not symbol:
                 raise t.error("request requires a bound symbol")
@@ -317,31 +487,58 @@ class PineRuntime:
                 feed=self.feeds.get(context)
                 if feed is None:
                     raise ValueError("requested feed unavailable; no fallback")
+                if isinstance(ticker,PineTicker):
+                    context=(*context,ticker.modifier)
+                    if context not in self.remote_series:
+                        samples=[]
+                        prior=None
+                        for sample in feed.samples:
+                            b=sample.value
+                            closing=(b.open+b.high+b.low+b.close)/4
+                            opening=(b.open+b.close)/2 if prior is None else (prior.open+prior.close)/2
+                            new=Bar(b.time,b.time_close,opening,max(b.high,opening,closing),min(b.low,opening,closing),closing,b.volume)
+                            samples.append(TimedValue(b.time,new))
+                            prior=new
+                        self.remote_series[context]=FixedTimeframeFeed(feed.interval_ms,tuple(samples))
+                    feed=self.remote_series[context]
                 selection=args["expression"]
                 items=selection.args if selection.tag=="tuple" else (selection,)
                 values=[]
                 for item in items:
-                    name,offset=item.value if item.tag=="history" else (item.value,0)
-                    key=(*context,name)
-                    if key not in self.remote_series:
-                        self.remote_series[key]=FixedTimeframeFeed(feed.interval_ms,tuple(
-                            TimedValue(sample.open_ms,i if name=="bar_index" else getattr(sample.value,name))
-                            for i,sample in enumerate(feed.samples)))
-                    series=self.remote_series[key]
+                    # Keep observation offsets and fixed alignment identical for
+                    # raw and evaluated feeds; do not read arbitrary future rows.
+                    if item.tag in {"name","history"} and (
+                            item.value[0] if item.tag=="history" else item.value) in {"open","high","low","close","volume","time","time_close","bar_index"}:
+                        name,offset=item.value if item.tag=="history" else (item.value,0)
+                        key=(*context,name)
+                        if key not in self.remote_series:
+                            self.remote_series[key]=FixedTimeframeFeed(feed.interval_ms,tuple(
+                                TimedValue(sample.open_ms,i if name=="bar_index" else getattr(sample.value,name))
+                                for i,sample in enumerate(feed.samples)))
+                        series=self.remote_series[key]
+                    else:
+                        name=None
+                        series,offset=calculated_series(context,feed,symbol,frame,item,args.get("gaps","off"),
+                                                        args.get("lookahead","off"),security)
                     if security:
                         v=series.security(bar.time,bar.time_close-bar.time,gaps=args.get("gaps","off"),
                                           lookahead=args.get("lookahead","off"),offset=offset,
                                           allow_future=self.allow_future)
-                    elif offset:
-                        key=(*context,name,offset)
-                        if key not in self.remote_series:
-                            self.remote_series[key]=FixedTimeframeFeed(feed.interval_ms,tuple(
-                                TimedValue(sample.open_ms,None if i<offset else series.samples[i-offset].value)
-                                for i,sample in enumerate(series.samples)))
-                        v=self.remote_series[key].lower_tf(bar.time,bar.time_close-bar.time)
                     else:
-                        v=series.lower_tf(bar.time,bar.time_close-bar.time)
-                    values.append(v if security else PineArray("int" if name in {"time","time_close","bar_index"} else "float",v))
+                        if offset:
+                            chart_width=bar.time_close-bar.time
+                            if series.interval_ms>chart_width:
+                                raise ValueError("lower_tf does not accept a higher timeframe")
+                            i,j=series._indices(bar.time,bar.time_close)
+                            v=tuple(series._value(k,offset) for k in range(i,j))
+                        else:
+                            v=series.lower_tf(bar.time,bar.time_close-bar.time)
+                        typ="int" if name in {"time","time_close","bar_index"} else "float"
+                        if name is None:
+                            nonmissing=next((x for x in v if x is not None),None)
+                            typ=infer(nonmissing) or "float"
+                        v=PineArray(typ,v,reference_type=ref_type)
+                    values.append(v)
                 return tuple(values) if selection.tag=="tuple" else values[0]
             except (ValueError,OverflowError) as err:
                 raise t.error(str(err)) from err
@@ -370,18 +567,35 @@ class PineRuntime:
                 self.drawings.restore(self.committed_drawings)
             return self.drawings
 
+        table_previous=None
+        def table_store():
+            nonlocal table_previous
+            if self.tables is None:
+                self.tables=PineTableStore()
+                self.committed_tables=self.tables.snapshot()
+            if table_previous is None:
+                table_previous=self.tables.snapshot()
+                self.tables.restore(self.committed_tables)
+            return self.tables
+
         def invoke_drawing(name,pos,kwargs,t):
             def normalize(x):
                 return "#{:02X}{:02X}{:02X}{:02X}".format(x.r,x.g,x.b,x.a) if isinstance(x,PineColor) else x
             try:
-                return drawing_store().call(name,tuple(map(normalize,pos)),
-                    {k:normalize(v) for k,v in kwargs.items()},bar_index=self.count)
+                pos=tuple(map(normalize,pos))
+                kwargs={k:normalize(v) for k,v in kwargs.items()}
+                if name in TABLE_OPERATIONS:
+                    return table_store().call(name,pos,kwargs,bar_index=self.count)
+                if name in POINT_OPERATIONS:
+                    return call_chart_point(name,pos,kwargs,bar_index=self.count,bar_time=bar.time)
+                store=drawing_store()
+                return dispatch_point_drawing(store,name,pos,kwargs,bar_index=self.count,xloc_of=store.xloc_of) if name in POINT_DRAWING_OPERATIONS else store.call(name,pos,kwargs,bar_index=self.count)
             except PineDrawingError as error:
                 raise t.error(str(error)) from error
 
         function_depth=0
         callsites=[]
-        def user_invoke(candidates,pos,kws,t):
+        def user_invoke(candidates,pos,kws,t,*,fallback=False):
             nonlocal function_depth
             selected=[]
             for f in candidates:
@@ -404,15 +618,28 @@ class PineRuntime:
                 except (ValueError,OverflowError):
                     continue
             selected.sort(key=lambda r:r[0])
+            if not selected and fallback:
+                return MISSING
             if not selected or len(selected)>1 and selected[0][0]==selected[1][0]:
                 raise t.error("no unique matching user overload")
             _,f,binding=selected[0]
             if function_depth>=16:
                 raise t.error("user function exceeds call depth")
-            saved={n:current.get(n,MISSING) for n in binding}
+            hidden=set(local_keys)|set(binding)
+            saved={n:bindings_snapshot(n) for n in hidden}
+            for n in hidden:
+                if n in global_values and n not in binding:
+                    current[n]=global_values[n]
+                    for m in (modes,bank_keys,types):
+                        m.pop(n,None)
+                    local_keys.pop(n,None)
+                else:
+                    restore_binding(n,(MISSING,)*5)
             current.update(binding)
             function_depth+=1
             callsites.append((t.line,t.column))
+            for n in binding:
+                local_keys[n]=("param",tuple(callsites),n)
             try:
                 if f.expr.tag=="function_block":
                     result=[None]
@@ -421,17 +648,20 @@ class PineRuntime:
                     return result[0]
                 return evaluate(f.expr)
             finally:
+                for n in binding:
+                    observe_binding(n)
                 function_depth-=1
                 callsites.pop()
-                for name,val in saved.items():
-                    if val is MISSING:
-                        current.pop(name)
-                    else:
-                        current[name]=val
+                for n,receipt in saved.items():
+                    restore_binding(n,receipt)
 
         def invoke_postfix(obj,method,pos,kws,t):
             if ("method",method) in self.functions:
-                return user_invoke(self.functions[("method",method)],(obj,*pos),kws,t)
+                result=user_invoke(self.functions[("method",method)],(obj,*pos),kws,t,fallback=True)
+                if result is not MISSING:
+                    return result
+            if isinstance(obj,PineChartPoint) and method=="copy":
+                return invoke_drawing("chart.point.copy",(obj,*pos),kws,t)
             if isinstance(obj,PineDrawingRef):
                 return invoke_drawing(obj.kind+"."+method,(obj,*pos),kws,t)
             if kws:
@@ -447,13 +677,48 @@ class PineRuntime:
             except PineCollectionError as error:
                 raise t.error(str(error)) from error
 
+        def session_time(name,args,kws,t):
+            p=bind_args(args,kws,("timeframe","session","timezone"))
+            frame=p.get("timeframe") or self.chart_timeframe
+            interval=bar.time_close-bar.time
+            if frame and frame.endswith(("W","M")):
+                raise t.error("exchange-calendar weeks/months are not implemented")
+            width=timeframe_seconds(frame)*1000 if frame else interval
+            if width<interval or width%interval or bar.time%interval:
+                raise t.error("time() only supports fixed aligned UTC upper/equal frames")
+            opened=bar.time//width*width
+            session=p.get("session")
+            if session and session!="24x7":
+                if p.get("timezone")!="UTC" or width!=interval:
+                    raise t.error("session time only supports explicit UTC and chart resolution")
+                from pine_primitives import valid_session
+                valid_session(session)
+                hhmm,_,days=session.partition(":")
+                dt=datetime.fromtimestamp(bar.time/1000,timezone.utc)
+                minute=dt.hour*60+dt.minute
+                day=(dt.weekday()+1)%7+1
+                def span(x):
+                    a,b=x.split("-")
+                    x,y=int(a[:2])*60+int(a[2:]),int(b[:2])*60+int(b[2:])
+                    inside=x<=minute<y if x<y else minute>=x or minute<y
+                    # Pine overnight session day is the day the session ends.
+                    d=day if x<y or minute<y else day%7+1
+                    if x==y and x==0:
+                        d=day
+                    return inside and (not days or str(d) in days)
+                if not any(span(x) for x in hhmm.split(",")):
+                    return None
+            elif p.get("timezone") not in (None,"UTC"):
+                raise t.error("timezone conversion not implemented")
+            return opened if name=="time" else opened+width
+
         def evaluate(e):
             t = e.token
             if e.tag == "lit":
                 return e.value
             if e.tag=="field":
                 receiver=evaluate(e.args[0])
-                if not isinstance(receiver,PineObject) or e.value not in receiver.fields:
+                if not isinstance(receiver,(PineObject,PineChartPoint)) or e.value not in receiver.fields:
                     raise t.error(f"unknown field: {e.value}")
                 return receiver.fields[e.value]
             if e.tag=="invoke":
@@ -467,7 +732,7 @@ class PineRuntime:
                 offset=e.value if e.value is not None else evaluate(e.args[1])
                 if type(offset) is not int or not 0<=offset<=5000:
                     raise t.error("history offset must be an int in [0, 5000]")
-                key=(t.line,t.column)
+                key=(tuple(callsites),t.line,t.column)
                 expression_samples[key]=(value,5000 if e.value is None else offset)
                 history=self.expression_history.get(key,())
                 return value if offset==0 else history[-offset] if len(history)>=offset else False if type(value) is bool else None
@@ -480,6 +745,28 @@ class PineRuntime:
                     raise t.error("numeric literal is outside supported range")
                 return value
             if e.tag == "name":
+                if e.value in STRATEGY_CONSTANTS:
+                    return STRATEGY_CONSTANTS[e.value]
+                if e.value in VISUAL_CONSTANTS:
+                    return VISUAL_CONSTANTS[e.value]
+                if e.value in STRATEGY_VALUES:
+                    if broker is None:
+                        raise t.error("strategy state unavailable")
+                    k=e.value[9:]
+                    if k=="opentrades":
+                        return int(bool(broker.position_size))
+                    if k=="closedtrades":
+                        return len(broker.closed_trades)
+                    value=getattr(broker,k)
+                    return None if value is None else float(value)
+                if e.value in TABLE_POINT_CONSTANTS:
+                    return TABLE_POINT_CONSTANTS[e.value]
+                if e.value=="format.mintick":
+                    return "format.mintick"
+                if e.value=="ta.tr":
+                    return ta_call(t,"tr",(bar.high,bar.low,bar.close,False))
+                if e.value in ALERT_FREQUENCIES:
+                    return ALERT_FREQUENCIES[e.value]
                 if e.value in COLOR_CONSTANTS:
                     return COLOR_CONSTANTS[e.value]
                 if e.value in MODE_CONSTANTS:
@@ -494,6 +781,74 @@ class PineRuntime:
                 if "." in e.value and e.value.split(".",1)[0] in current:
                     return field_value(e.value,t)
                 raise t.error(f"context value unavailable: {e.value}")
+            if e.tag=="call" and e.value in {"time","time_close"}:
+                try:
+                    p,k=args_values(e.args,t)
+                    return session_time(e.value,p,k,t)
+                except (ValueError,OverflowError) as err:
+                    if isinstance(err,PineError):
+                        raise
+                    raise t.error(str(err)) from err
+            if e.tag=="call" and e.value=="max_bars_back":
+                return None  # validated compile-time storage directive
+            if e.tag=="call" and e.value in STRATEGY_COMMANDS:
+                k=e.value.split(".")[1]
+                if broker is None:
+                    raise t.error("strategy emulator unavailable")
+                names={"entry":("id","direction","qty"),"close":("id","qty","immediately"),
+                       "close_all":("immediately",),"cancel":("id",),"cancel_all":()}[k]
+                required={"entry":2,"close":1,"cancel":1,"close_all":0,"cancel_all":0}[k]
+                args,kws=args_values(e.args,t)
+                try:
+                    return getattr(broker,k)(**bind_args(args,kws,names,required=required))
+                except (PineBrokerError,ValueError) as err:
+                    raise t.error(str(err)) from err
+            if e.tag=="call" and e.value=="plot":
+                if len(e.args)<=2 and all(a.tag!="kw" for a in e.args):
+                    v=evaluate(e.args[0])
+                    title=evaluate(e.args[1]) if len(e.args)==2 else "Plot"
+                    if v is not None and not number(v) or type(title) is not str:
+                        raise t.error("plot requires numeric series and literal title")
+                    plots.append((title,v))
+                    return None
+                pos,kw=args_values(e.args,t)
+                try:
+                    fields=bind_args(pos,kw,("series","title","color","linewidth","style","trackprice","histbase","offset","join","editable"),
+                                    required=1,extras=("show_last","display","format","precision","force_overlay"))
+                    v=fields["series"]
+                    title=fields.get("title","Plot")
+                    if v is not None and not number(v) or type(title) is not str:
+                        raise ValueError("plot requires numeric series and literal title")
+                    if fields.get("color") is not None and not isinstance(fields["color"],PineColor):
+                        raise ValueError("plot color must be color or na")
+                    plots.append((title,v))
+                    if any(k not in ("series","title") for k in fields):
+                        visuals.append(("plot",tuple(fields.items())))
+                except ValueError as err:
+                    raise t.error(str(err)) from err
+                return None
+            if e.tag=="call" and e.value in OUTPUT_CALLS:
+                pos,kw=args_values(e.args,t)
+                marker=e.value in {"plotshape","plotchar"}
+                names=("series","title","char" if e.value=="plotchar" else "style","location","color","offset","text","textcolor","size") if marker else ("color","offset","editable","show_last","title")
+                try:
+                    fields=bind_args(pos,kw,names,required=1)
+                    if marker:
+                        active=fields["series"]
+                        if active is not None and type(active) is not bool and not number(active):
+                            raise ValueError("marker series must be bool, numeric, or na")
+                    else:
+                        active=fields["color"]
+                        if active is not None and not isinstance(active,PineColor):
+                            raise ValueError("color output requires color or na")
+                    if len(visuals)>=256:
+                        raise ValueError("visual receipt limit exceeded")
+                    visuals.append((e.value,tuple(fields.items())))
+                except ValueError as err:
+                    raise t.error(str(err)) from err
+                return None
+            if e.tag=="call" and e.value in {"alert","alertcondition"}:
+                return alert_call(e)
             if e.tag=="call" and ("function",e.value) in self.functions:
                 pos,kws=args_values(e.args,t)
                 return user_invoke(self.functions[("function",e.value)],pos,kws,t)
@@ -513,7 +868,7 @@ class PineRuntime:
                     return construct_matrix(name,*typespec,*pos,reference_type=ref_type)
                 except (ValueError,TypeError) as error:
                     raise t.error(str(error)) from error
-            if e.tag=="call" and e.value in DRAWING_OPERATIONS:
+            if e.tag=="call" and e.value in DRAWING_OPERATIONS | TABLE_OPERATIONS | POINT_OPERATIONS | POINT_DRAWING_OPERATIONS:
                 pos,kws=args_values(e.args,t)
                 return invoke_drawing(e.value,pos,kws,t)
             if e.tag=="call" and e.value.startswith(("map.","matrix.")):
@@ -538,6 +893,23 @@ class PineRuntime:
                     if prefix=="str":
                         if name=="tonumber" and args==(None,):
                             return None
+                        if name=="tostring" and kws.get("format",args[1] if len(args)>1 else None)=="format.mintick":
+                            market_tick=self.chart_meta.get("syminfo.mintick")
+                            if market_tick is None:
+                                raise ValueError("format.mintick requires explicit symbol_mintick")
+                            val=kws.get("value",args[0] if args else None)
+                            if val is None:
+                                return "NaN"
+                            if not number(val):
+                                raise ValueError("format.mintick requires a numeric value")
+                            from decimal import Decimal, ROUND_HALF_UP
+                            tick=Decimal(str(market_tick)).normalize()
+                            return format((Decimal(str(val))/tick).quantize(Decimal("1"),rounding=ROUND_HALF_UP)*tick,"f")
+                        if name=="format_time" and len(args)<3 and "timezone" not in kws:
+                            zone=self.chart_meta.get("syminfo.timezone")
+                            if zone is None:
+                                raise ValueError("str.format_time requires an explicit or exchange timezone")
+                            kws["timezone"]=zone
                         return call_string(name,args,kws)
                     if prefix=="input" and name in INPUT_NAMES:
                         title=kws.get("title",args[1] if len(args)>1 else "")
@@ -570,11 +942,11 @@ class PineRuntime:
                     return constants[name] if offset<=self.count else None
                 if name not in current:
                     raise t.error(f"context history unavailable: {name}")
-                if isinstance(current[name], (PineArray,PineObject,PineMap,PineMatrix,PineDrawingRef)) or types.get(name,"").startswith("array<") or types.get(name) in self.schema:
+                if isinstance(current[name], (PineArray,PineObject,PineMap,PineMatrix,PineDrawingRef,PineChartPoint)) or types.get(name,"").startswith("array<") or types.get(name) in self.schema:
                     raise t.error("history of collection IDs is not implemented")
                 if offset == 0:
                     return current[name]
-                series = self.history.get(name, ())
+                series = self.local_history.get(local_keys[name],()) if name in local_keys else self.history.get(name, ())
                 if len(series) >= offset:
                     return series[-offset]
                 return False if type(current[name]) is bool else None
@@ -603,7 +975,10 @@ class PineRuntime:
                     obj=field_value(receiver,t)
                     if ("method",method) in self.functions:
                         pos,kws=args_values(e.args,t)
-                        return user_invoke(self.functions[("method",method)],(obj,*pos),kws,t)
+                        return invoke_postfix(obj,method,pos,kws,t)
+                    if isinstance(obj,PineChartPoint) and method=="copy":
+                        pos,kws=args_values(e.args,t)
+                        return invoke_drawing("chart.point.copy",(obj,*pos),kws,t)
                     if isinstance(obj,PineDrawingRef):
                         pos,kws=args_values(e.args,t)
                         return invoke_drawing(obj.kind+"."+method,(obj,*pos),kws,t)
@@ -636,19 +1011,15 @@ class PineRuntime:
             name = e.value
             if e.tag == "call" and name.startswith("ta."):
                 fn = name[3:]
-                key = (t.line,t.column)
-                if key not in ta:
-                    ta[key] = TACall(fn)
                 if fn == "atr" and len(v) == 1:
                     v = (bar.high,bar.low,bar.close,*v)
                 elif fn in {"highest","highestbars","lowest","lowestbars"} and len(v) == 1:
                     v = (bar.high if fn.startswith("highest") else bar.low,*v)
                 elif fn in {"pivothigh","pivotlow"} and len(v) == 2:
                     v = (bar.high if fn == "pivothigh" else bar.low,*v)
-                try:
-                    return ta[key].update(*v)
-                except (ValueError, OverflowError) as error:
-                    raise t.error(str(error)) from error
+                if fn in {"tr","supertrend"}:
+                    v=(bar.high,bar.low,bar.close,*v)
+                return ta_call(t,fn,v,dynamic=fn in DYNAMIC_EXTREMA and e.args[-1].tag!="number")
             try:
                 if e.tag == "array_ctor":
                     if v and type(v[0]) is int and v[0] > 10000:
@@ -688,6 +1059,21 @@ class PineRuntime:
                 if not number(a) and not (name=="bool" and type(a) is bool):
                     raise t.error(f"{name} cast requires a numeric operand")
                 return {"bool":bool,"int":int,"float":float}[name](a)
+            elif name in {"ticker.standard","ticker.heikinashi"}:
+                raw=v[0].symbol if isinstance(v[0],PineTicker) else v[0]
+                if type(raw) is not str or not __import__("re").fullmatch(r"[A-Za-z0-9_.-]+:[A-Za-z0-9_./!-]+",raw):
+                    raise t.error("ticker transformation requires a known standard symbol identifier")
+                return raw if name=="ticker.standard" else PineTicker(raw,"heikinashi")
+            elif name in {"math.floor","math.ceil"}:
+                a=v[0]
+                if a is None:
+                    return None
+                if not number(a):
+                    raise t.error("integer rounding requires numeric input")
+                rounded=(math.floor if name=="math.floor" else math.ceil)(a)
+                if not number(rounded):
+                    raise t.error("rounded value outside supported integer range")
+                return rounded
             elif name=="timestamp":
                 try:
                     return parse_timestamp(v[0])
@@ -713,7 +1099,22 @@ class PineRuntime:
 
         modes = {}
         bank_keys={}
-        remaining = 10000
+        frames=[]
+        global_values={}
+        def bindings_snapshot(key):
+            return tuple(m.get(key,MISSING) for m in (current,types,modes,bank_keys,local_keys))
+        def restore_binding(key, state):
+            for m,value in zip((current,types,modes,bank_keys,local_keys),state):
+                if value is MISSING:
+                    m.pop(key,None)
+                else:
+                    m[key]=value
+        def local_binding(key):
+            frames[-1][key]=bindings_snapshot(key)
+            for m in (types,modes,bank_keys,local_keys):
+                m.pop(key,None)
+
+        remaining = self.statement_budget
         def spend(stmt):
             nonlocal remaining
             remaining -= 1
@@ -723,13 +1124,58 @@ class PineRuntime:
         def infer(value):
             if isinstance(value,PineArray):
                 return f"array<{value.element_type}>"
-            if isinstance(value,(PineObject,PineDrawingRef)):
+            if isinstance(value,PineTicker):
+                return "string"
+            if isinstance(value,(PineObject,PineDrawingRef,PineChartPoint)):
                 return value.kind
             if isinstance(value,PineMap):
                 return f"map<{value.key_type},{value.value_type}>"
             if isinstance(value,PineMatrix):
                 return f"matrix<{value.element_type}>"
             return {int:"int",float:"float",bool:"bool",str:"string",PineColor:"color"}.get(type(value))
+
+        def inferred_expression(e):
+            if e.tag=="name":
+                name,*members=e.value.split(".")
+                dtype=types.get(name) or infer(current.get(name))
+                for member in members:
+                    if dtype=="chart.point":
+                        dtype={"time":"int","index":"int","price":"float"}.get(member)
+                    else:
+                        dtype=next((f.dtype for f in self.schema.get(dtype,()) if f.name==member),None)
+                return dtype
+            if e.tag=="field":
+                root=inferred_expression(e.args[0])
+                return ({"time":"int","index":"int","price":"float"}.get(e.value) if root=="chart.point"
+                        else next((f.dtype for f in self.schema.get(root,()) if f.name==e.value),None))
+            if e.tag=="number":
+                return "int" if e.value.isdigit() else "float"
+            if e.tag=="lit":
+                return infer(e.value)
+            if e.tag=="choice":
+                yes,no=map(inferred_expression,e.args[1:])
+                if yes==no:
+                    return yes
+                # A missing arm does not erase the typed arm.
+                if not yes or not no:
+                    return yes or no
+                if {yes,no}=={"int","float"}:
+                    return "float"
+            if e.tag in {"history","dynamic_history"}:
+                key=e.value[0] if e.tag=="history" else e.value
+                return types.get(key) or infer(current.get(key))
+            if e.tag=="expr_history":
+                return inferred_expression(e.args[0])
+            if e.tag=="call":
+                if e.value in {"bool","float","int"}:
+                    return e.value
+                if e.value in {"line.new","box.new","label.new","table.new"}:
+                    return e.value.split(".")[0]
+                if e.value in {"str.tonumber","color.r","color.g","color.b","color.t"}:
+                    return "float"
+                if e.value in {"str.length","str.pos","time","time_close","math.floor","math.ceil"}:
+                    return "int"
+            return None
 
         def switch_value(s):
             key=evaluate(s.expr.args[0]) if s.expr.args else MISSING
@@ -765,28 +1211,37 @@ class PineRuntime:
             if "." in key:
                 base,field=key.rsplit(".",1)
                 obj=field_value(base,s.token)
-                if not isinstance(obj,PineObject) or field not in obj.fields:
+                if not isinstance(obj,(PineObject,PineChartPoint)) or field not in obj.fields:
                     raise s.token.error("invalid field update")
                 value=right(s)
                 if s.mode!=":=":
                     value=binary(s.mode[0],obj.fields[field],value,s.token)
-                spec=next(f for f in self.schema[obj.kind] if f.name==field)
-                obj.fields[field]=typed(value,spec.dtype,s.token)
+                if isinstance(obj,PineChartPoint):
+                    try:
+                        obj.set_field(field,value)
+                    except PineDrawingError as err:
+                        raise s.token.error(str(err)) from err
+                else:
+                    spec=next(f for f in self.schema[obj.kind] if f.name==field)
+                    obj.fields[field]=typed(value,spec.dtype,s.token)
                 return
             if s.mode in {"=", "var", "varip", "const"}:
-                modes[key] = s.mode
-                bank_keys[key]=("local",tuple(callsites),s.token.line,s.token.column) if local else key
+                cache=("local",tuple(callsites),s.token.line,s.token.column) if local else key
                 bank = persistent if s.mode == "var" else intrabar
-                cache=bank_keys[key]
-                value = bank[cache] if s.mode in {"var", "varip"} and cache in bank else right(s)
+                value=bank[cache] if s.mode in {"var","varip"} and cache in bank else right(s)
+                if local:
+                    local_binding(key)
+                    local_keys[key]=cache
+                modes[key]=s.mode
+                bank_keys[key]=cache
             else:
                 value = right(s)
                 if s.mode != ":=":
                     value = binary(s.mode[0], current[key], value, s.token)
             dtype = types.get(key) or s.dtype
             if dtype is None:
-                dtype = infer(value)
-                if value is None and s.expr.tag == "call" and s.expr.value.startswith("ta."):
+                dtype = infer(value) or inferred_expression(s.expr)
+                if value is None and dtype is None and s.expr.tag == "call" and s.expr.value.startswith("ta."):
                     target = s.expr.value
                     if target != "ta.change":
                         dtype = "int" if target.endswith("bars") else "float"
@@ -798,19 +1253,23 @@ class PineRuntime:
                     dtype = value.kind
                 elif dtype is None:
                     raise s.token.error("scalar or reference value required; use destructuring for tuples")
-            if modes[key] == "const" and (dtype.startswith(("array<","map<","matrix<")) or dtype in self.schema or dtype in {"line","box","label"}):
+            if modes[key] == "const" and (dtype.startswith(("array<","map<","matrix<")) or dtype in self.schema or dtype in {"line","box","label","table","chart.point"}):
                 raise s.token.error("const reference bindings are not implemented")
-            if modes[key] == "varip" and (dtype in self.schema or dtype in {"line","box","label"} or dtype.startswith(("map<","matrix<"))):
+            if modes[key] == "varip" and (dtype in self.schema or dtype in {"line","box","label","table","chart.point"} or dtype.startswith(("map<","matrix<"))):
                 raise s.token.error("varip object fields are not implemented")
             value = typed(value,dtype,s.token)
             current[key], types[key] = value, dtype
+            if key not in local_keys:
+                global_values[key]=value
             if modes[key] == "var":
                 persistent[bank_keys[key]] = value
             if modes[key] == "varip":
                 intrabar[bank_keys[key]] = value
 
         def block(statements, local=False, result=None):
-            names = set(current) if local else None
+            frame={} if local else None
+            if local:
+                frames.append(frame)
             try:
                 for ix,stmt in enumerate(statements):
                     spend(stmt)
@@ -824,12 +1283,18 @@ class PineRuntime:
                         for key,value in zip(keys,values):
                             if key=="_":
                                 continue
+                            if local:
+                                local_binding(key)
                             k=types.get(key) or infer(value)
                             if k is not None:
                                 value=typed(value,k,stmt.token)
                                 types[key]=k
                             modes[key]="="
+                            if local:
+                                local_keys[key]=("tuple",tuple(callsites),stmt.token.line,stmt.token.column,key)
                             current[key]=value
+                            if not local:
+                                global_values[key]=value
                         continue
                     if stmt.mode in {"type","function","method"}:
                         continue
@@ -862,6 +1327,9 @@ class PineRuntime:
                             iterable=enumerate(source.row_arrays())
                         else:
                             raise stmt.token.error("for-in expects an array, map, or matrix ID")
+                        saved_loop={key:bindings_snapshot(key) for key in keys}
+                        for key in keys:
+                            local_keys[key]=("loop",tuple(callsites),stmt.token.line,stmt.token.column,key)
                         try:
                             for index,item in iterable:
                                 spend(stmt)
@@ -875,14 +1343,18 @@ class PineRuntime:
                                 if signal == "break":
                                     break
                         finally:
-                            for key in keys:
-                                current.pop(key,None)
+                            for key,old in saved_loop.items():
+                                if key in current:
+                                    observe_binding(key)
+                                restore_binding(key,old)
                     elif stmt.mode == "for":
                         start, end, step = map(evaluate,stmt.expr.args)
                         if not all(type(n) is int for n in (start,end,step)) or step <= 0:
                             raise stmt.token.error("for requires integer bounds and a positive step")
                         direction = 1 if start <= end else -1
                         key = stmt.expr.value
+                        old_counter=bindings_snapshot(key)
+                        local_keys[key]=("loop",tuple(callsites),stmt.token.line,stmt.token.column,key)
                         current[key] = start
                         try:
                             while direction * (current[key]-end) <= 0:
@@ -897,24 +1369,27 @@ class PineRuntime:
                                 if type(end) is not int:
                                     raise stmt.token.error("for bound must remain integer")
                         finally:
-                            current.pop(key,None)
+                            observe_binding(key)
+                            restore_binding(key,old_counter)
                     elif stmt.name is not None:
                         assignment(stmt,local)
-                    elif not (stmt.expr.tag=="call" and stmt.expr.value=="indicator"):
+                    elif not (stmt.expr.tag=="call" and stmt.expr.value in {"indicator","strategy"}):
                         v=right(stmt)
                         if capture is not None:
                             capture[0]=v
             finally:
-                if names is not None:
-                    for key in current.keys()-names:
-                        current.pop(key)
-                        types.pop(key,None)
-                        modes.pop(key,None)
-                        bank_keys.pop(key,None)
+                if frame is not None:
+                    for key,saved in reversed(tuple(frame.items())):
+                        observe_binding(key)
+                        restore_binding(key,saved)
+                    frames.pop()
         if self.drawings is not None:
             drawing_store()
+        if self.tables is not None:
+            table_store()
         try:
             block(self.program.statements)
+            probe_result=evaluate(self._probe) if self._probe is not None else None
             if object_ids(persistent.values()) & object_ids(intrabar.values()):
                 raise PineError("sharing a reference across var and varip is not implemented")
             if any(isinstance(item,PineObject) for value in intrabar.values()
@@ -923,11 +1398,19 @@ class PineRuntime:
             if any(isinstance(item,PineDrawingRef) for value in intrabar.values()
                    if isinstance(value,PineArray) for item in value.values):
                 raise PineError("varip arrays of drawing references are not implemented")
+            if broker is not None:
+                broker.on_bar_close(self.count,bar.close)
         except Exception:
             if drawing_previous is not None:
                 self.drawings.restore(drawing_previous)
+            if table_previous is not None:
+                self.tables.restore(table_previous)
             raise
         if confirmed:
+            if broker is not None:
+                self.broker=broker
+            if table_previous is not None:
+                self.committed_tables=self.tables.snapshot()
             if drawing_previous is not None:
                 self.committed_drawings=self.drawings.snapshot()
             for key,(sample,depth) in expression_samples.items():
@@ -935,13 +1418,19 @@ class PineRuntime:
                     self.expression_history.setdefault(key,deque(maxlen=depth)).append(sample)
             for name, incoming in current.items():
                 depth = self._depth.get(name, 0)
-                if depth and not isinstance(incoming,(PineArray,PineObject,PineMap,PineMatrix,PineDrawingRef)):
+                if depth and not isinstance(incoming,(PineArray,PineObject,PineMap,PineMatrix,PineDrawingRef,PineChartPoint)):
                     self.history.setdefault(name, deque(maxlen=depth)).append(incoming)
             self.persistent, self.last_close, self.pending = persistent, bar.time_close, None
-            self.ta = ta
+            self.ta.update(ta_updates)
+            for key,(sample,depth) in local_samples.items():
+                self.local_history.setdefault(key,deque(maxlen=depth)).append(sample)
             self.last_open_width = bar.time_close-bar.time
             self.count += 1
         else:
             self.pending = bar
         self.intrabar, self.types = intrabar, types
-        return TickOutput(self.count - int(confirmed), confirmed, tuple(plots), tuple(logs))
+        self.probe_value=probe_result
+        if alert_eval is not None and alert_eval.once_already:
+            self.alert_once_bar=bar.time
+        return TickOutput(self.count - int(confirmed), confirmed, tuple(plots), tuple(logs),
+                          tuple(alert_eval.events) if alert_eval is not None else (),tuple(visuals))

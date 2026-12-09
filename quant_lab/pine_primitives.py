@@ -1,6 +1,7 @@
 """Bounded Pine v6 color, input and string primitives, independent of chart/UI."""
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import math
 import re
@@ -152,12 +153,39 @@ def _format_simple(args):
 
 
 STRING_NAMES={"tostring","tonumber","format","split","replace_all","trim","contains","length",
-              "startswith","endswith","lower","upper","substring","pos"}
+              "format_time","startswith","endswith","lower","upper","substring","pos"}
 COLOR_NAMES={"new","rgb","r","g","b","t"}
 INPUT_NAMES={"int","float","bool","string","color","symbol","timeframe","session","time"}
 
 
 def call_string(name,args,kwargs):
+    if name=="format_time":
+        p=bind_args(args,kwargs,("time","format","timezone"),required=1)
+        stamp=p["time"]
+        if stamp is None:
+            return "NaN"
+        if type(stamp) is not int:
+            raise ValueError("str.format_time requires integer epoch milliseconds")
+        zone=p.get("timezone","UTC")
+        if type(zone) is not str or zone.startswith("/") or ".." in zone:
+            raise ValueError("invalid time zone")
+        try:
+            dt=(datetime(1970,1,1,tzinfo=timezone.utc)+timedelta(milliseconds=stamp)).astimezone(ZoneInfo(zone))
+        except (ValueError,OverflowError,ZoneInfoNotFoundError) as err:
+            raise ValueError("invalid timestamp or IANA zone") from err
+        pattern=checked_string(p.get("format","yyyy-MM-dd'T'HH:mm:ssZ"))
+        formats={"yyyy":dt.strftime("%Y"),"yy":dt.strftime("%y"),"MMM":"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()[dt.month-1],
+                 "MM":dt.strftime("%m"),"dd":dt.strftime("%d"),"HH":dt.strftime("%H"),"mm":dt.strftime("%M"),
+                 "ss":dt.strftime("%S"),"Z":dt.strftime("%z")}
+        chars=re.compile(r"'([^']*)'|(yyyy|MMM|yy|MM|dd|HH|mm|ss|Z)|([^A-Za-z']+)")
+        out=[];i=0
+        while i<len(pattern):
+            m=chars.match(pattern,i)
+            if not m:
+                raise ValueError("unsupported date-format pattern")
+            out.append(m[1] if m[1] is not None else formats[m[2]] if m[2] else m[3])
+            i=m.end()
+        return checked_string("".join(out))
     if name=="format":
         if kwargs:
             raise ValueError("named str.format arguments are unsupported")

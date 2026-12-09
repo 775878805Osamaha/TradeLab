@@ -37,19 +37,19 @@ class FrontendTests(unittest.TestCase):
                 compile_pine(script(bad))
 
     def test_source_rejects_unsupported_before_execution(self):
-        for code in ('x = request.security("X", "60", ta.sma(close, 2))', 'if true\n    plot(1)',
+        for code in ('x = request.security("X", "60", unknown_chart_variable)', 'if true\n    plot(1)',
                      'var map<array<int>,float> x = map.new<array<int>,float>()', 'x = close[invalidVar]',
-                     'log.info(ghost)', 'x += 1', 'plot(1, title="x")',
+                     'log.info(ghost)', 'x += 1', 'plot(1, title=close)',
                      'if 1', 'plot(plot(1))', 'x = close[-1]', 'x = close[5001]',
                      'x = close\nx = open', 'strategy("test")'):
             with self.subTest(code=code), self.assertRaises(PineError):
                 compile_pine(script(code))
 
-    def test_native_reference_scripts_fail_closed(self):
+    def test_native_reference_scripts_source_compile(self):
         folder = Path(__file__).parent / "pine"
         for name in ("forever_model_capture.pine", "fractal_capture.pine"):
-            with self.subTest(name=name), self.assertRaisesRegex(PineError, r"^\d+:\d+:"):
-                compile_pine((folder / name).read_text(encoding="utf-8"))
+            with self.subTest(name=name):
+                self.assertGreater(len(compile_pine((folder / name).read_text(encoding="utf-8")).statements), 100)
 
     def test_version_and_limits(self):
         for code in ("", script("var"), script("varip"), '//@version=5\nindicator("x")', "x=1\n" + script("plot(1)"),

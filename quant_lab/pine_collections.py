@@ -6,6 +6,7 @@ reference_type bridge validates opaque runtime IDs without importing the VM.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 import math
 import re
 from collections.abc import Callable, Iterable
@@ -61,6 +62,20 @@ class PineArray:
         for value in values:
             self._check_growth()
             self._items.append(self._coerce(value))
+
+    def __deepcopy__(self, memo):
+        # Pine scalar elements are immutable. Copy the container in one pass;
+        # reference elements still share one memo and preserve graph aliases.
+        key=id(self)
+        if key in memo:
+            return memo[key]
+        out=object.__new__(type(self))
+        memo[key]=out
+        out._kind=self._kind
+        out._reference_type=self._reference_type
+        out._items=(self._items.copy() if self._kind in _VALUE_TYPES
+                    else deepcopy(self._items,memo))
+        return out
 
     @property
     def element_type(self) -> str:

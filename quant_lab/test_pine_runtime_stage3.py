@@ -74,8 +74,9 @@ plot(select(1.5))
 plot(outer)
 """))
         self.assertEqual([v for _,v in e.step(bar()).plots],[36,2,2,10])
-        with self.assertRaisesRegex(PineError,"history"):
-            compile_pine(script("f(float x) => x[1]\nplot(f(close))"))
+        scoped=PineRuntime(script("f(float x) => x[1]\nplot(f(close))"))
+        self.assertEqual(scoped.step(bar()).plots[0][1],None)
+        self.assertEqual(scoped.step(bar(1,close=11)).plots[0][1],10)
     def test_multiline_user_scope_switch_expression_elseif_and_casts(self):
         e=PineRuntime(script("""n = 12
 select(int x) =>
@@ -155,8 +156,9 @@ plot((close-open)[1])
 """))
         self.assertEqual([v for _,v in e.step(bar(close=10)).plots],[10,None,None])
         self.assertEqual([v for _,v in e.step(bar(1,close=11)).plots],[11,20,0])
-        with self.assertRaisesRegex(PineError,"every global"):
-            compile_pine(script("plot(true ? (close-open)[1] : 0)"))
+        scoped=PineRuntime(script("plot(true ? (close-open)[1] : 0)"))
+        self.assertEqual(scoped.step(bar(close=11)).plots[0][1],None)
+        self.assertEqual(scoped.step(bar(1)).plots[0][1],1)
 
 
 class MTFTests(unittest.TestCase):

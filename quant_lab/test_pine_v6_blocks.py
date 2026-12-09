@@ -66,7 +66,7 @@ plot(result)
     def test_block_local_binding_cannot_escape(self):
         for source in ("if true\n    local = 1\nplot(local)", "if true\n    simple int x = 1",
                        "if true\n    continue", "else\n    a=1",
-                       "for i = 1 to 3\n    i += 1", "a = 1\nif true\n    a=2"):
+                       "for i = 1 to 3\n    i += 1", "a = 1\nif true\n    a=2\n    a=3"):
             with self.subTest(source=source), self.assertRaises(PineError):
                 compile_pine(script(source))
 
@@ -199,12 +199,10 @@ plot(ta.highest(2))
         self.assertEqual([v for _,v in e.step(bar(1,12),mode="realtime").plots],
                          [11,11,4,12])
 
-    def test_ta_is_not_silently_evaluated_only_in_selected_bars(self):
-        for code in ("x = bar_index == 0 ? ta.ema(close, 2) : 0",
-                     "var float x = ta.ema(close, 2)",
-                     "if true\n    float x = ta.ema(close, 2)"):
-            with self.assertRaisesRegex(PineError,"every bar"):
-                compile_pine(script(code))
+    def test_conditional_ta_tracks_only_closing_invocations(self):
+        e=run("plot(bar_index % 2 == 0 ? ta.sma(close, 2) : 0)")
+        seen=[e.step(bar(i,value)).plots[0][1] for i,value in enumerate((10,11,12,11,10))]
+        self.assertEqual(seen,[None,0,11,0,11])
 
 
 if __name__ == "__main__":

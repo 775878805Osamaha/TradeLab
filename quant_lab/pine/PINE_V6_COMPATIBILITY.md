@@ -1,5 +1,22 @@
 # Pine v6 support in TradeLab Quant Lab
 
+Generic diagnostic Python runtime, with no Flutter chart integration or
+live execution. [Stage 4 evidence and limitations](PINE_STAGE4_EVIDENCE.md)
+supersede the older first-failure diagnostics.
+
+| Surface | Working subset | Acceptance limit |
+| --- | --- | --- |
+| Language / state | Block functions and overloads, per-context variables and lexical shadowing, function-local and conditional confirmed history, copy-safe alias graphs | Full qualifier/language parity, field-level varip and reference history are not implemented; loop lexical sites use their last closing evaluation. |
+| TA | Existing kernels plus TR, Supertrend, MACD; bounded dynamic extrema and independent call paths; fixed-window native SMA/counters checked | Not full dynamic-length, gap, tie or intrabar native parity. AHV10 requires DMI and further strategy work. |
+| Alerts | Local receipts only: dynamic alert messages, all / once per bar / once at close, and observations for global alertcondition | Historical and Replay do not deliver alerts; receipts simulate no external subscription, placeholders, or notification privileges. |
+| MTF | Fixed UTC requested child contexts for scalar and tuple expressions, remote TA and user functions, explicit BTC/ETH archives, lower_tf arrays, gated historical lookahead, local Heikin-Ashi from explicit complete feed prefix | Realtime request merge, nested calls, missing-bar vendor equivalence beyond probes, calendar weeks/months, exchange session resampling and native HA initialization not established. |
+| Time/symbol | Fixed aligned time/time_close, UTC chart-resolution sessions, caller-provided symbol type/mintick/pointvalue/IANA zone | No guessed market metadata or session/timezone alignment; IANA is supported for formatting, not session merge. |
+| Drawings | Stateful line/box/label, chart points, tables, capped traces/GC/rollback, plot-style and marker/color receipts | No Flutter rendering, fill, or native drawing-history parity proof. |
+| Strategy | Separate historical market-order broker emulator: single entry, reversals, next-open or on-close fills, percent commission and adverse tick slippage, close/cancel, P&L/read state | No external API, limit/stop/stop-limit, multi-order pyramiding, calc-on-fill, realtime ticks, bar magnifier or native fill parity. |
+
+## Previous stage scope
+
+
 Generic, bounded Python engine. No Flutter chart, trading, or existing AHV10
 engine integration. See [model and AHV10 audit](PINE_MODEL_REQUIREMENTS.md)
 and [previous native Replay evidence](REPLAY_REFERENCE_2025-12.md).

@@ -5,6 +5,9 @@ from dataclasses import dataclass
 import re
 
 from pine_ta import TA_NAMES
+from pine_ta_extended import TA_EXTENDED_NAMES
+from pine_alerts import ALERT_FREQUENCIES
+from pine_table_point import TABLE_OPERATIONS, TABLE_POINT_CONSTANTS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS
 from pine_tabular_collections import MAP_METHODS, MATRIX_METHODS
 from pine_drawings import DRAWING_CONSTANTS, DRAWING_OPERATIONS
 from pine_primitives import COLOR_CONSTANTS, COLOR_NAMES, INPUT_NAMES, STRING_NAMES, PineColor
@@ -63,7 +66,7 @@ TOKEN = re.compile(
 )
 PREC = {"or": 1, "and": 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
         "+": 5, "-": 5, "*": 6, "/": 6, "%": 6}
-TYPES = {"int", "float", "bool", "string", "color","line","box","label"}
+TYPES = {"int", "float", "bool", "string", "color","line","box","label","table","chart.point"}
 REMOTE_FIELDS = frozenset({"open","high","low","close","volume","time","time_close","bar_index"})
 REMOTE_NAMES = {"request.security","request.security_lower_tf"}
 MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
@@ -73,21 +76,36 @@ MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
                   "barmerge.lookahead_on":"on","barmerge.lookahead_off":"off"}
 INDICATOR_OPTIONS = {"title": str, "shorttitle": str, "overlay": bool,
                      "max_boxes_count": int, "max_lines_count": int, "max_labels_count": int}
-NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "plot": (1, 2), "log.info": (1, 1),
-          "timestamp": (1, 1), "na": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
+STRATEGY_COMMANDS={"strategy.entry","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"}
+STRATEGY_VALUES={"strategy.position_size","strategy.position_avg_price","strategy.opentrades","strategy.closedtrades",
+                 "strategy.netprofit","strategy.equity","strategy.openprofit"}
+STRATEGY_CONSTANTS={"strategy.long":"long","strategy.short":"short","strategy.fixed":"fixed",
+                    "strategy.commission.percent":"percent"}
+STRATEGY_OPTIONS={"title","shorttitle","overlay","initial_capital","default_qty_type","default_qty_value",
+                  "commission_type","commission_value","slippage","process_orders_on_close","pyramiding",
+                  "calc_on_every_tick","calc_on_order_fills","use_bar_magnifier"}
+OUTPUT_CALLS={"plotshape","plotchar","bgcolor","barcolor"}
+VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
+ ("shape","xcross cross diamond circle square triangleup triangledown labelup labeldown arrowup arrowdown flag"),
+ ("location","absolute abovebar belowbar top bottom"),
+ ("plot","style_line style_linebr style_stepline style_area style_histogram style_columns style_circles"),
+ ("display","all none pane price_scale status_line data_window")) for name in names.split()}
+
+NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_OPTIONS)), "plot": (1, 10), "log.info": (1, 1),
+          "timestamp": (1, 1), "ticker.standard":(1,1), "ticker.heikinashi":(1,1), "max_bars_back":(2,2), "math.floor": (1,1), "math.ceil": (1,1), "time": (0,3), "time_close": (0,3), "alert": (1, 2), "alertcondition": (1, 3), "na": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
           "math.min": (2, 2), "math.max": (2, 2)}
 BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar_index",
             "barstate.isfirst", "barstate.isnew", "barstate.isconfirmed",
             "barstate.ishistory", "barstate.isrealtime"}
 
-BUILTINS = BUILTINS | set(COLOR_CONSTANTS) | set(MODE_CONSTANTS) | set(DRAWING_CONSTANTS) | {
+BUILTINS = BUILTINS | set(VISUAL_CONSTANTS) | {"barstate.islast","barstate.islastconfirmedhistory"} | STRATEGY_VALUES | set(STRATEGY_CONSTANTS) | set(TABLE_POINT_CONSTANTS) | set(COLOR_CONSTANTS) | set(MODE_CONSTANTS) | set(ALERT_FREQUENCIES) | {"ta.tr","format.mintick"} | set(DRAWING_CONSTANTS) | {
     "line.all","box.all","label.all",
     "timeframe.period","timeframe.isdaily","timeframe.isweekly","timeframe.ismonthly",
     "timeframe.isminutes","timeframe.isseconds","timeframe.isintraday","timeframe.isdwm","timeframe.multiplier",
-    "syminfo.tickerid","syminfo.ticker","syminfo.prefix","chart.is_standard"}
+    "syminfo.tickerid","syminfo.ticker","syminfo.prefix","syminfo.type","syminfo.timezone","syminfo.mintick","syminfo.pointvalue","chart.is_standard"}
 OPTIONAL_CALLS = ({"color."+n for n in COLOR_NAMES} | {"str."+n for n in STRING_NAMES}
                   | {"input."+n for n in INPUT_NAMES} | REMOTE_NAMES
-                  | {"timeframe.change","timeframe.in_seconds"})
+                  | {"timeframe.change","timeframe.in_seconds","plot"} | TABLE_OPERATIONS | POINT_OPERATIONS | POINT_DRAWING_OPERATIONS | STRATEGY_COMMANDS | OUTPUT_CALLS)
 
 
 def lex(source):
@@ -316,7 +334,7 @@ class Parser:
                 child+=","+self.parse_type(depth+1)
             self.take(">")
             return f"{t.value}<{child}>"
-        if t.kind != "id" or "." in t.value:
+        if t.kind != "id" or "." in t.value and t.value!="chart.point":
             raise t.error("expected a type name")
         if self.cur.value=="[" and self.tokens[self.i+1].value=="]":
             self.take("[");self.take("]")
@@ -618,14 +636,15 @@ def compile_pine(source):
             return key in {"int","float","bool","string"} and supported_type(val,False)
         return dtype in TYPES or dtype in types
     if not statements or (statements[0].name is not None or statements[0].expr.tag != "call"
-                          or statements[0].expr.value != "indicator"):
-        raise PineError("first executable statement must be indicator(...)")
+                          or statements[0].expr.value not in {"indicator","strategy"}):
+        raise PineError("first executable statement must be indicator(...) or strategy(...)")
+    is_strategy=statements[0].expr.value=="strategy"
 
     def array_call(name, visible):
         if name.startswith("array."):
             name = name[6:]
             return name in ARRAY_METHODS or name in ARRAY_FACTORIES
-        if name in DRAWING_OPERATIONS:
+        if name in DRAWING_OPERATIONS | TABLE_OPERATIONS | POINT_DRAWING_OPERATIONS:
             return True
         if name.startswith("map."):
             return name[4:] in MAP_METHODS
@@ -634,7 +653,7 @@ def compile_pine(source):
         if "." in name:
             receiver, method = name.rsplit(".", 1)
             return receiver.split(".",1)[0] in visible and method in (
-                ARRAY_METHODS|MAP_METHODS|MATRIX_METHODS|{op.split(".")[1] for op in DRAWING_OPERATIONS})
+                ARRAY_METHODS|MAP_METHODS|MATRIX_METHODS|{op.split(".")[-1] for op in DRAWING_OPERATIONS|TABLE_OPERATIONS|POINT_DRAWING_OPERATIONS|POINT_OPERATIONS})
         return False
 
     def user_call(name,visible):
@@ -645,13 +664,13 @@ def compile_pine(source):
             f.name==method and f.mode=="method" for f in functions)
 
     def check(expr, visible, root=False, regular=True, in_function=False):
-        if in_function and (expr.tag in {"history","dynamic_history","expr_history"}
-                or expr.tag=="call" and (expr.value in REMOTE_NAMES or expr.value.startswith("ta."))):
-            raise expr.token.error("function-local series history, requests and TA are not implemented")
-        if expr.tag=="expr_history" and not regular:
-            raise expr.token.error("expression history must evaluate on every global update")
+        if (expr.tag=="binary" and expr.value in {"==","!=","<","<=",">",">="}
+                and any(a.tag=="lit" and a.value is None for a in expr.args)):
+            raise expr.token.error("use na() rather than comparing with the na literal")
+        if in_function and expr.tag=="call" and expr.value in REMOTE_NAMES:
+            raise expr.token.error("nested/function-local requested contexts are not implemented")
         if expr.tag=="invoke" and expr.value not in (
-                ARRAY_METHODS|MAP_METHODS|MATRIX_METHODS|{d.split(".")[1] for d in DRAWING_OPERATIONS}
+                ARRAY_METHODS|MAP_METHODS|MATRIX_METHODS|{d.split(".")[-1] for d in DRAWING_OPERATIONS|TABLE_OPERATIONS|POINT_DRAWING_OPERATIONS|POINT_OPERATIONS}
                 |{f.name for f in functions if f.mode=="method"}):
             raise expr.token.error(f"unsupported postfix method: {expr.value}")
         if expr.tag == "call" and expr.value in REMOTE_NAMES:
@@ -672,10 +691,12 @@ def compile_pine(source):
                 raise expr.token.error("request requires symbol, timeframe and expression")
             selection=args.pop("expression")
             items=selection.args if selection.tag=="tuple" else (selection,)
+            # Reuse general expression analysis, without inheriting chart-local values.
+            remote_visible=set(REMOTE_FIELDS)|set(COLOR_CONSTANTS)|{"ta.tr","syminfo.tickerid",
+                            "syminfo.ticker","syminfo.prefix","timeframe.period",
+                            "barstate.isfirst","barstate.isnew","barstate.isconfirmed","barstate.ishistory"}
             for item in items:
-                if not (item.tag=="name" and item.value in REMOTE_FIELDS
-                        or item.tag=="history" and item.value[0] in REMOTE_FIELDS):
-                    raise item.token.error("request expression only supports named remote series and literal history offsets")
+                check(item,remote_visible,regular=True,in_function=True)
             for child in args.values():
                 check(child,visible,regular=regular)
             return
@@ -684,22 +705,42 @@ def compile_pine(source):
             field = expr.tag == "name" and "." in name and name.split(".",1)[0] in visible
             if name not in visible and not field:
                 raise expr.token.error(f"unresolved identifier: {name}")
-            if expr.tag != "name" and name not in declared:
-                raise expr.token.error("history of block-local bindings is not implemented")
         if expr.tag == "call":
             bounds = NATIVE.get(expr.value)
             ctor = expr.value.endswith(".new") and expr.value[:-4] in types
-            ta = expr.value.startswith("ta.") and expr.value[3:] in TA_NAMES
-            if ta and not regular:
-                raise expr.token.error("TA calls must run on every bar in this subset")
+            ta = expr.value.startswith("ta.") and expr.value[3:] in (TA_NAMES|TA_EXTENDED_NAMES)
+            if expr.value in STRATEGY_COMMANDS and not is_strategy:
+                raise expr.token.error("strategy command outside strategy")
+            if expr.value=="alertcondition" and is_strategy:
+                raise expr.token.error("alertcondition only exposed for indicators")
+            if expr.value=="plot":
+                title=next((a.args[0] for a in expr.args if a.tag=="kw" and a.value=="title"),
+                           expr.args[1] if len(expr.args)>1 and expr.args[1].tag!="kw" else None)
+                if title is not None and (title.tag!="lit" or type(title.value) is not str):
+                    raise title.token.error("plot title must be a literal string")
+            if expr.value=="max_bars_back":
+                if not root or len(expr.args)!=2:
+                    raise expr.token.error("max_bars_back requires global named series and literal length")
+                series,length=expr.args
+                if (series.tag!="name" or length.tag!="number" or not length.value.isdigit()
+                        or len(length.value)>4 or not 1<=int(length.value)<=5000):
+                    raise expr.token.error("invalid max_bars_back series or length")
+            if expr.value=="alertcondition":
+                if not root:
+                    raise expr.token.error("alertcondition must be a top-level statement")
+                for i,arg in enumerate(expr.args):
+                    title_or_message=(arg.value in {"title","message"} if arg.tag=="kw" else i>0)
+                    child=arg.args[0] if arg.tag=="kw" else arg
+                    if title_or_message and (child.tag!="lit" or type(child.value) is not str):
+                        raise child.token.error("alertcondition title/message must be literal strings")
             user=user_call(expr.value,visible)
             if bounds is None and not user and not ctor and not ta and expr.value not in OPTIONAL_CALLS and not array_call(expr.value, visible):
                 raise expr.token.error(f"unsupported function: {expr.value}")
             if bounds is not None and not bounds[0] <= len(expr.args) <= bounds[1]:
                 raise expr.token.error(f"unsupported arity for {expr.value}")
-            if expr.value != "indicator" and not ctor and expr.value not in OPTIONAL_CALLS and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
+            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | {"alert","alertcondition"} and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
                 raise expr.token.error(f"named arguments unsupported for {expr.value}")
-            if not root and expr.value in {"indicator", "plot"}:
+            if not root and expr.value in {"indicator","strategy", "plot","plotshape","plotchar"}:
                 raise expr.token.error(f"{expr.value} must be a top-level statement")
         if expr.tag == "call" and expr.value.startswith("input.") and expr.value in OPTIONAL_CALLS:
             for arg in expr.args:
@@ -726,6 +767,7 @@ def compile_pine(source):
                 or expr.tag in {"unary", "binary", "choice"} and all(map(constant, expr.args)))
 
     def validate(body, visible, local=False, loop=False, read_only=frozenset(), in_function=False, values=False):
+        local_declared=set()
         for i, stmt in enumerate(body):
             if stmt.mode in {"function","method"}:
                 names=[name for name,_,_ in stmt.body]
@@ -779,10 +821,13 @@ def compile_pine(source):
                 for name in stmt.expr.value:
                     if name=="_":
                         continue
-                    if name in visible or name in seen or name in TYPES | {"true","false","na","if","for","var","varip"}:
+                    if (name in (local_declared if local else visible) or name in BUILTINS or name in seen
+                            or name in TYPES | {"true","false","na","if","for","var","varip"}):
                         raise stmt.token.error(f"invalid tuple binding: {name}")
                     seen.add(name)
                 visible.update(seen)
+                if local:
+                    local_declared.update(seen)
                 continue
             check(stmt.expr, visible, root=stmt.name is None and not local,
                   regular=not local and stmt.mode not in {"while","for","var","varip","const"},in_function=in_function)
@@ -798,15 +843,15 @@ def compile_pine(source):
                 validate(stmt.body, child, True, loop or stmt.mode in {"while", "for"}, readonly,in_function,values)
                 validate(stmt.alternative, set(visible), True, loop, read_only,in_function,values)
             elif stmt.name is None:
-                if (not in_function and not values and (stmt.expr.tag != "call" or stmt.expr.value not in {"indicator", "plot", "log.info"}
+                if (not in_function and not values and stmt.expr.tag!="invoke" and (stmt.expr.tag != "call" or stmt.expr.value not in {"indicator","strategy", "plot", "log.info","alert","alertcondition","max_bars_back"} | STRATEGY_COMMANDS | OUTPUT_CALLS
                         and not array_call(stmt.expr.value, visible) and not user_call(stmt.expr.value,visible))):
                     raise stmt.token.error("expected an indicator, plot, log, collection call, or assignment")
-                if i and stmt.expr.value == "indicator":
+                if i and stmt.expr.value in {"indicator","strategy"}:
                     raise stmt.token.error("duplicate indicator declaration")
             elif stmt.mode in {"=", "var", "varip", "const"}:
                 if not supported_type(stmt.dtype):
                     raise stmt.token.error(f"unsupported type: {stmt.dtype}")
-                if stmt.name in visible or stmt.name in types:
+                if stmt.name in (local_declared if local else visible) or stmt.name in types or stmt.name in BUILTINS:
                     raise stmt.token.error(f"duplicate declaration or unsupported shadowing: {stmt.name}")
                 if stmt.name in {"na", "true", "false", "var", "varip", "if", "for", "while", "else",
                                  "switch", "and", "or", "not", "type", "method", "import", "const",
@@ -826,6 +871,8 @@ def compile_pine(source):
                         raise stmt.token.error("const initializer cannot depend on runtime values")
                     constants.add(stmt.name)
                 visible.add(stmt.name)
+                if local:
+                    local_declared.add(stmt.name)
             elif "." in stmt.name:
                 base = stmt.name.split(".",1)[0]
                 if base not in visible or base in BUILTINS or base in constants:
@@ -837,4 +884,32 @@ def compile_pine(source):
             elif not local:
                 qualified[stmt.name]=max(qualified.get(stmt.name,3),strength(stmt.expr))
     validate(statements, declared)
-    return Program(tuple(statements), indicator_options(statements[0].expr), tuple(types.values()), tuple(functions))
+    header=statements[0].expr
+    if not is_strategy:
+        options=indicator_options(header)
+    else:
+        fields={}
+        pos=iter(("title","shorttitle","overlay"))
+        named=False
+        for a in header.args:
+            if a.tag=="kw":
+                name,node=a.value,a.args[0];named=True
+            elif not named:
+                name,node=next(pos,None),a
+            else:
+                raise a.token.error("positional argument after named argument")
+            if name not in STRATEGY_OPTIONS or name in fields:
+                raise a.token.error("unknown or duplicate strategy option")
+            if node.tag=="number":
+                v=int(node.value) if node.value.isdigit() else float(node.value)
+            elif node.tag=="lit":
+                v=node.value
+            elif node.tag=="name" and node.value in STRATEGY_CONSTANTS:
+                v=STRATEGY_CONSTANTS[node.value]
+            else:
+                raise node.token.error("strategy settings must be supported constants")
+            fields[name]=v
+        if type(fields.get("title")) is not str or not fields["title"]:
+            raise header.token.error("strategy title required")
+        options=tuple(fields.items())
+    return Program(tuple(statements),options,tuple(types.values()),tuple(functions))
