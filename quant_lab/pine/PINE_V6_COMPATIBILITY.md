@@ -11,12 +11,12 @@ Python diagnostic runtime does not replace Flutter, AHV10 or risk policy.
 | MTF | Explicit fixed closed feeds, tuples, requested functions/TA, lower_tf, safe uniform-lag compound requests, diagnostic lookahead, explicit-feed HA and bounded request receipts | Nested or realtime requests, inferred calendars and native HA/SMT parity |
 | Time and symbol | Explicit metadata, aligned chart-resolution sessions in explicit or exchange IANA zone, fixed UTC and observed same-resolution time/time_close; strict grouping by supplied session windows | No inferred holiday/provider schedules, full calendar alignment or native session clipping |
 | Graphics and alerts | Headless drawings, chart points, tables, trace/GC/rollback, plot and fill, local alerts | Native drawing/realtime parity, external alerts and Flutter rendering |
-| Strategy | Historical paper market orders, on-close/next-open, single entry, reversal, commission/slippage, trade getters, one partial stop/limit bracket; isolated limit/stop/stop-limit matcher and explicit math.round_to_mintick, opt-in proven fractional long protective stops | Stop/limit entries and stop-limit not integrated as general Pine commands; overlapping OCA, other native off-tick order semantics, realtime fills and Bar Magnifier |
+| Strategy | Historical paper market orders, on-close/next-open, single entry, reversal, commission/slippage, trade getters, one partial stop/limit bracket; isolated limit/stop/stop-limit matcher and explicit math.round_to_mintick, opt-in proven non-marketable fractional protective stops | Stop/limit entries and stop-limit not integrated as general Pine commands; overlapping OCA, other native off-tick order semantics, realtime fills and Bar Magnifier |
 | Research | Forecast CRPS/regime scoring, causal baselines and synthetic 550-cell grid; archived isolated Kronos CPU probe | No verified training cutoff, no profit claim, no holdout exposure |
 
 Archived TradingView evidence covers 48 standalone probe values and 104 fields
 under one conditional TA/MTF probe, not broad Pine parity. Fractal has two
 configurations on the same archived window only. Forever still emits
 additional events. AHV10 compiles without modifying its pinned original, but
-the full market and trade checks do not yet pass.
+the 297-bar captured overlap runs with the verified offline stop profile; native trade parity does not yet pass.
 See [Stage 4](PINE_STAGE4_EVIDENCE.md) and [Replay reference](REPLAY_REFERENCE_2025-12.md).

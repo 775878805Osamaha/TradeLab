@@ -89,7 +89,7 @@ Official references:
 [Explicit tick rounding](https://www.tradingview.com/pine-script-reference/v6/#fun_math.round_to_mintick),
 [Broker Emulator](https://www.tradingview.com/pine-script-docs/concepts/strategies/#broker-emulator).
 
-Local Python suite: 394 cases, 366 passed and 28 optional skips.
+Local Python suite: 396 cases, 368 passed and 28 optional skips.
 
 ## Native reference extension and scoped stop emulator
 
@@ -111,12 +111,24 @@ tick input. On positive and on-grid chart quotes, floor-to-grid is
 equivalent to a raw sell-stop threshold for touch detection, and it
 reproduces the observed fill price.
 
-The explicit offline compatibility profile retains the requested stop
-and applies only to non-marketable protective sell stops of a long
-position under the tested on-close, zero-slippage, zero-commission
-settings. It does not infer buy-stop, target, negative-price, or realtime
-behavior. The strict default remains unchanged. The unchanged AHV10
-source with that profile committed 76 instead of 31 bars using the
-fresh native overlap; the next off-grid buy stop on a short halted at
-2026-01-07 06:00 UTC. This is a capability diagnostic, not full signal,
-trade or equity parity.
+The mirror short test observed 4465.1304 not firing on an exact
+4465.130 high, then filling at 4465.131. A raw 4465.1296 buy stop filled
+at the first touch, 4465.130. These cases justify a floor/ceil protective
+stop profile on positive, on-grid OHLC only. The opt-in profile preserves
+the request and applies to non-marketable protective stops under the
+tested on-close, zero-slippage, zero-commission configuration. The strict
+default and behavior of off-grid target/limit, negative price, immediate
+marketable stop, and realtime orders are not changed or inferred.
+
+A separate runtime type failure after bar 253 was caused by returning an
+integer fallback from nz when an absent typed float map value required a
+float. The general runtime now keeps that missing value's known type.
+With both fixes, the unchanged AHV10 source and native GOLD 60/120 and
+XAGUSD 60 overlap completed all 297 bars. The local diagnostic counted
+five closed trades and one open unit. No complete native AHV10 List of
+Trades/Properties tape was acquired to certify fills, sizing, equity
+or full-year parity.
+
+A sequential core-pinned single Forever pair measured 288.047 s legacy
+and 242.849 s optimized, with the same exact serialized event hash.
+This is complementary to the synthetic repeated snapshot benchmark.

@@ -172,7 +172,7 @@ class PineRuntime:
     def __init__(self, source, *, inputs=None, feeds=None, chart_symbol=None, chart_timeframe=None,
                  allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None, right_visible_bar_time=None,
                  statement_budget=10000, observed_feeds=None, observed_chart=False, audit_requests=False,
-                 verified_sell_stop_grid=False,
+                 verified_protective_stop_grid=False,
                  _program=None, _probe=None):
         self.program = compile_pine(source) if _program is None else _program
         self._numeric_literals = {}
@@ -224,8 +224,8 @@ class PineRuntime:
                     raise PineError(f"{k} requires positive finite metadata")
                 self.chart_meta[k]=v
         self.broker=None
-        if type(verified_sell_stop_grid) is not bool or (verified_sell_stop_grid and symbol_mintick is None):
-            raise PineError("verified sell-stop grid profile requires an explicit mintick")
+        if type(verified_protective_stop_grid) is not bool or (verified_protective_stop_grid and symbol_mintick is None):
+            raise PineError("verified protective-stop grid profile requires an explicit mintick")
         options=dict(self.program.indicator_options)
         if self.program.statements and self.program.statements[0].expr.value=="strategy":
             if (options.get("pyramiding",1) not in {0,1} or options.get("commission_type","percent")!="percent"
@@ -239,7 +239,7 @@ class PineRuntime:
                 cfg=StrategyConfig(initial_capital=options.get("initial_capital",100000),
                     default_qty=options.get("default_qty_value",1),tick_size=symbol_mintick or 0.01,
                     point_value=symbol_pointvalue or 1,commission_percent=options.get("commission_value",0),
-                    verified_sell_stop_grid=verified_sell_stop_grid,
+                    verified_protective_stop_grid=verified_protective_stop_grid,
                     slippage_ticks=options.get("slippage",0),process_orders_on_close=options.get("process_orders_on_close",False))
                 self.broker=PineBroker(cfg)
             except PineBrokerError as err:
@@ -1255,7 +1255,11 @@ class PineRuntime:
             elif name == "nz":
                 if not all(x is None or number(x) for x in v):
                     raise t.error("nz accepts numeric values only in this subset")
-                return v[0] if v[0] is not None else (0 if len(v) == 1 else v[1])
+                if v[0] is not None:
+                    return v[0]
+                if len(v)==2:
+                    return v[1]
+                return 0.0 if inferred_expression(e.args[0])=="float" else 0
             elif name=="math.round_to_mintick":
                 value=v[0]
                 if value is None:
@@ -1388,6 +1392,15 @@ class PineRuntime:
                     return "float"
                 if e.value in {"str.length","str.pos","time","time_close","math.floor","math.ceil","ta.barssince"}:
                     return "int"
+                if e.value=="map.get" and e.args:
+                    container=inferred_expression(e.args[0],requested)
+                    if container and container.startswith("map<"):
+                        return container[4:-1].split(",",1)[1]
+                if e.value.endswith(".get") and "." in e.value:
+                    receiver=e.value.rsplit(".",1)[0]
+                    container=types.get(receiver) or infer(current.get(receiver))
+                    if container and container.startswith("map<"):
+                        return container[4:-1].split(",",1)[1]
                 if e.value=="math.sum":
                     return "float"
                 if e.value in {"math.min","math.max"}:

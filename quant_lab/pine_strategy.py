@@ -48,7 +48,7 @@ class StrategyConfig:
     commission_percent: Decimal = D(0)
     slippage_ticks: int = 0
     process_orders_on_close: bool = False
-    verified_sell_stop_grid: bool = False
+    verified_protective_stop_grid: bool = False
 
     def __post_init__(self):
         for name in ("initial_capital", "default_qty", "tick_size", "point_value", "commission_percent"):
@@ -57,8 +57,8 @@ class StrategyConfig:
             raise PineBrokerError("slippage_ticks must be a bounded nonnegative integer")
         if type(self.process_orders_on_close) is not bool:
             raise PineBrokerError("process_orders_on_close must be bool")
-        if type(self.verified_sell_stop_grid) is not bool:
-            raise PineBrokerError("verified_sell_stop_grid must be boolean")
+        if type(self.verified_protective_stop_grid) is not bool:
+            raise PineBrokerError("verified_protective_stop_grid must be boolean")
         if self.commission_percent > 100:
             raise PineBrokerError("commission_percent above 100% is unsupported")
 
@@ -303,15 +303,17 @@ class PineBroker:
         raw_stop=None if stop is None else _number(stop,"stop price")
         s=raw_stop
         if raw_stop is not None and raw_stop % self.config.tick_size:
-            if not (self.config.verified_sell_stop_grid and direction>0
+            away_from_mark=raw_stop<self._mark if direction>0 else raw_stop>self._mark
+            if not (self.config.verified_protective_stop_grid and away_from_mark
                     and self.config.process_orders_on_close and not self.config.slippage_ticks
-                    and not self.config.commission_percent and raw_stop<self._mark):
+                    and not self.config.commission_percent):
                 raise PineBrokerError("market price outside instrument ticks")
-            # On positive, on-grid OHLC, price <= raw sell stop is
-            # equivalent to price <= floor(raw/tick)*tick. Native receipts
-            # show that fill level as well. No inference about buy stops,
-            # marketable stops, limit rounding or subsequent realtime ticks.
-            units=Fraction(raw_stop)//Fraction(self.config.tick_size)
+            # On positive tick-grid OHLC, the raw sell/buy barriers are
+            # equivalent to floor/ceil barriers respectively for touch.
+            # Native non-gap receipts also show those exact fill levels.
+            # Marketable stops, limits, and realtime remain unverified.
+            ratio=Fraction(raw_stop)/Fraction(self.config.tick_size)
+            units=ratio//1 if direction>0 else -((-ratio)//1)
             s=self.config.tick_size*units
             if s<=0:
                 raise PineBrokerError("effective stop is outside the positive grid")
