@@ -28,6 +28,7 @@ class NativeBatch:
     requested: tuple[Candle, ...]
     raw_sha256: str
     source_sha256: str
+    origin: tuple[int, int, int] | None = None  # dataset open, first emitted index, batch number
 
 
 @dataclass(frozen=True)
@@ -38,6 +39,7 @@ class ContextArchive:
     source_sha256: str
     metadata: tuple[str, ...]
     chart_timeline_verified: bool
+    indexed_origin_verified: bool = False
 
 
 def _time(text):
@@ -84,7 +86,7 @@ def read_native_batch(raw: bytes, *, source_sha256: str, expected_raw_sha256: st
     inp = csv.DictReader(StringIO(raw.decode("utf-8-sig"), newline=""))
     if inp.fieldnames != ["Date", "Message"]:
         raise ValueError("expected native Pine Logs Date,Message export")
-    meta = end = last_chart = None
+    meta = end = last_chart = origin = None
     chart, remote = [], []
     for row in inp:
         if set(row) != {"Date","Message"} or not all(row.values()):
@@ -99,6 +101,10 @@ def read_native_batch(raw: bytes, *, source_sha256: str, expected_raw_sha256: st
             meta = tuple(parts)
             if not all(parts) or _decimal(parts[4]) <= 0 or _decimal(parts[5]) <= 0:
                 raise ValueError("invalid metadata")
+        elif kind == "ORIGIN" and len(parts) == 3 and meta is not None and origin is None and not chart:
+            origin = tuple(map(_time, parts))
+            if origin[2] < 1:
+                raise ValueError("native batch number must be positive")
         elif kind in {"CHART", "GOLD120"} and len(parts) == 8 and meta is not None:
             logged_at, left, right = map(_time, parts[:3])
             candle = Candle(left, right, *map(_decimal, parts[3:]))
@@ -117,11 +123,15 @@ def read_native_batch(raw: bytes, *, source_sha256: str, expected_raw_sha256: st
             raise ValueError("unknown, duplicate, or out of sequence native record")
     if meta is None or end is None or not chart:
         raise ValueError("missing native metadata, chart rows or end marker")
+    # These windows select physical bars by opening time. An authentic peer
+    # can close after the window boundary when sessions differ.
     n, m, start, stop = end
-    if n != len(chart) or m != len(remote) or not all(start <= b.start < b.end <= stop for b in chart):
+    if n != len(chart) or m != len(remote) or not all(start <= b.start < stop for b in chart):
         raise ValueError("batch count or observation window mismatch")
+    if origin is not None and (origin[0] > chart[0].start or (origin[1]==0 and origin[0]!=chart[0].start)):
+        raise ValueError("capture origin does not agree with first chart row")
     return NativeBatch(start, stop, meta, _validated_bars(chart, _interval(meta[1])),
-                       _validated_bars(remote, _interval("120")), digest, source_sha256)
+                       _validated_bars(remote, _interval("120")), digest, source_sha256, origin)
 
 
 def combine_batches(batches, *, expected_chart_opens=None):
@@ -138,9 +148,16 @@ def combine_batches(batches, *, expected_chart_opens=None):
         raise ValueError("capture source or symbol settings changed across batches")
     if any(b.start != prev.end for prev,b in zip(batches,batches[1:])):
         raise ValueError("capture windows must be adjacent in provided order")
+    indexed = a.origin is not None
+    if any((b.origin is not None)!=indexed for b in batches):
+        raise ValueError("cannot mix indexed and unindexed captures")
+    if indexed:
+        for x,y in zip(batches,batches[1:]):
+            if y.origin!=(x.origin[0],x.origin[1]+len(x.chart),x.origin[2]+1):
+                raise ValueError("native bar index or origin is discontinuous")
     chart = _validated_bars(tuple(c for b in batches for c in b.chart), _interval(a.metadata[1]))
     requested = _validated_bars(tuple(c for b in batches for c in b.requested), _interval("120"))
     if expected_chart_opens is not None and tuple(expected_chart_opens) != tuple(c.start for c in chart):
         raise ValueError("observed chart timestamps differ from independent expected timeline")
     return ContextArchive(chart, requested, tuple(b.raw_sha256 for b in batches), a.source_sha256,
-                          a.metadata, expected_chart_opens is not None)
+                          a.metadata, expected_chart_opens is not None, indexed and a.origin[1]==0)

@@ -11,6 +11,7 @@ from copy import copy
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
+from math import ulp
 
 from pine_equity_sizing import EquityPercentSizing
 
@@ -52,6 +53,7 @@ class StrategyConfig:
     process_orders_on_close: bool = False
     verified_protective_stop_grid: bool = False
     diagnostic_equity_sizing: EquityPercentSizing | None = None
+    verified_bracket_limit_float_noise: bool = False
 
     def __post_init__(self):
         for name in ("initial_capital", "default_qty", "tick_size", "point_value", "commission_percent"):
@@ -62,6 +64,10 @@ class StrategyConfig:
             raise PineBrokerError("process_orders_on_close must be bool")
         if type(self.verified_protective_stop_grid) is not bool:
             raise PineBrokerError("verified_protective_stop_grid must be boolean")
+        if (type(self.verified_bracket_limit_float_noise) is not bool
+                or self.verified_bracket_limit_float_noise and
+                (not self.process_orders_on_close or self.commission_percent or self.slippage_ticks)):
+            raise PineBrokerError("verified bracket float cleanup requires on-close, zero-cost orders")
         if self.diagnostic_equity_sizing is not None:
             if not isinstance(self.diagnostic_equity_sizing, EquityPercentSizing):
                 raise PineBrokerError("invalid diagnostic equity sizing")
@@ -153,6 +159,7 @@ class ExitBracket:
     stop: Decimal | None = None
     limit: Decimal | None = None
     requested_stop: Decimal | None = None
+    requested_limit: Decimal | None = None
 
 
 class PineBroker:
@@ -369,12 +376,25 @@ class PineBroker:
             s=self.config.tick_size*units
             if s<=0:
                 raise PineBrokerError("effective stop is outside the positive grid")
-        l=None if limit is None else self._price(limit)
+        raw_limit = None if limit is None else _number(limit, "limit price")
+        l = raw_limit
+        if l is not None and l % self.config.tick_size:
+            if (not self.config.verified_bracket_limit_float_noise or type(limit) is not float
+                    or not (l > self._mark if direction > 0 else l < self._mark)):
+                raise PineBrokerError("market price outside instrument ticks")
+            tick = self.config.tick_size
+            grid = tick*round(Fraction(l)/Fraction(tick))
+            # Normalize only machine-spacing noise, not actual fractional
+            # orders. Both limits matter when ULPs approach a price step.
+            if (grid <= 0 or abs(limit-float(grid)) > ulp(limit)
+                    or abs(l-grid) > tick/1_000_000):
+                raise PineBrokerError("market price outside instrument ticks")
+            l = grid
         if s is None and l is None:
             raise PineBrokerError("strategy.exit requires an absolute stop or limit")
         if s is not None and l is not None and not (s<l if direction>0 else s>l):
             raise PineBrokerError("exit protective and target price ordering is invalid")
-        self._bracket=ExitBracket(name,source,"sell" if direction>0 else "buy",q,self._index,s,l,raw_stop)
+        self._bracket=ExitBracket(name,source,"sell" if direction>0 else "buy",q,self._index,s,l,raw_stop,raw_limit)
         return True
 
     def _match_bracket(self,index,opening,high,low,closing):

@@ -125,3 +125,67 @@ References: [TradingView broker emulator](https://www.tradingview.com/pine-scrip
 [requested context and gaps](https://www.tradingview.com/pine-script-docs/concepts/other-timeframes-and-data/).
 Raw proprietary scripts, market rows, broker tapes and settings are not
 distributed in Git. See [Stage 6](PINE_STAGE6_EVIDENCE.md) for earlier evidence.
+
+## Follow-up: matching the actual native history origin
+
+- The unchanged TradingView report workbook exports the Performance, Trades,
+  and Properties tables. All 87 effective input values in Properties match
+  the pinned source defaults after decoding UI booleans and session strings.
+  A signed-In native report is an observation of these settings, not a claim
+  that arbitrary persisted user layouts currently have the same settings.
+  Workbook SHA-256:
+  `32849de03bfd329818e1c899399174a77f77e8b0d5455b98720a24f586f7bc5c`.
+- Two bounded windows with the same native origin 2025-01-01 23:00 UTC
+  and consecutive physical chart indices (0 then 2,915) reconstructed
+  6,210 TVC:GOLD hourly bars, 3,240 authentically requested 120m gold
+  bars, and 6,210 directly exported OANDA:XAGUSD hourly bars through
+  2026-01-20 22:00 UTC exclusive. Of the 6,208 shared opening timestamps,
+  nine end times differ. No reinitialization, cross-provider substitution,
+  gap filling or extension of short session bars. The bounded window source
+  and a deterministic one-line batch selection are documented in
+  [stage7_context_with_origin.pine](conformance/stage7_context_with_origin.pine).
+- The warmed trade comparison matches the first 14 closed trades exactly
+  on entry/exit timestamps, side, prices and quantity. The first mismatch is
+  native trade #15: a partial liquidation of a short at the observed high
+  on Feb 18, 2025 03:00 UTC; the local emulator does not liquidate and exits
+  the full 3.5 at the later protective stop. This is a different finding
+  from the cold-start Jan 2026 first mismatch.
+- In a standalone native control (no AHV10 edits), the Jan 15, 2026
+  liquidation also occurred at the observed bar high, not the earlier
+  calculated liquidation threshold. It closed 1.0 of 2.6 short units,
+  leaving 1.6 for the later protective exit. Do not generalize the minimum
+  liquidation quantity from these observations or enable live routing.
+  Private probe SHA-256:
+  `a27d38c37b24d98b53e1f366bbac2043c7289f96223b0784f3709b62d40a3adc`.
+
+- Extended direct captures through the previous Nov 27, 2026 horizon:
+  11,298 gold hourly, 5,895 gold 120m, and 11,298 directly observed silver
+  hourly rows. On the final shared open gold closes at 19:45 UTC and the
+  silver candle closes at 20:00 UTC, kept unchanged. Of 11,296 shared
+  openings, 14 actual closes differ between symbols. Capture bounds filter
+  bar opens, not candle widths; validation still preserves physical close.
+- Fresh November market observations are a separate snapshot, not an
+  in-place replacement for TLSEC1. All previously archived timestamps
+  overlap. Gold 60m differs in 173 fields (170 volume, one each open/high/
+  close); requested gold 120m in 90 fields; silver in nine volume fields.
+  First hourly gold change is Nov 18 2026 volume; first price change Nov 20
+  01:00 UTC. Keep older AHV10 tapes independently provenance-qualified.
+- The warmed candidate previously stopped after 5,081 bars on Nov 10, 2025.
+  In that example the binary float expression 4085.22 + 50 is one ULP
+  below the valid 4135.220 grid target, while the corresponding official
+  trade list records the actual target fill at 4135.22. Added an explicit
+  non-marketable bracket-limit input cleanup only for float values within
+  one ULP AND one millionth of the instrument tick. The raw requested value
+  is retained. A genuinely fractional or decimal-typed off-tick value,
+  delayed order, nonzero commission/slippage profile and market data
+  remain strict. This is not a new general limit or fractional order rule.
+- With that option the pinned, unchanged AHV10 source completed all 6,210
+  warmed bars and the 297-bar observation window, with 140 local closed legs
+  versus 149 native, and a 2.5-unit open position in each. Native equity
+  remains different owing to earlier execution differences starting at
+  trade #15; a matching final position does not certify broker parity.
+  Warmed run: 75.14 seconds and 72,380 KiB peak RSS in one cloud Python run,
+  not an Android benchmark or repeated latency distribution.
+
+See [future Android evaluation contract](PINE_ANDROID_EVALUATION_CONTRACT.md)
+for a proposed interface and acceptance targets, not a runtime choice.

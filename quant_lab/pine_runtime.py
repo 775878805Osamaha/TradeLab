@@ -149,7 +149,7 @@ class PineRuntime:
     def __init__(self, source, *, inputs=None, feeds=None, chart_symbol=None, chart_timeframe=None,
                  allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None, right_visible_bar_time=None,
                  statement_budget=10000, observed_feeds=None, observed_chart=False, audit_requests=False,
-                 verified_protective_stop_grid=False, audit_strategy=False, diagnostic_equity_sizing=None,
+                 verified_protective_stop_grid=False, audit_strategy=False, diagnostic_equity_sizing=None, verified_bracket_limit_float_noise=False,
                  _program=None, _probe=None):
         self.program = compile_pine(source) if _program is None else _program
         self._numeric_literals = {}
@@ -211,6 +211,8 @@ class PineRuntime:
             raise PineError("verified protective-stop grid profile requires an explicit mintick")
         if diagnostic_equity_sizing is not None and (symbol_mintick is None or symbol_pointvalue is None):
             raise PineError("diagnostic equity sizing requires explicit tick size and point value")
+        if type(verified_bracket_limit_float_noise) is not bool or (verified_bracket_limit_float_noise and symbol_mintick is None):
+            raise PineError("verified bracket float cleanup requires explicit tick size")
         options=dict(self.program.indicator_options)
         if self.program.statements and self.program.statements[0].expr.value=="strategy":
             if (options.get("pyramiding",1) not in {0,1} or options.get("commission_type","percent")!="percent"
@@ -226,12 +228,13 @@ class PineRuntime:
                     point_value=symbol_pointvalue or 1,commission_percent=options.get("commission_value",0),
                     verified_protective_stop_grid=verified_protective_stop_grid,
                     diagnostic_equity_sizing=diagnostic_equity_sizing,
+                    verified_bracket_limit_float_noise=verified_bracket_limit_float_noise,
                     slippage_ticks=options.get("slippage",0),process_orders_on_close=options.get("process_orders_on_close",False))
                 self.broker=PineBroker(cfg)
             except PineBrokerError as err:
                 raise PineError(str(err)) from err
-        if diagnostic_equity_sizing is not None and self.broker is None:
-            raise PineError("diagnostic equity sizing requires a strategy")
+        if (diagnostic_equity_sizing is not None or verified_bracket_limit_float_noise) and self.broker is None:
+            raise PineError("diagnostic broker profile requires a strategy")
         if chart_standard is not None:
             self.chart_meta["chart.is_standard"]=chart_standard
         if chart_timeframe:
