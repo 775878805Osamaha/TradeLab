@@ -14,6 +14,7 @@ except ImportError as exc:
 from desk_runtime import development_cycle, verify_audit
 from test_local_worker import sample_for_api
 from test_desk_portfolio import make_sample
+from test_research_knowledge import BASE as KNOWLEDGE_INDEX
 
 
 class DeskRuntimeTests(unittest.TestCase):
@@ -53,7 +54,8 @@ class DeskRuntimeTests(unittest.TestCase):
             dest = root/"cycle"
             result = development_cycle(a.csv,a.manifest,dest,
                 approved_sha256=a.csv_sha256,approved_manifest_sha256=a.manifest_sha256,
-                study_bars=500,portfolio_inputs=[b],diverse_research=True)
+                study_bars=500,portfolio_inputs=[b],diverse_research=True,
+                research_index=(KNOWLEDGE_INDEX,sha256(KNOWLEDGE_INDEX.read_bytes()).hexdigest()))
             events = {e["role"]:e for e in result["events"]}
             self.assertEqual(events["portfolio_manager"]["state"],"executed")
             for blocked in ("independent_validator","risk_officer","execution_trader"):
@@ -68,8 +70,10 @@ class DeskRuntimeTests(unittest.TestCase):
             self.assertEqual((diagnostic["families"],diagnostic["variants"]),(5,896))
             self.assertIsNone(json.loads(research)["selected"])
             observed = {e["role"]:e for e in result["events"] if e["state"] == "observation"}
-            self.assertEqual(set(observed), {"independent_validator","risk_officer","execution_trader"})
+            self.assertEqual(set(observed), {"independent_validator","risk_officer","execution_trader","strategy_researcher"})
             self.assertFalse(observed["independent_validator"]["result"]["final_data_read"])
+            self.assertEqual(observed["strategy_researcher"]["result"]["strategies"],44)
+            self.assertFalse(observed["strategy_researcher"]["result"]["instructions_executed"])
             self.assertFalse(observed["risk_officer"]["result"]["risk_approval"])
             self.assertEqual(observed["execution_trader"]["result"]["orders_submitted"],0)
             self.assertFalse(result["final_holdout_opened"])

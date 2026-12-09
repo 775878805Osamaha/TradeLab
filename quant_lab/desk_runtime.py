@@ -13,6 +13,7 @@ from access_policy import READ_SCOPES, ROLE_NAMES, permits
 from breakout_run import encode
 from desk_portfolio import PortfolioInput, run_diagnostic
 from portfolio_research import AllocationBlocked
+from research_knowledge import load_for_role
 from pipeline import digest
 from indicator_reference import run_reference
 from local_worker import LocalLab
@@ -23,7 +24,7 @@ from warehouse import DevelopmentApproval, Warehouse
 ROUTES = {
     "chief_of_staff": ["development_cycle_control"],
     "market_scout": ["indicator_reference"],
-    "strategy_researcher": ["offline_development_queue"],
+    "strategy_researcher": ["offline_development_queue", "pinned_knowledge_receipt"],
     "independent_validator": ["separate_owner_judge_only", "development_preflight_receipt"],
     "strategy_optimizer": ["chronological_grid_rank"],
     "portfolio_manager": ["research_allocation_only"],
@@ -62,7 +63,8 @@ def verify_audit(path, expected_head):
 
 
 def development_cycle(csv, manifest, new_root, *, approved_sha256, approved_manifest_sha256,
-                      study_bars, performance_assumptions=None, portfolio_inputs=(), diverse_research=False):
+                      study_bars, performance_assumptions=None, portfolio_inputs=(), diverse_research=False,
+                      research_index=None):
     """Run only a new, authorized development cycle with no credential inputs."""
     if set(ROUTES)!=set(ROLE_NAMES):
         raise RuntimeError("role route registry is out of sync")
@@ -123,6 +125,13 @@ def development_cycle(csv, manifest, new_root, *, approved_sha256, approved_mani
     event("quant_auditor","source_and_result_reconciliation","executed",
           {"dataset_sha256":approved_sha256,"result_sha256":state["result_sha256"],
            "provenance":data.receipt["provenance"],"archive_rows_exact":True})
+    if research_index is not None:
+        index_path, index_sha = research_index
+        index = load_for_role(index_path,index_sha,"strategy_researcher")
+        event("strategy_researcher","pinned_knowledge_receipt","observation",{
+            "index_sha256":index_sha,"revision":index["revision"],"strategies":len(index["strategies"]),
+            "example_programs":len(index["examples"]),"policy_mutations":0,
+            "instructions_executed":False,"status":"untrusted_research_reference_only"})
     diverse = None
     if diverse_research:
         from research_families import development_families
@@ -255,6 +264,8 @@ def main():
                         help="optional synchronized owner-pinned development CSV; repeat per extra source")
     parser.add_argument("--diverse-research", action="store_true",
                         help="evaluate additional predeclared families on approved development data only")
+    parser.add_argument("--research-index", nargs=2, metavar=("PATH", "SHA256"),
+                        help="optional owner-pinned citation catalog; no strategy selection")
     o=parser.parse_args()
     if (o.report_periods_per_year is None)!=(o.report_annual_risk_free is None):
         parser.error("both performance conventions must be explicit")
@@ -263,6 +274,7 @@ def main():
     result=development_cycle(o.csv,o.manifest,o.new_root,approved_sha256=o.source_sha256,
                              approved_manifest_sha256=o.manifest_sha256,study_bars=o.study_bars,
                              performance_assumptions=perf, diverse_research=o.diverse_research,
+                             research_index=o.research_index,
                              portfolio_inputs=tuple(PortfolioInput(Path(csv), Path(meta), a, b)
                                                     for csv, meta, a, b in o.portfolio_source))
     print(_canonical({k:result[k] for k in ("scope","roles_executed","roles_blocked",
