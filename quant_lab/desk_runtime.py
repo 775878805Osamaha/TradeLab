@@ -1,6 +1,7 @@
 """Deterministic owner-run development desk. Not an LLM or live order router."""
 import argparse
 from collections import Counter
+from dataclasses import asdict
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
@@ -8,13 +9,14 @@ import os
 from pathlib import Path
 from time import perf_counter
 
-from access_policy import ROLE_NAMES
+from access_policy import READ_SCOPES, ROLE_NAMES, permits
 from breakout_run import encode
 from desk_portfolio import PortfolioInput, run_diagnostic
 from portfolio_research import AllocationBlocked
+from pipeline import digest
 from indicator_reference import run_reference
 from local_worker import LocalLab
-from lab import Idea
+from lab import POLICY, Idea
 from market_data import Dataset, MarketBar, load_dataset
 from warehouse import DevelopmentApproval, Warehouse
 
@@ -22,11 +24,11 @@ ROUTES = {
     "chief_of_staff": ["development_cycle_control"],
     "market_scout": ["indicator_reference"],
     "strategy_researcher": ["offline_development_queue"],
-    "independent_validator": ["separate_owner_judge_only"],
+    "independent_validator": ["separate_owner_judge_only", "development_preflight_receipt"],
     "strategy_optimizer": ["chronological_grid_rank"],
     "portfolio_manager": ["research_allocation_only"],
-    "risk_officer": ["isolated_paper_risk_only"],
-    "execution_trader": ["owner_approved_paper_broker_only"],
+    "risk_officer": ["isolated_paper_risk_only", "development_policy_attestation"],
+    "execution_trader": ["owner_approved_paper_broker_only", "offline_routing_attestation"],
     "performance_analyst": ["real_equity_reference_report"],
     "learning_agent": ["development_rejection_diagnostics"],
     "data_engineer": ["audited_development_archive"],
@@ -193,11 +195,31 @@ def development_cycle(csv, manifest, new_root, *, approved_sha256, approved_mani
     else:
         event("portfolio_manager","research_allocation_only","blocked",
               {"reason":"no_portfolio_requested_from_development_cycle"})
+    if diverse is not None:
+        # Observe the three boundaries without activating those roles. Actual
+        # risk approval/submission and the final-data process stay separate.
+        event("independent_validator","development_preflight_receipt","observation",{
+            "development_report_sha256":digest(diverse),
+            "validation_survivors":diverse["validation_passed"],
+            "requires_separate_owner_process":True,"final_data_read":False})
+        same_policy = all(item["policy"] == asdict(POLICY) for item in (report,diverse))
+        if not same_policy or any(item["risk_approval"] is not False for item in (report,diverse)):
+            raise RuntimeError("development result does not respect fixed risk boundaries")
+        event("risk_officer","development_policy_attestation","observation",{
+            "policy_sha256":digest(asdict(POLICY)),"same_as_existing_policy":True,
+            "risk_approval":False})
+        if (any(permits("execution_trader", key) for key in READ_SCOPES)
+                or any(item["execution"]!="offline_only" or item["live_trading"] is not False
+                       for item in (report,diverse))):
+            raise RuntimeError("unexpected route or grant in an offline development cycle")
+        event("execution_trader","offline_routing_attestation","observation",{
+            "queue":"offline_development","execution_allowed":False,"orders_submitted":0})
     # These remain explicitly separate; this process cannot read final data
     # or approve or submit orders.
     for role, action, reason in (
         ("independent_validator","separate_owner_judge_only",
-         "no_finalist" if not report["selected"] else "requires_separate_judge_process"),
+         "no_finalist" if not (report["selected"] or (diverse and diverse["validation_passed"]))
+         else "requires_separate_judge_process"),
         ("risk_officer","isolated_paper_risk_only","no_paper_decision_requested"),
         ("execution_trader","owner_approved_paper_broker_only","blocked_in_development_process"),
     ):

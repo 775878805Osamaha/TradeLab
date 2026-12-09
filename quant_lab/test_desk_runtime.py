@@ -67,6 +67,11 @@ class DeskRuntimeTests(unittest.TestCase):
             self.assertEqual(sha256(research).hexdigest(),diagnostic["additional_family_report_sha256"])
             self.assertEqual((diagnostic["families"],diagnostic["variants"]),(5,896))
             self.assertIsNone(json.loads(research)["selected"])
+            observed = {e["role"]:e for e in result["events"] if e["state"] == "observation"}
+            self.assertEqual(set(observed), {"independent_validator","risk_officer","execution_trader"})
+            self.assertFalse(observed["independent_validator"]["result"]["final_data_read"])
+            self.assertFalse(observed["risk_officer"]["result"]["risk_approval"])
+            self.assertEqual(observed["execution_trader"]["result"]["orders_submitted"],0)
             self.assertFalse(result["final_holdout_opened"])
 
     def test_wrong_approval_prevents_queue_creation(self):

@@ -185,6 +185,12 @@ def bind_final_database(path):
 
 def judge_final(data, report, ledger_path):
     idea = sealed_candidate(report)
+    return _evaluate_final(data, report, ledger_path, idea=idea, engine=ENGINE,
+                           signal_fn=signals, simulator=simulate)
+
+
+def _evaluate_final(data, report, ledger_path, *, idea, engine, signal_fn, simulator):
+    """Evaluate only an already-qualified candidate, sharing the anti-reuse ledger."""
     head, fin = report["development_window"], bounds(data)
     plan = report["planned_bars"]
     if (type(plan) is not int or plan<500 or head["bars"] != plan*4//5
@@ -214,14 +220,14 @@ def judge_final(data, report, ledger_path):
         db.execute("INSERT INTO final_runs VALUES (?,?,?,?,?,?)",
                    (key,start,stop,h,canonical(data.receipt),"attempted"))
         db.execute("COMMIT")
-        checked = signals(data.bars,idea)
+        checked = signal_fn(data.bars,idea)
         # Prefix check gates this exact deterministic signal path, not general
         # evidence of Pine parity/repainting absence.
         for cut in (len(checked)//4,len(checked)//2,len(checked)-1):
-            if cut and checked[:cut]!=signals(data.bars[:cut],idea):
+            if cut and checked[:cut]!=signal_fn(data.bars[:cut],idea):
                 raise RuntimeError(f"prefix signal divergence at cutoff {cut}")
-        result = assess(data.bars,idea)
-        outcome = {"schema":1,"engine":ENGINE,"stage":"sealed_holdout",
+        result = assess(data.bars,idea,simulator=simulator)
+        outcome = {"schema":1,"engine":engine,"stage":"sealed_holdout",
                    "development_sha256":h,"data_receipt":data.receipt,
                    "window":fin,"idea":asdict(idea),"verdict":result,
                    "prefix_check":"sampled_prefix_invariance_passed",

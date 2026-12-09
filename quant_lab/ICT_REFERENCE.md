@@ -63,3 +63,9 @@ reviewed bytes. An all-empty comparison or a comparison without positive
 observations of every claimed feature is insufficient. A passing result is
 only agreement in the supplied scope and observed directions; it does not
 establish trade execution, profitability, source coverage, or platform parity.
+
+See the [Arabic TradingView export guide](ICT_EXPORT_GUIDE_AR.md) for the
+requested pinned scope and observer protocol. `ict_pine_logs_import.py` checks
+the complete baseline interval against a UTC Binance Spot candle grid and
+normalizes Pine Logs CSV into this comparison format; successful import alone
+does not verify instrumentation fidelity or establish parity.

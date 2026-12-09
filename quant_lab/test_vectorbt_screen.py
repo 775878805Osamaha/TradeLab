@@ -44,7 +44,8 @@ class VectorbtBoundaryTests(unittest.TestCase):
         self.assertEqual(len(result["ranking"]),800)
         self.assertFalse(result["routing_allowed"])
         self.assertFalse(result["validation_ran"])
-        self.assertFalse(result["model"]["daily_halt_simulated"])
+        self.assertTrue(result["model"]["daily_halt_simulated"])
+        self.assertFalse(result["model"]["operational_risk_gate"])
         audit=result["fixed_candidate_audit"]
         self.assertEqual(audit["status"],"matched_fixed_candidate_only",audit)
         self.assertGreater(audit["events"],0)
@@ -56,7 +57,8 @@ class VectorbtBoundaryTests(unittest.TestCase):
         held=np.array([[True,False,False],[True,True,True],[True,True,False],
                        [True,False,False],[False,False,True]])
         o=np.array([10.,11.,12.,13.,14.])
-        sizes,price,terminal=_orders_for_positions(held,o,o+.5,np)
+        sizes,price,terminal,halts=_orders_for_positions(held,o,o+.5,[0]*len(o),np)
+        self.assertEqual(halts.tolist(),[0,0,0])
         self.assertEqual(sizes[:,0].tolist(),[0.,.1,0.,0.,-1.])
         self.assertEqual(price[-1,0],14.5)
         self.assertEqual(sizes[:,1].tolist(),[0.,0.,.1,0.,-1.])
@@ -112,10 +114,60 @@ class VectorbtBoundaryTests(unittest.TestCase):
         bars = sample().bars[:2]
         targets = [False,False]
         empty = {"daily_halts":0,"events":[],"equity":[1.,1.]}
-        self.assertEqual(_compare(bars,empty,targets,targets,[],[1.,1.],False)["status"],
+        self.assertEqual(_compare(bars,empty,targets,targets,[],[1.,1.],False,0)["status"],
                          "inconclusive_no_orders")
-        self.assertEqual(_compare(bars,empty,targets,[False,True],[],[1.,1.],False)["bar"],1)
+        self.assertEqual(_compare(bars,empty,targets,[False,True],[],[1.,1.],False,0)["bar"],1)
         halt = {**empty,"daily_halts":1}
-        self.assertEqual(_compare(bars,halt,targets,targets,[],[1.,1.],False)["status"],
-                         "not_comparable_daily_halt")
-        self.assertEqual(_compare(bars,empty,targets,targets,[],[1.,.99],False)["bar"],1)
+        self.assertEqual(_compare(bars,halt,targets,targets,[],[1.,1.],False,0)["status"],
+                         "different_daily_halt_count")
+        self.assertEqual(_compare(bars,empty,targets,targets,[],[1.,.99],False,0)["bar"],1)
+
+    @unittest.skipUnless(find_spec("vectorbt") is not None,"Private optional VectorBT profile")
+    def test_real_vectorbt_stress_against_reference_with_utc_rollover(self):
+        import numpy as np
+        import pandas as pd
+        import vectorbt as vbt
+        from lab import POLICY, simulate
+        from vectorbt_screen import _compare
+
+        scenarios = (
+            # Same-day opening breach: liquidate at gap price, suppress next signal
+            # until UTC rollover. Subsequent trade liquidates at terminal close.
+            ("gap and suppression", 20, [100,100,35,40,45,46,48],
+             [100,100,38,42,46,47,49], [1,2,4,6], 1),
+            # Prior close breach at 23:00 persists at midnight. Pending sale
+            # consumes the new day's first open even if target remains long.
+            ("pending rollover", 21, [100,100,100,30,32,33,34],
+             [100,100,40,31,33,34,35], [1,3,4,6], 1),
+            # On rollover a gap can trigger a separate opening breach against
+            # the previous close *as well as* inheriting the pending sale.
+            ("rollover second breach",21,[100,100,100,1,2,3,4],
+             [100,100,50,1,2,3,4], [1,3], 2),
+            # Close breach on the very last bar liquidates at end of data by
+            # the terminal convention, not from a fabricated next open.
+            ("terminal close breach", 21, [100,100,100], [100,100,25], [1,2], 1),
+        )
+        for name, hour, opens, closes, order_bars, halts in scenarios:
+            with self.subTest(name=name):
+                start = datetime(2025,1,1,hour,tzinfo=timezone.utc)
+                times = [start+timedelta(hours=i) for i in range(len(opens))]
+                bars = tuple(MarketBar(t,o,max(o,c),min(o,c),c,1.,t+timedelta(hours=1))
+                             for t,o,c in zip(times,opens,closes,strict=True))
+                targets = [True]*len(bars)
+                held = np.asarray(targets)[:,None]
+                size, prices, terminal, counts = _orders_for_positions(
+                    held,np.asarray(opens),np.asarray(closes),[t.date() for t in times],np)
+                self.assertEqual(np.flatnonzero(size[:,0]).tolist(),order_bars)
+                self.assertEqual(int(counts[0]),halts)
+                close = pd.Series(closes,index=pd.DatetimeIndex(times))
+                portfolio = vbt.Portfolio.from_orders(
+                    close,size=pd.DataFrame(np.where(size==0,np.nan,size),index=close.index),
+                    price=prices,size_type="percent",direction="longonly",
+                    fees=(POLICY.fee_bps+POLICY.slippage_bps)/10000,
+                    init_cash=1.,cash_sharing=False,raise_reject=True)
+                reference = simulate(bars,None,capture=True,targets=targets)
+                audit = _compare(bars,reference,targets,held[:,0],
+                                 portfolio.orders.records_arr,portfolio.value().to_numpy()[:,0],
+                                 bool(terminal[0]),int(counts[0]))
+                self.assertEqual(audit["status"],"matched",audit)
+                self.assertEqual(audit["daily_halts"],halts)

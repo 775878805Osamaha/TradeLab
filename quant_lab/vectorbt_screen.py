@@ -1,7 +1,8 @@
 """Private, offline and optional VectorBT training screen and bounded execution comparison.
 
 VectorBT is separately installed for private evaluation, not a production
-dependency. The screen does not enforce daily loss halts or admit candidates.
+dependency. The halt model is historical only; it never admits candidates or
+replaces the operational risk gate.
 """
 import argparse
 from collections import Counter
@@ -41,20 +42,52 @@ def _development_window(data, *, study_bars, development_sha256):
     return data.bars[:train_count]
 
 
-def _orders_for_positions(held, open_prices, close_prices, np):
-    """Translate prior-close desired holdings to a deterministic next-open blotter."""
-    positions = np.zeros_like(held, dtype=bool)
-    positions[1:] = held[:-1]
-    # Never enter on the final bar. If already long and the prior signal stays
-    # true, exit at the final close to match the legacy terminal convention.
-    final_close = positions[-1] & positions[-2]
-    positions[-1] = False
-    previous = np.vstack([np.zeros((1, positions.shape[1]), dtype=bool), positions[:-1]])
-    moves = positions.astype(np.int8) - previous.astype(np.int8)
-    size = np.where(moves>0, POLICY.position_fraction, np.where(moves<0,-1.,0.))
-    price = np.broadcast_to(open_prices[:,None], size.shape).copy()
-    price[-1,final_close] = close_prices[-1]
-    return size, price, final_close
+def _orders_for_positions(held, open_prices, close_prices, utc_days, np):
+    """Plan long-only orders with a causal, vectorized daily-halt state machine.
+
+    Control valuations are computed independently of the reference simulator.
+    VectorBT subsequently executes the orders and supplies the audited ledger.
+    """
+    count, width = held.shape
+    orders = np.zeros(held.shape, dtype=float)
+    price = np.broadcast_to(open_prices[:, None], orders.shape).copy()
+    cash = np.ones(width)
+    units = np.zeros(width)
+    day_start = np.ones(width)
+    prior_close_equity = np.ones(width)
+    halted = np.zeros(width, dtype=bool)
+    pending = np.zeros(width, dtype=bool)
+    halt_counts = np.zeros(width, dtype=int)
+    cost = (POLICY.fee_bps + POLICY.slippage_bps)/10000
+
+    for i, (opened, closed) in enumerate(zip(open_prices, close_prices, strict=True)):
+        if i == 0 or utc_days[i] != utc_days[i-1]:
+            day_start = prior_close_equity.copy()
+            halted.fill(False)
+        # A previously scheduled liquidation survives the reset, including a
+        # gap across midnight. It consumes this open; no same-open reentry.
+        target = held[i-1] if i else np.zeros(width, dtype=bool)
+        opening_breach = (~halted) & (cash + units*opened <= day_start*(1-POLICY.daily_loss))
+        halted |= opening_breach
+        exiting = (units > 0) & (pending | halted | ~target)
+        orders[i, exiting] = -1.
+        cash[exiting] += units[exiting]*opened*(1-cost)
+        units[exiting] = 0.
+        if i < count-1:
+            entering = (units == 0) & (~halted) & (~pending) & target
+            orders[i, entering] = POLICY.position_fraction
+            allocation = cash[entering]*POLICY.position_fraction
+            cash[entering] -= allocation
+            units[entering] = allocation/(opened*(1+cost))
+        prior_close_equity = cash + units*closed
+        pending = (~halted) & (prior_close_equity <= day_start*(1-POLICY.daily_loss))
+        halt_counts += opening_breach | pending
+        halted |= pending
+
+    terminal = units > 0
+    orders[-1, terminal] = -1.
+    price[-1, terminal] = close_prices[-1]
+    return orders, price, terminal, halt_counts
 
 
 def _family_target_columns(bars, ideas, np, pd):
@@ -111,13 +144,14 @@ def _family_target_columns(bars, ideas, np, pd):
     return output
 
 
-def _compare(bars, reference, baseline_signals, held, records, equity, final_close):
+def _compare(bars, reference, baseline_signals, held, records, equity, final_close, modeled_halts):
     for i,(expected,observed) in enumerate(zip(baseline_signals,held,strict=True)):
         if expected != observed:
             return {"status":"different_signal","bar":i,"time":bars[i].time.isoformat(),
                     "reference_signal":expected,"vectorbt_signal":bool(observed)}
-    if reference["daily_halts"]:
-        return {"status":"not_comparable_daily_halt","reference_halts":reference["daily_halts"]}
+    if reference["daily_halts"] != modeled_halts:
+        return {"status":"different_daily_halt_count","reference_halts":reference["daily_halts"],
+                "vectorbt_halts":modeled_halts}
     events = reference["events"]
     for i,(r,e) in enumerate(zip(records,events)):
         bar = int(r["idx"])
@@ -138,7 +172,7 @@ def _compare(bars, reference, baseline_signals, held, records, equity, final_clo
             return {"status":"different_equity","bar":i,"time":bars[i].time.isoformat(),
                     "reference_equity":a,"vectorbt_equity":float(b)}
     return {"status":"matched" if events else "inconclusive_no_orders","events":len(events),
-            "equity_bars":len(bars),"relative_tolerance":RTOL,"absolute_tolerance":ATOL}
+            "equity_bars":len(bars),"daily_halts":modeled_halts,"relative_tolerance":RTOL,"absolute_tolerance":ATOL}
 
 
 def screen(data, *, study_bars, development_sha256, extended_families=False):
@@ -165,8 +199,8 @@ def screen(data, *, study_bars, development_sha256, extended_families=False):
     ])
     if extra:
         held = np.column_stack([held,_family_target_columns(bars,extra,np,pd)])
-    size, price, terminal = _orders_for_positions(
-        held,np.asarray([b.open for b in bars]),close.to_numpy(),np)
+    size, price, terminal, halts = _orders_for_positions(
+        held,np.asarray([b.open for b in bars]),close.to_numpy(),[b.time.date() for b in bars],np)
     total_cost = (POLICY.fee_bps + POLICY.slippage_bps)/10000
     p = vbt.Portfolio.from_orders(
         close,size=pd.DataFrame(np.where(size==0,np.nan,size),index=index),price=price,
@@ -194,7 +228,7 @@ def screen(data, *, study_bars, development_sha256, extended_families=False):
             family = idea.family
             baseline = positions(bars,idea)
             reference = simulate(bars,idea,capture=True,targets=baseline)
-        audit = _compare(bars,reference,baseline,held[:,c],orders_by_col[c],eq[:,c],bool(terminal[c]))
+        audit = _compare(bars,reference,baseline,held[:,c],orders_by_col[c],eq[:,c],bool(terminal[c]),int(halts[c]))
         status = audit["status"]
         status_counts[status] += 1
         family_counts.setdefault(family,Counter())[status] += 1
@@ -214,7 +248,9 @@ def screen(data, *, study_bars, development_sha256, extended_families=False):
         "screened_configurations":len(ideas),"independent_strategy_families":len(family_counts),
         "model":{"fees_plus_slippage_fraction_per_side":total_cost,
                  "buy_allocation":POLICY.position_fraction,
-                 "daily_halt_simulated":False,"next_open":True,
+                 "daily_halt_simulated":True,"next_open":True,
+                 "daily_halt_fraction":POLICY.daily_loss,
+                 "daily_boundary":"UTC", "operational_risk_gate":False,
                  "terminal_mark":"sell at final close if still signaled else sell at final open",
                  "long_only":True,"fills_modeled":True},
         "fixed_candidate_audit":fixed,
@@ -222,7 +258,9 @@ def screen(data, *, study_bars, development_sha256, extended_families=False):
                       "family_status_counts":{k:dict(v) for k,v in family_counts.items()},
                       "matched_order_events":matched_orders,
                       "matched_equity_observations":len(bars)*status_counts["matched"],
-                      "profile":"prior_close_next_open_no_daily_halt_vector_model",
+                      "profile":"prior_close_next_open_utc_daily_halt_offline_model",
+                      "matched_daily_halts":sum(r["parity"]["daily_halts"] for r in rows
+                                                if r["parity"]["status"] == "matched"),
                       "all_configurations_match":status_counts["matched"]==len(ideas)},
         "ranking":ranked,"elapsed_s_excluding_imports":perf_counter()-t0,
         "validation_ran":False,"final_holdout_opened":False,

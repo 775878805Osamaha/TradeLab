@@ -56,5 +56,42 @@ class LongResearchTest(unittest.TestCase):
             self.assertEqual(args[0].receipt["sha256"], sha256(b"".join(row[:595])).hexdigest())
 
 
+    def test_ms_to_us_transition_preserves_ohlcv_and_exact_boundaries(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            out = folder / "outputs"
+            out.mkdir()
+            for month, unit in (("2024-12", 1000), ("2025-01", 1_000_000)):
+                start = datetime.fromisoformat(month+"-01T00:00:00+00:00")
+                rows = []
+                for i in range(31 * 6):
+                    t = int((start + timedelta(hours=4 * i)).timestamp()) * unit
+                    rows.append(f"{t},100,102,99,101,20,{t+14400*unit-1},0,1,10,0,0\n")
+                archive(folder, f"BTCUSDT-4h-{month}", "".join(rows).encode())
+            with patch("long_binance_research.development", return_value={}) as research, \
+                 patch("long_binance_research.arabic_report", return_value=""):
+                result = run_market(folder, out, "BTCUSDT", "4h", "2026-12-09T16:59:00+00:00",
+                                    months=("2024-12", "2025-01"))
+            inp, total = research.call_args.args
+            self.assertEqual((len(inp.bars), total), (297, 372))
+            self.assertEqual(inp.bars[185].close_time, inp.bars[186].time)
+            self.assertEqual(inp.bars[185].close, inp.bars[186].close)
+            self.assertEqual([a["receipt"]["scope"]["timestamp_unit"] for a in result["archives"]],
+                             ["ms", "us"])
+
+    def test_rejects_nonconsecutive_or_short_archives_before_research(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder = Path(d)
+            with self.assertRaisesRegex(ValueError, "months must be consecutive"):
+                run_market(folder, folder, "BTCUSDT", "1h", "2026-12-09T16:59:00+00:00",
+                           months=("2024-12", "2025-02"))
+            start = int(datetime(2025, 1, 1, tzinfo=timezone.utc).timestamp()) * 1_000_000
+            raw = (f"{start},100,102,99,101,20,{start+3599999999},0,1,10,0,0\n").encode()
+            archive(folder, "BTCUSDT-1h-2025-01", raw)
+            with self.assertRaisesRegex(ValueError, "incomplete or"):
+                run_market(folder, folder, "BTCUSDT", "1h", "2026-12-09T16:59:00+00:00",
+                           months=("2025-01",))
+
+
 if __name__ == "__main__":
     unittest.main()

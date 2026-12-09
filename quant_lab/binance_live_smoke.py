@@ -24,18 +24,18 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def rest_public():
+def rest_public(timeout=5):
     opener = urllib.request.build_opener(NoRedirect())
-    with opener.open(REST, timeout=5) as response:
+    with opener.open(REST, timeout=timeout) as response:
         raw = response.read(MAX_BYTES+1)
     if len(raw)>MAX_BYTES:
         raise ValueError("snapshot too large")
     return json.loads(raw)
 
 
-def websocket_public():
+def websocket_public(timeout=6):
     import websockets
-    return websockets.connect(WS,open_timeout=6,close_timeout=1,
+    return websockets.connect(WS,open_timeout=timeout,close_timeout=1,
                               max_size=MAX_BYTES,max_queue=16)
 
 
@@ -92,11 +92,13 @@ async def attempt(gate, connect, snapshot, clock, *, timeout):
         gate.disconnect("forced_after_probe")
 
 
-async def probe(*, connect=websocket_public, snapshot=None, clock=ms_now, timeout=9):
+async def probe(*, connect=None, snapshot=None, clock=ms_now, timeout=9, transport_timeout=None):
     """A forced close must revoke the old quote and the next session re-sync."""
+    if connect is None:
+        connect = lambda: websocket_public(transport_timeout or 6)
     if snapshot is None:
         async def snapshot():
-            return await asyncio.to_thread(rest_public)
+            return await asyncio.to_thread(rest_public,transport_timeout or 5)
     gate=SpotDepthGate("BTCUSDT")
     first=await attempt(gate,connect,snapshot,clock,timeout=timeout)
     closed_quote_blocked=gate.quote(now_ms=clock()) is None
@@ -106,7 +108,7 @@ async def probe(*, connect=websocket_public, snapshot=None, clock=ms_now, timeou
         second=await attempt(gate,connect,snapshot,clock,timeout=timeout)
     elif first["stage"] in ("ws_handshake","first_diff"):
         try:
-            async with asyncio.timeout(6):
+            async with asyncio.timeout((transport_timeout+1) if transport_timeout else 6):
                 data=await snapshot()
             boot=SpotDepthGate("BTCUSDT")
             independent_rest={"status":"verified" if boot.snapshot(boot.begin(),data,received_at_ms=clock()) else "invalid"}
@@ -126,10 +128,15 @@ async def probe(*, connect=websocket_public, snapshot=None, clock=ms_now, timeou
 def main():
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("receipt",type=Path)
+    cli.add_argument("--transport-timeout",type=int,default=6,
+                     help="one-layer handshake or socket timeout, 3 to 25 seconds")
     args=cli.parse_args()
+    if not 3<=args.transport_timeout<=25:
+        cli.error("transport timeout must be 3 to 25 seconds")
     if args.receipt.exists():
         cli.error("receipt already exists; choose a new path")
-    result=asyncio.run(probe())
+    result=asyncio.run(probe(timeout=2*args.transport_timeout+7,
+                             transport_timeout=args.transport_timeout))
     encoded=json.dumps(result,indent=2)
     with args.receipt.open("x",encoding="utf-8") as out:
         out.write(encoded+"\n")
