@@ -5,6 +5,9 @@ from dataclasses import dataclass
 import re
 
 from pine_ta import TA_NAMES
+from pine_tabular_collections import MAP_METHODS, MATRIX_METHODS
+from pine_drawings import DRAWING_CONSTANTS, DRAWING_OPERATIONS
+from pine_primitives import COLOR_CONSTANTS, COLOR_NAMES, INPUT_NAMES, STRING_NAMES, PineColor
 
 
 class PineError(ValueError):
@@ -39,6 +42,7 @@ class Stmt:
     dtype: str | None = None
     body: tuple[Stmt, ...] = ()
     alternative: tuple[Stmt, ...] = ()
+    qualifier: str | None = None
 
 
 @dataclass(frozen=True)
@@ -46,26 +50,44 @@ class Program:
     statements: tuple[Stmt, ...]
     indicator_options: tuple[tuple[str, str | bool | int], ...]
     types: tuple[Stmt, ...] = ()
+    functions: tuple[Stmt, ...] = ()
 
 
 MAX_BYTES = 131072
 TOKEN = re.compile(
     r'''(?P<space>[ \t]+)|(?P<comment>//.*)|(?P<str>"(?:\\["\\nrt]|[^"\\])*"|'(?:\\['\\nrt]|[^'\\])*')'''
+    r'|(?P<color>\#[0-9a-fA-F]{8}(?![A-Za-z0-9_])|\#[0-9a-fA-F]{6}(?![A-Za-z0-9_]))'
     r'|(?P<num>(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?)'
     r'|(?P<id>[A-Za-z_][A-Za-z_0-9]*(?:\.[A-Za-z_][A-Za-z_0-9]*)*)'
-    r'|(?P<op>:=|\+=|-=|\*=|/=|%=|==|!=|<=|>=|[+\-*/%<>=?:,()\[\]])'
+    r'|(?P<op>=>|:=|\+=|-=|\*=|/=|%=|==|!=|<=|>=|[+\-*/%<>=?:,.()\[\]])'
 )
 PREC = {"or": 1, "and": 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
         "+": 5, "-": 5, "*": 6, "/": 6, "%": 6}
-TYPES = {"int", "float", "bool", "string"}
+TYPES = {"int", "float", "bool", "string", "color","line","box","label"}
+REMOTE_FIELDS = frozenset({"open","high","low","close","volume","time","time_close","bar_index"})
+REMOTE_NAMES = {"request.security","request.security_lower_tf"}
+MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
+                    for a in ("top","middle","bottom") for b in ("left","center","right")},
+                  "display.all":"display.all","display.none":"display.none","display.data_window":"display.data_window","display.status_line":"display.status_line",
+                  "barmerge.gaps_on":"on","barmerge.gaps_off":"off",
+                  "barmerge.lookahead_on":"on","barmerge.lookahead_off":"off"}
 INDICATOR_OPTIONS = {"title": str, "shorttitle": str, "overlay": bool,
                      "max_boxes_count": int, "max_lines_count": int, "max_labels_count": int}
 NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "plot": (1, 2), "log.info": (1, 1),
-          "na": (1, 1), "nz": (1, 2), "math.abs": (1, 1),
+          "timestamp": (1, 1), "na": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
           "math.min": (2, 2), "math.max": (2, 2)}
 BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar_index",
             "barstate.isfirst", "barstate.isnew", "barstate.isconfirmed",
             "barstate.ishistory", "barstate.isrealtime"}
+
+BUILTINS = BUILTINS | set(COLOR_CONSTANTS) | set(MODE_CONSTANTS) | set(DRAWING_CONSTANTS) | {
+    "line.all","box.all","label.all",
+    "timeframe.period","timeframe.isdaily","timeframe.isweekly","timeframe.ismonthly",
+    "timeframe.isminutes","timeframe.isseconds","timeframe.isintraday","timeframe.isdwm","timeframe.multiplier",
+    "syminfo.tickerid","syminfo.ticker","syminfo.prefix","chart.is_standard"}
+OPTIONAL_CALLS = ({"color."+n for n in COLOR_NAMES} | {"str."+n for n in STRING_NAMES}
+                  | {"input."+n for n in INPUT_NAMES} | REMOTE_NAMES
+                  | {"timeframe.change","timeframe.in_seconds"})
 
 
 def lex(source):
@@ -76,6 +98,16 @@ def lex(source):
                   if re.match(r"^\s*//\s*@version\b", s)]
     if len(directives) != 1 or directives[0][1] != "//@version=6":
         raise PineError("exactly one //@version=6 directive is required")
+    continuation=set()
+    previous=None
+    for n,line in enumerate(lines,1):
+        stripped=line.lstrip()
+        if not stripped or stripped.startswith("//"):
+            continue
+        prefix=line[:len(line)-len(stripped)]
+        if previous is not None and len(prefix.expandtabs(4))%4 and "\t" not in prefix:
+            continuation.add(previous)
+        previous=n
     logical = []
     brackets = []
     initial = 0
@@ -113,9 +145,30 @@ def lex(source):
                 if len(logical) > 256:
                     raise token.error("statement exceeds token limit")
             offset = match.end()
-        if not brackets:
-            yield initial, logical + [Token("eof", "", i, len(line) + 1)]
-            logical = []
+        if not brackets and i not in continuation:
+            eof=Token("eof","",i,len(line)+1)
+            split=[[]]
+            depth=generic=0
+            previous=None
+            for token in logical:
+                if token.value=="<" and (generic or previous in {"map","matrix","array","map.new","matrix.new","array.new"}):
+                    generic+=1
+                elif token.value==">" and generic:
+                    generic-=1
+                elif token.value in {"(","["}:
+                    depth+=1
+                elif token.value in {")","]"}:
+                    depth-=1
+                if token.value=="," and depth==generic==0:
+                    split.append([])
+                else:
+                    split[-1].append(token)
+                previous=token.value
+            if any(not part for part in split):
+                raise logical[0].error("empty statement in comma-separated line")
+            for part in split:
+                yield initial,part+[eof]
+            logical=[]
     if logical:
         raise logical[-1].error("unclosed delimiter")
 
@@ -144,6 +197,20 @@ class Parser:
         elif t.value == "(":
             x = self.expr(0, depth + 1)
             self.take(")")
+        elif t.value=="if":
+            return Expr(t,"if_value",None,(self.expr(0,depth+1),))
+        elif t.value == "switch":
+            selector=() if self.cur.kind=="eof" else (self.expr(0,depth+1),)
+            return Expr(t,"switch",None,selector)
+        elif t.kind == "color":
+            x = Expr(t, "lit", PineColor.hex(t.value))
+        elif t.value == "[":
+            args = [self.expr(0,depth+1)]
+            while self.cur.value == ",":
+                self.take(",")
+                args.append(self.expr(0,depth+1))
+            self.take("]")
+            x=Expr(t,"tuple",None,tuple(args))
         elif t.kind == "num":
             x = Expr(t, "number", t.value)
         elif t.kind == "str":
@@ -151,9 +218,16 @@ class Parser:
                            lambda m: {"n": "\n", "r": "\r", "t": "\t"}.get(m[1], m[1]), t.value[1:-1])
             x = Expr(t, "lit", value)
         elif t.kind == "id":
-            if t.value.startswith(("map.", "matrix.")):
-                raise t.error("maps and matrices are not yet implemented")
             factory_type = None
+            tabular_type = None
+            if t.value in {"map.new","matrix.new"} and self.cur.value == "<":
+                self.take("<")
+                kinds=[self.parse_type()]
+                if t.value=="map.new":
+                    self.take(",")
+                    kinds.append(self.parse_type())
+                self.take(">")
+                tabular_type=(t.value,*kinds)
             if t.value == "array.new" and self.cur.value == "<":
                 self.take("<")
                 factory_type = self.parse_type()
@@ -173,8 +247,8 @@ class Parser:
                             break
                         self.take(",")
                 self.take(")")
-                x = Expr(t, "array_ctor" if factory_type else "call",
-                         factory_type or t.value, tuple(args))
+                x = Expr(t, "tabular_ctor" if tabular_type else "array_ctor" if factory_type else "call",
+                         tabular_type or factory_type or t.value, tuple(args))
             elif t.value in {"true", "false", "na"}:
                 x = Expr(t, "lit", {"true": True, "false": False, "na": None}[t.value])
             else:
@@ -183,9 +257,29 @@ class Parser:
             raise t.error("expected literal, identifier or parenthesized expression")
         while True:
             op = self.cur
-            if op.value == "[":
-                if x.tag != "name":
-                    raise op.error("history supports only named series")
+            if op.value == ".":
+                self.take(".")
+                attr=self.take()
+                if attr.kind!="id" or "." in attr.value:
+                    raise attr.error("expected one field or method")
+                if self.cur.value=="(":
+                    self.take("(")
+                    args=[]
+                    while self.cur.value!=")":
+                        if self.cur.kind=="id" and self.tokens[self.i+1].value=="=":
+                            key=self.take()
+                            self.take("=")
+                            args.append(Expr(key,"kw",key.value,(self.expr(0,depth+1),)))
+                        else:
+                            args.append(self.expr(0,depth+1))
+                        if self.cur.value!=",":
+                            break
+                        self.take(",")
+                    self.take(")")
+                    x=Expr(attr,"invoke",attr.value,(x,*args))
+                else:
+                    x=Expr(attr,"field",attr.value,(x,))
+            elif op.value == "[":
                 self.take("[")
                 index = self.expr(0, depth + 1)
                 self.take("]")
@@ -193,11 +287,11 @@ class Parser:
                     n = int(index.value)
                     if n > 5000:
                         raise index.token.error("history exceeds 5000 bars")
-                    x = Expr(op, "history", (x.value, n))
+                    x = Expr(op,"history",(x.value,n)) if x.tag=="name" else Expr(op,"expr_history",n,(x,))
                 elif index.tag in {"number", "unary"}:
                     raise index.token.error("history requires a nonnegative integer offset")
                 else:
-                    x = Expr(op, "dynamic_history", x.value, (index,))
+                    x = Expr(op,"dynamic_history",x.value,(index,)) if x.tag=="name" else Expr(op,"expr_history",None,(x,index))
             elif minimum == 0 and op.value == "?":
                 self.take("?")
                 yes = self.expr(0, depth + 1)
@@ -214,19 +308,61 @@ class Parser:
         t = self.take()
         if depth > 4:
             raise t.error("array type exceeds nesting limit")
-        if t.value == "array":
+        if t.value in {"array","map","matrix"}:
             self.take("<")
-            child = self.parse_type(depth + 1)
+            child=self.parse_type(depth+1)
+            if t.value=="map":
+                self.take(",")
+                child+=","+self.parse_type(depth+1)
             self.take(">")
-            return f"array<{child}>"
+            return f"{t.value}<{child}>"
         if t.kind != "id" or "." in t.value:
             raise t.error("expected a type name")
+        if self.cur.value=="[" and self.tokens[self.i+1].value=="]":
+            self.take("[");self.take("]")
+            return f"array<{t.value}>"
         return t.value
 
     def statement(self):
         start = self.cur
-        if start.value in {"method", "import", "switch"}:
+        if start.value == "switch":
+            return Stmt(start,self.expr())
+        if start.value == "import":
             raise start.error(f"unsupported statement: {start.value}")
+        if start.value == "method" or (start.kind=="id" and self.tokens[1].value=="("
+                                       and any(t.value=="=>" for t in self.tokens)):
+            method=start.value=="method"
+            if method:
+                self.take("method")
+            name=self.take()
+            if name.kind!="id" or "." in name.value:
+                raise name.error("invalid function name")
+            self.take("(")
+            params=[]
+            while self.cur.value!=")":
+                if self.cur.kind!="id":
+                    raise self.cur.error("expected formal parameter")
+                dtype=None
+                if self.tokens[self.i+1].kind=="id" or self.tokens[self.i+1].value in {"<","["}:
+                    dtype=self.parse_type()
+                f=self.take()
+                if f.kind!="id" or "." in f.value:
+                    raise f.error("invalid formal parameter")
+                default=None
+                if self.cur.value=="=":
+                    self.take("=")
+                    default=self.expr()
+                params.append((f.value,dtype,default))
+                if self.cur.value!=",":
+                    break
+                self.take(",")
+            self.take(")")
+            self.take("=>")
+            body=Expr(start,"function_block") if self.cur.kind=="eof" else self.expr()
+            if self.cur.kind!="eof":
+                raise self.cur.error("unexpected function body suffix")
+            return Stmt(start,body,mode="method" if method else "function",name=name.value,
+                        body=tuple(params))
         if start.value == "type":
             self.take()
             name = self.take()
@@ -271,13 +407,39 @@ class Parser:
             if self.cur.kind != "eof":
                 raise self.cur.error("unsupported control-flow syntax")
             return Stmt(start, expr, mode=start.value)
+        if start.value == "[" and not any(t.value=="=" for t in self.tokens):
+            return Stmt(start,self.expr())
+        if start.value == "[":
+            self.take("[")
+            names=[]
+            while True:
+                token=self.take()
+                if token.kind!="id" or "." in token.value:
+                    raise token.error("invalid tuple binding")
+                names.append(token.value)
+                if self.cur.value!=",":
+                    break
+                self.take(",")
+            self.take("]")
+            self.take("=")
+            result=self.expr()
+            if self.cur.kind!="eof":
+                raise self.cur.error("unsupported tuple statement suffix")
+            return Stmt(start,Expr(start,"bindings",tuple(names),(result,)),mode="destructure")
         mode = ""
+        qualifier=None
         dtype = None
         if self.cur.value in {"var", "varip", "const"}:
             mode = self.take().value
-        if (self.cur.value in TYPES or self.cur.value == "array" and self.tokens[self.i+1].value == "<"
-                or self.cur.kind == "id" and self.tokens[self.i+1].kind == "id"):
+        if self.cur.value in {"simple","series","const"}:
+            qualifier=self.take().value
+        if (self.cur.value in TYPES and (self.tokens[self.i+1].kind=="id" or self.tokens[self.i+1].value=="[") or self.cur.value in {"array","map","matrix"} and self.tokens[self.i+1].value == "<"
+                or self.cur.kind == "id" and (self.tokens[self.i+1].kind == "id"
+                    or self.tokens[self.i+1].value=="[" and len(self.tokens)>self.i+3
+                    and self.tokens[self.i+2].value=="]" and self.tokens[self.i+3].kind=="id")):
             dtype = self.parse_type()
+        if qualifier is not None and dtype is None:
+            raise start.error("explicit qualifier requires a declared type")
         if mode == "const" and dtype is None:
             raise start.error("const requires an explicit scalar type")
         if mode or dtype or (self.cur.kind == "id" and self.tokens[self.i + 1].value in
@@ -292,7 +454,7 @@ class Parser:
                 raise name.error("field updates require reassignment")
             if (mode or dtype) and op.value != "=":
                 raise op.error("typed and persistent declarations require =")
-            result = Stmt(start, self.expr(), name.value, mode or op.value, dtype)
+            result = Stmt(start, self.expr(), name.value, mode or op.value, dtype,qualifier=qualifier)
         else:
             result = Stmt(start, self.expr())
         if self.cur.kind != "eof":
@@ -335,8 +497,27 @@ def compile_pine(source):
     from dataclasses import replace
     from pine_collections import ARRAY_METHODS, ARRAY_FACTORIES
     lines = list(lex(source))
-    if len(lines) > 256:
-        raise PineError("program exceeds 256 logical statements")
+    if len(lines) > 2048:
+        raise lines[2048][1][0].error("program exceeds 2048 logical statements")
+    def branch(statement,i,indent):
+        if i==len(lines) or lines[i][0]!=indent+1:
+            raise statement.token.error("expected indented body")
+        nested,i=block(i,indent+1)
+        alternate=()
+        if (statement.mode=="if" and i<len(lines) and lines[i][0]==indent
+                and lines[i][1][0].value=="else"):
+            line=lines[i][1]
+            i+=1
+            if line[1].value=="if":
+                child,i=branch(Parser(line[1:]).statement(),i,indent)
+                alternate=(child,)
+            else:
+                Parser(line).statement()
+                if i==len(lines) or lines[i][0]!=indent+1:
+                    raise statement.token.error("expected indented else body")
+                alternate,i=block(i,indent+1)
+        return replace(statement,body=nested,alternative=alternate),i
+
     def block(i, indent):
         body = []
         while i < len(lines) and lines[i][0] >= indent:
@@ -369,30 +550,72 @@ def compile_pine(source):
                 if not fields:
                     raise statement.token.error("type requires indented fields")
                 statement = replace(statement,body=tuple(fields))
-            if statement.mode in {"if", "while", "for"}:
-                if i == len(lines) or lines[i][0] != indent+1:
-                    raise statement.token.error("expected an indented body")
-                nested, i = block(i, indent+1)
-                alternate = ()
-                if (statement.mode == "if" and i < len(lines) and lines[i][0] == indent
-                        and lines[i][1][0].value == "else"):
-                    Parser(lines[i][1]).statement()
-                    i += 1
-                    if i == len(lines) or lines[i][0] != indent+1:
-                        raise statement.token.error("expected an indented else body")
-                    alternate, i = block(i, indent+1)
-                statement = replace(statement, body=nested, alternative=alternate)
+            if statement.expr.tag=="if_value":
+                condition=statement.expr.args[0]
+                proto,i=branch(Stmt(statement.token,condition,mode="if"),i,indent)
+                statement=replace(statement,body=proto.body,alternative=proto.alternative)
+            if statement.expr.tag=="switch":
+                arms=[]
+                default=False
+                while i<len(lines) and lines[i][0]==indent+1:
+                    parser=Parser(lines[i][1]); token=parser.cur
+                    if default:
+                        raise token.error("switch default must be last")
+                    if parser.cur.value=="=>":
+                        default=True
+                        key=Expr(token,"default")
+                    else:
+                        key=parser.expr()
+                    parser.take("=>")
+                    i+=1
+                    if parser.cur.kind=="eof":
+                        if i==len(lines) or lines[i][0]!=indent+2:
+                            raise token.error("expected switch arm body")
+                        arm,i=block(i,indent+2)
+                    else:
+                        value=parser.expr()
+                        if parser.cur.kind!="eof":
+                            raise parser.cur.error("unexpected switch arm syntax")
+                        arm=(Stmt(value.token,value),)
+                    arms.append(Stmt(token,key,body=arm))
+                if not arms:
+                    raise statement.token.error("expected switch arms")
+                statement=replace(statement,alternative=tuple(arms))
+            if statement.mode in {"if","while","for"}:
+                statement,i=branch(statement,i,indent)
+            if statement.mode in {"function","method"} and statement.expr.tag=="function_block":
+                if i==len(lines) or lines[i][0]!=indent+1:
+                    raise statement.token.error("expected indented function body")
+                child,i=block(i,indent+1)
+                statement=replace(statement,alternative=child)
             body.append(statement)
         return tuple(body), i
     statements, _ = block(0, 0)
     declared = set(BUILTINS)
     constants = set()
     types = {}
+    functions=[]
+    qualified={name:3 for name in BUILTINS}
+    qualified.update({name:0 for name in set(COLOR_CONSTANTS)|set(MODE_CONSTANTS)|set(DRAWING_CONSTANTS)})
+    qualified.update({name:2 for name in BUILTINS if name.startswith(("syminfo.","timeframe.","chart."))})
+    def strength(expr):
+        if expr.tag in {"lit","number"}:
+            return 0
+        if expr.tag=="name":
+            return qualified.get(expr.value,3)
+        if expr.tag=="call" and expr.value.startswith("input.") and expr.value in OPTIONAL_CALLS:
+            return 1
+        if expr.tag in {"binary","unary","choice","tuple","kw"} or expr.tag=="call" and (expr.value.startswith(("color.","str.")) or expr.value=="timestamp"):
+            return max((strength(x) for x in expr.args),default=0)
+        return 3
     def supported_type(dtype, allow_array=True):
         if dtype is None:
             return True
-        if allow_array and dtype.startswith("array<"):
-            return supported_type(dtype[6:-1], False)
+        if allow_array and dtype.startswith(("array<","matrix<")):
+            return supported_type(dtype.split("<",1)[1][:-1], False)
+        if allow_array and dtype.startswith("map<"):
+            key,val=dtype[4:-1].split(",",1)
+            return key in {"int","float","bool","string"} and supported_type(val,False)
         return dtype in TYPES or dtype in types
     if not statements or (statements[0].name is not None or statements[0].expr.tag != "call"
                           or statements[0].expr.value != "indicator"):
@@ -402,12 +625,60 @@ def compile_pine(source):
         if name.startswith("array."):
             name = name[6:]
             return name in ARRAY_METHODS or name in ARRAY_FACTORIES
+        if name in DRAWING_OPERATIONS:
+            return True
+        if name.startswith("map."):
+            return name[4:] in MAP_METHODS
+        if name.startswith("matrix."):
+            return name[7:] in MATRIX_METHODS
         if "." in name:
             receiver, method = name.rsplit(".", 1)
-            return receiver.split(".",1)[0] in visible and method in ARRAY_METHODS
+            return receiver.split(".",1)[0] in visible and method in (
+                ARRAY_METHODS|MAP_METHODS|MATRIX_METHODS|{op.split(".")[1] for op in DRAWING_OPERATIONS})
         return False
 
-    def check(expr, visible, root=False, regular=True):
+    def user_call(name,visible):
+        if "." not in name:
+            return any(f.name==name and f.mode=="function" for f in functions)
+        receiver,method=name.rsplit(".",1)
+        return receiver.split(".",1)[0] in visible and any(
+            f.name==method and f.mode=="method" for f in functions)
+
+    def check(expr, visible, root=False, regular=True, in_function=False):
+        if in_function and (expr.tag in {"history","dynamic_history","expr_history"}
+                or expr.tag=="call" and (expr.value in REMOTE_NAMES or expr.value.startswith("ta."))):
+            raise expr.token.error("function-local series history, requests and TA are not implemented")
+        if expr.tag=="expr_history" and not regular:
+            raise expr.token.error("expression history must evaluate on every global update")
+        if expr.tag=="invoke" and expr.value not in (
+                ARRAY_METHODS|MAP_METHODS|MATRIX_METHODS|{d.split(".")[1] for d in DRAWING_OPERATIONS}
+                |{f.name for f in functions if f.mode=="method"}):
+            raise expr.token.error(f"unsupported postfix method: {expr.value}")
+        if expr.tag == "call" and expr.value in REMOTE_NAMES:
+            # Pure series projection is validated separately from chart-local bindings.
+            argc = ("symbol","timeframe","expression","gaps","lookahead") if expr.value=="request.security" else ("symbol","timeframe","expression")
+            positional=0; named=False; args={}
+            for arg in expr.args:
+                if arg.tag=="kw":
+                    named=True; key,child=arg.value,arg.args[0]
+                elif not named and positional<len(argc):
+                    key,child=argc[positional],arg; positional+=1
+                else:
+                    raise expr.token.error("invalid request arguments")
+                if key not in argc or key in args:
+                    raise expr.token.error(f"unknown or duplicate request argument: {key}")
+                args[key]=child
+            if not all(k in args for k in argc[:3]):
+                raise expr.token.error("request requires symbol, timeframe and expression")
+            selection=args.pop("expression")
+            items=selection.args if selection.tag=="tuple" else (selection,)
+            for item in items:
+                if not (item.tag=="name" and item.value in REMOTE_FIELDS
+                        or item.tag=="history" and item.value[0] in REMOTE_FIELDS):
+                    raise item.token.error("request expression only supports named remote series and literal history offsets")
+            for child in args.values():
+                check(child,visible,regular=regular)
+            return
         if expr.tag in {"name", "history", "dynamic_history"}:
             name = expr.value[0] if expr.tag == "history" else expr.value
             field = expr.tag == "name" and "." in name and name.split(".",1)[0] in visible
@@ -421,27 +692,60 @@ def compile_pine(source):
             ta = expr.value.startswith("ta.") and expr.value[3:] in TA_NAMES
             if ta and not regular:
                 raise expr.token.error("TA calls must run on every bar in this subset")
-            if bounds is None and not ctor and not ta and not array_call(expr.value, visible):
+            user=user_call(expr.value,visible)
+            if bounds is None and not user and not ctor and not ta and expr.value not in OPTIONAL_CALLS and not array_call(expr.value, visible):
                 raise expr.token.error(f"unsupported function: {expr.value}")
             if bounds is not None and not bounds[0] <= len(expr.args) <= bounds[1]:
                 raise expr.token.error(f"unsupported arity for {expr.value}")
-            if expr.value != "indicator" and not ctor and any(a.tag == "kw" for a in expr.args):
+            if expr.value != "indicator" and not ctor and expr.value not in OPTIONAL_CALLS and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
                 raise expr.token.error(f"named arguments unsupported for {expr.value}")
             if not root and expr.value in {"indicator", "plot"}:
                 raise expr.token.error(f"{expr.value} must be a top-level statement")
+        if expr.tag == "call" and expr.value.startswith("input.") and expr.value in OPTIONAL_CALLS:
+            for arg in expr.args:
+                child=arg.args[0] if arg.tag=="kw" else arg
+                if arg.tag=="kw" and arg.value=="display" and child.tag=="name" and child.value in MODE_CONSTANTS:
+                    continue
+                if strength(child) > (1 if arg.tag=="kw" and arg.value=="active" else 0):
+                    raise child.token.error("this input subset requires constant settings or input-qualified active flag")
+        if expr.tag == "tabular_ctor":
+            kind,*typespec=expr.value
+            if not supported_type(kind.split(".")[0]+"<"+",".join(typespec)+">"):
+                raise expr.token.error("unsupported tabular type")
         if expr.tag == "array_ctor" and not supported_type(expr.value, False):
             raise expr.token.error("unsupported array element type")
         for i, arg in enumerate(expr.args):
             lazy = expr.tag == "choice" and i > 0 or expr.tag == "binary" and expr.value in {"and","or"} and i == 1
-            check(arg, visible, regular=regular and not lazy)
+            check(arg, visible, regular=regular and not lazy,in_function=in_function)
 
     def constant(expr):
         return (expr.tag in {"lit", "number"}
-                or expr.tag == "name" and expr.value in constants
+                or expr.tag == "name" and (expr.value in constants or expr.value in COLOR_CONSTANTS)
+                or expr.tag == "call" and expr.value in {"color.new","color.rgb"} and all(map(constant,expr.args))
+                or expr.tag in {"tuple","kw"} and all(map(constant,expr.args))
                 or expr.tag in {"unary", "binary", "choice"} and all(map(constant, expr.args)))
 
-    def validate(body, visible, local=False, loop=False, read_only=frozenset()):
+    def validate(body, visible, local=False, loop=False, read_only=frozenset(), in_function=False, values=False):
         for i, stmt in enumerate(body):
+            if stmt.mode in {"function","method"}:
+                names=[name for name,_,_ in stmt.body]
+                if (local or stmt.name in visible or stmt.name in NATIVE or len(names)!=len(set(names))
+                        or any(n in {"true","false","na","if","while","for","var","varip"} for n in names)):
+                    raise stmt.token.error("invalid function scope/name/parameters")
+                if stmt.mode=="method" and (not names or stmt.body[0][1] is None or stmt.body[0][2] is not None):
+                    raise stmt.token.error("method requires a typed receiver")
+                signature=tuple(dtype for _,dtype,_ in stmt.body)
+                if any(f.name==stmt.name and f.mode==stmt.mode and tuple(t for _,t,_ in f.body)==signature
+                       for f in functions):
+                    raise stmt.token.error("duplicate function signature")
+                for _,dtype,default in stmt.body:
+                    if not supported_type(dtype) or default is not None and not constant(default):
+                        raise stmt.token.error("unsupported parameter type or nonconstant default")
+                scope=visible|set(names)
+                check(stmt.expr,scope,regular=False,in_function=True)
+                validate(stmt.alternative,set(scope),local=True,read_only=frozenset(scope),in_function=True)
+                functions.append(stmt)
+                continue
             if stmt.mode == "type":
                 name = stmt.expr.value
                 if local or name in types or name in TYPES or name in visible:
@@ -459,8 +763,29 @@ def compile_pine(source):
                 if not loop:
                     raise stmt.token.error(f"{stmt.mode} outside loop")
                 continue
+            if stmt.expr.tag=="if_value":
+                validate(stmt.body,set(visible),True,loop,read_only,in_function,values=True)
+                validate(stmt.alternative,set(visible),True,loop,read_only,in_function,values=True)
+            if stmt.expr.tag=="switch":
+                for arm in stmt.alternative:
+                    check(arm.expr,visible,regular=False,in_function=in_function)
+                    validate(arm.body,set(visible),True,loop,read_only,in_function,values=True)
+                if stmt.name is None:
+                    check(stmt.expr,visible,regular=not local,in_function=in_function)
+                    continue
+            if stmt.mode == "destructure":
+                check(stmt.expr.args[0],visible,regular=not local,in_function=in_function)
+                seen=set()
+                for name in stmt.expr.value:
+                    if name=="_":
+                        continue
+                    if name in visible or name in seen or name in TYPES | {"true","false","na","if","for","var","varip"}:
+                        raise stmt.token.error(f"invalid tuple binding: {name}")
+                    seen.add(name)
+                visible.update(seen)
+                continue
             check(stmt.expr, visible, root=stmt.name is None and not local,
-                  regular=not local and stmt.mode not in {"while","for","var","varip","const"})
+                  regular=not local and stmt.mode not in {"while","for","var","varip","const"},in_function=in_function)
             if stmt.mode in {"if", "while", "for"}:
                 child = set(visible)
                 readonly = read_only
@@ -470,11 +795,11 @@ def compile_pine(source):
                         raise stmt.token.error("loop counter shadowing is not implemented")
                     child.update(keys)
                     readonly = read_only | set(keys)
-                validate(stmt.body, child, True, loop or stmt.mode in {"while", "for"}, readonly)
-                validate(stmt.alternative, set(visible), True, loop, read_only)
+                validate(stmt.body, child, True, loop or stmt.mode in {"while", "for"}, readonly,in_function,values)
+                validate(stmt.alternative, set(visible), True, loop, read_only,in_function,values)
             elif stmt.name is None:
-                if (stmt.expr.tag != "call" or stmt.expr.value not in {"indicator", "plot", "log.info"}
-                        and not array_call(stmt.expr.value, visible)):
+                if (not in_function and not values and (stmt.expr.tag != "call" or stmt.expr.value not in {"indicator", "plot", "log.info"}
+                        and not array_call(stmt.expr.value, visible) and not user_call(stmt.expr.value,visible))):
                     raise stmt.token.error("expected an indicator, plot, log, collection call, or assignment")
                 if i and stmt.expr.value == "indicator":
                     raise stmt.token.error("duplicate indicator declaration")
@@ -487,20 +812,29 @@ def compile_pine(source):
                                  "switch", "and", "or", "not", "type", "method", "import", "const",
                                  "break", "continue", "to", "by"} | TYPES:
                     raise stmt.token.error(f"reserved variable name: {stmt.name}")
-                if local and stmt.mode != "=":
-                    raise stmt.token.error("block-local persistent declarations are not implemented")
-                if stmt.mode == "const":
+                if local and (stmt.mode == "const" or stmt.qualifier is not None):
+                    raise stmt.token.error("block-local explicit qualifiers are not implemented")
+                grade=strength(stmt.expr)
+                requested={"const":0,"simple":2,"series":3}
+                want=requested.get(stmt.qualifier)
+                if want is not None and grade>want:
+                    raise stmt.token.error(f"{stmt.qualifier} declaration cannot consume a stronger qualifier")
+                if not local:
+                    qualified[stmt.name]=3 if stmt.mode in {"var","varip"} else want if want is not None else grade
+                if stmt.mode == "const" or stmt.qualifier == "const":
                     if not constant(stmt.expr):
                         raise stmt.token.error("const initializer cannot depend on runtime values")
                     constants.add(stmt.name)
                 visible.add(stmt.name)
             elif "." in stmt.name:
                 base = stmt.name.split(".",1)[0]
-                if base not in visible or base in BUILTINS or base in read_only or base in constants:
+                if base not in visible or base in BUILTINS or base in constants:
                     raise stmt.token.error("invalid field receiver")
             elif stmt.name in constants or stmt.name in read_only:
                 raise stmt.token.error(f"cannot reassign read-only variable: {stmt.name}")
             elif stmt.name not in visible or stmt.name in BUILTINS:
                 raise stmt.token.error(f"cannot reassign undeclared or built-in variable: {stmt.name}")
+            elif not local:
+                qualified[stmt.name]=max(qualified.get(stmt.name,3),strength(stmt.expr))
     validate(statements, declared)
-    return Program(tuple(statements), indicator_options(statements[0].expr), tuple(types.values()))
+    return Program(tuple(statements), indicator_options(statements[0].expr), tuple(types.values()), tuple(functions))

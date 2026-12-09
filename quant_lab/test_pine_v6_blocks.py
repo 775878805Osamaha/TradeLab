@@ -64,7 +64,7 @@ plot(result)
         self.assertEqual(e.step(bar()).plots[0][1], 3)
 
     def test_block_local_binding_cannot_escape(self):
-        for source in ("if true\n    local = 1\nplot(local)", "if true\n    var int x = 1",
+        for source in ("if true\n    local = 1\nplot(local)", "if true\n    simple int x = 1",
                        "if true\n    continue", "else\n    a=1",
                        "for i = 1 to 3\n    i += 1", "a = 1\nif true\n    a=2"):
             with self.subTest(source=source), self.assertRaises(PineError):

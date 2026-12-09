@@ -1,63 +1,40 @@
-# TradeLab Quant Lab Pine v6 compatibility
+# Pine v6 support in TradeLab Quant Lab
 
-The research runtime is generic and does not alter the Flutter chart, the
-existing AHV10 path, order execution, or the risk policy. The Dart chart's
-typed study selector is not a Pine source compiler.
+Generic, bounded Python engine. No Flutter chart, trading, or existing AHV10
+engine integration. See [model and AHV10 audit](PINE_MODEL_REQUIREMENTS.md)
+and [previous native Replay evidence](REPLAY_REFERENCE_2025-12.md).
 
-| Feature | Status | Scope and acceptance boundary |
+| Surface | Working subset | Boundaries |
 | --- | --- | --- |
-| Lexer, AST, multiline and indentation | Partial | Parenthesized/bracketed continuations, four-space or tab nesting, source spans, version and size limits. Unparenthesized wraps and hex-color tokens not yet supported. |
-| Binding, types and qualifiers | Partial | Global and block-local bindings, reassignment, scalar and first-class reference types, lexical checks, inferred simple scalars, typed constants. No general qualifier inference, local persistence, or name shadowing. |
-| Historical references | Partial | Literal and dynamic integer offsets 0–5,000 on named global series. No arbitrary-expression, block-local, or reference-value history. |
-| Control flow | Partial | Nested if/else statements, counted for incl. dynamic upper bound, while, for-in over arrays incl. indexed pairs, break/continue. No expression-valued blocks, switch, or resizing during for-in. |
-| Functions, overloads and named arguments | Partial | Allowlisted built-ins and basic overloads; named fields/options for supported constructors. No user-defined functions, tuple returns, or user-defined methods. |
-| Arrays | Partial | Bounded scalar and UDT arrays, generic/legacy constructors, namespace/method dispatch, copy and aliasing, reverse/search/fill/join. Nested storage through UDT fields; direct arrays-of-arrays rejected per Pine type restrictions. |
-| UDT and object state | Partial | Typed fields, default literals/constant expressions, named and positional construction, field mutations, shared IDs, shallow copy, transactional rollback for var-held object graphs. No field-level varip or varip object arrays; mixed references across persistence banks explicitly rejected. |
-| Maps and matrices | Unsupported | Rejected; no dummy values. |
-| Historical / Replay / realtime | Partial | Explicit OHLCV inputs, confirmed histories, provisional realtime updates, copy-on-step, var/varip scalar and supported array behavior. Local replay is not TradingView Replay and does not reproduce its feed or pick-point semantics. |
-| Barstate | Partial | isfirst, isnew, isconfirmed, ishistory, isrealtime. Other flags unsupported. |
-| ta.* | Partial | SMA, EMA, RMA, ATR, RSI, extrema and extrema offsets, pivots, change and crosses. Fixed bounded parameters, global calls evaluated each update. Local/conditional execution, vendor tie/gap parity and dynamic lengths not verified. |
-| MTF, multi-symbol, sessions, request APIs, lookahead, gaps | Unsupported | No fetch or time-alignment semantics are emulated. |
-| Drawings and outputs | Partial / unsupported | Numeric plot and one-string log output. Lines, boxes, labels, tables, plotshape, plotchar, coordinates, deletion and rendering/GC not implemented. |
-| Strategy functions | Unsupported | No order, fill, broker or simulator hooks. |
+| Statements and scopes | Source positions, common parenthesized and continuation layouts, comma-separated assignments, nested if/else-if/else | Not the full grammar. Explicit size and step limits. Formal parameters may shadow; arbitrary local shadowing is not implemented. |
+| Types and functions | Scalar/color and reference types, bounded const/input/simple/series checks, typed overload matching, named/default arguments, expression and block functions, typed methods, tuple return and destructuring, if/switch values | No full qualifier solver, native overload compatibility, recursion, or function-local histories. Function-local var/varip isolated by call path. |
+| Series and TA | Confirmed scalar history, dynamic offsets, continuous global scalar expression/function-result history, scalar rollback and fixed-lookback TA | TA inside functions/irregular calls and dynamic TA lengths rejected. Native tie/gap/warm-up/precision not established for the full library. |
+| Color and inputs | RGB/RGBA hex and named colors; new/rgb/getters; typed int/float/bool/string/color/symbol/timeframe/session/time inputs with constant options, validated overrides and explicit timestamp strings | Colors not rendered. Symbol/session/timeframe inputs are data, not subscriptions. No full native qualifier/type/option parity. |
+| Text | String conversion and fixed numeric templates, simple indexed formatting, split arrays, replace/trim/search/substrings | No arbitrary locale/quoting/date formatting or complete template parity. |
+| Collections and references | Scalar and UDT arrays, typed maps and fixed-shape matrices; reference aliases and shallow copies; var object and supported collection rollback; bounded array/map/matrix for-in | No direct collection nesting (use UDT fields), matrix resize, enum/color map keys, field-level varip or varip object arrays. |
+| Requested series | Explicit closed UTC feeds by symbol and duration; fixed nested frame alignment; named OHLCV/time/index and literal offsets; tuple security and lower_tf arrays; timeframe/symbol metadata subset | No arbitrary expressions executed in the requested context, session/calendar resampling, live merge, provider backfill, or full sparse-feed parity. Unoffset HTF lookahead is denied by default and requires explicit diagnostic opt-in. |
+| Drawings | Headless line/box/label, coordinate modes, getters/setters, bounded trace and GC, snapshot rollback | No chart renderer, chart.point overload, table/plotshape/plotchar, or native drawing parity. |
+| Strategy and alerts | Numeric plots and simple local log output | Strategy/broker simulator and alert delivery not implemented in this runtime. |
 
-The two pinned captures are **not executable**. The current first lexical
-rejections are Fractal line 84, hex color in input syntax, and Forever line
-109, hex color in input syntax. Removing these rejections alone would not
-establish that the remainder of either program is supported. AHV10 source
-runtime parity remains unverified; no established AHV10 implementation or
-fixtures changed.
+## Evidence gates
 
-## Evidence
+1. **Native TradingView:** the generic historical probe compiled, and eight
+   Pine Logs rows matched all 48 locally evaluated scalar/counter/array
+   values including the initial missing prior value. The
+   [source](conformance/pine_conformance_native.pine) is unchanged. Raw
+   receipts are private. This is not native Replay/realtime or model parity.
+2. **Real archived inputs, independent local check:** 4,608 BTCUSDT 5m bars
+   and 384 hourly each for BTCUSDT/ETHUSDT; 384 expected hourly gaps-on
+   updates, 4,596 rows with available lagged hourly value, 288 unchanged
+   results after future input was clipped, and zero OHLC disagreements
+   across 384 BTC hours. Native requested-expression parity is separate.
+3. **Source diagnostics:** Forever fails at line 315 (function-local
+   ta.pivothigh); Fractal fails at line 419 (unsupported alert).
+   Event comparison on 576 bars, causal diagnosis of the 14 earlier
+   differences, and AHV10 source/strategy parity were not reached.
+4. Focused tests: python -m unittest discover -s quant_lab -p 'test_pine*.py'.
+   Synthetic baseline: python quant_lab/benchmark_pine_runtime.py.
+   Its memory probe traces Python heap, not Android or process-wide memory.
 
-- [Independent conformance probes](conformance/pine_conformance_readme.md):
-  the generic base probe matched six analytical outputs locally on 4,608
-  private BTCUSDT candles in historical and Replay modes; five controlled
-  realtime invocations exercised open/update/commit/next-bar behavior.
-  TradingView Pine Editor opened, but Add to chart required login. No fresh
-  native logs, compile result or native parity are claimed.
-- [Prior Forever divergence evidence](REPLAY_REFERENCE_2025-12.md) remains
-  unchanged. No fresh paired native replay and no root-cause conclusion.
-- Run focused tests with
-  `PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s quant_lab -p 'test_pine*.py'`.
-- Run the synthetic UDT+array+EMA benchmark with
-  `python quant_lab/benchmark_pine_runtime.py`. It measures compiler/step
-  time, Replay, realtime update and tracemalloc Python heap separately.
-  It does not measure MTF, native drawing, Android, or strategy performance.
-
-## Flutter integration decision
-
-Keep this reference implementation isolated until a validated operation set
-and performance budget exist. A research HTTP service can expose versioned,
-bounded JSON output streams, but incurs hosting, auth, network latency,
-offline loss and review of who can access symbols and script inputs. A
-Python Android embedding can work offline but adds ABI packaging, memory,
-lifecycle and native dependency maintenance. A Dart port consumes no Python
-runtime on-device but requires the same cross-runtime fixtures and duplicates
-implementation effort. Do not substitute any candidate for the public chart
-or AHV10 before native event-by-event tests, Android device benchmarks and
-a release decision. No paid service or mobile code change is included.
-
-References: [Pine execution model](https://www.tradingview.com/pine-script-docs/language/execution-model/),
-[Pine type system](https://www.tradingview.com/pine-script-docs/language/type-system/),
-[v6 migration](https://www.tradingview.com/pine-script-docs/migration-guides/to-pine-version-6/).
+Potential Flutter architectures: an offline Dart port, isolated Python
+embedding, or a versioned service. None is approved or adopted.

@@ -37,8 +37,8 @@ class FrontendTests(unittest.TestCase):
                 compile_pine(script(bad))
 
     def test_source_rejects_unsupported_before_execution(self):
-        for code in ('x = request.security("X", "60", close)', 'if true\n    plot(1)',
-                     'var map<int,float> x = map.new<int,float>()', 'x = close[invalidVar]',
+        for code in ('x = request.security("X", "60", ta.sma(close, 2))', 'if true\n    plot(1)',
+                     'var map<array<int>,float> x = map.new<array<int>,float>()', 'x = close[invalidVar]',
                      'log.info(ghost)', 'x += 1', 'plot(1, title="x")',
                      'if 1', 'plot(plot(1))', 'x = close[-1]', 'x = close[5001]',
                      'x = close\nx = open', 'strategy("test")'):
