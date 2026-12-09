@@ -96,6 +96,33 @@ class TableTests(unittest.TestCase):
         json.dumps([self.store.visible(), self.store.events], allow_nan=False)
 
 
+    def test_trace_wrap_and_reusable_snapshots_keep_table_placement_isolated(self):
+        store = PineTableStore(max_events=33)
+        first = store.call("table.new", ("position.top_left", 1, 1), bar_index=20)
+        second = store.call("table.new", ("position.bottom_right", 1, 1), bar_index=20)
+        store.call("table.cell", (first, 0, 0, "first"), bar_index=20)
+        store.call("table.cell", (second, 0, 0, "second"), bar_index=20)
+        saved = store.snapshot()
+        old_events = store.events
+        for i in range(300):
+            store.call("table.cell_set_text", (first, 0, 0, str(i)), bar_index=20)
+        self.assertEqual(
+            [e["values"]["text"] for e in store.events],
+            [str(i) for i in range(300 - 33, 300)],
+        )
+        latest = store.snapshot()
+        clone = store.clone()
+        store.call("table.set_position", (first, "position.bottom_right"), bar_index=20)
+        store.call("table.delete", (first,), bar_index=20)
+        self.assertEqual(store.visible(), [])
+        self.assertEqual([r["id"] for r in clone.visible()], [first.id, second.id])
+        store.restore(saved)
+        self.assertEqual(store.events, old_events)
+        self.assertEqual(store.inspect(first)["cells"][0]["text"], "first")
+        store.restore(latest)
+        self.assertEqual(store.inspect(first)["cells"][0]["text"], "299")
+
+
 class PointTests(unittest.TestCase):
     def point(self, name, *args, **kwargs):
         return call_chart_point("chart.point." + name, args, kwargs, bar_index=22, bar_time=1_700_000_000_000)

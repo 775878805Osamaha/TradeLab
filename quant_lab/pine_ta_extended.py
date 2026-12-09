@@ -146,6 +146,9 @@ class DynamicExtremaCall:
 
 
 def make_ta_call(name, *, dynamic=False):
+    from pine_ta_statistics import TA_STATISTICS_NAMES, TAStatisticsCall
+    if name in TA_STATISTICS_NAMES:
+        return TAStatisticsCall(name)
     if name=="macd":
         return MACDCall()
     if name in DYNAMIC_EXTREMA and dynamic:

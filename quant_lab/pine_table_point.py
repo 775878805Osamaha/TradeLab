@@ -6,14 +6,14 @@ Table resource budgets and retained trace are explicit runtime limits.
 """
 from __future__ import annotations
 
-from collections import deque
-from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 import math
 import re
 
-from pine_drawings import DRAWING_CONSTANTS, PineDrawingError, PineDrawingRef
+from pine_drawings import (
+    DRAWING_CONSTANTS, PineDrawingError, PineDrawingRef, _BoundedEventTrace, _TraceState, _readonly,
+)
 
 _POSITIONS = frozenset(f"position.{y}_{x}" for y in ("top", "middle", "bottom")
                        for x in ("left", "center", "right"))
@@ -294,7 +294,7 @@ class _Snapshot:
     owner: object
     objects: MappingProxyType
     placements: MappingProxyType
-    events: tuple
+    events: _TraceState
     next_id: int
 
 
@@ -312,11 +312,12 @@ class PineTableStore:
         self._owner = object()
         self._objects = {}
         self._placements = {}
-        self._events = deque(maxlen=max_events)
+        self._objects_shared = self._placements_shared = False
+        self._events = _BoundedEventTrace(max_events)
 
     @property
     def events(self):
-        return deepcopy(list(self._events))
+        return self._events.records()
 
     def inspect(self, ref):
         """Non-Pine debug view, never a fictitious Pine getter."""
@@ -336,16 +337,17 @@ class PineTableStore:
         return view
 
     def snapshot(self):
-        return _Snapshot(self._owner, MappingProxyType(dict(self._objects)),
-                         MappingProxyType(dict(self._placements)), tuple(self._events), self._next)
+        self._objects_shared = self._placements_shared = True
+        return _Snapshot(self._owner, _readonly(self._objects), _readonly(self._placements),
+                         self._events.state, self._next)
 
     def restore(self, snap):
         if not isinstance(snap, _Snapshot) or snap.owner is not self._owner:
             raise PineTablePointError("cannot restore snapshot from a different table store")
-        self._objects = dict(snap.objects)
-        self._placements = dict(snap.placements)
-        self._events.clear()
-        self._events.extend(snap.events)
+        self._objects = snap.objects
+        self._placements = snap.placements
+        self._objects_shared = self._placements_shared = True
+        self._events.state = snap.events
         self._next = max(self._next, snap.next_id)
 
     def clone(self):
@@ -362,6 +364,18 @@ class PineTableStore:
             raise PineTablePointError("expected table reference")
         obj = self._objects.get(ref.id)
         return obj if obj is not None and obj.ref is ref else None
+
+    def _writable_objects(self):
+        if self._objects_shared:
+            self._objects = dict(self._objects)
+            self._objects_shared = False
+        return self._objects
+
+    def _writable_placements(self):
+        if self._placements_shared:
+            self._placements = dict(self._placements)
+            self._placements_shared = False
+        return self._placements
 
     def _event(self, op, ref, bar_index, values=None):
         self._events.append(dict(action=op, kind="table", id=ref.id,
@@ -401,8 +415,8 @@ class PineTableStore:
                 raise PineTablePointError("active table cap exceeded")
             ref = PineDrawingRef("table", self._next, self._owner)
             self._next += 1
-            self._objects[ref.id] = _Table(ref, MappingProxyType(data), MappingProxyType({}))
-            self._placements[self._placement(data)] = ref
+            self._writable_objects()[ref.id] = _Table(ref, MappingProxyType(data), MappingProxyType({}))
+            self._writable_placements()[self._placement(data)] = ref
             self._event("new", ref, bar_index, data)
             return ref
 
@@ -424,17 +438,17 @@ class PineTableStore:
         if op == "delete":
             key = self._placement(obj.props)
             if self._placements.get(key) is ref:
-                del self._placements[key]
-            del self._objects[ref.id]
+                del self._writable_placements()[key]
+            del self._writable_objects()[ref.id]
         elif op.startswith("set_"):
             _validate(data)
             props = {**obj.props, **data}
             if op == "set_position":
                 before, after = self._placement(obj.props), self._placement(props)
                 if before != after and self._placements.get(before) is ref:
-                    del self._placements[before]
-                self._placements[after] = ref
-            self._objects[ref.id] = replace(obj, props=MappingProxyType(props))
+                    del self._writable_placements()[before]
+                self._writable_placements()[after] = ref
+            self._writable_objects()[ref.id] = replace(obj, props=MappingProxyType(props))
         elif op == "cell" or op.startswith("cell_set_"):
             address = self._address(obj, data["column"], data["row"])
             props = {key: value for key, value in data.items() if key not in {"column", "row"}}
@@ -445,7 +459,7 @@ class PineTableStore:
                     raise PineTablePointError("populate a table cell before changing its properties")
                 props = {**cells[address], **props}
             cells[address] = MappingProxyType(props)
-            self._objects[ref.id] = replace(obj, cells=MappingProxyType(cells))
+            self._writable_objects()[ref.id] = replace(obj, cells=MappingProxyType(cells))
         else:
             c0, r0 = self._address(obj, data["start_column"], data["start_row"])
             c1, r1 = self._address(obj, data.setdefault("end_column", c0),
@@ -456,11 +470,11 @@ class PineTableStore:
                 if any(c0 <= x1 and x0 <= c1 and r0 <= y1 and y0 <= r1
                        for x0, y0, x1, y1 in obj.merges):
                     raise PineTablePointError("table merge overlaps an existing merge")
-                self._objects[ref.id] = replace(obj, merges=obj.merges + ((c0, r0, c1, r1),))
+                self._writable_objects()[ref.id] = replace(obj, merges=obj.merges + ((c0, r0, c1, r1),))
             else:
                 # Clearing data does not change the table's structural merges.
                 cells = {p: v for p, v in obj.cells.items()
                          if not (c0 <= p[0] <= c1 and r0 <= p[1] <= r1)}
-                self._objects[ref.id] = replace(obj, cells=MappingProxyType(cells))
+                self._writable_objects()[ref.id] = replace(obj, cells=MappingProxyType(cells))
         self._event(op, ref, bar_index, data)
         return None

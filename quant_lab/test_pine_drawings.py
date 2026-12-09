@@ -172,5 +172,38 @@ class PineDrawingTests(unittest.TestCase):
         self.assertEqual(len(tiny.visible()), 1)
 
 
+    def test_persistent_trace_is_exact_across_wrap_branch_and_restore(self):
+        for limit in (1, 32, 33, 257):
+            with self.subTest(limit=limit):
+                store = PineDrawingStore(max_lines_count=2, max_events=limit)
+                first = store.call("line.new", (1, 2, 3, 4), bar_index=20)
+                last = store.call("line.new", (4, 3, 2, 1), bar_index=20)
+                for i in range(300):
+                    store.call("line.set_y1", (first, i), bar_index=20)
+                initial_events = store.events
+                saved = store.snapshot()
+                fork = store.clone()
+                for i in range(300, 1300):
+                    store.call("line.set_y1", (first, i), bar_index=20)
+                self.assertEqual(
+                    [e["values"]["y1"] for e in store.events],
+                    list(range(1300 - limit, 1300)),
+                )
+                alternate = store.snapshot()
+                fresh = store.call("line.new", (5, 6, 7, 8), bar_index=20)
+                self.assertEqual(store.all("line"), (last, fresh))
+                self.assertEqual(store.events[-1]["action"], "gc")
+                store.restore(saved)
+                self.assertEqual(store.events, initial_events)
+                self.assertEqual(store.all("line"), (first, last))
+                store.call("line.delete", (last,), bar_index=20)
+                self.assertEqual(fork.events, initial_events)
+                self.assertEqual(fork.all("line"), (first, last))
+                store.restore(alternate)
+                again = store.call("line.new", (5, 6, 7, 8), bar_index=20)
+                self.assertGreater(again.id, fresh.id)
+                self.assertEqual(store.all("line"), (last, again))
+
+
 if __name__ == "__main__":
     unittest.main()

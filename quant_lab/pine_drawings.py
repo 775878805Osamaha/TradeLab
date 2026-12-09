@@ -6,10 +6,10 @@ and https://www.tradingview.com/pine-script-docs/visuals/text-and-shapes/.
 """
 from __future__ import annotations
 
-from collections import deque
 from dataclasses import dataclass, field
 import math
 import re
+from types import MappingProxyType
 
 _KINDS = ("line", "box", "label")
 _MAX_DRAWINGS = 500
@@ -106,18 +106,97 @@ class PineDrawingRef:
         return self
 
 
+def _readonly(mapping):
+    return mapping if isinstance(mapping, MappingProxyType) else MappingProxyType(mapping)
+
+
+@dataclass(frozen=True, slots=True)
+class _TraceBlock:
+    older: _TraceBlock | None
+    events: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class _TraceState:
+    block: _TraceBlock | None = None
+    tail: tuple = ()
+    stored: int = 0
+
+
+class _BoundedEventTrace:
+    """Persistent, bounded log with O(1) snapshot and restore.
+
+    Snapshots share frozen blocks. The current trace retains at most its exact
+    logical limit plus one bounded compaction window; an externally kept
+    snapshot still has its own historical version, just like the old deque.
+    """
+    _BLOCK_SIZE = 32
+
+    def __init__(self, maxlen):
+        self.maxlen = maxlen
+        self.state = _TraceState()
+
+    def append(self, event):
+        frozen = _readonly({**event, "values": _readonly(event["values"])})
+        previous = self.state
+        tail = (*previous.tail, frozen)
+        if self.maxlen <= self._BLOCK_SIZE:
+            tail = tail[-self.maxlen:]
+            self.state = _TraceState(tail=tail, stored=len(tail))
+            return
+
+        block = previous.block
+        if len(tail) == self._BLOCK_SIZE:
+            block = _TraceBlock(block, tail)
+            tail = ()
+        stored = previous.stored + 1
+        state = _TraceState(block, tail, stored)
+        if stored > self.maxlen + min(self.maxlen, 1024):
+            # Re-link only the live block references. Keep the head tail
+            # separate so future appends don't rebuild a full event list.
+            chunks = self._newest_chunks(state, self.maxlen - len(tail), skip_tail=True)
+            block = None
+            for chunk in reversed(chunks):
+                block = _TraceBlock(block, chunk)
+            state = _TraceState(block, tail, self.maxlen)
+        self.state = state
+
+    @staticmethod
+    def _newest_chunks(state, count, *, skip_tail=False):
+        chunks = []
+        if state.tail and not skip_tail and count:
+            chunk = state.tail[-count:]
+            chunks.append(chunk)
+            count -= len(chunk)
+        block = state.block
+        while block is not None and count:
+            chunk = block.events[-count:]
+            chunks.append(chunk)
+            count -= len(chunk)
+            block = block.older
+        return chunks
+
+    def records(self):
+        chunks = self._newest_chunks(self.state, min(self.maxlen, self.state.stored))
+        return [
+            {**event, "values": dict(event["values"])}
+            for chunk in reversed(chunks)
+            for event in chunk
+        ]
+
+
 @dataclass(frozen=True)
 class _Record:
     ref: PineDrawingRef
-    fields: dict
+    fields: MappingProxyType
     created_at: int
 
 
 @dataclass(frozen=True)
 class _Snapshot:
     owner: object
-    objects: dict
-    events: tuple
+    objects: MappingProxyType
+    events: _TraceState
     next_id: int
 
 
@@ -211,12 +290,13 @@ class PineDrawingStore:
         self._owner = object()
         self._next_id = 1
         self._objects = {kind: {} for kind in _KINDS}
-        self._events = deque(maxlen=max_events)
+        self._shared_kinds = set()
+        self._events = _BoundedEventTrace(max_events)
 
     @property
     def events(self):
         """JSON-ready copy of the bounded, chronological mutation trace."""
-        return [{**event, "values": dict(event["values"])} for event in self._events]
+        return self._events.records()
 
     def all(self, kind):
         if kind not in _KINDS:
@@ -241,15 +321,17 @@ class PineDrawingStore:
         )
 
     def snapshot(self):
-        return _Snapshot(self._owner, {kind: dict(items) for kind, items in self._objects.items()},
-                         tuple(self._events), self._next_id)
+        self._shared_kinds.update(_KINDS)
+        return _Snapshot(self._owner, _readonly({
+            kind: _readonly(items) for kind, items in self._objects.items()
+        }), self._events.state, self._next_id)
 
     def restore(self, snapshot):
         if not isinstance(snapshot, _Snapshot) or snapshot.owner is not self._owner:
             raise PineDrawingError("cannot restore a snapshot from a different drawing store")
-        self._objects = {kind: dict(items) for kind, items in snapshot.objects.items()}
-        self._events.clear()
-        self._events.extend(snapshot.events)
+        self._objects = dict(snapshot.objects)
+        self._shared_kinds = set(_KINDS)
+        self._events.state = snapshot.events
         # An ID escaping an unconfirmed iteration must not alias a new drawing.
         self._next_id = max(self._next_id, snapshot.next_id)
 
@@ -260,6 +342,12 @@ class PineDrawingStore:
         clone.restore(self.snapshot())
         return clone
 
+    def _writable_objects(self, kind):
+        if kind in self._shared_kinds:
+            self._objects[kind] = dict(self._objects[kind])
+            self._shared_kinds.remove(kind)
+        return self._objects[kind]
+
     def _event(self, action, ref, bar_index, values=None):
         self._events.append(dict(action=action, kind=ref.kind, id=ref.id,
                                  bar_index=bar_index, values=dict(values or {})))
@@ -267,8 +355,8 @@ class PineDrawingStore:
     def _allocate(self, kind, data, bar_index, source=None):
         ref = PineDrawingRef(kind, self._next_id, self._owner)
         self._next_id += 1
-        objects = self._objects[kind]
-        objects[ref.id] = _Record(ref, dict(data), bar_index)
+        objects = self._writable_objects(kind)
+        objects[ref.id] = _Record(ref, _readonly(dict(data)), bar_index)
         self._event("new" if source is None else "copy", ref, bar_index,
                     data if source is None else {**data, "source_id": source.id})
         if len(objects) > self._limits[kind]:
@@ -303,7 +391,7 @@ class PineDrawingStore:
         if obj is None or obj.ref is not ref:  # A stale ID cannot alias another object.
             return None
         if op == "delete":
-            del objects[ref.id]
+            del self._writable_objects(kind)[ref.id]
             self._event("delete", ref, bar_index)
             return None
         if op == "copy":
@@ -331,6 +419,8 @@ class PineDrawingStore:
             if key not in bound and "xloc" not in bound:
                 data[key] = None
         _validate(kind, data, bar_index)
-        objects[ref.id] = _Record(ref, {**obj.fields, **bound}, obj.created_at)
+        self._writable_objects(kind)[ref.id] = _Record(
+            ref, _readonly({**obj.fields, **bound}), obj.created_at
+        )
         self._event("set", ref, bar_index, bound)
         return None

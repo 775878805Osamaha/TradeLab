@@ -1,0 +1,89 @@
+"""Streaming Pine series helpers with bounded sample windows."""
+from collections import deque
+from math import fsum, isfinite
+from dataclasses import replace
+
+
+SERIES_TA_NAMES = frozenset(("barssince","valuewhen","cum"))
+CURRENT_FIELDS = frozenset(("open","high","low","close","volume","time","time_close","bar_index"))
+MAX_WINDOW = 5000
+
+
+def numeric(v):
+    if v is not None and (type(v) not in (int,float) or not isfinite(v)):
+        raise ValueError("expected numeric series")
+    return v
+
+
+class SeriesCall:
+    def __init__(self,name):
+        self.name=name
+        self.values=deque(maxlen=MAX_WINDOW)
+        self.running=None
+
+    def update(self,*args):
+        if self.name=="sum":
+            if len(args)!=2 or type(args[1]) is not int or not 1<=args[1]<=MAX_WINDOW:
+                raise ValueError("math.sum requires source and length in [1,5000]")
+            v=numeric(args[0]); n=args[1]
+            if v is not None:
+                self.values.append(v)
+            if len(self.values)<n:
+                return None
+            from itertools import islice
+            return fsum(islice(reversed(self.values),n))
+        if self.name=="cum":
+            if len(args)!=1:
+                raise ValueError("ta.cum takes one argument")
+            v=numeric(args[0])
+            if v is None:
+                return None
+            self.running=(self.running or 0)+v
+            if not isfinite(self.running):
+                raise ValueError("ta.cum result outside range")
+            return self.running
+        if not args or type(args[0]) is not bool:
+            raise ValueError("condition must be boolean")
+        if self.name=="barssince":
+            if len(args)!=2 or type(args[1]) is not int or args[1]<0:
+                raise ValueError("expected chart index for ta.barssince")
+            if args[0]:
+                self.running=args[1]
+            return None if self.running is None else args[1]-self.running
+        if self.name=="valuewhen":
+            if len(args)!=3 or type(args[2]) is not int or not 0<=args[2]<MAX_WINDOW:
+                raise ValueError("invalid ta.valuewhen occurrence")
+            v=args[1]
+            if v is not None and type(v) not in (bool,int,float,str):
+                raise ValueError("ta.valuewhen currently supports simple scalar sources")
+            if args[0]:
+                self.values.append(v)
+            return self.values[-1-args[2]] if len(self.values)>args[2] else False if type(v) is bool else None
+        raise ValueError("unsupported series helper")
+
+
+def lagged_expression(expr):
+    """Proof for pure expressions whose every requested source leaf is lagged.
+
+    Rebase by the common minimum offset. Conditional/dynamic unknown states,
+    TA calls and user methods do not pass this proof.
+    """
+    def leaves(e):
+        if e.tag in {"lit","number"}:
+            return ()
+        if e.tag=="history" and e.value[0] in CURRENT_FIELDS:
+            return (e.value[1],)
+        if e.tag in {"binary","unary","choice"}:
+            parts=tuple(map(leaves,e.args))
+            return None if any(x is None for x in parts) else sum(parts,())
+        return None
+    offsets=leaves(expr)
+    if not offsets or min(offsets)<1:
+        return 0,expr
+    amount=min(offsets)
+    def rebase(e):
+        if e.tag=="history":
+            name,index=e.value
+            return replace(e,tag="name",value=name) if index==amount else replace(e,value=(name,index-amount))
+        return replace(e,args=tuple(map(rebase,e.args))) if e.args else e
+    return amount,rebase(expr)

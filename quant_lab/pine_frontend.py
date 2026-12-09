@@ -6,6 +6,8 @@ import re
 
 from pine_ta import TA_NAMES
 from pine_ta_extended import TA_EXTENDED_NAMES
+from pine_ta_statistics import TA_STATISTICS_NAMES
+from pine_series_ops import SERIES_TA_NAMES
 from pine_alerts import ALERT_FREQUENCIES
 from pine_table_point import TABLE_OPERATIONS, TABLE_POINT_CONSTANTS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS
 from pine_tabular_collections import MAP_METHODS, MATRIX_METHODS
@@ -76,15 +78,16 @@ MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
                   "barmerge.lookahead_on":"on","barmerge.lookahead_off":"off"}
 INDICATOR_OPTIONS = {"title": str, "shorttitle": str, "overlay": bool,
                      "max_boxes_count": int, "max_lines_count": int, "max_labels_count": int}
-STRATEGY_COMMANDS={"strategy.entry","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"}
-STRATEGY_VALUES={"strategy.position_size","strategy.position_avg_price","strategy.opentrades","strategy.closedtrades",
+STRATEGY_COMMANDS={"strategy.entry","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"}
+STRATEGY_GETTERS={f"strategy.closedtrades.{x}" for x in ("entry_price","exit_price","size","entry_bar_index","exit_bar_index","profit","commission")}
+STRATEGY_VALUES={"strategy.wintrades","strategy.losstrades","strategy.position_size","strategy.position_avg_price","strategy.opentrades","strategy.closedtrades",
                  "strategy.netprofit","strategy.equity","strategy.openprofit"}
 STRATEGY_CONSTANTS={"strategy.long":"long","strategy.short":"short","strategy.fixed":"fixed",
                     "strategy.commission.percent":"percent"}
 STRATEGY_OPTIONS={"title","shorttitle","overlay","initial_capital","default_qty_type","default_qty_value",
                   "commission_type","commission_value","slippage","process_orders_on_close","pyramiding",
                   "calc_on_every_tick","calc_on_order_fills","use_bar_magnifier"}
-OUTPUT_CALLS={"plotshape","plotchar","bgcolor","barcolor"}
+OUTPUT_CALLS={"plotshape","plotchar","bgcolor","barcolor","fill"}
 VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
  ("shape","xcross cross diamond circle square triangleup triangledown labelup labeldown arrowup arrowdown flag"),
  ("location","absolute abovebar belowbar top bottom"),
@@ -92,20 +95,20 @@ VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
  ("display","all none pane price_scale status_line data_window")) for name in names.split()}
 
 NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_OPTIONS)), "plot": (1, 10), "log.info": (1, 1),
-          "timestamp": (1, 1), "ticker.standard":(1,1), "ticker.heikinashi":(1,1), "max_bars_back":(2,2), "math.floor": (1,1), "math.ceil": (1,1), "time": (0,3), "time_close": (0,3), "alert": (1, 2), "alertcondition": (1, 3), "na": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
-          "math.min": (2, 2), "math.max": (2, 2)}
+          "timestamp": (1, 1), "ticker.standard":(1,1), "ticker.heikinashi":(1,1), "max_bars_back":(2,2), "math.floor": (1,1), "math.sum": (2,2), "math.ceil": (1,1), "time": (0,3), "time_close": (0,3), "alert": (1, 2), "alertcondition": (1, 3), "na": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
+          "math.min": (2, 64), "math.max": (2, 64), "math.sign": (1, 1)}
 BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar_index",
             "barstate.isfirst", "barstate.isnew", "barstate.isconfirmed",
             "barstate.ishistory", "barstate.isrealtime"}
 
-BUILTINS = BUILTINS | set(VISUAL_CONSTANTS) | {"barstate.islast","barstate.islastconfirmedhistory"} | STRATEGY_VALUES | set(STRATEGY_CONSTANTS) | set(TABLE_POINT_CONSTANTS) | set(COLOR_CONSTANTS) | set(MODE_CONSTANTS) | set(ALERT_FREQUENCIES) | {"ta.tr","format.mintick"} | set(DRAWING_CONSTANTS) | {
+BUILTINS = BUILTINS | set(VISUAL_CONSTANTS) | {"barstate.islast","barstate.islastconfirmedhistory","chart.right_visible_bar_time"} | STRATEGY_VALUES | set(STRATEGY_CONSTANTS) | set(TABLE_POINT_CONSTANTS) | set(COLOR_CONSTANTS) | set(MODE_CONSTANTS) | set(ALERT_FREQUENCIES) | {"ta.tr","format.mintick"} | set(DRAWING_CONSTANTS) | {
     "line.all","box.all","label.all",
     "timeframe.period","timeframe.isdaily","timeframe.isweekly","timeframe.ismonthly",
     "timeframe.isminutes","timeframe.isseconds","timeframe.isintraday","timeframe.isdwm","timeframe.multiplier",
     "syminfo.tickerid","syminfo.ticker","syminfo.prefix","syminfo.type","syminfo.timezone","syminfo.mintick","syminfo.pointvalue","chart.is_standard"}
 OPTIONAL_CALLS = ({"color."+n for n in COLOR_NAMES} | {"str."+n for n in STRING_NAMES}
                   | {"input."+n for n in INPUT_NAMES} | REMOTE_NAMES
-                  | {"timeframe.change","timeframe.in_seconds","plot"} | TABLE_OPERATIONS | POINT_OPERATIONS | POINT_DRAWING_OPERATIONS | STRATEGY_COMMANDS | OUTPUT_CALLS)
+                  | {"timeframe.change","timeframe.in_seconds","plot"} | TABLE_OPERATIONS | POINT_OPERATIONS | POINT_DRAWING_OPERATIONS | STRATEGY_COMMANDS | STRATEGY_GETTERS | OUTPUT_CALLS)
 
 
 def lex(source):
@@ -708,7 +711,7 @@ def compile_pine(source):
         if expr.tag == "call":
             bounds = NATIVE.get(expr.value)
             ctor = expr.value.endswith(".new") and expr.value[:-4] in types
-            ta = expr.value.startswith("ta.") and expr.value[3:] in (TA_NAMES|TA_EXTENDED_NAMES)
+            ta = expr.value.startswith("ta.") and expr.value[3:] in (TA_NAMES|TA_EXTENDED_NAMES|TA_STATISTICS_NAMES|SERIES_TA_NAMES)
             if expr.value in STRATEGY_COMMANDS and not is_strategy:
                 raise expr.token.error("strategy command outside strategy")
             if expr.value=="alertcondition" and is_strategy:
@@ -740,7 +743,7 @@ def compile_pine(source):
                 raise expr.token.error(f"unsupported arity for {expr.value}")
             if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | {"alert","alertcondition"} and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
                 raise expr.token.error(f"named arguments unsupported for {expr.value}")
-            if not root and expr.value in {"indicator","strategy", "plot","plotshape","plotchar"}:
+            if not root and expr.value in {"indicator","strategy", "plot","plotshape","plotchar","fill"}:
                 raise expr.token.error(f"{expr.value} must be a top-level statement")
         if expr.tag == "call" and expr.value.startswith("input.") and expr.value in OPTIONAL_CALLS:
             for arg in expr.args:
@@ -829,7 +832,7 @@ def compile_pine(source):
                 if local:
                     local_declared.update(seen)
                 continue
-            check(stmt.expr, visible, root=stmt.name is None and not local,
+            check(stmt.expr, visible, root=not local and (stmt.name is None or stmt.expr.tag=="call" and stmt.expr.value=="plot"),
                   regular=not local and stmt.mode not in {"while","for","var","varip","const"},in_function=in_function)
             if stmt.mode in {"if", "while", "for"}:
                 child = set(visible)
