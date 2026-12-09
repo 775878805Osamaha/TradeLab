@@ -7,6 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_annotations.dart';
 
 void main() {
+  test('the object tree has Arabic names for drawing tools', () {
+    expect(ChartDrawingTool.trendLine.arabicLabel, 'خط اتجاه');
+    expect(ChartDrawingTool.fibonacciExtension.arabicLabel, 'امتداد فيبوناتشي');
+    expect(ChartDrawingTool.values.every((tool) =>
+        tool.arabicLabel.contains(RegExp(r'[؀-ۿ]'))), isTrue);
+  });
+
   test('replacing drawing anchors keeps custom fib style for drag and exact edits', () {
     final custom = ChartFibSettings.parse('0,.382,1,1.618',
       reverse: true, extendLeft: true, extendRight: false)!;

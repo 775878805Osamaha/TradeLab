@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'binance_calendar.dart';
 import 'tradelab_data.dart';
 import 'ctrader_closed_bar_cutoff.dart';
 
@@ -495,11 +496,11 @@ class MarketApi {
           throw const FormatException();
         }
         lastOpen = ts;
-        // Binance daily klines use UTC by default. Only accept a full
-        // calendar day's duration for this interval, not an intraday fragment.
-        final duration = exactDurationMs ?? (timeframe == '1D'
-          ? const Duration(days: 1).inMilliseconds : null);
-        if (duration != null && closeAt != ts + duration - 1) {
+        final calendar = BinanceCalendar.windowMs(timeframe) != null;
+        final calendarEnd =
+            calendar ? BinanceCalendar.closeExclusive(ts, timeframe) : null;
+        if ((calendar && (calendarEnd == null || closeAt != calendarEnd - 1)) ||
+            (exactDurationMs != null && closeAt != ts + exactDurationMs - 1)) {
           throw const FormatException();
         }
         // Exclude the current, unclosed candle to keep Replay look-ahead-free.

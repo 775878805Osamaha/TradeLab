@@ -16,6 +16,7 @@ class ChartPriceRectangle {
     this.borderColorValue = 0xFFD5A63C,
     this.fillColorValue = 0xFF5BAD6F,
     this.strokeWidth = 1,
+    this.hidden = false,
   }) : assert(startIndex >= 0),
        assert(endIndex > startIndex),
        assert(upper > lower && lower > 0);
@@ -27,6 +28,7 @@ class ChartPriceRectangle {
   final int borderColorValue;
   final int fillColorValue;
   final double strokeWidth;
+  final bool hidden;
 
   ChartPriceRectangle shifted(int earlierCount) => reanchored(
         startIndex + earlierCount, endIndex + earlierCount);
@@ -34,11 +36,11 @@ class ChartPriceRectangle {
   ChartPriceRectangle reanchored(int first, int last) => ChartPriceRectangle(
         startIndex: math.min(first, last), endIndex: math.max(first, last),
         upper: upper, lower: lower, borderColorValue: borderColorValue,
-        fillColorValue: fillColorValue, strokeWidth: strokeWidth);
+        fillColorValue: fillColorValue, strokeWidth: strokeWidth, hidden: hidden);
 
   ChartPriceRectangle? edited({int? startIndex, int? endIndex,
       double? upper, double? lower, int? borderColorValue,
-      int? fillColorValue, double? strokeWidth}) {
+      int? fillColorValue, double? strokeWidth, bool? hidden}) {
     final first = startIndex ?? this.startIndex;
     final last = endIndex ?? this.endIndex;
     final high = upper ?? this.upper;
@@ -52,7 +54,7 @@ class ChartPriceRectangle {
       upper: high, lower: low,
       borderColorValue: borderColorValue ?? this.borderColorValue,
       fillColorValue: fillColorValue ?? this.fillColorValue,
-      strokeWidth: width);
+      strokeWidth: width, hidden: hidden ?? this.hidden);
   }
 
   ChartPriceRectangle? moved(int barDelta, double priceDelta) => edited(
@@ -74,6 +76,8 @@ class ChartPriceRectangle {
   };
 
   bool visibleAt(int count) => startIndex < count && endIndex < count;
+
+  bool renderedAt(int count) => !hidden && visibleAt(count);
 }
 
 /// Screenshot 1002906334 has six circular edge handles and two rounded
@@ -115,11 +119,27 @@ abstract final class PriceRectangleGeometry {
       ChartPriceScale scale, int count, double plotWidth) {
     for (var i = drawings.length - 1; i >= 0; i--) {
       final drawing = drawings[i];
-      if (!drawing.visibleAt(count)) continue;
+      if (!drawing.renderedAt(count)) continue;
       final area = rect(drawing, viewport, scale, count, plotWidth);
+      // Touch targets can overlap when a rectangle spans a few candles
+      // or a small price range. Select the closest visible handle rather
+      // than resizing through the first handle in enumeration order.
+      PriceRectangleHandle? nearest;
+      var squaredDistance = 23.0 * 23.0;
       for (final entry in handles(area).entries) {
-        if ((entry.value - point).distance <= 23) return (i, entry.key);
+        final position = entry.value;
+        if (position.dx < 0 || position.dx > plotWidth ||
+            position.dy < 0 || position.dy > scale.height) {
+          continue;
+        }
+        final candidate = (position - point).distanceSquared;
+        if (candidate < squaredDistance ||
+            (nearest == null && candidate == squaredDistance)) {
+          nearest = entry.key;
+          squaredDistance = candidate;
+        }
       }
+      if (nearest != null) return (i, nearest);
       if (area.inflate(4).contains(point)) return (i, null);
     }
     return null;
@@ -150,7 +170,7 @@ class ChartPriceRectanglePainter extends CustomPainter {
     final chartHeight = scale.height;
     for (var i = 0; i < drawings.length; i++) {
       final drawing = drawings[i];
-      if (!drawing.visibleAt(candleCount)) continue;
+      if (!drawing.renderedAt(candleCount)) continue;
       final area = PriceRectangleGeometry.rect(
           drawing, viewport, scale, candleCount, plotWidth);
       if (area.right < 0 || area.left > plotWidth) continue;

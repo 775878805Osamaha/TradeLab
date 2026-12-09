@@ -4,7 +4,9 @@ import 'chart_annotations.dart';
 import 'chart_price_rectangle.dart';
 import 'chart_short_position.dart';
 
-typedef ChartDrawingSnapshot = (List<double>, List<ChartPattern>,
+typedef ChartHorizontalLevel = ({double price, bool hidden});
+
+typedef ChartDrawingSnapshot = (List<ChartHorizontalLevel>, List<ChartPattern>,
     List<ChartShortPosition>, List<ChartPriceRectangle>);
 
 /// Local drawing snapshots are not market data or orders. A saved endpoint
@@ -26,7 +28,7 @@ abstract final class ChartDrawingWorkspace {
       value.$1.length + value.$2.length + value.$3.length + value.$4.length;
 
   static ChartDrawingSnapshot shifted(ChartDrawingSnapshot value, int earlier) => (
-    List<double>.of(value.$1),
+    List<ChartHorizontalLevel>.of(value.$1),
     value.$2.map((p) => p.shifted(earlier)).toList(),
     value.$3.map((p) => p.shifted(earlier)).toList(),
     value.$4.map((p) => p.shifted(earlier)).toList(),
@@ -58,7 +60,7 @@ abstract final class ChartDrawingWorkspace {
       if (first == null || last == null || first == last || first < 0 || last < 0) return null;
       rectangles.add(p.reanchored(first, last));
     }
-    return (List<double>.of(value.$1), patterns, positions, rectangles);
+    return (List<ChartHorizontalLevel>.of(value.$1), patterns, positions, rectangles);
   }
 
   /// Keep only the contiguous tail of undo/redo snapshots that can still
@@ -101,7 +103,13 @@ abstract final class ChartDrawingWorkspace {
     List<num> anchor(ChartAnchor a) => [time(a.index), a.price];
     final encoded = jsonEncode({
       'version': 1, 'scope': scope,
-      'levels': value.$1,
+      // Keep the v1 numeric list readable by earlier releases.
+      'levels': [for (final level in value.$1) level.price],
+      if (value.$1.any((level) => level.hidden))
+        'hiddenLevels': [
+          for (var i = 0; i < value.$1.length; i++)
+            if (value.$1[i].hidden) i,
+        ],
       'patterns': [
         for (final p in value.$2) {
           'tool': p.tool.name, 'start': anchor(p.start), 'end': anchor(p.end),
@@ -121,6 +129,7 @@ abstract final class ChartDrawingWorkspace {
         for (final p in value.$3) {
           'start': time(p.startIndex), 'end': time(p.endIndex),
           'entry': p.entry, 'stop': p.stop, 'target': p.target, 'long': p.isLong,
+          if (p.hidden) 'hidden': true,
         },
       ],
       'rectangles': [
@@ -128,6 +137,7 @@ abstract final class ChartDrawingWorkspace {
           'start': time(p.startIndex), 'end': time(p.endIndex),
           'upper': p.upper, 'lower': p.lower,
           'border': p.borderColorValue, 'fill': p.fillColorValue, 'width': p.strokeWidth,
+          if (p.hidden) 'hidden': true,
         },
       ],
     });
@@ -164,7 +174,18 @@ abstract final class ChartDrawingWorkspace {
       final w = number(v);
       return w >= .5 && w <= 8 ? w : invalid();
     }
-    final levels = list(data['levels']).map(number).toList();
+    final prices = list(data['levels']).map(number).toList();
+    final hiddenLevels = <int>{};
+    if (data.containsKey('hiddenLevels')) {
+      for (final index in list(data['hiddenLevels'])) {
+        if (index is! int || index < 0 || index >= prices.length ||
+            !hiddenLevels.add(index)) return invalid();
+      }
+    }
+    final levels = <ChartHorizontalLevel>[
+      for (var i = 0; i < prices.length; i++)
+        (price: prices[i], hidden: hiddenLevels.contains(i)),
+    ];
     final patterns = <ChartPattern>[];
     for (final item in list(data['patterns'])) {
       final p = object(item);
@@ -202,7 +223,8 @@ abstract final class ChartDrawingWorkspace {
       if (first > last || entry <= 0 || stop <= 0 || target <= 0 ||
           !(long ? stop < entry && entry < target : target < entry && entry < stop)) return invalid();
       positions.add(ChartShortPosition(startIndex: first, endIndex: last,
-        entry: entry, stop: stop, target: target, isLong: long));
+        entry: entry, stop: stop, target: target, isLong: long,
+        hidden: p.containsKey('hidden') ? flag(p['hidden']) : false));
     }
     final rectangles = <ChartPriceRectangle>[];
     for (final item in list(data['rectangles'])) {
@@ -212,7 +234,8 @@ abstract final class ChartDrawingWorkspace {
       if (first >= last || lower <= 0 || upper <= lower) return invalid();
       rectangles.add(ChartPriceRectangle(startIndex: first, endIndex: last,
         upper: upper, lower: lower, borderColorValue: color(p['border']),
-        fillColorValue: color(p['fill']), strokeWidth: width(p['width'])));
+        fillColorValue: color(p['fill']), strokeWidth: width(p['width']),
+        hidden: p.containsKey('hidden') ? flag(p['hidden']) : false));
     }
     final result = (levels, patterns, positions, rectangles);
     if (count(result) > maxObjects) return invalid();

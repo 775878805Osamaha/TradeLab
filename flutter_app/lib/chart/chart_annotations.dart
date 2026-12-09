@@ -6,6 +6,33 @@ enum ChartDrawingTool {
   crossLine, infoLine, fibonacciExtension,
   ellipse, fibonacciTimeZone, fibonacciChannel, flatTopBottom, disjointChannel, pitchfork, trendAngle, modifiedSchiffPitchfork, schiffPitchfork, trendFibTime, fibResistanceFan, fibResistanceArcs, fibCircles;
 
+  String get arabicLabel => switch (this) {
+    horizontal => 'خط أفقي',
+    trendLine => 'خط اتجاه',
+    fibonacci => 'تصحيح فيبوناتشي',
+    ray => 'شعاع',
+    extendedLine => 'خط ممتد',
+    horizontalRay => 'شعاع أفقي',
+    verticalLine => 'خط رأسي',
+    parallelChannel => 'قناة متوازية',
+    crossLine => 'خط عرضي',
+    infoLine => 'خط معلومات',
+    fibonacciExtension => 'امتداد فيبوناتشي',
+    ellipse => 'دائرة',
+    fibonacciTimeZone => 'مناطق فيبوناتشي الزمنية',
+    fibonacciChannel => 'قناة فيبوناتشي',
+    flatTopBottom => 'قمة أو قاع مسطح',
+    disjointChannel => 'قناة منفصلة',
+    pitchfork => 'شوكة أندروز',
+    trendAngle => 'زاوية الاتجاه',
+    modifiedSchiffPitchfork => 'شوكة شيف المعدّلة',
+    schiffPitchfork => 'شوكة شيف',
+    trendFibTime => 'زمن فيبوناتشي حسب الاتجاه',
+    fibResistanceFan => 'مروحة مقاومة فيبوناتشي',
+    fibResistanceArcs => 'أقواس مقاومة فيبوناتشي',
+    fibCircles => 'دوائر فيبوناتشي',
+  };
+
   bool get oneAnchor =>
       this == horizontalRay || this == verticalLine || this == crossLine;
   bool get threeAnchors => this == parallelChannel || this == fibonacciExtension ||

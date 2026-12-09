@@ -184,12 +184,24 @@ class ChartLineGeometry {
         ChartDrawingTool.schiffPitchfork=>Offset(start.dx,(start.dy+end.dy)/2),
         _=>start,
       };
-      final direction=middle-origin;
-      if(!direction.isFinite||direction.distanceSquared<1e-10||
-        !ChartPitchforkSettings.valid(pitchforkSettings.levels))return [];
-      final displacement=end-middle;
-      final low=pitchforkSettings.extendLeft?double.negativeInfinity:0.0;
-      final high=pitchforkSettings.extendRight?double.infinity:1.0;
+      final direction = middle - origin;
+      if (!direction.isFinite || !direction.distanceSquared.isFinite ||
+          direction.distanceSquared < 1e-10 ||
+          !ChartPitchforkSettings.valid(pitchforkSettings.levels)) {
+        return [];
+      }
+      final displacement = end - middle;
+      // Extension follows the physical time axis, not the order of clicks.
+      // The left edge is t=1 when the median slopes toward earlier bars.
+      // A vertical median has no physical left/right, so retain its
+      // anchor-order projection (which extends along the price axis).
+      final forward = direction.dx >= 0;
+      final extendBefore =
+          forward ? pitchforkSettings.extendLeft : pitchforkSettings.extendRight;
+      final extendAfter =
+          forward ? pitchforkSettings.extendRight : pitchforkSettings.extendLeft;
+      final low = extendBefore ? double.negativeInfinity : 0.0;
+      final high = extendAfter ? double.infinity : 1.0;
       return [
         for(final ratio in pitchforkSettings.levels)
           if(segment(ratio==0?origin:middle+displacement*ratio,

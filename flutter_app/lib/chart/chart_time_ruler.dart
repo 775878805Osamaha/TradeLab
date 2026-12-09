@@ -54,7 +54,7 @@ class ChartTimeRulerPainter extends CustomPainter {
           timestamps[index] <= 0 || !center.isFinite) return;
       final text = ChartCrosshairTimeLabel.fromSource(
         utcTimestampMs: timestamps[index], zone: symbolSettings.timeZone,
-        rangeMode: rangeMode);
+        rangeMode: rangeMode, clockFormat: scaleSettings.clockFormat);
       badge = TextPainter(text: TextSpan(text: text,
         style: const TextStyle(fontFamily: 'Roboto', fontFamilyFallback: ['Noto Sans Arabic'], color: Colors.white, fontSize: 9)),
         textDirection: TextDirection.ltr, maxLines: 1)..layout();
@@ -95,7 +95,8 @@ class ChartTimeRulerPainter extends CustomPainter {
           timeframe: timeframe, rangeMode: rangeMode, dayBoundary: boundary,
           weekdayOnLabels: scaleSettings.weekdayOnLabels);
         final label = ChartSourceTimeGrid.labelForDate(displayed: local,
-          timeframe: timeframe, rangeMode: rangeMode, dayBoundary: boundary);
+          timeframe: timeframe, rangeMode: rangeMode, dayBoundary: boundary,
+          clockFormat: scaleSettings.clockFormat);
         final painter = TextPainter(
           text: TextSpan(text: weekday
               ? ChartScaleSettings.weekdays[local.weekday - 1] : label.text,

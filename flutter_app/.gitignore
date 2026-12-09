@@ -12,4 +12,4 @@ linux/
 macos/
 windows/
 web/
-test/goldens/
+test/failures/

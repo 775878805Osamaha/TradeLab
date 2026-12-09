@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'chart_clock_format.dart';
+
 /// Price/time axis presentation only. Market candles and replay cursors are
 /// deliberately outside this immutable, locally persisted settings model.
 enum ChartPriceLabelMode {
@@ -47,6 +49,7 @@ class ChartScaleSettings {
     this.askColor = 0xFFF49EA8,
     this.bidColor = 0xFF88A3F8,
     this.weekdayOnLabels = true,
+    this.clockFormat = ChartClockFormat.automatic,
   });
 
   final ChartScaleVisibility currencyUnit;
@@ -73,6 +76,7 @@ class ChartScaleSettings {
   final int askColor;
   final int bidColor;
   final bool weekdayOnLabels;
+  final ChartClockFormat clockFormat;
 
   ChartScaleSettings copyWith({
     ChartScaleVisibility? currencyUnit,
@@ -98,6 +102,7 @@ class ChartScaleSettings {
     int? askColor,
     int? bidColor,
     bool? weekdayOnLabels,
+    ChartClockFormat? clockFormat,
   }) => ChartScaleSettings(
     currencyUnit: currencyUnit ?? this.currencyUnit,
     scaleButtons: scaleButtons ?? this.scaleButtons,
@@ -122,6 +127,7 @@ class ChartScaleSettings {
     askColor: askColor ?? this.askColor,
     bidColor: bidColor ?? this.bidColor,
     weekdayOnLabels: weekdayOnLabels ?? this.weekdayOnLabels,
+    clockFormat: clockFormat ?? this.clockFormat,
   );
 
   String encode() => jsonEncode({
@@ -148,6 +154,7 @@ class ChartScaleSettings {
     'askColor': askColor,
     'bidColor': bidColor,
     'weekdayOnLabels': weekdayOnLabels,
+    'clockFormat': clockFormat.name,
   });
 
   static ChartScaleSettings decode(String raw) {
@@ -188,6 +195,7 @@ class ChartScaleSettings {
       askColor: color('askColor', defaults.askColor),
       bidColor: color('bidColor', defaults.bidColor),
       weekdayOnLabels: flag('weekdayOnLabels', defaults.weekdayOnLabels),
+      clockFormat: selected(ChartClockFormat.values, 'clockFormat', defaults.clockFormat),
     );
   }
 

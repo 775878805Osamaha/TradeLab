@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme/tradelab_theme.dart';
+import 'chart_clock_format.dart';
 import 'chart_scale_settings.dart';
 
 /// The price/time scale tab as a native Flutter form. Only the middle content
@@ -156,7 +157,7 @@ class _ChartScaleSettingsPageState extends State<ChartScaleSettingsPage> {
                     _checkRow('العد التنازلي لإغلاق العمود البياني',
                       _draft.countdown,
                       (v) => setState(() => _draft = _draft.copyWith(countdown: v)),
-                      u, labelSize),
+                      u, labelSize, key: const Key('scale-countdown')),
                     SizedBox(height: 30 * u),
                     _row('رمز', _labelMode(
                       key: const Key('scale-symbol-label'),
@@ -235,8 +236,14 @@ class _ChartScaleSettingsPageState extends State<ChartScaleSettingsPage> {
                       (v) => setState(() => _draft = _draft.copyWith(
                         weekdayOnLabels: v)), u, labelSize,
                       key: const Key('scale-weekday')),
-                    // Keep the last time-axis row close to the fixed footer
-                    // at the scrolled reference position; no dummy row below.
+                    SizedBox(height: 22 * u),
+                    _row('تنسيق الساعة', _dropdown(
+                      key: const Key('scale-clock-format'),
+                      u: u, value: _draft.clockFormat.label,
+                      options: ChartClockFormat.values.map((e) => e.label).toList(),
+                      onSelected: (v) => setState(() => _draft = _draft.copyWith(
+                        clockFormat: ChartClockFormat.values.firstWhere(
+                          (e) => e.label == v)))), u, labelSize),
                     SizedBox(height: 26 * u),
                   ],
                 ),

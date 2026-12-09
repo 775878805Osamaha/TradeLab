@@ -180,6 +180,79 @@ void main() {
     expect(ReplayFrameBoundary.cutoff(rows, '1D', 1200000), isNull);
   });
 
+  test('Binance calendar switches honor leap months, weeks and source', () {
+    final candle = TradeCandle(11, 14, 9, 12);
+    int t(int month, [int day = 1]) =>
+        DateTime.utc(2024, month, day).millisecondsSinceEpoch;
+    MarketBar bar(int month, [int day = 1]) =>
+        MarketBar(t(month, day), candle);
+    final months = [bar(1), bar(2), bar(3), bar(4)];
+    expect(ReplayFrameBoundary.confirmedThrough(bar(2), '1M', binance: true),
+        t(3));
+    expect(ReplayFrameBoundary.cutoff(months, '1M', t(3) - 1, binance: true), 1);
+    expect(ReplayFrameBoundary.cutoff(months, '1M', t(3), binance: true), 2);
+    expect(ReplayFrameBoundary.cutoff(months, '1M', t(3)), isNull);
+    expect(ReplayFrameBoundary.cutoff([bar(1), bar(4)], '1M', t(3),
+        binance: true), isNull);
+    expect(ReplayFrameBoundary.confirmedThrough(bar(2, 5), '1W', binance: true),
+        t(2, 12));
+    expect(ReplayFrameBoundary.confirmedThrough(bar(2, 6), '1W', binance: true),
+        isNull);
+  });
+
+  testWidgets('daily to monthly Replay keeps the cursor and hides March',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    int t(int month, [int day = 1]) =>
+        DateTime.utc(2024, month, day).millisecondsSinceEpoch;
+    List<Object> row(int start, int end, int price) =>
+        [start, '$price', '${price + 1}', '${price - 1}', '$price', '1', end - 1];
+    final controller = MarketController(api: MarketApi(client: MockClient((r) async {
+      if (r.url.path != '/api/v3/klines') return http.Response('[]', 200);
+      return http.Response(jsonEncode(switch (r.url.queryParameters['interval']) {
+        '1M' => [for (var i = 1; i <= 4; i++) row(t(i), t(i + 1), i * 100)],
+        '1d' => [for (var i = 25; i < 35; i++) row(t(2, i), t(2, i + 1), i + 50)],
+        _ => [],
+      }), 200);
+    })));
+    addTearDown(controller.dispose);
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('symbol-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
+    await tester.pumpAndSettle();
+    Future<void> frame(String key) async {
+      await tester.tap(find.byKey(const Key('timeframe-picker')));
+      await tester.pumpAndSettle();
+      final option = find.byKey(Key('timeframe-option-$key'));
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+    }
+    List<double> closes() {
+      final dynamic painter = tester.widget<CustomPaint>(find.descendant(
+        of: find.byKey(const Key('chart-gesture-area')),
+        matching: find.byType(CustomPaint)).first).painter;
+      return (painter.candles as List<TradeCandle>).map((c) => c.close).toList();
+    }
+    await frame('1D');
+    await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
+    await tester.pumpAndSettle();
+    expect(closes(), [75, 76, 77, 78, 79]);
+    await frame('1M');
+    expect(find.byKey(const Key('replay-play-pause')), findsOneWidget);
+    expect(closes(), [100, 200]);
+    await frame('1D');
+    expect(closes(), [75, 76, 77, 78, 79]);
+    await tester.tap(find.byTooltip('إغلاق Replay'));
+    await tester.pumpAndSettle();
+  });
+
   test('Replay transfer anchors a panned view only to confirmed source time', () {
     const minute = 60000, plot = 200.0;
     final candle = TradeCandle(11, 14, 9, 12);
@@ -571,8 +644,10 @@ void main() {
     ));
     expect(nextButton.onPressed, isNull);
 
-    // Let the history-gap feedback clear before opening the bottom toolbar.
+    // Close Replay explicitly rather than implicitly dropping a partial bar.
     await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('إغلاق Replay'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('timeframe-picker')));
     await tester.pumpAndSettle();
@@ -597,6 +672,8 @@ void main() {
     expect(candles().last.high, 105,
       reason: 'The daily high is visible only after the corresponding update');
     expect(candles().last.close, 104);
+    await tester.tap(find.byTooltip('إغلاق Replay'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('timeframe-picker')));
     await tester.pumpAndSettle();
     final monthly = find.byKey(const Key('timeframe-option-1M'));

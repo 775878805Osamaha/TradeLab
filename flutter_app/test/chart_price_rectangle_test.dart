@@ -53,6 +53,18 @@ void main() {
     expect(rectangle.visibleAt(95), isTrue);
   });
 
+  test('a hidden rectangle is not interactive even at its old handles', () {
+    const viewport = ChartViewport(barWidth: 10);
+    const scale = ChartPriceScale(100, 120, 200);
+    final handle = PriceRectangleGeometry.rect(rectangle, viewport, scale, 100, 400).topLeft;
+    final hidden = rectangle.edited(hidden: true)!;
+    expect(hidden.visibleAt(100), isTrue);
+    expect(PriceRectangleGeometry.hitTest(handle, [hidden], viewport, scale, 100, 400),
+        isNull);
+    expect(PriceRectangleGeometry.hitTest(handle, [rectangle, hidden], viewport,
+        scale, 100, 400)?.$1, 0);
+  });
+
   test('hit-testing prioritizes handles and gives body a distinct drag', () {
     const viewport = ChartViewport(barWidth: 10);
     const scale = ChartPriceScale(100, 120, 200);
@@ -67,6 +79,43 @@ void main() {
     expect(interior?.$2, isNull);
     expect(PriceRectangleGeometry.hitTest(const Offset(3, 3),
         [rectangle], viewport, scale, 100, 400), isNull);
+  });
+
+  test('small overlapping touch targets select the exact nearest handle', () {
+    const narrow = ChartPriceRectangle(
+      startIndex: 93, endIndex: 95, upper: 111, lower: 110,
+    );
+    const viewport = ChartViewport(barWidth: 10);
+    const scale = ChartPriceScale(100, 120, 200);
+    final area = PriceRectangleGeometry.rect(narrow, viewport, scale, 100, 400);
+    final handles = PriceRectangleGeometry.handles(area);
+    for (final entry in handles.entries) {
+      final hit = PriceRectangleGeometry.hitTest(
+        entry.value, [narrow], viewport, scale, 100, 400,
+      );
+      expect(hit, (0, entry.key));
+    }
+    final hit = PriceRectangleGeometry.hitTest(
+      handles[PriceRectangleHandle.topCenter]!,
+      [narrow, narrow], viewport, scale, 100, 400,
+    );
+    expect(hit, (1, PriceRectangleHandle.topCenter));
+  });
+
+  test('handle clipped past the plot cannot capture a touch', () {
+    const viewport = ChartViewport(barWidth: 10, rightMarginBars: 0);
+    const scale = ChartPriceScale(100, 120, 200);
+    const clipped = ChartPriceRectangle(
+      startIndex: 39, endIndex: 50, upper: 112, lower: 104,
+    );
+    const width = 600.0;
+    final area = PriceRectangleGeometry.rect(clipped, viewport, scale, 100, width);
+    expect(area.left, lessThan(0));
+    expect(area.right, greaterThan(23));
+    final hit = PriceRectangleGeometry.hitTest(
+      Offset(0, area.top), [clipped], viewport, scale, 100, width,
+    );
+    expect(hit, (0, null));
   });
 
   testWidgets('isolated painter renders selected rectangle without market data',
