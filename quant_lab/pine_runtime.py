@@ -15,6 +15,8 @@ from pine_frontend import (MODE_CONSTANTS, REMOTE_NAMES, STRATEGY_COMMANDS, STRA
 from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS,
                               TABLE_POINT_CONSTANTS, PineTableStore, PineChartPoint,
                               call_chart_point, dispatch_point_drawing)
+from pine_margin import MarginPolicy
+from pine_broker_snapshot import snapshot_broker_for_bar
 from pine_strategy import BrokerSnapshot, PineBroker, PineBrokerError, StrategyConfig
 from pine_primitives import (COLOR_CONSTANTS, INPUT_NAMES, MISSING, PineColor,
                              bind_args, call_color, call_input, call_string,
@@ -149,7 +151,7 @@ class PineRuntime:
     def __init__(self, source, *, inputs=None, feeds=None, chart_symbol=None, chart_timeframe=None,
                  allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None, right_visible_bar_time=None,
                  statement_budget=10000, observed_feeds=None, observed_chart=False, audit_requests=False,
-                 verified_protective_stop_grid=False, audit_strategy=False, diagnostic_equity_sizing=None, verified_bracket_limit_float_noise=False,
+                 verified_protective_stop_grid=False, audit_strategy=False, diagnostic_equity_sizing=None, verified_bracket_limit_float_noise=False, margin_policy=None,
                  _program=None, _probe=None):
         self.program = compile_pine(source) if _program is None else _program
         self._numeric_literals = {}
@@ -214,7 +216,14 @@ class PineRuntime:
         if type(verified_bracket_limit_float_noise) is not bool or (verified_bracket_limit_float_noise and symbol_mintick is None):
             raise PineError("verified bracket float cleanup requires explicit tick size")
         options=dict(self.program.indicator_options)
+        if margin_policy is not None and (type(margin_policy) is not MarginPolicy
+                or symbol_mintick is None or symbol_pointvalue is None):
+            raise PineError("margin research requires explicit policy, tick and point value")
         if self.program.statements and self.program.statements[0].expr.value=="strategy":
+            for key, value in (("margin_long","long_percent"),("margin_short","short_percent")):
+                if key in options and (margin_policy is None or isinstance(options[key],bool)
+                        or float(getattr(margin_policy,value))!=options[key]):
+                    raise PineError("declared margin requires a matching explicit offline profile")
             if (options.get("pyramiding",1) not in {0,1} or options.get("commission_type","percent")!="percent"
                     or options.get("default_qty_type","fixed")!="fixed"
                     or any(options.get(k,False) is not False for k in
@@ -227,13 +236,13 @@ class PineRuntime:
                     default_qty=options.get("default_qty_value",1),tick_size=symbol_mintick or 0.01,
                     point_value=symbol_pointvalue or 1,commission_percent=options.get("commission_value",0),
                     verified_protective_stop_grid=verified_protective_stop_grid,
-                    diagnostic_equity_sizing=diagnostic_equity_sizing,
+                    diagnostic_equity_sizing=diagnostic_equity_sizing,margin=margin_policy,
                     verified_bracket_limit_float_noise=verified_bracket_limit_float_noise,
                     slippage_ticks=options.get("slippage",0),process_orders_on_close=options.get("process_orders_on_close",False))
                 self.broker=PineBroker(cfg)
             except PineBrokerError as err:
                 raise PineError(str(err)) from err
-        if (diagnostic_equity_sizing is not None or verified_bracket_limit_float_noise) and self.broker is None:
+        if (diagnostic_equity_sizing is not None or verified_bracket_limit_float_noise or margin_policy is not None) and self.broker is None:
             raise PineError("diagnostic broker profile requires a strategy")
         if chart_standard is not None:
             self.chart_meta["chart.is_standard"]=chart_standard
@@ -437,7 +446,7 @@ class PineRuntime:
         if self.broker is not None:
             if live:
                 raise PineError("strategy realtime intrabar execution is not modeled")
-            broker=deepcopy(self.broker)
+            broker=snapshot_broker_for_bar(self.broker)
             try:
                 broker.on_bar_open(self.count,bar.open,high=bar.high,low=bar.low,close=bar.close)
                 broker.mark_close(self.count,bar.close)
@@ -868,6 +877,8 @@ class PineRuntime:
                         return len(broker.closed_trades)
                     if k in {"wintrades","losstrades"}:
                         return sum(trade.net_profit>0 if k=="wintrades" else trade.net_profit<0 for trade in broker.closed_trades)
+                    if k=="margin_liquidation_price" and broker.config.margin is None:
+                        raise t.error("margin liquidation price requires explicit offline profile")
                     value=getattr(broker,k)
                     return None if value is None else float(value)
                 if e.value in TABLE_POINT_CONSTANTS:

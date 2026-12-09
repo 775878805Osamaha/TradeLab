@@ -81,12 +81,12 @@ INDICATOR_OPTIONS = {"title": str, "shorttitle": str, "overlay": bool,
 STRATEGY_COMMANDS={"strategy.entry","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"}
 STRATEGY_GETTERS={f"strategy.closedtrades.{x}" for x in ("entry_price","exit_price","size","entry_bar_index","exit_bar_index","profit","commission")}
 STRATEGY_VALUES={"strategy.wintrades","strategy.losstrades","strategy.position_size","strategy.position_avg_price","strategy.opentrades","strategy.closedtrades",
-                 "strategy.netprofit","strategy.equity","strategy.openprofit"}
+                 "strategy.netprofit","strategy.equity","strategy.openprofit","strategy.margin_liquidation_price"}
 STRATEGY_CONSTANTS={"strategy.long":"long","strategy.short":"short","strategy.fixed":"fixed",
                     "strategy.commission.percent":"percent"}
 STRATEGY_OPTIONS={"title","shorttitle","overlay","initial_capital","default_qty_type","default_qty_value",
                   "commission_type","commission_value","slippage","process_orders_on_close","pyramiding",
-                  "calc_on_every_tick","calc_on_order_fills","use_bar_magnifier"}
+                  "calc_on_every_tick","calc_on_order_fills","use_bar_magnifier","margin_long","margin_short"}
 OUTPUT_CALLS={"plotshape","plotchar","bgcolor","barcolor","fill"}
 VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
  ("shape","xcross cross diamond circle square triangleup triangledown labelup labeldown arrowup arrowdown flag"),

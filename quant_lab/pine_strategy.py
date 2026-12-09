@@ -2,18 +2,19 @@
 
 One open entry at a time (pyramiding=1); deliberately accepts at most one
 uncancelled market order per script evaluation. Bar-close evaluations only.
-No routing, margin enforcement, price orders, or intrabar recalculation.
+No routing or intrabar script recalculation. Margin is an opt-in research profile.
 Semantics: https://www.tradingview.com/pine-script-docs/concepts/strategies/
 """
 from __future__ import annotations
 
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from math import ulp
 
 from pine_equity_sizing import EquityPercentSizing
+from pine_margin import MarginError, MarginEvent, MarginPolicy, MarginState, liquidation, state
 
 D = Decimal
 
@@ -54,6 +55,7 @@ class StrategyConfig:
     verified_protective_stop_grid: bool = False
     diagnostic_equity_sizing: EquityPercentSizing | None = None
     verified_bracket_limit_float_noise: bool = False
+    margin: MarginPolicy | None = None
 
     def __post_init__(self):
         for name in ("initial_capital", "default_qty", "tick_size", "point_value", "commission_percent"):
@@ -73,6 +75,9 @@ class StrategyConfig:
                 raise PineBrokerError("invalid diagnostic equity sizing")
             if not self.process_orders_on_close or self.commission_percent or self.slippage_ticks:
                 raise PineBrokerError("diagnostic equity sizing requires on-close, zero-cost orders")
+        if self.margin is not None and (type(self.margin) is not MarginPolicy
+                or self.commission_percent or self.slippage_ticks):
+            raise PineBrokerError("experimental margin requires a policy and zero execution costs")
         if self.commission_percent > 100:
             raise PineBrokerError("commission_percent above 100% is unsupported")
 
@@ -137,6 +142,8 @@ class BrokerSnapshot:
     new_closed: tuple[ClosedTrade, ...]
     fills: tuple[Fill, ...]
     pending: tuple[MarketOrder | ExitBracket, ...]
+    margin_state: MarginState | None = None
+    margin_events: tuple[MarginEvent, ...] = ()
 
 
 @dataclass
@@ -178,6 +185,7 @@ class PineBroker:
         self._closed: list[ClosedTrade] = []
         self._paid_fees = self._net = D(0)
         self._mark: Decimal | None = None
+        self._bar_margin_events: tuple[MarginEvent, ...] = ()
 
     @property
     def position_size(self):
@@ -234,7 +242,99 @@ class PineBroker:
                                                        p.price, p.entry_fee, self.openprofit)
         return BrokerSnapshot(len(self._closed), state, self.netprofit, self.openprofit, self.equity,
                               tuple(self._closed[closed_from:]), tuple(self._fills[fills_from:]),
-                              self.pending_orders)
+                              self.pending_orders,self.margin_state,self._bar_margin_events)
+
+    def _margin_state(self, mark):
+        p=self._position
+        if p is None or self.config.margin is None:
+            return None
+        return state(self.config.margin,side=p.direction,quantity=p.quantity,entry=p.price,
+                     point_value=self.config.point_value,tick=self.config.tick_size,mark=mark,
+                     cash=self.config.initial_capital+self.netprofit,entry_fee=p.entry_fee)
+
+    @property
+    def margin_state(self):
+        return self._margin_state(self._mark) if self._mark is not None else None
+
+    @property
+    def margin_liquidation_price(self):
+        current=self.margin_state
+        return current.liquidation_price if current is not None else None
+
+    def _at_margin_node(self,index,mark,node):
+        before=self._margin_state(mark)
+        if before is None:
+            return None
+        try:
+            qty,reason=liquidation(self.config.margin,before)
+        except MarginError as exc:
+            raise PineBrokerError(str(exc)) from exc
+        if not qty:
+            return None
+        p=self._position
+        order=MarketOrder("Close position order","margin_call",-p.direction,qty,index)
+        fill=self._apply_fill(order,index,mark,"open" if node=="open" else "intrabar")
+        if self._bracket is not None:
+            self._bracket=(None if self._position is None else
+                           replace(self._bracket,quantity=min(self._bracket.quantity,self._position.quantity)))
+        after=self._margin_state(mark)
+        if after is None:
+            after=MarginState(mark,self.equity,D(0),self.equity,D(0),D(0),None,before.percent,before.point_value)
+        self._bar_margin_events += (MarginEvent(index,node,before,after,qty,reason),)
+        return fill
+
+    def _match_margin_bar(self,index,opening,high,low,closing):
+        # Separate paper research path. Candidate order priority is refused by
+        # default when an observed margin node and resting leg coincide.
+        from pine_price_orders import HistoricalBar
+        try:
+            b=HistoricalBar(index,opening,high,low,closing)
+        except ValueError as err:
+            raise PineBrokerError(str(err)) from err
+        points=tuple(self._price(x) for x in (b.open,b.high,b.low,b.close))
+        opening,hi,lo,closing=points
+        up,down=hi-opening,opening-lo
+        # An equidistant bar can only change the outcome with competing legs
+        # or a margin/leg race; refuse that rare case below when applicable.
+        extremes=(("high",hi),("low",lo)) if up<=down else (("low",lo),("high",hi))
+        last=None
+        previous=None
+        for node,price in (("open",opening), *extremes, ("close",closing)):
+            if not self._position:
+                break
+            if price==previous:
+                continue
+            previous=price
+            pos,br=self._position,self._bracket
+            crossed=[]
+            if br and index>br.submitted_bar and br.from_entry==pos.id:
+                for kind,x in (("stop",br.stop),("limit",br.limit)):
+                    if x is None:
+                        continue
+                    below=(pos.direction==1)==(kind=="stop")
+                    if (price<=x if below else price>=x):
+                        crossed.append((kind,x))
+            before=self._margin_state(price)
+            margin_deficit=before is not None and before.percent and before.available<0
+            if len(crossed)>1:
+                raise PineBrokerError("same-tick OCA priority is unresolved")
+            if up==down and br and br.stop is not None and br.limit is not None:
+                both=(lo<=br.stop and hi>=br.limit if pos.direction==1 else
+                      hi>=br.stop and lo<=br.limit)
+                if both:
+                    raise PineBrokerError("equidistant path gives different exit legs")
+            if crossed:
+                if margin_deficit and self.config.margin.same_node_exit_priority=="reject":
+                    raise PineBrokerError("margin and bracket touched the same OHLC node; priority unresolved")
+                kind,trigger=crossed[0]
+                order=MarketOrder(br.id,"exit_"+kind,-pos.direction,min(pos.quantity,br.quantity),br.submitted_bar)
+                self._bracket=None
+                last=self._apply_fill(order,index,price if node=="open" else trigger,
+                                      "open" if node=="open" else "intrabar")
+            if self._position:
+                margin=self._at_margin_node(index,price,node)
+                last=margin or last
+        return last
 
     def _price(self, price):
         value = _number(price, "market price")
@@ -253,18 +353,21 @@ class PineBroker:
         if bracket is not None and market is not None and not (
                 market.action=="entry" and self._position is None and market.id==bracket.from_entry):
             raise PineBrokerError("competing market and bracket before bar open are unsupported")
-        if bracket is not None and None in (high,low,close):
+        use_margin=self.config.margin is not None and (self._position is not None or market is not None)
+        if (bracket is not None or use_margin) and None in (high,low,close):
             raise PineBrokerError("a pending price bracket requires closed OHLC data")
         rollback=(self._index,self._active,self._mark,self._pending,self._bracket,copy(self._position),
-                  len(self._fills),len(self._closed),self._paid_fees,self._net) if bracket is not None else None
+                  len(self._fills),len(self._closed),self._paid_fees,self._net,self._bar_margin_events) if (bracket is not None or use_margin) else None
         try:
+            self._bar_margin_events=()
             fill = self._execute_pending(index, price, "open")
             self._index, self._active, self._mark = index, True, price
-            price_fill=self._match_bracket(index,open_price,high,low,close) if bracket is not None else None
+            price_fill=(self._match_margin_bar(index,open_price,high,low,close) if use_margin else
+                        self._match_bracket(index,open_price,high,low,close) if bracket is not None else None)
         except PineBrokerError:
             if rollback is not None:
                 (self._index,self._active,self._mark,self._pending,self._bracket,self._position,
-                 fills,closed,self._paid_fees,self._net)=rollback
+                 fills,closed,self._paid_fees,self._net,self._bar_margin_events)=rollback
                 del self._fills[fills:]
                 del self._closed[closed:]
             raise
@@ -464,6 +567,20 @@ class PineBroker:
         slipped = price + self.config.tick_size * self.config.slippage_ticks * order.direction
         if slipped <= 0:
             raise PineBrokerError("slippage makes fill price nonpositive")
+        if order.action=="entry" and self.config.margin is not None:
+            current=self.config.margin
+            if self._position is not None:
+                raise PineBrokerError("margin-funded reversal is not modeled")
+            if Fraction(order.quantity)%Fraction(current.minimum_contract):
+                raise PineBrokerError("entry quantity is not on the contract grid")
+            assess=state(current,side=order.direction,quantity=order.quantity,entry=slipped,
+                         point_value=self.config.point_value,tick=self.config.tick_size,mark=slipped,
+                         cash=self.config.initial_capital+self.netprofit)
+            if assess.percent and assess.available < 0:
+                self._pending=None
+                if self._bracket is not None and self._bracket.from_entry==order.id:
+                    self._bracket=None
+                return None
         result=self._apply_fill(order,index,slipped,phase)
         self._pending=None
         if self._bracket is not None and (self._position is None or self._position.id!=self._bracket.from_entry):
