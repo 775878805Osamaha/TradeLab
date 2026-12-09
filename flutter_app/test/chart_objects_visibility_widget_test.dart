@@ -15,7 +15,7 @@ import 'package:tradelab_flutter/main.dart';
 
 void main() {
   testWidgets(
-    'object tree hides position and rectangle without deleting or refetching',
+    'object tree hides individual drawings; line visibility survives undo and workspace restore',
     (tester) async {
       final base = DateTime.utc(2026, 1, 1).millisecondsSinceEpoch;
       final times = List.generate(30, (i) => base + i * 60000);
@@ -39,7 +39,15 @@ void main() {
       );
       FlutterSecureStorage.setMockInitialValues({
         key: ChartDrawingWorkspace.encode(
-          (<double>[], <ChartPattern>[], [position], [rectangle]),
+          (
+            const <ChartHorizontalLevel>[
+              (price: 96.123456789, hidden: false),
+              (price: 107.75, hidden: false),
+            ],
+            <ChartPattern>[],
+            [position],
+            [rectangle],
+          ),
           times,
           scope: key,
         ),
@@ -98,17 +106,14 @@ void main() {
                 .first,
           )
           .painter;
-      ChartPriceRectanglePainter rectPainter() =>
-          tester
-                  .widget<CustomPaint>(
-                    find.byWidgetPredicate(
-                      (w) =>
-                          w is CustomPaint &&
-                          w.painter is ChartPriceRectanglePainter,
-                    ),
-                  )
-                  .painter!
-              as ChartPriceRectanglePainter;
+      ChartPriceRectanglePainter rectPainter() => tester
+          .widget<CustomPaint>(
+            find.byWidgetPredicate(
+              (w) =>
+                  w is CustomPaint && w.painter is ChartPriceRectanglePainter,
+            ),
+          )
+          .painter! as ChartPriceRectanglePainter;
 
       await tree();
       await tester.tap(find.byKey(const Key('drawing-workspace-restore')));
@@ -124,24 +129,118 @@ void main() {
       );
       expect(rectPainter().drawings.single.hidden, isFalse);
 
+      Future<void> showObject(Finder object) async {
+        await tester.scrollUntilVisible(
+          object.hitTestable(),
+          90,
+          scrollable: find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
       for (final kind in [2, 3]) {
         final toggle = find.byKey(Key('drawing-object-visibility-$kind-0'));
         final object = find.byKey(Key('drawing-object-$kind-0'));
         await tree();
+        await showObject(object);
         expect(tester.widget<ListTile>(object).onTap, isNotNull);
         await tester.tap(toggle);
         await tester.pumpAndSettle();
         final hidden = kind == 2
-            ? (chartPainter().shortPositions as List<ChartShortPosition>).single
-                  .renderedAt(30)
+            ? (chartPainter().shortPositions as List<ChartShortPosition>)
+                .single
+                .renderedAt(30)
             : rectPainter().drawings.single.renderedAt(30);
         expect(hidden, isFalse);
         await tree();
+        await showObject(object);
         expect(tester.widget<ListTile>(object).onTap, isNull);
         expect(tester.widget<IconButton>(toggle).tooltip, 'إظهار الرسم');
         await tester.tap(toggle);
         await tester.pumpAndSettle();
       }
+      const allLevels = [96.123456789, 107.75];
+      final firstLine = find.byKey(const Key('drawing-object-0-0'));
+      final firstLineToggle = find.byKey(
+        const Key('drawing-object-visibility-0-0'),
+      );
+      final secondLine = find.byKey(const Key('drawing-object-0-1'));
+      Future<void> tapToolbar(String tooltip) async {
+        final icon = find.descendant(
+          of: find.byKey(const Key('chart-reference-toolbar')),
+          matching: find.byTooltip(tooltip),
+        );
+        await tester.ensureVisible(icon);
+        await tester.tap(icon);
+        await tester.pumpAndSettle();
+      }
+
+      expect(chartPainter().levels, allLevels);
+      await tree();
+      await tester.tap(firstLineToggle);
+      await tester.pumpAndSettle();
+      expect(chartPainter().levels, [107.75]);
+
+      await tapToolbar('تراجع');
+      expect(chartPainter().levels, allLevels);
+      await tapToolbar('إعادة الرسم');
+      expect(chartPainter().levels, [107.75]);
+
+      await tree();
+      expect(tester.widget<ListTile>(firstLine).onTap, isNull);
+      expect(
+        find.descendant(of: firstLine, matching: find.text('96.123456789')),
+        findsOneWidget,
+      );
+      expect(tester.widget<ListTile>(secondLine).onTap, isNotNull);
+      await tester
+          .tap(find.descendant(of: secondLine, matching: find.text('107.75')));
+      await tester.pumpAndSettle();
+      expect(chartPainter().selectedLine, 0);
+
+      expect(historyRequests, requests);
+      final plot = tester.getRect(find.byKey(const Key('chart-gesture-area')));
+      final hiddenY = chartPainter().priceScale.y(allLevels.first) as double;
+      final gesture = await tester.startGesture(
+        plot.topLeft + Offset(68, hiddenY),
+      );
+      await gesture.moveBy(const Offset(0, -6));
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, -30));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(
+        chartPainter().levels,
+        [107.75],
+        reason:
+            'Dragging through the hidden price may not grab and move the line.',
+      );
+      expect(chartPainter().selectedLine, isNull);
+
+      await tree();
+      await tester.tap(find.byKey(const Key('drawing-workspace-save')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تأكيد'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tree();
+      await tester.tap(firstLineToggle);
+      await tester.pumpAndSettle();
+      expect(chartPainter().levels, allLevels);
+      await tree();
+      await tester.tap(find.byKey(const Key('drawing-workspace-restore')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('تأكيد'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(chartPainter().levels, [107.75]);
+
       final restored =
           (chartPainter().shortPositions as List<ChartShortPosition>).single;
       expect(restored.renderedAt(30), isTrue);
@@ -150,7 +249,6 @@ void main() {
       expect(rectPainter().drawings.single.renderedAt(30), isTrue);
       expect(rectPainter().drawings.single.endIndex, rectangle.endIndex);
       expect(rectPainter().drawings.single.upper, rectangle.upper);
-      expect(historyRequests, requests);
       expect(tester.takeException(), isNull);
     },
   );

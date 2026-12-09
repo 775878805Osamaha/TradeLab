@@ -12,7 +12,7 @@ void main() {
   final scope = ChartDrawingWorkspace.storageKey(provider: 'ctrader',
     symbol: 'XAUUSD', timeframe: '1m', account: 'test-account');
   final snapshot = (
-    <double>[1932.123456789, 1940.2],
+    <ChartHorizontalLevel>[(price: 1932.123456789, hidden: false), (price: 1940.2, hidden: false)],
     <ChartPattern>[
       const ChartPattern(tool: ChartDrawingTool.pitchfork,
         start: ChartAnchor(1, 1932.123456789), end: ChartAnchor(8, 1940.123456789),
@@ -35,10 +35,36 @@ void main() {
     ],
   );
 
+  test('numeric v1 levels remain readable and identical prices hide independently', () {
+    const price = 1932.123456789;
+    final levels = <ChartHorizontalLevel>[
+      (price: price, hidden: false),
+      (price: price, hidden: true),
+    ];
+    final source = (levels, <ChartPattern>[], <ChartShortPosition>[],
+        <ChartPriceRectangle>[]);
+    final raw = ChartDrawingWorkspace.encode(source, times, scope: scope);
+    final encoded = jsonDecode(raw) as Map<String, dynamic>;
+    expect(encoded['levels'], [price, price]);
+    expect(encoded['hiddenLevels'], [1]);
+    expect(ChartDrawingWorkspace.decode(raw, times, scope: scope).$1, levels);
+    expect(ChartDrawingWorkspace.shifted(source, 15).$1, levels);
+    expect(ChartDrawingWorkspace.remap(source, (_) => null)!.$1, levels);
+
+    final original = Map<String, dynamic>.of(encoded)..remove('hiddenLevels');
+    expect(ChartDrawingWorkspace.decode(jsonEncode(original), times, scope: scope).$1,
+        [(price: price, hidden: false), (price: price, hidden: false)]);
+    for (final bad in [null, [2], [-1], [1.5], [true], [1, 1]]) {
+      final invalid = {...encoded, 'hiddenLevels': bad};
+      expect(() => ChartDrawingWorkspace.decode(jsonEncode(invalid), times, scope: scope),
+          throwsFormatException);
+    }
+  });
+
   test('hidden position and rectangle preserve anchor identity and compatibility', () {
     final position = snapshot.$3.first.edited(hidden: true)!;
     final rectangle = snapshot.$4.single.edited(hidden: true)!;
-    final source = (<double>[], <ChartPattern>[], [position], [rectangle]);
+    final source = (<ChartHorizontalLevel>[], <ChartPattern>[], [position], [rectangle]);
     final raw = ChartDrawingWorkspace.encode(source, times, scope: scope);
     final opened = ChartDrawingWorkspace.decode(raw, times, scope: scope);
     expect(opened.$3.single.visibleAt(50), isTrue);
@@ -70,7 +96,7 @@ void main() {
     final p=ChartPattern(tool:ChartDrawingTool.fibonacci,start:const ChartAnchor(1,100),
       end:const ChartAnchor(5,120),fibSettings:ChartFibSettings.parse('0, .5, 1.618',
         reverse:true,extendLeft:true,extendRight:false)!);
-    final raw=ChartDrawingWorkspace.encode((<double>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),
+    final raw=ChartDrawingWorkspace.encode((<ChartHorizontalLevel>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),
       times,scope:scope);
     final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
     expect(next.ratios,[0,.5,1.618]);
@@ -86,7 +112,7 @@ void main() {
     final settings=ChartPitchforkSettings.parse('0, .5, -1.5',left:true,right:false)!;
     final p=ChartPattern(tool:ChartDrawingTool.schiffPitchfork,start:const ChartAnchor(1,100),
       end:const ChartAnchor(5,120),offsetAnchor:const ChartAnchor(8,110),pitchforkSettings:settings);
-    final raw=ChartDrawingWorkspace.encode((<double>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),
+    final raw=ChartDrawingWorkspace.encode((<ChartHorizontalLevel>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),
       times,scope:scope);
     final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
     expect(next.pitchforkSettings.encode(),settings.encode());
@@ -104,7 +130,7 @@ void main() {
     final style=ChartChannelSettings.parse('0, .5, 1, 1.618',left:true,right:false,fill:true)!;
     final p=ChartPattern(tool:ChartDrawingTool.parallelChannel,start:const ChartAnchor(1,100),
       end:const ChartAnchor(5,120),offsetAnchor:const ChartAnchor(8,110),channelSettings:style);
-    final raw=ChartDrawingWorkspace.encode((<double>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),
+    final raw=ChartDrawingWorkspace.encode((<ChartHorizontalLevel>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),
       times,scope:scope);
     final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
     expect(next.channelSettings.encode(),style.encode());
@@ -122,7 +148,7 @@ void main() {
     final style=ChartTimeZoneSettings.parse('-1,0,.5,233,377',fill:true,opacity:.3)!;
     final p=ChartPattern(tool:ChartDrawingTool.fibonacciTimeZone,start:const ChartAnchor(1,100),
       end:const ChartAnchor(5,120),timeZoneSettings:style);
-    final raw=ChartDrawingWorkspace.encode((<double>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),
+    final raw=ChartDrawingWorkspace.encode((<ChartHorizontalLevel>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),
       times,scope:scope);
     final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
     expect(next.timeZoneSettings.encode(),style.encode());
@@ -141,7 +167,7 @@ void main() {
     const pattern=ChartPattern(tool:ChartDrawingTool.trendFibTime,start:ChartAnchor(1,100),
       end:ChartAnchor(5,120),offsetAnchor:ChartAnchor(8,110),timeZoneSettings:settings);
     expect(pattern.visibleAt(8),isFalse);expect(pattern.visibleAt(9),isTrue);
-    final raw=ChartDrawingWorkspace.encode((<double>[],[pattern],<ChartShortPosition>[],<ChartPriceRectangle>[]),
+    final raw=ChartDrawingWorkspace.encode((<ChartHorizontalLevel>[],[pattern],<ChartShortPosition>[],<ChartPriceRectangle>[]),
       times,scope:scope);
     final restored=ChartDrawingWorkspace.decode(raw,[times.first-60000,...times],scope:scope).$2.single;
     expect(restored.offsetAnchor!.index,9);
@@ -156,7 +182,7 @@ void main() {
     const style=ChartResistanceSettings(levels:[.25,.5,1],timeLevels:[.33,.66],reverse:true,showTrendLine:false,fullCircle:true);
     for(final tool in [ChartDrawingTool.fibResistanceFan,ChartDrawingTool.fibResistanceArcs,ChartDrawingTool.fibCircles]){
       final pattern=ChartPattern(tool:tool,start:const ChartAnchor(1,100),end:const ChartAnchor(5,120),resistanceSettings:style);
-      final raw=ChartDrawingWorkspace.encode((<double>[],[pattern],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
+      final raw=ChartDrawingWorkspace.encode((<ChartHorizontalLevel>[],[pattern],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
       final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
       for(final edited in [next.shifted(2),next.moved(2,3),next.reanchored(2,6),
         next.styled(colorValue:0xFF123456),next.withEndpoint(ChartAnchorEndpoint.start,const ChartAnchor(2,105)),
@@ -172,7 +198,7 @@ void main() {
     const pattern=ChartPattern(tool:ChartDrawingTool.pitchfork,start:ChartAnchor(1,100),
       end:ChartAnchor(5,120),offsetAnchor:ChartAnchor(8,110),
       strokeStyle:ChartStrokeStyle.dashed,strokeOpacity:.45);
-    final raw=ChartDrawingWorkspace.encode((<double>[],[pattern],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
+    final raw=ChartDrawingWorkspace.encode((<ChartHorizontalLevel>[],[pattern],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
     final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
     for(final edited in [next.shifted(2),next.moved(2,3),next.reanchored(2,6,offsetIndex:9),
       next.styled(colorValue:0xFF123456),next.withPitchforkTool(ChartDrawingTool.schiffPitchfork)!,
@@ -181,7 +207,7 @@ void main() {
       expect(edited.strokeStyle,ChartStrokeStyle.dashed);expect(edited.strokeOpacity,.45);
     }
     final defaultPattern=pattern.styled(strokeStyle:ChartStrokeStyle.solid,strokeOpacity:1);
-    final legacy=ChartDrawingWorkspace.encode((<double>[],[defaultPattern],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
+    final legacy=ChartDrawingWorkspace.encode((<ChartHorizontalLevel>[],[defaultPattern],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
     expect(legacy, isNot(contains('strokeStyle')));expect(legacy,isNot(contains('strokeOpacity')));
     final bad=jsonDecode(raw) as Map<String,dynamic>;
     bad['patterns'][0]['strokeOpacity']=2;
@@ -196,7 +222,7 @@ void main() {
     expect(p.visibleAt(9),isTrue);expect(p.renderedAt(9),isFalse);
     expect(p.styled(hidden:false).renderedAt(8),isFalse);
     expect(p.styled(hidden:false).renderedAt(9),isTrue);
-    final raw=ChartDrawingWorkspace.encode((<double>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
+    final raw=ChartDrawingWorkspace.encode((<ChartHorizontalLevel>[],[p],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
     final next=ChartDrawingWorkspace.decode(raw,times,scope:scope).$2.single;
     for(final edited in [next.shifted(2),next.moved(2,3),next.reanchored(2,6,offsetIndex:9),
       next.styled(colorValue:0xFF123456),next.withPitchforkTool(ChartDrawingTool.schiffPitchfork)!,
@@ -205,7 +231,7 @@ void main() {
       expect(edited.hidden,isTrue);expect(edited.strokeStyle,ChartStrokeStyle.dashed);
     }
     final visible=next.styled(hidden:false);
-    final legacy=ChartDrawingWorkspace.encode((<double>[],[visible],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
+    final legacy=ChartDrawingWorkspace.encode((<ChartHorizontalLevel>[],[visible],<ChartShortPosition>[],<ChartPriceRectangle>[]),times,scope:scope);
     expect(legacy,isNot(contains('"hidden"')));
     final bad=jsonDecode(raw) as Map<String,dynamic>;
     bad['patterns'][0]['hidden']='true';
@@ -301,8 +327,8 @@ void main() {
 
   test('nonuniform Range mapping preserves complete snapshots and stops at ambiguous edits', () {
     int? resolve(ChartAnchor a) => a.index == 8 ? null : a.index * 2 + 1;
-    final empty = (<double>[], <ChartPattern>[], <ChartShortPosition>[], <ChartPriceRectangle>[]);
-    final levelsOnly = ([100.0], <ChartPattern>[], <ChartShortPosition>[], <ChartPriceRectangle>[]);
+    final empty = (<ChartHorizontalLevel>[], <ChartPattern>[], <ChartShortPosition>[], <ChartPriceRectangle>[]);
+    final levelsOnly = (<ChartHorizontalLevel>[(price: 100, hidden: true)], <ChartPattern>[], <ChartShortPosition>[], <ChartPriceRectangle>[]);
     expect(ChartDrawingWorkspace.remap(snapshot, resolve), isNull);
     final remapped = ChartDrawingWorkspace.remap(snapshot, (a) => a.index * 2 + 1)!;
     expect(remapped.$2.first.start.index, 3);
@@ -314,7 +340,7 @@ void main() {
     expect(remapped.$4.first.endIndex, 25);
     final tail = ChartDrawingWorkspace.remapStack([empty, snapshot, levelsOnly], resolve);
     expect(tail.length, 1);
-    expect(tail.single.$1, [100.0]);
+    expect(tail.single.$1, [(price: 100.0, hidden: true)]);
     expect(ChartDrawingWorkspace.remapStack([empty, snapshot], resolve), isEmpty);
     expect(ChartDrawingWorkspace.remap(snapshot, (_) => 2), isNull,
       reason: 'A rectangle cannot collapse onto a single bar.');

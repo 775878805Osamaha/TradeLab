@@ -484,11 +484,11 @@ class _ChartScreenState extends State<ChartScreen>
     write: (value) => _panelSettingsStorage.write(key: 'tradelab-price-alerts-v1', value: value));
   String get _alertScope => '${_selectedSymbol.source.name}:${_selectedSymbol.source == TradeSource.ctrader ? widget.controller.accountId : "public"}:$_symbol:$_timeframe';
   bool _playing = false;
-  final List<double> _levels = [];
+  final List<ChartHorizontalLevel> _levels = [];
   final List<ChartPattern> _patterns = [];
   final List<_DrawingSnapshot> _lineUndo = [];
   final List<_DrawingSnapshot> _lineRedo = [];
-  List<double> _analysisLevels = [];
+  List<ChartHorizontalLevel> _analysisLevels = [];
   List<ChartPattern> _analysisPatterns = [];
   ChartAnchor? _pendingAnchor;
   ChartAnchor? _secondChannelAnchor;
@@ -2430,7 +2430,7 @@ class _ChartScreenState extends State<ChartScreen>
               '$_symbol:$_timeframe:${_mode.name}';
           // Drawings created after the Replay cutoff could expose future
           // information. Keep analysis objects separately until Replay ends.
-          _analysisLevels = List<double>.of(_levels);
+          _analysisLevels = List<ChartHorizontalLevel>.of(_levels);
           _analysisPatterns = List<ChartPattern>.of(_patterns);
           _analysisShortPositions = List<ChartShortPosition>.of(_shortPositions);
           _analysisRectangles = List<ChartPriceRectangle>.of(_rectangles);
@@ -3897,7 +3897,7 @@ class _ChartScreenState extends State<ChartScreen>
       _ => _rectangles[index] as Object,
     };
     final fields = switch (original) {
-      double price => [('السعر', price)],
+      ChartHorizontalLevel level => [('السعر', level.price)],
       ChartPattern p => [
         ('سعر البداية', p.start.price),
         if (!p.tool.oneAnchor) ('سعر النهاية', p.end.price),
@@ -3956,8 +3956,8 @@ class _ChartScreenState extends State<ChartScreen>
     setState(() {
       _saveDrawingUndo();
       switch (original) {
-        case double _:
-          _levels[index] = values[0]!;
+        case ChartHorizontalLevel level:
+          _levels[index] = (price: values[0]!, hidden: level.hidden);
         case ChartPattern p:
           final start = ChartAnchor(p.start.index, values[0]!);
           final end = p.tool.oneAnchor ? start : ChartAnchor(p.end.index, values[1]!);
@@ -3977,7 +3977,7 @@ class _ChartScreenState extends State<ChartScreen>
     final revealedCount = _displayCandles.length;
     final objects = <({int kind, int index, String title, String detail, int? bar, bool hidden})>[
       for (var i = 0; i < _levels.length; i++)
-        (kind: 0, index: i, title: 'خط أفقي', detail: _levels[i].toString(), bar: null, hidden: false),
+        (kind: 0, index: i, title: 'خط أفقي', detail: _levels[i].price.toString(), bar: null, hidden: _levels[i].hidden),
       for (var i = 0; i < _patterns.length; i++)
         if (_patterns[i].visibleAt(revealedCount))
         (kind: 1, index: i, title: _patterns[i].tool.arabicLabel,
@@ -4028,7 +4028,7 @@ class _ChartScreenState extends State<ChartScreen>
                   () => Navigator.pop(sheetContext,
                     (action: 'focus', kind: item.kind, index: item.index, bar: item.bar)),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  if (item.kind != 0) IconButton(
+                  IconButton(
                     key: Key(item.kind == 1 ? 'drawing-object-visibility-${item.index}'
                         : 'drawing-object-visibility-${item.kind}-${item.index}'),
                     tooltip: item.hidden ? 'إظهار الرسم' : 'إخفاء الرسم',
@@ -4066,17 +4066,21 @@ class _ChartScreenState extends State<ChartScreen>
     };
     if (!stillVisible) return;
     bool hiddenDrawing(int kind, int index) => switch (kind) {
+      0 => _levels[index].hidden,
       1 => _patterns[index].hidden,
       2 => _shortPositions[index].hidden,
       3 => _rectangles[index].hidden,
       _ => false,
     };
-    if (result.action == 'visibility' && result.kind != 0 && !_drawingsLocked) {
+    if (result.action == 'visibility' && !_drawingsLocked) {
       final index = result.index;
       final hide = !hiddenDrawing(result.kind, index);
       setState(() {
         _saveDrawingUndo();
         switch (result.kind) {
+          case 0:
+            _levels[index] = (price: _levels[index].price, hidden: hide);
+            if (hide && _selectedLine == index) _selectedLine = null;
           case 1:
             _patterns[index] = _patterns[index].styled(hidden: hide);
             if (hide && _selectedPattern == index) _selectedPattern = null;
@@ -4479,7 +4483,7 @@ class _ChartScreenState extends State<ChartScreen>
     if (confirmed != true || !mounted) return;
     setState(() {
       _saveDrawingUndo();
-      _restoreDrawings((<double>[], <ChartPattern>[],
+      _restoreDrawings((<ChartHorizontalLevel>[], <ChartPattern>[],
           <ChartShortPosition>[], <ChartPriceRectangle>[]));
     });
     _drawingNotice('حُذفت الرسومات، ويمكن التراجع');
@@ -4566,7 +4570,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   _DrawingSnapshot _snapshotDrawings() => (
-    List<double>.of(_levels), List<ChartPattern>.of(_patterns),
+    List<ChartHorizontalLevel>.of(_levels), List<ChartPattern>.of(_patterns),
     List<ChartShortPosition>.of(_shortPositions),
     List<ChartPriceRectangle>.of(_rectangles));
 
@@ -4719,9 +4723,18 @@ class _ChartScreenState extends State<ChartScreen>
 
   int? _hitLine(double y, ChartPriceScale scale) {
     for (var index = _levels.length - 1; index >= 0; index--) {
-      if ((scale.y(_levels[index]) - y).abs() <= 18) return index;
+      final level = _levels[index];
+      if (!level.hidden && (scale.y(level.price) - y).abs() <= 18) return index;
     }
     return null;
+  }
+
+  int? get _selectedRenderedLine {
+    final selected = _selectedLine;
+    if (selected == null || selected >= _levels.length || _levels[selected].hidden) {
+      return null;
+    }
+    return _levels.take(selected).where((level) => !level.hidden).length;
   }
 
   int? _hitPattern(Offset position, ChartPriceScale scale,
@@ -5572,7 +5585,7 @@ class _ChartScreenState extends State<ChartScreen>
     }
     final index = _selectedLine;
     if (index == null || index >= _levels.length) return;
-    final field = TextEditingController(text: _levels[index].toString());
+    final field = TextEditingController(text: _levels[index].price.toString());
     try {
       await showModalBottomSheet<void>(
         context: context, showDragHandle: true,
@@ -5592,7 +5605,7 @@ class _ChartScreenState extends State<ChartScreen>
                   if (value == null || !value.isFinite || value <= 0) return;
                   setState(() {
                     _saveDrawingUndo();
-                    _levels[index] = value;
+                    _levels[index] = (price: value, hidden: _levels[index].hidden);
                   });
                   Navigator.pop(sheetContext);
                 },
@@ -6228,7 +6241,7 @@ class _ChartScreenState extends State<ChartScreen>
                     _draggedEndpoint == null
                     ? _hitLine(origin.dy, scale) : null;
                 _draggingLine = _selectedLine != null;
-                _lineAtDragStart = _draggingLine ? _levels[_selectedLine!] : null;
+                _lineAtDragStart = _draggingLine ? _levels[_selectedLine!].price : null;
                 if (_draggedEndpoint != null) {
                   _draggingPattern = true;
                 } else {
@@ -6300,8 +6313,11 @@ class _ChartScreenState extends State<ChartScreen>
                     final bar = _viewport.indexAt(x: point.dx,
                       plotWidth: plotWidth, candleCount: candles.length);
                     final returnedToStart = point == Offset(_gestureFocalX, _gestureFocalY);
-                    _levels[_selectedLine!] = bar == null || returnedToStart
-                        ? next : _magneticPrice(bar, next, scale);
+                    _levels[_selectedLine!] = (
+                      price: bar == null || returnedToStart
+                          ? next : _magneticPrice(bar, next, scale),
+                      hidden: false,
+                    );
                   }
                 }
               } else if (_draggingPattern && _selectedPattern != null &&
@@ -6580,7 +6596,7 @@ class _ChartScreenState extends State<ChartScreen>
                 final anchor = _anchorAt(details.localPosition,
                     scale, plotWidth, candles.length);
                 if (anchor == null) return;
-                _levels.add(anchor.price);
+                _levels.add((price: anchor.price, hidden: false));
                 _selectedLine = _levels.length - 1;
                 _selectedPattern = null;
                 _selectedShort = null;
@@ -6603,7 +6619,10 @@ class _ChartScreenState extends State<ChartScreen>
                   viewport: _viewport,
                   crosshair: _crosshair,
                   studyCrosshairX: _studyCrosshairX,
-                  levels: _drawingsVisible ? List<double>.unmodifiable(_levels) : const [],
+                  levels: _drawingsVisible ? [
+                    for (final level in _levels)
+                      if (!level.hidden) level.price,
+                  ] : const [],
                   alertLevels: _replay || _mode == ChartMode.range
                     ? const [] : _priceAlerts.levels(_alertScope),
                   bookmarkMarks: _bookmarkMemo.valuesFor(_bookmarks,scope:_alertScope,
@@ -6611,7 +6630,7 @@ class _ChartScreenState extends State<ChartScreen>
                     plotWidth:plotWidth,replay:_replay,range:_mode==ChartMode.range),
                   patterns: _drawingsVisible ? List<ChartPattern>.unmodifiable(_patterns) : const [],
                   shortPositions: _drawingsVisible ? List<ChartShortPosition>.unmodifiable(_shortPositions) : const [],
-                  selectedLine: _drawing && _drawingsVisible ? _selectedLine : null,
+                  selectedLine: _drawing && _drawingsVisible ? _selectedRenderedLine : null,
                   selectedPattern: _drawing && _drawingsVisible ? _selectedPattern : null,
                   selectedShort: _drawing && _drawingsVisible ? _selectedShort : null,
                   showShortLabels: _showShortLabels,
