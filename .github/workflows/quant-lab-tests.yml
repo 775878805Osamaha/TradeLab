@@ -5,19 +5,53 @@ on:
     paths:
       - 'quant_lab/**'
       - '.github/workflows/quant-lab-tests.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'quant_lab/**'
+      - '.github/workflows/quant-lab-tests.yml'
   workflow_dispatch:
+
 permissions:
   contents: read
+concurrency:
+  group: quant-lab-python-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
 jobs:
   unit-tests:
+    if: github.event_name != 'pull_request' || github.head_ref == 'integration/ai-quant-lab'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 7
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install -c quant_lab/constraints-infrastructure-linux-py312.txt -r quant_lab/requirements-infrastructure.txt
+      - run: python -m pip check
       - run: python -m unittest discover -s quant_lab -v
-        env:
-          PYTHONDONTWRITEBYTECODE: '1'
+
+  optional-reference-tests:
+    if: github.event_name != 'pull_request' || github.head_ref == 'integration/ai-quant-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: binance
+            test: test_binance_public.py
+          - profile: performance
+            test: test_performance.py
+          - profile: portfolio
+            test: test_portfolio_research.py
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r quant_lab/requirements-${{ matrix.profile }}.txt
+      - run: python -m pip check
+      - run: python -m unittest discover -s quant_lab -p '${{ matrix.test }}' -v

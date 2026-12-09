@@ -186,3 +186,7 @@ backup/monitoring, and device connection testing.
 For the verified DuckDB/Parquet, APScheduler, and TA-Lib integration, runbook,
 role matrix boundaries and measured timings, see [Infrastructure](INFRASTRUCTURE.md).
 The broader upstream review is in [Dependencies](DEPENDENCIES.md).
+
+See [Engine integration](ENGINE_INTEGRATION.md) for observed CCXT/Cryptofeed
+boundaries, independent VectorBT/Freqtrade tests, QuantStats and skfolio results,
+cTrader requirements, ICT/SMC sources and reproducible long-run evidence.
