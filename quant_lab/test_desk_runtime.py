@@ -1,4 +1,5 @@
 from hashlib import sha256
+from importlib.util import find_spec
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
@@ -12,6 +13,7 @@ except ImportError as exc:
 
 from desk_runtime import development_cycle, verify_audit
 from test_local_worker import sample_for_api
+from test_desk_portfolio import make_sample
 
 
 class DeskRuntimeTests(unittest.TestCase):
@@ -41,6 +43,31 @@ class DeskRuntimeTests(unittest.TestCase):
             log.write_text("\n".join(lines[:-1])+"\n")
             with self.assertRaisesRegex(ValueError,"owner pin"):
                 verify_audit(log,r["audit_head_sha256"])
+
+    @unittest.skipUnless(find_spec("skfolio"), "optional skfolio absent")
+    def test_approved_portfolio_result_is_audited_without_executing(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            a = make_sample(root, "BTCUSDT", 1)
+            b = make_sample(root, "ETHUSDT", 2)
+            dest = root/"cycle"
+            result = development_cycle(a.csv,a.manifest,dest,
+                approved_sha256=a.csv_sha256,approved_manifest_sha256=a.manifest_sha256,
+                study_bars=500,portfolio_inputs=[b],diverse_research=True)
+            events = {e["role"]:e for e in result["events"]}
+            self.assertEqual(events["portfolio_manager"]["state"],"executed")
+            for blocked in ("independent_validator","risk_officer","execution_trader"):
+                self.assertEqual(events[blocked]["state"],"blocked")
+            payload = (dest/"portfolio.json").read_bytes()
+            self.assertEqual(sha256(payload).hexdigest(),
+                             events["portfolio_manager"]["result"]["result_sha256"])
+            self.assertFalse(json.loads(payload)["execution_allowed"])
+            research = (dest/"research-families.json").read_bytes()
+            diagnostic = events["strategy_researcher"]["result"]
+            self.assertEqual(sha256(research).hexdigest(),diagnostic["additional_family_report_sha256"])
+            self.assertEqual((diagnostic["families"],diagnostic["variants"]),(5,896))
+            self.assertIsNone(json.loads(research)["selected"])
+            self.assertFalse(result["final_holdout_opened"])
 
     def test_wrong_approval_prevents_queue_creation(self):
         with TemporaryDirectory() as tmp:

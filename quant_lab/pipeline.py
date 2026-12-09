@@ -59,8 +59,8 @@ def instrument_terms(receipt):
     )
 
 
-def metrics(bars, idea, cost=1.0):
-    r = simulate(bars, idea, cost, capture=True)
+def metrics(bars, idea, cost=1.0, *, simulator=simulate):
+    r = simulator(bars, idea, cost, capture=True)
     position_returns = r.pop("position_returns")
     equity = r.pop("equity")
     r.pop("events")
@@ -93,10 +93,10 @@ def metrics(bars, idea, cost=1.0):
     return r
 
 
-def assess(bars, idea):
+def assess(bars, idea, *, simulator=simulate):
     if len(bars) < max(idea.slow+2, 35):
         return {"passed":False,"reasons":["insufficient_bars"]}
-    costs = {str(cost):metrics(bars,idea,cost) for cost in (1.,1.5,2.)}
+    costs = {str(cost):metrics(bars,idea,cost,simulator=simulator) for cost in (1.,1.5,2.)}
     # Worst UTC ISO week by asset return, selected before inspecting strategy PnL.
     weeks = {}
     for bar in bars:
@@ -104,7 +104,7 @@ def assess(bars, idea):
         weeks.setdefault((year,week), []).append(bar)
     eligible = [w for w in weeks.values() if len(w)>=idea.slow+2]
     worst = min(eligible,key=lambda w:w[-1].close/w[0].open) if eligible else None
-    stress = metrics(worst,idea,2.) if worst else None
+    stress = metrics(worst,idea,2.,simulator=simulator) if worst else None
     why = []
     for factor,m in costs.items():
         if m["trades"] < MIN_FINAL_TRADES:

@@ -11,10 +11,12 @@ from zipfile import ZipFile
 
 from market_data import load_dataset
 from pipeline import arabic_report, development
+from research_families import development_families
 
 MARKETS = ("BTCUSDT", "ETHUSDT", "SOLUSDT")
 FRAMES = ("1h", "4h")
 MONTHS = ("2025-01", "2025-02", "2025-03")
+ANNUAL_MONTHS = tuple(f"2025-{n:02d}" for n in range(1,13))
 SOURCE = "https://data.binance.vision/data/spot/monthly/klines"
 MAX_ARCHIVE_BYTES = 2 * 1024 * 1024
 
@@ -71,7 +73,7 @@ def _audited_write(folder, stem, raw, manifest):
     return load_dataset(csv, meta)
 
 
-def run_market(archive_root, output, symbol, frame, extracted):
+def run_market(archive_root, output, symbol, frame, extracted, *, months=None, families=False):
     if symbol not in MARKETS or frame not in FRAMES:
         raise ValueError("unsupported study market/frame")
     lineage, chunks = [], []
@@ -80,7 +82,7 @@ def run_market(archive_root, output, symbol, frame, extracted):
     # persist only the development slice in the research output directory.
     with TemporaryDirectory(prefix="tradelab-archive-audit-") as temp:
         audit = Path(temp)
-        for month in MONTHS:
+        for month in MONTHS if months is None else months:
             stem = f"{symbol}-{frame}-{month}"
             url = f"{SOURCE}/{symbol}/{frame}/{stem}.zip"
             raw, zip_sha = read_checked_zip(archive_root, stem)
@@ -100,10 +102,15 @@ def run_market(archive_root, output, symbol, frame, extracted):
                          _manifest(symbol, frame, dev, extracted))
     now = perf_counter()
     result = development(inp, source_bars)
+    legacy_time = (perf_counter()-now)*1000
+    now = perf_counter()
+    additional = development_families(inp,source_bars) if families else None
     return {"symbol": symbol, "timeframe": frame, "source_bar_count": source_bars,
             "public_remainder_excluded": source_bars - limit,
             "private_holdout_used": False, "archives": lineage,
-            "wall_ms": (perf_counter() - now) * 1000,
+            "wall_ms": legacy_time,
+            "families_wall_ms": (perf_counter()-now)*1000 if families else None,
+            "family_report": additional,
             "report": result, "arabic_report": arabic_report(result)}
 
 
@@ -113,12 +120,15 @@ def main():
     parser.add_argument("new_output_dir", type=Path)
     parser.add_argument("--symbols", nargs="+", choices=MARKETS, default=MARKETS)
     parser.add_argument("--frames", nargs="+", choices=FRAMES, default=FRAMES)
+    parser.add_argument("--annual-2025",action="store_true")
+    parser.add_argument("--families",action="store_true")
     args = parser.parse_args()
     if len(args.symbols) != len(set(args.symbols)) or len(args.frames) != len(set(args.frames)):
         parser.error("duplicate market or frame")
     args.new_output_dir.mkdir(exist_ok=False, mode=0o700)
     extracted = datetime.now(timezone.utc).isoformat()
-    runs = [run_market(args.archives, args.new_output_dir, s, f, extracted)
+    runs = [run_market(args.archives, args.new_output_dir, s, f, extracted,
+                       months=ANNUAL_MONTHS if args.annual_2025 else None, families=args.families)
             for s in args.symbols for f in args.frames]
     with (args.new_output_dir / "long_study.json").open("x", encoding="utf-8") as out:
         json.dump({"mode": "public_historical_development_only_not_holdout",
@@ -128,7 +138,8 @@ def main():
         r = run["report"]
         print(run["symbol"], run["timeframe"], run["source_bar_count"],
               r["development_window"]["bars"], r["variants_tested"],
-              r["validation_passed"], f"{run['wall_ms']:.2f} ms")
+              r["validation_passed"], f"{run['wall_ms']:.2f} ms",
+              "families", run["family_report"]["validation_passed"] if args.families else None)
 
 
 if __name__ == "__main__":

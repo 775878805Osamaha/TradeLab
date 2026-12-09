@@ -79,10 +79,15 @@ def signals(bars, idea):
             out.append(fast > slow*(1+idea.edge))
     return out
 
-def simulate(bars, idea, cost_multiplier=1., policy=POLICY, *, capture=False):
+def simulate(bars, idea, cost_multiplier=1., policy=POLICY, *, capture=False, targets=None):
     if not bars or cost_multiplier < 1:
         raise ValueError("invalid simulation input")
-    sig = signals(bars, idea)
+    if targets is None:
+        sig = signals(bars, idea)
+    else:
+        if len(targets) != len(bars) or any(type(x) is not bool for x in targets):
+            raise ValueError("targets must contain one boolean per bar")
+        sig = tuple(targets)
     cost = (policy.fee_bps+policy.slippage_bps)*cost_multiplier/10000
     cash, qty, entry, peak, dd = 1.,0.,0.,1.,0.
     pnl, months = [],Counter()

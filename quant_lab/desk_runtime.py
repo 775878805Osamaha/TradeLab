@@ -10,6 +10,8 @@ from time import perf_counter
 
 from access_policy import ROLE_NAMES
 from breakout_run import encode
+from desk_portfolio import PortfolioInput, run_diagnostic
+from portfolio_research import AllocationBlocked
 from indicator_reference import run_reference
 from local_worker import LocalLab
 from lab import Idea
@@ -58,7 +60,7 @@ def verify_audit(path, expected_head):
 
 
 def development_cycle(csv, manifest, new_root, *, approved_sha256, approved_manifest_sha256,
-                      study_bars, performance_assumptions=None):
+                      study_bars, performance_assumptions=None, portfolio_inputs=(), diverse_research=False):
     """Run only a new, authorized development cycle with no credential inputs."""
     if set(ROUTES)!=set(ROLE_NAMES):
         raise RuntimeError("role route registry is out of sync")
@@ -119,16 +121,30 @@ def development_cycle(csv, manifest, new_root, *, approved_sha256, approved_mani
     event("quant_auditor","source_and_result_reconciliation","executed",
           {"dataset_sha256":approved_sha256,"result_sha256":state["result_sha256"],
            "provenance":data.receipt["provenance"],"archive_rows_exact":True})
+    diverse = None
+    if diverse_research:
+        from research_families import development_families
+        diverse = development_families(Dataset(exact,data.receipt),study_bars)
+        if (diverse["data_receipt"]!=data.receipt or diverse["selected"] is not None
+                or diverse["risk_approval"] is not False or diverse["live_trading"] is not False):
+            raise RuntimeError("additional family results exceeded development scope")
+        family_payload = _canonical(diverse).encode() + b"\n"
+        with (root/"research-families.json").open("xb") as f:
+            f.write(family_payload)
+            f.flush()
+            os.fsync(f.fileno())
     event("strategy_researcher","offline_development_queue","executed",
-          {"job_id":job,"families":report["independent_strategy_families"],
-           "variants":report["variants_tested"]})
+          {"job_id":job,"families":report["independent_strategy_families"]+
+                  (diverse["independent_strategy_families"] if diverse else 0),
+           "variants":report["variants_tested"]+(diverse["variants_tested"] if diverse else 0),
+           "additional_family_report_sha256":sha256(family_payload).hexdigest() if diverse else None})
     event("strategy_optimizer","chronological_grid_rank","executed",
           {"method":"grid_search","train_passed":report["train_passed"],
            "tested_on_validation":len(report["candidates"]),
-           "validation_passed":report["validation_passed"]})
-
-    reasons=Counter(code for row in report["candidates"]
-                    for code in row["validation"]["reasons"])
+           "validation_passed":report["validation_passed"],
+           "additional_families_validation_passed":diverse["validation_passed"] if diverse else None})
+    reasons=Counter(code for study in (report,diverse) if study is not None
+                    for row in study["candidates"] for code in row["validation"]["reasons"])
     event("learning_agent","development_rejection_diagnostics","executed",{
         "reasons":dict(sorted(reasons.items())),
         "next_experiment":"collect_more_development_bars_before_any_selection"
@@ -155,12 +171,33 @@ def development_cycle(csv, manifest, new_root, *, approved_sha256, approved_mani
     else:
         event("performance_analyst","real_equity_reference_report","blocked",
               {"reason":"standalone_report_requires_explicit_equity_model"})
-    # Each remains explicitly blocked or separate; never report a fake agent
-    # action or give the development process a way to submit an order.
+    if portfolio_inputs:
+        try:
+            allocation = run_diagnostic(
+                PortfolioInput(csv, manifest, approved_sha256, approved_manifest_sha256),
+                portfolio_inputs, study_bars=study_bars)
+        except (ImportError, AllocationBlocked, OSError, ValueError) as exc:
+            # Do not log raw platform errors, filesystem paths, or supplied manifests.
+            event("portfolio_manager","research_allocation_only","blocked",{
+                "reason":"portfolio_dependency_unavailable" if isinstance(exc, ImportError)
+                         else "portfolio_input_or_solver_rejected"})
+        else:
+            payload = _canonical(allocation).encode() + b"\n"
+            with (root/"portfolio.json").open("xb") as f:
+                f.write(payload)
+                f.flush()
+                os.fsync(f.fileno())
+            event("portfolio_manager","research_allocation_only","executed",{
+                  "result_sha256":sha256(payload).hexdigest(),"allocation_mode":"diagnostic_only",
+                  "final_holdout_used":False,"execution_allowed":False})
+    else:
+        event("portfolio_manager","research_allocation_only","blocked",
+              {"reason":"no_portfolio_requested_from_development_cycle"})
+    # These remain explicitly separate; this process cannot read final data
+    # or approve or submit orders.
     for role, action, reason in (
         ("independent_validator","separate_owner_judge_only",
          "no_finalist" if not report["selected"] else "requires_separate_judge_process"),
-        ("portfolio_manager","research_allocation_only","no_portfolio_requested_from_development_cycle"),
         ("risk_officer","isolated_paper_risk_only","no_paper_decision_requested"),
         ("execution_trader","owner_approved_paper_broker_only","blocked_in_development_process"),
     ):
@@ -191,6 +228,11 @@ def main():
     parser.add_argument("--study-bars",required=True,type=int)
     parser.add_argument("--report-periods-per-year",type=int)
     parser.add_argument("--report-annual-risk-free",type=float)
+    parser.add_argument("--portfolio-source", action="append", nargs=4, default=[],
+                        metavar=("CSV", "MANIFEST", "CSV_SHA256", "MANIFEST_SHA256"),
+                        help="optional synchronized owner-pinned development CSV; repeat per extra source")
+    parser.add_argument("--diverse-research", action="store_true",
+                        help="evaluate additional predeclared families on approved development data only")
     o=parser.parse_args()
     if (o.report_periods_per_year is None)!=(o.report_annual_risk_free is None):
         parser.error("both performance conventions must be explicit")
@@ -198,7 +240,9 @@ def main():
           if o.report_periods_per_year is not None else None)
     result=development_cycle(o.csv,o.manifest,o.new_root,approved_sha256=o.source_sha256,
                              approved_manifest_sha256=o.manifest_sha256,study_bars=o.study_bars,
-                             performance_assumptions=perf)
+                             performance_assumptions=perf, diverse_research=o.diverse_research,
+                             portfolio_inputs=tuple(PortfolioInput(Path(csv), Path(meta), a, b)
+                                                    for csv, meta, a, b in o.portfolio_source))
     print(_canonical({k:result[k] for k in ("scope","roles_executed","roles_blocked",
                                             "job_id","validation_passed","elapsed_ms")}))
 
