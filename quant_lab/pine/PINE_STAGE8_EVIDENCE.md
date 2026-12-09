@@ -27,12 +27,12 @@ TradeLab's risk policy, chart or data-provider policy.
 References: [TradingView Strategy broker emulator](https://www.tradingview.com/pine-script-docs/concepts/strategies/#margin-and-leverage)
 and [leverage and margin arithmetic](https://www.tradingview.com/support/solutions/43000717375-how-to-simulate-trading-with-leverage-in-pine-script/).
 
-## Five independent native Pine experiments
+## Seven independent native Pine experiments
 
 Separate unsaved native TradingView strategies on TVC:GOLD 60m
 (tick 0.001, mincontract 0.1, point value 1), no changing the original
-AHV10 source/Inputs. Across the five bounded official Pine Logs files,
-the local engine matched six exits (ID, time, fill, quantity) and all 150
+AHV10 source/Inputs. Across the seven bounded official Pine Logs files,
+the local engine matched eight executions (ID, time, fill, quantity) and all 216
 sampled position-size, equity and liquidation-price fields (1e-8 absolute
 for native floating-point reports).
 
@@ -41,6 +41,8 @@ for native floating-point reports).
 | 100% margin short; cover 0.9 quantity steps | Documented truncation gives zero; native closes 1 unit at the observed high |
 | 100% margin short; cover 1.9 steps | Native closes 0.4 units, consistent with truncating to 1 step then multiplying by four; not a universal minimum of 1 |
 | 50% margin short; cover 0.9 steps | Native closes 1 unit at high in this instrument/configuration |
+| 25% margin short; substep cover | Native closes 1 unit at the observed high in this configuration |
+| 10% margin short; substep cover | Native closes 1 unit at the observed high in this configuration |
 | 100% short; stop and margin touched together | The on-grid stop closed the entire trade, before a margin close, in this observation |
 | 50% margin long; adverse reopening gap | Two margin fills in one bar: 1 at the open and 3.6 at the low after recalculation |
 
