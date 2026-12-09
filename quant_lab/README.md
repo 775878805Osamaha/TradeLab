@@ -154,8 +154,31 @@ broker-history verification in this phase.
 
 ### Not delivered yet
 
-Authenticated Python API and Flutter screens, deployed 24/7 worker and
+Flutter screens, deployed 24/7 worker and
 scheduling, live data feed for paper, the ten independently permissioned
 agents, fully automated optimization, closed-trade breakout ablation, full
 portfolio allocation, cTrader historical arrival and fills, Pine/Replay
 adapters and TradingView parity. Nothing here deploys an active strategy.
+
+
+### Owner-only read API (local)
+
+After a local worker has completed an audited job, its real job dashboard,
+list, audit trail and JSON report are available over FastAPI. The lookup checks
+the content hash each time; no write, credentials, job submission or paper
+execution endpoint is exposed. Run on the trusted machine only:
+
+```sh
+python -m pip install -r quant_lab/requirements-api.txt
+export QUANT_LAB_READ_ROOT=/owner-private/local-lab
+# Inject QUANT_LAB_READ_TOKEN as an owner-controlled environment secret.
+python -m uvicorn --app-dir quant_lab read_api:create_app --factory --host 127.0.0.1 --port 8787 --no-access-log
+```
+
+The owner supplies the token in the HTTP Authorization Bearer header.
+Do not pass it in URLs or place it in files committed to Git. Endpoints are
+`GET /v1/dashboard`, `GET /v1/research/jobs`,
+`GET /v1/research/jobs/{job_id}` and
+`GET /v1/research/jobs/{job_id}/report`. A private deployed API still needs
+TLS, credential rotation and principal-level authorization, rate limits,
+backup/monitoring, and device connection testing.
