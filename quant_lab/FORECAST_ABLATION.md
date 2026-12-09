@@ -43,3 +43,13 @@ minimal redacted/static JSON envelope and return review annotations that are
 locally revalidated; it must have no execution tools, authority to change risk,
 orders, sealed holdout access, or account/tokens in the payload. No SDK
 installation, login, API key, remote request, or cost was needed here.
+
+## Prospective 550-cell design
+
+`forecast_grid.py` applies the same 22 leads and 25 fixed absolute move
+thresholds (5–125 bps) to the same paired origins. It pins the declared
+model/config and exact ordered close-scoring view and rejects rows past the
+research boundary. Cells are correlated diagnostics, not independent tests,
+trade simulations, selection results, or authorization to deploy. A content
+fingerprint does not verify timestamp or checkpoint provenance by itself.
+No Kronos weights were executed or final holdout opened in this change.
