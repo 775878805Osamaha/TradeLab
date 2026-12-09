@@ -2413,6 +2413,11 @@ class _ChartScreenState extends State<ChartScreen>
     _marketRefreshEpoch++;
     if (_replay) _recordTraining();
     setState(() {
+        _replayFrameRequest++;
+        _pendingReplayFrame = null;
+        _replayFrameAnchor = null;
+        _lineUndo.clear();
+        _lineRedo.clear();
         _replayAnchorScope = null;
         _clearReplayIntrabarWindow();
         _stopPlayback();
@@ -2439,10 +2444,24 @@ class _ChartScreenState extends State<ChartScreen>
           _shortPositions.clear();
           _rectangles.clear();
         } else {
-          _levels..clear()..addAll(_analysisLevels);
-          _patterns..clear()..addAll(_analysisPatterns);
-          _shortPositions..clear()..addAll(_analysisShortPositions);
-          _rectangles..clear()..addAll(_analysisRectangles);
+          // An explicit exit uses the same source-bar mapping. Replay-only
+          // edits must never remove live drawings, even at the same price.
+          final analysis = (_analysisLevels, _analysisPatterns,
+              _analysisShortPositions, _analysisRectangles);
+          if (_hasActiveDrawings) {
+            // One undo removes this session's additions, not prior analysis.
+            _lineUndo.add(analysis);
+          }
+          _restoreDrawings((
+            [..._analysisLevels, ..._levels],
+            [..._analysisPatterns, ..._patterns],
+            [..._analysisShortPositions, ..._shortPositions],
+            [..._analysisRectangles, ..._rectangles],
+          ));
+          _analysisLevels = [];
+          _analysisPatterns = [];
+          _analysisShortPositions = [];
+          _analysisRectangles = [];
         }
         _replay = !_replay;
         _visibleThrough = startThrough ?? math.max(1, _totalBars ~/ 2);
@@ -2470,8 +2489,11 @@ class _ChartScreenState extends State<ChartScreen>
         _shortStopPrice = null;
         _pendingAnchor = null;
         _secondChannelAnchor = null;
-        _lineUndo.clear();
-        _lineRedo.clear();
+        _drawing = false;
+        _eraserMode = false;
+        _rulerMode = false;
+        _measureStart = null;
+        _finishDrawingDrag();
       });
   }
 
@@ -2677,10 +2699,15 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
-  bool get _replayHasDrawings => _levels.isNotEmpty || _patterns.isNotEmpty ||
-    _shortPositions.isNotEmpty || _rectangles.isNotEmpty ||
+  bool get _hasActiveDrawings => _levels.isNotEmpty || _patterns.isNotEmpty ||
+    _shortPositions.isNotEmpty || _rectangles.isNotEmpty;
+
+  bool get _replayHasDrawings => _hasActiveDrawings ||
     _analysisLevels.isNotEmpty || _analysisPatterns.isNotEmpty ||
     _analysisShortPositions.isNotEmpty || _analysisRectangles.isNotEmpty;
+
+  bool get _hasReplayFrameDrawingState => _replayHasDrawings ||
+      _lineUndo.isNotEmpty || _lineRedo.isNotEmpty || _drawing || _editingDrawing;
 
   Future<void> _switchReplayFrame(String frame) async {
     final request = ++_replayFrameRequest;
@@ -2695,8 +2722,12 @@ class _ChartScreenState extends State<ChartScreen>
       explain('لا يمكن تغيير هذا الإطار مع الحفاظ على توقيت Replay الموثّق. بقي الإطار الحالي.');
       return;
     }
-    if (_trainingEverTraded || _replayHasDrawings || _hasReplayIntrabarInterval) {
-      explain('أنهِ وضع التحديث الدقيق أو احفظ الرسومات والصفقات قبل تغيير إطار جلسة Replay.');
+    if (_hasReplayFrameDrawingState) {
+      explain('اخرج من Replay أولًا للاحتفاظ بالرسومات قبل تغيير الإطار.');
+      return;
+    }
+    if (_trainingEverTraded || _hasReplayIntrabarInterval) {
+      explain('أنهِ وضع التحديث الدقيق أو جلسة الصفقات قبل تغيير إطار Replay.');
       return;
     }
     if (_olderLoading) {
@@ -2731,7 +2762,7 @@ class _ChartScreenState extends State<ChartScreen>
       revision == _loadRevision && epoch == _marketRefreshEpoch &&
       scope == _alertScope && visible == _visibleThrough && !_playing &&
       !_olderLoading && identical(snapshot, _actualBars) &&
-      !_trainingEverTraded && !_replayHasDrawings && !_hasReplayIntrabarInterval;
+      !_trainingEverTraded && !_hasReplayFrameDrawingState && !_hasReplayIntrabarInterval;
     try {
       var bars = await widget.controller.history(symbol, frame);
       if (!current()) return;
