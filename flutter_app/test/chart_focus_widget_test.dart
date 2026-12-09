@@ -35,13 +35,23 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(TradeLabApp(controller: controller));
       await tester.pumpAndSettle();
+      final headerReplay = find.byKey(const Key('chart-header-replay'));
+      final headerFocus = find.byKey(const Key('chart-header-focus'));
+      expect(headerReplay, findsNothing);
+      expect(headerFocus, findsNothing);
       await tester.tap(find.byKey(const Key('symbol-picker')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('chart-symbol-search')), 'BTC');
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('chart-symbol-option-BTCUSDT')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('تشغيل Replay داخل الشارت'));
+      expect(headerReplay.hitTestable(), findsOneWidget);
+      expect(headerFocus.hitTestable(), findsOneWidget);
+      for (final action in [headerReplay, headerFocus]) {
+        expect(tester.getSize(action).width, greaterThanOrEqualTo(44));
+        expect(tester.getSize(action).height, greaterThanOrEqualTo(44));
+      }
+      await tester.tap(headerReplay);
       await tester.pumpAndSettle();
       final chart = find.byKey(const Key('chart-gesture-area'));
       final navigation = find.byType(NavigationBar);
@@ -59,8 +69,12 @@ void main() {
       final requestCount = requests;
       expect(before, hasLength(15));
       expect(navigation, findsOneWidget);
-      await tester.ensureVisible(enter);
-      await tester.tap(enter);
+      if (exitWithBack) {
+        await tester.ensureVisible(enter);
+        await tester.tap(enter);
+      } else {
+        await tester.tap(headerFocus);
+      }
       await tester.pumpAndSettle();
       expect(navigation, findsNothing);
       expect(exit.hitTestable(), findsOneWidget);
@@ -70,7 +84,7 @@ void main() {
       if (exitWithBack) {
         await tester.binding.handlePopRoute();
       } else {
-        await tester.tap(exit);
+        await tester.tap(headerFocus);
       }
       await tester.pumpAndSettle();
       expect(navigation, findsOneWidget);
@@ -78,7 +92,39 @@ void main() {
       expect(tester.getSize(chart).height, beforeHeight);
       expect(closes(), before);
       expect(requests, requestCount);
+      await tester.tap(headerReplay);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('replay-play-pause')), findsNothing);
+      expect(closes(), hasLength(30));
+      expect(requests, requestCount);
       expect(tester.takeException(), isNull);
     });
   }
+  testWidgets('drawing rail visibility survives reopening the chart', (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    final controller = MarketController(api: MarketApi(
+      client: MockClient((_) async => http.Response('[]', 200)),
+    ));
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    final toggle = find.byKey(const Key('chart-toggle-drawing-rail'));
+    expect(tester.widget<IconButton>(toggle).tooltip, 'طي شريط الرسم');
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(await const FlutterSecureStorage().read(
+      key: 'tradelab-drawing-rail-expanded-v1'), 'false');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(TradeLabApp(controller: controller));
+    await tester.pumpAndSettle();
+    expect(tester.widget<IconButton>(toggle).tooltip, 'إظهار شريط الرسم');
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(await const FlutterSecureStorage().read(
+      key: 'tradelab-drawing-rail-expanded-v1'), 'true');
+    expect(tester.takeException(), isNull);
+  });
+
 }

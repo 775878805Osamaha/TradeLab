@@ -153,3 +153,10 @@ faster without before/after measurements.
   of the rail layout only; the evidence harness uses a different symbol and
   deterministic market fixtures. For exact TradeLab regression testing, use
   the separate baseline snapshots and provenance in `test/goldens/README.md`.
+- On the 320/390 wide chart with source candles, Replay and focus controls
+  are directly reachable in the chart header, with at least a 44×44 dp
+  touch target. On a narrower chart or without source candles, the original
+  toolbar controls remain available. Check that header actions do not
+  refetch history or change the data cut-off except when starting/ending
+  Replay explicitly. Collapsing the drawings rail is a local preference
+  that survives restart; the chart readout stays outside the expanded rail.

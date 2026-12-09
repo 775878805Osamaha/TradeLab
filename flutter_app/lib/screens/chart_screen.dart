@@ -372,7 +372,11 @@ class _ChartScreenState extends State<ChartScreen>
   ChartViewport _viewport = const ChartViewport(
     barWidth: 5.5, scrollBars: -5, rightMarginBars: 10);
   ChartPanelSettings _panelSettings = ChartPanelSettings.mobileCompact;
-  bool _drawingRailExpanded=true;
+  static const _drawingRailWidth = 48.0;
+  static const _drawingRailExpandedKey = 'tradelab-drawing-rail-expanded-v1';
+  bool _drawingRailExpanded = true;
+  var _drawingRailRevision = 0;
+  Future<void> _drawingRailWrites = Future<void>.value();
   bool _panelSettingsOpen = false;
   bool _scaleSettingsOpen = false;
   ChartScaleSettings _scaleSettings = const ChartScaleSettings();
@@ -578,6 +582,7 @@ class _ChartScreenState extends State<ChartScreen>
     unawaited(_priceAlerts.restore());
     _bookmarkRestore=_restoreBookmarks();
     unawaited(_loadDrawingFavorites());
+    unawaited(_loadDrawingRailExpanded());
     unawaited(_loadMagnetMode());
     unawaited(_loadPanelSettings());
     unawaited(_loadScaleSettings());
@@ -4188,6 +4193,35 @@ class _ChartScreenState extends State<ChartScreen>
     );
   }
 
+  Future<void> _loadDrawingRailExpanded() async {
+    final revision = _drawingRailRevision;
+    try {
+      final value = await _drawingFavoritesStorage.read(key: _drawingRailExpandedKey);
+      if (!mounted || revision != _drawingRailRevision ||
+          (value != 'true' && value != 'false')) return;
+      final next = value == 'true';
+      if (next != _drawingRailExpanded) {
+        setState(() => _drawingRailExpanded = next);
+      }
+    } catch (_) {
+      // A preference failure must leave the drawing toolbar usable.
+    }
+  }
+
+  void _toggleDrawingRail() {
+    final next = !_drawingRailExpanded;
+    _drawingRailRevision++;
+    setState(() => _drawingRailExpanded = next);
+    _drawingRailWrites = _drawingRailWrites.then((_) async {
+      try {
+        await _drawingFavoritesStorage.write(
+          key: _drawingRailExpandedKey, value: '$next');
+      } catch (_) {
+        // Keep the in-session choice even when local storage is unavailable.
+      }
+    });
+  }
+
   Future<void> _loadMagnetMode() async {
     final revision = _magnetRevision;
     try {
@@ -5009,7 +5043,7 @@ class _ChartScreenState extends State<ChartScreen>
     if (measuredHeight < 48) return const SizedBox.shrink();
     return Positioned(
       left: 0, top: math.min(56.0, height * .11),
-      bottom: _sharedRuler ? 8 : 32, width: 48,
+      bottom: _sharedRuler ? 8 : 32, width: _drawingRailWidth,
       child: Material(
         key: const Key('chart-drawing-rail'),
         color: colors.surface,
@@ -5544,13 +5578,46 @@ class _ChartScreenState extends State<ChartScreen>
       ? (isDark ? const Color(0xFF5ED6B7) : const Color(0xFF047660)) : TradeColors.negative;
     final active = _visibleStudies.length + (_showIndicators ? 1 : 0) +
       (_showEma ? 1 : 0) + (_showSupertrend ? 1 : 0) + (_showBollinger ? 1 : 0) + (_volumeVisible ? 1 : 0);
-    return Container(
-      key: const Key('chart-reference-header'),
-      height: 62,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(color: scheme.surface,
-        border: Border(bottom: BorderSide(color: scheme.outlineVariant))),
-      child: Column(children: [
+    Widget quickAction({
+      required Key key,
+      required IconData icon,
+      required String label,
+      required VoidCallback action,
+      required bool selected,
+    }) => Semantics(
+      selected: selected,
+      child: SizedBox(
+        width: 44,
+        height: 48,
+        child: IconButton(
+          key: key,
+          tooltip: label,
+          onPressed: action,
+          style: IconButton.styleFrom(
+            padding: EdgeInsets.zero,
+            foregroundColor: selected ? scheme.primary : scheme.onSurface,
+            backgroundColor: selected ? scheme.primary.withValues(alpha: .08) : null,
+            side: BorderSide(color: selected ? scheme.primary : scheme.outlineVariant),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
+          ),
+          icon: Icon(icon, size: 21),
+        ),
+      ),
+    );
+    Widget indicatorAction(bool compact) => OutlinedButton.icon(
+      key: const Key('chart-header-indicator-action'),
+            onPressed: _showIndicatorCatalog,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: active > 0 ? TradeColors.blue : scheme.onSurface,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              minimumSize: const Size(42, 26), padding: const EdgeInsets.symmetric(horizontal: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+            icon: const Icon(Icons.functions, size: 15),
+            label: Text('المؤشرات ($active)', maxLines: compact ? 1 : null,
+        overflow: compact ? TextOverflow.ellipsis : null,
+        style: const TextStyle(fontSize: 11)),
+    );
+    Widget info(bool compact) => Column(children: [
         Expanded(child: Row(textDirection: TextDirection.ltr, children: [
           Container(
             key: const Key('chart-feed-status-badge'),
@@ -5587,23 +5654,21 @@ class _ChartScreenState extends State<ChartScreen>
               style: const TextStyle(fontSize: 11))),
         ])),
         Expanded(child: Row(textDirection: TextDirection.ltr, children: [
-          OutlinedButton.icon(
-            key: const Key('chart-header-indicator-action'),
-            onPressed: _showIndicatorCatalog,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: active > 0 ? TradeColors.blue : scheme.onSurface,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              minimumSize: const Size(42, 26), padding: const EdgeInsets.symmetric(horizontal: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
-            icon: const Icon(Icons.functions, size: 15),
-            label: Text('المؤشرات ($active)', style: const TextStyle(fontSize: 11))),
-          const Spacer(),
+          if (compact)
+            Expanded(child: Align(
+              alignment: Alignment.centerLeft,
+              child: indicatorAction(true),
+            ))
+          else ...[
+            indicatorAction(false),
+            const Spacer(),
+          ],
           IconButton(key:const Key('chart-toggle-drawing-rail'),
             tooltip:_drawingRailExpanded?'طي شريط الرسم':'إظهار شريط الرسم',
             visualDensity:VisualDensity.compact,
             constraints:const BoxConstraints.tightFor(width:32,height:26),
             padding:EdgeInsets.zero,iconSize:18,
-            onPressed:()=>setState(()=>_drawingRailExpanded=!_drawingRailExpanded),
+            onPressed: _toggleDrawingRail,
             icon:Icon(_drawingRailExpanded?Icons.view_sidebar_outlined:Icons.draw_outlined)),
           const SizedBox(width:5),
           Text(_replay ? 'REPLAY' : 'ANALYSIS',
@@ -5611,7 +5676,38 @@ class _ChartScreenState extends State<ChartScreen>
             style: TextStyle(fontSize: 10, letterSpacing: .7, fontWeight: FontWeight.w700,
               color: _replay ? TradeColors.blue : scheme.onSurfaceVariant)),
         ])),
-      ]),
+    ]);
+    return Container(
+      key: const Key('chart-reference-header'),
+      height: 62,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(color: scheme.surface,
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant))),
+      child: LayoutBuilder(builder: (context, constraints) {
+        if (!hasVerifiedPrices || constraints.maxWidth < 280) return info(false);
+        return Row(textDirection: TextDirection.ltr, children: [
+          Expanded(child: info(true)),
+          const SizedBox(width: 5),
+          quickAction(
+            key: const Key('chart-header-replay'),
+            icon: Icons.replay_circle_filled_outlined,
+            label: _replay ? 'إغلاق Replay من أعلى الشارت' : 'Replay من أعلى الشارت',
+            action: _toggleReplay,
+            selected: _replay,
+          ),
+          if (widget.onToggleChartFocus case final toggle?) ...[
+            const SizedBox(width: 4),
+            quickAction(
+              key: const Key('chart-header-focus'),
+              icon: widget.chartFocused ? Icons.fullscreen_exit : Icons.fullscreen,
+              label: widget.chartFocused
+                  ? 'خروج التركيز من أعلى الشارت' : 'تركيز الشارت من الأعلى',
+              action: toggle,
+              selected: widget.chartFocused,
+            ),
+          ],
+        ]);
+      }),
     );
   }
 
@@ -6606,7 +6702,7 @@ class _ChartScreenState extends State<ChartScreen>
                 child: const Text('Auto', style: TextStyle(fontSize: 10)),
               )),
           if (readout != null && chartHint == null && constraints.maxHeight >= 100)
-            Positioned(left: _drawingRailExpanded?45:6, top: 5, right: 65, child: IgnorePointer(
+            Positioned(left: _drawingRailExpanded ? _drawingRailWidth + 6 : 6, top: 5, right: 65, child: IgnorePointer(
               child: Container(
                 key: const Key('chart-ohlc-readout'),
                 padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
