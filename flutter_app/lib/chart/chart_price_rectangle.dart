@@ -117,9 +117,25 @@ abstract final class PriceRectangleGeometry {
       final drawing = drawings[i];
       if (!drawing.visibleAt(count)) continue;
       final area = rect(drawing, viewport, scale, count, plotWidth);
+      // Touch targets can overlap when a rectangle spans a few candles
+      // or a small price range. Select the closest visible handle rather
+      // than resizing through the first handle in enumeration order.
+      PriceRectangleHandle? nearest;
+      var squaredDistance = 23.0 * 23.0;
       for (final entry in handles(area).entries) {
-        if ((entry.value - point).distance <= 23) return (i, entry.key);
+        final position = entry.value;
+        if (position.dx < 0 || position.dx > plotWidth ||
+            position.dy < 0 || position.dy > scale.height) {
+          continue;
+        }
+        final candidate = (position - point).distanceSquared;
+        if (candidate < squaredDistance ||
+            (nearest == null && candidate == squaredDistance)) {
+          nearest = entry.key;
+          squaredDistance = candidate;
+        }
       }
+      if (nearest != null) return (i, nearest);
       if (area.inflate(4).contains(point)) return (i, null);
     }
     return null;

@@ -46,6 +46,61 @@ void main() {
     expect(extended.single.start.dx,closeTo(0,1e-9));
     expect(extended.single.end.dx,closeTo(100,1e-9));
   });
+  for (final kind in [
+    ChartDrawingTool.pitchfork,
+    ChartDrawingTool.schiffPitchfork,
+    ChartDrawingTool.modifiedSchiffPitchfork,
+  ]) {
+    test('${kind.name} extends toward the requested edge with reversed anchors', () {
+      const a = Offset(66, 44);
+      const b = Offset(47, 50);
+      const c = Offset(33, 54);
+      List<ChartStroke> lines({required bool left, required bool right}) =>
+          ChartLineGeometry.strokes(
+            tool: kind, start: a, end: b, offset: c, bounds: bounds,
+            pitchforkSettings: ChartPitchforkSettings(
+              levels: const [0, 1, -1],
+              extendLeft: left, extendRight: right,
+            ),
+          );
+
+      final finite = lines(left: false, right: false);
+      final right = lines(left: false, right: true);
+      final left = lines(left: true, right: false);
+      final both = lines(left: true, right: true);
+      for (final result in [finite, right, left, both]) {
+        expect(result, hasLength(3));
+      }
+      for (var i = 0; i < finite.length; i++) {
+        expect(right[i].start.dx, closeTo(bounds.right, 1e-8));
+        expect(right[i].end, finite[i].end);
+        expect(left[i].start, finite[i].start);
+        expect(left[i].end.dx, closeTo(bounds.left, 1e-8));
+        expect(both[i].start.dx, closeTo(bounds.right, 1e-8));
+        expect(both[i].end.dx, closeTo(bounds.left, 1e-8));
+        expect(
+          ChartLineGeometry.distanceToStroke(finite[i].start, both[i]),
+          closeTo(0, 1e-8),
+        );
+      }
+    });
+  }
+
+  test('a vertical pitchfork retains anchor-order projection', () {
+    final lines = ChartLineGeometry.strokes(
+      tool: ChartDrawingTool.pitchfork,
+      start: const Offset(40, 30),
+      end: const Offset(25, 60),
+      offset: const Offset(55, 80),
+      bounds: bounds,
+    );
+    expect(lines, hasLength(3));
+    for (final line in lines) {
+      expect(line.start.dx, line.end.dx);
+      expect(line.end.dy, bounds.bottom);
+    }
+  });
+
   test('trend segment remains between its two anchors', () {
     final lines = ChartLineGeometry.strokes(
       tool: ChartDrawingTool.trendLine,

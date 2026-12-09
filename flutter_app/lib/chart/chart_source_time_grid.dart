@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'chart_clock_format.dart';
 import 'chart_viewport.dart';
 import 'chart_symbol_settings.dart';
 
@@ -83,8 +84,8 @@ class ChartSourceTimeGrid {
     required String timeframe,
     required bool rangeMode,
     required bool dayBoundary,
+    ChartClockFormat clockFormat = ChartClockFormat.automatic,
   }) {
-    String two(int n) => n.toString().padLeft(2, '0');
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
       'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     if (!rangeMode && timeframe == '1M') {
@@ -99,11 +100,8 @@ class ChartSourceTimeGrid {
       return (text: '${displayed.day} ${months[displayed.month - 1]}',
           major: true);
     }
-    final hour = displayed.hour % 12 == 0 ? 12 : displayed.hour % 12;
-    final clock = '${two(hour)}:${two(displayed.minute)}';
-    final suffix = displayed.hour < 12 ? 'AM' : 'PM';
-    return (text: rangeMode
-        ? '$clock:${two(displayed.second)} $suffix' : '$clock $suffix',
+    return (text: clockFormat.format(displayed, automatic24Hour: false,
+          seconds: rangeMode),
         major: displayed.minute == 0 && displayed.second == 0);
   }
 

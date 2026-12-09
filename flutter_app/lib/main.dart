@@ -112,6 +112,7 @@ class _TradeLabShellState extends State<TradeLabShell> {
   // TradingView community/discovery screens to fill a five-tab reference.
   // Chart opens in ANALYSIS mode, never an implicit Replay session.
   int _selectedIndex = 1;
+  bool _chartFocus = false;
   final _watchlist = WatchlistController();
   final _symbolRequest = ValueNotifier<TradeSymbol?>(null);
   late final MarketController _market = widget.controller ?? MarketController();
@@ -168,9 +169,10 @@ class _TradeLabShellState extends State<TradeLabShell> {
       ),
     ];
 
-    return Scaffold(
+    final focused = _selectedIndex == 1 && _chartFocus;
+    final shell = Scaffold(
       body: SafeArea(
-        bottom: false,
+        bottom: focused,
         child: Column(
           children: [
             if (_selectedIndex != 1)
@@ -188,7 +190,12 @@ class _TradeLabShellState extends State<TradeLabShell> {
                     }),
                   ChartScreen(controller: _market, journal: _journal, active: _selectedIndex == 1,
                     watchlist: _watchlist, symbolRequest: _symbolRequest,
-                    onOpenAccount: () => setState(() => _selectedIndex = 3)),
+                    chartFocused: focused,
+                    onToggleChartFocus: () => setState(() => _chartFocus = !_chartFocus),
+                    onOpenAccount: () => setState(() {
+                      _chartFocus = false;
+                      _selectedIndex = 3;
+                    })),
                   ResultsScreen(controller: _market, journal: _journal),
                   AccountScreen(
                     controller: _market,
@@ -201,7 +208,7 @@ class _TradeLabShellState extends State<TradeLabShell> {
           ],
         ),
       ),
-      bottomNavigationBar: DecoratedBox(
+      bottomNavigationBar: focused ? null : DecoratedBox(
         decoration: BoxDecoration(border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outline))),
         child: NavigationBar(
         selectedIndex: _selectedIndex,
@@ -211,6 +218,15 @@ class _TradeLabShellState extends State<TradeLabShell> {
           if (index == 0) _market.refreshQuotes();
         },
       )),
+    );
+    return PopScope<Object?>(
+      canPop: !focused,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && focused && mounted) {
+          setState(() => _chartFocus = false);
+        }
+      },
+      child: shell,
     );
   }
 }

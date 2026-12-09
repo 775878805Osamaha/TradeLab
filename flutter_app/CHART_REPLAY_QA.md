@@ -115,3 +115,22 @@ faster without before/after measurements.
 - cTrader calendar switching is intentionally not enabled without verified
   broker session boundaries. Binance calendar boundaries do not apply to gold.
 - Reference: [TradingView's availability and timeframe-switch behavior](https://www.tradingview.com/support/solutions/43000692816-how-much-data-is-available-for-bar-replay/).
+
+### Mobile chart focus and time labels
+
+- Scroll to the end of the lower chart tools to enable `وضع تركيز الشارت`.
+  On a narrow phone this removes the application's bottom navigation without
+  replacing the chart, changing the visible candles, or requesting history
+  again. The chart toolbar and Replay controls stay usable; use the fixed
+  exit button or Android Back to restore normal navigation.
+- In Scales and lines → Time scale, select 12 or 24 hours. Confirm both the
+  time ruler and crosshair use the selected format, preserve the configured
+  timezone and retain milliseconds for Range crosshair labels.
+- References: [TradingView chart feature sets](https://www.tradingview.com/charting-library-docs/latest/customization/Featuresets/)
+  and [Supercharts settings](https://www.tradingview.com/support/solutions/43000748166-how-to-configure-your-supercharts/).
+- Place classic, Schiff, and modified-Schiff pitchforks right to left.
+  With `Extend right` only, rays must extend toward later bars, not toward
+  the earlier bars in the click direction. Repeat with `Extend left` and both.
+  For a small price rectangle with overlapping touch targets, drag the nearest
+  visible corner; do not select an earlier-enumerated or off-canvas handle.
+  Reference: [TradingView Pitchfork](https://www.tradingview.com/support/solutions/43000518141-pitchfork-drawing-tool/).

@@ -107,9 +107,12 @@ typedef _DrawingSnapshot = ChartDrawingSnapshot;
 
 class ChartScreen extends StatefulWidget {
   const ChartScreen({required this.controller, this.journal,
-    this.onOpenAccount, this.watchlist, this.symbolRequest, this.active = true, super.key});
+    this.onOpenAccount, this.watchlist, this.symbolRequest, this.active = true,
+    this.chartFocused = false, this.onToggleChartFocus, super.key});
   final MarketController controller;
   final bool active;
+  final bool chartFocused;
+  final VoidCallback? onToggleChartFocus;
   final PaperJournalController? journal;
   final VoidCallback? onOpenAccount;
   final WatchlistController? watchlist;
@@ -5560,7 +5563,8 @@ class _ChartScreenState extends State<ChartScreen>
     decoration: BoxDecoration(color: surface,
       border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant))),
     height: 54,
-    child: LayoutBuilder(builder: (context, constraints) {
+    child: Row(textDirection: TextDirection.ltr, children: [
+      Expanded(child: LayoutBuilder(builder: (context, constraints) {
       const minSymbolWidth = 80.0;
       const timeframeWidth = 48.0;
       final width = constraints.maxWidth;
@@ -5690,9 +5694,24 @@ class _ChartScreenState extends State<ChartScreen>
           if (_mode == ChartMode.range)
             TextButton(onPressed: _showRangeSettings,
                 child: Text('مدى $_rangeTicks')),
+          if (!widget.chartFocused && widget.onToggleChartFocus != null)
+            SizedBox(width: slotWidth, child: IconButton(
+              key: const Key('chart-enter-focus'),
+              tooltip: 'وضع تركيز الشارت',
+              onPressed: widget.onToggleChartFocus,
+              icon: const Icon(Icons.fullscreen),
+            )),
         ]),
       );
-    }),
+      })),
+      if (widget.chartFocused && widget.onToggleChartFocus != null)
+        SizedBox(width: 48, height: 54, child: IconButton(
+          key: const Key('chart-exit-focus'),
+          tooltip: 'الخروج من وضع تركيز الشارت',
+          onPressed: widget.onToggleChartFocus,
+          icon: const Icon(Icons.fullscreen_exit),
+        )),
+    ]),
   );
 
   @override
