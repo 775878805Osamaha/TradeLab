@@ -160,3 +160,11 @@ faster without before/after measurements.
   refetch history or change the data cut-off except when starting/ending
   Replay explicitly. Collapsing the drawings rail is a local preference
   that survives restart; the chart readout stays outside the expanded rail.
+- The "countdown to bar close" scale setting shows a second line in the
+  price tag for current contiguous Binance time candles only. It counts
+  to the genuine UTC interval boundary, leaving the last-close price
+  unchanged, and does not request data each second. It disappears for
+  Replay, Range/non-time candles, unsupported broker schedules, panned
+  historical views or when a timely source receipt cannot prove the window.
+  At expiry it never rolls forward until later closed history is verified.
+  [TradingView countdown availability](https://www.tradingview.com/support/solutions/43000476233-the-countdown-is-not-displayed-on-the-chart/).

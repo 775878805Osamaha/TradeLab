@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../chart/chart_annotations.dart';
+import '../chart/chart_bar_close_clock.dart';
 import '../chart/chart_drawing_coordinates.dart';
 import '../chart/chart_fib_settings_dialog.dart';
 import '../chart/chart_pitchfork_settings_dialog.dart';
@@ -458,6 +459,26 @@ class _ChartScreenState extends State<ChartScreen>
   Timer? _closedCandleTimer;
   bool _refreshingClosedCandles = false;
   final _refreshState = ChartRefreshState();
+  late final _barCloseClock = ChartBarCloseClock(
+    () => widget.controller.marketNowUtc().millisecondsSinceEpoch,
+  );
+
+  ChartBarCloseWindow? _barCloseWindow() {
+    final verified = _refreshState.verifiedAt;
+    if (!widget.active || !_alertForeground || _replay ||
+        _mode != ChartMode.candles ||
+        _selectedSymbol.source != TradeSource.binance ||
+        !_scaleSettings.countdown ||
+        _scaleSettings.symbolLabel == ChartPriceLabelMode.hidden ||
+        _viewport.scrollBars > 1 ||
+        _loading || _loadError != null || _refreshState.message != null ||
+        verified == null || _actualBars.isEmpty) return null;
+    return ChartBarCloseWindow.binance(
+      timeframe: _timeframe,
+      lastClosedOpenMs: _actualBars.last.timestamp,
+      verifiedMs: verified.millisecondsSinceEpoch,
+    );
+  }
   late final ChartAlertBook _priceAlerts = ChartAlertBook(
     read: () => _panelSettingsStorage.read(key: 'tradelab-price-alerts-v1'),
     write: (value) => _panelSettingsStorage.write(key: 'tradelab-price-alerts-v1', value: value));
@@ -917,6 +938,7 @@ class _ChartScreenState extends State<ChartScreen>
   // Pause animation and training playback when the chart becomes inactive.
   // Resume only closed-bar synchronization, never unattended Replay.
   void _pauseChartActivity(){
+    _barCloseClock.configure(null);
     _marketRefreshEpoch++;
     _pendingAutoRangeFrame = null;
     _autoRangeRequest++;
@@ -1407,6 +1429,7 @@ class _ChartScreenState extends State<ChartScreen>
             merged.map((bar) => bar.timestamp).toList(growable: false);
         if (merged.isNotEmpty) _olderCursorMs = merged.first.timestamp;
         if (bars.isNotEmpty) {
+          _refreshState.succeeded(widget.controller.marketNowUtc());
           // Persist the bridge as well as the latest page. Never mark the
           // cache fresh if only the two disconnected endpoints were saved.
           final archiveBars = cached.isNotEmpty
@@ -1576,7 +1599,7 @@ class _ChartScreenState extends State<ChartScreen>
       final appended = combined.length - _actualBars.length;
       _observePriceAlerts(recent);
       setState(() {
-        _refreshState.succeeded(DateTime.now().toUtc());
+        _refreshState.succeeded(widget.controller.marketNowUtc());
         if (appended > 0) {
           _actualBars = combined;
           // ChartClosedRefresh has verified the entire historical overlap.
@@ -1974,6 +1997,7 @@ class _ChartScreenState extends State<ChartScreen>
     _loadRevision++;
     _replayTimer?.cancel();
     _closedCandleTimer?.cancel();
+    _barCloseClock.dispose();
     _momentum.dispose();
     _replayAnchorPointer.dispose();
     super.dispose();
@@ -5921,6 +5945,9 @@ class _ChartScreenState extends State<ChartScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_symbolSettingsOpen || _scaleSettingsOpen || _panelSettingsOpen) {
+      _barCloseClock.configure(null);
+    }
     if (_symbolSettingsOpen) {
       return ChartSymbolSettingsPage(
         initial: _symbolSettings,
@@ -6012,6 +6039,8 @@ class _ChartScreenState extends State<ChartScreen>
     final plotWidth = math.max(1.0, bounds.maxWidth - 61);
     // Synchronize once before building the price plot, legend and studies.
     _resizePlot(plotWidth, candles.length);
+    final countdown = _barCloseClock.configure(_barCloseWindow())
+        ? _barCloseClock : null;
     final surface = colors.surface;
     final chartHint = _activeChartHint;
     final studies = _visibleStudies;
@@ -6583,6 +6612,7 @@ class _ChartScreenState extends State<ChartScreen>
                   sourceQuote: _replay ? null
                     : widget.controller.recentQuoteFor(_selectedSymbol),
                   replayActive: _replay,
+                  barCloseClock: countdown,
                   volumeLabel: _volumeVisible ? _volumeTitle : null,
                   closedVolumeCount: _volumeVisible
                     ? _closedDisplayedCandleCount(candles.length) : 0,
@@ -7388,9 +7418,10 @@ class _CandleChartPainter extends CustomPainter {
     required this.previousSessionClose,
     required this.sourceQuote,
     required this.replayActive,
+    required this.barCloseClock,
     required this.volumeLabel,
     required this.closedVolumeCount,
-  });
+  }) : super(repaint: barCloseClock);
 
   final List<TradeCandle> candles;
   final ChartKind kind;
@@ -7425,6 +7456,7 @@ class _CandleChartPainter extends CustomPainter {
   final double? previousSessionClose;
   final MarketQuote? sourceQuote;
   final bool replayActive;
+  final ChartBarCloseClock? barCloseClock;
   final String? volumeLabel;
   final int closedVolumeCount;
 
@@ -7801,12 +7833,15 @@ class _CandleChartPainter extends CustomPainter {
       _axisText(canvas, scale.axisLabel(price, decimals), Offset(axis + 3, top + 4),
         Colors.white, math.max(9, panel.axisTextSize - 2).toDouble(), 55);
     }
-    // A source-derived last-close marker, not a simulated tick or countdown.
+    // Keep the last-close price authoritative. A second line, when shown,
+    // counts to the current UTC interval boundary, never a fabricated price.
     final lastClose = candles.last.close;
     final lastY = y(lastClose);
     if (scaleSettings.symbolLabel != ChartPriceLabelMode.hidden &&
         lastY >= 0 && lastY <= chartHeight) {
-      final tagY = occupiedAxis.reserve(lastY, 30,
+      final barClose = barCloseClock?.label;
+      final tagHeight = barClose == null ? 30.0 : 44.0;
+      final tagY = occupiedAxis.reserve(lastY, tagHeight,
         allowOverlap: !scaleSettings.avoidOverlappingLabels);
       final lastColor = candles.last.positive
           ? Color(scaleSettings.symbolLabelColor)
@@ -7819,11 +7854,15 @@ class _CandleChartPainter extends CustomPainter {
         }
       }
       if (tagY != null) {
-        canvas.drawRect(Rect.fromLTWH(axis, tagY, 61, 30),
+        canvas.drawRect(Rect.fromLTWH(axis, tagY, 61, tagHeight),
           Paint()..color = lastColor);
         _axisText(canvas, scale.axisLabel(lastClose, decimals),
           Offset(axis + 3, tagY + 7), Colors.white,
           panel.axisTextSize.toDouble(), 55);
+        if (barClose != null) {
+          _axisText(canvas, barClose, Offset(axis + 3, tagY + 26),
+            Colors.white, 9, 55);
+        }
       }
     }
     if (previousSessionClose != null) {
@@ -8083,7 +8122,7 @@ class _CandleChartPainter extends CustomPainter {
       old.actualPriceCandles != actualPriceCandles ||
       old.previousSessionClose != previousSessionClose ||
       old.sourceQuote != sourceQuote ||
-      old.replayActive != replayActive ||
+      old.replayActive != replayActive || old.barCloseClock != barCloseClock ||
       old.volumeLabel != volumeLabel || old.closedVolumeCount != closedVolumeCount ||
       old.crosshair != crosshair || old.studyCrosshairX != studyCrosshairX ||
       !identical(old.smaValues, smaValues) ||

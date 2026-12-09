@@ -157,7 +157,7 @@ class _ChartScaleSettingsPageState extends State<ChartScaleSettingsPage> {
                     _checkRow('العد التنازلي لإغلاق العمود البياني',
                       _draft.countdown,
                       (v) => setState(() => _draft = _draft.copyWith(countdown: v)),
-                      u, labelSize),
+                      u, labelSize, key: const Key('scale-countdown')),
                     SizedBox(height: 30 * u),
                     _row('رمز', _labelMode(
                       key: const Key('scale-symbol-label'),
