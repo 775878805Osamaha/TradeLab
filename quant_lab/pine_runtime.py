@@ -1262,7 +1262,10 @@ class PineRuntime:
                 if not number(value):
                     raise t.error("math.round_to_mintick requires numeric input")
                 step=Fraction(str(tick))
-                result=float(math.floor(Fraction(str(value))/step+Fraction(1,2))*step)
+                # Native TVC:GOLD smoke: literal +0.0005/-0.0005 become
+                # +0.001/-0.001. This math function is not a broker rule.
+                multiple=math.floor(abs(Fraction(str(value)))/step+Fraction(1,2))
+                result=float(multiple*step*(-1 if value<0 else 1))
                 if not number(result):
                     raise t.error("rounded value outside supported range")
                 return result

@@ -1,0 +1,22 @@
+//@version=6
+indicator("TradeLab S6: observed 60m/120m context receipt")
+start = input.time(timestamp("1 Jan 2026 23:00 +0000"), "Start inclusive")
+finish = input.time(timestamp("20 Jan 2026 22:00 +0000"), "End exclusive")
+fmt(float p) => na(p) ? "na" : str.tostring(p, "0.###############")
+row(string tag, int o, int c, float op, float hi, float lo, float cl, float vol) =>
+    "TV6CTX|" + tag + "|" + str.tostring(time) + "|" + str.tostring(o) + "|" + str.tostring(c) + "|" + fmt(op) + "|" + fmt(hi) + "|" + fmt(lo) + "|" + fmt(cl) + "|" + fmt(vol)
+[gO,gC,gOpen,gHigh,gLow,gClose,gVol] = request.security("TVC:GOLD","120",[time,time_close,open,high,low,close,volume],gaps=barmerge.gaps_on,lookahead=barmerge.lookahead_off)
+var int total = 0
+var int htfTotal = 0
+var bool finished = false
+if barstate.isconfirmed and time >= start and time < finish
+    if total == 0
+        log.info("TV6CTX|META|" + syminfo.tickerid + "|" + timeframe.period + "|" + syminfo.timezone + "|" + syminfo.session + "|" + fmt(syminfo.mintick) + "|" + fmt(syminfo.pointvalue))
+    total += 1
+    log.info(row("CHART",time,time_close,open,high,low,close,volume))
+    if not na(gO) and syminfo.tickerid == "TVC:GOLD"
+        htfTotal += 1
+        log.info(row("GOLD120",gO,gC,gOpen,gHigh,gLow,gClose,gVol))
+if barstate.isconfirmed and time >= finish and not finished
+    finished := true
+    log.info("TV6CTX|END|" + str.tostring(total) + "|" + str.tostring(htfTotal) + "|" + str.tostring(start) + "|" + str.tostring(finish))

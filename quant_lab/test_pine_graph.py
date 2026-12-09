@@ -82,3 +82,45 @@ class ObjectSnapshotTests(unittest.TestCase):
         self.assertIs(clone[0], clone[0]["itself"])
         self.assertIs(clone[2], clone[0]["attributes"])
         self.assertIs(clone[2], clone[1].__dict__)
+
+    def test_engine_differential_failed_tick_rollback_and_close_commit(self):
+        import pine_runtime
+        from pine_frontend import PineError
+        from unittest.mock import patch
+
+        script = """//@version=6
+indicator("alias transaction")
+type Item
+    float score
+type Outer
+    array<Item> items
+var Item item = Item.new(0)
+var Outer outer = Outer.new(array.new<Item>(2, item))
+Item alias = outer.items.get(0)
+alias.score += close
+varip int ticks = 0
+ticks += 1
+if close == 9
+    outer.items.get(50)
+plot(item.score, "root")
+plot(outer.items.get(1).score, "alias")
+plot(ticks, "ticks")
+"""
+
+        def trace(cls):
+            with patch.object(pine_runtime, "PineObject", cls):
+                engine = pine_runtime.PineRuntime(script)
+
+                def step(i, close, volume, confirmed):
+                    bar = pine_runtime.Bar(i*60000, (i+1)*60000, 10, 12, 8, close, volume)
+                    return engine.step(bar, mode="realtime", confirmed=confirmed).plots
+
+                rows = [step(0,10,10,True), step(1,10,10,False)]
+                with self.assertRaisesRegex(PineError, "outside size"):
+                    step(1,9,11,False)
+                rows.extend((step(1,11,12,False), step(1,12,13,True), step(2,10,10,True)))
+                return [[v for _,v in row] for row in rows]
+
+        self.assertEqual(trace(LegacyObject), trace(PineObject))
+        self.assertEqual(trace(PineObject),
+                         [[10,10,1],[20,20,2],[21,21,3],[22,22,4],[32,32,5]])

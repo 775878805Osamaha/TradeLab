@@ -11,8 +11,10 @@ The original TLSEC1 TradingView receipt (SHA-256
 recorded TVC:GOLD 60, America/New_York, and mintick 0.001 consistently
 across 5,385 rows. Actual session edges include five 30-minute bars and one
 45-minute bar. An observed-feed probe passed all 5,385 inputs and 26,925
-time/tick checks including those six closes. Its expected *time* fields come
-from the same native receipt; it is not independent strategy parity.
+time/tick checks including those six closes. The timestamp checks use the
+same receipt as the observed input. In a separate calculation, all 21,540
+locally calculated Heikin-Ashi OHLC values also matched the native
+Heikin-Ashi fields to 1e-8. Neither check is strategy parity.
 
 AHV10 source SHA-256
 c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7 is unchanged.
@@ -25,12 +27,14 @@ close timestamps, nor does it provide full native 120-minute OHLC or AHV10
 Properties/trades. The diagnostic used nominal silver durations and a
 specified point value, not proven trade metadata.
 
-The explicit math.round_to_mintick function is supported (ties toward the
-larger multiple). It does not normalize broker stop/target parameters.
-The independent [TradingView probe](conformance/stage6_order_grid.pine)
-separates signal, submitted price and actual fill. The exact chart was
-opened but running the script required sign-in; no new native evidence
-or accepted off-tick threshold has been verified. Use long/short runs for
+After user-approved Google sign-in, an independent TradingView smoke on
+standard TVC:GOLD 1D confirmed 0.001 mintick, minmove 1, pricescale 1000,
+point value 1, regular session and America/New_York. Explicit rounding of
+literal +0.0005 and -0.0005 returned +0.001 and -0.001 respectively.
+The explicit function follows this signed half-tick evidence. A marketable
+off-grid long limit was accepted and filled at the close on submission
+with process_orders_on_close. This observation does not identify implicit
+normalization of stop/target thresholds. The expanded [price-grid probe](conformance/stage6_order_grid.pine) and [context capture](conformance/stage6_gold_context.pine) are separate from AHV10. Use long/short runs for
 each order type, 0.4/0.5/0.6 tick fractions, a same-tick control and explicit
 rounding control. Vary slippage, commission and process-on-close one at
 a time. Require the exact bar and a non-gap discriminating touch, with
@@ -51,7 +55,14 @@ references, shallow copy, draft rollback, failure and commit. The isolated
 snapshot stress benchmark reported 16.647 → 5.979 ms median across five
 paired sequential runs (p95 52.595 → 26.501 ms); peak process RSS increased
 by around 3 MiB. This is a synthetic snapshot microbenchmark, not a proven
-end-to-end Forever speedup or transactional mutation journal.
+end-to-end guarantee or transactional mutation journal. The archived
+Forever candidate processed 4,608 bars in 241.027 s versus 304.400 s in
+the prior stage, with the exact same serialized trace (SHA-256
+10f546fa76176412556e99209dce5cbef7a18cdc66823bfc95e79638d9baf82c).
+Runs are not paired in identical process conditions; the ~21% wall-time
+difference is descriptive, not a controlled speedup claim. The existing
+Fractal 63-event and 105-event references also reproduced without
+differences; they are one archived window, not independent coverage.
 
 Optional bounded historical request receipts carry symbol/timeframe,
 call site, gap/lookahead flags, offset, returned component, last confirmed
@@ -78,4 +89,4 @@ Official references:
 [Explicit tick rounding](https://www.tradingview.com/pine-script-reference/v6/#fun_math.round_to_mintick),
 [Broker Emulator](https://www.tradingview.com/pine-script-docs/concepts/strategies/#broker-emulator).
 
-Local Python suite: 389 cases, 361 passed and 28 optional skips.
+Local Python suite: 391 cases, 363 passed and 28 optional skips.
