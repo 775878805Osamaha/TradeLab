@@ -35,6 +35,13 @@ class QuantTests(unittest.TestCase):
         m=simulate(bars,Idea(1,2,0),policy=Policy(position_fraction=1))
         self.assertEqual(m["daily_halts"],1)
         self.assertEqual(m["trades"],1)
+    def test_halt_survives_midnight_until_next_open(self):
+        t=datetime(2024,1,1,21,tzinfo=timezone.utc)
+        bars=[Bar(t+timedelta(hours=i),o,c,1) for i,(o,c) in enumerate(
+             [(100,100),(100,110),(110,1),(1,200),(200,200)])]
+        m=simulate(bars,Idea(1,2,0),policy=Policy(position_fraction=1))
+        self.assertEqual(m["trades"],1)
+        self.assertLess(m["return"],-.9)
     def test_report_paper_only(self):
         r=lab(fixture())
         self.assertEqual(r["generated"],800)

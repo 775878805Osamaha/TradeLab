@@ -87,6 +87,7 @@ def simulate(bars, idea, cost_multiplier=1., policy=POLICY):
     cash, qty, entry, peak, dd = 1.,0.,0.,1.,0.
     pnl, months = [],Counter()
     day, start, halted, halts = None,1.,False,0
+    pending_exit, prior_equity = False,1.
     def sell(price, stamp):
         nonlocal cash,qty,entry
         proceeds = qty*price*(1-cost)
@@ -97,13 +98,15 @@ def simulate(bars, idea, cost_multiplier=1., policy=POLICY):
     for i,b in enumerate(bars):
         opening = cash+qty*b.open
         if b.time.date() != day:
-            day,start,halted = b.time.date(),opening,False
+            day,start,halted = b.time.date(),prior_equity,False
         if opening <= start*(1-policy.daily_loss) and not halted:
             halted=True
             halts+=1
-        if qty and (halted or not (i and sig[i-1])):
+        if qty and (pending_exit or halted or not (i and sig[i-1])):
             sell(b.open,b.time)
-        if not qty and not halted and i and sig[i-1] and i < len(bars)-1:
+        forced_exit = pending_exit
+        pending_exit = False
+        if not qty and not halted and not forced_exit and i and sig[i-1] and i < len(bars)-1:
             entry = cash*policy.position_fraction
             cash -= entry
             qty = entry/(b.open*(1+cost))
@@ -111,7 +114,9 @@ def simulate(bars, idea, cost_multiplier=1., policy=POLICY):
         # A close-based loss breach schedules exit at the next open, not a guaranteed fill.
         if equity <= start*(1-policy.daily_loss) and not halted:
             halted=True
+            pending_exit=True
             halts+=1
+        prior_equity=equity
         peak=max(peak,equity)
         dd=max(dd,1-equity/peak)
     if qty:
