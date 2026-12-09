@@ -100,3 +100,18 @@ faster without before/after measurements.
 - authenticated cTrader OAuth and runtime market feed on a real device;
 - workload-specific performance budgets and device frame-timing results;
 - full migrated Kotlin trading ledger parity and production-ready APK.
+
+### Calendar timeframe switching with Replay active
+
+- From a Binance time-candle Replay session, select a daily, weekly or
+  monthly frame. Keep the historical cursor and reveal only complete candles
+  whose real UTC boundary is at or before that cursor. February uses its
+  actual number of days; Binance weeks start on Monday.
+- Switch back without stepping: keep the original confirmed instant and
+  restore the correct candle prefix. Do not expose the next target candle.
+- If target history is missing, the data belongs to an unsupported session
+  calendar, or a partial intrabar update/training trade prevents a safe
+  transfer, keep the current frame and session rather than resuming live.
+- cTrader calendar switching is intentionally not enabled without verified
+  broker session boundaries. Binance calendar boundaries do not apply to gold.
+- Reference: [TradingView's availability and timeframe-switch behavior](https://www.tradingview.com/support/solutions/43000692816-how-much-data-is-available-for-bar-replay/).

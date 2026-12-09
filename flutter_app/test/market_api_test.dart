@@ -64,6 +64,25 @@ void main() {
       before: future.add(const Duration(hours: 1))), isEmpty);
   });
 
+  test('Binance requires exact calendar open and close boundaries', () async {
+    final february = DateTime.utc(2024, 2).millisecondsSinceEpoch;
+    final march = DateTime.utc(2024, 3).millisecondsSinceEpoch;
+    final monday = DateTime.utc(2024, 2, 5).millisecondsSinceEpoch;
+    final nextMonday = DateTime.utc(2024, 2, 12).millisecondsSinceEpoch;
+    for (final (frame, start, end) in [
+      ('1M', february, march),
+      ('1W', monday, nextMonday),
+    ]) {
+      Future<List<MarketBar>> load(int open, int close) =>
+        MarketApi(client: MockClient((_) async => http.Response(
+          jsonEncode([[open, '100', '102', '99', '101', '7', close]]), 200)))
+          .binanceCandles(symbol: 'BTCUSDT', timeframe: frame);
+      expect(await load(start, end - 1), hasLength(1));
+      await expectLater(load(start, end - 2), throwsA(isA<MarketDataException>()));
+      await expectLater(load(start + 1, end - 1), throwsA(isA<MarketDataException>()));
+    }
+  });
+
   for (final capture in ['daily', 'minute']) {
     test('observed TradingView BTCUSDT $capture candles match TradeLab OHLC and UTC exports', () async {
       final fixture = jsonDecode(File('test/fixtures/tradingview_binance_${capture}_parity.json')
