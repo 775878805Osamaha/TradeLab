@@ -58,6 +58,73 @@ class ReplayWorkerTests(unittest.TestCase):
         self.assertFalse(p.handle(req("forward"),cancelled=lambda: True)["ok"])
         self.assertEqual(p.handle(req("backward"))["cursor"], 18)
 
+    def test_index_progress_is_counts_only_and_authorization_binds_inputs(self):
+        from tempfile import TemporaryDirectory
+        from pine_replay_checkpoint_store import ReplayCheckpointStore
+
+        p = ReplayProtocol()
+        self.assertTrue(p.handle(open_req())["ok"])
+        route = p.session._provenance_digest(None)
+        self.assertFalse(p.handle(req("prepare_index", targets=[8]))["ok"])
+        with TemporaryDirectory() as directory, ReplayCheckpointStore(directory) as store:
+            p = ReplayProtocol(checkpoint_store=store, index_authorization=(route, 24))
+            self.assertTrue(p.handle(open_req())["ok"])
+            self.assertTrue(p.handle(req("seek", cursor=4))["ok"])
+            events = []
+            good = p.handle(req("prepare_index", targets=[8, 16, 24]), progress=events.append)
+            self.assertTrue(good["ok"], good)
+            self.assertEqual((good["cursor"], good["indexed_targets"]), (4, 3))
+            self.assertEqual(events, [
+                {"version": 1, "event": "index_progress", "generation": 1, "completed": i, "total": 3}
+                for i in (1, 2, 3)])
+            self.assertFalse(p.handle(req("prepare_index", targets=[25]))["ok"])
+            self.assertEqual(p.handle(req("seek", cursor=18))["frame"]["processed_bars"], 2)
+            self.assertTrue(p.handle(open_req(1, "X:B"))["ok"])
+            self.assertFalse(p.handle(req("prepare_index", 2, targets=[8]))["ok"])
+
+    def test_index_cancellation_stops_at_independently_committed_anchor(self):
+        from tempfile import TemporaryDirectory
+        from pine_replay_checkpoint_store import ReplayCheckpointStore
+        seed = ReplayProtocol()
+        self.assertTrue(seed.handle(open_req())["ok"])
+        route = seed.session._provenance_digest(None)
+        with TemporaryDirectory() as directory, ReplayCheckpointStore(directory) as store:
+            protocol = ReplayProtocol(checkpoint_store=store, index_authorization=(route, 24))
+            self.assertTrue(protocol.handle(open_req())["ok"])
+            events = []
+            failed = protocol.handle(req("prepare_index", targets=[8, 16, 24]),
+                                     progress=events.append, cancelled=lambda: bool(events))
+            self.assertFalse(failed["ok"])
+            self.assertEqual(failed["cursor"], 0)
+            self.assertEqual(store.candidates(route, 24), (8,))
+            self.assertEqual(protocol.handle(req("seek", cursor=8))["frame"]["processed_bars"], 0)
+
+    def test_real_dart_child_transport_progress_and_reopen(self):
+        from shutil import which
+        from tempfile import TemporaryDirectory
+        dart = os.getenv("TRADELAB_DART_TEST") or which("dart")
+        if not dart:
+            self.skipTest("Dart SDK not configured")
+        q = Path(__file__).resolve().parents[1]
+        wire = open_req()
+        p = ReplayProtocol()
+        self.assertTrue(p.handle(wire)["ok"])
+        route = p.session._provenance_digest(None)
+        for pack in ([], ["32"]):
+            with self.subTest(pack=pack), TemporaryDirectory() as state, TemporaryDirectory() as tmp:
+                manifest = Path(tmp) / "wire.json"
+                manifest.write_text(json.dumps(wire))
+                run = subprocess.run(
+                    [dart, str(q / "runtime_probe/stage19_index_progress_smoke.dart"),
+                     sys.executable, str(q), state, str(manifest), f"{route}:24", *pack],
+                    capture_output=True, text=True, timeout=30)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(json.loads(run.stdout),
+                                 {"counts": [[1, 3], [2, 3], [3, 3]], "processed": 0, "restored": 24})
+                suffix = "tlp" if pack else "tlc"
+                packs = list(Path(state).glob(f"*.{suffix}"))
+                self.assertEqual(len(packs), 1 if pack else 3)
+
     def test_malformed_and_future_supplied_bars_rejected(self):
         p = ReplayProtocol()
         invalid = open_req()

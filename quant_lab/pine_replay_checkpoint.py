@@ -49,7 +49,8 @@ def provenance(bars, config, symbol, timeframe, context, *, cancelled=None):
 
     item(["TradeLab private causal confirmed Replay", 1, sys.version_info[:2], runtime_fingerprint()])
     for filename in ("pine_replay_session.py", "pine_replay_checkpoint.py",
-                     "pine_replay_checkpoint_codec.py", "pine_replay_checkpoint_store.py"):
+                     "pine_replay_checkpoint_codec.py", "pine_replay_checkpoint_store.py",
+                     "pine_replay_checkpoint_segments.py", "pine_replay_checkpoint_delta.py"):
         item([filename, sha256((_BASE / filename).read_bytes()).hexdigest()])
     item([symbol, timeframe, len(config)])
 

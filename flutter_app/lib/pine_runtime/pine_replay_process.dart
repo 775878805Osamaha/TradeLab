@@ -86,6 +86,18 @@ final class PineReplayProcess {
   /// configured an owner-only cache directory before launching the child.
   Future<Map<String, Object?>> persistCheckpoint() => _command('persist');
 
+  /// Runs on the isolated child; progress contains counts only, never frames.
+  /// A trusted host must authorize this exact input route in the child.
+  Future<Map<String, Object?>> prepareIndex(
+    List<int> targets, {
+    required void Function(int completed, int total) onProgress,
+  }) => _command(
+    'prepare_index',
+    {'targets': List<int>.of(targets)},
+    onProgress,
+    targets.length,
+  );
+
   Future<Map<String, Object?>> forward() => _command('forward');
   Future<Map<String, Object?>> backward() => _command('backward');
   Future<Map<String, Object?>> pause() => _command('pause');
@@ -98,6 +110,8 @@ final class PineReplayProcess {
   Future<Map<String, Object?>> _command(
     String command, [
     Map<String, Object?> fields = const {},
+    void Function(int, int)? onIndexProgress,
+    int? expectedIndexTargets,
   ]) {
     if (_closed || _queued >= 32) {
       return Future.error(StateError('Replay process closed or queue full'));
@@ -116,9 +130,34 @@ final class PineReplayProcess {
       try {
         _process.stdin.write(frame);
         await _process.stdin.flush().timeout(commandTimeout);
-        final found = await _responses.moveNext().timeout(commandTimeout);
-        if (!found) throw StateError('Replay process ended without a reply');
-        final raw = jsonDecode(_responses.current);
+        var completed = 0;
+        Object? raw;
+        while (true) {
+          final found = await _responses.moveNext().timeout(commandTimeout);
+          if (!found) throw StateError('Replay process ended without a reply');
+          raw = jsonDecode(_responses.current);
+          if (raw is! Map<String, dynamic> || !raw.containsKey('event')) break;
+          if (onIndexProgress == null ||
+              raw.length != 5 ||
+              raw['version'] != 1 ||
+              raw['event'] != 'index_progress' ||
+              raw['generation'] != _generation ||
+              raw['completed'] is! int ||
+              raw['completed'] != completed + 1 ||
+              raw['total'] is! int ||
+              raw['total'] != expectedIndexTargets ||
+              completed >= expectedIndexTargets!) {
+            throw const FormatException('Invalid Replay index progress');
+          }
+          onIndexProgress(++completed, expectedIndexTargets);
+        }
+        if (command == 'prepare_index' &&
+            raw is Map<String, dynamic> &&
+            raw['ok'] == true &&
+            (completed != expectedIndexTargets ||
+                raw['indexed_targets'] != expectedIndexTargets)) {
+          throw const FormatException('Incomplete Replay index progress');
+        }
         if (raw is! Map<String, dynamic> ||
             raw['version'] != 1 ||
             raw['ok'] is! bool ||

@@ -232,7 +232,8 @@ class PineReplaySession:
             raise PineError("a Replay session requires a Replay request context")
         if checkpoint_store is not None:
             from pine_replay_checkpoint_store import ReplayCheckpointStore
-            if type(checkpoint_store) is not ReplayCheckpointStore:
+            from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
+            if type(checkpoint_store) not in (ReplayCheckpointStore, ReplayCheckpointSegmentStore):
                 raise PineError("durable Replay requires an owner-only host checkpoint store")
         self._durable = checkpoint_store
         self._provenance = None
@@ -354,7 +355,7 @@ class PineReplaySession:
                 or cancelled is not None and not callable(cancelled)
                 or progress is not None and not callable(progress)):
             raise PineError("prewarm requires an owner-authorized prefix and a private store")
-        count_limit = self._durable.max_entries
+        count_limit = getattr(self._durable, "index_limit", self._durable.max_entries)
         targets = tuple(islice(targets, count_limit + 1))
         if (not targets or len(targets) > count_limit
                 or any(type(t) is not int or not 1 <= t <= authorized_through for t in targets)
@@ -389,7 +390,7 @@ class PineReplaySession:
             from pine_replay_checkpoint_codec import CheckpointCancelled
             try:
                 route = self._provenance_digest(cancelled)
-                for cursor in self._durable.candidates(route, target, cancelled=cancelled)[:4]:
+                for cursor in self._durable.candidates(route, target, cancelled=cancelled, limit=4):
                     if cursor <= max(anchor, current):
                         break
                     try:

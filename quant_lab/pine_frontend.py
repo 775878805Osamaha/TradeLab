@@ -81,12 +81,13 @@ MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
                   "barmerge.lookahead_on":"on","barmerge.lookahead_off":"off"}
 INDICATOR_OPTIONS = {"title": str, "shorttitle": str, "overlay": bool,
                      "max_boxes_count": int, "max_lines_count": int, "max_labels_count": int, "dynamic_requests": bool}
-STRATEGY_COMMANDS={"strategy.entry","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"}
+STRATEGY_COMMANDS={"strategy.entry","strategy.order","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"}
 STRATEGY_GETTERS={f"strategy.closedtrades.{x}" for x in ("entry_price","exit_price","size","entry_bar_index","exit_bar_index","profit","commission")}
 STRATEGY_VALUES={"strategy.wintrades","strategy.losstrades","strategy.position_size","strategy.position_avg_price","strategy.opentrades","strategy.closedtrades",
                  "strategy.netprofit","strategy.equity","strategy.openprofit","strategy.margin_liquidation_price"}
 STRATEGY_CONSTANTS={"strategy.long":"long","strategy.short":"short","strategy.fixed":"fixed",
-                    "strategy.commission.percent":"percent"}
+                    "strategy.commission.percent":"percent",
+                    **{f"strategy.oca.{mode}":f"strategy.oca.{mode}" for mode in ("none","cancel","reduce")}}
 STRATEGY_OPTIONS={"title","shorttitle","overlay","initial_capital","default_qty_type","default_qty_value",
                   "commission_type","commission_value","slippage","backtest_fill_limits_assumption","process_orders_on_close","pyramiding",
                   "calc_on_every_tick","calc_on_order_fills","use_bar_magnifier","margin_long","margin_short","dynamic_requests"}
@@ -627,6 +628,9 @@ def compile_pine(source):
     constants = set()
     types = {}
     functions=[]
+    requesting_functions=set()
+    current_function=None
+    current_function_parameters=frozenset()
     qualified={name:3 for name in BUILTINS}
     qualified.update({name:0 for name in set(COLOR_CONSTANTS)|set(MODE_CONSTANTS)|set(DRAWING_CONSTANTS)})
     qualified.update({name:2 for name in BUILTINS if name.startswith(("syminfo.","timeframe.","chart."))})
@@ -720,16 +724,27 @@ def compile_pine(source):
         return max(strength(expr), *(non_dynamic_strength(a) for a in expr.args)) if expr.args else strength(expr)
 
     def check(expr, visible, root=False, regular=True, in_function=False, local=False,
-              nested_leg=False):
+              nested_leg=0, requested_expression=False):
         if (version == 5 and expr.tag == "binary" and expr.value == "/"
                 and all(strength(a) == 0 for a in expr.args)
-                and all(_constant_in_scope(a, not local and not in_function) for a in expr.args)):
+                and all(_constant_in_scope(a, not local and not in_function and not requested_expression)
+                        for a in expr.args)):
             v5_constant_divisions.add((expr.token.line, expr.token.column))
         if (expr.tag=="binary" and expr.value in {"==","!=","<","<=",">",">="}
                 and any(a.tag=="lit" and a.value is None for a in expr.args)):
             raise expr.token.error("use na() rather than comparing with the na literal")
-        if in_function and not nested_leg and expr.tag=="call" and expr.value in REMOTE_NAMES:
-            raise expr.token.error("nested/function-local requested contexts are not implemented")
+        if expr.tag in {"call","invoke"}:
+            receiver,sep,name=expr.value.rpartition(".")
+            kind="method" if expr.tag=="invoke" or sep else "function"
+            indirect=(kind,name) in requesting_functions and (
+                not sep or receiver.split(".",1)[0] in visible)
+            direct=expr.tag=="call" and expr.value in REMOTE_NAMES
+            if requested_expression and (indirect or direct and not nested_leg):
+                raise expr.token.error("requested expressions accept only a direct nested request chain")
+            if current_function is not None and (direct or indirect):
+                requesting_functions.add(current_function)
+            if direct and in_function and not requested_expression and not dynamic_requests:
+                raise expr.token.error("non-dynamic function-local requests are not implemented")
         if expr.tag=="invoke" and expr.value not in (
                 ARRAY_METHODS|MAP_METHODS|MATRIX_METHODS|{d.split(".")[-1] for d in DRAWING_OPERATIONS|TABLE_OPERATIONS|POINT_DRAWING_OPERATIONS|POINT_OPERATIONS}
                 |{f.name for f in functions if f.mode=="method"}):
@@ -753,14 +768,16 @@ def compile_pine(source):
             selection=args.pop("expression")
             nested=(selection.tag=="call" and selection.value in REMOTE_NAMES)
             if nested or nested_leg:
-                if (not dynamic_requests or nested and nested_leg
-                        or expr.value!="request.security"
+                if (not dynamic_requests or expr.value!="request.security"
                         or nested and selection.value!="request.security"):
-                    raise expr.token.error("nested requests require two scalar dynamic request.security calls")
+                    raise expr.token.error("nested requests require scalar dynamic request.security calls")
+                # This is an explicit engine limit, not a Pine language rule.
+                if nested and nested_leg >= 3:
+                    raise expr.token.error("nested request depth exceeds the supported four-leg profile")
                 lookahead=args.get("lookahead")
                 if lookahead is not None and (lookahead.tag!="name"
                                              or lookahead.value!="barmerge.lookahead_off"):
-                    raise lookahead.token.error("nested requests require barmerge.lookahead_off on both legs")
+                    raise lookahead.token.error("nested requests require barmerge.lookahead_off on every leg")
             if nested_leg:
                 for key, inherited in (("symbol","syminfo.tickerid"),
                                        ("timeframe","timeframe.period")):
@@ -772,7 +789,7 @@ def compile_pine(source):
                     return (value.tag in {"lit","number"} or
                             value.tag in {"name","history"} or
                             value.tag in {"unary","binary","choice"} and all(map(pure_scalar,value.args)))
-                if not pure_scalar(selection):
+                if not nested and not pure_scalar(selection):
                     raise selection.token.error("nested request expression must be a pure scalar without calls")
             if not dynamic_requests and (local or any(non_dynamic_strength(args[k]) > 2 for k in argc[:2])):
                 raise expr.token.error("non-dynamic requests require top-level simple symbol/timeframe")
@@ -781,11 +798,14 @@ def compile_pine(source):
             remote_visible=set(REMOTE_FIELDS)|set(COLOR_CONSTANTS)|{"ta.tr","syminfo.tickerid",
                             "syminfo.ticker","syminfo.prefix","timeframe.period",
                             "barstate.isfirst","barstate.isnew","barstate.isconfirmed","barstate.ishistory"}
+            remote_visible.difference_update(current_function_parameters)
             for item in items:
-                check(item,remote_visible,regular=True,in_function=True,nested_leg=nested)
+                check(item,remote_visible,regular=True,requested_expression=True,
+                      nested_leg=nested_leg+1 if nested else 0)
             arg_visible=(visible|set(MODE_CONSTANTS)) if nested_leg else visible
             for child in args.values():
-                check(child,arg_visible,regular=regular,local=local,in_function=in_function)
+                check(child,arg_visible,regular=regular,local=local,in_function=in_function,
+                      requested_expression=requested_expression)
             return
         if expr.tag in {"name", "history", "dynamic_history"}:
             name = expr.value[0] if expr.tag == "history" else expr.value
@@ -848,7 +868,8 @@ def compile_pine(source):
             raise expr.token.error("unsupported array element type")
         for i, arg in enumerate(expr.args):
             lazy = expr.tag == "choice" and i > 0 or version == 6 and expr.tag == "binary" and expr.value in {"and","or"} and i == 1
-            check(arg, visible, regular=regular and not lazy,in_function=in_function,local=local)
+            check(arg, visible, regular=regular and not lazy,in_function=in_function,local=local,
+                  requested_expression=requested_expression)
 
     def constant(expr):
         return (expr.tag in {"lit", "number"}
@@ -858,6 +879,7 @@ def compile_pine(source):
                 or expr.tag in {"unary", "binary", "choice"} and all(map(constant, expr.args)))
 
     def validate(body, visible, local=False, loop=False, read_only=frozenset(), in_function=False, values=False):
+        nonlocal current_function,current_function_parameters
         local_declared=set()
         for i, stmt in enumerate(body):
             if stmt.mode in {"function","method"}:
@@ -875,8 +897,14 @@ def compile_pine(source):
                     if not supported_type(dtype) or default is not None and not constant(default):
                         raise stmt.token.error("unsupported parameter type or nonconstant default")
                 scope=visible|set(names)
-                check(stmt.expr,scope,regular=False,in_function=True)
-                validate(stmt.alternative,set(scope),local=True,read_only=frozenset(scope),in_function=True)
+                current_function=(stmt.mode,stmt.name)
+                current_function_parameters=frozenset(names)
+                try:
+                    check(stmt.expr,scope,regular=False,in_function=True)
+                    validate(stmt.alternative,set(scope),local=True,read_only=frozenset(scope),in_function=True)
+                finally:
+                    current_function=None
+                    current_function_parameters=frozenset()
                 functions.append(stmt)
                 continue
             if stmt.mode == "type":

@@ -1,0 +1,197 @@
+"""Measure packed Replay using owner-authorized frozen AHV10 data and exact hashes.
+
+Separate build and seek processes are intentional. Targets come from independent
+recorded hashes obtained with continuous execution, not chosen from the index.
+Never use an unapproved dataset or any reserved holdout.
+"""
+from argparse import ArgumentParser
+from collections import Counter, defaultdict
+from hashlib import sha256
+import json
+from pathlib import Path
+from random import Random
+from resource import RUSAGE_SELF, getrusage
+import sys
+from time import perf_counter, process_time
+
+from pine_replay_acceptance import load_ahv
+from pine_replay_checkpoint import capture
+from pine_replay_checkpoint_codec import CheckpointError
+from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
+from pine_replay_durable_acceptance import _latency, state_sha, targets
+from pine_replay_session import PineReplaySession
+
+SPACINGS = (16, 32, 64, 128, 256, 512)
+
+
+def _layout(path, length, mode):
+    # Fixed number of disk slots; no seek target influences segment boundaries.
+    return ReplayCheckpointSegmentStore(path, segment_span=(length + 23) // 24, use_delta=(mode == "delta"))
+
+
+def _load_dataset(args):
+    bars, script, symbol, timeframe, pin = load_ahv(args.fixtures, args.extension, args.source)
+    return bars, script, symbol, timeframe, pin
+
+
+def _timing(start, cpu):
+    return {"wall_seconds": perf_counter() - start, "cpu_seconds": process_time() - cpu,
+            "peak_rss_kib": getrusage(RUSAGE_SELF).ru_maxrss}
+
+
+def oracle(args):
+    """Generate seek hashes without creating or reading checkpoint files."""
+    bars, script, symbol, timeframe, pin = _load_dataset(args)
+    length = len(bars)
+    if length < 7:
+        raise ValueError("independent seek targets need at least seven bars")
+    rng = Random(1910284519)
+    requested = [rng.randrange(1, length + 1) for _ in range(850)]
+    for unused in range(30):
+        begin = rng.randrange(1, length - 5)
+        requested.extend(range(begin, begin + 5))
+    positions = set(requested) | set(targets(length)) | {length}
+    p = PineReplaySession(bars, [script], symbol=symbol, timeframe=timeframe, max_checkpoints=0)
+    start, cpu = perf_counter(), process_time()
+    hashes = {}
+    for target in sorted(positions):
+        f = p.seek(target)
+        if p.checkpoint_restore_status != ("active", 0):
+            raise ValueError("continuous oracle unexpectedly restored from a checkpoint")
+        hashes[str(target)] = state_sha(p, f, script.key, ledger=target == length)
+    book = p._engine[0][1].broker
+    return _timing(start, cpu) | {"source_sha": pin, "bars": length, "expected": hashes,
+            "targets": requested, "seed": 1910284519, "closed": len(book.closed_trades),
+            "fills": len(book.fills)}
+
+
+def build(args):
+    bars, script, symbol, timeframe, pin = _load_dataset(args)
+    length = len(bars)
+    with _layout(args.store, length, args.mode) as index:
+        p = PineReplaySession(bars, [script], symbol=symbol, timeframe=timeframe,
+                              max_checkpoints=0, checkpoint_store=index)
+        route = p._provenance_digest(None)
+        expected = [*range(args.stride, length, args.stride), length]
+        if index.candidates(route, length):
+            raise ValueError("benchmark requires an empty index")
+        start, cpu = perf_counter(), process_time()
+        results = []
+        for cursor in expected:
+            frame = p.seek(cursor)
+            if p.checkpoint_restore_status != ("active", 0) or frame.cursor != cursor:
+                raise ValueError("test index did not originate from contiguous causal execution")
+            before, before_cpu = perf_counter(), process_time()
+            try:
+                graph = capture(cursor, p._engine, p._rows)
+                copy_cpu = process_time()
+                index.put(route, cursor, graph)
+                receipt = index.last_put | {
+                    "encode_cpu_seconds": copy_cpu - before_cpu,
+                    "write_cpu_seconds": process_time() - copy_cpu,
+                    "encode_write_wall_seconds": perf_counter() - before}
+            except (CheckpointError, OSError) as err:
+                receipt = {"storage_rejection": str(err)}
+            results.append({"cursor": cursor} | receipt)
+            if cursor == length or not (len(results) % 25):
+                print(f"{args.stride}/{args.mode}: {cursor}/{length}", file=sys.stderr, flush=True)
+        book = p._engine[0][1].broker
+        positions = index.candidates(route, length)
+        return _timing(start, cpu) | {
+            "mode": args.mode, "stride": args.stride, "source_sha": pin, "route": route,
+            "bars": length, "budget_bytes": index.max_bytes, "pack_budget": index.max_entries,
+            "max_pack_bytes": index.max_file_bytes, "retained_anchors": len(positions),
+            "last_retained_anchor": positions[0] if positions else 0,
+            "exact_disk_bytes": sum(fi.stat().st_size for fi in args.store.glob("*.tlp")),
+            "rejections": sum("storage_rejection" in r for r in results),
+            "evictions": sum(r.get("evicted_packs", 0) for r in results),
+            "full_record_bytes": sum(r.get("full_record_bytes", 0) for r in results),
+            "actual_record_bytes": sum(r.get("stored_record_bytes", 0) for r in results),
+            "shared_raw_bytes": sum(r.get("copied_bytes", 0) for r in results),
+            "closed": len(book.closed_trades), "fills": len(book.fills),
+            "write_trace": results, "positions": positions}
+
+
+def seek(args):
+    started, cpu = perf_counter(), process_time()
+    bars, script, symbol, timeframe, pin = _load_dataset(args)
+    expected = json.loads(args.oracle.read_text())
+    if expected["source_sha"] != pin:
+        raise ValueError("continuous oracle source does not match benchmark source")
+    length = len(bars)
+    requested = targets(length) + expected["targets"][:args.additional]
+    index = _layout(args.store, length, args.mode)
+    with index:
+        session = PineReplaySession(bars, [script], symbol=symbol, timeframe=timeframe,
+                                    max_checkpoints=args.memory, checkpoint_store=index)
+        provenance = session._provenance_digest(None)
+        anchors = set(index.candidates(provenance, length))
+        if len(anchors) < 2:
+            raise ValueError("seek benchmark has no meaningful index")
+        cold = _timing(started, cpu)
+        started, cpu = perf_counter(), process_time()
+        history, stamps, traces = set(), sha256(), []
+        for step, target in enumerate(requested, 1):
+            prior = session.cursor
+            a, b = perf_counter(), process_time()
+            frame = session.seek(target)
+            wall, elapsed_cpu = perf_counter() - a, process_time() - b
+            result = state_sha(session, frame, script.key, ledger=target == length)
+            if result != expected["expected"][str(target)]:
+                raise ValueError(f"seek changed output at {target}")
+            tier, rejected = session.checkpoint_restore_status
+            if rejected:
+                raise ValueError(f"seek rejected validated anchor at {target}")
+            stamps.update(result.encode("ascii"))
+            kind = ("exact_restore" if tier == "disk" and not frame.processed_bars else
+                    "arbitrary_indexed" if tier == "disk" else
+                    "unindexed_origin" if tier == "origin" else "active_or_memory")
+            traces.append({"target": target, "prior": prior, "anchor": frame.checkpoint_cursor,
+                           "processed": frame.processed_bars, "tier": tier, "kind": kind,
+                           "nominal_anchor": target in anchors,
+                           "first_visit": target not in history, "backward": target < prior,
+                           "wall_seconds": wall, "cpu_seconds": elapsed_cpu})
+            history.add(target)
+            if not step % 100:
+                print(f"verified {step}/{len(requested)}", file=sys.stderr, flush=True)
+        groups = defaultdict(list)
+        for i, entry in enumerate(traces):
+            latency = entry["wall_seconds"]
+            groups[entry["kind"]].append(latency)
+            groups["first_visit" if entry["first_visit"] else "revisited"].append(latency)
+            if entry["backward"]:
+                groups["backward"].append(latency)
+            if i >= len(targets(length)):
+                groups["independent"].append(latency)
+                if not entry["nominal_anchor"] and entry["tier"] == "disk":
+                    groups["independent_nonanchor_disk"].append(latency)
+        return _timing(started, cpu) | {
+            "actions": len(traces), "matched": len(traces), "output_sha256": stamps.hexdigest(),
+            "cold_start": cold, "index_anchors": len(anchors),
+            "tiers": Counter(r["tier"] for r in traces),
+            "max_seconds": max(r["wall_seconds"] for r in traces),
+            "reevaluated_bars": sum(r["processed"] for r in traces),
+            "latency": _latency([r["wall_seconds"] for r in traces]),
+            "groups": {name: _latency(samples) | {"max_seconds": max(samples)}
+                       for name, samples in sorted(groups.items())},
+            "trace": traces}
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for action in ("oracle", "build", "seek"):
+        command = commands.add_parser(action)
+        for name in ("fixtures", "extension", "source"):
+            command.add_argument(name, type=Path)
+        if action != "oracle":
+            command.add_argument("store", type=Path)
+            command.add_argument("--mode", choices=("delta", "full"), default="delta")
+        if action == "build":
+            command.add_argument("--stride", choices=SPACINGS, type=int, required=True)
+        elif action == "seek":
+            command.add_argument("--oracle", type=Path, required=True)
+            command.add_argument("--additional", type=int, choices=range(1001), metavar="0..1000", default=1000)
+            command.add_argument("--memory", type=int, choices=range(9), default=0)
+    args = parser.parse_args()
+    print(json.dumps({"build": build, "oracle": oracle, "seek": seek}[args.command](args), sort_keys=True))

@@ -15,6 +15,7 @@ TARGETS = {
     "btc_depth_1000": "https://data-api.binance.vision/api/v3/depth?symbol=BTCUSDT&limit=1000",
     "eth_depth_1000": "https://data-api.binance.vision/api/v3/depth?symbol=ETHUSDT&limit=1000",
     "binance_ws": "https://data-stream.binance.vision/ws/btcusdt@depth@100ms",
+    "binance_ws_combined": "https://data-stream.binance.vision/stream?streams=btcusdt@depth@100ms/ethusdt@depth@100ms",
     "https_control": "https://example.com/",
 }
 _TIMERS = ("time_namelookup", "time_connect", "time_appconnect",
@@ -117,7 +118,7 @@ def redact_phase_trace(stderr):
 def _probe(name, seconds, runner=subprocess.run, *, phase_events=False):
     url=TARGETS[name]
     started=datetime.now(timezone.utc).isoformat()
-    ws=name=="binance_ws"
+    ws=name in ("binance_ws", "binance_ws_combined")
     proxied=_proxy_configured(url.split("/")[2])
     args=["curl","-q","--silent","--output","/dev/null","--proto","=https",
           "--max-filesize","2000000","--connect-timeout",str(seconds),"--max-time",str(seconds+2),
@@ -177,6 +178,29 @@ def diagnose(seconds=10, *, phase_events=False):
                    "Neither a tunnel response nor HTTP 101 verifies market data."}
 
 
+def diagnose_binance_routes(seconds=10, *, probe=_probe):
+    """Use only official public Spot routes, sequentially; never a control host."""
+    if type(seconds) is not int or not 3 <= seconds <= 30:
+        raise ValueError("timeout must be 3 to 30 seconds")
+    names = ("binance_rest", "binance_ws", "binance_ws_combined", "btc_depth_1000",
+             "eth_depth_1000")
+    checks = []
+    for name in names:
+        row = probe(name, seconds, phase_events=True)
+        checks.append(row)
+        if (row.get("retry_after_observed") or row["http_status"] in (401,403,418,429,451)
+                or row["connect_status"] and not 200 <= row["connect_status"] < 300):
+            break
+    return {"checked_utc": datetime.now(timezone.utc).isoformat(),
+            "scope": "official_public_binance_spot_transport_phases",
+            "probes": checks, "provider_live_data_verified": False,
+            "stopped_on_provider_or_proxy_restriction": len(checks) != len(names) or bool(
+                checks[-1].get("retry_after_observed") or
+                checks[-1]["http_status"] in (401,403,418,429,451) or
+                checks[-1]["connect_status"] and not 200 <= checks[-1]["connect_status"] < 300
+            )}
+
+
 def diagnose_depths(seconds=11, rounds=2, *, probe=_probe):
     """Small sequential comparison of official depth endpoints; no body retained."""
     if type(seconds) is not int or not 3<=seconds<=30:
@@ -203,16 +227,23 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("receipt",type=Path)
     p.add_argument("--seconds",type=int,default=10)
-    p.add_argument("--depth-rounds",type=int,choices=range(1,5),
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--binance-only", action="store_true",
+                      help="probe only official Binance REST, raw WS, combined WS and depth paths")
+    mode.add_argument("--depth-rounds",type=int,choices=range(1,5),
                    help="compare the actual BTC and ETH 1000-depth URLs sequentially")
     p.add_argument("--phase-events",action="store_true",
                    help="retain only sanitized curl transport milestones (no headers, IPs, hosts, or bodies)")
     a=p.parse_args()
     if a.receipt.exists():
         p.error("receipt already exists")
-    result=(diagnose(a.seconds,phase_events=a.phase_events) if a.depth_rounds is None
-            else diagnose_depths(a.seconds,a.depth_rounds,
-                probe=lambda name,timeout:_probe(name,timeout,phase_events=a.phase_events)))
+    if a.binance_only:
+        result = diagnose_binance_routes(a.seconds)
+    elif a.depth_rounds is not None:
+        result = diagnose_depths(a.seconds,a.depth_rounds,
+            probe=lambda name,timeout:_probe(name,timeout,phase_events=a.phase_events))
+    else:
+        result = diagnose(a.seconds,phase_events=a.phase_events)
     payload=json.dumps(result,indent=2)
     with a.receipt.open("x",encoding="utf-8") as out:
         out.write(payload+"\n")

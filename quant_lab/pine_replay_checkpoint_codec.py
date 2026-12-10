@@ -27,7 +27,7 @@ from pine_runtime import PinePlotRef, PineTicker, StrategyStepReceipt, TickOutpu
 from pine_series_ops import SeriesCall
 from pine_strategy import (
     BrokerSnapshot, ClosedTrade, ExitBracket, Fill, MarketOrder,
-    OpenTradeState, PineBroker, StrategyConfig, _Position,
+    OcaPriceOrder, OpenTradeState, PineBroker, StrategyConfig, _Position,
 )
 from pine_ta import TACall, _Average
 from pine_ta_extended import DynamicExtremaCall, MACDCall, TAExtendedCall
@@ -44,7 +44,7 @@ _RECORDS = {
         PineObject, MarginEvent, MarginPolicy, MarginState,
         TimedValue, PriceOrder, PricePolicy, PineColor, PinePlotRef, PineTicker,
         StrategyStepReceipt, TickOutput, BrokerSnapshot, ClosedTrade, ExitBracket,
-        Fill, MarketOrder, OpenTradeState, StrategyConfig, _Position,
+        Fill, MarketOrder, OcaPriceOrder, OpenTradeState, StrategyConfig, _Position,
     )
 }
 _RECORDS.update({
@@ -60,7 +60,7 @@ _STATEFUL = {
     _BoundedEventTrace: "maxlen state",
     PineChartPoint: "fields",
     PineTableStore: "_events _max_cells _max_tables _next _objects _objects_shared _owner _placements _placements_shared",
-    PineBroker: "_active _bar_margin_events _bracket _closed _fills _index _mark _net _paid_fees _pending _position _price_entry _secondary_bracket config",
+    PineBroker: "_active _bar_margin_events _bracket _closed _fills _index _mark _net _oca_orders _paid_fees _pending _position _price_entry _secondary_bracket config",
     TACall: "_average _loss_average _previous _values _widths name",
     _Average: "kind length result window",
     TAExtendedCall: "_atr _direction _length _line _lower _previous_close _seed _upper name",

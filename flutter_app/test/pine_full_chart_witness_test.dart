@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_axis_ticks.dart';
 import 'package:tradelab_flutter/chart/chart_panel_settings.dart';
+import 'package:tradelab_flutter/chart/chart_price_text_formatter.dart';
 import 'package:tradelab_flutter/chart/chart_scale_settings.dart';
 import 'package:tradelab_flutter/chart/chart_series_renderer.dart';
 import 'package:tradelab_flutter/chart/chart_source_time_grid.dart';
@@ -206,10 +207,18 @@ final class ChartWitness implements WitnessViewport {
 // Uses the stable chart components as an isolated witness. The enclosing
 // axes and grid composition are intentionally separate from the screen route.
 final class WitnessBasePainter extends CustomPainter {
-  WitnessBasePainter(this.fixture, this.viewport, this.dark);
+  WitnessBasePainter(
+    this.fixture,
+    this.viewport,
+    this.dark,
+    this.chartKind,
+    this.decimalPlaces,
+  );
   final WitnessViewport fixture;
   final ChartViewport viewport;
   final bool dark;
+  final ChartKind chartKind;
+  final int? decimalPlaces;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -246,7 +255,7 @@ final class WitnessBasePainter extends CustomPainter {
     );
     ChartSeriesRenderer.paint(
       canvas,
-      ChartKind.hollowCandles,
+      chartKind,
       fixture.candles.map((row) => row.candle).toList(),
       viewport,
       fixture.scale,
@@ -261,7 +270,9 @@ final class WitnessBasePainter extends CustomPainter {
       final y = fixture.scale.y(price);
       final label = TextPainter(
         text: TextSpan(
-          text: price.toStringAsFixed(1),
+          text: decimalPlaces == null
+              ? price.toStringAsFixed(1)
+              : ChartPriceTextFormatter.price(price, decimalPlaces!),
           style: TextStyle(color: ink, fontSize: 10, fontFamily: witnessFont),
         ),
         textDirection: TextDirection.ltr,
@@ -275,7 +286,11 @@ final class WitnessBasePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(WitnessBasePainter oldDelegate) =>
-      viewport != oldDelegate.viewport || dark != oldDelegate.dark;
+      viewport != oldDelegate.viewport ||
+      dark != oldDelegate.dark ||
+      chartKind != oldDelegate.chartKind ||
+      decimalPlaces != oldDelegate.decimalPlaces ||
+      fixture != oldDelegate.fixture;
 }
 
 final class FullWitness extends StatelessWidget {
@@ -285,18 +300,23 @@ final class FullWitness extends StatelessWidget {
     required this.viewport,
     required this.dark,
     this.frame,
+    this.chartKind = ChartKind.hollowCandles,
+    this.decimalPlaces,
   });
 
   final WitnessViewport fixture;
   final ChartViewport viewport;
   final bool dark;
   final PineChartFrame? frame;
+  final ChartKind chartKind;
+  final int? decimalPlaces;
 
   @override
   Widget build(BuildContext context) => SizedBox(
     width: fixture.width,
     height: fixture.height,
     child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
           width: fixture.width,
@@ -304,7 +324,15 @@ final class FullWitness extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              CustomPaint(painter: WitnessBasePainter(fixture, viewport, dark)),
+              CustomPaint(
+                painter: WitnessBasePainter(
+                  fixture,
+                  viewport,
+                  dark,
+                  chartKind,
+                  decimalPlaces,
+                ),
+              ),
               if (frame case final witnessOverlay?)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -321,7 +349,7 @@ final class FullWitness extends StatelessWidget {
           ),
         ),
         SizedBox(
-          width: fixture.width,
+          width: fixture.plotWidth + ChartTimeRulerPainter.axisWidth,
           height: ChartTimeRulerPainter.height,
           child: CustomPaint(
             painter: ChartTimeRulerPainter(

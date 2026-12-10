@@ -1,0 +1,186 @@
+import errno
+
+from pathlib import Path
+from random import Random
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+import unittest
+
+from pine_replay_checkpoint_codec import CheckpointCancelled, CheckpointError
+from pine_replay_checkpoint_delta import create_delta, restore_delta
+from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore, _ENTRY, _PACK
+from pine_replay_checkpoint_store import ReplayCheckpointStore
+from pine_replay_session import ReplayCancelled, ReplayScript
+from test_pine_replay_session import IND, STRAT, bar, create
+
+
+ROUTE = "c" * 64
+
+
+class PackedCheckpointTests(unittest.TestCase):
+    def test_byte_delta_exact_and_malformed_bounds(self):
+        base = b"".join(f"[{Random(i).randrange(1_000_000)}],".encode() for i in range(8192))
+        modified = base[:8000] + b'["new"],' + base[8192:]
+        delta, shared = create_delta(base, modified)
+        self.assertGreater(shared, 20_000)
+        self.assertEqual(restore_delta(base, delta, len(modified)), modified)
+        for invalid in (delta[:-1], delta + b"\0", bytes.fromhex("ffffffff7fffffff")):
+            with self.assertRaises(CheckpointError):
+                restore_delta(base, invalid, len(modified))
+        with self.assertRaises(CheckpointCancelled):
+            restore_delta(base, delta, len(modified), cancelled=lambda: True)
+
+    def test_stored_one_hop_delta_saves_bytes_and_exactly_reopens(self):
+
+        rng = Random(147)
+        base = [rng.randrange(1_000_000) for _ in range(12000)]
+        a, b = [base[:]], [base[:]]
+        b[0][2000:2300] = [1] * 300
+        with TemporaryDirectory() as tmp:
+            with ReplayCheckpointSegmentStore(tmp, segment_span=64) as meta:
+                meta.put(ROUTE, 16, a)
+                meta.put(ROUTE, 32, b)
+                stat = meta.last_put
+                self.assertGreater(stat["copied_bytes"], 50_000)
+                self.assertLess(stat["stored_record_bytes"], stat["full_record_bytes"])
+                self.assertGreater(meta.put(ROUTE, 64, a), 0)
+                self.assertEqual(meta.candidates(ROUTE, 32, limit=1), (32,))
+                self.assertEqual(meta.candidates(ROUTE, 31), (16,))
+                self.assertEqual(meta.candidates(ROUTE, 64), (64, 32, 16))
+                self.assertEqual(len(list(Path(tmp).glob("*.tlp"))), 1)
+                self.assertEqual(meta.candidates("a"*64, 64), ())
+                with self.assertRaisesRegex(CheckpointError, "base"):
+                    meta.put(ROUTE, 16, b)
+            with ReplayCheckpointSegmentStore(tmp, segment_span=64) as meta:
+                self.assertEqual(meta.get(ROUTE, 32), b)
+                self.assertEqual(meta.get(ROUTE, 16), a)
+                self.assertEqual(meta.get(ROUTE, 64), a)
+
+
+    def test_delta_rejects_different_authenticated_base_with_same_route_and_cursor(self):
+        rng = Random(52)
+        base = [rng.randrange(1_000_000) for _ in range(9000)]
+        changed = base[:]
+        changed[3000] = -777
+        with TemporaryDirectory() as tmp, ReplayCheckpointSegmentStore(tmp, segment_span=64) as store:
+            from pine_replay_checkpoint_delta import compress
+            from pine_replay_checkpoint_segments import _PACK_MAGIC
+            import json
+
+            store.put(ROUTE, 16, base)
+            store.put(ROUTE, 32, changed)
+            self.assertGreater(store.last_put["copied_bytes"], 0)
+            path, = Path(tmp).glob("*.tlp")
+            prior = path.read_bytes()
+            _, offset, length = _ENTRY.unpack_from(prior, _PACK.size + _ENTRY.size)
+            genuine_delta = prior[offset:offset + length]
+            raw = json.dumps(base[:-1], separators=(",", ":")).encode()
+            # Simulate a writer with the device's seal reproducing the same
+            # route/cursor but different payload. Per-record HMACs still pass.
+            wrong_base = store._seal(ROUTE, 16, 0, len(raw), 0, compress(raw))
+            manifest = _PACK.pack(_PACK_MAGIC, bytes.fromhex(ROUTE), 0, 64, 2)
+            start = len(manifest) + _ENTRY.size * 2 + 32
+            manifest += _ENTRY.pack(16, start, len(wrong_base))
+            manifest += _ENTRY.pack(32, start + len(wrong_base), len(genuine_delta))
+            path.write_bytes(manifest + store._mac(manifest) + wrong_base + genuine_delta)
+            self.assertEqual(store.get(ROUTE, 16), base[:-1])
+            with self.assertRaisesRegex(CheckpointError, "base was replaced"):
+                store.get(ROUTE, 32)
+
+    def test_foreign_format_incompatible_span_and_sparse_retention(self):
+        with TemporaryDirectory() as tmp:
+            with ReplayCheckpointSegmentStore(tmp, segment_span=10, max_entries=2) as store:
+                for x in (1, 2, 11, 12, 21):
+                    store.put(ROUTE, x, {"cursor": x})
+                self.assertEqual(store.candidates(ROUTE, 100), (21, 12, 11))
+                self.assertEqual(store.last_put["evicted_packs"], 1)
+            with self.assertRaisesRegex(CheckpointError, "packed"):
+                ReplayCheckpointStore(tmp)
+            with self.assertRaisesRegex(CheckpointError, "width"):
+                ReplayCheckpointSegmentStore(tmp, segment_span=11)
+        with TemporaryDirectory() as tmp, ReplayCheckpointStore(tmp):
+            with self.assertRaisesRegex(CheckpointError, "legacy"):
+                ReplayCheckpointSegmentStore(tmp, segment_span=10)
+
+    def test_enospc_and_interrupted_write_do_not_replace_current_pack(self):
+        with TemporaryDirectory() as tmp, ReplayCheckpointSegmentStore(tmp, segment_span=10) as store:
+            store.put(ROUTE, 1, {"cursor": 1})
+            path, = Path(tmp).glob("*.tlp")
+            before = path.read_bytes()
+            with patch("pine_replay_checkpoint_store.os.write",
+                       side_effect=OSError(errno.ENOSPC, "simulated disk full")):
+                with self.assertRaises(OSError) as error:
+                    store.put(ROUTE, 2, {"cursor": 2})
+                self.assertEqual(error.exception.errno, errno.ENOSPC)
+            self.assertEqual(before, path.read_bytes())
+            self.assertFalse(list(Path(tmp).glob(".write.*")))
+            # A previously killed worker can leave a staged file. It must
+            # not be discoverable as state and the next publish reaps it.
+            stage = Path(tmp) / (".write." + "2" * 24)
+            stage.touch(mode=0o600)
+            self.assertEqual(store.candidates(ROUTE, 10), (1,))
+            store.put(ROUTE, 3, {"cursor": 3})
+            self.assertFalse(stage.exists())
+            self.assertEqual(store.candidates(ROUTE, 10), (3, 1))
+
+    def test_provenance_cursor_cancellation_and_record_corruption(self):
+        scripts = (ReplayScript("indicator", IND), ReplayScript("strategy", STRAT))
+        bars = tuple(bar(i) for i in range(96))
+        with TemporaryDirectory() as tmp:
+            with ReplayCheckpointSegmentStore(tmp, segment_span=64) as store:
+                continuous = create(bars, scripts, max_checkpoints=0)
+                indexed = create(bars, scripts, checkpoint_store=store, max_checkpoints=0)
+                expected = {p: continuous.seek(p).scripts for p in (16, 29, 32, 33, 67)}
+                progress = []
+                indexed.prepare_index((16, 32, 64), authorized_through=64, progress=progress.append)
+                self.assertEqual(indexed.cursor, 0)
+                self.assertEqual([x.through for x in progress], [16, 32, 64])
+                self.assertEqual(indexed.seek(29).scripts, expected[29])
+                self.assertEqual(indexed.checkpoint_restore_status, ("disk", 0))
+                self.assertEqual(indexed.seek(67).scripts, expected[67])
+                self.assertEqual(indexed.seek(33).checkpoint_cursor, 32)
+                modified_source = (ReplayScript("indicator", IND+"\n// source changed"), scripts[1])
+                modified = create(bars, modified_source, checkpoint_store=store, max_checkpoints=0)
+                self.assertEqual(modified.seek(32).processed_bars, 32)
+                self.assertNotEqual(modified._provenance_digest(None), indexed._provenance_digest(None))
+                route = indexed._provenance_digest(None)
+                with self.assertRaises(ReplayCancelled):
+                    indexed.prepare_index((1,), authorized_through=64, cancelled=lambda: True)
+                self.assertEqual(indexed.cursor, 33)
+                pack, = Path(tmp).glob("*.tlp")
+                content = bytearray(pack.read_bytes())
+                _, pos, amount = _ENTRY.unpack_from(content, _PACK.size + _ENTRY.size)
+                content[pos + amount - 1] ^= 0xff
+                pack.write_bytes(content)
+                with self.assertRaisesRegex(CheckpointError, "unauthenticated"):
+                    store.get(route, 32)
+                restored = create(bars, scripts, checkpoint_store=store, max_checkpoints=0)
+                result = restored.seek(33)
+                self.assertEqual(result.scripts, expected[33])
+                self.assertEqual(restored.checkpoint_restore_status, ("disk", 1))
+                self.assertEqual(result.checkpoint_cursor, 16)
+
+    def test_cancel_crossing_a_manifest_or_json_block(self):
+        with TemporaryDirectory() as tmp, ReplayCheckpointSegmentStore(tmp, segment_span=32) as store:
+            store.put(ROUTE, 1, {"occupied": "x"*120_000})
+            count = 0
+
+            def cancelled():
+                nonlocal count
+                count += 1
+                return count >= 6
+
+            with self.assertRaises(CheckpointCancelled):
+                store.get(ROUTE, 1, cancelled=cancelled)
+            self.assertEqual(store.get(ROUTE, 1)["occupied"], "x" * 120_000)
+
+    def test_reserved_other_route_never_reuses_cache(self):
+        with TemporaryDirectory() as tmp, ReplayCheckpointSegmentStore(tmp, segment_span=64) as store:
+            for name in ("1", "2"):
+                store.put(name * 64, 10, {"route": name})
+            self.assertEqual(store.get("1"*64, 10)["route"], "1")
+            self.assertEqual(store.get("2"*64, 10)["route"], "2")
+
+
+if __name__ == "__main__":
+    unittest.main()

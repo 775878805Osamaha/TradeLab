@@ -4,6 +4,7 @@ One open entry at a time (pyramiding=1); deliberately accepts at most one
 uncancelled market order per script evaluation. Bar-close evaluations only.
 One flat price entry may be pending in the no-margin profile. A standalone
 limit can be modified without reusing earlier price movement.
+An independent resting-order profile supports bounded OCA groups.
 No routing or intrabar script recalculation. Margin is an opt-in research profile.
 Semantics: https://www.tradingview.com/pine-script-docs/concepts/strategies/
 """
@@ -151,7 +152,7 @@ class BrokerSnapshot:
     equity: Decimal
     new_closed: tuple[ClosedTrade, ...]
     fills: tuple[Fill, ...]
-    pending: tuple[MarketOrder | ExitBracket | PriceOrder, ...]
+    pending: tuple[MarketOrder | ExitBracket | PriceOrder | OcaPriceOrder, ...]
     margin_state: MarginState | None = None
     margin_events: tuple[MarginEvent, ...] = ()
 
@@ -179,6 +180,15 @@ class ExitBracket:
     requested_limit: Decimal | None = None
 
 
+@dataclass(frozen=True)
+class OcaPriceOrder:
+    """Resting strategy.order leg. Group identity is (name, type)."""
+
+    order: PriceOrder
+    group: str
+    oca_type: str
+
+
 class PineBroker:
     """Explicit bar lifecycle; request methods run once per bar, at evaluation."""
 
@@ -190,6 +200,7 @@ class PineBroker:
         self._active = False
         self._pending: MarketOrder | None = None
         self._price_entry: PriceOrder | None = None
+        self._oca_orders: dict[str, OcaPriceOrder] = {}
         self._bracket: ExitBracket | None = None
         # Optional second same-evaluation limit reservation and its raw
         # requested quantity, needed if the first reservation is canceled.
@@ -224,7 +235,7 @@ class PineBroker:
     @property
     def pending_orders(self):
         second = self._secondary_bracket[0] if self._secondary_bracket else None
-        return tuple(x for x in (self._pending,self._bracket,second,self._price_entry) if x is not None)
+        return tuple(x for x in (self._pending,self._bracket,second,self._price_entry) if x is not None) + tuple(self._oca_orders.values())
 
     @property
     def netprofit(self):
@@ -374,9 +385,11 @@ class PineBroker:
             raise PineBrokerError("a pending price bracket requires closed OHLC data")
         if price_entry is not None and None in (high,low,close):
             raise PineBrokerError("a pending price entry requires closed OHLC data")
+        if self._oca_orders and None in (high,low,close):
+            raise PineBrokerError("pending strategy.order legs require closed OHLC data")
         rollback=(self._index,self._active,self._mark,self._pending,self._bracket,self._secondary_bracket,self._price_entry,
                   copy(self._position),len(self._fills),len(self._closed),self._paid_fees,self._net,
-                  self._bar_margin_events) if (bracket is not None or use_margin or price_entry is not None) else None
+                  self._bar_margin_events,self._oca_orders) if (bracket is not None or use_margin or price_entry is not None or self._oca_orders) else None
         try:
             self._bar_margin_events=()
             fill = self._execute_pending(index, price, "open")
@@ -390,10 +403,12 @@ class PineBroker:
                 price_fill = self._match_bracket(index,open_price,high,low,close)
             elif price_entry is not None:
                 price_fill = self._match_price_entry(index,open_price,high,low,close)
+            elif self._oca_orders:
+                price_fill = self._match_oca_orders(index,open_price,high,low,close)
         except PineBrokerError:
             if rollback is not None:
                 (self._index,self._active,self._mark,self._pending,self._bracket,self._secondary_bracket,self._price_entry,self._position,
-                 fills,closed,self._paid_fees,self._net,self._bar_margin_events)=rollback
+                 fills,closed,self._paid_fees,self._net,self._bar_margin_events,self._oca_orders)=rollback
                 del self._fills[fills:]
                 del self._closed[closed:]
             raise
@@ -424,6 +439,7 @@ class PineBroker:
             raise PineBrokerError("orders require a currently open evaluation bar")
 
     def _stage(self, order):
+        self._require_no_oca()
         if self._secondary_bracket is not None:
             raise PineBrokerError("cancel both limit reservations before staging a market order")
         if self._pending is not None:
@@ -433,6 +449,7 @@ class PineBroker:
 
     def entry(self, id, direction, qty=None, *, limit=None, stop=None):
         self._require_eval()
+        self._require_no_oca()
         name = _order_id(id)
         if direction not in ("long", "short"):
             raise PineBrokerError("entry direction must be long or short")
@@ -540,6 +557,128 @@ class PineBroker:
         self._price_entry = result.pending
         return fill
 
+    def _require_no_oca(self):
+        if self._oca_orders:
+            raise PineBrokerError("cancel pending strategy.order legs before using other order profiles")
+
+    def order(self, id, direction, qty=None, *, limit=None, stop=None,
+              oca_name=None, oca_type="strategy.oca.none"):
+        """Fixed-size resting stop or limit, independent of legacy brackets.
+
+        An order can open a single flat position or reduce that position without
+        increasing/flipping it. Unsupported fills fail the entire bar. This does
+        not model exchange partial fills, stop-limits, native same-tick priority,
+        margin, or command-level pyramiding.
+        """
+        self._require_eval()
+        name = _order_id(id)
+        if direction not in ("long", "short"):
+            raise PineBrokerError("order direction must be long or short")
+        if (self.config.margin is not None or self.config.diagnostic_equity_sizing is not None
+                or self.config.limit_verification_ticks or self._price_entry is not None
+                or self._pending is not None or self._bracket is not None):
+            raise PineBrokerError("strategy.order requires an isolated fixed-quantity profile")
+        if (limit is None) == (stop is None):
+            raise PineBrokerError("strategy.order models one resting limit or stop leg")
+        if oca_type not in ("strategy.oca.none", "strategy.oca.cancel", "strategy.oca.reduce"):
+            raise PineBrokerError("unknown strategy.order OCA type")
+        if oca_type != "strategy.oca.none":
+            oca_name = _order_id(oca_name)
+        elif oca_name is not None:
+            _order_id(oca_name)
+        if name in self._oca_orders:
+            raise PineBrokerError("strategy.order amendment is unsupported; cancel the old ID first")
+        if len(self._oca_orders) >= 32:
+            raise PineBrokerError("resting strategy.order profile supports up to 32 live legs")
+        q = self.config.default_qty if qty is None else _number(qty, "order qty")
+        kind = "limit" if limit is not None else "stop"
+        side = "buy" if direction == "long" else "sell"
+        barrier = self._price(limit if kind == "limit" else stop)
+        if self._oca_eligible(kind, side, self._mark, barrier):
+            raise PineBrokerError("marketable strategy.order at submission is unsupported")
+        try:
+            prices = {"limit": barrier} if kind == "limit" else {"stop": barrier}
+            price_order = PriceOrder(name, side, kind, q, self._index, **prices)
+        except PriceOrderError as err:
+            raise PineBrokerError(str(err)) from err
+        self._oca_orders[name] = OcaPriceOrder(price_order, oca_name or "", oca_type)
+        return True
+
+    @staticmethod
+    def _oca_eligible(kind, side, point, barrier):
+        below = (kind == "limit") == (side == "buy")
+        return point <= barrier if below else point >= barrier
+
+    def _oca_path(self, index, points):
+        pending = self._oca_orders.copy()
+        planned = []
+        position = self.position_size
+        previous = None
+        for point in points:
+            if point == previous:
+                continue
+            touched = []
+            for order_id, wrapper in pending.items():
+                order = wrapper.order
+                barrier = order.limit if order.kind == "limit" else order.stop
+                if index > order.submitted_bar and self._oca_eligible(order.kind, order.side, point, barrier):
+                    distance = D(0) if previous is None else abs(barrier-previous)
+                    touched.append((distance, order_id, barrier))
+            touched.sort()
+            for i, (distance, order_id, barrier) in enumerate(touched):
+                if order_id not in pending:
+                    continue
+                # Different intrabar thresholds occur sequentially. Multiple
+                # fills eligible on the same modeled tick require a receipt
+                # defining priority and whether peer cancellation precedes it.
+                if any(other in pending and d == distance for d, other, _ in touched[i+1:]):
+                    raise PineBrokerError("same-tick or opening-gap strategy.order priority is unsupported")
+                wrapper = pending.pop(order_id)
+                order = wrapper.order
+                sign = 1 if order.side == "buy" else -1
+                signed_qty = sign * order.quantity
+                if position and (position * signed_qty > 0 or abs(position) < order.quantity):
+                    raise PineBrokerError("strategy.order addition or position reversal is unsupported")
+                action = "order_exit" if position else "order_entry"
+                position += signed_qty
+                fill = point if previous is None else barrier
+                if order.kind == "stop":
+                    fill += sign * self.config.tick_size * self.config.slippage_ticks
+                    if fill <= 0:
+                        raise PineBrokerError("slippage makes fill price nonpositive")
+                phase = "open" if previous is None else "intrabar"
+                planned.append((MarketOrder(order.id, action, sign, order.quantity, order.submitted_bar),
+                                fill, phase))
+                if wrapper.oca_type == "strategy.oca.none":
+                    continue
+                for peer_id, peer in tuple(pending.items()):
+                    if (peer.group, peer.oca_type) != (wrapper.group, wrapper.oca_type):
+                        continue
+                    left = peer.order.quantity - order.quantity
+                    if wrapper.oca_type == "strategy.oca.cancel" or left <= 0:
+                        del pending[peer_id]
+                    else:
+                        pending[peer_id] = replace(peer, order=replace(peer.order, quantity=left))
+            previous = point
+        return tuple(planned), pending
+
+    def _match_oca_orders(self,index,opening,high,low,closing):
+        try:
+            bar = HistoricalBar(index,opening,high,low,closing)
+        except PriceOrderError as err:
+            raise PineBrokerError(str(err)) from err
+        o,h,l,c = map(self._price, (bar.open,bar.high,bar.low,bar.close))
+        up,down = h-o,o-l
+        points = (o,h,l,c) if up <= down else (o,l,h,c)
+        planned, pending = self._oca_path(index, points)
+        if up == down and h != l and (planned, pending) != self._oca_path(index, (o,l,h,c)):
+            raise PineBrokerError("equidistant OHLC extremes imply different strategy.order outcomes")
+        last = None
+        for order, fill, phase in planned:
+            last = self._apply_fill(order,index,fill,phase)
+        self._oca_orders = pending
+        return last
+
     def close(self, id, qty=None, *, immediately=False):
         self._require_eval()
         name = _order_id(id)
@@ -571,6 +710,7 @@ class PineBroker:
         """
 
         self._require_eval()
+        self._require_no_oca()
         name,source=_order_id(id),_order_id(from_entry)
         p=self._position
         order=self._pending
@@ -725,7 +865,7 @@ class PineBroker:
     def cancel(self, id):
         self._require_eval()
         name = _order_id(id)
-        changed=False
+        changed = self._oca_orders.pop(name, None) is not None
         if self._pending is not None and name == self._pending.id:
             self._pending = None
             changed=True
@@ -750,7 +890,8 @@ class PineBroker:
 
     def cancel_all(self):
         self._require_eval()
-        had_pending = any(x is not None for x in (self._pending,self._bracket,self._price_entry))
+        had_pending = bool(self.pending_orders)
+        self._oca_orders.clear()
         self._pending = None
         self._bracket=None
         self._secondary_bracket=None
@@ -786,7 +927,7 @@ class PineBroker:
 
     def _apply_fill(self,order,index,slipped,phase):
         p=self._position
-        if order.action == "entry":
+        if order.action in ("entry", "order_entry"):
             old_qty = p.quantity if p else D(0)
             new_qty = order.quantity
         else:

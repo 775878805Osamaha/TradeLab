@@ -88,10 +88,8 @@ plot(request.security(sel,"1",request.security("","",close)),"value")'''
             HEAD+body.replace('close)))','close,lookahead=barmerge.lookahead_on)))'),
             HEAD+body.replace('close)))','close),lookahead=barmerge.lookahead_on))'),
             HEAD+body.replace('close)))','ta.sma(close,2))))'),
-            HEAD+body.replace('close)))','request.security("","",close))))'),
             HEAD+body.replace('request.security("","",close)','request.security_lower_tf("","",close)'),
             HEAD+body.replace('request.security("","",close)','[request.security("","",close),close]'),
-            HEAD+'f()=>request.security("EX:SECOND","2",request.security("","",close))\nplot(f())',
         ):
             with self.subTest(bad=bad), self.assertRaises(PineError):
                 compile_pine(bad)

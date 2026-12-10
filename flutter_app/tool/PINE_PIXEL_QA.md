@@ -145,3 +145,52 @@ price-axis fit with the existing chart renderer, **not** approximated
 TradingView bounds. A retained JPEG viewport and JSON cannot establish
 an exact native price transform or lossless RGB pixels. Do not run the
 exact pixel-parity gate on this pair as if those facts were known.
+
+## Stage 19 ruler calibration on the same sealed candles (local only)
+
+The older archived reference can be used to calibrate a **linear geometry
+diagnostic**, but is still ineligible for cross-renderer pixel equality. This
+reuses the original private PNG re-encoding of the JPEG crop (byte and crop
+provenance verified), plus the original sealed OHLCV—not a substitute feed.
+Manually identify chart grid rows and columns using the visible price and UTC
+ruler labels, independently of the candle endpoints. Prepare
+`marks.private.json` with:
+
+- `reference_sha256`: the exact `derived_png_sha256` from the calibrated
+  viewport receipt.
+- `plot_box`: the integer `[left, top, right, bottom]` plot bounds within the
+  derived PNG (excludes axes and secondary chart panes).
+- `price_marks`: at least three measured `[price, y_in_crop]` grid rows.
+- `time_marks`: at least three measured `[bar_open_utc_ms, x_in_crop]` grid
+  columns naming original chronological rows.
+
+The tool verifies visible neutral grid support and constrains the independent
+fits before projecting OHLC values into the original image. Blue and magenta
+overlay dots show projected highs and lows, respectively. RGB-neighbor
+diagnostics are *not* evidence of per-candle raster equality: tight spacing,
+JPEG artifacts, hidden/overlapping pixels and native overlays can all affect
+the search. This grid detector currently supports a light native reference.
+The pure Dart check exercises the exact TradeLab viewport and price
+mathematics, not a Flutter image comparison.
+
+```sh
+umask 077
+python tool/native_chart_geometry.py /private/native-capture /private/calibrated \
+  /private/marks.private.json /private/native-fit
+dart tool/native_ruler_transform_probe.dart \
+  /private/calibrated/private-candidate-render-input.json \
+  /private/native-fit/native-ruler-fit.json
+```
+
+The opt-in Flutter test can produce separate diagnostic before/after captures
+using identical candles and image dimensions: use the earlier command for the
+baseline and then set `TRADELAB_PRIVATE_RULER_FIT=/private/native-fit/native-ruler-fit.json`
+and a fresh `TRADELAB_PRIVATE_CANDIDATE_OUTPUT` file for the fitted candidate.
+Set `TRADELAB_PRIVATE_CANDIDATE_THEME=dark` for a separate dark diagnostic
+render; a light native reference does not verify dark parity. The fitted
+candidate uses the actual candle renderer and two-decimal price axis for the
+pinned 0.01-tick reference. Do not run the strict pixel comparator on this image
+pair: the original chart contains native overlays, a different ruler/pane
+layout and a lossy screenshot, and the exact scale remains unverified.
+Neither the calibration nor the Flutter test enables or replaces the
+production chart.

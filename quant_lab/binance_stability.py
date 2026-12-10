@@ -1,6 +1,7 @@
 """Bounded opt-in Binance Spot stability probe; no orders or account access."""
 import argparse
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 import asyncio, json, math, statistics, time
 from urllib.error import HTTPError, URLError
 from datetime import datetime, timezone
@@ -31,6 +32,10 @@ def _provider_restriction(exc):
             or headers is not None and "Retry-After" in headers)
 
 
+class SnapshotBufferBytes(RuntimeError):
+    """Frames exceeded the bounded bootstrap wire-equivalent budget."""
+
+
 class SnapshotBehindStream(RuntimeError):
     """Public REST responded, but its sequence cannot bridge the captured stream."""
 
@@ -41,8 +46,25 @@ def _bounded_sequence(value):
     return value
 
 
+@dataclass(frozen=True, slots=True)
+class WireDepth:
+    """Decoded public diff paired with the size recorded by its sole wire reader."""
+    data: dict
+    size_bytes: int
+
+
+def _payload(raw):
+    return raw.data if type(raw) is WireDepth else json.loads(raw)
+
+
+def _buffer_byte_size(raw):
+    if type(raw) is WireDepth:
+        return raw.size_bytes
+    return len(raw.encode("utf-8")) if type(raw) is str else len(raw)
+
+
 def _snapshot_sequence_floor(first, gate):
-    payload = json.loads(first)
+    payload = _payload(first)
     if (not isinstance(payload, dict) or payload.get("e") != "depthUpdate"
             or payload.get("s") != gate.symbol or "pu" in payload):
         raise ValueError("unexpected initial Binance diff envelope")
@@ -64,8 +86,18 @@ def _retry_snapshot_error(exc):
     return isinstance(exc, (TimeoutError, ConnectionError))
 
 
+async def _read_timestamped(stream, clock):
+    # A bounded fan-out owns the receive timestamp. Restamping at consumer
+    # dequeue could turn a backlogged frame into a superficially fresh quote.
+    shared_read = getattr(stream, "recv_timestamped", None)
+    if shared_read is not None:
+        return await shared_read()
+    return await stream.recv(), clock()
+
+
 async def fetch_snapshot_buffered(stream, first, attempts, *, snapshot=None,
                                   clock=ms_now, pause=asyncio.sleep, buffer_limit=512,
+                                  buffer_bytes=8*1024*1024,
                                   sequence_floor=None):
     """Keep one ordered/timestamped queue while the same official REST route retries.
 
@@ -102,19 +134,23 @@ async def fetch_snapshot_buffered(stream, first, attempts, *, snapshot=None,
                                  "status": "received"})
                 return raw
 
+    buffered_bytes = _buffer_byte_size(first[0])
+    if buffered_bytes > buffer_bytes:
+        raise SnapshotBufferBytes()
     task = asyncio.create_task(request())
     buffered = [first]
     reader = None
 
-    async def read_timestamped():
-        return await stream.recv(), clock()
-
     try:
         while not task.done() and len(buffered) < buffer_limit:
-            reader = asyncio.create_task(read_timestamped())
+            reader = asyncio.create_task(_read_timestamped(stream, clock))
             await asyncio.wait((task, reader), return_when=asyncio.FIRST_COMPLETED)
             if reader.done():
-                buffered.append(reader.result())
+                entry = reader.result()
+                buffered_bytes += _buffer_byte_size(entry[0])
+                if buffered_bytes > buffer_bytes:
+                    raise SnapshotBufferBytes()
+                buffered.append(entry)
             else:
                 # websockets.recv() is cancellation-safe. Never discard a
                 # completed read if both tasks become ready in the same turn.
@@ -169,8 +205,8 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000):
                 report["handshake_ms"]=(time.monotonic()-started)*1000
                 record("websocket_open")
                 phase="first_diff"
-                first = await asyncio.wait_for(stream.recv(),timeout=5)
-                first_received=ms_now()
+                first, first_received = await asyncio.wait_for(
+                    _read_timestamped(stream, ms_now), timeout=5)
                 record("first_websocket_diff")
                 phase="first_diff_validate"
                 minimum_snapshot = _snapshot_sequence_floor(first, gate)
@@ -203,13 +239,13 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000):
                         idx+=1
                     else:
                         try:
-                            wire=await asyncio.wait_for(stream.recv(),timeout=5)
-                            recv=ms_now()
+                            wire, recv = await asyncio.wait_for(
+                                _read_timestamped(stream, ms_now), timeout=5)
                         except TimeoutError:
                             gate.quote(now_ms=ms_now())
                             report["status"]="unexpected_silence"
                             break
-                    event=json.loads(wire)
+                    event=_payload(wire)
                     report["wire_diffs"]+=1
                     result=gate.update(gen,event,received_at_ms=recv)
                     if result in ("duplicate","old_update"):

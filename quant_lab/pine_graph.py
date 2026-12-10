@@ -124,15 +124,18 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
     known_reference = classify.get
     todo = [(child, 0) for child in values if reference(child)]
     seen = set()
+    add = seen.add
+    append = todo.append
+    pop = todo.pop
     cells = 0
     while todo:
-        value, depth = todo.pop()
+        value, depth = pop()
         identity = id(value)
         if identity in seen:
             continue
         if depth > 32:
             raise PineError("persistent object graph exceeds depth 32")
-        seen.add(identity)
+        add(identity)
         klass = type(value)
 
         if klass is PineObject or klass is PineChartPoint:
@@ -172,9 +175,10 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
         next_depth = depth + 1
         # The graph is visited last-in first-out. Preserve exact child order,
         # including alias multiplicity (important for bounded depth checks).
-        todo.extend([(child, next_depth) for child in children
-                     if (known := known_reference(type(child))) or
-                     (known is None and reference(child))])
+        for child in children:
+            known = known_reference(type(child))
+            if known or (known is None and reference(child)):
+                append((child, next_depth))
     if stats is not None:
         stats.update(cells=cells, references=len(seen))
     return seen

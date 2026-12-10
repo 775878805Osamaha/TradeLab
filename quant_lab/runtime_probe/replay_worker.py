@@ -5,8 +5,10 @@ session; a stale generation cannot mutate it. If a trusted host supplies
 an owner-only checkpoint directory, explicit persist/restore can accelerate
 reopen of the exact frozen inputs after a worker restart.
 """
+import hmac
 import json
 import os
+import re
 import sys
 
 from pine_replay_session import PineReplaySession, ReplayCancelled, ReplayScript
@@ -22,9 +24,17 @@ class ReplayProtocol:
         "seek": {"cursor"},
         "forward": set(), "backward": set(), "pause": set(), "close": set(),
         "resume": {"speed"}, "poll": {"max_steps"}, "persist": set(),
+        "prepare_index": {"targets"},
     }
 
-    def __init__(self, *, checkpoint_store=None):
+    def __init__(self, *, checkpoint_store=None, index_authorization=None):
+        if index_authorization is not None:
+            route, through = index_authorization
+            require(checkpoint_store is not None and type(route) is str
+                    and re.fullmatch(r"[0-9a-f]{64}", route) is not None
+                    and type(through) is int and through > 0,
+                    "invalid trusted Replay index authorization")
+        self._index_authorization = index_authorization
         self._checkpoint_store = checkpoint_store
         self.session = None
         self.generation = 0
@@ -59,7 +69,7 @@ class ReplayProtocol:
         self.session = candidate
         self.generation += 1
 
-    def handle(self, request, *, cancelled=None):
+    def handle(self, request, *, cancelled=None, progress=None):
         try:
             require(type(request) is dict and type(request.get("version")) is int
                     and request["version"] == 1, "invalid Replay protocol version")
@@ -73,6 +83,7 @@ class ReplayProtocol:
                 raise ReplayCancelled("Replay command cancelled")
             projected = None
             stored_bytes = None
+            index_total = None
 
             def validate_frame(frame, drawings):
                 nonlocal projected
@@ -92,6 +103,27 @@ class ReplayProtocol:
                 elif cmd == "persist":
                     require(self._checkpoint_store is not None, "durable Replay is disabled by the host")
                     stored_bytes = session.persist_checkpoint(cancelled=cancelled)
+                elif cmd == "prepare_index":
+                    require(self._index_authorization is not None,
+                            "Replay index preparation is disabled by the host")
+                    route, authorized_through = self._index_authorization
+                    require(type(request["targets"]) is list
+                            and hmac.compare_digest(route, session._provenance_digest(cancelled)),
+                            "Replay index authorization does not match these inputs")
+
+                    def report(receipt):
+                        if progress is not None:
+                            # No indicator frames, market values, or script
+                            # state may be published from the isolated worker.
+                            progress({"version": 1, "event": "index_progress",
+                                      "generation": self.generation,
+                                      "completed": receipt.saved,
+                                      "total": receipt.requested})
+
+                    result = session.prepare_index(
+                        request["targets"], authorized_through=authorized_through,
+                        cancelled=cancelled, progress=report)
+                    index_total = result.saved
                 elif cmd == "seek":
                     session.seek(request["cursor"], cancelled=cancelled, validate_result=validate_frame)
                 elif cmd == "forward":
@@ -112,6 +144,8 @@ class ReplayProtocol:
                       "running": bool(self.session and self.session.running)}
             if stored_bytes is not None:
                 result["checkpoint_bytes"] = stored_bytes
+            if index_total is not None:
+                result["indexed_targets"] = index_total
             require(len(encode(result)) <= MAX_MESSAGE, "Replay response exceeds wire limit")
             return result
         except (OSError, ValueError, RecursionError, OverflowError) as err:
@@ -121,6 +155,10 @@ class ReplayProtocol:
 
 
 def _serve(process):
+    def send(reply):
+        sys.stdout.buffer.write(encode(reply) + b"\n")
+        sys.stdout.buffer.flush()
+
     while line := sys.stdin.buffer.readline(MAX_MESSAGE + 2):
         if len(line) > MAX_MESSAGE + 1 or not line.endswith(b"\n"):
             code = 1
@@ -128,11 +166,10 @@ def _serve(process):
         else:
             code = 0
             try:
-                reply = process.handle(json.loads(line, object_pairs_hook=unique_object))
+                reply = process.handle(json.loads(line, object_pairs_hook=unique_object), progress=send)
             except (ValueError, RecursionError):
                 reply = {"version": 1, "ok": False, "error": {"message": "invalid Replay JSON"}}
-        sys.stdout.buffer.write(encode(reply) + b"\n")
-        sys.stdout.buffer.flush()
+        send(reply)
         if code:
             return code
     return 0
@@ -146,8 +183,24 @@ def main():
         return _serve(ReplayProtocol())
     from pine_replay_checkpoint_store import ReplayCheckpointStore
     try:
-        with ReplayCheckpointStore(directory) as store:
-            return _serve(ReplayProtocol(checkpoint_store=store))
+        policy = os.getenv("TRADELAB_REPLAY_INDEX_AUTHORIZED_PREFIX")
+        if policy is not None:
+            route, _, ceiling = policy.partition(":")
+            require(re.fullmatch(r"[1-9][0-9]{0,8}", ceiling) is not None,
+                    "invalid trusted Replay index prefix")
+            authorization = (route, int(ceiling))
+        else:
+            authorization = None
+        span = os.getenv("TRADELAB_REPLAY_PRIVATE_PACK_SPAN")
+        if span is None:
+            store = ReplayCheckpointStore(directory)
+        else:
+            require(re.fullmatch(r"[1-9][0-9]{0,5}", span) is not None,
+                    "invalid trusted Replay pack span")
+            from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
+            store = ReplayCheckpointSegmentStore(directory, segment_span=int(span))
+        with store:
+            return _serve(ReplayProtocol(checkpoint_store=store, index_authorization=authorization))
     except (OSError, ValueError):
         # The chosen host path itself is not printed into the wire or stderr.
         print("trusted Replay checkpoint store could not be opened", file=sys.stderr)

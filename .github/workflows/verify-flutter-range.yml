@@ -38,6 +38,7 @@ jobs:
         run: |
           set -o pipefail
           dart ../quant_lab/runtime_probe/stage15_replay_smoke.dart "$(command -v python)" "$(realpath ../quant_lab)"
+          TRADELAB_DART_TEST="$(command -v dart)" PYTHONPATH=../quant_lab python -m unittest runtime_probe.test_replay_worker
           PYTHONPATH=../quant_lab python ../quant_lab/runtime_probe/chart_adapter_vector.py | dart tool/test_pine_chart_adapter.dart
       - name: Verify local Pine workspace against the C and Python runtime
         run: TRADELAB_DART="$(command -v dart)" PYTHONPATH=../quant_lab python -m unittest runtime_probe.test_stage16_app_workspace -v

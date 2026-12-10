@@ -118,6 +118,17 @@ class ReplayCheckpointStore:
             raise CheckpointError("Replay checkpoint directory must be owner-only")
         try:
             with self._locked(None):
+                if type(self) is ReplayCheckpointStore:
+                    try:
+                        os.stat(".pack_format", dir_fd=self._fd, follow_symlinks=False)
+                    except FileNotFoundError:
+                        pass
+                    else:
+                        raise CheckpointError("legacy Replay cannot open a packed checkpoint directory")
+                    try:
+                        self._read(".legacy_format", 1)
+                    except FileNotFoundError:
+                        self._write_atomic(".legacy_format", b"1", None)
                 try:
                     self._key = self._read(".seal", 32)
                 except FileNotFoundError:
@@ -231,13 +242,13 @@ class ReplayCheckpointStore:
                     result[name] = (info.st_size, info.st_mtime_ns)
         return result
 
-    def candidates(self, provenance, target, *, cancelled=None):
+    def candidates(self, provenance, target, *, cancelled=None, limit=None):
         _valid_id(provenance, target)
         with self._locked(cancelled):
             entries = self._files(cancelled)
         return tuple(sorted((int(name[65:71]) for name in entries
                             if name.startswith(provenance + ".") and 0 < int(name[65:71]) <= target),
-                            reverse=True))[:self.max_entries]
+                            reverse=True))[:self.max_entries if limit is None else min(limit, self.max_entries)]
 
     def put(self, provenance, cursor, graph, *, cancelled=None):
         _valid_id(provenance, cursor)

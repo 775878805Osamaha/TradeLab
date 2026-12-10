@@ -1,0 +1,29 @@
+//@version=6
+indicator("TradeLab Stage19 v6 Dynamic Routes",overlay=true)
+fetch(string sym, string tf) =>
+    request.security(sym,tf,close,lookahead=barmerge.lookahead_off)
+deep() =>
+    request.security("BINANCE:ETHUSDT","30",
+        request.security("BINANCE:BTCUSDT","15",
+            request.security("BINANCE:ETHUSDT","5",
+                request.security(syminfo.tickerid,timeframe.period,close))))
+deepIdentity() =>
+    request.security("BINANCE:ETHUSDT","30",
+        request.security("BINANCE:BTCUSDT","15",
+            request.security("BINANCE:ETHUSDT","5",
+                request.security(syminfo.tickerid,timeframe.period,syminfo.tickerid + "@" + timeframe.period))))
+bool useBTC = time % 1200000 < 600000
+string tickerId = useBTC ? "BINANCE:BTCUSDT" : "BINANCE:ETHUSDT"
+string interval = time % 600000 == 0 ? "5" : "15"
+float routed = fetch(tickerId,interval)
+float nested = deep()
+string nestedId = deepIdentity()
+[tB5,cB5] = request.security("BINANCE:BTCUSDT","5",[time,close],gaps=barmerge.gaps_on)
+[tB15,cB15] = request.security("BINANCE:BTCUSDT","15",[time,close],gaps=barmerge.gaps_on)
+[tE5,cE5] = request.security("BINANCE:ETHUSDT","5",[time,close],gaps=barmerge.gaps_on)
+[tE15,cE15] = request.security("BINANCE:ETHUSDT","15",[time,close],gaps=barmerge.gaps_on)
+[tE30,cE30] = request.security("BINANCE:ETHUSDT","30",[time,close],gaps=barmerge.gaps_on)
+string row = str.tostring(time,"#")+"|"+tickerId+"|"+interval+"|"+str.tostring(routed,"#.########")+"|"+str.tostring(nested,"#.########")+"|"+(na(nestedId) ? "NaN" : nestedId)+"|"+str.tostring(tB5,"#")+"|"+str.tostring(cB5,"#.########")+"|"+str.tostring(tB15,"#")+"|"+str.tostring(cB15,"#.########")+"|"+str.tostring(tE5,"#")+"|"+str.tostring(cE5,"#.########")+"|"+str.tostring(tE15,"#")+"|"+str.tostring(cE15,"#.########")+"|"+str.tostring(tE30,"#")+"|"+str.tostring(cE30,"#.########")
+if time>=1796680800000 and time<1796695200000 and barstate.isconfirmed
+    log.info("OMXDYN19|"+row)
+plot(routed)

@@ -89,3 +89,20 @@ class DiagnoseTest(unittest.TestCase):
         self.assertEqual(events[3],{"step":"proxy_connect_response","offset_ms":3.0,"status":200})
         self.assertEqual(events[-1],{"step":"target_http_headers","offset_ms":7.0,"status":101})
         self.assertNotRegex(str(events),r"private|secret|192.0.2.99")
+
+
+class OfficialOnlyTest(unittest.TestCase):
+    def test_never_check_control_hosts_or_continue_after_restriction(self):
+        from binance_network_diagnostics import diagnose_binance_routes, TARGETS
+        seen = []
+        def probe(name, seconds, *, phase_events):
+            self.assertTrue(phase_events)
+            self.assertEqual(seconds, 16)
+            seen.append(name)
+            self.assertIn(TARGETS[name].split("/")[2],
+                          {"data-api.binance.vision", "data-stream.binance.vision"})
+            return {"http_status": 451 if len(seen)==3 else 200, "connect_status": 200}
+        report = diagnose_binance_routes(16, probe=probe)
+        self.assertEqual(seen, ["binance_rest","binance_ws","binance_ws_combined"])
+        self.assertTrue(report["stopped_on_provider_or_proxy_restriction"])
+        self.assertFalse(report["provider_live_data_verified"])

@@ -42,6 +42,8 @@ from pine_collections import PineArray, PineCollectionError, ARRAY_FACTORIES, co
 
 _DRAWING_DISPATCH = DRAWING_OPERATIONS | TABLE_OPERATIONS | POINT_OPERATIONS | POINT_DRAWING_OPERATIONS
 _HISTORY_TAGS = frozenset(("history", "dynamic_history"))
+_SCALAR_FIELD_TYPES = {"int": int, "float": float, "bool": bool, "string": str, "color": PineColor}
+_REFERENCE_FIELD_TYPES = frozenset(("line", "box", "label", "table", "chart.point"))
 
 
 @dataclass(frozen=True)
@@ -559,11 +561,11 @@ class PineRuntime:
                 okay=isinstance(value,PinePlotRef) and value.owner is self._plot_owner
             elif dtype=="string" and isinstance(value,PineTicker):
                 okay=True
-            elif dtype in self.schema or dtype in {"line","box","label","table","chart.point"}:
+            elif dtype in self.schema or dtype in _REFERENCE_FIELD_TYPES:
                 okay = value is None or ref_type(value) == dtype
             else:
                 okay = (dtype == "float" and number(value)
-                        or type(value) is {"int": int, "float": float, "bool": bool, "string": str,"color":PineColor}[dtype]
+                        or type(value) is _SCALAR_FIELD_TYPES[dtype]
                         or value is None and (v5 or dtype != "bool"))
             if not okay:
                 raise t.error(f"value does not match supported type {dtype}")
@@ -623,7 +625,7 @@ class PineRuntime:
                                   chart_standard=self.chart_meta.get("chart.is_standard"),
                                   observed_chart=observed,_program=program,_probe=item)
                 if item.tag == "call" and item.value == "request.security":
-                    # Nested selection is compiler-fenced to one pure scalar leg.
+                    # Nested selection is compiler-fenced to a bounded scalar chain.
                     # Share read-only input registries and raw projections, never chart
                     # variables, order/drawing state, or evaluated child series.
                     child.feeds=self.feeds
@@ -664,13 +666,19 @@ class PineRuntime:
             if scoped and (live or request_context is not None
                            or self.observed_chart or args.get("lookahead","off")!="off"):
                 raise t.error("nested requests require closed fixed feeds without external routing or lookahead")
+            if function_depth and (live or self._probe is not None):
+                raise t.error("function-local requests require a chart-level closed execution context")
             if live and (request_context is None or request_observation is None):
                 raise t.error("realtime request merging is not implemented without explicit feed observations")
-            ticker=args["symbol"] or self.chart_symbol
+            wanted_symbol=args["symbol"]
+            wanted_frame=args["timeframe"]
+            if not isinstance(wanted_symbol,(str,PineTicker)) or not isinstance(wanted_frame,str):
+                raise t.error("request symbol and timeframe must be strings")
+            ticker=self.chart_symbol if wanted_symbol=="" else wanted_symbol
             symbol=ticker.symbol if isinstance(ticker,PineTicker) else ticker
             if qualified_ticker is not None and symbol==qualified_ticker:
                 symbol=self.chart_symbol
-            frame=args["timeframe"] or self.chart_timeframe
+            frame=self.chart_timeframe if wanted_frame=="" else wanted_frame
             if not isinstance(symbol,str) or not symbol:
                 raise t.error("request requires a bound symbol")
             try:
@@ -1145,9 +1153,10 @@ class PineRuntime:
                 k=e.value.split(".")[1]
                 if broker is None:
                     raise t.error("strategy emulator unavailable")
-                names={"entry":("id","direction","qty","limit","stop"),"exit":("id","from_entry","qty","stop","limit"),"close":("id","qty","immediately"),
+                names={"entry":("id","direction","qty","limit","stop"),
+                       "order":("id","direction","qty","limit","stop","oca_name","oca_type"),"exit":("id","from_entry","qty","stop","limit"),"close":("id","qty","immediately"),
                        "close_all":("immediately",),"cancel":("id",),"cancel_all":()}[k]
-                required={"entry":2,"exit":2,"close":1,"cancel":1,"close_all":0,"cancel_all":0}[k]
+                required={"entry":2,"order":2,"exit":2,"close":1,"cancel":1,"close_all":0,"cancel_all":0}[k]
                 args,kws=args_values(e.args,t)
                 try:
                     return getattr(broker,k)(**bind_args(args,kws,names,required=required))
@@ -1719,9 +1728,9 @@ class PineRuntime:
                     dtype = value.kind
                 elif dtype is None:
                     raise s.token.error("scalar or reference value required; use destructuring for tuples")
-            if modes[key] == "const" and (dtype.startswith(("array<","map<","matrix<")) or dtype in self.schema or dtype in {"line","box","label","table","chart.point"}):
+            if modes[key] == "const" and (dtype.startswith(("array<","map<","matrix<")) or dtype in self.schema or dtype in _REFERENCE_FIELD_TYPES):
                 raise s.token.error("const reference bindings are not implemented")
-            if modes[key] == "varip" and (dtype in self.schema or dtype in {"line","box","label","table","chart.point"} or dtype.startswith(("map<","matrix<"))):
+            if modes[key] == "varip" and (dtype in self.schema or dtype in _REFERENCE_FIELD_TYPES or dtype.startswith(("map<","matrix<"))):
                 raise s.token.error("varip object fields are not implemented")
             value = typed(value,dtype,s.token)
             current[key], types[key] = value, dtype

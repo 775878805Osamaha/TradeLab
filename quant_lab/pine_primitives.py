@@ -67,6 +67,12 @@ def bind_args(args, kwargs, names, *, required=0, extras=()):
     if len(args) > len(names):
         raise ValueError("too many positional arguments")
     result = dict(zip(names,args))
+    # Positional calls have no gaps: the count alone proves that the
+    # required prefix is bound, without allocating a slice/generator.
+    if not kwargs and required >= 0:
+        if len(args) < min(required, len(names)):
+            raise ValueError("missing required argument")
+        return result
     for key,value in kwargs.items():
         if key in result or key not in names and key not in extras:
             raise ValueError(f"unknown or duplicate argument: {key}")

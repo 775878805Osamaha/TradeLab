@@ -8,15 +8,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_time_ruler.dart';
+import 'package:tradelab_flutter/chart/chart_type_sheet.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 
+import '../tool/native_ruler_calibration.dart';
 import 'pine_full_chart_witness_test.dart'
     show FullWitness, WitnessViewport, loadWitnessFonts;
 
-/// Data-identical candidate only. Nobody supplies guesses for the native price
-/// axis; this test deliberately builds a separate local fit, not a parity gate.
+/// Data-identical candidate; supports local autoscale or a diagnostic fit
+/// to observed native grid marks. Neither mode is a pixel-parity gate.
 final class PrivateCandidate implements WitnessViewport {
   PrivateCandidate({
     required this.candles,
@@ -24,9 +26,10 @@ final class PrivateCandidate implements WitnessViewport {
     required this.height,
     required this.timeframe,
     required this.dataSha256,
+    this.geometry,
   });
 
-  factory PrivateCandidate.read(File input) {
+  factory PrivateCandidate.read(File input, {File? calibration}) {
     final bytes = input.readAsBytesSync();
     if (bytes.length > 2 * 1024 * 1024) {
       throw const FormatException('Private candidate exceeds QA bounds');
@@ -96,6 +99,14 @@ final class PrivateCandidate implements WitnessViewport {
       height: (dims[1] as int).toDouble(),
       timeframe: '$frame',
       dataSha256: dataHash,
+      geometry: calibration == null
+          ? null
+          : NativeRulerCalibration.read(
+              calibration,
+              dataHash,
+              dims[0] as int,
+              dims[1] as int,
+            ),
     );
   }
 
@@ -106,35 +117,71 @@ final class PrivateCandidate implements WitnessViewport {
   @override
   final String timeframe;
   final String dataSha256;
+  final NativeRulerCalibration? geometry;
 
   @override
-  double get plotWidth => width - ChartTimeRulerPainter.axisWidth;
+  double get plotWidth =>
+      geometry?.plotRight ?? width - ChartTimeRulerPainter.axisWidth;
   @override
-  double get priceHeight => height - ChartTimeRulerPainter.height;
+  double get priceHeight =>
+      geometry?.plotBottom ?? height - ChartTimeRulerPainter.height;
   @override
   List<int> get times => candles.map((row) => row.openUtcMs).toList();
-  ChartViewport get viewport =>
-      ChartViewport(barWidth: plotWidth / candles.length);
+  ChartViewport get viewport {
+    final native = geometry;
+    return native == null
+        ? ChartViewport(barWidth: plotWidth / candles.length)
+        : native.viewport(candles.length);
+  }
+
   @override
-  ChartPriceScale get scale => ChartPriceScale.visible(
-    candles.map((row) => row.candle).toList(),
-    viewport,
-    plotWidth,
-    priceHeight,
-  );
+  ChartPriceScale get scale {
+    final native = geometry;
+    if (native != null) {
+      return native.priceScale;
+    }
+    return ChartPriceScale.visible(
+      candles.map((row) => row.candle).toList(),
+      viewport,
+      plotWidth,
+      priceHeight,
+    );
+  }
 }
 
 void main() {
   final input = Platform.environment['TRADELAB_PRIVATE_CANDLE_WITNESS'];
   final output = Platform.environment['TRADELAB_PRIVATE_CANDIDATE_OUTPUT'];
+  final calibration = Platform.environment['TRADELAB_PRIVATE_RULER_FIT'];
+  final theme =
+      Platform.environment['TRADELAB_PRIVATE_CANDIDATE_THEME'] ?? 'light';
   testWidgets('same-OHLC local chart candidate (not parity)', (tester) async {
+    expect(['light', 'dark'], contains(theme));
     final image = await tester.runAsync(() async {
-      final source = PrivateCandidate.read(File(input!));
+      final source = PrivateCandidate.read(
+        File(input!),
+        calibration: calibration == null ? null : File(calibration),
+      );
       await loadWitnessFonts();
       return source;
     });
     expect(image, isNotNull);
     final chart = image!;
+    final fit = chart.geometry;
+    if (fit != null) {
+      for (var i = 0; i < chart.candles.length; i++) {
+        expect(
+          chart.viewport.chartX(
+            index: i,
+            candleCount: chart.candles.length,
+            plotWidth: chart.plotWidth,
+          ),
+          closeTo(fit.firstCenter + i * fit.barSpacing, 1e-9),
+        );
+      }
+      expect(chart.scale.y(fit.priceMax), closeTo(0, 1e-9));
+      expect(chart.scale.y(fit.priceMin), closeTo(chart.priceHeight, 1e-9));
+    }
     final boundary = GlobalKey();
     tester.view.physicalSize = Size(chart.width, chart.height);
     tester.view.devicePixelRatio = 1;
@@ -145,10 +192,17 @@ void main() {
         textDirection: TextDirection.ltr,
         child: RepaintBoundary(
           key: boundary,
-          child: FullWitness(
-            fixture: chart,
-            viewport: chart.viewport,
-            dark: false,
+          child: ColoredBox(
+            color: theme == 'dark' ? const Color(0xff131722) : Colors.white,
+            child: FullWitness(
+              fixture: chart,
+              viewport: chart.viewport,
+              dark: theme == 'dark',
+              chartKind: fit == null
+                  ? ChartKind.hollowCandles
+                  : ChartKind.candles,
+              decimalPlaces: fit == null ? null : 2,
+            ),
           ),
         ),
       ),
@@ -172,7 +226,12 @@ void main() {
         }
         await target.writeAsBytes(bytes, flush: true);
         final receipt = {
-          'scope': 'same sealed OHLCV, local-only fit, no native pixel parity',
+          'scope': 'same sealed OHLCV, no native pixel parity',
+          'theme': theme,
+          'approximate_ruler_fit': fit != null,
+          'bar_spacing': chart.viewport.barWidth,
+          'plot_width': chart.plotWidth,
+          'plot_height': chart.priceHeight,
           'output_sha256': sha256.convert(bytes).toString(),
           'source_sha256': chart.dataSha256,
           'candles': chart.candles.length,

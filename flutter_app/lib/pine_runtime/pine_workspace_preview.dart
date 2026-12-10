@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'pine_chart_adapter.dart';
 import 'pine_editor_preview.dart';
 import 'pine_models.dart';
+import 'pine_replay_index_preview.dart';
 import 'pine_runtime_service.dart';
 import 'pine_strategy_report.dart';
 import 'pine_workspace.dart';
@@ -23,6 +24,7 @@ class PineWorkspacePreview extends StatefulWidget {
     this.feeds = const [],
     this.mode = PineMode.historical,
     this.cursorExclusive,
+    this.replayIndexPlan,
   });
 
   final PineRuntimeService service;
@@ -32,6 +34,7 @@ class PineWorkspacePreview extends StatefulWidget {
   final List<PineFeed> feeds;
   final PineMode mode;
   final int? cursorExclusive;
+  final PineReplayIndexPlan? replayIndexPlan;
 
   @override
   State<PineWorkspacePreview> createState() => _WorkspacePreviewState();
@@ -72,6 +75,7 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
         oldWidget.timeframe != widget.timeframe ||
         oldWidget.mode != widget.mode ||
         oldWidget.cursorExclusive != widget.cursorExclusive ||
+        !identical(oldWidget.replayIndexPlan, widget.replayIndexPlan) ||
         !identical(oldWidget.candles, widget.candles) ||
         !identical(oldWidget.feeds, widget.feeds) ||
         oldWidget.store != widget.store) {
@@ -194,6 +198,17 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
       children: [
         const Text('مساحة Pine المحلية التجريبية'),
         Text('${widget.symbol} · ${widget.timeframe}'),
+        if (widget.mode == PineMode.replay)
+          if (widget.replayIndexPlan case final plan?)
+            PineReplayIndexPreview(
+              key: ValueKey((
+                widget.symbol,
+                widget.timeframe,
+                widget.candles,
+                widget.feeds,
+              )),
+              plan: plan,
+            ),
         if (_error case final error?) SelectableText(error),
         if (_saving || _running) const LinearProgressIndicator(),
         if (workspace == null && !_saving)
