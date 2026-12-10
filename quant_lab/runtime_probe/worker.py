@@ -26,7 +26,7 @@ def main():
             return 1
         try:
             request = json.loads(line, object_pairs_hook=unique_object)
-            result = execute(request)
+            result = execute(request, cache_program=True)
         except (ValueError, RecursionError):
             result = {"version": VERSION, "ok": False,
                       "error": {"phase": "decode", "message": "invalid JSON request"}}

@@ -5,6 +5,7 @@ ordinary graph guard after evaluation: structural sharing does not make
 reachable Pine cells free, nor does it relax alias/depth validation.
 """
 from pine_collections import PineArray
+from pine_compact_fields import CompactFields
 from pine_graph import same_persistence_topology
 from pine_tabular_collections import PineMap, PineMatrix
 
@@ -30,7 +31,8 @@ class ObjectMutationJournal:
         self._undo[id(storage)] = (storage, storage.copy())
 
     def record_fields(self, owner):
-        self._save(owner, owner.fields)
+        fields = owner.fields
+        self._save(owner, fields._cells if type(fields) is CompactFields else fields)
 
     def record_collection(self, owner, method):
         if type(owner) is PineArray and method in _ARRAY_WRITES:

@@ -7,12 +7,10 @@ An application can recover a crashed process by reopening the frozen inputs.
 import json
 import sys
 
-from pine_frontend import PineError
 from pine_replay_session import PineReplaySession, ReplayCancelled, ReplayScript
 from pine_runtime import Bar
-from pine_strategy import PineBrokerError
 
-from .contract import ContractError, MAX_MESSAGE, encode, require, to_wire, validate
+from .contract import MAX_MESSAGE, encode, require, to_wire, validate
 from .worker import unique_object
 
 
@@ -69,7 +67,15 @@ class ReplayProtocol:
                     "stale Replay generation")
             if cancelled is not None and cancelled():
                 raise ReplayCancelled("Replay command cancelled")
-            frame = None
+            projected = None
+
+            def validate_frame(frame, drawings):
+                nonlocal projected
+                projected = {"version": 1, "ok": True, "generation": self.generation,
+                             "cursor": frame.cursor, "length": self.session.length,
+                             "running": self.session.running and frame.cursor < self.session.length,
+                             "frame": to_wire(frame), "drawings": to_wire(drawings)}
+                require(len(encode(projected)) <= MAX_MESSAGE, "Replay response exceeds wire limit")
             if cmd == "open":
                 self._open(request)
             else:
@@ -79,27 +85,26 @@ class ReplayProtocol:
                     self.session, self.keys = None, ()
                     self.generation += 1
                 elif cmd == "seek":
-                    frame = session.seek(request["cursor"], cancelled=cancelled)
+                    session.seek(request["cursor"], cancelled=cancelled, validate_result=validate_frame)
                 elif cmd == "forward":
-                    frame = session.forward(cancelled=cancelled)
+                    session.forward(cancelled=cancelled, validate_result=validate_frame)
                 elif cmd == "backward":
-                    frame = session.backward(cancelled=cancelled)
+                    session.backward(cancelled=cancelled, validate_result=validate_frame)
                 elif cmd == "pause":
                     session.pause()
                 elif cmd == "resume":
                     session.resume(speed=request["speed"])
                 else:
-                    frame = session.play_due(max_steps=request["max_steps"], cancelled=cancelled)
+                    session.play_due(max_steps=request["max_steps"], cancelled=cancelled, validate_result=validate_frame)
+            if projected is not None:
+                return projected
             result = {"version": 1, "ok": True, "generation": self.generation,
                       "cursor": self.session.cursor if self.session else None,
                       "length": self.session.length if self.session else None,
                       "running": bool(self.session and self.session.running)}
-            if frame is not None:
-                result["frame"] = to_wire(frame)
-                result["drawings"] = {key: to_wire(self.session.drawings(key)) for key in self.keys}
             require(len(encode(result)) <= MAX_MESSAGE, "Replay response exceeds wire limit")
             return result
-        except (ContractError, PineError, PineBrokerError, RecursionError, UnicodeError, OverflowError) as err:
+        except (ValueError, RecursionError, OverflowError) as err:
             return {"version": 1, "ok": False, "generation": self.generation,
                     "cursor": self.session.cursor if self.session else None,
                     "error": {"type": type(err).__name__, "message": str(err)[:512]}}

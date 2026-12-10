@@ -1,13 +1,14 @@
 """Versioned offline-only Pine boundary prototype. No order transmission."""
 from dataclasses import fields, is_dataclass
 from decimal import Decimal
+from functools import lru_cache
 import hashlib
 import json
 import math
 import re
 import time
 
-from pine_frontend import PineError
+from pine_frontend import PineError, compile_pine
 from pine_runtime import Bar, PineRuntime
 from pine_strategy import PineBrokerError
 
@@ -148,8 +149,14 @@ def percentile(sorted_samples, p):
     return sorted_samples[math.ceil(len(sorted_samples) * p) - 1]
 
 
-def execute(request, *, cancelled=None):
-    """A request owns one engine instance and is discarded on failure."""
+@lru_cache(maxsize=4)
+def _cached_program(source):
+    """Store only successful immutable ASTs, keyed by the exact source text."""
+    return compile_pine(source)
+
+
+def execute(request, *, cancelled=None, cache_program=False):
+    """A request owns its engine; local workers may reuse a bounded AST."""
     phase, index = "validation", None
     wire_version = 2 if type(request) is dict and type(request.get("version")) is int and request["version"] == 2 else VERSION
     try:
@@ -159,9 +166,11 @@ def execute(request, *, cancelled=None):
         source, context, rows = request["script"], request["context"], request["updates"]
         phase = "compile"
         before = time.perf_counter_ns()
+        program = _cached_program(source) if cache_program else None
+        check_cancelled(cancelled)
         engine = PineRuntime(source, inputs=request["inputs"], chart_symbol=context["symbol"],
                              chart_timeframe=context["timeframe"], statement_budget=context["statement_budget"],
-                             audit_strategy=True, allow_future=False, feeds=feeds)
+                             audit_strategy=True, allow_future=False, feeds=feeds, _program=program)
         compiled = time.perf_counter_ns()
         phase = "execution"
         digest, latencies = hashlib.sha256(), []

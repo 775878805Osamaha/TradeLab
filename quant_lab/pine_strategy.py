@@ -409,7 +409,7 @@ class PineBroker:
         if self._pending and (self.config.process_orders_on_close or self._pending.immediately):
             fill = self._execute_pending(index, price, "close")
         if self.config.process_orders_on_close and self._price_entry is not None:
-            fill = self._match_close_limit_entry(index, price) or fill
+            fill = self._match_close_price_entry(index, price) or fill
         self._mark, self._active = price, False
         return fill
 
@@ -434,14 +434,17 @@ class PineBroker:
         previous = self._price_entry
         if previous is not None and not (
                 previous.id == name and previous.side == ("buy" if sign > 0 else "sell")
-                and previous.kind == "limit" and limit is not None and stop is None):
+                and ((previous.kind == "limit" and limit is not None and stop is None)
+                     or (previous.kind == "stop" and stop is not None and limit is None
+                         and self.config.process_orders_on_close))):
             raise PineBrokerError("cancel the pending price entry before staging another entry")
         if limit is not None or stop is not None:
             if (self.config.margin is not None or sizing is not None or self._pending is not None
                     or self._bracket is not None or self._position is not None):
                 raise PineBrokerError("price entry requires a flat fixed-quantity broker without margin or competing orders")
-            if self.config.process_orders_on_close and (stop is not None or self.config.limit_verification_ticks):
-                raise PineBrokerError("on-close price entries support only limits without verification ticks")
+            if self.config.process_orders_on_close and (
+                    (stop is not None and limit is not None) or self.config.limit_verification_ticks):
+                raise PineBrokerError("on-close price entries support only limits or stops without verification ticks")
             quantity = self.config.default_qty if explicit is None else explicit
             return self._stage_price_entry(name, sign, quantity, limit, stop, previous)
         if self._position and self._position.direction == sign:
@@ -483,13 +486,20 @@ class PineBroker:
         self._price_entry = order
         return True
 
-    def _match_close_limit_entry(self, index, price):
+    def _match_close_price_entry(self, index, price):
         # The extra processing tick sees only the actual current close, not
         # any highs/lows which occurred before the order existed.
         order = self._price_entry
-        if order.kind != "limit" or self.config.limit_verification_ticks:
-            raise PineBrokerError("on-close price entries support only limits without verification ticks")
+        if order.kind not in ("limit", "stop") or self.config.limit_verification_ticks:
+            raise PineBrokerError("on-close price entries support only limits or stops without verification ticks")
         sign = 1 if order.side == "buy" else -1
+        if order.kind == "stop":
+            # Only still-unmarketable stops are covered on the close tick.
+            # A direct caller must supply the actual close mark before staging.
+            # Historical OHLC on the next bar activates a pending stop as usual.
+            if (price - order.stop) * sign >= 0:
+                raise PineBrokerError("marketable stop on the close tick is unsupported")
+            return None
         if (price - order.limit) * sign > 0:
             return None
         result = self._apply_fill(MarketOrder(order.id, "entry", sign, order.quantity, order.submitted_bar),

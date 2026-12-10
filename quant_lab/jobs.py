@@ -10,6 +10,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from dataclasses import dataclass
 from hashlib import sha256
+from hmac import compare_digest
 import json
 import math
 import re
@@ -84,6 +85,12 @@ class JobQueue:
                 event_id INTEGER PRIMARY KEY, job_id TEXT NOT NULL REFERENCES research_jobs,
                 generation INTEGER NOT NULL, event TEXT NOT NULL, at REAL NOT NULL
             )""")
+            db.execute("""CREATE TABLE IF NOT EXISTS research_job_completion (
+                job_id TEXT PRIMARY KEY REFERENCES research_jobs,
+                generation INTEGER NOT NULL, token_digest TEXT NOT NULL
+            )""")
+            db.execute("CREATE INDEX IF NOT EXISTS research_jobs_running_expiry "
+                       "ON research_jobs(lease_until) WHERE state='running'")
             db.execute("CREATE INDEX IF NOT EXISTS research_jobs_claim "
                        "ON research_jobs(state, kind, created_at, job_id)")
 
@@ -208,18 +215,40 @@ class JobQueue:
         _match(_HASH, checkpoint_sha256, "checkpoint SHA-256")
         with self._transaction() as db:
             now = self._now()
-            self._active(db, lease, now)
+            row = self._active(db, lease, now)
+            if row["checkpoint_sha256"] == checkpoint_sha256:
+                return
             db.execute("UPDATE research_jobs SET checkpoint_sha256=? WHERE job_id=?",
                        (checkpoint_sha256, lease.job_id))
             self._audit(db, lease.job_id, lease.generation, "checkpoint", now)
 
     def complete(self, lease, result_sha256):
+        """Publish once; accept an exact retry by the original committing worker.
+
+        A lost response after COMMIT must not require recomputing the job.
+        The durable receipt keeps a digest, never the authority token itself.
+        Expired/replaced workers and divergent results cannot reuse it.
+        """
         _match(_HASH, result_sha256, "result SHA-256")
+        if not isinstance(lease, Lease):
+            raise TypeError("a lease is required")
+        token_digest = sha256(lease.token.encode("ascii")).hexdigest()
         with self._transaction() as db:
+            existing = db.execute("""SELECT c.generation,c.token_digest,j.result_sha256
+                FROM research_job_completion c JOIN research_jobs j USING(job_id)
+                WHERE c.job_id=? AND j.state='completed'""", (lease.job_id,)).fetchone()
+            if existing is not None:
+                if (existing["generation"] == lease.generation
+                        and compare_digest(existing["token_digest"], token_digest)
+                        and compare_digest(existing["result_sha256"], result_sha256)):
+                    return
+                raise StaleLease("published completion does not match this lease/result")
             now = self._now()
             self._active(db, lease, now)
             db.execute("""UPDATE research_jobs SET state='completed', result_sha256=?,
                 lease_token=NULL, lease_until=NULL WHERE job_id=?""", (result_sha256,lease.job_id))
+            db.execute("INSERT INTO research_job_completion VALUES(?,?,?)",
+                       (lease.job_id, lease.generation, token_digest))
             self._audit(db, lease.job_id, lease.generation, "completed", now)
 
     def fail(self, lease, *, retryable=True):

@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from pathlib import Path
 import tempfile
 import threading
@@ -113,6 +114,40 @@ class ResearchJobTests(unittest.TestCase):
         self.assertEqual(self.queue.status(id1)["state"], "failed")
         with self.assertRaises(StaleLease):
             self.queue.complete(last, self.result)
+
+    def test_concurrent_completion_retries_are_logically_once_and_survive_restart(self):
+        job_id = self.add()
+        lease = self.queue.claim(4)
+        self.queue.checkpoint(lease, self.checkpoint)
+        self.queue.checkpoint(lease, self.checkpoint)
+        barrier = threading.Barrier(5)
+        def finish(_):
+            q = JobQueue(self.path, clock=lambda: self.now)
+            barrier.wait(timeout=5)
+            q.complete(lease, self.result)
+        with ThreadPoolExecutor(max_workers=5) as pool:
+            list(pool.map(finish, range(5)))
+        self.now += 200
+        reopened = JobQueue(self.path, clock=lambda: self.now)
+        reopened.complete(lease, self.result)
+        self.assertEqual(reopened.status(job_id)["result_sha256"], self.result)
+        self.assertEqual([row["event"] for row in reopened.audit(job_id)],
+                         ["queued", "claimed", "checkpoint", "completed"])
+        with self.assertRaises(StaleLease):
+            reopened.complete(lease, "e" * 64)
+        with self.assertRaises(StaleLease):
+            reopened.complete(replace(lease, token="0" * 32), self.result)
+        self.assertNotIn(lease.token, repr(reopened.audit(job_id)))
+
+    def test_prior_generation_cannot_ack_retry_after_reassigned_worker_completes(self):
+        job_id = self.add()
+        stale = self.queue.claim(1)
+        self.now += 1
+        current = self.queue.claim(4)
+        self.assertEqual(stale.job_id, job_id)
+        self.queue.complete(current, self.result)
+        with self.assertRaises(StaleLease):
+            self.queue.complete(stale, self.result)
 
     def test_worker_callback_outside_db_transaction(self):
         reserved = self.add("leave-for-worker")

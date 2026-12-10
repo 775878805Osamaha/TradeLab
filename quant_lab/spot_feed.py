@@ -24,6 +24,12 @@ class Quote:
     ask: Decimal
 
 
+def validate_symbol(symbol):
+    if not isinstance(symbol, str) or _SYMBOL.fullmatch(symbol) is None:
+        raise ValueError("explicit Binance Spot symbol required")
+    return symbol
+
+
 def _integer(value):
     if type(value) is not int or not 0 <= value <= 2**63-1:
         raise ValueError("expected bounded integer")
@@ -53,20 +59,36 @@ def _valid_book(bids, asks):
                 and max(bids)<min(asks))
 
 
+def _apply_side(book, updates, best, extreme):
+    """Update the price levels and recover the best only if it was removed."""
+    candidate = best
+    for price, size in updates.items():
+        if size:
+            book[price] = size
+            candidate = price if candidate is None else extreme(price, candidate)
+        else:
+            book.pop(price, None)
+    if candidate is not None and candidate in book:
+        return candidate
+    return extreme(book, default=None)
+
+
 class SpotDepthGate:
     def __init__(self, symbol, *, max_age_ms=5000, max_future_ms=500):
-        if not isinstance(symbol,str) or _SYMBOL.fullmatch(symbol) is None:
-            raise ValueError("explicit Binance Spot symbol required")
+        validate_symbol(symbol)
         if not 1<=_integer(max_age_ms)<=60000 or not 0<=_integer(max_future_ms)<=5000:
             raise ValueError("invalid timing bound")
         self.symbol=symbol
         self.max_age_ms=max_age_ms
         self.max_future_ms=max_future_ms
         self.generation=0
+        # Keep the last published sequence across transport generations.
+        self._published_sequence=None
         self.reason="disconnected"
         self._clear()
 
     def _clear(self):
+        self.reason_detail=None
         self._bids={}
         self._asks={}
         self._sequence=None
@@ -75,6 +97,7 @@ class SpotDepthGate:
         self._snapshot_time=None
         self._accepted=None
         self._bid_floor=self._ask_ceiling=None
+        self._best_bid=self._best_ask=None
 
     def disconnect(self, reason="disconnected"):
         self.generation+=1
@@ -98,10 +121,14 @@ class SpotDepthGate:
         except (KeyError,TypeError,ValueError):
             self.disconnect("invalid_snapshot")
             return False
+        if self._published_sequence is not None and seq < self._published_sequence:
+            self.disconnect("snapshot_sequence_regression")
+            return False
         self._bids,self._asks=bids,asks
         # REST depth is truncated. Never promote a new quote outside the
         # range the snapshot actually covered after its known levels vanish.
         self._bid_floor,self._ask_ceiling=min(bids),max(asks)
+        self._best_bid,self._best_ask=max(bids),min(asks)
         self._sequence=seq
         self._snapshot_time=now
         self.reason="diff_required"
@@ -138,17 +165,23 @@ class SpotDepthGate:
             if first>self._sequence+1:
                 self.disconnect("sequence_gap")
                 return "sequence_gap"
-            for book,updates in zip((self._bids,self._asks),sides):
-                for price,size in updates.items():
-                    if size:
-                        book[price]=size
-                    else:
-                        book.pop(price,None)
-            if (not _valid_book(self._bids,self._asks)
-                    or max(self._bids)<self._bid_floor or min(self._asks)>self._ask_ceiling):
+            bid = _apply_side(self._bids, sides[0], self._best_bid, max)
+            ask = _apply_side(self._asks, sides[1], self._best_ask, min)
+            problem = None
+            if bid is None or ask is None:
+                problem = "empty_book_side"
+            elif bid >= ask:
+                problem = "crossed_book"
+            elif len(self._bids) > _MAX_LEVELS or len(self._asks) > _MAX_LEVELS:
+                problem = "book_level_limit"
+            elif bid < self._bid_floor or ask > self._ask_ceiling:
+                problem = "outside_snapshot_coverage"
+            if problem is not None:
                 self.disconnect("invalid_or_exhausted_book")
+                self.reason_detail = problem
                 return "invalid_or_exhausted_book"
             self._sequence,self._event,self._received=last,event,now
+            self._best_bid,self._best_ask=bid,ask
             self._accepted=fingerprint
             self.reason="ready"
             return "applied"
@@ -163,8 +196,9 @@ class SpotDepthGate:
         if now<self._received or max(now-self._received,now-self._event)>self.max_age_ms:
             self.disconnect("heartbeat_expired")
             return None
+        self._published_sequence=self._sequence
         return Quote(self.symbol,self._sequence,self._received,self._event,
-                     max(self._bids),min(self._asks))
+                     self._best_bid,self._best_ask)
 
 
 def cryptofeed_depth_callback(gate, generation):

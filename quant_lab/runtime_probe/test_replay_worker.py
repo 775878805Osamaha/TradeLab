@@ -65,3 +65,15 @@ class ReplayWorkerTests(unittest.TestCase):
         self.assertFalse(p.handle(invalid)["ok"])
         self.assertFalse(p.handle(req("open", 0))["ok"])
         self.assertFalse(p.handle({"version":True,"command":"close","generation":0})["ok"])
+
+    def test_unpublishable_wire_projection_does_not_advance_server(self):
+        from unittest.mock import patch
+        p = ReplayProtocol()
+        self.assertTrue(p.handle(open_req())["ok"])
+        self.assertEqual(p.handle(req("seek", cursor=10))["cursor"], 10)
+        with patch("runtime_probe.replay_worker.MAX_MESSAGE", 128):
+            failed = p.handle(req("seek", cursor=27))
+        self.assertFalse(failed["ok"])
+        self.assertIn("wire limit", failed["error"]["message"])
+        self.assertEqual(failed["cursor"], 10)
+        self.assertEqual(p.handle(req("forward"))["cursor"], 11)

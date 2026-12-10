@@ -7,6 +7,7 @@ Pine lengths, missing pivot-window values, and vendor tie/gap details have
 not been verified. Documentation: TradingView Pine Script v6 reference.
 """
 from collections import deque
+from copy import deepcopy
 from math import fsum, isfinite
 
 
@@ -33,6 +34,18 @@ class _Average:
         self.kind, self.length = kind, length
         self.window = deque(maxlen=length)
         self.result = None
+
+    def __deepcopy__(self, memo):
+        # The rolling window contains only validated scalar samples. Keep it
+        # independent without the generic per-item reconstruction protocol.
+        clone = object.__new__(type(self))
+        memo[id(self)] = clone
+        if type(self) is _Average and self.__dict__.keys() == {"kind", "length", "window", "result"}:
+            clone.__dict__ = self.__dict__.copy()
+            clone.window = self.window.copy()
+        else:
+            clone.__dict__ = deepcopy(self.__dict__, memo)
+        return clone
 
     def add(self, sample):
         if sample is None:
@@ -66,6 +79,20 @@ class TACall:
         self._values = None
         self._average = self._loss_average = None
         self._previous = None
+
+    def __deepcopy__(self, memo):
+        clone = object.__new__(type(self))
+        memo[id(self)] = clone
+        expected = {"name", "_widths", "_values", "_average", "_loss_average", "_previous"}
+        if type(self) is TACall and self.__dict__.keys() == expected:
+            clone.__dict__ = self.__dict__.copy()
+            if self._values is not None:
+                clone._values = self._values.copy()
+            clone._average = deepcopy(self._average, memo)
+            clone._loss_average = deepcopy(self._loss_average, memo)
+        else:
+            clone.__dict__ = deepcopy(self.__dict__, memo)
+        return clone
 
     def _configure(self, capacities, *, allow_zero=False, window=None):
         minimum = 0 if allow_zero else 1

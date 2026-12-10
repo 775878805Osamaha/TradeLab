@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 
 from pine_collections import PineArray
+from pine_compact_fields import CompactFields
 from pine_drawings import PineDrawingRef
 from pine_frontend import PineError
 from pine_table_point import PineChartPoint
@@ -69,6 +70,8 @@ class PineObject:
 
 
 _REFERENCE_TYPES = (PineObject, PineArray, PineMap, PineMatrix, PineDrawingRef, PineChartPoint)
+_EXACT_REFERENCES = frozenset(_REFERENCE_TYPES)
+_EXACT_SCALARS = _ATOMIC | {bytes, complex, tuple, list, dict, set, frozenset}
 DEFAULT_PERSISTENT_CELLS = 100_000
 # Explicit, bounded opt-in for isolated offline replay. Never implied by a
 # script, remote request context, account setting, or statement budget.
@@ -105,9 +108,21 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
     same last-in-first-out order as the original VM validator.
     """
     check_cell_budget(cell_budget)
-    refs = _REFERENCE_TYPES
-    atoms = _ATOMIC
-    todo = [(child, 0) for child in values if isinstance(child, refs)]
+    # Resolve extensions once per encountered Python type. Exact runtime
+    # classes account for all normal Pine values; subclass fallbacks preserve
+    # custom collection views and the original resource/depth semantics.
+    classify = dict.fromkeys(_EXACT_REFERENCES, True)
+    classify.update(dict.fromkeys(_EXACT_SCALARS, False))
+
+    def reference(value):
+        klass = type(value)
+        known = classify.get(klass)
+        if known is None:
+            known = classify[klass] = isinstance(value, _REFERENCE_TYPES)
+        return known
+
+    known_reference = classify.get
+    todo = [(child, 0) for child in values if reference(child)]
     seen = set()
     cells = 0
     while todo:
@@ -118,11 +133,25 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
         if depth > 32:
             raise PineError("persistent object graph exceeds depth 32")
         seen.add(identity)
+        klass = type(value)
 
-        if isinstance(value, (PineObject, PineChartPoint)):
-            children = value.fields.values()
-        elif type(value) is PineMap:
+        if klass is PineObject or klass is PineChartPoint:
+            fields = value.fields
+            children = fields._cells if type(fields) is CompactFields else fields.values()
+        elif klass is PineArray:
+            if value._kind in _FLAT_ARRAY_TYPES:
+                cells += len(value._items)
+                if cells > cell_budget:
+                    raise PineError(f"persistent object graph exceeds {cell_budget} cells")
+                continue
+            children = value._items
+        elif klass is PineMap:
             children = value._pairs.values()
+        elif klass is PineDrawingRef:
+            continue
+        elif isinstance(value, (PineObject, PineChartPoint)):
+            fields = value.fields
+            children = fields._cells if type(fields) is CompactFields else fields.values()
         elif isinstance(value, PineMap):
             children = tuple(child for _, child in value.entries)
         elif isinstance(value, PineMatrix):
@@ -135,14 +164,17 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
                 raise PineError(f"persistent object graph exceeds {cell_budget} cells")
             continue
         else:
-            children = value._items if type(value) is PineArray else value.values
+            children = value.values
 
         cells += len(children)
         if cells > cell_budget:
             raise PineError(f"persistent object graph exceeds {cell_budget} cells")
         next_depth = depth + 1
-        todo.extend((child, next_depth) for child in children
-                    if type(child) not in atoms and isinstance(child, refs))
+        # The graph is visited last-in first-out. Preserve exact child order,
+        # including alias multiplicity (important for bounded depth checks).
+        todo.extend([(child, next_depth) for child in children
+                     if (known := known_reference(type(child))) or
+                     (known is None and reference(child))])
     if stats is not None:
         stats.update(cells=cells, references=len(seen))
     return seen

@@ -11,4 +11,4 @@ def handle(payload, cancelled):
     except (UnicodeError, ValueError, RecursionError):
         return encode({"version": VERSION, "ok": False,
                        "error": {"phase": "decode", "message": "invalid JSON request"}})
-    return encode(execute(request, cancelled=cancelled))
+    return encode(execute(request, cancelled=cancelled, cache_program=True))

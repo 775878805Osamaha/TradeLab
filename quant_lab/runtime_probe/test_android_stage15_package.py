@@ -3,7 +3,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from runtime_probe.android_stage15_package import inspect, inventory, pine_only_sqlite, stage
+from runtime_probe.android_stage15_package import (
+    cpython_test_suite_path, inspect, inventory, pine_only_sqlite, stage,
+)
 from runtime_probe.android_stage12_bundle import digest
 
 
@@ -76,6 +78,14 @@ class AndroidPackageTest(unittest.TestCase):
             "python3.14/lib-dynload/_sqlite3.cpython-314-aarch64-linux-android.so"))
         self.assertFalse(pine_only_sqlite("python3.14/lib-dynload/_sqlite3-custom.so"))
         self.assertFalse(pine_only_sqlite("libssl_python.so"))
+
+    def test_slim_profile_omits_only_cpython_test_tree(self):
+        self.assertTrue(cpython_test_suite_path("python3.14/test/libregrtest/main.py"))
+        self.assertTrue(cpython_test_suite_path("python3.14/test/certdata/fixture.pem"))
+        for name in ("python3.14/test.py", "python3.14/testdata/file.txt",
+                     "python3.14/unittest/test/test_case.py",
+                     "python3.14/encodings/__init__.py", "python3.14/lib-dynload/_json.so"):
+            self.assertFalse(cpython_test_suite_path(name))
 
     def test_atomic_materialization_checks_every_file_after_copy(self):
         with tempfile.TemporaryDirectory() as folder:

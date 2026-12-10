@@ -39,3 +39,32 @@ build an APK, trading/risk wiring, or device performance claim. The host
 Dart tests compile the repository C bridge and compare actual application-path
 outputs with direct Python interpreter digests. The widget test runs on the
 Flutter no-APK CI workflow.
+
+### Phase 16: local script workspace (opt-in)
+
+Mount `PineWorkspacePreview` explicitly, supplying the existing app-owned
+offline `PineRuntimeService`, an app-private `PineWorkspaceStore` file, and the
+symbol/timeframe/candles already available to the caller. This widget is not
+registered in any application route and does not modify the production chart.
+
+- The store saves Pine source, local ID/title, lane kind, enabled flag and
+  scalar input overrides using a bounded, versioned JSON file and atomic
+  replacement on Android/Linux. Use one store owner per file. Invalid data
+  fails closed and is retained; no market data or execution state is stored.
+- The manager evaluates up to four enabled scripts using the existing pool
+  with separate lanes. It drops stale generations on edits, context switch
+  or cancellation, and isolates one lane's compile error. Replay-compatible
+  calls submit only the supplied cursor prefix. Returned chart runs can use
+  the existing marker/drawing adapter without running Pine twice.
+- The paper panel uses confirmed, post-fill broker receipts, preserves decimal
+  values, and shows fills, closes and a time-scaled equity curve. It does not
+  infer intrabar drawdown or send orders.
+- The current event interface remains capped at 256 updates per batch.
+  This editor doesn't retain a realtime engine or reuse replay checkpoints;
+  this is not a long-window Strategy Tester or an Android build.
+
+Linux acceptance (no Flutter packaging or APK):
+```bash
+TRADELAB_DART="$(command -v dart)" PYTHONPATH=quant_lab \
+  python -m unittest runtime_probe.test_stage16_app_workspace -v
+```

@@ -11,9 +11,9 @@ class MarketDepthTests(unittest.TestCase):
         self.gate=SpotDepthGate("BTCUSDT")
         self.gen=self.gate.begin()
 
-    def snap(self,gen=None,t=10000):
+    def snap(self,gen=None,t=10000,seq=20):
         return self.gate.snapshot(self.gen if gen is None else gen,
-            {"lastUpdateId":20,"bids":[["99","3"],["98","1"]],
+            {"lastUpdateId":seq,"bids":[["99","3"],["98","1"]],
              "asks":[["101","6"],["102","2"]]},received_at_ms=t)
 
     def event(self,U=21,u=22,E=10001,b=None,a=None):
@@ -63,9 +63,13 @@ class MarketDepthTests(unittest.TestCase):
         self.assertEqual(self.gate.quote(now_ms=10003).bid,Decimal(98))
         self.assertEqual(self.put(self.event(23,24,E=10003,b=[["98","0"],["97","1"]]),now=10004),
                          "invalid_or_exhausted_book")
+        self.assertEqual(self.gate.reason_detail, "outside_snapshot_coverage")
         gen=self.gate.begin()
-        self.snap(gen)
-        self.assertEqual(self.put(self.event(b=[["101","9"]]),gen=gen),"invalid_or_exhausted_book")
+        self.assertIsNone(self.gate.reason_detail)
+        self.snap(gen,seq=22)
+        self.assertEqual(self.put(self.event(U=23,u=23,b=[["101","9"]]),gen=gen),
+                         "invalid_or_exhausted_book")
+        self.assertEqual(self.gate.reason_detail, "crossed_book")
 
     def test_reject_futures_symbol_and_malformed_fields(self):
         for change in ({"pu":20},{"s":"ETHUSDT"},{"U":True},{"b":[["NaN","1"]]},
@@ -96,6 +100,20 @@ class MarketDepthTests(unittest.TestCase):
         self.assertEqual(asyncio.run(cb(book,10.002)),"applied")
         self.assertEqual(self.gate.quote(now_ms=10002).sequence,22)
 
+    def test_disconnected_generation_cannot_publish_a_regressive_snapshot(self):
+        self.assertTrue(self.snap())
+        self.assertEqual(self.put(), "applied")
+        self.assertEqual(self.gate.quote(now_ms=10003).sequence, 22)
+        gen = self.gate.begin()
+        self.assertFalse(self.snap(gen,t=10004,seq=21))
+        self.assertEqual(self.gate.reason,"snapshot_sequence_regression")
+        self.assertIsNone(self.gate.quote(now_ms=10004))
+        gen = self.gate.begin()
+        self.assertTrue(self.snap(gen,t=10005,seq=22))
+        self.assertIsNone(self.gate.quote(now_ms=10005))
+        self.assertEqual(self.put(self.event(23,23,E=10005),now=10006,gen=gen),"applied")
+        self.assertEqual(self.gate.quote(now_ms=10006).sequence,23)
+
     def test_buffered_bridging_diff_may_precede_snapshot_receipt(self):
         self.snap(t=10020)
         self.assertEqual(self.put(self.event(E=10001),now=10002),"applied")
@@ -113,3 +131,36 @@ class MarketDepthTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
+class DepthExtremaDifferential(unittest.TestCase):
+    def test_incremental_book_matches_full_price_scan_for_seeded_mutations(self):
+        from random import Random
+        rng = Random(20261210)
+        gate = SpotDepthGate("ETHUSDT")
+        gen = gate.begin()
+        bids = {Decimal(p): Decimal(1) for p in range(50, 100)}
+        asks = {Decimal(p): Decimal(1) for p in range(101, 151)}
+        gate.snapshot(gen, {"lastUpdateId":1,
+                           "bids":[[str(p),str(n)] for p,n in bids.items()],
+                           "asks":[[str(p),str(n)] for p,n in asks.items()]},
+                      received_at_ms=1000)
+        for seq in range(2,10002):
+            b = []; a = []
+            for out, side, domain in ((b,bids,range(51,100)), (a,asks,range(101,150))):
+                # Leave one safety level per side, frequently remove and replace the best.
+                chosen = rng.sample(domain, 3)
+                candidate = max(side) if out is b else min(side)
+                if candidate in domain and seq % 7 == 0 and candidate not in chosen:
+                    chosen.append(int(candidate))
+                for price in chosen:
+                    quantity = rng.choice((0,0,1,2))
+                    out.append([str(price),str(quantity)])
+                    if quantity:
+                        side[Decimal(price)] = Decimal(quantity)
+                    else:
+                        side.pop(Decimal(price),None)
+            now = 1000+seq
+            self.assertEqual(gate.update(gen, {"e":"depthUpdate","s":"ETHUSDT",
+                "U":seq,"u":seq,"E":now,"b":b,"a":a},received_at_ms=now),"applied")
+            quote = gate.quote(now_ms=now)
+            self.assertEqual((quote.bid, quote.ask,quote.sequence),(max(bids), min(asks),seq))

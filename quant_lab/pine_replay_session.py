@@ -4,10 +4,13 @@ A session owns a fixed market universe and immutable source bars. Checkpoints
 are not serialized or accepted from callers. A symbol/resolution change must
 open a new session with that dataset and an independently chosen cursor.
 """
+from collections import deque
 from copy import deepcopy
 from dataclasses import dataclass
 from itertools import islice
+from sys import getsizeof
 from time import monotonic
+from types import FunctionType, MethodType, ModuleType
 
 from pine_feed_context import RequestContext
 from pine_frontend import PineError, compile_pine
@@ -29,6 +32,51 @@ def _fork_engine(engine):
     for child, _ in engine.remote_contexts.values():
         memo[id(child)] = _fork_engine(child)
     return deepcopy(engine, memo)
+
+
+# This bounds the estimated retained Python state of cached checkpoints only.
+# It is not an RSS or active-runtime limit. Shared snapshots are charged at
+# their full logical footprint, but immutable program/feed data are excluded.
+_DEFAULT_CACHE_BYTES = 64 * 1024 * 1024
+
+
+def _checkpoint_weight(engines, rows, limit):
+    seen = set()
+    pending = [engines, rows]
+    runtimes = [runtime for _, runtime in engines]
+    while runtimes:
+        runtime = runtimes.pop()
+        seen.update((id(runtime.program), *(id(feed) for feed in runtime.feeds.values())))
+        runtimes.extend(child for child, _ in runtime.remote_contexts.values())
+    total = 0
+    while pending:
+        obj = pending.pop()
+        identity = id(obj)
+        if identity in seen or isinstance(obj, (type, FunctionType, MethodType, ModuleType)):
+            continue
+        seen.add(identity)
+        total += getsizeof(obj)
+        if total > limit:
+            return total
+        if isinstance(obj, dict):
+            pending.extend(obj.keys())
+            pending.extend(obj.values())
+        elif isinstance(obj, (tuple, list, set, frozenset, deque)):
+            pending.extend(obj)
+        elif not isinstance(obj, (str, bytes, int, float, complex)):
+            state = getattr(obj, "__dict__", None)
+            if state is not None:
+                pending.append(state)
+            for cls in type(obj).__mro__:
+                slots = cls.__dict__.get("__slots__", ())
+                if isinstance(slots, str):
+                    slots = (slots,)
+                for name in slots:
+                    if name not in {"__dict__", "__weakref__"}:
+                        slot = getattr(obj, name, None)
+                        if slot is not None:
+                            pending.append(slot)
+    return total
 
 
 @dataclass(frozen=True)
@@ -60,11 +108,14 @@ class PineReplaySession:
     prefix API which marks the last bar of every prefix as dataset-last.
     """
 
-    def __init__(self, bars, scripts, *, symbol, timeframe, stride=128, max_checkpoints=4, request_context=None):
+    def __init__(self, bars, scripts, *, symbol, timeframe, stride=128, max_checkpoints=4,
+                 request_context=None, checkpoint_cache_bytes=_DEFAULT_CACHE_BYTES):
         if type(stride) is not int or not 8 <= stride <= 8192:
             raise PineError("Replay checkpoint interval must be in 8..8192")
         if type(max_checkpoints) is not int or not 0 <= max_checkpoints <= 8:
             raise PineError("Replay checkpoint count must be in 0..8")
+        if type(checkpoint_cache_bytes) is not int or not 0 <= checkpoint_cache_bytes <= 256 * 1024 * 1024:
+            raise PineError("Replay checkpoint cache budget must be in 0..268435456 bytes")
         if type(symbol) is not str or not symbol or type(timeframe) is not str or not timeframe:
             raise PineError("Replay requires a symbol and timeframe")
         bars = tuple(islice(bars, 100_001))
@@ -96,8 +147,13 @@ class PineReplaySession:
             self._config.append((item.key, item.source, options))
         self._bars, self._symbol, self._timeframe = bars, symbol, timeframe
         self._stride, self._limit = stride, max_checkpoints
+        self._cache_budget = checkpoint_cache_bytes
         self._checkpoints = {}
-        self._engine = self._new_engines()
+        self._checkpoint_weights = {}
+        # Warm an unstepped seed once. Rewinding before the earliest retained
+        # checkpoint must not re-parse or rebuild large immutable feeds.
+        self._seed = self._new_engines()
+        self._engine = tuple((key, _fork_engine(engine)) for key, engine in self._seed)
         self._cursor, self._rows = 0, ()
         self._position_valid = True
         self._speed, self._next, self._clock_seen = 1.0, None, None
@@ -120,41 +176,72 @@ class PineReplaySession:
                                       _program=self._compiled[source], **opts))
                      for key, source, opts in self._config)
 
-    def _checkpoint(self, cursor, engines, rows):
-        if not self._limit or cursor % self._stride or cursor in self._checkpoints:
+    @property
+    def checkpoint_cache(self):
+        """(retained checkpoint count, estimated bytes, configured byte cap)."""
+        return len(self._checkpoints), sum(self._checkpoint_weights.values()), self._cache_budget
+
+    def _checkpoint(self, cursor, engines, rows, checkpoints, weights):
+        if not self._limit or not self._cache_budget or cursor % self._stride or cursor in checkpoints:
+            return
+        weight = _checkpoint_weight(engines, rows, self._cache_budget)
+        if weight > self._cache_budget:
+            return
+        # Keep old/new anchors spread across the series. Never evict the newest
+        # retained anchor when a later candidate still fits by itself.
+        keys = sorted((*checkpoints, cursor))
+        total = sum(weights.values()) + weight
+        while len(keys) > self._limit or total > self._cache_budget:
+            idx = min(range(len(keys) - 1), key=lambda i: keys[i + 1] - (keys[i - 1] if i else 0))
+            victim = keys.pop(idx)
+            total -= weight if victim == cursor else weights[victim]
+        if cursor not in keys:
             return
         snapshot = tuple((key, _fork_engine(engine)) for key, engine in engines)
-        self._checkpoints[cursor] = (snapshot, rows)
-        # Retain a spread of older cuts instead of all-most-recent neighbors.
-        if len(self._checkpoints) > self._limit:
-            keys = sorted(self._checkpoints)
-            victim = min(range(len(keys) - 1), key=lambda i: keys[i + 1] - (keys[i - 1] if i else 0))
-            del self._checkpoints[keys[victim]]
+        for victim in set(checkpoints).difference(keys):
+            del checkpoints[victim], weights[victim]
+        checkpoints[cursor] = (snapshot, rows)
+        weights[cursor] = weight
 
     def _best(self, target):
         anchor = max((index for index in self._checkpoints if index <= target), default=0)
         if self._position_valid and anchor <= self.cursor <= target:
             return self.cursor, self._engine, self._rows, None
         if not anchor:
-            return 0, self._new_engines(), (), 0
+            return 0, tuple((key, _fork_engine(engine)) for key, engine in self._seed), (), 0
         seeds, rows = self._checkpoints[anchor]
         return anchor, tuple((key, _fork_engine(engine)) for key, engine in seeds), rows, anchor
 
-    def seek(self, target, *, cancelled=None):
+    def seek(self, target, *, cancelled=None, validate_result=None):
+        """Commit cursor, output, and admitted checkpoints only after result validation."""
         if type(target) is not int or not 0 <= target <= self.length:
             raise PineError("Replay seek falls outside its source")
         if cancelled is not None and cancelled():
             raise ReplayCancelled("Replay seek cancelled")
         start, engines, rows, restored = self._best(target)
+        checkpoints, weights = self._checkpoints.copy(), self._checkpoint_weights.copy()
         try:
             for index in range(start, target):
                 if cancelled is not None and cancelled():
                     raise ReplayCancelled("Replay seek cancelled")
                 bar = self._bars[index]
-                rows = tuple((key, engine.step(bar, mode="replay", dataset_last=index + 1 == self.length,
-                                          request_context=self._request_context),
-                              engine.last_strategy_receipt) for key, engine in engines)
-                self._checkpoint(index + 1, engines, rows)
+                candidate_rows = []
+                for key, engine in engines:
+                    # The causal viewport ends at the bar being confirmed,
+                    # regardless of the eventual seek target or dataset end.
+                    engine.chart_meta["chart.right_visible_bar_time"] = bar.time
+                    tick = engine.step(bar, mode="replay", dataset_last=index + 1 == self.length,
+                                       request_context=self._request_context)
+                    candidate_rows.append((key, tick, engine.last_strategy_receipt))
+                rows = tuple(candidate_rows)
+                self._checkpoint(index + 1, engines, rows, checkpoints, weights)
+            frame = ReplayFrame(target, self._bars[target - 1].time_close if target else None,
+                                deepcopy(rows), target - start, restored)
+            if validate_result is not None:
+                validate_result(frame, {key: [] if engine.drawings is None else engine.drawings.visible()
+                                        for key, engine in engines})
+            if cancelled is not None and cancelled():
+                raise ReplayCancelled("Replay seek cancelled")
         except Exception:
             # The published frame remains unchanged. Recovery starts at an
             # owned checkpoint; a runtime half-mutated by failure isn't reused.
@@ -162,12 +249,12 @@ class PineReplaySession:
                 self._position_valid = False
             self.pause()
             raise
+        self._checkpoints, self._checkpoint_weights = checkpoints, weights
         self._cursor, self._rows, self._engine = target, rows, engines
         self._position_valid = True
         if target == self.length:
             self.pause()
-        return ReplayFrame(target, self._bars[target - 1].time_close if target else None,
-                           deepcopy(rows), target - start, restored)
+        return frame
 
     def forward(self, **kwargs):
         return self.seek(min(self.length, self.cursor + 1), **kwargs)
@@ -203,14 +290,15 @@ class PineReplaySession:
         self._clock_seen = t
         return t
 
-    def play_due(self, *, now=None, max_steps=32, cancelled=None):
+    def play_due(self, *, now=None, max_steps=32, cancelled=None, validate_result=None):
         if type(max_steps) is not int or not 1 <= max_steps <= 128:
             raise PineError("Replay playback batch must be in 1..128")
         t = self._clock(now)
         if self._next is None or t < self._next:
             return None
         steps = min(max_steps, 1 + int((t - self._next) * self._speed))
-        frame = self.seek(min(self.cursor + steps, self.length), cancelled=cancelled)
+        frame = self.seek(min(self.cursor + steps, self.length), cancelled=cancelled,
+                          validate_result=validate_result)
         if self._next is not None:
             self._next += steps / self._speed
         return frame

@@ -1,4 +1,4 @@
-"""Deterministic scalar Pine v6 execution subset; no chart or broker side effects."""
+"""Deterministic Pine v5/v6 subsets; no chart or broker side effects."""
 from __future__ import annotations
 
 from collections import deque
@@ -23,6 +23,7 @@ from pine_primitives import (COLOR_CONSTANTS, INPUT_NAMES, MISSING, PineColor,
                              timeframe_seconds, parse_timestamp)
 from pine_mtf import FixedTimeframeFeed, IncrementalFixedFeed, TimedValue
 from pine_session_feed import ObservedTimeframeFeed, ObservedValue
+from pine_compact_fields import CompactFields
 from pine_graph import (DEFAULT_PERSISTENT_CELLS, PineObject, check_cell_budget,
                         object_ids, persistence_root_ids)
 from pine_object_journal import ObjectMutationJournal
@@ -156,8 +157,9 @@ class PineRuntime:
                  allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None, right_visible_bar_time=None,
                  statement_budget=10000, observed_feeds=None, observed_chart=False, audit_requests=False,
                  verified_protective_stop_grid=False, audit_strategy=False, diagnostic_equity_sizing=None, verified_bracket_limit_float_noise=False, margin_policy=None,
-                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, object_mutation_journal=False, _program=None, _probe=None):
+                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, object_mutation_journal=False, compact_object_storage=False, _program=None, _probe=None):
         self.program = compile_pine(source) if _program is None else _program
+        self._v5 = self.program.version == 5
         self._numeric_literals = {}
         self.measure_operations=False
         self.last_operation_counts=None
@@ -170,6 +172,9 @@ class PineRuntime:
         if type(object_mutation_journal) is not bool or (object_mutation_journal and _probe is not None):
             raise PineError("object_mutation_journal requires a standalone runtime and bool")
         self._object_mutation_journal=object_mutation_journal
+        if type(compact_object_storage) is not bool:
+            raise PineError("compact_object_storage must be bool")
+        self._compact_object_storage=compact_object_storage
         self._committed_reference_ids=set()
         self._committed_graph_stats=None
         self._committed_graph_roots=None
@@ -402,6 +407,16 @@ class PineRuntime:
                     or bar.volume < prior.volume):
                 raise PineError("invalid update of the still-open realtime bar")
         live = mode == "realtime"
+        v5 = self._v5
+        if v5:
+            def condition(value, token):
+                if value is None:
+                    return False
+                if number(value):
+                    return value != 0
+                return boolean(value, token)
+        else:
+            condition = boolean
         request_receipts=[] if self.audit_requests else None
         requests_truncated=False
         unavailable_requests=[]
@@ -530,7 +545,7 @@ class PineRuntime:
             else:
                 okay = (dtype == "float" and number(value)
                         or type(value) is {"int": int, "float": float, "bool": bool, "string": str,"color":PineColor}[dtype]
-                        or value is None and dtype != "bool")
+                        or value is None and (v5 or dtype != "bool"))
             if not okay:
                 raise t.error(f"value does not match supported type {dtype}")
             return float(value) if value is not None and dtype == "float" else value
@@ -560,8 +575,9 @@ class PineRuntime:
                 if name not in names or name in result:
                     raise t.error(f"unknown or duplicate constructor field: {name}")
                 result[name]=evaluate(expr)
-            return PineObject(kind,{f.name:typed(result[f.name] if f.name in result else evaluate(f.expr),
-                                                  f.dtype,f.token) for f in fields})
+            values={f.name:typed(result[f.name] if f.name in result else evaluate(f.expr),
+                                 f.dtype,f.token) for f in fields}
+            return PineObject(kind,CompactFields(values) if self._compact_object_storage else values)
 
         def calculated_series(key,feed,symbol,frame,item,gaps,lookahead,security):
             offset=0
@@ -584,6 +600,7 @@ class PineRuntime:
                 declarations=tuple(x for x in self.program.statements if x.mode in {"type","function","method"})
                 program=replace(self.program,statements=declarations)
                 child=PineRuntime("",inputs=self.inputs,chart_symbol=symbol,chart_timeframe=frame,
+                                  compact_object_storage=self._compact_object_storage,
                                   chart_standard=self.chart_meta.get("chart.is_standard"),
                                   observed_chart=observed,_program=program,_probe=item)
                 self.remote_contexts[key]=(child,feed.calculated([]) if observed else IncrementalFixedFeed(feed.interval_ms))
@@ -899,7 +916,7 @@ class PineRuntime:
                 raise t.error("named built-in collection method arguments are not implemented")
             try:
                 if isinstance(obj,PineObject) and method=="copy" and not pos:
-                    return PineObject(obj.kind,dict(obj.fields))
+                    return PineObject(obj.kind,obj.fields.copy())
                 if isinstance(obj,PineMap):
                     return dispatch_collection(dispatch_map, method,obj,*pos)
                 if isinstance(obj,PineMatrix):
@@ -981,7 +998,7 @@ class PineRuntime:
                 key=(tuple(callsites),t.line,t.column)
                 expression_samples[key]=(value,5000 if e.value is None else offset)
                 history=self.expression_history.get(key,())
-                return value if offset==0 else history[-offset] if len(history)>=offset else False if type(value) is bool else None
+                return value if offset==0 else history[-offset] if len(history)>=offset else False if not v5 and type(value) is bool else None
             if tag == "number":
                 got=self._numeric_literals.get(e.value)
                 if got is not None:
@@ -1058,24 +1075,35 @@ class PineRuntime:
                 series = self.local_history.get(local_keys[name],()) if name in local_keys else self.history.get(name, ())
                 if len(series) >= offset:
                     return series[-offset]
-                return False if type(current[name]) is bool else None
+                return False if not v5 and type(current[name]) is bool else None
             if tag == "choice":
                 test, yes, no = e.args
-                return evaluate(yes if boolean(evaluate(test), t) else no)
+                return evaluate(yes if condition(evaluate(test), t) else no)
             if tag == "unary":
                 v = evaluate(e.args[0])
                 if e.value == "not":
-                    return not boolean(v, t)
+                    return not condition(v, t)
                 if v is None or number(v):
                     return binary(e.value, 0, v, t)
                 raise t.error("expected numeric operand")
             if tag == "binary":
                 a = evaluate(e.args[0])
-                if e.value == "and":
-                    return boolean(a, t) and boolean(evaluate(e.args[1]), t)
-                if e.value == "or":
-                    return boolean(a, t) or boolean(evaluate(e.args[1]), t)
-                return binary(e.value, a, evaluate(e.args[1]), t)
+                if e.value in {"and", "or"}:
+                    if v5:
+                        # v5 evaluates both operands, even when the first
+                        # determines the result (e.g. a stateful call site).
+                        b = evaluate(e.args[1])
+                        lhs, rhs = condition(a, t), condition(b, t)
+                        return lhs and rhs if e.value == "and" else lhs or rhs
+                    if e.value == "and":
+                        return condition(a, t) and condition(evaluate(e.args[1]), t)
+                    return condition(a, t) or condition(evaluate(e.args[1]), t)
+                b = evaluate(e.args[1])
+                if (v5 and e.value == "/" and type(a) is type(b) is int and b
+                        and (t.line, t.column) in self.program.v5_constant_divisions):
+                    quotient = abs(a) // abs(b)
+                    return -quotient if (a < 0) != (b < 0) else quotient
+                return binary(e.value, a, b, t)
             if tag=="call" and e.value in {"time","time_close"}:
                 try:
                     p,k=args_values(e.args,t)
@@ -1350,7 +1378,7 @@ class PineRuntime:
                     if receiver.split(".",1)[0] in current:
                         obj=field_value(receiver,t)
                         if isinstance(obj,PineObject) and method=="copy" and not v:
-                            return PineObject(obj.kind,dict(obj.fields))
+                            return PineObject(obj.kind,obj.fields.copy())
                         return dispatch_collection(dispatch_array, method, obj, *v)
             except PineCollectionError as error:
                 raise t.error(str(error)) from error
@@ -1395,6 +1423,10 @@ class PineRuntime:
             elif name == "na":
                 return v[0] is None
             elif name == "nz":
+                if v5 and (type(v[0]) is bool or v[0] is None and inferred_expression(e.args[0])=="bool"):
+                    if len(v)==2 and v[1] is not None and type(v[1]) is not bool:
+                        raise t.error("boolean nz replacement must be bool")
+                    return v[0] if v[0] is not None else v[1] if len(v)==2 else False
                 if not all(x is None or number(x) for x in v):
                     raise t.error("nz accepts numeric values only in this subset")
                 if v[0] is not None:
@@ -1565,7 +1597,7 @@ class PineRuntime:
                 else:
                     case=evaluate(arm.expr)
                     if key is MISSING:
-                        matches=boolean(case,arm.token)
+                        matches=condition(case,arm.token)
                     else:
                         matches=(case is not None and key is not None and binary("==",case,key,arm.token))
                 if matches:
@@ -1580,7 +1612,7 @@ class PineRuntime:
                 return switch_value(s)
             if s.expr.tag=="if_value":
                 result=[None]
-                branch=s.body if boolean(evaluate(s.expr.args[0]),s.token) else s.alternative
+                branch=s.body if condition(evaluate(s.expr.args[0]),s.token) else s.alternative
                 if block(branch,True,result):
                     raise s.token.error("loop control in if value is not implemented")
                 return result[0]
@@ -1686,12 +1718,12 @@ class PineRuntime:
                     if stmt.mode in {"break", "continue"}:
                         return stmt.mode
                     if stmt.mode == "if":
-                        branch = stmt.body if boolean(evaluate(stmt.expr),stmt.token) else stmt.alternative
+                        branch = stmt.body if condition(evaluate(stmt.expr),stmt.token) else stmt.alternative
                         signal = block(branch, True, capture)
                         if signal:
                             return signal
                     elif stmt.mode == "while":
-                        while boolean(evaluate(stmt.expr),stmt.token):
+                        while condition(evaluate(stmt.expr),stmt.token):
                             spend(stmt)
                             if block(stmt.body, True) == "break":
                                 break
@@ -1752,9 +1784,10 @@ class PineRuntime:
                                 if not number(candidate):
                                     raise stmt.token.error("loop index out of supported range")
                                 current[key] = candidate
-                                end = evaluate(stmt.expr.args[1])
-                                if type(end) is not int:
-                                    raise stmt.token.error("for bound must remain integer")
+                                if not v5:
+                                    end = evaluate(stmt.expr.args[1])
+                                    if type(end) is not int:
+                                        raise stmt.token.error("for bound must remain integer")
                         finally:
                             observe_binding(key)
                             restore_binding(key,old_counter)

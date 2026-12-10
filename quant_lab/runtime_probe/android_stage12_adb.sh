@@ -16,13 +16,31 @@ root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 [[ "$repeats" =~ ^[1-5]$ && "$serial" =~ ^[A-Za-z0-9.:-]+$ && -d "$prefix/lib/python3.14" &&
    -f "$bundle/manifest.json" && ! -e "$results" ]] ||
     { echo 'Need matching test inputs and a new results directory.' >&2; exit 2; }
+staged_root="${TL_STAGED_ROOT:-}"
+receipt_sha="${TL_PACKAGE_RECEIPT_SHA256:-}"
+expected_page="${TL_EXPECTED_ANDROID_PAGE_SIZE:-}"
+if [[ -n "$staged_root" || -n "$receipt_sha" || -n "$expected_page" ]]; then
+    [[ -n "$staged_root" && "$receipt_sha" =~ ^[0-9a-f]{64}$ &&
+       "$expected_page" =~ ^(4096|16384)$ ]] || {
+        echo 'Audited mode requires an independent receipt SHA-256 and expected device page size.' >&2
+        exit 2
+    }
+    staged_root="$(cd -- "$staged_root" && pwd)"
+    [[ "$prefix" == "$staged_root/python" && "$bundle" == "$staged_root/probe" ]] || {
+        echo 'Audited mode must use the receipt-bound Python and probe paths.' >&2
+        exit 2
+    }
+fi
 mkdir -p -- "$results"
 work="$(mktemp -d)"
 trap 'rm -rf -- "$work"' EXIT
 # Some older Android adbd versions cannot create symlinks. The pinned
 # embeddable distribution uses intra-lib aliases, so copy their bytes.
 # Reject escaping links and symlinked directories rather than following them.
-python - "$prefix/lib" "$work/lib" <<'PY_PACKAGE'
+lib="$prefix/lib"
+if [[ -z "$staged_root" ]]; then
+lib="$work/lib"
+python - "$prefix/lib" "$lib" <<'PY_PACKAGE'
 import os
 import pathlib
 import shutil
@@ -39,6 +57,7 @@ for parent, dirs, files in os.walk(source):
             raise ValueError("CPython file link escapes its verified package")
 shutil.copytree(source, target, symlinks=False)
 PY_PACKAGE
+fi
 function device() { "$adb" -s "$serial" "$@"; }
 [[ "$(device get-state | tr -d '\r')" == 'device' ]] ||
     { echo 'Specified Android device is not online or authorized.' >&2; exit 2; }
@@ -50,7 +69,23 @@ case "$abi" in
     x86_64|arm64-v8a) ;;
     *) echo "Unsupported device ABI: $abi" >&2; exit 2;;
 esac
-PYTHONPATH="$root" python - "$bundle" "$abi" "$work/lib/libpython3.14.so" <<'PY_VERIFY'
+if [[ -n "$staged_root" ]]; then
+    # Android 7 shell lacks getconf. The first KernelPageSize is for the
+    # shell's executable mapping (regular ELF pages, not anonymous huge pages).
+    page_size="$(device shell 'getconf PAGE_SIZE 2>/dev/null || getconf PAGESIZE 2>/dev/null ||
+      while read -r key kib unit; do
+        if [ "$key" = "KernelPageSize:" ] && [ "$unit" = "kB" ]; then
+          case "$kib" in 4|16) echo $((kib * 1024)); exit 0;; *) exit 1;; esac
+        fi
+      done < /proc/self/smaps' | tr -d '\r')"
+    [[ "$page_size" == "$expected_page" ]] || {
+        echo "Observed Android page size '$page_size'; expected $expected_page." >&2
+        exit 2
+    }
+    PYTHONPATH="$root" python -m runtime_probe.android_stage16_verify \
+        "$staged_root" "$receipt_sha" "$abi" > "$results/device_sha256.txt"
+fi
+PYTHONPATH="$root" python - "$bundle" "$abi" "$lib/libpython3.14.so" <<'PY_VERIFY'
 import pathlib
 import sys
 from runtime_probe.android_stage12_bundle import elf_abi, verify_bundle
@@ -67,8 +102,18 @@ printf 'android_api=%s\nprimary_abi=%s\n' "$sdk" "$abi" > "$results/guest.txt"
 device shell 'echo "build_fingerprint=$(getprop ro.build.fingerprint)"; echo "qemu=$(getprop ro.kernel.qemu)"; echo "boot_completed=$(getprop sys.boot_completed)"' |
     tr -d '\r' >> "$results/guest.txt"
 device shell mkdir "$remote/python"
-device push "$work/lib" "$remote/python/" >&2
+device push "$lib" "$remote/python/" >&2
 device push "$bundle/." "$remote/" >&2
+if [[ -n "$staged_root" ]]; then
+    printf 'page_size_bytes=%s\npackage_receipt_sha256=%s\n' "$page_size" "$receipt_sha" >> "$results/guest.txt"
+    # Round-trip the transferred payload: old Android shell images do not
+    # consistently offer sha256sum, whereas ADB pull works without root/install.
+    mkdir -- "$work/guest"
+    device pull "$remote/." "$work/guest" >&2
+    PYTHONPATH="$root" python -m runtime_probe.android_stage16_verify \
+        --round-trip "$work/guest" "$results/device_sha256.txt" > "$results/device_checksum.log"
+    rm -rf -- "$work/guest"
+fi
 # Host wall includes ADB dispatch and the guest process, not only compute.
 # Trial one is a fresh process, but guest OS storage caches are not flushed.
 TIMEFORMAT='%R'

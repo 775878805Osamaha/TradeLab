@@ -4,7 +4,7 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
@@ -115,3 +115,18 @@ Stage 10 extends [headless host prototypes](../runtime_probe/README.md) with com
 | Needs separate permission | APK, production chart adoption, or release | No build or production switch. Obtain user's separate approval after relevant acceptance gates; maintain revert and data isolation. |
 | External dependency | Authorized cTrader read-only session and long-lived Binance upstream | Verify read-only broker scope, metadata, historical/stream continuity. Binance failures must clear quotes and recover through official same-provider snapshots; failures are not price continuity. |
 | Optional research | Kronos, LEAN and FinGPT | Stay out of the core release decision; Kronos remains off by default. Neither research samples nor final holdout may be used to bypass acceptance. |
+
+
+## Stage 16: release decision and independent acceptance
+
+| Classification | Gate or newly verified scope | Measurable requirement before widening scope |
+| --- | --- | --- |
+| Reference-proven, narrow | BTCUSDT 5m fixed-quantity Stop amendment: 98 pre-fill fields matched; previous Limit 98 retained. | Collect isolated native probes for trailing/OCA/reservation/pyramiding/stop-limit/magnifier; compare timing/price/quantity/fees and multi-instrument margin against the exact captured settings. |
+| Reference-proven, prior controls unchanged | AHV10 assets and market snapshots remain separate. Fresh-main native 183,696 and capital 11,481 must not replace frozen 234/238 and 453/461 acceptance. | Rerun four private gates per engine fingerprint. Do not certify opaque pending state, native tick order or intra-bar timestamps without observation. |
+| Local and partial | v5 and v6 tested separately; exact TA, immutable compilation cache, device plot/text/style and full MTF evidence are separate gates. | Require native positive and negative scripts for each dialect and cross-context behavior, including snapshots, requests, native Replay and realtime. |
+| Local, release-critical | Compact reachable graph remains logically equivalent; 100,000 app cap unchanged; experimental storage and diagnostic measurements remain distinct. | Demonstrate full 10,944 bars on an approved resource policy and keep event digests. Require ordered 180 historical and 157 archived events, with no missing/extras. |
+| Local, release-critical | Checkpoint eviction/publication and causal Replay; isolated Flutter edit/library and actual host FFI. | Confirm real strategy paths and native-supported indicator causality, process recovery, widget integration, native geometry/pixels and gestures. Require no stale pane after symbol or interval change. |
+| Release-critical, not certified | Real visual and motion parity, native Fractal styles and full historical/Replay/realtime drawing lifecycle. | Align TradingView data, viewport, timezone/theme and scale; collect visual comparisons and p95/p99 frame/gesture measurements on device. |
+| Needs device; APK requires separate approval | ARM64 native slim bundle, ABI/byte receipts and offline CLI tooling available. | Run no-APK ARM64 smoke and full allowed fixtures; verify outputs, linker, isolated workers and performance. Then request APK approval separately only after release criteria are met. |
+| External | Authenticated cTrader read-only quote/history and session verification. Binance is public and separate. | Confirm authorized broker session, correct symbol metadata and discontinuity recovery; no alternative provider. |
+| Optional research | Kronos, LEAN, FinGPT, Google Gen AI and further research evidence. | Remain optional and out of published runtime dependencies; no holdout or risk-policy action. |

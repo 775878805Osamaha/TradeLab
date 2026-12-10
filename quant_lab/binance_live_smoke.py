@@ -11,7 +11,7 @@ import time
 import urllib.error
 import urllib.request
 
-from spot_feed import SpotDepthGate
+from spot_feed import SpotDepthGate, validate_symbol
 
 
 REST = "https://data-api.binance.vision/api/v3/depth?symbol=BTCUSDT&limit=1000"
@@ -24,18 +24,23 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def rest_public(timeout=5):
+def rest_public(timeout=5, *, symbol="BTCUSDT", depth_limit=1000):
+    symbol = validate_symbol(symbol)
+    if type(depth_limit) is not int or depth_limit not in (100, 500, 1000):
+        raise ValueError("public probe depth must be 100, 500, or 1000")
+    url = f"https://data-api.binance.vision/api/v3/depth?symbol={symbol}&limit={depth_limit}"
     opener = urllib.request.build_opener(NoRedirect())
-    with opener.open(REST, timeout=timeout) as response:
+    with opener.open(url, timeout=timeout) as response:
         raw = response.read(MAX_BYTES+1)
     if len(raw)>MAX_BYTES:
         raise ValueError("snapshot too large")
     return json.loads(raw)
 
 
-def websocket_public(timeout=6):
+def websocket_public(timeout=6, *, symbol="BTCUSDT"):
     import websockets
-    return websockets.connect(WS,open_timeout=timeout,close_timeout=1,
+    url = f"wss://data-stream.binance.vision/ws/{validate_symbol(symbol).lower()}@depth@100ms"
+    return websockets.connect(url,open_timeout=timeout,close_timeout=1,
                               max_size=MAX_BYTES,max_queue=16)
 
 

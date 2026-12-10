@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from binance_live_smoke import issue, ms_now, rest_public, websocket_public
-from spot_feed import SpotDepthGate
+from spot_feed import SpotDepthGate, validate_symbol
 
 def quantiles(samples):
     if not samples: return None
@@ -43,7 +43,7 @@ async def fetch_snapshot_buffered(stream, first, attempts, *, snapshot=None,
                 raw = await snapshot()
             except Exception as exc:
                 attempts.append({"elapsed_ms": (time.monotonic()-start)*1000,
-                                 "status": "failed", **issue(exc)})
+                                 "status": "failed", "failure": issue(exc)})
                 if n or not _retry_snapshot_error(exc):
                     raise
                 await pause(.25)
@@ -54,24 +54,41 @@ async def fetch_snapshot_buffered(stream, first, attempts, *, snapshot=None,
 
     task = asyncio.create_task(request())
     buffered = [first]
+    reader = None
+
+    async def read_timestamped():
+        return await stream.recv(), clock()
+
     try:
         while not task.done() and len(buffered) < buffer_limit:
-            try:
-                buffered.append((await asyncio.wait_for(stream.recv(), timeout=.25), clock()))
-            except TimeoutError:
-                pass
+            reader = asyncio.create_task(read_timestamped())
+            await asyncio.wait((task, reader), return_when=asyncio.FIRST_COMPLETED)
+            if reader.done():
+                buffered.append(reader.result())
+            else:
+                # websockets.recv() is cancellation-safe. Never discard a
+                # completed read if both tasks become ready in the same turn.
+                reader.cancel()
+                await asyncio.gather(reader, return_exceptions=True)
+            reader = None
         if not task.done():
             raise RuntimeError("bootstrap buffer limit")
         return await task, buffered
     finally:
-        # Always retrieve the result/exception if the stream failed or if the
-        # caller was cancelled before the response arrived.
-        if not task.done():
-            task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        pending = (task,) if reader is None else (task, reader)
+        for child in pending:
+            if not child.done():
+                child.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
 
 
-async def session(gate, hold):
+async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000):
+    if connect is None:
+        connect = lambda: websocket_public(23, symbol=gate.symbol)
+    if snapshot is None:
+        async def snapshot():
+            return await asyncio.to_thread(
+                rest_public, 11, symbol=gate.symbol, depth_limit=depth_limit)
     gen = gate.begin()
     phase = "ws_handshake"
     started=time.monotonic()
@@ -81,7 +98,7 @@ async def session(gate, hold):
     lag=[]; gaps=[]; last_accept=None; last_sequence=None; synced_at=None
     try:
         async with asyncio.timeout(2*23+hold+10):
-            async with websocket_public(23) as stream:
+            async with connect() as stream:
                 report["handshake_ms"]=(time.monotonic()-started)*1000
                 phase="first_diff"
                 first = await asyncio.wait_for(stream.recv(),timeout=5)
@@ -90,7 +107,7 @@ async def session(gate, hold):
                 before=time.monotonic()
                 report["snapshot_attempts"] = []
                 raw, buffered = await fetch_snapshot_buffered(
-                    stream, (first, first_received), report["snapshot_attempts"])
+                    stream, (first, first_received), report["snapshot_attempts"], snapshot=snapshot)
                 report["buffered_diffs"] = len(buffered)
                 report["snapshot_ms"]=(time.monotonic()-before)*1000
                 report["snapshot_sequence"]=raw["lastUpdateId"]
@@ -100,8 +117,11 @@ async def session(gate, hold):
                 idx=0
                 while True:
                     if synced_at is not None and time.monotonic()-synced_at>=hold:
-                        report["status"]="verified_hold"
-                        report["forced_close_started"]=True
+                        if gate.quote(now_ms=ms_now()) is None:
+                            report["status"]=gate.reason
+                        else:
+                            report["status"]="verified_hold"
+                            report["forced_close_started"]=True
                         break
                     if idx < len(buffered):
                         wire, recv = buffered[idx]
@@ -119,9 +139,14 @@ async def session(gate, hold):
                     result=gate.update(gen,event,received_at_ms=recv)
                     if result in ("duplicate","old_update"):
                         report["ignored_old_diffs"]+=1
+                        if synced_at is not None and gate.quote(now_ms=ms_now()) is None:
+                            report["status"]=gate.reason
+                            break
                         continue
                     if result!="applied":
                         report["status"]=result
+                        if gate.reason_detail is not None:
+                            report["gate_detail"]=gate.reason_detail
                         break
                     q=gate.quote(now_ms=ms_now())
                     if q is None or not q.ask>q.bid>0:
@@ -200,20 +225,107 @@ async def main(dest,holds,between):
     print(json.dumps(receipt,indent=2))
     return not receipt["all_sessions_passed"]
 
+
+def probe_parameters(symbols, holds, between, depth_limit):
+    symbols = tuple(validate_symbol(s) for s in symbols)
+    if not 1 <= len(symbols) <= 2 or len(set(symbols)) != len(symbols):
+        raise ValueError("request one or two unique Binance Spot symbols")
+    if not 1 <= len(holds) <= 2 or any(type(n) is not int or not 10 <= n <= 300 for n in holds):
+        raise ValueError("request one or two holds, each between 10 and 300 seconds")
+    if (type(between) is not int or not 0 <= between <= 30
+            or (len(holds) == 1 and between)):
+        raise ValueError("disconnect duration must be 0–30 seconds and require a second hold")
+    if type(depth_limit) is not int or depth_limit not in (100, 500, 1000):
+        raise ValueError("snapshot depth must be 100, 500, or 1000")
+    return symbols
+
+
+async def multi_main(dest, symbols, holds, between, *, depth_limit=1000, run_session=None):
+    """Monitor explicitly separated symbol/sequence domains, with bounded recovery."""
+    symbols = probe_parameters(symbols, holds, between, depth_limit)
+    if run_session is None:
+        run_session = session
+    started = datetime.now(timezone.utc)
+    gates = {symbol: SpotDepthGate(symbol) for symbol in symbols}
+    receipts = {symbol: [] for symbol in symbols}
+    blocked = asyncio.Event()
+
+    async def snapshot(symbol):
+        if blocked.is_set():
+            raise RuntimeError("provider restriction shared across symbols")
+        try:
+            return await asyncio.to_thread(rest_public, 11, symbol=symbol, depth_limit=depth_limit)
+        except HTTPError as exc:
+            if (exc.code in (403, 418, 429, 451)
+                    or exc.headers is not None and "Retry-After" in exc.headers):
+                blocked.set()
+            raise
+
+    blackout = None
+    for index, hold in enumerate(holds):
+        if blocked.is_set():
+            break
+        if index:
+            start = time.monotonic()
+            await asyncio.sleep(between)
+            blackout = {
+                "requested_seconds": between,
+                "observed_seconds": round(time.monotonic()-start, 3),
+                "no_quotes_by_symbol": {
+                    symbol: gate.quote(now_ms=ms_now()) is None
+                    for symbol, gate in gates.items()
+                }
+            }
+        async def one(symbol):
+            receipt = await run_session(gates[symbol], hold, snapshot=lambda: snapshot(symbol))
+            return symbol, receipt
+        for symbol, receipt in await asyncio.gather(*(one(symbol) for symbol in symbols)):
+            receipts[symbol].append(receipt)
+
+    results = {}
+    for symbol, sessions in receipts.items():
+        audit = summarize(sessions, blackout_quote_blocked=(
+            blackout and blackout["no_quotes_by_symbol"][symbol]))
+        complete = len(sessions) == len(holds)
+        results[symbol] = {"sessions": sessions, **audit, "requested_holds_completed": complete,
+                           "all_sessions_passed": complete and audit["all_sessions_passed"]}
+    result = {
+        "start_utc": started.isoformat(),
+        "end_utc": datetime.now(timezone.utc).isoformat(),
+        "scope": "bounded_public_read_only_multi_symbol",
+        "provider": "Binance Spot",
+        "snapshot_depth_limit": depth_limit,
+        "live_trading": False,
+        "provider_restriction_observed": blocked.is_set(),
+        "disconnect_interval": blackout,
+        "symbols": results,
+        "all_sessions_passed": all(r["all_sessions_passed"] for r in results.values())
+    }
+    with Path(dest).open("x", encoding="utf-8") as out:
+        json.dump(result, out, indent=2)
+    print(json.dumps(result, indent=2))
+    return not result["all_sessions_passed"]
+
 def cli():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output",type=Path)
     parser.add_argument("--hold-seconds",type=int,nargs="+",default=[35,35])
     parser.add_argument("--disconnect-seconds",type=int,default=0,
                         help="intentional offline interval before second hold, 0 to 30 seconds")
+    parser.add_argument("--symbols", nargs="+", default=["BTCUSDT"])
+    parser.add_argument("--snapshot-depth", type=int, choices=(100, 500, 1000), default=1000)
     args=parser.parse_args()
-    if not 1<=len(args.hold_seconds)<=2 or any(not 10<=n<=60 for n in args.hold_seconds):
-        parser.error("request one or two holds, each between 10 and 60 seconds")
-    if not 0<=args.disconnect_seconds<=30 or (len(args.hold_seconds)==1 and args.disconnect_seconds):
-        parser.error("disconnect duration must be 0–30 seconds and require a second hold")
+    try:
+        symbols = probe_parameters(args.symbols, args.hold_seconds, args.disconnect_seconds,
+                                   args.snapshot_depth)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.output.exists():
         parser.error("output must not exist")
-    return asyncio.run(main(args.output,args.hold_seconds,args.disconnect_seconds))
+    if symbols == ("BTCUSDT",) and args.snapshot_depth == 1000:
+        return asyncio.run(main(args.output,args.hold_seconds,args.disconnect_seconds))
+    return asyncio.run(multi_main(args.output, symbols, args.hold_seconds,
+                                  args.disconnect_seconds, depth_limit=args.snapshot_depth))
 
 
 if __name__=="__main__":

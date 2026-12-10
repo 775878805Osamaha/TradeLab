@@ -117,6 +117,35 @@ class SnapshotRecoveryTest(unittest.IsolatedAsyncioTestCase):
                          ["old_update", "old_update", "duplicate", "applied", "applied"])
         self.assertEqual(gate.quote(now_ms=1005).sequence, 105)
 
+    async def test_snapshot_completion_cancels_idle_receive_and_keeps_concurrent_result(self):
+        import asyncio
+        from binance_stability import fetch_snapshot_buffered
+
+        for complete_read in (False, True):
+            reading = asyncio.Event()
+            drained = asyncio.Event()
+            release_read = asyncio.Event()
+            async def receive():
+                reading.set()
+                try:
+                    if not complete_read:
+                        await release_read.wait()
+                    return "second"
+                finally:
+                    drained.set()
+
+            async def request():
+                await reading.wait()
+                return "snapshot"
+
+            stream = type("Stream", (), {"recv": staticmethod(receive)})()
+            data, buffered = await asyncio.wait_for(
+                fetch_snapshot_buffered(stream, ("first",1), [], snapshot=request,
+                                        clock=lambda: 2), timeout=2)
+            self.assertEqual(data,"snapshot")
+            self.assertEqual(buffered,[("first",1),("second",2)] if complete_read else [("first",1)])
+            self.assertTrue(drained.is_set())
+
     async def test_policy_and_malformed_responses_are_not_retried(self):
         import asyncio
         from urllib.error import HTTPError
@@ -158,3 +187,85 @@ class SnapshotRecoveryTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(RuntimeError, "buffer limit"):
             await fetch_snapshot_buffered(stream, ("first", 1), [], snapshot=request, buffer_limit=2)
         self.assertTrue(stopped.is_set())
+
+class MultiSymbolStabilityTest(unittest.IsolatedAsyncioTestCase):
+    async def test_btc_and_eth_have_independent_gates_even_with_opposite_sequence_scales(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+
+        from binance_stability import multi_main
+
+        by_symbol = {}
+        async def fake_session(gate, duration, *, snapshot):
+            history = by_symbol.setdefault(gate.symbol, [])
+            history.append(gate)
+            base = 5000 if gate.symbol == "BTCUSDT" else 2
+            return hold(len(history), base+len(history)-1, base+len(history))
+
+        async def fake_wait(seconds):
+            self.assertEqual(seconds, 11)
+
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()), \
+                patch("binance_stability.asyncio.sleep", fake_wait):
+            path = Path(tmp) / "valid.json"
+            self.assertFalse(await multi_main(path, ["BTCUSDT","ETHUSDT"], [30,30], 11,
+                                              depth_limit=100, run_session=fake_session))
+            result = json.loads(path.read_text())
+        self.assertIs(by_symbol["BTCUSDT"][0],by_symbol["BTCUSDT"][1])
+        self.assertIs(by_symbol["ETHUSDT"][0],by_symbol["ETHUSDT"][1])
+        self.assertIsNot(by_symbol["BTCUSDT"][0],by_symbol["ETHUSDT"][0])
+        self.assertEqual(result["disconnect_interval"]["no_quotes_by_symbol"],
+                         {"BTCUSDT":True, "ETHUSDT":True})
+        self.assertTrue(all(item["reconnect_verified"] for item in result["symbols"].values()))
+
+    async def test_limit_error_does_not_repeat_next_hold_and_keeps_failed_verdict(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from urllib.error import HTTPError
+
+        from binance_stability import multi_main
+
+        network_calls = []
+        attempts = []
+        async def fake_thread(function, *args, **kwargs):
+            network_calls.append(kwargs["symbol"])
+            raise HTTPError("https://data-api.binance.vision",429,"limited",None,None)
+        async def run_session(gate, duration, *,snapshot):
+            attempts.append(gate.symbol)
+            with self.assertRaises((HTTPError, RuntimeError)):
+                await snapshot()
+            return hold(status="blocked",accepted_diffs=0)
+
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()), \
+                patch("binance_stability.asyncio.to_thread", fake_thread), \
+                patch("binance_stability.asyncio.sleep", return_value=None):
+            path = Path(tmp) / "blocked.json"
+            self.assertTrue(await multi_main(path, ["BTCUSDT","ETHUSDT"], [30,30], 11,
+                                             run_session=run_session))
+            receipt = json.loads(path.read_text())
+        self.assertEqual(network_calls, ["BTCUSDT"])
+        self.assertEqual(attempts, ["BTCUSDT","ETHUSDT"])
+        self.assertTrue(receipt["provider_restriction_observed"])
+        self.assertFalse(any(row["requested_holds_completed"] for row in receipt["symbols"].values()))
+
+    def test_invalid_probe_cannot_create_unbounded_or_untrusted_endpoints(self):
+        from binance_stability import probe_parameters
+        for symbols, holds, between, depth in (
+            (["BTCUSDT","BTCUSDT"],[30],0,100),
+            (["BTCUSDT","ETHUSDT","SOLUSDT"],[30],0,100),
+            (["BAD/SYMBOL"],[30],0,100),
+            (["BTCUSDT"],[5000],0,100),
+            (["BTCUSDT"],[30],1,100),
+            (["BTCUSDT"],[30],0,5000),
+        ):
+            with self.subTest(symbols=symbols,holds=holds,between=between,depth=depth):
+                with self.assertRaises(ValueError):
+                    probe_parameters(symbols,holds,between,depth)

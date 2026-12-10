@@ -52,7 +52,7 @@ class FrontendTests(unittest.TestCase):
                 self.assertGreater(len(compile_pine((folder / name).read_text(encoding="utf-8")).statements), 100)
 
     def test_version_and_limits(self):
-        for code in ("", script("var"), script("varip"), '//@version=5\nindicator("x")', "x=1\n" + script("plot(1)"),
+        for code in ("", script("var"), script("varip"), '//@version=4\nindicator("x")', "x=1\n" + script("plot(1)"),
                      script("x = " + "(1+" * 40 + "1" + ")" * 40),
                      script("x = " + "1+" * 130 + "1")):
             with self.subTest(code=code[:30]), self.assertRaises(PineError):

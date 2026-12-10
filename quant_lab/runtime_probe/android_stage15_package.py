@@ -90,14 +90,22 @@ def pine_only_sqlite(rel: str) -> bool:
         r"python3\.14/lib-dynload/_sqlite3\.cpython-314-[a-zA-Z0-9_\-]+\.so", rel))
 
 
+def cpython_test_suite_path(rel: str) -> bool:
+    # This is CPython's top-level regression corpus; never strip unittest,
+    # package-private fixtures, encodings, or any extension/module by name.
+    return rel.startswith("python3.14/test/")
+
+
 def check(prefix: Path, bundle: Path, abi: str, readelf: str = "readelf",
-          *, pine_only: bool = False) -> dict:
+          *, pine_only: bool = False, omit_cpython_test_suite: bool = False) -> dict:
     verify_bundle(bundle, abi)
     core = inventory(prefix / "lib")
     if not set(REQUIRED) <= core.keys():
         raise ValueError("missing required Python standard library")
     excluded = [rel for rel in core if pine_only and pine_only_sqlite(rel)]
-    files = {"python/lib/" + rel: p for rel, p in core.items() if rel not in excluded}
+    omitted_tests = {rel for rel in core if omit_cpython_test_suite and cpython_test_suite_path(rel)}
+    omitted = set(excluded) | omitted_tests
+    files = {"python/lib/" + rel: p for rel, p in core.items() if rel not in omitted}
     files.update({"probe/" + rel: p for rel, p in inventory(bundle).items()})
     receipts, elf = {}, {}
     loader_dirs = {"python/lib", "probe"}
@@ -130,16 +138,21 @@ def check(prefix: Path, bundle: Path, abi: str, readelf: str = "readelf",
     return {"scope": "offline CLI static package gate, no Android execution or APK",
             "abi": abi, "page_size_bytes": PAGE_BYTES, "files": receipts, "elf": elf,
             "excluded_sqlite_native_paths": excluded,
+            **({"omitted_cpython_test_suite_files": len(omitted_tests),
+                "omitted_cpython_test_suite_bytes": sum(core[rel].stat().st_size for rel in omitted_tests)}
+               if omit_cpython_test_suite else {}),
             "total_bytes": sum(x["size"] for x in receipts.values())}
 
 
 def stage(prefix: Path, bundle: Path, destination: Path, abi: str,
-          readelf: str = "readelf", *, pine_only: bool = False) -> dict:
+          readelf: str = "readelf", *, pine_only: bool = False,
+          omit_cpython_test_suite: bool = False) -> dict:
     """Materialize exactly the audited bytes, without ZIP, APK, or ADB actions."""
     destination = destination.absolute()
     if destination.exists() or destination.is_symlink():
         raise FileExistsError(destination)
-    evidence = check(prefix, bundle, abi, readelf, pine_only=pine_only)
+    evidence = check(prefix, bundle, abi, readelf, pine_only=pine_only,
+                     omit_cpython_test_suite=omit_cpython_test_suite)
     with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".pine-stage-") as temp:
         target = Path(temp) / "package"
         for rel, receipt in evidence["files"].items():
@@ -166,9 +179,12 @@ if __name__ == "__main__":
     parser.add_argument("--abi", choices=tuple(MACHINES), default="arm64-v8a")
     parser.add_argument("--readelf", default="readelf")
     parser.add_argument("--pine-only", action="store_true", help="omit SQLite native dependencies")
+    parser.add_argument("--omit-cpython-test-suite", action="store_true",
+                        help="omit only the vendored CPython test suite, not runtime modules")
     parser.add_argument("--stage", type=Path, help="create a fresh audited CLI package directory")
     args = parser.parse_args()
-    kwargs = {"abi": args.abi, "readelf": args.readelf, "pine_only": args.pine_only}
+    kwargs = {"abi": args.abi, "readelf": args.readelf, "pine_only": args.pine_only,
+              "omit_cpython_test_suite": args.omit_cpython_test_suite}
     evidence = (stage(args.prefix, args.probe, args.stage, **kwargs) if args.stage
                 else check(args.prefix, args.probe, **kwargs))
     print(json.dumps(evidence, indent=2))

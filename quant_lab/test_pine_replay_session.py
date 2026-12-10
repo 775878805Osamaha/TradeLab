@@ -133,3 +133,104 @@ plot(close)
         with self.assertRaises(PineError):
             replay.forward()
         self.assertEqual(first.scripts, replay.seek(1).scripts)
+
+    def test_failed_output_validation_leaves_cursor_drawings_and_cache_unpublished(self):
+        replay = create(self.bars, self.scripts, stride=8)
+        replay.seek(17)
+        frame = replay.seek(17).scripts
+        drawings = replay.drawings("indicator")
+        cached = tuple(replay._checkpoints)
+
+        def reject_result(result, candidate_drawings):
+            self.assertEqual(result.cursor, 45)
+            self.assertIn("indicator", candidate_drawings)
+            raise PineError("oversized projection")
+
+        with self.assertRaisesRegex(PineError, "oversized"):
+            replay.seek(45, validate_result=reject_result)
+        self.assertEqual(replay.cursor, 17)
+        self.assertEqual(tuple(replay._checkpoints), cached)
+        self.assertEqual(replay.drawings("indicator"), drawings)
+        self.assertEqual(replay.seek(17).scripts, frame)
+
+    def test_actual_cache_budget_evicts_checkpoints_without_losing_state(self):
+        replay = create(self.bars, self.scripts, stride=8, max_checkpoints=8)
+        replay.seek(8)
+        weight = replay._checkpoint_weights[8]
+        budget = weight * 2
+        capped = create(self.bars, self.scripts, stride=8, max_checkpoints=8,
+                        checkpoint_cache_bytes=budget)
+        capped.seek(64)
+        count, used, limit = capped.checkpoint_cache
+        self.assertLess(count, 8)
+        self.assertTrue(0 < used <= limit == budget)
+        uncached = create(self.bars, self.scripts, stride=8, checkpoint_cache_bytes=0)
+        for target in (63, 42, 2, 22, 70):
+            self.assertEqual(capped.seek(target).scripts, uncached.seek(target).scripts)
+        self.assertEqual(uncached.checkpoint_cache, (0, 0, 0))
+        with self.assertRaisesRegex(PineError, "budget"):
+            create(self.bars, self.scripts, checkpoint_cache_bytes=-1)
+
+    def test_two_thousand_seeded_multi_script_replay_transitions(self):
+        from random import Random
+        scripts = self.scripts + (ReplayScript("indicator-two", IND),
+                                  ReplayScript("strategy-two", STRAT))
+        replay = create(self.bars, scripts, stride=8, max_checkpoints=4)
+        reference = create(self.bars, scripts, max_checkpoints=0)
+        # Cache only immutable output receipts in the oracle; the oracle's
+        # engines process each bar in sequence without any state restoration.
+        snapshots = {0: reference.seek(0).scripts}
+        for cursor in range(1, 71):
+            snapshots[cursor] = reference.forward().scripts
+        rng = Random(1416)
+        for _ in range(2000):
+            before = replay.cursor
+            operation = rng.randrange(4)
+            if operation == 0:
+                result = replay.forward()
+                self.assertEqual(result.cursor, min(before + 1, 70))
+            elif operation == 1:
+                result = replay.backward()
+                self.assertEqual(result.cursor, max(before - 1, 0))
+            else:
+                target = rng.randrange(71)
+                result = replay.seek(target)
+                self.assertEqual(result.cursor, target)
+            self.assertEqual(result.scripts, snapshots[result.cursor])
+            self.assertLessEqual(replay.checkpoint_cache[0], 4)
+            self.assertLessEqual(replay.checkpoint_cache[1], replay.checkpoint_cache[2])
+
+    def test_rewind_before_first_checkpoint_reuses_unstepped_seed_feeds(self):
+        opts = {"feeds": {("X:B", "2"): list(bar(i, 2 * MIN) for i in range(35))}}
+        replay = create(self.bars, [ReplayScript("remote", REMOTE, opts)],
+                        stride=8, max_checkpoints=1)
+        early = replay.seek(7).scripts
+        later = replay.seek(48).scripts
+        seed = replay._seed[0][1]
+        self.assertEqual(seed.count, 0)
+        self.assertFalse(seed.remote_contexts)
+        self.assertEqual(replay.seek(7).scripts, early)
+        self.assertEqual(replay._engine[0][1].count, 7)
+        active_feed = replay._engine[0][1].feeds[("X:B", 2 * MIN)]
+        self.assertIs(active_feed, seed.feeds[("X:B", 2 * MIN)])
+        self.assertEqual(replay.seek(48).scripts, later)
+        self.assertEqual(seed.count, 0)
+        self.assertFalse(seed.remote_contexts)
+
+    def test_right_visible_time_is_derived_from_consumed_bar_not_target_or_source_tail(self):
+        script = ReplayScript("viewport", """//@version=6
+indicator("Causal viewport")
+var int future_count = 0
+if chart.right_visible_bar_time > time
+    future_count += 1
+plot(future_count, "future")
+plot(chart.right_visible_bar_time, "visible")
+""")
+        replay = create(self.bars, [script], stride=8)
+        for target in (64, 16, 17, 31, 61, 8, 70):
+            frame = replay.seek(target)
+            fields = dict(frame.scripts[0][1].plots)
+            self.assertEqual(fields, {"future": 0, "visible": self.bars[target - 1].time})
+        with self.assertRaisesRegex(PineError, "session-owned"):
+            create(self.bars, [ReplayScript("invalid", script.source,
+                    {"right_visible_bar_time": self.bars[-1].time})])

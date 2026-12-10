@@ -57,6 +57,8 @@ class Program:
     indicator_options: tuple[tuple[str, str | bool | int], ...]
     types: tuple[Stmt, ...] = ()
     functions: tuple[Stmt, ...] = ()
+    version: int = 6
+    v5_constant_divisions: frozenset[tuple[int, int]] = frozenset()
 
 
 MAX_BYTES = 131072
@@ -78,7 +80,7 @@ MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
                   "barmerge.gaps_on":"on","barmerge.gaps_off":"off",
                   "barmerge.lookahead_on":"on","barmerge.lookahead_off":"off"}
 INDICATOR_OPTIONS = {"title": str, "shorttitle": str, "overlay": bool,
-                     "max_boxes_count": int, "max_lines_count": int, "max_labels_count": int}
+                     "max_boxes_count": int, "max_lines_count": int, "max_labels_count": int, "dynamic_requests": bool}
 STRATEGY_COMMANDS={"strategy.entry","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"}
 STRATEGY_GETTERS={f"strategy.closedtrades.{x}" for x in ("entry_price","exit_price","size","entry_bar_index","exit_bar_index","profit","commission")}
 STRATEGY_VALUES={"strategy.wintrades","strategy.losstrades","strategy.position_size","strategy.position_avg_price","strategy.opentrades","strategy.closedtrades",
@@ -87,7 +89,7 @@ STRATEGY_CONSTANTS={"strategy.long":"long","strategy.short":"short","strategy.fi
                     "strategy.commission.percent":"percent"}
 STRATEGY_OPTIONS={"title","shorttitle","overlay","initial_capital","default_qty_type","default_qty_value",
                   "commission_type","commission_value","slippage","backtest_fill_limits_assumption","process_orders_on_close","pyramiding",
-                  "calc_on_every_tick","calc_on_order_fills","use_bar_magnifier","margin_long","margin_short"}
+                  "calc_on_every_tick","calc_on_order_fills","use_bar_magnifier","margin_long","margin_short","dynamic_requests"}
 OUTPUT_CALLS={"plotshape","plotchar","bgcolor","barcolor","fill"}
 VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
  ("shape","xcross cross diamond circle square triangleup triangledown labelup labeldown arrowup arrowdown flag"),
@@ -112,14 +114,20 @@ OPTIONAL_CALLS = ({"color."+n for n in COLOR_NAMES} | {"str."+n for n in STRING_
                   | {"timeframe.change","timeframe.in_seconds","plot"} | TABLE_OPERATIONS | POINT_OPERATIONS | POINT_DRAWING_OPERATIONS | STRATEGY_COMMANDS | STRATEGY_GETTERS | OUTPUT_CALLS)
 
 
-def lex(source):
+def _source_directive(source):
     if not isinstance(source, str) or len(source.encode("utf-8")) > MAX_BYTES:
         raise PineError("expected source text of at most 128 KiB")
     lines = source.splitlines()
     directives = [(i, s.strip()) for i, s in enumerate(lines, 1)
                   if re.match(r"^\s*//\s*@version\b", s)]
-    if len(directives) != 1 or directives[0][1] != "//@version=6":
-        raise PineError("exactly one //@version=6 directive is required")
+    if len(directives) != 1 or directives[0][1] not in {"//@version=5", "//@version=6"}:
+        raise PineError("exactly one //@version=5 or //@version=6 directive is required")
+    line, directive = directives[0]
+    return lines, line, int(directive[-1])
+
+
+def lex(source, *, _directive=None):
+    lines, directive_line, _ = _source_directive(source) if _directive is None else _directive
     continuation=set()
     previous=None
     for n,line in enumerate(lines,1):
@@ -136,7 +144,7 @@ def lex(source):
     for i, line in enumerate(lines, 1):
         if not line.strip() or line.lstrip().startswith("//"):
             continue
-        if i < directives[0][0]:
+        if i < directive_line:
             raise PineError(f"{i}:1: code before version directive")
         if not logical:
             prefix = re.match(r"^[ \t]*", line).group()
@@ -518,7 +526,9 @@ def compile_pine(source):
     """Reject unknown syntax, identifiers, and calls before any bar is run."""
     from dataclasses import replace
     from pine_collections import ARRAY_METHODS, ARRAY_FACTORIES
-    lines = list(lex(source))
+    directive = _source_directive(source)
+    version = directive[2]
+    lines = list(lex(source, _directive=directive))
     if len(lines) > 2048:
         raise lines[2048][1][0].error("program exceeds 2048 logical statements")
     def branch(statement,i,indent):
@@ -561,7 +571,7 @@ def compile_pine(source):
                     name = parser.take()
                     if name.kind != "id" or "." in name.value:
                         raise name.error("expected a field name")
-                    default = Expr(token,"lit",False if dtype == "bool" else None)
+                    default = Expr(token,"lit",False if version == 6 and dtype == "bool" else None)
                     if parser.cur.kind != "eof":
                         parser.take("=")
                         default = parser.expr()
@@ -643,6 +653,12 @@ def compile_pine(source):
                           or statements[0].expr.value not in {"indicator","strategy"}):
         raise PineError("first executable statement must be indicator(...) or strategy(...)")
     is_strategy=statements[0].expr.value=="strategy"
+    dynamic_arg = next((e.args[0] for e in statements[0].expr.args
+                        if e.tag == "kw" and e.value == "dynamic_requests"), None)
+    if dynamic_arg is not None and (dynamic_arg.tag != "lit" or type(dynamic_arg.value) is not bool):
+        raise dynamic_arg.token.error("dynamic_requests requires a constant bool")
+    dynamic_requests = version == 6 if dynamic_arg is None else dynamic_arg.value
+    v5_constant_divisions = set()
 
     def array_call(name, visible):
         if name.startswith("array."):
@@ -667,7 +683,15 @@ def compile_pine(source):
         return receiver.split(".",1)[0] in visible and any(
             f.name==method and f.mode=="method" for f in functions)
 
-    def check(expr, visible, root=False, regular=True, in_function=False):
+    def _constant_in_scope(expr):
+        return (expr.tag in {"lit", "number"} or expr.tag in {"binary", "unary", "choice"}
+                and all(_constant_in_scope(a) for a in expr.args))
+
+    def check(expr, visible, root=False, regular=True, in_function=False, local=False):
+        if (version == 5 and expr.tag == "binary" and expr.value == "/"
+                and all(strength(a) == 0 for a in expr.args)
+                and all(_constant_in_scope(a) for a in expr.args)):
+            v5_constant_divisions.add((expr.token.line, expr.token.column))
         if (expr.tag=="binary" and expr.value in {"==","!=","<","<=",">",">="}
                 and any(a.tag=="lit" and a.value is None for a in expr.args)):
             raise expr.token.error("use na() rather than comparing with the na literal")
@@ -694,6 +718,8 @@ def compile_pine(source):
             if not all(k in args for k in argc[:3]):
                 raise expr.token.error("request requires symbol, timeframe and expression")
             selection=args.pop("expression")
+            if not dynamic_requests and (local or any(strength(args[k]) > 2 for k in argc[:2])):
+                raise expr.token.error("non-dynamic requests require top-level simple symbol/timeframe")
             items=selection.args if selection.tag=="tuple" else (selection,)
             # Reuse general expression analysis, without inheriting chart-local values.
             remote_visible=set(REMOTE_FIELDS)|set(COLOR_CONSTANTS)|{"ta.tr","syminfo.tickerid",
@@ -702,7 +728,7 @@ def compile_pine(source):
             for item in items:
                 check(item,remote_visible,regular=True,in_function=True)
             for child in args.values():
-                check(child,visible,regular=regular)
+                check(child,visible,regular=regular,local=local)
             return
         if expr.tag in {"name", "history", "dynamic_history"}:
             name = expr.value[0] if expr.tag == "history" else expr.value
@@ -764,8 +790,8 @@ def compile_pine(source):
         if expr.tag == "array_ctor" and not supported_type(expr.value, False):
             raise expr.token.error("unsupported array element type")
         for i, arg in enumerate(expr.args):
-            lazy = expr.tag == "choice" and i > 0 or expr.tag == "binary" and expr.value in {"and","or"} and i == 1
-            check(arg, visible, regular=regular and not lazy,in_function=in_function)
+            lazy = expr.tag == "choice" and i > 0 or version == 6 and expr.tag == "binary" and expr.value in {"and","or"} and i == 1
+            check(arg, visible, regular=regular and not lazy,in_function=in_function,local=local)
 
     def constant(expr):
         return (expr.tag in {"lit", "number"}
@@ -818,13 +844,13 @@ def compile_pine(source):
                 validate(stmt.alternative,set(visible),True,loop,read_only,in_function,values=True)
             if stmt.expr.tag=="switch":
                 for arm in stmt.alternative:
-                    check(arm.expr,visible,regular=False,in_function=in_function)
+                    check(arm.expr,visible,regular=False,in_function=in_function,local=True)
                     validate(arm.body,set(visible),True,loop,read_only,in_function,values=True)
                 if stmt.name is None:
-                    check(stmt.expr,visible,regular=not local,in_function=in_function)
+                    check(stmt.expr,visible,regular=not local,in_function=in_function,local=local)
                     continue
             if stmt.mode == "destructure":
-                check(stmt.expr.args[0],visible,regular=not local,in_function=in_function)
+                check(stmt.expr.args[0],visible,regular=not local,in_function=in_function,local=local)
                 seen=set()
                 for name in stmt.expr.value:
                     if name=="_":
@@ -838,7 +864,7 @@ def compile_pine(source):
                     local_declared.update(seen)
                 continue
             check(stmt.expr, visible, root=not local and (stmt.name is None or stmt.expr.tag=="call" and stmt.expr.value=="plot"),
-                  regular=not local and stmt.mode not in {"while","for","var","varip","const"},in_function=in_function)
+                  regular=not local and stmt.mode not in {"while","for","var","varip","const"},in_function=in_function,local=local or stmt.mode in {"while","for"})
             if stmt.mode in {"if", "while", "for"}:
                 child = set(visible)
                 readonly = read_only
@@ -922,4 +948,4 @@ def compile_pine(source):
         if type(fields.get("title")) is not str or not fields["title"]:
             raise header.token.error("strategy title required")
         options=tuple(fields.items())
-    return Program(tuple(statements),options,tuple(types.values()),tuple(functions))
+    return Program(tuple(statements),options,tuple(types.values()),tuple(functions),version,frozenset(v5_constant_divisions))
