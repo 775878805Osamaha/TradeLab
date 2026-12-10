@@ -23,8 +23,12 @@ on a separate Replay worker for an explicit full read-only audit of admitted
 candidates. Its progress callback receives checked/total/rejected counts
 only; the iterator checks cancellation and never publishes a frame. Check
 the count against the expected index plan to catch missing manifests. The
-audit does not confer trust on later seeks. For an interrupted build or a
-checkpoint repair, continue to use the explicit `prepare_index` path.
+audit does not confer trust on later seeks. The host-only JSONL command
+`verify_index` uses the same fixed authorization and generation fence as
+`inspect_index`; its `index_audit_progress` events carry checked/total/rejected
+counts, and the final `index_audit` reply carries checked/rejected counts.
+The isolated Flutter UI does not invoke this explicit command by default.
+For an interrupted build or a checkpoint repair, continue to use the explicit `prepare_index` path.
 These are distinct operations, so timing directory discovery against full
 deep verification must not be reported as speeding up the same work.
 

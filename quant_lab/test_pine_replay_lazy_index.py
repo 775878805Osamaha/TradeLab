@@ -89,3 +89,44 @@ class LazyIndexTests(unittest.TestCase):
                     self.assertEqual(reply["cursor"], 0)
                     self.assertNotIn("frame", reply)
                     self.assertFalse(protocol.handle(request | {"generation": 1})["ok"])
+
+
+    def test_wire_audit_rejects_tampered_state_without_publishing_or_repairing_it(self):
+        with tempfile.TemporaryDirectory() as d, ReplayCheckpointSegmentStore(
+            d, segment_span=16, binary_payload=True
+        ) as store:
+            replay = session(store)
+            replay.prepare_index([8, 16, 24], authorized_through=24)
+            first = sorted(Path(d).glob("*.tlp"))[0]
+            damaged = bytearray(first.read_bytes())
+            damaged[-1] ^= 1
+            first.write_bytes(damaged)
+            request = {"version": 1, "generation": 0, "command": "verify_index"}
+            for authorization in (None, ("0" * 64, 16)):
+                protocol = ReplayProtocol(checkpoint_store=store, index_authorization=authorization)
+                protocol.session = replay
+                events = []
+                self.assertFalse(protocol.handle(request, progress=events.append)["ok"])
+                self.assertEqual(events, [])
+            protocol = ReplayProtocol(checkpoint_store=store,
+                                      index_authorization=(replay._provenance_digest(None), 16))
+            protocol.session = replay
+            for invalid in (request | {"targets": [24]}, request | {"generation": 1}):
+                self.assertFalse(protocol.handle(invalid)["ok"])
+            events = []
+            reply = protocol.handle(request, progress=events.append)
+            self.assertTrue(reply["ok"])
+            self.assertEqual(reply["index_audit"], {"checked": 2, "rejected": 1})
+            self.assertEqual(reply["cursor"], 0)
+            self.assertNotIn("frame", reply)
+            self.assertNotIn("drawings", reply)
+            self.assertEqual(events, [
+                {"version": 1, "event": "index_audit_progress", "generation": 0,
+                 "checked": count, "total": 2, "rejected": count - 1} for count in (1, 2)])
+            self.assertEqual(first.read_bytes(), damaged)
+            events.clear()
+            cancelled = protocol.handle(request, progress=events.append, cancelled=lambda: bool(events))
+            self.assertFalse(cancelled["ok"])
+            self.assertEqual(cancelled["error"]["type"], "ReplayCancelled")
+            self.assertNotIn("index_audit", cancelled)
+            self.assertEqual(replay.cursor, 0)

@@ -24,7 +24,7 @@ class ReplayProtocol:
         "seek": {"cursor"},
         "forward": set(), "backward": set(), "pause": set(), "close": set(),
         "resume": {"speed"}, "poll": {"max_steps"}, "persist": set(),
-        "prepare_index": {"targets"}, "inspect_index": set(),
+        "prepare_index": {"targets"}, "inspect_index": set(), "verify_index": set(),
     }
 
     def __init__(self, *, checkpoint_store=None, index_authorization=None):
@@ -85,6 +85,7 @@ class ReplayProtocol:
             stored_bytes = None
             index_total = None
             index_candidates = None
+            index_audit = None
 
             def validate_frame(frame, drawings):
                 nonlocal projected
@@ -104,7 +105,7 @@ class ReplayProtocol:
                 elif cmd == "persist":
                     require(self._checkpoint_store is not None, "durable Replay is disabled by the host")
                     stored_bytes = session.persist_checkpoint(cancelled=cancelled)
-                elif cmd in {"prepare_index", "inspect_index"}:
+                elif cmd in {"prepare_index", "inspect_index", "verify_index"}:
                     require(self._index_authorization is not None,
                             "Replay index preparation is disabled by the host")
                     route, authorized_through = self._index_authorization
@@ -124,6 +125,17 @@ class ReplayProtocol:
                         from pine_replay_index_inspection import inspect_index
                         index_candidates = inspect_index(session,
                             authorized_through=authorized_through, cancelled=cancelled)
+                    elif cmd == "verify_index":
+                        from pine_replay_index_inspection import verify_index
+
+                        def audit_progress(checked, total, rejected):
+                            if progress is not None:
+                                progress({"version": 1, "event": "index_audit_progress",
+                                          "generation": self.generation, "checked": checked,
+                                          "total": total, "rejected": rejected})
+
+                        index_audit = verify_index(session, authorized_through=authorized_through,
+                                                  cancelled=cancelled, progress=audit_progress)
                     else:
                         require(type(request["targets"]) is list, "invalid Replay index targets")
                         result = session.prepare_index(
@@ -154,6 +166,8 @@ class ReplayProtocol:
                 result["authenticated_index_candidates"] = index_candidates
             if index_total is not None:
                 result["indexed_targets"] = index_total
+            if index_audit is not None:
+                result["index_audit"] = {"checked": index_audit[0], "rejected": index_audit[1]}
             require(len(encode(result)) <= MAX_MESSAGE, "Replay response exceeds wire limit")
             return result
         except (OSError, ValueError, RecursionError, OverflowError) as err:
