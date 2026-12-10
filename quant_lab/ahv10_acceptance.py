@@ -44,6 +44,7 @@ ORIGIN = int(datetime(2025, 1, 1, 23, tzinfo=timezone.utc).timestamp()) * 1000
 PLOTS = {"buy": "AHV9 Buy", "sell": "AHV9 Sell", "raw_stop": "AHV9 RawStop", "target": "AHV9 Target"}
 APPENDIX = ('\nplot(buy ? 1 : 0,"AHV9 Buy")\nplot(sell ? 1 : 0,"AHV9 Sell")\n'
             'plot(curStop,"AHV9 RawStop")\nplot(targetLine,"AHV9 Target")\n')
+FULL_STATE_APPENDIX = '\nplot((tradeNow or inPos) ? 1 : 0,"AHV11 Exit Update Requested")\n'
 PROPERTIES = {
     "Symbol": "TVC:GOLD", "Timeframe": "1 hour", "Point value": "1",
     "Chart type": "Candles", "Currency": "USD", "Tick size": "0.001",
@@ -158,8 +159,11 @@ def matches(a, b):
     return abs(D(str(a)) - D(str(b))) <= D("1e-8")
 
 
-def replay(source, chart, higher, peer, target, inputs, *, observer):
-    engine = PineRuntime(source + (APPENDIX if observer else ""),
+def replay(source, chart, higher, peer, target, inputs, *, observer, full_state=False):
+    require(not full_state or observer,"full explicit chart observations require the separate observer source")
+    peak=D(str(PROPERTIES["Initial capital"]))
+    observed_source=source + (APPENDIX if observer else "") + (FULL_STATE_APPENDIX if full_state else "")
+    engine = PineRuntime(observed_source,
         observed_feeds={(target.symbol, target.timeframe): chart, (target.symbol, "120"): higher,
                         ("OANDA:XAGUSD", "60"): peer},
         chart_symbol=target.symbol, chart_timeframe=target.timeframe, inputs=inputs,
@@ -184,10 +188,25 @@ def replay(source, chart, higher, peer, target, inputs, *, observer):
                                  "filled_time": chart[x.filled_bar].time} for x in after.fills)
         margins.extend({"time": b.time, "price": x.before.mark, "liquidated": x.liquidated,
                         "remaining": x.after.quantity, "detail": asdict(x)} for x in after.margin_events)
-        if not observer:
+        if not observer or full_state:
+            evaluation={"equity": z.equity, "netprofit": z.netprofit, "openprofit": z.openprofit,
+                        "count":z.closed_count, "position":asdict(z.position) if z.position else None}
+            if full_state:
+                plots=dict(tick.plots)
+                margin=z.margin_state
+                peak=max(peak,z.equity)
+                evaluation |= {"position_size":z.position.quantity_signed if z.position else D(0),
+                    "position_avg_price":z.position.entry_price if z.position else None,
+                    "closed_trades":z.closed_count, "open_trades":int(z.position is not None),
+                    "liquidation_price":margin.liquidation_price if margin is not None else None,
+                    "derived_margin_at_close":abs(z.position.quantity_signed)*D(str(b.close))*D(str(target.point_value))
+                                              if z.position else D(0),
+                    "evaluation_equity_drawdown":peak-z.equity}
+                evaluation["derived_funds_at_close"]=z.equity-evaluation["derived_margin_at_close"]
+                evaluation["exit_update_requested"]=bool(plots["AHV11 Exit Update Requested"])
+                evaluation.update({k: bool(plots[v]) if k in {"buy","sell"} else plots[v] for k,v in PLOTS.items()})
             state.append(dict(time=b.time, time_close=b.time_close,
-                evaluation={"equity": z.equity, "netprofit": z.netprofit, "openprofit": z.openprofit,
-                    "count":z.closed_count, "position":asdict(z.position) if z.position else None},
+                evaluation=evaluation,
                 post_fill={"equity":after.equity, "netprofit":after.netprofit, "openprofit":after.openprofit,
                     "count":after.closed_count, "position":asdict(after.position) if after.position else None,
                     "pending":[asdict(p) for p in after.pending],
@@ -206,7 +225,7 @@ def replay(source, chart, higher, peer, target, inputs, *, observer):
             compared += len(values)
             observations.append(dict(time=b.time, expected=dict((k,native[b.time][k]) for k in values), local=values))
     require(compared == 297*(9 if observer else 5), f"observation count: {compared}")
-    return dict(source_sha256=sha256((source + (APPENDIX if observer else "")).encode()).hexdigest(),
+    return dict(source_sha256=sha256(observed_source.encode()).hexdigest(),
         bars=engine.count, seconds=perf_counter()-start, fields=compared,
         closes=trades, fills=fills, margin=margins, observations=observations, state=state)
 

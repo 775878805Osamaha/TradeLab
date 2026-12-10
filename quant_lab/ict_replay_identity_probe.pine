@@ -1,0 +1,25 @@
+//@version=6
+indicator("OMX Replay request identity", dynamic_requests=true)
+start = input.time(timestamp("26 Nov 2025 14:00 +0000"), "Start UTC")
+finish = input.time(timestamp("26 Nov 2025 14:40 +0000"), "End UTC exclusive")
+string chart_plain = ticker.standard(syminfo.tickerid)
+string peer = chart_plain == "BINANCE:BTCUSDT" ? "BINANCE:ETHUSDT" : "BINANCE:BTCUSDT"
+[local_t, local_c] = request.security("", timeframe.period, [time, close], ignore_invalid_symbol=true)
+[id_t, id_c] = request.security(syminfo.tickerid, timeframe.period, [time, close], ignore_invalid_symbol=true)
+[plain_t, plain_c] = request.security(chart_plain, timeframe.period, [time, close], ignore_invalid_symbol=true)
+[peer_t, peer_c] = request.security(peer, timeframe.period, [time, close], ignore_invalid_symbol=true)
+[l_hi, l_lo] = request.security("", "60", [high, low], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[h_on, l_on] = request.security(peer, "60", [high, low], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+[h_off, l_off] = request.security(peer, "60", [high, low], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[h_gap, l_gap] = request.security(peer, "60", [high, low], gaps=barmerge.gaps_on, lookahead=barmerge.lookahead_off, ignore_invalid_symbol=true)
+[h_prev, l_prev] = request.security(peer, "60", [high[1], low[1]], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on, ignore_invalid_symbol=true)
+lc = request.security_lower_tf("", "1", close, ignore_invalid_symbol=true)
+pc = request.security_lower_tf(peer, "1", close, ignore_invalid_symbol=true)
+// Each dynamic branch is evaluated historically too; Replay must not discover a new dataset on its first realtime update.
+string route = bar_index % 2 == 0 ? chart_plain : peer
+[dt, dc] = request.security(route, timeframe.period, [time, close], ignore_invalid_symbol=true)
+var int first_loaded = time
+if time >= start and time < finish
+    log.info("OMXID1|{0,number,#}|{1,number,#}|{2}|{3}|{4}|{5}|{6}|{7,number,#}|{8}|{9}|{10}|{11}|{12}|{13}|{14}|{15}|{16}|{17}|{18}|{19}|{20}|{21}|{22}|{23}|{24}|{25}|{26}|{27}|{28}", time, time_close, barstate.ishistory, barstate.isrealtime, barstate.isconfirmed, chart_plain, peer, first_loaded, close, local_t == time, local_c, id_t == time, id_c, plain_t == time, plain_c, peer_t == time, peer_c, l_hi, l_lo, h_on, l_on, h_off, l_off, h_gap, l_gap, h_prev, l_prev, array.size(lc), array.size(pc))
+    log.info("OMXID2|{0,number,#}|{1}|{2}|{3}|{4}|{5}", time, barstate.isconfirmed, route == peer, dt == time, dc, syminfo.tickerid == chart_plain)
+plot(na)
