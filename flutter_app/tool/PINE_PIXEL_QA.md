@@ -81,3 +81,29 @@ The numeric and visual witness is synthetic. It proves neither cross-provider
 pixel parity, production-chart behavior, platform font equivalence nor
 physical-device gesture latency. A native screenshot on different candles,
 different symbol, or different viewport is not a comparison candidate.
+
+## Stage 18 font and fail-closed inputs
+
+The full chart witness loads the bundled OFL Latin UI test font into the test
+isolate. It asserts that narrow and wide glyphs measure differently for both
+its test-only family and the ruler alias. The renderer default, app font
+manifest and production chart are unchanged. The capture receipts include
+the font checksum and projected geometry anchor map.
+
+A screenshot with the wrong viewport, source hash, execution trace timestamp,
+time zone, scale, time window, theme, DPR or color metadata must not be ranked
+as a matching capture. The impact of image differences is reported separately
+from exact labelled geometry. To enable the geometry gate, supply an
+`anchors` object in **both** descriptors, keyed by stable anchor ID and with
+`{"kind": "wick", "x": 10.0, "y": 5.5}` entries in cropped-image coordinates.
+The CLI rejects missing, extra, off-crop or relabelled anchors. For example:
+
+```bash
+python tool/pine_pixel_compare.py capture.json --max-changed 0 \
+  --max-geometry-error 0.25 --mask overlay-difference.png
+```
+
+Geometry is only as authoritative as the source of its points; the tool
+doesn't infer positions from different candles or authenticate TradingView
+provenance. Pixel data are not recolored, aligned, resized, or silently
+treated as equal across mismatched color metadata.

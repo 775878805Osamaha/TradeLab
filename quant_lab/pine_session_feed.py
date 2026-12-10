@@ -49,27 +49,30 @@ class ObservedTimeframeFeed:
         i = bisect_right(self._opens,start)-1
         return self._closes[i] if i>=0 and start < self._closes[i] else default
 
-    def _value(self, index, offset):
+    def _value(self, index, offset, field=None):
         i=index-offset
         if i<0:
             return None
+        if field == "bar_index":
+            return i
         if self._value_prefix is not None:
             return self._value_prefix[i] if i<len(self._value_prefix) else None
-        return self.samples[i].value
+        value = self.samples[i].value
+        return value if field is None else getattr(value, field)
 
     def _chart_bounds(self,start,end,nominal):
         if (any(type(n) is not int for n in (start,end,nominal)) or not 0<end-start<=nominal
                 or max(nominal,self.interval_ms)%min(nominal,self.interval_ms)):
             raise ValueError("expected actual chart edges and commensurate nominal resolutions")
 
-    def lower_tf(self,start,end,nominal,offset=0):
+    def lower_tf(self,start,end,nominal,offset=0,*,field=None):
         self._chart_bounds(start,end,nominal)
         if self.interval_ms>nominal:
             raise ValueError("lower_tf does not accept a higher timeframe")
         i,j=bisect_left(self._opens,start),bisect_right(self._closes,end)
-        return tuple(self._value(k,offset) for k in range(i,j))
+        return tuple(self._value(k,offset,field) for k in range(i,j))
 
-    def security(self,start,end,nominal,*,gaps="off",lookahead="off",offset=0,allow_future=False):
+    def security(self,start,end,nominal,*,gaps="off",lookahead="off",offset=0,allow_future=False,field=None):
         self._chart_bounds(start,end,nominal)
         if gaps not in ("off","on") or lookahead not in ("off","on"):
             raise ValueError("unsupported gaps or lookahead")
@@ -78,23 +81,23 @@ class ObservedTimeframeFeed:
         if self.interval_ms<nominal:
             i,j=bisect_left(self._opens,start),bisect_right(self._closes,end)
             if i<j:
-                return self._value(i if lookahead=="on" else j-1,offset)
+                return self._value(i if lookahead=="on" else j-1,offset,field)
             # Carry-forward of first lower bar would require the previous
             # chart window (including its real session edges). Do not guess.
             if gaps=="off" and lookahead=="on" and j:
                 raise ValueError("first-intrabar carry requires a chart session calendar")
-            return None if gaps=="on" else self._value(j-1,offset)
+            return None if gaps=="on" else self._value(j-1,offset,field)
         if self.interval_ms>nominal and lookahead=="on":
             if not offset and not allow_future:
                 raise ValueError("unoffset higher-timeframe lookahead would expose future data")
             k=bisect_right(self._opens,start)-1
             if gaps=="on" and (k<0 or self._opens[k]!=start):
                 return None
-            return self._value(k,offset)
+            return self._value(k,offset,field)
         k=bisect_right(self._closes,end)-1
         if gaps=="on" and (k<0 or self._closes[k]<=start):
             return None
-        return self._value(k,offset)
+        return self._value(k,offset,field)
 
 
 def session_groups(bars, session_windows, source_width, target_width):

@@ -279,10 +279,9 @@ plot(chart.right_visible_bar_time, "edge")
         early = replay.seek(8).scripts
         active = replay._engine[0][1]
         seed = replay._checkpoints[8][0][0][1]
-        self.assertTrue(active.remote_series)
+        self.assertEqual(active.remote_series, {})
         self.assertIsNot(active.remote_series, seed.remote_series)
-        for key, feed in active.remote_series.items():
-            self.assertIs(seed.remote_series[key], feed)
+        self.assertIs(active.feeds[("X:B", 2 * MIN)], seed.feeds[("X:B", 2 * MIN)])
         child, prefix = next(iter(active.remote_contexts.values()))
         saved_child, saved_prefix = next(iter(seed.remote_contexts.values()))
         self.assertIsNot(saved_child, child)
@@ -298,7 +297,7 @@ plot(chart.right_visible_bar_time, "edge")
         from pine_replay_session import _retained_bytes
         long_feed = [bar(i, 2 * MIN) for i in range(2048)]
         opts = {"observed_feeds": {("X:B", "2"): long_feed}}
-        src = REMOTE + '\nplot(request.security("X:B","2",close), "raw")\n'
+        src = REMOTE + '\nplot(request.security(ticker.heikinashi("X:B"),"2",close), "transformed")\n'
         scripts = [ReplayScript("peer", src, opts)]
         scout = create(self.bars, scripts, stride=8, max_checkpoints=8)
         scout.seek(64)

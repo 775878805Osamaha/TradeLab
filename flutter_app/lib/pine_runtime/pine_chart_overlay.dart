@@ -9,16 +9,21 @@ import 'pine_chart_adapter.dart';
 /// This is deliberately not a TradingView renderer: Pine styles not accounted
 /// for here remain available in the raw source map for diagnostics.
 final class PineChartOverlay extends StatelessWidget {
-  const PineChartOverlay({super.key, required this.frame});
+  const PineChartOverlay({
+    super.key,
+    required this.frame,
+    this.labelFontFamily,
+  });
 
   final PineChartFrame frame;
+  final String? labelFontFamily;
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: ExcludeSemantics(
       child: RepaintBoundary(
         child: CustomPaint(
-          painter: _PineChartPainter(frame),
+          painter: _PineChartPainter(frame, labelFontFamily),
           child: const SizedBox.expand(),
         ),
       ),
@@ -27,13 +32,15 @@ final class PineChartOverlay extends StatelessWidget {
 }
 
 final class _PineChartPainter extends CustomPainter {
-  const _PineChartPainter(this.frame);
+  const _PineChartPainter(this.frame, this.labelFontFamily);
 
   final PineChartFrame frame;
+  final String? labelFontFamily;
 
   @override
   bool shouldRepaint(covariant _PineChartPainter oldDelegate) =>
-      !identical(frame, oldDelegate.frame);
+      !identical(frame, oldDelegate.frame) ||
+      labelFontFamily != oldDelegate.labelFontFamily;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -175,7 +182,7 @@ final class _PineChartPainter extends CustomPainter {
     }
   }
 
-  static void _text(
+  void _text(
     Canvas canvas,
     Offset a,
     Object? raw,
@@ -196,7 +203,11 @@ final class _PineChartPainter extends CustomPainter {
     final text = TextPainter(
       text: TextSpan(
         text: raw,
-        style: TextStyle(color: Color(color), fontSize: size),
+        style: TextStyle(
+          color: Color(color),
+          fontFamily: labelFontFamily,
+          fontSize: size,
+        ),
       ),
       textDirection: TextDirection.ltr,
       maxLines: 2,

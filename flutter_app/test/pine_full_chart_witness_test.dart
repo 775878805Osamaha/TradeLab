@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_axis_ticks.dart';
 import 'package:tradelab_flutter/chart/chart_panel_settings.dart';
@@ -22,6 +23,10 @@ import 'package:tradelab_flutter/pine_runtime/pine_chart_overlay.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
 
 const sourceName = 'test/fixtures/pine_stage17_chart_witness.json';
+const witnessFont = 'TradeLab Witness Sans';
+const witnessFontAsset = 'test/fixtures/fonts/TradeLabWitnessSans-Regular.ttf';
+const witnessFontSha256 =
+    'ce4f19099e734d73d13920ae9632927c566e41cdc6770d2ab3e97981fce48258';
 const plotPanel = ChartPanelSettings(
   verticalGridVisible: true,
   horizontalGridVisible: true,
@@ -34,32 +39,123 @@ const symbols = ChartSymbolSettings(
 final class ChartWitness {
   ChartWitness._(this.bytes, this.json, this.candles, this.result);
 
-  factory ChartWitness.read() {
-    final bytes = File(sourceName).readAsBytesSync();
-    final json = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
-    final candles = (json['rows'] as List<Object?>)
-        .map((value) {
-          final row = value as List<Object?>;
-          return PineChartCandle(
-            TradeCandle(
-              (row[2] as num).toDouble(),
-              (row[3] as num).toDouble(),
-              (row[4] as num).toDouble(),
-              (row[5] as num).toDouble(),
-              sourceVolume: (row[6] as num).toDouble(),
-            ),
-            row[0] as int,
-            row[1] as int,
-          );
-        })
-        .toList(growable: false);
-    return ChartWitness._(
-      bytes,
-      json,
-      candles,
-      PineResult.fromWire(json['result'], expectedMode: PineMode.historical),
+  factory ChartWitness.read() =>
+      ChartWitness.parse(File(sourceName).readAsBytesSync());
+
+  factory ChartWitness.parse(Uint8List bytes) {
+    final parsed = jsonDecode(utf8.decode(bytes));
+    if (parsed is! Map<String, Object?>) {
+      throw const FormatException('Missing calibrated witness object');
+    }
+    final config = parsed['config'];
+    final context = parsed['context'];
+    final rows = parsed['rows'];
+    const calibrated = <String, Object>{
+      'width': 760,
+      'height': 480,
+      'axis_width': 61,
+      'ruler_height': 24,
+      'bar_width': 13,
+      'right_margin_bars': 2,
+      'price_min': 100,
+      'price_max': 145,
+      'timezone': 'UTC',
+      'device_pixel_ratio': 1,
+      'chart_kind': 'hollowCandles',
+      'grid': 'fixed-price-and-calendar-time',
+    };
+    const execution = <String, Object>{
+      'symbol': 'TRDLAB:QA',
+      'timeframe': '1',
+      'mode': 'historical',
+      'statement_budget': 10000,
+    };
+    if (parsed['version'] != 1 ||
+        parsed['fixture_origin'] != 'public_synthetic' ||
+        !sameConfiguration(config, calibrated) ||
+        !sameConfiguration(context, execution) ||
+        rows is! List ||
+        rows.length != 48) {
+      throw const FormatException('Unknown calibration or context');
+    }
+    if (parsed['data_sha256'] != digest(rows) ||
+        parsed['configuration_sha256'] != digest(config)) {
+      throw const FormatException('Calibration or source bars changed');
+    }
+    final candles = <PineChartCandle>[];
+    for (final (index, value) in rows.indexed) {
+      if (value is! List ||
+          value.length != 8 ||
+          value[0] is! int ||
+          value[1] is! int ||
+          value[0] != 1767225600000 + index * 60000 ||
+          (value[1] as int) - (value[0] as int) != 60000 ||
+          value[7] is! bool ||
+          value[7] != true ||
+          value.sublist(2, 7).any((v) => v is! num || !v.isFinite)) {
+        throw const FormatException('Invalid calibrated candle');
+      }
+      final prices = value.sublist(2, 7).cast<num>();
+      final candle = PineChartCandle(
+        TradeCandle(
+          prices[0].toDouble(),
+          prices[1].toDouble(),
+          prices[2].toDouble(),
+          prices[3].toDouble(),
+          sourceVolume: prices[4].toDouble(),
+        ),
+        value[0] as int,
+        value[1] as int,
+      );
+      candle.toPineBar(); // Validate geometry and data; no invented values.
+      candles.add(candle);
+    }
+    final result = PineResult.fromWire(
+      parsed['result'],
+      expectedMode: PineMode.historical,
     );
+    if (result.events.length != candles.length ||
+        result.cursor['updates'] != candles.length ||
+        result.cursor['last_committed_open_ms'] != candles.last.openUtcMs) {
+      throw const FormatException(
+        'Execution does not use the calibrated candles',
+      );
+    }
+    for (final (index, event) in result.events.indexed) {
+      final row = candles[index];
+      final tick = event['tick'];
+      if (event['time'] != row.openUtcMs ||
+          event['time_close'] != row.closeUtcMs ||
+          tick is! Map<String, Object?> ||
+          tick['bar_index'] != index ||
+          tick['confirmed'] != true) {
+        throw const FormatException(
+          'Execution event outside calibrated source',
+        );
+      }
+    }
+    return ChartWitness._(bytes, parsed, List.unmodifiable(candles), result);
   }
+
+  static Object? canonical(Object? raw) {
+    if (raw is List) return raw.map(canonical).toList();
+    if (raw is! Map<String, Object?>) return raw;
+    final keys = raw.keys.toList()..sort();
+    return {for (final key in keys) key: canonical(raw[key])};
+  }
+
+  static String digest(Object? raw) =>
+      sha256.convert(utf8.encode(jsonEncode(canonical(raw)))).toString();
+
+  static bool sameConfiguration(Object? raw, Map<String, Object> expected) =>
+      raw is Map<String, Object?> &&
+      raw.length == expected.length &&
+      expected.entries.every((entry) {
+        final value = raw[entry.key];
+        return value != null &&
+            value.runtimeType == entry.value.runtimeType &&
+            value == entry.value;
+      });
 
   final Uint8List bytes;
   final Map<String, Object?> json;
@@ -141,7 +237,7 @@ final class WitnessBasePainter extends CustomPainter {
       final label = TextPainter(
         text: TextSpan(
           text: price.toStringAsFixed(1),
-          style: TextStyle(color: ink, fontSize: 10),
+          style: TextStyle(color: ink, fontSize: 10, fontFamily: witnessFont),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
@@ -189,7 +285,10 @@ final class FullWitness extends StatelessWidget {
                 child: SizedBox(
                   width: fixture.plotWidth,
                   height: fixture.priceHeight,
-                  child: PineChartOverlay(frame: frame),
+                  child: PineChartOverlay(
+                    frame: frame,
+                    labelFontFamily: witnessFont,
+                  ),
                 ),
               ),
             ],
@@ -219,6 +318,71 @@ final class FullWitness extends StatelessWidget {
 
 void main() {
   final fixture = ChartWitness.read();
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(() async {
+    final bytes = File(witnessFontAsset).readAsBytesSync();
+    if (sha256.convert(bytes).toString() != witnessFontSha256) {
+      throw const FormatException('Unknown witness glyph fixture');
+    }
+    // Bind the shared ruler's family inside this isolate only; do not change
+    // application defaults, package fonts, or capture browser private data.
+    for (final family in [witnessFont, 'Roboto']) {
+      final loader = FontLoader(family)
+        ..addFont(Future.value(ByteData.sublistView(bytes)));
+      await loader.load();
+      double measure(String text) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: text,
+            style: TextStyle(fontFamily: family, fontSize: 22),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        final width = painter.width;
+        painter.dispose();
+        return width;
+      }
+
+      if (measure('WWWW') <= measure('iiii') * 1.5) {
+        throw StateError('Calibrated font did not load: $family');
+      }
+    }
+  });
+
+  test('witness refuses forged calibration and wrong confirmed source', () {
+    Map<String, Object?> clone() =>
+        jsonDecode(utf8.decode(fixture.bytes)) as Map<String, Object?>;
+    final wrongViewport = clone();
+    (wrongViewport['config'] as Map)['width'] = 755;
+    wrongViewport['configuration_sha256'] = ChartWitness.digest(
+      wrongViewport['config'],
+    );
+    expect(
+      () => ChartWitness.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode(wrongViewport))),
+      ),
+      throwsFormatException,
+    );
+    final substituted = clone();
+    final rows = substituted['rows'] as List;
+    (rows[0] as List)[5] = 108.0;
+    expect(
+      () => ChartWitness.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode(substituted))),
+      ),
+      throwsFormatException,
+    );
+    final shifted = clone();
+    final events = ((shifted['result'] as Map)['events'] as List);
+    (events[0] as Map)['time'] = 0;
+    expect(
+      () => ChartWitness.parse(
+        Uint8List.fromList(utf8.encode(jsonEncode(shifted))),
+      ),
+      throwsFormatException,
+    );
+  });
+
   for (final dark in [false, true]) {
     final theme = dark ? 'dark' : 'light';
     testWidgets('calibrated chart-size Pine witness $theme', (tester) async {
@@ -301,7 +465,7 @@ void main() {
       if (directory != null) {
         final exported = await tester.runAsync(() async {
           final target = await Directory(directory).create(recursive: true);
-          final file = 'pine-stage17-chart-$theme.png';
+          final file = 'pine-stage18-chart-$theme.png';
           await File('${target.path}/$file').writeAsBytes(first.png);
           final started = fixture.candles.first.openUtcMs;
           final ended = fixture.candles.last.closeUtcMs;
@@ -333,6 +497,35 @@ void main() {
               'data_sha256': fixture.json['data_sha256'],
               'configuration_sha256': fixture.json['configuration_sha256'],
             },
+            'anchors': {
+              for (final drawing in frame.drawings) ...{
+                'drawing:${drawing.id}:start': {
+                  'kind': drawing.kind.name,
+                  'x': drawing.x1,
+                  'y': drawing.y1,
+                },
+                if (drawing.x2 != null && drawing.y2 != null)
+                  'drawing:${drawing.id}:end': {
+                    'kind': drawing.kind.name,
+                    'x': drawing.x2,
+                    'y': drawing.y2,
+                  },
+              },
+              for (final (index, fill) in frame.fills.indexed)
+                'fill:$index:${fill.barIndex}': {
+                  'kind': 'simulated_fill',
+                  'x': fill.x,
+                  'y': fill.y,
+                },
+              for (final plot in frame.plots)
+                if (plot.y != null)
+                  'plot:${plot.title}:${plot.ordinal}:${plot.barIndex}': {
+                    'kind': 'plot',
+                    'x': plot.x,
+                    'y': plot.y,
+                  },
+            },
+            'font_asset_sha256': witnessFontSha256,
             'fixture_sha256': sha256.convert(fixture.bytes).toString(),
             'engine_output_sha256': fixture.result.outputSha256,
             'source_sha256': fixture.result.sourceSha256,
@@ -340,7 +533,7 @@ void main() {
             'repeat_rgba_sha256': sha256.convert(second.rgba).toString(),
             'native_tradingview_parity': false,
           };
-          await File('${target.path}/pine-stage17-chart-$theme.json')
+          await File('${target.path}/pine-stage18-chart-$theme.json')
               .writeAsString(
                 '${const JsonEncoder.withIndent('  ').convert(receipt)}\n',
               );

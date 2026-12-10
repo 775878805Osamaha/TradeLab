@@ -32,9 +32,9 @@ class PixelComparatorTest(unittest.TestCase):
                                    sha256=sha(p.read_bytes()), crop=[1, 1, 3, 3],
                                    calibration=deepcopy(calibration))
 
-    def capture(self, tol=0):
+    def capture(self, tol=0, geometry_tol=None):
         self.manifest.write_text(json.dumps(self.spec))
-        return compare(self.manifest, channel_tolerance=tol)
+        return compare(self.manifest, channel_tolerance=tol, geometry_tolerance=geometry_tol)
 
     def test_exact_diff_crop_and_mask(self):
         result, mask = self.capture()
@@ -72,3 +72,51 @@ class PixelComparatorTest(unittest.TestCase):
         out, _ = self.capture()
         self.assertEqual(out["scope"], "declared_native_capture")
         self.assertFalse(out["parity_certified"])
+
+
+    def test_geometry_deltas_and_missing_entries_are_explicit(self):
+        self.spec["reference"]["anchors"] = {
+            "wick": {"kind": "wick", "x": 0.25, "y": 0.5}}
+        self.spec["candidate"]["anchors"] = {
+            "wick": {"kind": "wick", "x": 0.75, "y": 0.5}}
+        result, _ = self.capture(geometry_tol=.2)
+        self.assertEqual(result["geometry"]["max_distance_pixels"], .5)
+        self.assertEqual(result["geometry"]["anchors"][0]["delta_x"], .5)
+        self.assertEqual(result["changed_pixels"], 1)
+        self.spec["candidate"]["anchors"].clear()
+        with self.assertRaisesRegex(ValueError, "missing or extra"):
+            self.capture(geometry_tol=.2)
+
+    def test_missing_geometry_invalid_dates_and_pixel_sizes_fail_closed(self):
+        with self.assertRaisesRegex(ValueError, "requires both"):
+            self.capture(geometry_tol=0)
+        for update, error in [
+            ({"start_utc": "2026-01-01T00:00"}, "explicit UTC"),
+            ({"end_utc": "2025-01-01T00:00Z"}, "time range"),
+            ({"pane_width": 2.0}, "pane size"),
+            ({"price_max": -1}, "price limits"),
+            ({"device_pixel_ratio": True}, "pixel ratio"),
+            ({"device_pixel_ratio": float("nan")}, "pixel ratio"),
+        ]:
+            original = deepcopy(self.spec)
+            for which in ("reference", "candidate"):
+                self.spec[which]["calibration"].update(update)
+            with self.assertRaisesRegex(ValueError, error):
+                self.capture()
+            self.spec = original
+
+    def test_native_anchor_kind_and_bounds_cannot_change_silently(self):
+        self.spec["reference"]["anchors"] = {
+            "labels:0": {"kind": "label", "x": 0, "y": 0}}
+        self.spec["candidate"]["anchors"] = {
+            "labels:0": {"kind": "label", "x": 2, "y": 0}}
+        with self.assertRaisesRegex(ValueError, "inside the exact crop"):
+            self.capture()
+        self.spec["candidate"]["anchors"]["labels:0"].update(x=0, kind="line")
+        with self.assertRaisesRegex(ValueError, "kinds differ"):
+            self.capture()
+
+    def test_duplicate_receipt_keys_rejected(self):
+        self.manifest.write_text('{"reference":{},"reference":{}}')
+        with self.assertRaisesRegex(ValueError, "Duplicate receipt"):
+            compare(self.manifest, channel_tolerance=0)

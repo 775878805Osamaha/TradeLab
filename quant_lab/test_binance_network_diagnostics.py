@@ -66,3 +66,25 @@ class DiagnoseTest(unittest.TestCase):
                                 {"target":name,"http_status":429,"connect_status":200})
         self.assertTrue(blocked["stopped_on_provider_or_proxy_restriction"])
         self.assertEqual(len(blocked["probes"]),1)
+
+    def test_trace_projects_only_label_numeric_time_and_status(self):
+        from binance_network_diagnostics import redact_phase_trace
+        trace="\n".join([
+            "23:59:59.999000 * Host private:443 was resolved.",
+            "23:59:59.999100 *   Trying 192.0.2.99:443...",
+            "00:00:00.000000 > CONNECT private:443 HTTP/1.1",
+            "00:00:00.000010 > Proxy-Authorization: Basic secret",
+            "00:00:00.002000 < HTTP/1.1 200 secret",
+            "00:00:00.003000 * TLSv1.3 (OUT), TLS handshake, Client hello (1):",
+            "00:00:00.004000 * SSL connection using secret",
+            "00:00:00.005000 > GET /secret HTTP/1.1",
+            "00:00:00.006000 < HTTP/1.1 101 secret",
+            "00:00:00.006100 < Set-Cookie: secret",
+        ])
+        events=redact_phase_trace(trace)
+        self.assertEqual([x["step"] for x in events],["resolver_reported","tcp_attempt_reported",
+            "proxy_connect_request","proxy_connect_response","tls_client_hello_reported",
+            "tls_negotiated_reported","target_get_request","target_http_headers"])
+        self.assertEqual(events[3],{"step":"proxy_connect_response","offset_ms":3.0,"status":200})
+        self.assertEqual(events[-1],{"step":"target_http_headers","offset_ms":7.0,"status":101})
+        self.assertNotRegex(str(events),r"private|secret|192.0.2.99")

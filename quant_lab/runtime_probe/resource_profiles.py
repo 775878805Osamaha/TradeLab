@@ -46,8 +46,8 @@ class ResourceEnvelope:
                 or self.graph_references > self.logical_cells
                 or self.max_concurrent > 16):
             raise ValueError("invalid experimental resource envelope")
-        if self.name is ProfileName.STANDARD and self.logical_cells > DEFAULT_PERSISTENT_CELLS:
-            raise ValueError("standard profile cannot increase the application ceiling")
+        if self.name is not ProfileName.ANALYSIS and self.logical_cells > DEFAULT_PERSISTENT_CELLS:
+            raise ValueError("non-analysis profiles cannot increase the application ceiling")
 
     @property
     def reserved_bytes(self):
@@ -131,3 +131,35 @@ def evaluate_graph(profile, *, logical_cells, references, checkpoint_bytes=0):
     if any(type(actual) is not int or actual < 0 for _, actual, _ in dimensions):
         raise ValueError("metrics must be nonnegative integers")
     return tuple(name for name, actual, limit in dimensions if actual > limit)
+
+
+def assess_workload(profile, capacity, *, logical_cells, references, checkpoint_bytes,
+                    peak_rss_bytes, cpu_seconds, wall_seconds, active_slots=0,
+                    active_reserved_bytes=0):
+    """Audit one measured run plus existing reservations; never admit or rerun it.
+
+    Results classify the supplied observations. A fit on a Linux host cannot
+    establish fit on an unmeasured device. The caller must measure that device.
+    """
+    from math import isfinite
+
+    if type(capacity) is not DeviceCapacity:
+        raise ValueError("explicit measured-device capacity required")
+    for count in (peak_rss_bytes, active_slots, active_reserved_bytes):
+        if type(count) is not int or count < 0:
+            raise ValueError("invalid workload counts")
+    for seconds in (cpu_seconds, wall_seconds):
+        if type(seconds) not in (int, float) or not isfinite(seconds) or seconds < 0:
+            raise ValueError("invalid elapsed time")
+    reasons = list(evaluate_graph(profile, logical_cells=logical_cells, references=references,
+                                  checkpoint_bytes=checkpoint_bytes))
+    dimensions = (
+        ("worker_rss", peak_rss_bytes, profile.worker_rss_bytes),
+        ("cpu_time", cpu_seconds, profile.cpu_seconds),
+        ("wall_time", wall_seconds, profile.wall_seconds),
+        ("device_workers", active_slots + 1, capacity.max_workers),
+        ("device_reservation", active_reserved_bytes + profile.reserved_bytes,
+         capacity.available_bytes_for_pine),
+    )
+    reasons.extend(name for name, observed, limit in dimensions if observed > limit)
+    return tuple(reasons)

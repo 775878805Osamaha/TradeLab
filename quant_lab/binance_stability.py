@@ -324,9 +324,69 @@ def probe_parameters(symbols, holds, between, depth_limit):
     return symbols
 
 
-async def multi_main(dest, symbols, holds, between, *, depth_limit=1000, run_session=None):
+def _bounded_new_connection_allowed(report):
+    """Never reconnect after provider refusal or evidence of malformed book data."""
+    if report.get("provider_restriction_observed"):
+        return False
+    if report.get("status") in ("sequence_gap", "heartbeat_expired", "unexpected_silence"):
+        return True
+    if report.get("status") != "transport_or_gate_blocked":
+        return False
+    phase = report.get("phase")
+    failure = report.get("error") or {}
+    if phase not in ("ws_handshake", "first_diff", "rest_snapshot", "snapshot_bridge", "monitoring"):
+        return False
+    if failure.get("error") in ("timeout", "ConnectionResetError", "ConnectionAbortedError"):
+        return True
+    return failure.get("error") == "url_error" and failure.get("detail") in (
+        "TimeoutError", "ConnectionResetError", "ConnectionAbortedError"
+    )
+
+
+async def run_bounded_recovery(gate, hold, *, snapshot, run_session=session,
+                               pause=asyncio.sleep, provider_blocked=lambda: False):
+    """One optional new-generation retry, without suppressing the failed attempt."""
+    first_started = time.monotonic()
+    first = await run_session(gate, hold, snapshot=snapshot)
+    may_recover = _bounded_new_connection_allowed(first)
+    if not may_recover or provider_blocked():
+        return first
+    # Refuse to start another socket if an implementation error left a quote
+    # accessible after disconnect. Never overwrite that evidence with success.
+    if gate.quote(now_ms=ms_now()) is not None:
+        gate.disconnect("unsafe_failed_generation")
+        return first | {"recovery_denied": "quote_visible_after_failed_generation"}
+    await pause(1.0)
+    if provider_blocked():
+        return first | {"recovery_denied": "provider_restricted_during_backoff"}
+    first_elapsed_before_retry_ms = (time.monotonic()-first_started)*1e3
+    second = await run_session(gate, hold, snapshot=snapshot)
+    # A passing hold in a new generation is not uninterrupted continuity.
+    # Report both attempts, and reject an incorrectly reused generation.
+    independent = type(first.get("generation")) is int and (
+        type(second.get("generation")) is int and second["generation"] > first["generation"])
+    if not independent:
+        gate.disconnect("invalid_recovery_generation")
+        return first | {"recovery_denied": "generation_not_advanced", "recovery_attempt": second}
+    old_tail, new_head = first.get("last_valid_sequence"), second.get("first_valid_sequence")
+    if type(old_tail) is int and type(new_head) is int and new_head < old_tail:
+        gate.disconnect("sequence_regression_after_recovery")
+        return first | {"recovery_denied": "sequence_regressed", "recovery_attempt": second}
+    bootstrap = second.get("bootstrap_ms")
+    extra = {"recovery_attempt": first, "recovery_new_generation": True,
+             "hold_was_not_continuous": True,
+             "elapsed_before_new_connection_ms": round(first_elapsed_before_retry_ms,3)}
+    if type(bootstrap) in (int, float):
+        extra["total_ms_to_recovered_quote"] = round(first_elapsed_before_retry_ms+bootstrap,3)
+    return second | extra
+
+
+async def multi_main(dest, symbols, holds, between, *, depth_limit=1000, run_session=None,
+                     recover_transient=False):
     """Monitor explicitly separated symbol/sequence domains, with bounded recovery."""
     symbols = probe_parameters(symbols, holds, between, depth_limit)
+    if type(recover_transient) is not bool:
+        raise TypeError("recover_transient must be boolean")
     if run_session is None:
         run_session = session
     started = datetime.now(timezone.utc)
@@ -360,7 +420,12 @@ async def multi_main(dest, symbols, holds, between, *, depth_limit=1000, run_ses
                 }
             }
         async def one(symbol):
-            receipt = await run_session(gates[symbol], hold, snapshot=lambda: snapshot(symbol))
+            if recover_transient:
+                receipt = await run_bounded_recovery(
+                    gates[symbol], hold, snapshot=lambda: snapshot(symbol),
+                    run_session=run_session, provider_blocked=blocked.is_set)
+            else:
+                receipt = await run_session(gates[symbol], hold, snapshot=lambda: snapshot(symbol))
             if receipt.get("provider_restriction_observed"):
                 blocked.set()
             return symbol, receipt
@@ -373,13 +438,17 @@ async def multi_main(dest, symbols, holds, between, *, depth_limit=1000, run_ses
             blackout and blackout["no_quotes_by_symbol"][symbol]))
         complete = len(sessions) == len(holds)
         results[symbol] = {"sessions": sessions, **audit, "requested_holds_completed": complete,
-                           "all_sessions_passed": complete and audit["all_sessions_passed"]}
+                           "all_sessions_passed": complete and audit["all_sessions_passed"],
+                           "all_planned_holds_without_extra_reconnect": (
+                               complete and audit["all_sessions_passed"]
+                               and not any("recovery_attempt" in row for row in sessions))}
     result = {
         "start_utc": started.isoformat(),
         "end_utc": datetime.now(timezone.utc).isoformat(),
         "scope": "bounded_public_read_only_multi_symbol",
         "provider": "Binance Spot",
         "snapshot_depth_limit": depth_limit,
+        "transient_recovery_enabled": recover_transient,
         "live_trading": False,
         "provider_restriction_observed": blocked.is_set(),
         "disconnect_interval": blackout,
@@ -399,6 +468,8 @@ def cli():
                         help="intentional offline interval before second hold, 0 to 30 seconds")
     parser.add_argument("--symbols", nargs="+", default=["BTCUSDT"])
     parser.add_argument("--snapshot-depth", type=int, choices=(100, 500, 1000), default=1000)
+    parser.add_argument("--recover-transient", action="store_true",
+                        help="opt in to one extra generation for documented transient failures")
     args=parser.parse_args()
     try:
         symbols = probe_parameters(args.symbols, args.hold_seconds, args.disconnect_seconds,
@@ -407,10 +478,11 @@ def cli():
         parser.error(str(exc))
     if args.output.exists():
         parser.error("output must not exist")
-    if symbols == ("BTCUSDT",) and args.snapshot_depth == 1000:
+    if symbols == ("BTCUSDT",) and args.snapshot_depth == 1000 and not args.recover_transient:
         return asyncio.run(main(args.output,args.hold_seconds,args.disconnect_seconds))
     return asyncio.run(multi_main(args.output, symbols, args.hold_seconds,
-                                  args.disconnect_seconds, depth_limit=args.snapshot_depth))
+                                  args.disconnect_seconds, depth_limit=args.snapshot_depth,
+                                  recover_transient=args.recover_transient))
 
 
 if __name__=="__main__":

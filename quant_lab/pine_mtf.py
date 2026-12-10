@@ -45,19 +45,25 @@ class FixedTimeframeFeed:
     def _indices(self, start, end):
         return bisect_left(self._opens, start), bisect_left(self._opens, end)
 
-    def _value(self, index, offset):
-        return None if index < offset else self.samples[index - offset].value
+    def _value(self, index, offset, field=None):
+        index -= offset
+        if index < 0:
+            return None
+        if field == "bar_index":
+            return index
+        value = self.samples[index].value
+        return value if field is None else getattr(value, field)
 
-    def lower_tf(self, chart_open_ms, chart_interval_ms):
+    def lower_tf(self, chart_open_ms, chart_interval_ms, *, offset=0, field=None):
         """Closed historical intrabars in chronological order; no synthetic fills."""
         end = self._chart_bounds(chart_open_ms, chart_interval_ms)
         if self.interval_ms > chart_interval_ms:
             raise ValueError("lower_tf does not accept a higher timeframe")
         i, j = self._indices(chart_open_ms, end)
-        return tuple(sample.value for sample in self.samples[i:j])
+        return tuple(self._value(k, offset, field) for k in range(i, j))
 
     def security(self, chart_open_ms, chart_interval_ms, *, gaps="off",
-                 lookahead="off", offset=0, allow_future=False):
+                 lookahead="off", offset=0, allow_future=False, field=None):
         """One historical value per closed chart bar.
 
         Offset is in requested *observations* (not chart bars). Higher timeframe
@@ -93,12 +99,12 @@ class FixedTimeframeFeed:
                 if gaps == "on" and (start != bucket or position == 0
                                      or self._opens[position - 1] != bucket - self.interval_ms):
                     return None
-                return self._value(position, offset)
+                return self._value(position, offset, field)
             if gaps == "on" and (start != bucket or position == len(self._opens)
                                  or self._opens[position] != bucket):
                 return None
             index = bisect_right(self._opens, bucket) - 1
-            return self._value(index, 0)
+            return self._value(index, 0, field)
 
         # Equal timeframe or non-lookahead HTF: only values whose bar has
         # completed by this chart bar's end are eligible. gaps_on means a new
@@ -106,7 +112,7 @@ class FixedTimeframeFeed:
         index = bisect_right(self._opens, end - self.interval_ms) - 1
         if gaps == "on" and (index < 0 or self._opens[index] + self.interval_ms <= start):
             return None
-        return self._value(index, offset)
+        return self._value(index, offset, field)
 
 class IncrementalFixedFeed(FixedTimeframeFeed):
     """Bounded append-only closed evaluation prefix; same alignment implementation."""

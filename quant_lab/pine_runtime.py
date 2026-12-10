@@ -748,14 +748,10 @@ class PineRuntime:
                     if item.tag in {"name","history"} and (
                             item.value[0] if item.tag=="history" else item.value) in {"open","high","low","close","volume","time","time_close","bar_index"}:
                         name,offset=item.value if item.tag=="history" else (item.value,0)
-                        key=(*context,name)
-                        if key not in self.remote_series:
-                            def raw(i,sample):
-                                return i if name=="bar_index" else getattr(sample.value,name)
-                            self.remote_series[key]=(feed.projected(raw) if isinstance(feed,ObservedTimeframeFeed)
-                                else FixedTimeframeFeed(feed.interval_ms,tuple(TimedValue(sample.open_ms,raw(i,sample))
-                                                  for i,sample in enumerate(feed.samples))))
-                        series=self.remote_series[key]
+                        # Resolve only the matching sealed row (or explicitly enabled
+                        # historical lookahead row). Raw fields have no executable
+                        # state; they share the validated feed's immutable timing.
+                        series=feed
                     else:
                         name=None
                         series,offset=calculated_series(context,feed,symbol,frame,item,args.get("gaps","off"),
@@ -766,18 +762,12 @@ class PineRuntime:
                         bounds=(bar.time,bar.time_close,nominal) if observed else (bar.time,bar.time_close-bar.time)
                         v=series.security(*bounds,gaps=args.get("gaps","off"),
                                           lookahead=args.get("lookahead","off"),offset=offset,
-                                          allow_future=self.allow_future)
+                                          allow_future=self.allow_future,field=name)
                     else:
                         if observed:
-                            v=series.lower_tf(bar.time,bar.time_close,nominal,offset)
-                        elif offset:
-                            chart_width=bar.time_close-bar.time
-                            if series.interval_ms>chart_width:
-                                raise ValueError("lower_tf does not accept a higher timeframe")
-                            i,j=series._indices(bar.time,bar.time_close)
-                            v=tuple(series._value(k,offset) for k in range(i,j))
+                            v=series.lower_tf(bar.time,bar.time_close,nominal,offset,field=name)
                         else:
-                            v=series.lower_tf(bar.time,bar.time_close-bar.time)
+                            v=series.lower_tf(bar.time,bar.time_close-bar.time,offset=offset,field=name)
                         typ="int" if name in {"time","time_close","bar_index"} else "float"
                         if name is None:
                             nonmissing=next((x for x in v if x is not None),None)

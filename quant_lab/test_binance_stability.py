@@ -370,3 +370,120 @@ class BootstrapFloorSafetyTest(unittest.IsolatedAsyncioTestCase):
         error.response = SimpleNamespace(status_code=407, headers={"x-private": "secret"})
         self.assertTrue(_provider_restriction(error))
         self.assertEqual(issue(error), {"error":"ws_proxy_http_error","status":407})
+
+class RecoveryBudgetTest(unittest.IsolatedAsyncioTestCase):
+    async def test_real_sequence_gap_uses_new_generation_without_releasing_old_quote(self):
+        from spot_feed import SpotDepthGate
+        from binance_stability import ms_now, run_bounded_recovery
+        gate=SpotDepthGate("BTCUSDT")
+        generations=[]
+        def snapshot(seq):
+            return {"lastUpdateId":seq,"bids":[["99","1"]],"asks":[["101","1"]]}
+        def event(seq, now):
+            return {"e":"depthUpdate","s":"BTCUSDT","U":seq,"u":seq,"E":now,"b":[],"a":[]}
+        async def run(active,duration,*,snapshot):
+            self.assertIs(active,gate)
+            now=ms_now()
+            gen=gate.begin()
+            generations.append(gen)
+            if len(generations)==1:
+                self.assertTrue(gate.snapshot(gen,await snapshot(10),received_at_ms=now))
+                self.assertEqual(gate.update(gen,event(11,now),received_at_ms=now),"applied")
+                self.assertEqual(gate.quote(now_ms=now).sequence,11)
+                self.assertEqual(gate.update(gen,event(14,now),received_at_ms=now),"sequence_gap")
+                return {"status":"sequence_gap","generation":gen,"last_valid_sequence":11}
+            old=generations[0]
+            self.assertIsNone(gate.quote(now_ms=now))
+            self.assertEqual(gate.update(old,event(12,now),received_at_ms=now),"snapshot_required")
+            self.assertTrue(gate.snapshot(gen,await snapshot(14),received_at_ms=now))
+            self.assertIsNone(gate.quote(now_ms=now))
+            self.assertEqual(gate.update(gen,event(15,now),received_at_ms=now),"applied")
+            self.assertEqual(gate.quote(now_ms=now).sequence,15)
+            gate.disconnect()
+            return {"status":"verified_hold","generation":gen,"first_valid_sequence":15}
+        async def get_snapshot(seq):
+            return snapshot(seq)
+        async def pause(seconds):
+            self.assertEqual(seconds,1.0)
+            self.assertIsNone(gate.quote(now_ms=ms_now()))
+        report=await run_bounded_recovery(gate,30,snapshot=get_snapshot,run_session=run,pause=pause)
+        self.assertFalse(generations[0]==generations[1])
+        self.assertTrue(report["hold_was_not_continuous"])
+        self.assertEqual(report["recovery_attempt"]["status"],"sequence_gap")
+        self.assertEqual(report["status"],"verified_hold")
+
+    async def test_no_retry_for_malformed_data_policy_or_non_transient_errors(self):
+        from unittest.mock import AsyncMock
+        from spot_feed import SpotDepthGate
+        from binance_stability import run_bounded_recovery
+        cases=(
+            {"status":"sequence_gap","provider_restriction_observed":True},
+            {"status":"invalid_diff"},
+            {"status":"invalid_or_exhausted_book"},
+            {"status":"transport_or_gate_blocked","phase":"rest_snapshot",
+             "error":{"error":"http_error","status":429}},
+            {"status":"transport_or_gate_blocked","phase":"rest_snapshot",
+             "error":{"error":"RuntimeError"}},
+        )
+        for receipt in cases:
+            with self.subTest(receipt=receipt):
+                fn,pause=AsyncMock(return_value=receipt),AsyncMock()
+                self.assertEqual(await run_bounded_recovery(
+                    SpotDepthGate("ETHUSDT"),30,snapshot=None,run_session=fn,pause=pause),receipt)
+                fn.assert_awaited_once()
+                pause.assert_not_awaited()
+
+    async def test_one_retry_cap_and_no_reconnect_when_peer_stops_during_wait(self):
+        from unittest.mock import AsyncMock
+        from spot_feed import SpotDepthGate
+        from binance_stability import run_bounded_recovery
+        timeout=lambda g: {"generation":g,"status":"transport_or_gate_blocked",
+                           "phase":"ws_handshake","error":{"error":"timeout"}}
+        gate=SpotDepthGate("ETHUSDT")
+        fn,pause=AsyncMock(side_effect=[timeout(1),timeout(2)]),AsyncMock()
+        result=await run_bounded_recovery(gate,30,snapshot=None,run_session=fn,pause=pause)
+        self.assertEqual(fn.await_count,2)
+        self.assertEqual(result["recovery_attempt"],timeout(1))
+        pause.assert_awaited_once_with(1.0)
+        blocked=False
+        async def wait(_):
+            nonlocal blocked
+            blocked=True
+        fn=AsyncMock(return_value=timeout(1))
+        result=await run_bounded_recovery(gate,30,snapshot=None,run_session=fn,pause=wait,
+                                          provider_blocked=lambda:blocked)
+        fn.assert_awaited_once()
+        self.assertEqual(result["recovery_denied"],"provider_restricted_during_backoff")
+
+    async def test_reject_success_label_without_new_generation_or_monotonic_sequence(self):
+        from unittest.mock import AsyncMock
+        from spot_feed import SpotDepthGate
+        from binance_stability import run_bounded_recovery
+        bad={"status":"sequence_gap","generation":7,"last_valid_sequence":60}
+        for report,reason in (
+                ({"status":"verified_hold","generation":7,"first_valid_sequence":62},"generation_not_advanced"),
+                ({"status":"verified_hold","generation":8,"first_valid_sequence":58},"sequence_regressed")):
+            got=await run_bounded_recovery(SpotDepthGate("BTCUSDT"),30,snapshot=None,
+                run_session=AsyncMock(side_effect=[bad,report]),pause=AsyncMock())
+            self.assertEqual(got["status"],"sequence_gap")
+            self.assertEqual(got["recovery_denied"],reason)
+
+    async def test_cancellation_during_backoff_never_opens_new_transport(self):
+        import asyncio
+        from unittest.mock import AsyncMock
+        from spot_feed import SpotDepthGate
+        from binance_stability import ms_now,run_bounded_recovery
+        gate=SpotDepthGate("BTCUSDT")
+        entered=asyncio.Event()
+        attempt=AsyncMock(return_value={"status":"unexpected_silence","generation":1})
+        async def backoff(_):
+            entered.set()
+            await asyncio.Event().wait()
+        task=asyncio.create_task(run_bounded_recovery(gate,30,snapshot=None,
+                                           run_session=attempt,pause=backoff))
+        await asyncio.wait_for(entered.wait(),1.0)
+        task.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await task
+        attempt.assert_awaited_once()
+        self.assertIsNone(gate.quote(now_ms=ms_now()))

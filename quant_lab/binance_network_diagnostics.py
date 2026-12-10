@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
+import re
 from pathlib import Path
 import secrets
 import subprocess
@@ -56,7 +57,63 @@ def _proxy_configured(host):
                 and not urllib.request.proxy_bypass(host))
 
 
-def _probe(name, seconds, runner=subprocess.run):
+_TRACE_TIME = re.compile(r"^(\d{2}):(\d{2}):(\d{2})\.(\d{6}) (.*)$")
+_HTTP_STATUS = re.compile(r"^< HTTP/[0-9.]+ (\d{3})(?: |$)")
+
+
+def redact_phase_trace(stderr):
+    """Emit only fixed milestones, relative times and numeric HTTP statuses.
+
+    No request, response, TLS, proxy or host header values leave this function.
+    An absent milestone is not evidence that the phase never occurred.
+    """
+    events = {}
+    origin = None
+    awaiting_proxy_reply = False
+    for line in stderr.splitlines():
+        match = _TRACE_TIME.match(line)
+        if match is None:
+            continue
+        hour, minute, sec, micros = map(int, match.groups()[:4])
+        if hour >= 24 or minute >= 60 or sec >= 60:
+            continue
+        now = (hour*3600+minute*60+sec)*1000000+micros
+        if origin is None:
+            origin = now
+        offset = (now-origin) % (24*3600*1000000)
+        if offset > 120*1000000:
+            continue
+        text = match[5]
+        kind, status = None, None
+        if text.startswith("* Host ") and "was resolved." in text:
+            kind = "resolver_reported"
+        elif text.startswith("*   Trying ") or text.startswith("* Trying "):
+            kind = "tcp_attempt_reported"
+        elif text.startswith("* Connected to "):
+            kind = "socket_connected_reported"
+        elif text.startswith("> CONNECT "):
+            kind = "proxy_connect_request"
+            awaiting_proxy_reply = True
+        elif (reply := _HTTP_STATUS.match(text)) is not None:
+            status = int(reply[1])
+            kind = "proxy_connect_response" if awaiting_proxy_reply else "target_http_headers"
+            if status >= 200 or status == 101:
+                awaiting_proxy_reply = False
+        elif text.startswith("* TLS") and "Client hello" in text:
+            kind = "tls_client_hello_reported"
+        elif text.startswith("* SSL connection using "):
+            kind = "tls_negotiated_reported"
+        elif text.startswith("> GET "):
+            kind = "target_get_request"
+        if kind is not None and kind not in events:
+            event = {"step":kind, "offset_ms":round(offset/1000,3)}
+            if status is not None:
+                event["status"]=status
+            events[kind]=event
+    return list(events.values())
+
+
+def _probe(name, seconds, runner=subprocess.run, *, phase_events=False):
     url=TARGETS[name]
     started=datetime.now(timezone.utc).isoformat()
     ws=name=="binance_ws"
@@ -64,6 +121,8 @@ def _probe(name, seconds, runner=subprocess.run):
     args=["curl","-q","--silent","--output","/dev/null","--proto","=https",
           "--max-filesize","2000000","--connect-timeout",str(seconds),"--max-time",str(seconds+2),
           "--write-out","%{json}\n%header{retry-after}"]
+    if phase_events:
+        args += ["--verbose", "--trace-time"]
     if ws:
         # HTTP 101 confirms the upgrade only. This never verifies payload
         # delivery, sequencing or reconnect; use binance_live_smoke for that.
@@ -74,11 +133,14 @@ def _probe(name, seconds, runner=subprocess.run):
     args.append(url)
     meta={}
     retry_after=False
+    milestones=[]
     try:
         result=runner(args,capture_output=True,text=True,timeout=seconds+4,check=False)
         metadata_row,_,retry_after_raw=result.stdout.partition("\n")
         retry_after=bool(retry_after_raw.strip())
         meta=json.loads(metadata_row)
+        if phase_events:
+            milestones=redact_phase_trace(result.stderr)
         if not isinstance(meta,dict):
             raise ValueError("curl diagnostic output not a record")
         meta.setdefault("exitcode",result.returncode)
@@ -96,14 +158,16 @@ def _probe(name, seconds, runner=subprocess.run):
             "proxy_configured":proxied,"phase":phase,"received_bytes":number("size_download"),
             "retry_after_observed":retry_after,"http_status":number("response_code"),"connect_status":number("http_connect"),
             "curl_exit":number("exitcode",-1),
-            "timing_ms":{k:round(number(k)*1000,3) for k in _TIMERS}}
+            "timing_ms":{k:round(number(k)*1000,3) for k in _TIMERS}} | (
+                {"phase_events":milestones} if phase_events else {})
 
 
-def diagnose(seconds=10):
+def diagnose(seconds=10, *, phase_events=False):
     if type(seconds) is not int or not 3<=seconds<=30:
         raise ValueError("timeout must be 3 to 30 seconds")
     with ThreadPoolExecutor(max_workers=3) as executor:
-        probes=list(executor.map(lambda name:_probe(name,seconds),("binance_rest","binance_ws","https_control")))
+        probes=list(executor.map(lambda name:_probe(name,seconds,phase_events=phase_events),
+                                 ("binance_rest","binance_ws","https_control")))
     return {"checked_utc":datetime.now(timezone.utc).isoformat(),
             "scope":"public_read_only_transport_phases",
             "probes":probes,"no_network_policy_changed":True,
@@ -140,11 +204,14 @@ def main():
     p.add_argument("--seconds",type=int,default=10)
     p.add_argument("--depth-rounds",type=int,choices=range(1,5),
                    help="compare the actual BTC and ETH 1000-depth URLs sequentially")
+    p.add_argument("--phase-events",action="store_true",
+                   help="retain only sanitized curl transport milestones (no headers, IPs, hosts, or bodies)")
     a=p.parse_args()
     if a.receipt.exists():
         p.error("receipt already exists")
-    result=(diagnose(a.seconds) if a.depth_rounds is None
-            else diagnose_depths(a.seconds,a.depth_rounds))
+    result=(diagnose(a.seconds,phase_events=a.phase_events) if a.depth_rounds is None
+            else diagnose_depths(a.seconds,a.depth_rounds,
+                probe=lambda name,timeout:_probe(name,timeout,phase_events=a.phase_events)))
     payload=json.dumps(result,indent=2)
     with a.receipt.open("x",encoding="utf-8") as out:
         out.write(payload+"\n")

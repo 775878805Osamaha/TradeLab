@@ -71,7 +71,7 @@ jobs:
       - name: Publish full-size chart calibration and screenshots
         uses: actions/upload-artifact@v4
         with:
-          name: pine-stage17-full-chart-witness
+          name: pine-stage18-full-chart-witness
           path: ${{ runner.temp }}/pine-chart-witness/
           if-no-files-found: error
           retention-days: 14
