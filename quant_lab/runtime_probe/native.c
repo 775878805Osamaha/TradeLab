@@ -1,4 +1,7 @@
 /* Private offline, Python-backed FFI seam. No device or chart dependencies. */
+#if defined(__linux__) && !defined(__ANDROID__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE
+#endif
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include <pthread.h>
@@ -6,6 +9,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include "native.h"
+
+/* Recent GNU/Linux includes libdl in libc. No Android loader policy change. */
+#if defined(__linux__) && !defined(__ANDROID__) && defined(__GLIBC_PREREQ)
+#if __GLIBC_PREREQ(2,34)
+#include <dlfcn.h>
+#define TL_PROMOTE_LINKED_PYTHON 1
+#endif
+#endif
 
 #define TL_MAX_FRAME (16u * 1024u * 1024u)
 enum phase { READY, RUNNING, CANCELLED, DONE };
@@ -32,6 +43,25 @@ int tl_runtime_init(const char *home, const char *modules) {
         result = TL_INVALID;
         goto end;
     }
+#ifdef TL_PROMOTE_LINKED_PYTHON
+    /* A Dart dlopen is local by default. Shared CPython stdlib extensions
+     * may have unresolved Python C ABI symbols without a DT_NEEDED libpython.
+     * Promote only the already-linked library that owns our Python function;
+     * no environment, editor, provider or caller-supplied loader paths. */
+    Dl_info python_symbol;
+    if (!dladdr((const void *)Py_IsInitialized, &python_symbol) ||
+        !python_symbol.dli_fname) {
+        result = TL_RUNTIME;
+        goto end;
+    }
+    void *python_module = dlopen(python_symbol.dli_fname,
+                                RTLD_NOLOAD | RTLD_NOW | RTLD_GLOBAL);
+    if (!python_module) {
+        result = TL_RUNTIME;
+        goto end;
+    }
+    dlclose(python_module);
+#endif
     PyConfig config;
     PyConfig_InitIsolatedConfig(&config);
     config.parse_argv = 0;

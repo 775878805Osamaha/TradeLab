@@ -63,10 +63,6 @@ class Stage16AppWorkspace(unittest.TestCase):
                 str(bridge), sys.base_prefix, str(HERE.parent),
             ], input=json.dumps(fixture), cwd=root, env={
                 "PATH": os.defpath, "HOME": str(root), "DART_SUPPRESS_ANALYTICS": "true",
-                # CPython extension modules on shared distro builds resolve the
-                # Python C ABI in the global loader scope. Dart opens our bridge
-                # locally; model a native host that already links libpython.
-                "LD_PRELOAD": str(library.resolve()),
             }, capture_output=True, text=True, timeout=60)
             self.assertEqual(output.returncode, 0, output.stdout + output.stderr)
             self.assertEqual(json.loads(output.stdout), {"assertions": 27, "ok": True})

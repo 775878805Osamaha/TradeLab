@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'flutter_app/**'
+      - 'quant_lab/runtime_probe/**'
       - '.github/workflows/verify-flutter-range.yml'
 permissions:
   contents: read
