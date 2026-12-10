@@ -4,7 +4,7 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
@@ -12,7 +12,27 @@ existing chart**. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
 
-## Stage 19: release decision
+## Stage 20: current release gates
+
+**Not approved.** Phone execution, visual differences, native strategy
+semantics and causal restore performance have independent gates. The
+isolated checkout does not change default application or release flags.
+
+| Gate | Implemented and evidenced | Acceptance still required / owner approval |
+| --- | --- | --- |
+| Replay codec and safe recovery | Authenticated TLRBN001 typed lane, identity tables and explicit owner-only codec; intentional SIGKILL restored a previously completed exact anchor. Measured same-engine decode and restore ABBA; exact integrated 359 anchors at 49,465,585 bytes. Exact integrated 2,170/2,170; new non-exact disk p99 1.103 s. | General indexed arbitrary-seek p99 must be <1 s on the full independent study (not an exact-anchor subset) and approved device. Keep strict causal future rejection; 16 bars not adopted or proven within cap. No protected holdout. |
+| Isolated Flutter playback | Generation-fenced coalesced seek, cancel/reopen and typed frame gate; two-lane actual Linux worker. Indexing reports only counts. | Real Android event/isolates/process lifecycle with UI latency and complete Drawing/Strategy Tester/Equity Curve integration in test shell. Production adoption requires approval. |
+| Visual (not motion) | Actual Linux Flutter 186 original bars and four 477×813 PNGs; native crop/heatmap and 21 independently observed silhouette comparisons. | Clean native lossless matched light/dark, truly comparable viewport/DPR/axes/overlays and more resolvable body/marker/drawing pixels. No percentage parity conflation or production chart permission. |
+| Motion | Offline paired Perfetto contract refuses mixed workload, gesture, theme, refresh, viewport, timing or trace identities. | Actual device capture on matching apps/actions, repeat 60/120 Hz, UI/raster and input→present joins with private raw trace. No Android performance result. |
+| Android ARM64 | Typed no-APK package rebuilt and fully hashed against exact Stage20 commit. Read-only target doctor and pre-/post-transfer same-boot checks; rejects failed/mismatched sessions. | Run synthetic on compatible authorized local phone first, capture ABI/Bionic/API/page size, timings and oracle; only then move to approved privately sourced full models. No remote booking or transfer without separate approval. |
+| Forever resources | Retains separate diagnostic and archived event envelopes. Compact scalar hints charge every logical field and disable on unproven values; Full validator remains the correctness reference. | Device evidence for Standard/Heavy/Isolated Analysis CPU/RSS and concurrent limits; no logical cap increase or adaptive default. Historical 14 native discrepancies remain unresolved. |
+| Pine v5/v6 | Immutable global request alias recontextualization added to bounded closed nested legs, archived 84 and 528 maintained. | Current native positive/negative logs missing after scratch-renderer crash; dynamic/realtime/calendar/DST/type/varip/reference coverage still incomplete. |
+| Broker advanced orders | Historical protective trailing / fractional exits and Replay persistence tested locally, earlier native amendment/reservation/OCA gates remained separate. | Fresh native trailing, multiple entries, bracket interactions, margin across assets, gap path, Bar Magnifier and true intrabar/priorities. No live execution. |
+| AHV10 and Fractal | Four private AHV10 gates, frozen/fresh scopes, state and drawdown; Fractal native event and geometry/text references retained. | Actual native tick trajectory, hidden order state, Fractal styles/rollback and additional Gold/ETH/timeframes not established. Keep causal lookahead rejection for pinned ICT scripts. |
+| Data providers | Official Binance diagnostic traces account for real socket and same-response depth bootstraps; stale quotes fenced. | Failed reconnects too frequent for release; repeat authorized route with longer holds and verified same-session recovery. No origin fault inferred; cTrader session still awaits authorized read-only access. |
+| Research / security boundary | Optional research unchanged; chart, sources, risk, private fixtures and production settings remain independent. | No final holdout, billing, APK, activation or main merge without separate authorization. |
+
+## Stage 19: archived release decision
 
 **Not approved for release.** Local state parity, native Pine evidence, host
 chart geometry, visual parity, physical motion and ARM64 execution are
