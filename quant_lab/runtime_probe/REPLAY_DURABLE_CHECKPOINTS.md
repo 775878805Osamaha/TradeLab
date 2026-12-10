@@ -36,3 +36,12 @@ survival claim; a host needs to enable it deliberately and decide which
 checkpoints to persist. A first visit still has to evaluate bars not yet
 reached. An optional ahead-of-time index can move this compute to an explicit
 generation step, not eliminate it.
+
+A Python host with a private store can call
+`prepare_index(ordered_targets, authorized_through=N, cancelled=..., progress=...)`.
+This never runs through the editor wire. It forks the pristine causal seed,
+keeps the visible session and clock untouched, and reports only progress counts
+and bytes. The worker cannot approve its own prefix; the trusted caller must
+exclude holdouts and protected data. Interrupting a prewarm leaves only
+individually complete checkpoints; corrupted or stale entries never advance
+the visible session.

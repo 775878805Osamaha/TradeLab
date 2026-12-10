@@ -4,13 +4,29 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
 existing chart**. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
+
+## Stage 18: active release gates
+
+| Gate | Current evidence and environment | Remaining acceptance and permissions |
+| --- | --- | --- |
+| Causal Replay | [Versioned private index](../runtime_probe/REPLAY_DURABLE_CHECKPOINTS.md), authenticated compressed checkpoints restored in a fresh host worker. Immutable input binds route, source, executable, parameters and market; host prewarm changes no visible cursor and requires an authorized prefix. Dart subprocess frame and cancellation smoke. | Compare full AHV10 causal reference, split indexed first visit, warm, backward and cold timing; require p99 under 1 s after initialization on the nominated workload/device. Safe cold compute still needed. Android storage/process and user-facing progress are not certified. No final holdout indexing. |
+| Forever resources | Exact historical and archived Replay envelopes remain distinct from launch approval; [optional packed-index benchmark](../runtime_probe/graph_density_benchmark.py) retains Full as correctness reference. Standard and Heavy still use the same 100,000 application cell cap; Isolated Analysis remains host-only at the prior 250,000. | App limit still rejects the live graph. Before proposing activation, require exact ordered outputs under approved real-device budgets with concurrent CPU/RSS, cancellation and rollback evidence. Fourteen older native differences unresolved unless reproduced. User approval required for any policy change. |
+| AHV10 state and ledgers | Private original 234/453 and extended 238/461 gates and monitored fresh-main reference are independent. See Stage 18 evidence for the re-run fingerprint and 16-field comparison. | Preserve frozen and updated data separately. Native hidden pending orders and actual tick path not observable from bar-close logs. Replay index parity is against a continuous causal local oracle, not native Replay. |
+| Native broker execution | [Paired historical Limit exits](../pine_exit_reservations_stage18_receipt.py), same-entry/side only, scoped reservations and same-evaluation cancel reallocation; earlier single-order amendment tests remain separate. | Testing the 14-bar native case does not clear OCA groups, arbitrary multiple entries, mixed stop/target brackets, trailing, Bar Magnifier, margin for other instruments or actual tick-time ordering. |
+| Pine v5/v6 | [Scoped closed nested requests](NESTED_REQUESTS_STAGE18.md) implement a bounded direct two-leg scalar subset in dynamic mode, with local version/carry/future tests. Stage 17 independent native v5/v6 probes remain narrow. | Obtain independent native conformance for nested scope, calendar/session/DST, type and reference semantics; no widening to provisional/realtime, complex shape, or unsupported modes without tests. |
+| Fractal native and drawing | Same-origin 78 events and 576 native text/geometry snapshots rechecked; style/lifecycle records exist locally. | Native per-object style and intrabar mutation chronology, real Replay and realtime, plus Gold/ETH/other intervals not signed off by historical snapshots. |
+| Visual parity and chart text | [Readability and strict screenshot comparator](../../flutter_app/tool/PINE_PIXEL_QA.md) in an isolated host CI witness. Full native capture and OHLC are not by themselves calibrated pixels. | For each light/dark scenario require identical bar bytes, viewport/DPR/linear or log scale, grid, exact native candle centers and independent screenshot/geometry/color comparisons. Do not compare unaligned images. No production chart change before consent. |
+| Physical-device motion | [Read-only HWUI trace tooling](../runtime_probe/ANDROID_GESTURE_FRAME_EVIDENCE.md) rejects unlike scenarios and lost frame history. | Authorized running TradeLab and TradingView on comparable hardware with identical scripted gestures, display rate and workloads. Record compositor FPS/deadline misses and input-to-present latency independently. A widget image or unspecified HWUI duration cannot pass. |
+| Android ARM64 | [Native CLI device admission and transfer](../runtime_probe/ANDROID_STAGE18.md), repeated real x86_64 API24 smoke and exact hashes; ARM64 16 KiB artifacts statically checked. | Authorized actual ARM64 target; authenticate guest files, run substantive scripts offline, compare Linux digests, measure startup/CPU/RSS and concurrent cancellation. Then test application process isolation, memory, lifecycle and thermals. No APK without separate approval. |
+| Market feeds | Same-route public Binance trace plus bounded recoverable-generation retry with quote fencing; a transfer path recovered ETH but not BTC. | Confirm multi-symbol long-running continuity/reconnect within attainable latency on authorized paths. cTrader remains read-only and requires an available authorized broker session. No other feeds for production. |
+| Quant Lab and governance | Protected roles, separated research, unchanged risk and data sources. | Six strategy and 44 paper backlog remain. Kronos off; LEAN/FinGPT/Google Gen AI are optional. No APK, live orders, final holdout, or main merge. |
 
 ## Pine language and TradingView acceptance
 
@@ -131,7 +147,7 @@ Stage 10 extends [headless host prototypes](../runtime_probe/README.md) with com
 | External | Authenticated cTrader read-only quote/history and session verification. Binance is public and separate. | Confirm authorized broker session, correct symbol metadata and discontinuity recovery; no alternative provider. |
 | Optional research | Kronos, LEAN, FinGPT, Google Gen AI and further research evidence. | Remain optional and out of published runtime dependencies; no holdout or risk-policy action. |
 
-## Stage 17: release decision
+## Stage 17 archived release decision (Stage 18 supersedes the current states)
 
 | Classification | Implemented and verified | Remaining measurable gate / approval |
 | --- | --- | --- |

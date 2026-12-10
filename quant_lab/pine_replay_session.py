@@ -6,7 +6,7 @@ is accepted from scripts or the wire. A symbol/resolution change must open a
 new session with that dataset and an independently chosen cursor.
 """
 from collections import deque
-from copy import deepcopy
+from copy import copy, deepcopy
 from dataclasses import dataclass
 from gc import get_referents
 from itertools import islice
@@ -185,6 +185,16 @@ class ReplayFrame:
     checkpoint_cursor: int | None
 
 
+@dataclass(frozen=True)
+class CheckpointIndexProgress:
+    """Host-only counts, never values or outcomes from unrevealed bars."""
+    saved: int
+    requested: int
+    through: int
+    processed_bars: int
+    bytes_written: int
+
+
 class ReplayCancelled(PineError):
     pass
 
@@ -316,8 +326,8 @@ class PineReplaySession:
     def persist_checkpoint(self, *, cancelled=None):
         """Flush the current committed position explicitly; return bytes written.
 
-        Disabled by default, and not available through the Replay wire. A
-        rejected/pending move can never write a new checkpoint.
+        Disabled by default; the worker exposes it only if the trusted host
+        enabled a private store. Rejected moves can never write a checkpoint.
         """
         from pine_replay_checkpoint import capture
         from pine_replay_checkpoint_codec import CheckpointCancelled
@@ -330,6 +340,45 @@ class PineReplaySession:
         except CheckpointCancelled as exc:
             raise ReplayCancelled("Replay checkpoint save cancelled") from exc
 
+    def prepare_index(self, targets, *, authorized_through, cancelled=None, progress=None):
+        """Compute closed checkpoints in an independent causal engine.
+
+        The trusted development host must explicitly authorize the prefix.
+        This is not a Replay editor command and must never be used to prewarm
+        a protected test. Successful checkpoints from before cancellation
+        remain individually valid. No live cursor, frame, clock, or engine
+        is advanced here and no callback receives an evaluated outcome.
+        """
+        if (self._durable is None or type(authorized_through) is not int
+                or not 1 <= authorized_through <= self.length
+                or cancelled is not None and not callable(cancelled)
+                or progress is not None and not callable(progress)):
+            raise PineError("prewarm requires an owner-authorized prefix and a private store")
+        count_limit = self._durable.max_entries
+        targets = tuple(islice(targets, count_limit + 1))
+        if (not targets or len(targets) > count_limit
+                or any(type(t) is not int or not 1 <= t <= authorized_through for t in targets)
+                or any(a >= b for a, b in zip(targets, targets[1:]))):
+            raise PineError("prewarm targets must be ordered inside the authorized prefix and disk entry limit")
+        if cancelled is not None and cancelled():
+            raise ReplayCancelled("Replay index cancelled")
+        lab = copy(self)
+        lab._engine = tuple((key, _fork_engine(engine)) for key, engine in self._seed)
+        lab._cursor, lab._rows, lab._position_valid = 0, (), True
+        lab._checkpoints, lab._checkpoint_weights, lab._sealed_sizes = {}, {}, {}
+        lab._speed, lab._next, lab._clock_seen = 1.0, None, None
+        lab._limit, lab._cache_budget = 0, 0
+        lab._restore_status = ("origin", 0)
+        evaluated = stored = 0
+        for i, target in enumerate(targets, 1):
+            frame = lab.seek(target, cancelled=cancelled)
+            evaluated += frame.processed_bars
+            stored += lab.persist_checkpoint(cancelled=cancelled)
+            receipt = CheckpointIndexProgress(i, len(targets), target, evaluated, stored)
+            if progress is not None:
+                progress(receipt)
+        return receipt
+
     def _best(self, target, cancelled):
         anchor = max((index for index in self._checkpoints if index <= target), default=0)
         current = self.cursor if self._position_valid and self.cursor <= target else 0
@@ -340,13 +389,17 @@ class PineReplaySession:
             from pine_replay_checkpoint_codec import CheckpointCancelled
             try:
                 route = self._provenance_digest(cancelled)
-                for cursor in self._durable.candidates(route, target, cancelled=cancelled):
+                for cursor in self._durable.candidates(route, target, cancelled=cancelled)[:4]:
                     if cursor <= max(anchor, current):
                         break
                     try:
                         document = self._durable.get(route, cursor, cancelled=cancelled)
-                        engines, rows = restore(document, cursor, self._new_engines(),
-                                                self._bars[cursor - 1], cancelled=cancelled)
+                        # Use the validated, untouched construction seed.
+                        # No per-anchor rebuild of the full frozen source.
+                        seeds = tuple((key, _fork_engine(engine)) for key, engine in self._seed)
+                        engines, rows = restore(document, cursor, seeds, self._bars[cursor - 1],
+                                                context=self._request_context,
+                                                cancelled=cancelled)
                         return cursor, engines, rows, cursor, ("disk", rejected)
                     except CheckpointCancelled:
                         raise

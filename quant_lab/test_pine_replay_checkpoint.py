@@ -160,7 +160,9 @@ class ReplayFileStoreTests(unittest.TestCase):
             for route, payload, expected, problem in (
                     ("a"*64, b"A" * 25000, 1000, "decompression"),
                     ("b"*64, b"[]", 2, "provenance"),
-                    ("a"*64, b"[]", 65535, "bounds")):
+                    ("a"*64, b"[]", 65535, "bounds"),
+                    ("a"*64, b"[" * 18 + b"]" * 18, 36, "nesting"),
+                    ("a"*64, b"9" * 22, 22, "integer")):
                 zipped = zlib.compress(payload)
                 body = _HEADER.pack(_MAGIC, bytes.fromhex(route), 1, expected, len(zipped)) + zipped
                 name.write_bytes(body + hmac.digest(store._key, body, "sha256"))

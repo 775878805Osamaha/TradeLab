@@ -10,6 +10,7 @@ import fcntl
 from hashlib import sha256
 import hmac
 import json
+from math import isfinite
 import os
 import re
 import secrets
@@ -46,6 +47,50 @@ def _unique_items(pairs):
             raise CheckpointError("duplicate JSON key in Replay checkpoint")
         result[k] = v
     return result
+
+
+def _bounded_json(data, cancelled):
+    depth = 0
+    quoted = escaped = False
+    for i, ch in enumerate(data):
+        if i % _BLOCK == 0:
+            check_cancelled(cancelled)
+        if quoted:
+            if escaped:
+                escaped = False
+            elif ch == 92:  # backslash
+                escaped = True
+            elif ch == 34:
+                quoted = False
+        elif ch == 34:
+            quoted = True
+        elif ch in (91, 123):
+            depth += 1
+            if depth > 16:
+                raise CheckpointError("Replay checkpoint JSON nesting exceeds schema")
+        elif ch in (93, 125):
+            depth -= 1
+            if depth < 0:
+                raise CheckpointError("invalid Replay checkpoint JSON nesting")
+    if quoted or depth:
+        raise CheckpointError("incomplete Replay checkpoint JSON")
+
+
+def _parse_int(text):
+    if len(text) > 20:
+        raise CheckpointError("Replay checkpoint integer exceeds schema")
+    return int(text)
+
+
+def _parse_float(text):
+    result = float(text)
+    if not isfinite(result):
+        raise CheckpointError("nonfinite Replay checkpoint value")
+    return result
+
+
+def _constant(_):
+    raise CheckpointError("nonfinite JSON value")
 
 
 class ReplayCheckpointStore:
@@ -278,9 +323,10 @@ class ReplayCheckpointStore:
             if not dec.eof or len(data) != expected:
                 raise CheckpointError("invalid Replay checkpoint compressed stream")
             check_cancelled(cancelled)
+            _bounded_json(data, cancelled)
             # Token/value restrictions are applied by the data-only decoder.
-            result = json.loads(data, object_pairs_hook=_unique_items,
-                                parse_constant=lambda _: (_ for _ in ()).throw(CheckpointError("nonfinite JSON value")))
+            result = json.loads(data, object_pairs_hook=_unique_items, parse_int=_parse_int,
+                                parse_float=_parse_float, parse_constant=_constant)
         except (ValueError, RecursionError, zlib.error) as err:
             if isinstance(err, CheckpointError):
                 raise

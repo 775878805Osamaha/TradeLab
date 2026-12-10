@@ -17,7 +17,8 @@ from pine_frontend import Expr
 from pine_graph import object_ids
 from pine_mtf import IncrementalFixedFeed, TimedValue
 from pine_replay_checkpoint_codec import CheckpointError, check_cancelled, decode_graph, encode_graph
-from pine_runtime import PineRuntime, StrategyStepReceipt, TickOutput
+from pine_runtime import PineRuntime, StrategyStepReceipt, TickOutput, timeframe_seconds
+from pine_series_ops import lagged_expression
 from pine_session_feed import ObservedTimeframeFeed
 
 # All pointer-keyed/immutable compiler caches and construction-time market
@@ -92,12 +93,57 @@ def _snapshot_dynamic(runtime):
     return {k: getattr(runtime, k) for k in _DYNAMIC}
 
 
+def _locate_probe(program, coordinates):
+    """Resolve a persisted locator only against freshly compiled source.
+
+    No parsed expression, compiled object or executable code comes from disk.
+    The location identifies exactly the rebase transform used by the runtime.
+    """
+    scopes = list(program.statements)
+    matches = []
+    while scopes:
+        stmt = scopes.pop()
+        scopes.extend(stmt.body)
+        scopes.extend(stmt.alternative)
+        pending = [stmt.expr]
+        while pending:
+            node = pending.pop()
+            pending.extend(node.args)
+            if node.tag != "call" or node.value not in ("request.security", "request.security_lower_tf"):
+                continue
+            for index, argument in enumerate(node.args):
+                if argument.tag == "kw":
+                    if argument.value != "expression":
+                        continue
+                    selected = argument.args[0]
+                elif index == 2:
+                    selected = argument
+                else:
+                    continue
+                items = selected.args if selected.tag == "tuple" else (selected,)
+                for raw in items:
+                    offset, item = 0, raw
+                    if raw.tag == "expr_history" and isinstance(raw.value, int):
+                        offset, item = raw.value, raw.args[0]
+                    possibilities = [(offset, item)]
+                    if not offset and node.value == "request.security":
+                        possibilities.append(lagged_expression(item))
+                    for lag, expression in possibilities:
+                        if (expression.token.line, expression.token.column, lag) == coordinates:
+                            matches.append(expression)
+    if not matches or any(candidate != matches[0] for candidate in matches):
+        raise CheckpointError("durable requested expression is not uniquely bound to declared Pine")
+    return matches[0]
+
+
 def _capture_calculated(runtime, *, cancelled=None):
     result = []
     for key, (child, feed) in runtime.remote_contexts.items():
         check_cancelled(cancelled)
         if child.remote_contexts or child.feeds or type(child._probe) is not Expr:
             raise CheckpointError("nested durable requested contexts are not supported")
+        if child._probe != _locate_probe(runtime.program, key[-3:]):
+            raise CheckpointError("calculated checkpoint probe identity changed")
         source = runtime.feeds.get(key[:2])
         if type(feed) is ObservedTimeframeFeed and type(source) is ObservedTimeframeFeed:
             if (child.count != len(feed._value_prefix) or child.count > len(source.samples) or
@@ -110,7 +156,7 @@ def _capture_calculated(runtime, *, cancelled=None):
             data = ("fixed", feed.samples)
         else:
             raise CheckpointError("unsupported calculated checkpoint feed")
-        result.append((key, child.chart_timeframe, child._probe, _snapshot_dynamic(child), data))
+        result.append((key, child.chart_timeframe, _snapshot_dynamic(child), data))
     return result
 
 
@@ -125,11 +171,12 @@ def capture(cursor, engines, rows, *, cancelled=None):
     return encode_graph((cursor, tuple(state), rows), cancelled=cancelled)
 
 
-def _apply(runtime, state, *, cursor, last_close, viewport=None):
+def _apply(runtime, state, *, cursor, last_close, viewport=None, route=None):
     if (type(state) is not dict or set(state) != _DYNAMIC_KEYS or
             type(state["count"]) is not int or state["count"] != cursor or state["last_close"] != last_close or
             type(state["chart_meta"]) is not dict or
-            state["chart_meta"].get("chart.right_visible_bar_time") != viewport):
+            state["chart_meta"].get("chart.right_visible_bar_time") != viewport or
+            state["_committed_replay_route"] != route):
         raise CheckpointError("invalid durable Replay runtime coordinates")
     # Market metadata and execution behavior are pinned to the freshly
     # compiled seed; only the dynamic right edge can differ.
@@ -157,14 +204,16 @@ def _restore_calculated(runtime, items, *, cancelled=None):
     program = replace(runtime.program, statements=declarations)
     for item in items:
         check_cancelled(cancelled)
-        if type(item) is not tuple or len(item) != 5:
+        if type(item) is not tuple or len(item) != 4:
             raise CheckpointError("invalid calculated request checkpoint")
-        key, timeframe, expr, dynamic, data = item
+        key, timeframe, dynamic, data = item
         if (type(key) is not tuple or len(key) < 5 or key in runtime.remote_contexts or
-                key[:2] not in runtime.feeds or type(timeframe) is not str or type(expr) is not Expr or
+                key[:2] not in runtime.feeds or type(timeframe) is not str or
+                timeframe_seconds(timeframe) * 1000 != key[1] or
                 type(dynamic) is not dict or type(data) is not tuple or len(data) != 2 or
                 type(data[1]) is not list):
             raise CheckpointError("unsupported durable requested-context identity")
+        expr = _locate_probe(runtime.program, key[-3:])
         source = runtime.feeds[key[:2]]
         mode, values = data
         count = len(values)
@@ -190,19 +239,21 @@ def _restore_calculated(runtime, items, *, cancelled=None):
         if last_close is not None and last_close > runtime.last_close:
             raise CheckpointError("durable requested context would expose future data")
         child = PineRuntime("", inputs=runtime.inputs, chart_symbol=key[0], chart_timeframe=timeframe,
+                            compact_object_storage=runtime._compact_object_storage,
                             chart_standard=runtime.chart_meta.get("chart.is_standard"),
                             observed_chart=observed, _program=program, _probe=expr)
         _apply(child, dynamic, cursor=count, last_close=last_close)
         runtime.remote_contexts[key] = child, calculated
 
 
-def restore(document, cursor, engines, bar, *, cancelled=None):
+def restore(document, cursor, engines, bar, *, context=None, cancelled=None):
     """Restore only into fresh privately constructed engines; never publish here."""
     state = decode_graph(document, cancelled=cancelled)
     if (type(state) is not tuple or len(state) != 3 or type(state[0]) is not int or state[0] != cursor or
             type(state[1]) is not tuple or type(state[2]) is not tuple or
             len(state[1]) != len(engines) or len(state[2]) != len(engines)):
         raise CheckpointError("durable Replay position does not match its requested cursor")
+    route = (context.session_id, context.panel_id) if context is not None else None
     for (key, runtime), record, row in zip(engines, state[1], state[2]):
         check_cancelled(cancelled)
         if (type(record) is not tuple or len(record) != 3 or record[0] != key or
@@ -211,7 +262,7 @@ def restore(document, cursor, engines, bar, *, cancelled=None):
                 row[2] is not None and (type(row[2]) is not StrategyStepReceipt or
                                         row[2].time != bar.time or row[2].time_close != bar.time_close)):
             raise CheckpointError("unexpected durable Replay output receipt")
-        _apply(runtime, record[1], cursor=cursor, last_close=bar.time_close, viewport=bar.time)
+        _apply(runtime, record[1], cursor=cursor, last_close=bar.time_close, viewport=bar.time, route=route)
         if runtime.last_strategy_receipt != row[2]:
             raise CheckpointError("durable Replay broker receipt changed")
         _restore_calculated(runtime, record[2], cancelled=cancelled)

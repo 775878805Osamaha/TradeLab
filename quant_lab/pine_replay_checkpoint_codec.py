@@ -18,7 +18,6 @@ from pine_drawings import (
     _Snapshot as DrawingSnapshot, _TraceBlock, _TraceEvent, _TraceState,
 )
 from pine_equity_sizing import EquityPercentSizing
-from pine_frontend import Expr, Stmt, Token
 from pine_graph import PineObject
 from pine_margin import MarginEvent, MarginPolicy, MarginState
 from pine_mtf import TimedValue
@@ -40,16 +39,14 @@ from pine_tabular_collections import PineMap, PineMatrix
 # A file never selects a module or callable. Keys are fixed, unique schema tags.
 _RECORDS = {
     cls.__name__: (cls, tuple(f.name for f in fields(cls))) for cls in (
-        AlertEvent, DrawingSnapshot, TableSnapshot, PineDrawingRef, _Record,
+        AlertEvent, PineDrawingRef, _Record,
         _TraceBlock, _TraceEvent, _TraceState, _Table, EquityPercentSizing,
-        Token, Expr, Stmt, PineObject, MarginEvent, MarginPolicy, MarginState,
+        PineObject, MarginEvent, MarginPolicy, MarginState,
         TimedValue, PriceOrder, PricePolicy, PineColor, PinePlotRef, PineTicker,
         StrategyStepReceipt, TickOutput, BrokerSnapshot, ClosedTrade, ExitBracket,
         Fill, MarketOrder, OpenTradeState, StrategyConfig, _Position,
     )
 }
-# Both snapshot classes are named _Snapshot in their own modules.
-_RECORDS.pop("_Snapshot")
 _RECORDS.update({
     "drawing_snapshot": (DrawingSnapshot, tuple(f.name for f in fields(DrawingSnapshot))),
     "table_snapshot": (TableSnapshot, tuple(f.name for f in fields(TableSnapshot))),
