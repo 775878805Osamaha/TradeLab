@@ -63,3 +63,45 @@ or reserved holdout access.
 
 Independent release gates stay listed in the
 [master acceptance matrix](MASTER_ACCEPTANCE_MATRIX.md).
+
+## Integrated closeout
+
+- **Authenticated Replay, ordinary 32-bar layout:** 4,170/4,170 exact states,
+  digest `23d83b6d5177c21683f0f86ddebc98326d80fe7a2185bd59f6053f480168f3ba`.
+  After the cloud command transport stopped, the 2,311-action prefix was
+  preserved and the independent predecessor hash validated before executing
+  the remaining 1,859 actions. This is two consecutive processes, not one
+  uninterrupted latency run. For 3,502 arbitrary indexed seeks: median
+  0.507 s, p95 0.808 s, p99 0.977 s, max 1.495 s, 29 at or above 1 s.
+  This full observed wall p99 was worse than Stage 24's 0.780 s under different
+  host conditions. No global speedup or 0.5-second release threshold is claimed.
+- **Measured optimization scopes:** fresh 6,000-bar causal ABBA wall median
+  39.339 → 36.726 s (CPU 38.817 → 36.485 s), same independent digest. In
+  the 38-target ordinary layout ABBA, both former slow cases remained below
+  0.663 s for the candidate; this is not the entire corpus. In the separate
+  128-target comparison repeated over four arms, dense stride 18 reduced
+  sampled median 0.504 → 0.433 s and p99 1.111 → 0.657 s (all 512
+  replayed outputs exact, one arm interrupted and resumed). The profile
+  remains optional research. The normal 359-checkpoint writer and all memory
+  and file bounds are unchanged.
+- **Full Forever:** integrated 10,944-bar historical run, 180 exact events
+  in order, no extras or omissions; archived run also 157 exact. Physical
+  process RSS 94,440 KiB on the full Linux run, versus 199,488 KiB in the
+  earlier full run (not a controlled cross-stage benchmark). Full current
+  execution: 719.950 s. The same 185,017 cells/53,502 references are reachable;
+  the standard limit still rejects at bar 7,275. In the paired archived
+  journal-only test, peak RSS fell from 36,140 to 30,528 KiB without changing
+  reachable cells. Do not relax app caps or infer Android capacity.
+- **Locked arithmetic:** all four AHV gates passed; 234/238 exits, 453/461
+  fills, 15 liquidations, 21 tester values and 238 points retained. Fresh
+  main-feed diagnostic: all 183,696 state values and 11,481 capital values,
+  with frozen and fresh 11,481/11,481 confirmed drawdown prefixes kept
+  separate. Fractal 78 events and 576 geometry/text snapshots exact; native
+  styles and intrabar ticks are still separate.
+- **Physical Android:** owner verified the pinned synthetic run. The full-deck
+  preflight found Termux Python 3.14 did not expose `os.link`. R2 fixes receipt
+  writing only; all 120 other package members are identical. Missing-hard-link,
+  concurrent-writer, legacy-receipt and interrupted-write tests passed; no
+  new full-engine Android receipt is yet assumed. The private deck's AHV,
+  Fractal, archived Forever, and Replay 359-anchor build plus reopened 170
+  motions were separately reproduced on Linux.
