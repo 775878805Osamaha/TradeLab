@@ -15,6 +15,7 @@ import sys
 from .android_stage11_vectors import compare
 from .android_stage12_bundle import digest, verify_bundle
 from .android_stage16_verify import verify_staged
+from .android_stage21_private import assert_usb, compare as compare_private, verify as verify_private
 
 
 TARGETS = {"arm64-v8a": "aarch64", "x86_64": "x86_64"}
@@ -166,18 +167,32 @@ def parity_receipt(staged: Path, evidence: Path, context: dict, repeats: int) ->
 
 
 def run(adb: Path, serial: str, staged: Path, pin: str, abi: str, page: int,
-        results: Path, *, repeats: int, timeout: int) -> dict:
+        results: Path, *, repeats: int, timeout: int,
+        private_deck: Path | None = None, private_pin: str | None = None) -> dict:
     if results.exists() or results.is_symlink():
         raise ValueError("result directory must be new")
     if type(repeats) is not int or not 1 <= repeats <= 5:
         raise ValueError("repeat count must be between 1 and 5")
     if type(timeout) is not int or not 15 <= timeout <= 600:
         raise ValueError("deployment timeout must be between 15 and 600 seconds")
+    if (private_deck is None) != (private_pin is None):
+        raise ValueError("a private deck must have an independently pinned receipt")
+    private_cases = None
+    if private_deck is not None:
+        if abi != "arm64-v8a":
+            raise ValueError("private phase 2 is restricted to a native ARM64 target")
+        assert_usb(adb, serial)
+        private_cases = verify_private(private_deck, private_pin)
     context = preflight(adb, serial, staged, pin, abi, page)
     runner = Path(__file__).with_name("android_stage12_adb.sh")
     env = dict(os.environ, TL_STAGED_ROOT=str(staged.resolve()), TL_PACKAGE_RECEIPT_SHA256=pin,
                TL_EXPECTED_ANDROID_PAGE_SIZE=str(page), TL_HOST_PYTHON=sys.executable,
                TL_EXPECTED_BOOT_BINDING=context["boot_binding_sha256"])
+    # Do not inherit private workload paths from worker or launch environment.
+    env.pop("TL_PRIVATE_DECK", None)
+    env.pop("TL_PRIVATE_DECK_SHA256", None)
+    if private_deck is not None:
+        env.update(TL_PRIVATE_DECK=str(private_deck.resolve()), TL_PRIVATE_DECK_SHA256=private_pin)
     command = [
         "bash", os.fspath(runner), os.fspath(adb), serial, os.fspath(staged / "python"),
         os.fspath(staged / "probe"), os.fspath(results), str(repeats),
@@ -207,6 +222,15 @@ def run(adb: Path, serial: str, staged: Path, pin: str, abi: str, page: int,
     receipt["prestart_cancellations_passed"] = repeats
     receipt["observed_inflight_cancellations_passed"] = repeats
     receipt["scope_note"] = "cancellation counts derive from successful native CLI trial exits"
+    if private_cases is not None:
+        assert_usb(adb, serial)
+        if verify_private(private_deck, private_pin) != private_cases:
+            raise ValueError("private phase 2 inputs changed")
+        with (results / "private-summary.ndjson").open("rb") as f:
+            matched = compare_private(private_cases, f.read(65_537))
+        receipt["private_local_usb_phase2"] = {
+            **matched, "private_deck_receipt_sha256": private_pin,
+        }
     for name, value in (("preflight.json", context), ("parity-receipt.json", receipt)):
         with (results / name).open("x", encoding="utf8") as output:
             json.dump(value, output, sort_keys=True, indent=2)
@@ -224,9 +248,13 @@ def main(args: Sequence[str] | None = None) -> None:
     parser.add_argument("--abi", choices=TARGETS)
     parser.add_argument("--page-size", choices=PAGES, type=int)
     parser.add_argument("--results", type=Path)
+    parser.add_argument("--private-deck", type=Path)
+    parser.add_argument("--private-deck-sha256")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--timeout", type=int, default=240)
     opts = parser.parse_args(args)
+    if opts.action != "run" and (opts.private_deck is not None or opts.private_deck_sha256 is not None):
+        parser.error("private phase 2 inputs may only be supplied to run")
     if opts.action == "doctor":
         print(json.dumps(doctor(opts.adb, opts.serial), sort_keys=True, indent=2))
         return
@@ -236,7 +264,8 @@ def main(args: Sequence[str] | None = None) -> None:
     if opts.action == "run":
         if opts.results is None:
             parser.error("run requires a new --results directory")
-        outcome = run(*args, opts.results, repeats=opts.repeats, timeout=opts.timeout)
+        outcome = run(*args, opts.results, repeats=opts.repeats, timeout=opts.timeout,
+                      private_deck=opts.private_deck, private_pin=opts.private_deck_sha256)
     else:
         outcome = preflight(*args)
     print(json.dumps(outcome, sort_keys=True, indent=2))

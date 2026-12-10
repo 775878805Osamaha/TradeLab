@@ -156,11 +156,14 @@ void main() {
   final input = Platform.environment['TRADELAB_PRIVATE_CANDLE_WITNESS'];
   final output = Platform.environment['TRADELAB_PRIVATE_CANDIDATE_OUTPUT'];
   final snap = Platform.environment['TRADELAB_PRIVATE_SNAP_THIN_WICKS'] == '1';
+  final compact =
+      Platform.environment['TRADELAB_PRIVATE_COMPACT_THIN_CANDLES'] == '1';
   final calibration = Platform.environment['TRADELAB_PRIVATE_RULER_FIT'];
   final theme =
       Platform.environment['TRADELAB_PRIVATE_CANDIDATE_THEME'] ?? 'light';
   testWidgets('same-OHLC local chart candidate (not parity)', (tester) async {
     expect(['light', 'dark'], contains(theme));
+    expect(compact && snap, false, reason: 'Isolate the two interventions');
     final image = await tester.runAsync(() async {
       final source = PrivateCandidate.read(
         File(input!),
@@ -204,6 +207,7 @@ void main() {
               dark: theme == 'dark',
               chartKind: ChartKind.candles,
               snapThinWicks: snap,
+              compactThinCandles: compact,
               decimalPlaces: fit == null ? null : 2,
             ),
           ),
@@ -252,6 +256,7 @@ void main() {
           'theme': theme,
           'approximate_ruler_fit': fit != null,
           'snap_thin_wicks': snap,
+          'compact_thin_candles': compact,
           'chart_kind': 'filledCandles',
           'colored_plot_pixels': colors,
           'bar_spacing': chart.viewport.barWidth,

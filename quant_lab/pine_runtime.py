@@ -2,13 +2,11 @@
 from __future__ import annotations
 
 from collections import deque
-from datetime import datetime, timezone
 from fractions import Fraction
 from copy import deepcopy
 from dataclasses import dataclass, replace
 import math
 import operator
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pine_frontend import (MODE_CONSTANTS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS,
                            STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, PineError, compile_pine)
@@ -23,6 +21,7 @@ from pine_primitives import (COLOR_CONSTANTS, COLOR_CONSTANTS_V5, INPUT_NAMES, M
                              timeframe_seconds, parse_timestamp)
 from pine_mtf import FixedTimeframeFeed, IncrementalFixedFeed, TimedValue
 from pine_session_feed import ObservedTimeframeFeed, ObservedValue
+from pine_session_clock import session_clock_bar
 from pine_compact_fields import CompactFields
 from pine_graph import (DEFAULT_PERSISTENT_CELLS, PineObject, check_cell_budget,
                         object_ids, persistence_root_ids)
@@ -45,6 +44,23 @@ _HISTORY_TAGS = frozenset(("history", "dynamic_history"))
 _SCALAR_FIELD_TYPES = {"int": int, "float": float, "bool": bool, "string": str, "color": PineColor}
 _REFERENCE_FIELD_TYPES = frozenset(("line", "box", "label", "table", "chart.point"))
 _INPUT_CACHE_TYPES = frozenset((int, float, str, bool, PineColor))
+_SCALAR_TYPE_NAMES = {int: "int", float: "float", bool: "bool", str: "string", PineColor: "color"}
+_NAME_STRATEGY = object()
+_NAME_TRUE_RANGE = object()
+
+
+def _expression_names(palette):
+    # Right-hand entries win: the existing constant/dynamic namespace
+    # precedence is preserved, including precedence over script bindings.
+    return (DRAWING_CONSTANTS | MODE_CONSTANTS | palette | ALERT_FREQUENCIES |
+            {"ta.tr": _NAME_TRUE_RANGE, "format.mintick": "format.mintick"} |
+            TABLE_POINT_CONSTANTS | dict.fromkeys(STRATEGY_VALUES, _NAME_STRATEGY) |
+            VISUAL_CONSTANTS | STRATEGY_CONSTANTS)
+
+
+_EXPRESSION_NAMES_V5 = _expression_names(COLOR_CONSTANTS_V5)
+_EXPRESSION_NAMES_V6 = _expression_names(COLOR_CONSTANTS)
+
 
 
 def _static_input_child(expr):
@@ -266,11 +282,11 @@ class PineRuntime:
                 if key in options and (margin_policy is None or isinstance(options[key],bool)
                         or float(getattr(margin_policy,value))!=options[key]):
                     raise PineError("declared margin requires a matching explicit offline profile")
-            if (options.get("pyramiding",1) not in {0,1} or options.get("commission_type","percent")!="percent"
+            if (options.get("commission_type","percent")!="percent"
                     or options.get("default_qty_type","fixed")!="fixed"
                     or any(options.get(k,False) is not False for k in
                            ("calc_on_every_tick","calc_on_order_fills","use_bar_magnifier"))):
-                raise PineError("strategy only supports one entry, fixed sizing, percent fees and bar-close evaluation")
+                raise PineError("strategy requires fixed sizing, percent fees and bar-close evaluation")
             if options.get("slippage",0) and symbol_mintick is None:
                 raise PineError("nonzero slippage requires explicit symbol_mintick")
             limit_verification=options.get("backtest_fill_limits_assumption",0)
@@ -284,7 +300,8 @@ class PineRuntime:
                     diagnostic_equity_sizing=diagnostic_equity_sizing,margin=margin_policy,
                     verified_bracket_limit_float_noise=verified_bracket_limit_float_noise,
                     limit_verification_ticks=limit_verification,slippage_ticks=options.get("slippage",0),
-                    process_orders_on_close=options.get("process_orders_on_close",False))
+                    process_orders_on_close=options.get("process_orders_on_close",False),
+                    pyramiding=options.get("pyramiding",1))
                 self.broker=PineBroker(cfg)
             except PineBrokerError as err:
                 raise PineError(str(err)) from err
@@ -439,6 +456,8 @@ class PineRuntime:
         live = mode == "realtime"
         v5 = self._v5
         palette = COLOR_CONSTANTS_V5 if v5 else COLOR_CONSTANTS
+        expression_names = _EXPRESSION_NAMES_V5 if v5 else _EXPRESSION_NAMES_V6
+        resolve_name = expression_names.get
         if v5:
             def condition(value, token):
                 if value is None:
@@ -982,56 +1001,72 @@ class PineRuntime:
 
         def session_time(name,args,kws,t):
             p=bind_args(args,kws,("timeframe","session","timezone"))
-            frame=p.get("timeframe") or self.chart_timeframe
+            raw_frame=p.get("timeframe","")
+            session=p.get("session","")
+            if not isinstance(raw_frame,str) or not isinstance(session,str):
+                raise t.error("timeframe and session must be strings")
+            frame=raw_frame or self.chart_timeframe
             interval=bar.time_close-bar.time
             if frame and frame.endswith(("W","M")):
                 raise t.error("exchange-calendar weeks/months are not implemented")
             width=timeframe_seconds(frame)*1000 if frame else interval
             comparison_width=self.nominal_chart_ms if self.observed_chart else interval
-            if self.observed_chart:
-                if width!=comparison_width:
-                    raise t.error("time() on observed charts requires the chart resolution")
-                opened,closed=bar.time,bar.time_close
-            else:
-                if width<interval or width%interval or bar.time%interval:
-                    raise t.error("time() only supports fixed aligned UTC upper/equal frames")
-                opened=bar.time//width*width
-                closed=opened+width
-            session=p.get("session")
             if session and session!="24x7":
-                if width!=comparison_width:
-                    raise t.error("session time only supports chart resolution")
                 zone=p.get("timezone") or self.chart_meta.get("syminfo.timezone")
-                if not zone:
-                    raise t.error("session time requires an explicit or exchange timezone")
-                try:
-                    local_zone=ZoneInfo(zone)
-                except (ZoneInfoNotFoundError,ValueError,TypeError) as exc:
-                    raise t.error("session timezone requires a valid IANA identifier") from exc
-                from pine_primitives import valid_session
-                valid_session(session)
-                hhmm,_,days=session.partition(":")
-                dt=datetime.fromtimestamp(bar.time/1000,local_zone)
-                minute=dt.hour*60+dt.minute
-                day=(dt.weekday()+1)%7+1
-                def span(x):
-                    a,b=x.split("-")
-                    x,y=int(a[:2])*60+int(a[2:]),int(b[:2])*60+int(b[2:])
-                    inside=x<=minute<y if x<y else minute>=x or minute<y
-                    # Pine overnight session day is the day the session ends.
-                    d=day if x<y or minute<y else day%7+1
-                    if x==y and x==0:
-                        d=day
-                    return inside and (not days or str(d) in days)
-                if not any(span(x) for x in hhmm.split(",")):
+                edges=session_clock_bar(bar.time,comparison_width,width,session,zone)
+                if edges is None:
                     return None
-            elif p.get("timezone") not in (None,"UTC"):
-                raise t.error("timezone conversion not implemented")
+                opened,closed=edges
+            else:
+                if p.get("timezone") not in (None,"UTC"):
+                    raise t.error("timezone conversion needs an explicit session")
+                if self.observed_chart:
+                    if width!=comparison_width:
+                        raise t.error("time() on observed charts requires the chart resolution")
+                    opened,closed=bar.time,bar.time_close
+                else:
+                    if width<interval or width%interval or bar.time%interval:
+                        raise t.error("time() only supports fixed aligned UTC upper/equal frames")
+                    opened=bar.time//width*width
+                    closed=opened+width
             return opened if name=="time" else closed
+
+        current_value = current.get
 
         def evaluate(e):
             t=e.token
             tag=e.tag
+            if tag == "name":
+                name = e.value
+                bound = resolve_name(name, MISSING)
+                if bound is _NAME_STRATEGY:
+                    if broker is None:
+                        raise t.error("strategy state unavailable")
+                    k=name[9:]
+                    if k=="opentrades":
+                        return broker.open_trade_count
+                    if k=="closedtrades":
+                        return len(broker.closed_trades)
+                    if k in {"wintrades","losstrades"}:
+                        return sum(trade.net_profit>0 if k=="wintrades" else trade.net_profit<0 for trade in broker.closed_trades)
+                    if k=="margin_liquidation_price" and broker.config.margin is None:
+                        raise t.error("margin liquidation price requires explicit offline profile")
+                    value=getattr(broker,k)
+                    return None if value is None else float(value)
+                if bound is _NAME_TRUE_RANGE:
+                    # Built-in chart SERIES, not a call-site TA accumulator.
+                    return current["ta.tr"] if "ta.tr" in current else chart_true_range()
+                if bound is not MISSING:
+                    return bound
+                value = current_value(name, MISSING)
+                if value is not MISSING:
+                    return value
+                if name in {"line.all","box.all","label.all"}:
+                    kind=name.split(".")[0]
+                    return PineArray(kind,drawing_store().all(kind),reference_type=ref_type)
+                if "." in name and name.split(".",1)[0] in current:
+                    return field_value(name,t)
+                raise t.error(f"context value unavailable: {name}")
             if tag == "lit":
                 return e.value
             if tag=="field":
@@ -1066,49 +1101,6 @@ class PineRuntime:
                     raise t.error("numeric literal is outside supported range")
                 self._numeric_literals[e.value]=got
                 return got
-            if tag == "name":
-                if e.value in STRATEGY_CONSTANTS:
-                    return STRATEGY_CONSTANTS[e.value]
-                if e.value in VISUAL_CONSTANTS:
-                    return VISUAL_CONSTANTS[e.value]
-                if e.value in STRATEGY_VALUES:
-                    if broker is None:
-                        raise t.error("strategy state unavailable")
-                    k=e.value[9:]
-                    if k=="opentrades":
-                        return int(bool(broker.position_size))
-                    if k=="closedtrades":
-                        return len(broker.closed_trades)
-                    if k in {"wintrades","losstrades"}:
-                        return sum(trade.net_profit>0 if k=="wintrades" else trade.net_profit<0 for trade in broker.closed_trades)
-                    if k=="margin_liquidation_price" and broker.config.margin is None:
-                        raise t.error("margin liquidation price requires explicit offline profile")
-                    value=getattr(broker,k)
-                    return None if value is None else float(value)
-                if e.value in TABLE_POINT_CONSTANTS:
-                    return TABLE_POINT_CONSTANTS[e.value]
-                if e.value=="format.mintick":
-                    return "format.mintick"
-                if e.value=="ta.tr":
-                    # Built-in chart SERIES, not a call-site TA accumulator.
-                    # Conditional access still uses the preceding closed bar.
-                    return current["ta.tr"] if "ta.tr" in current else chart_true_range()
-                if e.value in ALERT_FREQUENCIES:
-                    return ALERT_FREQUENCIES[e.value]
-                if e.value in palette:
-                    return palette[e.value]
-                if e.value in MODE_CONSTANTS:
-                    return MODE_CONSTANTS[e.value]
-                if e.value in DRAWING_CONSTANTS:
-                    return DRAWING_CONSTANTS[e.value]
-                if e.value in current:
-                    return current[e.value]
-                if e.value in {"line.all","box.all","label.all"}:
-                    kind=e.value.split(".")[0]
-                    return PineArray(kind,drawing_store().all(kind),reference_type=ref_type)
-                if "." in e.value and e.value.split(".",1)[0] in current:
-                    return field_value(e.value,t)
-                raise t.error(f"context value unavailable: {e.value}")
             if tag in _HISTORY_TAGS:
                 if measured is not None:
                     measured["named_history_reads"]=measured.get("named_history_reads",0)+1
@@ -1599,7 +1591,7 @@ class PineRuntime:
                 return f"map<{value.key_type},{value.value_type}>"
             if isinstance(value,PineMatrix):
                 return f"matrix<{value.element_type}>"
-            return {int:"int",float:"float",bool:"bool",str:"string",PineColor:"color"}.get(type(value))
+            return _SCALAR_TYPE_NAMES.get(type(value))
 
         def inferred_expression(e, requested=False):
             fields={"open":"float","high":"float","low":"float","close":"float","volume":"float",

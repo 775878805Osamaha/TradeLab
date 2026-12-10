@@ -216,12 +216,13 @@ final class WitnessBasePainter extends CustomPainter {
     this.chartKind,
     this.decimalPlaces,
     this.snapThinWicks,
+    this.compactThinCandles,
   );
   final WitnessViewport fixture;
   final ChartViewport viewport;
   final bool dark;
   final ChartKind chartKind;
-  final bool snapThinWicks;
+  final bool snapThinWicks, compactThinCandles;
   final int? decimalPlaces;
 
   @override
@@ -269,6 +270,7 @@ final class WitnessBasePainter extends CustomPainter {
         first: visible.$1,
         end: visible.$2,
         snapThinWicks: snapThinWicks,
+        compactThinCandles: compactThinCandles,
       );
     } else {
       ChartSeriesRenderer.paint(
@@ -309,6 +311,7 @@ final class WitnessBasePainter extends CustomPainter {
       dark != oldDelegate.dark ||
       chartKind != oldDelegate.chartKind ||
       snapThinWicks != oldDelegate.snapThinWicks ||
+      compactThinCandles != oldDelegate.compactThinCandles ||
       decimalPlaces != oldDelegate.decimalPlaces ||
       fixture != oldDelegate.fixture;
 }
@@ -322,6 +325,7 @@ final class FullWitness extends StatelessWidget {
     this.frame,
     this.chartKind = ChartKind.hollowCandles,
     this.snapThinWicks = false,
+    this.compactThinCandles = false,
     this.decimalPlaces,
   });
 
@@ -330,7 +334,7 @@ final class FullWitness extends StatelessWidget {
   final bool dark;
   final PineChartFrame? frame;
   final ChartKind chartKind;
-  final bool snapThinWicks;
+  final bool snapThinWicks, compactThinCandles;
   final int? decimalPlaces;
 
   @override
@@ -354,6 +358,7 @@ final class FullWitness extends StatelessWidget {
                   chartKind,
                   decimalPlaces,
                   snapThinWicks,
+                  compactThinCandles,
                 ),
               ),
               if (frame case final witnessOverlay?)

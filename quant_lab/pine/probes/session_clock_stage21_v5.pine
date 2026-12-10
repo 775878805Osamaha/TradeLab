@@ -1,0 +1,9 @@
+//@version=5
+indicator("TradeLab Session Clock Witness v5",overlay=true)
+int openCustom = time("60","0000-0130:1234567","UTC")
+int closeCustom = time_close("60","0000-0130:1234567","UTC")
+int openSplit = time("60","0000-0030,0100-0145:1234567","UTC")
+int closeSplit = time_close("60","0000-0030,0100-0145:1234567","UTC")
+if time >= 1796688000000 and time < 1796695200000 and barstate.isconfirmed
+    log.info("OMXSESSION21|"+str.tostring(time,"#")+"|"+str.tostring(time_close,"#")+"|"+str.tostring(openCustom,"#")+"|"+str.tostring(closeCustom,"#")+"|"+str.tostring(openSplit,"#")+"|"+str.tostring(closeSplit,"#"))
+plot(closeCustom,display=display.none)

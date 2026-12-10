@@ -235,3 +235,30 @@ from fitted endpoints. Thin candles may not have resolvably different body
 and wick widths. Report missing geometry rather than interpolating it.
 The native crop and locally rendered image are not equivalent full chart
 screen captures, and no dark native or motion comparison is implied.
+
+### Stage 21 paired thin-candle experiment
+
+Run the private calibrated witness with
+`TRADELAB_PRIVATE_COMPACT_THIN_CANDLES=1` to test an alternative for chart
+slots narrower than three CSS pixels at the witness DPR of 1. It rasterizes
+one integer-aligned column but preserves OHLC inputs and time/price
+transforms. This is an opt-in QA experiment, **not** enabled in the
+production screen. Do not set the snap-wick control simultaneously.
+
+After extracting real raster traces for baseline and experiment under
+an identical mask, bind them to the frozen prior measurement, original
+native bytes and unchanged OHLCV:
+
+```sh
+python tool/archived_candle_geometry_ab.py /private/stage20-frozen.json \
+  /private/revised-baseline.json /private/trial.json
+```
+
+This reports the common sample, all eligibility changes, widths and
+endpoint errors separately. Review original pixels before changing an
+exclusion; keep the prior report and explicitly retain exclusions and
+the reason. Never use a better diagnostic width as native parity or as
+justification to replace the production renderer. For a new true visual
+gate use a verified lossless native reference, exact viewport/OHLCV-
+matching runner, independently observable bodies and wicks, and a
+separate dark native capture.

@@ -61,6 +61,7 @@ class StrategyConfig:
     verified_bracket_limit_float_noise: bool = False
     margin: MarginPolicy | None = None
     limit_verification_ticks: int = 0
+    pyramiding: int = 1
 
     def __post_init__(self):
         for name in ("initial_capital", "default_qty", "tick_size", "point_value", "commission_percent"):
@@ -89,6 +90,13 @@ class StrategyConfig:
         if self.margin is not None and (type(self.margin) is not MarginPolicy
                 or self.commission_percent or self.slippage_ticks):
             raise PineBrokerError("experimental margin requires a policy and zero execution costs")
+        if type(self.pyramiding) is not int or not 0 <= self.pyramiding <= 8:
+            raise PineBrokerError("strategy pyramiding must be an integer in 0..8")
+        if self.pyramiding > 1 and (
+                self.margin is not None or self.diagnostic_equity_sizing is not None or
+                self.limit_verification_ticks or self.verified_protective_stop_grid or
+                self.verified_bracket_limit_float_noise):
+            raise PineBrokerError("pyramiding requires the separate market-only fixed-quantity profile")
         if self.commission_percent > 100:
             raise PineBrokerError("commission_percent above 100% is unsupported")
 
@@ -218,6 +226,9 @@ class PineBroker:
         # requested quantity, needed if the first reservation is canceled.
         self._secondary_bracket: tuple[ExitBracket, Decimal] | None = None
         self._position: _Position | None = None
+        # Legacy strategies retain the single-position ledger. Only explicit
+        # pyramiding uses this chronological lot list and its aggregate view.
+        self._lots: tuple[_Position, ...] = ()
         self._fills: list[Fill] = []
         self._closed: list[ClosedTrade] = []
         self._paid_fees = self._net = D(0)
@@ -231,6 +242,10 @@ class PineBroker:
     @property
     def position_avg_price(self):
         return self._position.price if self._position else None
+
+    @property
+    def open_trade_count(self):
+        return len(self._lots) if self.config.pyramiding > 1 else int(self._position is not None)
 
     @property
     def position_entry_id(self):
@@ -264,6 +279,9 @@ class PineBroker:
         p = self._position
         if p is None or self._mark is None:
             return D(0)
+        if self.config.pyramiding > 1:
+            return sum(((self._mark-lot.price)*lot.direction*lot.quantity*self.config.point_value
+                        - lot.entry_fee for lot in self._lots), D(0))
         return ((self._mark - p.price) * p.direction * p.quantity * self.config.point_value
                 - p.entry_fee)
 
@@ -475,6 +493,15 @@ class PineBroker:
         sign = 1 if direction == "long" else -1
         sizing = self.config.diagnostic_equity_sizing
         explicit = None if qty is None else _number(qty, "entry qty")
+        if self.config.pyramiding > 1:
+            if limit is not None or stop is not None:
+                raise PineBrokerError("pyramiding only supports market entries")
+            if self._position is not None and self._position.direction != sign:
+                raise PineBrokerError("pyramiding reversal is unsupported")
+            if len(self._lots) >= self.config.pyramiding:
+                return False
+            return self._stage(MarketOrder(name,"entry",sign,self.config.default_qty if explicit is None
+                                           else explicit,self._index))
         previous = self._price_entry
         if previous is not None and not (
                 previous.id == name and previous.side == ("buy" if sign > 0 else "sell")
@@ -593,7 +620,8 @@ class PineBroker:
         name = _order_id(id)
         if direction not in ("long", "short"):
             raise PineBrokerError("order direction must be long or short")
-        if (self.config.margin is not None or self.config.diagnostic_equity_sizing is not None
+        if (self.config.pyramiding > 1 or self.config.margin is not None
+                or self.config.diagnostic_equity_sizing is not None
                 or self.config.limit_verification_ticks or self._price_entry is not None
                 or self._pending is not None or self._bracket is not None or self._trailing is not None):
             raise PineBrokerError("strategy.order requires an isolated fixed-quantity profile")
@@ -706,10 +734,15 @@ class PineBroker:
         if type(immediately) is not bool:
             raise PineBrokerError("immediately must be bool")
         p = self._position
-        if p is None or name != p.id:
+        if p is None:
             return False
-        return self._stage(MarketOrder(name, "close", -p.direction, p.quantity if qty is None
-                         else min(qty,p.quantity), self._index, immediately))
+        linked=(sum((lot.quantity for lot in self._lots if lot.id == name), D(0))
+                if self.config.pyramiding > 1 else p.quantity if p.id == name else D(0))
+        if not linked:
+            return False
+        # For FIFO, the ID selects quantity, not the lot that closes first.
+        return self._stage(MarketOrder(name,"close",-p.direction,linked if qty is None
+                                       else min(qty,linked),self._index,immediately))
 
     def close_all(self, *, immediately=False):
         self._require_eval()
@@ -731,6 +764,8 @@ class PineBroker:
 
         self._require_eval()
         self._require_no_oca()
+        if self.config.pyramiding > 1:
+            raise PineBrokerError("linked price exits with pyramid lots are unsupported")
         name,source=_order_id(id),_order_id(from_entry)
         if any(value is not None for value in (trail_price,trail_points,trail_offset)):
             if stop is not None or limit is not None:
@@ -1027,11 +1062,59 @@ class PineBroker:
                 if self._bracket is not None and self._bracket.from_entry==order.id:
                     self._bracket=None
                 return None
-        result=self._apply_fill(order,index,slipped,phase)
+        result=(self._apply_lot_fill(order,index,slipped,phase) if self.config.pyramiding > 1
+                else self._apply_fill(order,index,slipped,phase))
         self._pending=None
         if self._bracket is not None and (self._position is None or self._position.id!=self._bracket.from_entry):
             self._bracket=None
         return result
+
+    def _apply_lot_fill(self,order,index,price,phase):
+        lots,closed=list(self._lots),[]
+        fee_per_unit=price*self.config.point_value*self.config.commission_percent/D(100)
+        fee=order.quantity*fee_per_unit
+        if order.action == "entry":
+            if (len(lots) >= self.config.pyramiding or
+                    lots and order.direction != lots[0].direction):
+                raise PineBrokerError("invalid pyramid admission at fill")
+            lots.append(_Position(order.id,order.direction,order.quantity,price,index,fee))
+        elif order.action in ("close","close_all"):
+            remaining=order.quantity
+            if (not lots or order.direction == lots[0].direction or
+                    remaining > sum(lot.quantity for lot in lots)):
+                raise PineBrokerError("invalid FIFO close size")
+            while remaining:
+                lot=lots[0]
+                quantity=min(lot.quantity,remaining)
+                complete=quantity == lot.quantity
+                entry_fee=lot.entry_fee if complete else lot.entry_fee*quantity/lot.quantity
+                exit_fee=fee_per_unit*quantity
+                gross=(price-lot.price)*lot.direction*quantity*self.config.point_value
+                net=gross-entry_fee-exit_fee
+                closed.append(ClosedTrade(lot.id,"long" if lot.direction>0 else "short",
+                                           quantity,lot.bar,index,lot.price,price,gross,
+                                           entry_fee,exit_fee,net,order.id,order.action))
+                if complete:
+                    lots.pop(0)
+                else:
+                    lots[0]=replace(lot,quantity=lot.quantity-quantity,entry_fee=lot.entry_fee-entry_fee)
+                remaining-=quantity
+        else:
+            raise PineBrokerError("unknown market-only pyramid order")
+        aggregate=None
+        if lots:
+            size=sum(lot.quantity for lot in lots)
+            average=sum(lot.quantity*lot.price for lot in lots)/size
+            aggregate=_Position(lots[0].id,lots[0].direction,size,average,lots[0].bar,
+                                sum(lot.entry_fee for lot in lots))
+        fill=Fill(order.id,order.action,order.submitted_bar,index,phase,
+                  "buy" if order.direction>0 else "sell",order.quantity,price,fee)
+        self._position,self._lots=aggregate,tuple(lots)
+        self._closed.extend(closed)
+        self._net+=sum((trade.net_profit for trade in closed),D(0))
+        self._fills.append(fill)
+        self._paid_fees+=fee
+        return fill
 
     def _apply_fill(self,order,index,slipped,phase):
         p=self._position

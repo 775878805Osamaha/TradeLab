@@ -24,7 +24,8 @@ TOOLS = (
     "android_stage12_bundle.py", "android_stage15_package.py", "android_stage16_verify.py",
     "android_stage18_device.py", "android_gesture_frames.py", "android_frame_timeline.py",
     "android_motion_19.pbtxt", "ANDROID_MOTION_STAGE19.md", "ANDROID_GESTURE_FRAME_EVIDENCE.md",
-    "benchmark.py", "ANDROID_STAGE20_LOCAL_DEVICE.md",
+    "benchmark.py", "ANDROID_STAGE20_LOCAL_DEVICE.md", "android_stage21_private.py",
+    "ANDROID_STAGE21_PRIVATE_PHASE.md",
 )
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -140,7 +141,10 @@ def build(previous: Path, pin: str, pins: dict, output: Path, abi: str,
             "```\n\n"
             "These vectors do not establish performance or parity of full Pine models or Flutter. "
             "Do not add user data to the archive or use final-holdout datasets. "
-            "See host/quant_lab/runtime_probe/ANDROID_MOTION_STAGE19.md for separate frame trace setup.\n",
+            "See host/quant_lab/runtime_probe/ANDROID_MOTION_STAGE19.md for separate frame trace setup.\n\n"
+            "For the optional locally authored second phase, see "
+            "host/quant_lab/runtime_probe/ANDROID_STAGE21_PRIVATE_PHASE.md. "
+            "No private inputs are shipped.\n",
             encoding="utf-8",
         )
         rows = [f"{digest(file)}  {file.relative_to(deliver).as_posix()}"

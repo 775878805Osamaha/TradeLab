@@ -96,6 +96,7 @@ if elf_abi(python) != abi:
     raise ValueError("CPython archive does not match connected test ABI")
 print(f"verified {verify_bundle(bundle, abi)} local manifest entries")
 PY_VERIFY
+function assert_boot_binding() {
 if [[ -n "${TL_EXPECTED_BOOT_BINDING:-}" ]]; then
     boot_fingerprint="$(device shell getprop ro.build.fingerprint | tr -d '\r')"
     boot_uuid="$(device shell 'cat /proc/sys/kernel/random/boot_id' | tr -d '\r')"
@@ -104,6 +105,16 @@ if [[ -n "${TL_EXPECTED_BOOT_BINDING:-}" ]]; then
         echo 'Android target changed between preflight and deployment; no files pushed.' >&2
         exit 2
     }
+fi
+}
+assert_boot_binding
+if [[ -n "${TL_PRIVATE_DECK:-}" || -n "${TL_PRIVATE_DECK_SHA256:-}" ]]; then
+    [[ -n "${TL_PRIVATE_DECK:-}" && "${TL_PRIVATE_DECK_SHA256:-}" =~ ^[0-9a-f]{64}$ &&
+        -n "${TL_EXPECTED_BOOT_BINDING:-}" && "$abi" == arm64-v8a ]] ||
+        { echo 'Private phase 2 requires the official receipt-bound local ARM64 run.' >&2; exit 2; }
+    PYTHONPATH="$root" "$host_python" -m runtime_probe.android_stage21_private usb --adb "$adb" --serial "$serial"
+    PYTHONPATH="$root" "$host_python" -m runtime_probe.android_stage21_private device-copy \
+      --deck "$TL_PRIVATE_DECK" --pin "$TL_PRIVATE_DECK_SHA256" --out "$work/private" > "$work/private-checksums.txt"
 fi
 remote="$(device shell mktemp -d /data/local/tmp/tradelab-pine.XXXXXXXX | tr -d '\r')"
 [[ "$remote" =~ ^/data/local/tmp/tradelab-pine\.[A-Za-z0-9]+$ ]] ||
@@ -147,4 +158,24 @@ for ((trial=1; trial<=repeats; trial++)); do
     printf '%s	%s
 ' "$trial" "$(cat "$results/time-$trial.txt")" >> "$results/wall.tsv"
 done
+if [[ -n "${TL_PRIVATE_DECK:-}" ]]; then
+    # Phase 1 (synthetic) matched before touching any private frame on the device.
+    PYTHONPATH="$root" "$host_python" -m runtime_probe.android_stage21_private usb --adb "$adb" --serial "$serial"
+    assert_boot_binding
+    device shell mkdir -m 700 "$remote/private"
+    device push "$work/private/." "$remote/private/" >&2
+    private_args=""
+    while read -r digest name; do
+        [[ "$digest" =~ ^[0-9a-f]{64}$ && "$name" =~ ^case-[1-6]\.json$ ]] || exit 2
+        private_args+=" $name"
+    done < "$work/private-checksums.txt"
+    [[ -n "$private_args" ]] || exit 2
+    device exec-out "cd '$remote/private' && sha256sum$private_args" > "$work/private-observed.txt"
+    cmp "$work/private-checksums.txt" "$work/private-observed.txt"
+    private_cli_args=""
+    for name in $private_args; do private_cli_args+=" private/$name"; done
+    (ulimit -f 128; device shell -T "set -e; cd '$remote'; LD_LIBRARY_PATH='$remote:$remote/python/lib' ./tradelab_pine_smoke '$remote/python' '$remote/modules'$private_cli_args" \
+        > "$results/private-summary.ndjson" 2> "$results/private-stderr.log")
+    device shell rm -r "$remote/private"
+fi
 device shell 'getprop sys.boot_completed' | tr -d '\r' > "$results/boot_completed_after.txt"

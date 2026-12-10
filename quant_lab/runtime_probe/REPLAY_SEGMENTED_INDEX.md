@@ -58,3 +58,20 @@ unfinished runs. The completion JSON separates the legacy 170, original
 independent 1,000 and new independent 1,000, including non-exact disk cohorts.
 Use the same authorized fixtures, source and runtime fingerprint. Do not use
 this tool on a held-out dataset.
+
+## Stage 21: Resume with validated state
+
+A restarted trusted worker can reissue the same `prepare_index` plan. Every
+reused exact anchor must pass MAC authentication, cursor and provenance
+checks, and full closed-state schema restoration. Reused checkpoints
+contribute to completed-target counts without rewriting the segment. A
+missing anchor is derived from the closest allowed earlier valid state.
+An invalid nonbase record can be replaced by that freshly computed state.
+If a segment's base has failed and surviving dependent records prevent a
+safe replacement, preparation fails closed; start a new private cache to
+rebuild that authorized history. The visible cursor/frame does not move
+while the isolated index is building, resuming, or cancelled.
+
+No protocol fields were added. The existing signed source+dataset prefix
+authorization and storage limits continue to apply. No store is enabled by
+this change unless the trusted worker host was already configured for it.

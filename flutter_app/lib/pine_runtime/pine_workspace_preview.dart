@@ -63,6 +63,7 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
   int _resultRevision = 0;
   int _replayRevision = 0;
   PineReplayPlaybackBinding? _retiredPlayback;
+  PineReplayIndexPlan? _retiredIndex;
 
   @override
   void initState() {
@@ -98,6 +99,10 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
         !identical(oldWidget.feeds, widget.feeds) ||
         !identical(oldWidget.replayPlayback, widget.replayPlayback)) {
       _fencePlayback(oldWidget.replayPlayback);
+      _fenceIndex(oldWidget.replayIndexPlan);
+    }
+    if (!identical(oldWidget.replayIndexPlan, widget.replayIndexPlan)) {
+      _retiredIndex = null;
     }
     if (oldWidget.store != widget.store) {
       _workspace = null;
@@ -123,6 +128,12 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
           widget.onReplayFrame?.call(null);
       });
     }
+  }
+
+  void _fenceIndex(PineReplayIndexPlan? old) {
+    // The host owns the plan and pins exact source, inputs and market data.
+    // It must provide a fresh binding after any edit/context change.
+    _retiredIndex = identical(old, widget.replayIndexPlan) ? old : null;
   }
 
   Future<void> _restore() async {
@@ -167,6 +178,7 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
     setState(() {
       _invalidate();
       _fencePlayback(widget.replayPlayback);
+      _fenceIndex(widget.replayIndexPlan);
       _saving = true;
     });
     try {
@@ -238,7 +250,8 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
               onFrame: widget.onReplayFrame,
             ),
         if (widget.mode == PineMode.replay)
-          if (widget.replayIndexPlan case final plan?)
+          if (widget.replayIndexPlan case final plan?
+              when !identical(plan, _retiredIndex))
             PineReplayIndexPreview(
               key: ValueKey((
                 widget.symbol,

@@ -185,3 +185,88 @@ class MultiReconnectTests(unittest.IsolatedAsyncioTestCase):
         for holds in ((), (10,)*5, (10,10,301)):
             with self.assertRaises(ValueError):
                 await attributed_run(("BTCUSDT",),holds,0,connect=lambda: self.fail("unexpected connect"))
+
+
+class SplitDeadlineTests(unittest.IsolatedAsyncioTestCase):
+    async def test_split_keeps_same_connect_cap_host_proxy_and_payload_limit(self):
+        from binance_attributed_research import rest_deadline
+        seen = []
+        async def fake(args):
+            seen.append(args)
+            body,_ = response_args(args)
+            body.write_text('{"lastUpdateId":12}')
+            return 0,b'{"response_code":200,"http_connect":200}\n',TRACE
+        rows=[]
+        for mode in ("legacy", "split"):
+            self.assertEqual(await attributed_snapshot("BTCUSDT",1000,rows,runner=fake,
+                                                     deadline_policy=mode),{"lastUpdateId":12})
+        a,b = seen
+        self.assertEqual(rest_deadline("legacy"), (11,11))
+        self.assertEqual(rest_deadline("split"), (11,15))
+        for args in (a,b):
+            self.assertEqual(args[args.index("--connect-timeout")+1],"11")
+            self.assertNotIn("--noproxy",args)
+            self.assertNotIn("--location",args)
+        self.assertEqual(a[-1],b[-1])
+        for varying in ("--output","--max-time"):
+            offset=a.index(varying)+1
+            a[offset]=b[offset]
+        self.assertEqual(a,b)
+        self.assertEqual([r["deadline_policy"] for r in rows],["legacy","split"])
+        self.assertEqual([r["deadline_evidence"] for r in rows],[None,None])
+
+    async def test_timeout_reports_available_body_headroom_without_using_partial_bytes(self):
+        trace=(TRACE.replace(b"03.000000",b"10.670000")
+               .replace(b"03.001000",b"10.680000")
+               .replace(b"03.002000",b"10.681000").split(b"12:00:03.003000")[0])
+        async def fake(args):
+            body,_ = response_args(args)
+            body.write_text('{"lastUpdateId":12}')
+            return 28,b'{"http_connect":200,"time_appconnect":10.680}\n',trace
+        rows = []
+        for mode in ("legacy", "split"):
+            with self.assertRaises(TimeoutError):
+                await attributed_snapshot("BTCUSDT",1000,rows,runner=fake,deadline_policy=mode)
+        self.assertEqual([r["deadline_evidence"]["last_observed_boundary"] for r in rows],
+                         ["request_sent_no_headers_observed"]*2)
+        self.assertEqual([r["deadline_evidence"]["remaining_total_budget_after_tls_ms"] for r in rows],
+                         [320,4320])
+
+    async def test_invalid_policy_rejected_before_contact(self):
+        for mode in ("auto","SPLIT",11,None):
+            with self.assertRaisesRegex(ValueError,"unrecognized REST deadline"):
+                await attributed_run(("BTCUSDT",),(10,),0,deadline_policy=mode,
+                                     connect=lambda: self.fail("unexpected external action"))
+
+    async def test_successful_split_snapshot_does_not_unlock_stale_diffs(self):
+        from contextlib import asynccontextmanager
+        from binance_combined_research import combined_hold
+        from binance_live_smoke import ms_now
+        from spot_feed import SpotDepthGate
+
+        async def fake(args):
+            body,_ = response_args(args)
+            body.write_text('{"lastUpdateId":10,"bids":[["50","1"]],"asks":[["51","1"]]}')
+            return 0,b'{"response_code":200,"http_connect":200,"time_appconnect":10.680}\n',TRACE
+
+        seq = iter((10,11))
+        async def recv():
+            n=next(seq,None)
+            if n is None:
+                await asyncio.Event().wait()
+            stamp = ms_now() - (10000 if n==11 else 0)
+            return json.dumps({"stream":"btcusdt@depth@100ms","data":{"e":"depthUpdate","s":"BTCUSDT",
+                                "E":stamp,"U":n,"u":n,"b":[],"a":[]}})
+        @asynccontextmanager
+        async def connect():
+            yield SimpleNamespace(recv=recv)
+
+        audit=[]
+        async def snapshot(symbol):
+            return await attributed_snapshot(symbol,1000,audit,runner=fake,deadline_policy="split")
+        result = await asyncio.wait_for(combined_hold({"BTCUSDT":SpotDepthGate("BTCUSDT")}, .1,
+                    connect=connect, snapshot=snapshot, blocked=asyncio.Event()), 1)
+        self.assertEqual(audit[0]["phase"],"https_response_ok")
+        self.assertEqual(result["symbols"]["BTCUSDT"]["status"],"stale_or_inconsistent_clock")
+        self.assertEqual(result["symbols"]["BTCUSDT"]["accepted_diffs"],0)
+        self.assertTrue(result["no_quotes_after_disconnect"]["BTCUSDT"])

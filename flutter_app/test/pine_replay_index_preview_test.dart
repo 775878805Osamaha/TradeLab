@@ -38,6 +38,50 @@ void main() {
     expect(find.textContaining('توقف عامل'), findsNothing);
   });
 
+  testWidgets(
+    'removed generation cannot expose work after file or feed rebind',
+    (tester) async {
+      final oldOpening = Completer<PineReplayProcess>();
+      final old = PineReplayIndexPlan(
+        openPrivateWorker: () => oldOpening.future,
+        checkpoints: [8, 16, 32],
+      );
+      final nextOpening = Completer<PineReplayProcess>();
+      var newStarts = 0;
+      final next = PineReplayIndexPlan(
+        openPrivateWorker: () {
+          newStarts++;
+          return nextOpening.future;
+        },
+        checkpoints: [32, 64],
+      );
+      Widget page(PineReplayIndexPlan? plan) => MaterialApp(
+        home: Scaffold(
+          body: plan == null
+              ? const SizedBox()
+              : PineReplayIndexPreview(plan: plan),
+        ),
+      );
+      await tester.pumpWidget(page(old));
+      await tester.tap(find.text('إعداد فهرس Replay'));
+      await tester.pump();
+      expect(find.text('نقاط الحالة المحفوظة: 0 / 3'), findsOneWidget);
+      await tester.pumpWidget(page(null));
+      await tester.pumpWidget(page(next));
+      oldOpening.completeError(StateError('retired context'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('توقف عامل'), findsNothing);
+      expect(find.textContaining('0 / 3'), findsNothing);
+      await tester.tap(find.text('إعداد فهرس Replay'));
+      await tester.pump();
+      expect(newStarts, 1);
+      expect(find.text('نقاط الحالة المحفوظة: 0 / 2'), findsOneWidget);
+      nextOpening.completeError(StateError('new worker did not start'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('توقف عامل'), findsOneWidget);
+    },
+  );
+
   test('index plan snapshots external input and rejects target ambiguity', () {
     final supplied = [8, 16];
     final plan = PineReplayIndexPlan(

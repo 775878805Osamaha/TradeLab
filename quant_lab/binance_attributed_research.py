@@ -16,6 +16,41 @@ from binance_stability import _provider_restriction, probe_parameters, summarize
 from spot_feed import SpotDepthGate
 
 
+# Both options retain the same 11 s DNS/TCP/tunnel/TLS cap. The
+# diagnostic-only split allows a bounded response window after setup rather
+# than treating a near-deadline but established tunnel exactly like no tunnel.
+REST_DEADLINES = {"legacy": (11, 11), "split": (11, 15)}
+
+
+def rest_deadline(policy):
+    if type(policy) is not str or policy not in REST_DEADLINES:
+        raise ValueError("unrecognized REST deadline policy")
+    return REST_DEADLINES[policy]
+
+
+def deadline_evidence(row, connect_seconds, total_seconds):
+    if row.get("curl_exit") != 28:
+        return None
+    marks = {event["step"] for event in row["phase_events"]}
+    if "target_http_headers" in marks:
+        boundary = "headers_observed_body_unverified"
+    elif "target_get_request" in marks:
+        boundary = "request_sent_no_headers_observed"
+    elif "tls_negotiated_reported" in marks:
+        boundary = "tls_observed_request_unobserved"
+    elif "proxy_connect_response" in marks:
+        boundary = "connect_reply_observed_tls_unobserved"
+    elif "proxy_connect_request" in marks:
+        boundary = "connect_request_observed_reply_unobserved"
+    else:
+        boundary = "setup_unlocalized"
+    setup = row.get("timing_ms", {}).get("time_appconnect")
+    return {"last_observed_boundary": boundary, "setup_budget_ms": connect_seconds * 1000,
+            "total_budget_ms": total_seconds * 1000, "tls_setup_ms": setup or None,
+            "remaining_total_budget_after_tls_ms": round(max(0, total_seconds*1000-setup),3)
+                if setup else None}
+
+
 async def run_curl(args):
     async with asyncio.timeout(16):
         proc = await asyncio.create_subprocess_exec(*args, stdout=asyncio.subprocess.PIPE,
@@ -67,23 +102,26 @@ def project_curl(code, out, trace):
     }
 
 
-async def attributed_snapshot(symbol, depth, audit, *, runner=run_curl):
+async def attributed_snapshot(symbol, depth, audit, *, runner=run_curl, deadline_policy="legacy"):
     """Observe the exact official request used by the live order-book gate."""
     subscription_names((symbol,))
     if type(depth) is not int or depth not in (100,500,1000):
         raise ValueError("unsupported diagnostic depth")
     url = f"https://data-api.binance.vision/api/v3/depth?symbol={symbol}&limit={depth}"
+    connect_seconds, total_seconds = rest_deadline(deadline_policy)
     before = ms_now()
-    row = {"symbol": symbol, "started_utc_ms": before}
+    row = {"symbol": symbol, "started_utc_ms": before, "deadline_policy": deadline_policy}
     try:
         with tempfile.TemporaryDirectory(prefix="tl-binance-depth-") as work:
             body = Path(work) / "body"
             args = ["curl", "-q", "--silent", "--show-error", "--verbose", "--trace-time",
                     "--proto", "=https", "--max-filesize", str(MAX_BYTES),
-                    "--connect-timeout", "11", "--max-time", "11", "--output", str(body),
+                    "--connect-timeout", str(connect_seconds), "--max-time", str(total_seconds),
+                    "--output", str(body),
                     "--write-out", "%{json}\n%header{retry-after}", url]
             code, out, trace = await runner(args)
             row |= project_curl(code, out, trace)
+            row["deadline_evidence"] = deadline_evidence(row, connect_seconds, total_seconds)
             http, tunnel = row["http_status"], row["connect_status"]
             retry_after = {"Retry-After": "observed"} if row["retry_after_observed"] else {}
             if tunnel and not 200 <= tunnel < 300:
@@ -166,9 +204,10 @@ def last_websocket_boundary(events):
 
 
 async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
-                         runner=run_curl, pause=asyncio.sleep):
+                         runner=run_curl, pause=asyncio.sleep, deadline_policy="legacy"):
     # Preserve Stage19 thresholds. Accept up to four independent holds in
     # this opt-in experiment only; no baseline default or source changes.
+    rest_deadline(deadline_policy)
     symbols = probe_parameters(symbols, holds[:2], blackout, depth)
     if not 1 <= len(holds) <= 4:
         raise ValueError("request one to four declared holds")
@@ -196,7 +235,7 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             if blocked.is_set():
                 raise RuntimeError("shared route restricted")
             try:
-                return await attributed_snapshot(symbol, depth, audit, runner=runner)
+                return await attributed_snapshot(symbol, depth, audit, runner=runner, deadline_policy=deadline_policy)
             except HTTPError as e:
                 if isinstance(e, SnapshotProxyRefusal) or _provider_restriction(e):
                     blocked.set()
@@ -227,6 +266,7 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             "started_utc": started.isoformat(), "finished_utc": datetime.now(timezone.utc).isoformat(),
             "ordered_holds": reports, "forced_blackouts": blackouts, "symbols": gates_ok,
             "provider_or_proxy_restricted": blocked.is_set(), "live_trading": False,
+            "rest_deadline_policy": deadline_policy,
             "all_sessions_passed": all(g["all_sessions_passed"] for g in gates_ok.values())}
 
 
@@ -237,12 +277,14 @@ def main():
     parser.add_argument("--hold-seconds", type=int, nargs="+", default=[120,120,120])
     parser.add_argument("--disconnect-seconds", type=int, default=10)
     parser.add_argument("--snapshot-depth", type=int, choices=(100,500,1000), default=1000)
+    parser.add_argument("--rest-deadline", choices=tuple(REST_DEADLINES), default="legacy",
+                        help="opt-in response budget trial; default and setup cap unchanged")
     a = parser.parse_args()
     if a.receipt.exists():
         parser.error("receipt must not already exist")
     try:
         result = asyncio.run(attributed_run(a.symbols, a.hold_seconds, a.disconnect_seconds,
-                                            depth=a.snapshot_depth))
+                                            depth=a.snapshot_depth, deadline_policy=a.rest_deadline))
     except ValueError as exc:
         parser.error(str(exc))
     data = json.dumps(result, indent=2)

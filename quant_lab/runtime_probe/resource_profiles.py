@@ -82,6 +82,45 @@ class DeviceCapacity:
             raise ValueError("explicit host capacity required")
 
 
+@dataclass(frozen=True)
+class HostPressure:
+    """Fresh host-side observation; none of these fields come from Pine."""
+    available_bytes: int
+    foreground_headroom_bytes: int
+    thermal_blocked: bool = False
+
+    def __post_init__(self):
+        if (type(self.available_bytes) is not int or self.available_bytes < 0
+                or type(self.foreground_headroom_bytes) is not int
+                or self.foreground_headroom_bytes < 0
+                or type(self.thermal_blocked) is not bool):
+            raise ValueError("invalid host pressure reading")
+
+    def disallow(self, *, extra_bytes):
+        if self.thermal_blocked:
+            return "thermal_pressure"
+        if self.available_bytes < self.foreground_headroom_bytes + extra_bytes:
+            return "memory_pressure"
+        return None
+
+
+def linux_host_pressure(*, foreground_headroom_bytes, thermal_blocked=False,
+                        proc_meminfo="/proc/meminfo"):
+    """Read Linux MemAvailable, not MemFree and not a provisioned capacity.
+
+    Android must supply a platform observation; this helper does not infer
+    thermal status or a safe foreground budget from a generic Linux host.
+    """
+    from pathlib import Path
+
+    rows = [row.split() for row in Path(proc_meminfo).read_text().splitlines()
+            if row.startswith("MemAvailable:")]
+    if (len(rows) != 1 or len(rows[0]) != 3 or rows[0][2] != "kB"
+            or not rows[0][1].isascii() or not rows[0][1].isdecimal()):
+        raise ValueError("MemAvailable observation is invalid or unavailable")
+    return HostPressure(int(rows[0][1]) * KIB, foreground_headroom_bytes, thermal_blocked)
+
+
 class Admission:
     """One supervisor's shared, thread-safe reservations, not OS-wide accounting."""
 

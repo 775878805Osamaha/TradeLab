@@ -55,3 +55,65 @@ class CheckpointHostIndexTests(unittest.TestCase):
             self.assertEqual(writer.cursor, 1)
             self.assertEqual(session(storage).seek(12).checkpoint_cursor, 8)
             self.assertEqual(session(storage).seek(7).processed_bars, 7)
+
+    def test_resume_prefix_reuses_only_exact_verified_anchors_without_republishing_state(self):
+        from pathlib import Path
+        from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
+
+        plan = [8, 16, 24, 32]
+        with tempfile.TemporaryDirectory() as d:
+            with ReplayCheckpointSegmentStore(d, segment_span=32, binary_payload=True) as storage:
+                builder = session(storage)
+                before = builder.seek(4)
+                progress = []
+                with self.assertRaises(ReplayCancelled):
+                    builder.prepare_index(plan, authorized_through=32, resume=True,
+                                          cancelled=lambda: len(progress) == 2, progress=progress.append)
+                self.assertEqual(builder.cursor, 4)
+                self.assertEqual(builder.seek(4).scripts, before.scripts)
+                self.assertEqual(storage.candidates(builder._provenance_digest(None), 32), (16, 8))
+            with ReplayCheckpointSegmentStore(d, segment_span=32, binary_payload=True) as storage:
+                resumed = session(storage)
+                progress = []
+                receipt = resumed.prepare_index(plan, authorized_through=32, resume=True,
+                                                progress=progress.append)
+                self.assertEqual((receipt.saved, receipt.reused, receipt.processed_bars), (4, 2, 16))
+                self.assertGreater(receipt.bytes_written, 0)
+                self.assertEqual([r.reused for r in progress], [1, 2, 2, 2])
+                self.assertEqual([r.processed_bars for r in progress], [0, 0, 8, 16])
+                self.assertEqual(resumed.cursor, 0)
+                pack, = Path(d).glob("*.tlp")
+                inode, digest = pack.stat().st_ino, pack.read_bytes()
+                again = resumed.prepare_index(plan, authorized_through=32, resume=True)
+                self.assertEqual((again.reused, again.processed_bars, again.bytes_written), (4, 0, 0))
+                self.assertEqual(pack.stat().st_ino, inode)
+                self.assertEqual(pack.read_bytes(), digest)
+                for target in reversed(plan):
+                    frame = resumed.seek(target)
+                    self.assertEqual(frame.processed_bars, 0)
+                    self.assertEqual(frame.scripts, session().seek(target).scripts)
+
+    def test_resume_recomputes_damaged_nonbase_record_on_same_verified_prefix(self):
+        from pathlib import Path
+        from pine_replay_checkpoint_segments import _ENTRY, _PACK, ReplayCheckpointSegmentStore
+
+        plan = [8, 16, 24, 32]
+        with tempfile.TemporaryDirectory() as d, ReplayCheckpointSegmentStore(
+            d, segment_span=32, binary_payload=True
+        ) as storage:
+            ctx = session(storage)
+            ctx.prepare_index(plan, authorized_through=32)
+            pack, = Path(d).glob("*.tlp")
+            damaged = bytearray(pack.read_bytes())
+            cursor, start, n = _ENTRY.unpack_from(damaged, _PACK.size + _ENTRY.size)
+            self.assertEqual(cursor, 16)
+            damaged[start+n-1] ^= 0x20
+            pack.write_bytes(damaged)
+            recovered = session(storage)
+            receipt = recovered.prepare_index(plan, authorized_through=32, resume=True)
+            self.assertEqual((receipt.saved, receipt.reused, receipt.processed_bars), (4, 3, 8))
+            self.assertGreater(receipt.bytes_written, 0)
+            self.assertEqual(recovered.cursor, 0)
+            checked = recovered.seek(16)
+            self.assertEqual((checked.checkpoint_cursor, checked.processed_bars), (16, 0))
+            self.assertEqual(checked.scripts, session().seek(16).scripts)

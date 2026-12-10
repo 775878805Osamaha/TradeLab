@@ -18,6 +18,7 @@ void paintIsolatedFilledCandles({
   required int first,
   required int end,
   bool snapThinWicks = false,
+  bool compactThinCandles = false,
 }) {
   final y = scale.prepareYForFrame();
   final paints = {
@@ -32,6 +33,8 @@ void paintIsolatedFilledCandles({
       ),
   };
   final half = viewport.barWidth * .34;
+  final compact =
+      compactThinCandles && viewport.barWidth >= 1.5 && viewport.barWidth < 3;
   for (var i = first; i < end; i++) {
     final candle = candles[i];
     final rising = symbols.colorByPreviousClose && i > 0
@@ -44,6 +47,36 @@ void paintIsolatedFilledCandles({
       plotWidth: plotWidth,
     );
     if (center < -viewport.barWidth || center > plotWidth + viewport.barWidth) {
+      continue;
+    }
+    if (compact) {
+      // At DPR=1 a 1–3 px slot cannot support independent wick, fill and
+      // double side borders. Use one integer-aligned column. This is an
+      // off-screen raster experiment; it does not round prices or move bars.
+      final x = center.floorToDouble();
+      final high = y(candle.high).floorToDouble();
+      final low = math.max(high + 1, y(candle.low).ceilToDouble());
+      final open = y(candle.open);
+      final close = y(candle.close);
+      final bodyTop = math.min(open, close).floorToDouble();
+      final bodyBottom = math.max(
+        bodyTop + 1,
+        math.max(open, close).ceilToDouble(),
+      );
+      if (symbols.wickVisible) {
+        canvas.drawRect(Rect.fromLTRB(x, high, x + 1, low), wick);
+      }
+      if (symbols.bodyVisible || symbols.borderVisible) {
+        if (symbols.borderVisible && !symbols.bodyVisible) {
+          // In a one-pixel column the two side borders coincide by design.
+          canvas.drawRect(
+            Rect.fromLTRB(x, bodyTop, x + 1, bodyBottom),
+            Paint()..color = border.color,
+          );
+        } else {
+          canvas.drawRect(Rect.fromLTRB(x, bodyTop, x + 1, bodyBottom), body);
+        }
+      }
       continue;
     }
     if (symbols.wickVisible) {

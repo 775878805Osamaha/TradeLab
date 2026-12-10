@@ -193,6 +193,7 @@ class CheckpointIndexProgress:
     through: int
     processed_bars: int
     bytes_written: int
+    reused: int = 0
 
 
 class ReplayCancelled(PineError):
@@ -341,17 +342,20 @@ class PineReplaySession:
         except CheckpointCancelled as exc:
             raise ReplayCancelled("Replay checkpoint save cancelled") from exc
 
-    def prepare_index(self, targets, *, authorized_through, cancelled=None, progress=None):
+    def prepare_index(self, targets, *, authorized_through, cancelled=None, progress=None,
+                      resume=False):
         """Compute closed checkpoints in an independent causal engine.
 
         The trusted development host must explicitly authorize the prefix.
         This is not a Replay editor command and must never be used to prewarm
         a protected test. Successful checkpoints from before cancellation
-        remain individually valid. No live cursor, frame, clock, or engine
-        is advanced here and no callback receives an evaluated outcome.
+        remain individually valid. Resume skips rewriting only exact anchors
+        that have passed authentication, provenance, and the full state restore.
+        No live cursor, frame, clock, or engine is advanced here and no callback
+        receives an evaluated outcome.
         """
         if (self._durable is None or type(authorized_through) is not int
-                or not 1 <= authorized_through <= self.length
+                or not 1 <= authorized_through <= self.length or type(resume) is not bool
                 or cancelled is not None and not callable(cancelled)
                 or progress is not None and not callable(progress)):
             raise PineError("prewarm requires an owner-authorized prefix and a private store")
@@ -370,12 +374,16 @@ class PineReplaySession:
         lab._speed, lab._next, lab._clock_seen = 1.0, None, None
         lab._limit, lab._cache_budget = 0, 0
         lab._restore_status = ("origin", 0)
-        evaluated = stored = 0
+        evaluated = stored = reused = 0
         for i, target in enumerate(targets, 1):
             frame = lab.seek(target, cancelled=cancelled)
             evaluated += frame.processed_bars
-            stored += lab.persist_checkpoint(cancelled=cancelled)
-            receipt = CheckpointIndexProgress(i, len(targets), target, evaluated, stored)
+            if (resume and frame.checkpoint_cursor == target and frame.processed_bars == 0 and
+                    lab.checkpoint_restore_status == ("disk", 0)):
+                reused += 1
+            else:
+                stored += lab.persist_checkpoint(cancelled=cancelled)
+            receipt = CheckpointIndexProgress(i, len(targets), target, evaluated, stored, reused)
             if progress is not None:
                 progress(receipt)
         return receipt

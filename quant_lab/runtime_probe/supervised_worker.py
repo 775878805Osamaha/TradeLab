@@ -16,7 +16,7 @@ from tempfile import TemporaryFile
 from time import monotonic, sleep
 
 from .contract import MAX_MESSAGE, encode
-from .resource_profiles import Admission, ProfileName, ResourceEnvelope
+from .resource_profiles import Admission, HostPressure, ProfileName, ResourceEnvelope
 from .worker import unique_object
 
 
@@ -62,12 +62,26 @@ def _kill(process):
         pass
 
 
-def supervise(request, *, admission, profile, cancelled=None, poll_interval=.010):
+def _pressure_rejection(observe, *, extra_bytes):
+    try:
+        reading = observe()
+        if type(reading) is not HostPressure:
+            return "pressure_unavailable"
+        return reading.disallow(extra_bytes=extra_bytes)
+    except (OSError, ValueError):
+        return "pressure_unavailable"
+
+
+def supervise(request, *, admission, profile, cancelled=None, poll_interval=.010,
+              observe_pressure=None, pressure_interval=.250):
     if not sys.platform.startswith("linux") or not Path("/proc/self/stat").is_file():
         raise RuntimeError("experimental supervisor requires a Linux procfs host")
     if (type(admission) is not Admission or type(profile) is not ResourceEnvelope
             or type(poll_interval) not in (int, float) or not .002 <= poll_interval <= .1
-            or cancelled is not None and not callable(cancelled)):
+            or cancelled is not None and not callable(cancelled)
+            or observe_pressure is not None and not callable(observe_pressure)
+            or type(pressure_interval) not in (float, int)
+            or not .010 <= pressure_interval <= 2.0):
         raise ValueError("explicit admission and bounded polling required")
     # A larger graph envelope can only classify an existing *trusted* offline
     # diagnostic receipt. It cannot admit larger IR graphs through the wire.
@@ -82,6 +96,13 @@ def supervise(request, *, admission, profile, cancelled=None, poll_interval=.010
         start = monotonic()
         if cancelled is not None and cancelled():
             return WorkerReceipt("cancelled", 0, 0, 0, 0, 0, profile.name.value, None, None)
+        if observe_pressure is not None:
+            # Include pending reservations of concurrent requests; on a live
+            # worker the OS's available sample already reflects actual use.
+            denied = _pressure_rejection(observe_pressure, extra_bytes=admission.state[1])
+            if denied is not None:
+                return WorkerReceipt(denied, monotonic()-start, 0, 0, 0, 0,
+                                     profile.name.value, None, None)
         stdin.write(frame + b"\n")
         stdin.seek(0)
         env = {
@@ -97,6 +118,7 @@ def supervise(request, *, admission, profile, cancelled=None, poll_interval=.010
         status = "ok"
         observed = 0
         ended = None
+        next_pressure = monotonic() + pressure_interval
         try:
             while ended is None:
                 if cancelled is not None and cancelled():
@@ -113,6 +135,9 @@ def supervise(request, *, admission, profile, cancelled=None, poll_interval=.010
                             status = "cpu_budget"
                     except FileNotFoundError:
                         pass
+                if status == "ok" and observe_pressure is not None and monotonic() >= next_pressure:
+                    status = _pressure_rejection(observe_pressure, extra_bytes=0) or "ok"
+                    next_pressure = monotonic() + pressure_interval
                 if status != "ok":
                     _kill(proc)
                     ended = _reap(proc, 0)
@@ -160,5 +185,13 @@ def supervise(request, *, admission, profile, cancelled=None, poll_interval=.010
             except (ValueError, RecursionError):
                 result = None
                 status = "invalid_response"
+        # Recheck after decoding and immediately before publication. A full
+        # result generated just as pressure or cancellation arrives is dropped.
+        if status == "ok" and observe_pressure is not None:
+            denied = _pressure_rejection(observe_pressure, extra_bytes=0)
+            if denied is not None:
+                status, result = denied, None
+        if status == "ok" and cancelled is not None and cancelled():
+            status, result = "cancelled", None
         return WorkerReceipt(status, elapsed, cpu, observed, peak, inherited_peak,
                              profile.name.value, exit_code, result)

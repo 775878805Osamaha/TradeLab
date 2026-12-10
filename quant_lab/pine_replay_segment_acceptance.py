@@ -180,6 +180,30 @@ def sweep(args):
     }
 
 
+
+def _additional_cohorts(paths, first_oracle, *, pin, length, previous=None):
+    """Validate independent named cohorts before opening the checkpoint store."""
+    compared = dict(first_oracle["expected"])
+    old_positions = set(targets(length)) | set(first_oracle["targets"])
+    if previous is not None:
+        compared.update(previous["expected"])
+        old_positions.update(previous["targets"])
+    for n, path in enumerate(paths, 1):
+        candidate = json.loads(path.read_text())
+        requested = candidate.get("targets")
+        expected = candidate.get("expected")
+        if (candidate.get("source_sha") != pin or candidate.get("bars") != length
+                or not isinstance(requested, list) or not 1000 <= len(requested) <= 2000
+                or any(type(t) is not int or not 1 <= t <= length for t in requested)
+                or not isinstance(expected, dict)
+                or any(str(t) not in expected for t in requested)
+                or any(expected[k] != v for k, v in compared.items() if k in expected)
+                or len(set(requested) - old_positions) < 1000):
+            raise ValueError("invalid additional independent causal cohort")
+        compared.update(expected)
+        old_positions.update(requested)
+        yield from ((t, f"additional_independent_{n}", candidate) for t in requested)
+
 def seek(args):
     started, cpu = perf_counter(), process_time()
     bars, script, symbol, timeframe, pin = _load_dataset(args)
@@ -192,6 +216,7 @@ def seek(args):
     requested = [(t, "legacy", expected) for t in targets(length)]
     requested += [(t, "independent", expected) for t in expected["targets"][:args.additional]]
     another = getattr(args, "new_oracle", None)
+    successor = None
     if another is not None:
         successor = json.loads(another.read_text())
         if (successor["source_sha"] != pin or successor.get("bars", length) != length or
@@ -200,6 +225,10 @@ def seek(args):
                     if k in successor["expected"])):
             raise ValueError("second independent oracle is inconsistent or repeats the original sequence")
         requested += [(t, "new_independent", successor) for t in successor["targets"]]
+    more = getattr(args, "additional_oracle", ())
+    if len(more) > 2:
+        raise ValueError("too many acceptance cohorts")
+    requested.extend(_additional_cohorts(more, expected, pin=pin, length=length, previous=successor))
     if any(type(t) is not int or not 1 <= t <= length for t, _, _ in requested):
         raise ValueError("Replay oracle target outside authorized fixtures")
     with ExitStack() as stack:
@@ -237,7 +266,8 @@ def seek(args):
                            "processed": frame.processed_bars, "tier": tier, "kind": kind,
                            "nominal_anchor": target in anchors,
                            "first_visit": target not in history, "backward": target < prior,
-                           "wall_seconds": wall, "cpu_seconds": elapsed_cpu, "cohort": cohort})
+                           "wall_seconds": wall, "cpu_seconds": elapsed_cpu, "cohort": cohort,
+                           "state_sha256": result})
             if journal is not None:
                 journal.write(json.dumps({"verified_step": step, "expected_steps": len(requested)} | traces[-1]) + "\n")
                 journal.flush()
@@ -285,6 +315,8 @@ if __name__ == "__main__":
         elif action == "seek":
             command.add_argument("--oracle", type=Path, required=True)
             command.add_argument("--new-oracle", type=Path)
+            command.add_argument("--additional-oracle", type=Path, action="append", default=[],
+                                 help="a continuous oracle with at least 1000 novel cursor positions")
             command.add_argument("--progress", type=Path, help="write validated partial timing rows only to a new owner-only file")
             command.add_argument("--additional", type=int, choices=range(1001), metavar="0..1000", default=1000)
             command.add_argument("--memory", type=int, choices=range(9), default=0)

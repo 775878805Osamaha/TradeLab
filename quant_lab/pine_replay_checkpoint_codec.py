@@ -60,7 +60,7 @@ _STATEFUL = {
     _BoundedEventTrace: "maxlen state",
     PineChartPoint: "fields",
     PineTableStore: "_events _max_cells _max_tables _next _objects _objects_shared _owner _placements _placements_shared",
-    PineBroker: "_active _bar_margin_events _bracket _closed _fills _index _mark _net _oca_orders _paid_fees _pending _position _price_entry _secondary_bracket _trailing config",
+    PineBroker: "_active _bar_margin_events _bracket _closed _fills _index _lots _mark _net _oca_orders _paid_fees _pending _position _price_entry _secondary_bracket _trailing config",
     TACall: "_average _loss_average _previous _values _widths name",
     _Average: "kind length result window",
     TAExtendedCall: "_atr _direction _length _line _lower _previous_close _seed _upper name",
@@ -213,6 +213,7 @@ def decode_graph(document, *, cancelled=None):
             raise CheckpointError("unsupported Replay checkpoint tag")
 
     resolving = set()
+    n_nodes = len(nodes)
 
     def read(token):
         nonlocal edge_count
@@ -221,14 +222,22 @@ def decode_graph(document, *, cancelled=None):
             raise CheckpointError("Replay checkpoint graph edge limit exceeded")
         if not edge_count % 1024:
             check_cancelled(cancelled)
-        if _scalar(token):
-            return token
-        if type(token) is not list or len(token) != 1:
+        # Same checked scalar/reference grammar as the encoder. Test the
+        # dominant reference shape first, reusing the exact type dispatch.
+        kind = type(token)
+        if kind is not list:
+            if (token is None or kind is bool or kind is int and -(2**63) <= token < 2**63 or
+                    kind is float and isfinite(token) or kind is str and len(token) <= _MAX_STRING):
+                return token
+            raise CheckpointError("invalid Replay checkpoint reference")
+        if len(token) != 1:
             raise CheckpointError("invalid Replay checkpoint reference")
         i = token[0]
-        if type(i) is str and i == "ref_type":
-            return ref_type
-        if type(i) is not int or not 0 <= i < len(nodes):
+        if type(i) is not int:
+            if type(i) is str and i == "ref_type":
+                return ref_type
+            raise CheckpointError("Replay checkpoint reference out of bounds")
+        if not 0 <= i < n_nodes:
             raise CheckpointError("Replay checkpoint reference out of bounds")
         if objects[i] is absent:
             if i in resolving or len(resolving) >= _MAX_IMMUTABLE_CHAIN:

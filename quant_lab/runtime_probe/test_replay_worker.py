@@ -263,3 +263,57 @@ class ReplayWorkerTests(unittest.TestCase):
                 _, error = mismatched.communicate(timeout=5)
                 self.assertEqual(mismatched.returncode, 2)
                 self.assertNotIn(directory.encode(), error)
+
+    def test_worker_rejoins_authenticated_index_after_killed_builder(self):
+        from tempfile import TemporaryDirectory
+
+        q = Path(__file__).resolve().parents[1]
+        seed = ReplayProtocol()
+        self.assertTrue(seed.handle(open_req())["ok"])
+        route = seed.session._provenance_digest(None)
+        args = [sys.executable, "-m", "runtime_probe.replay_worker"]
+        with TemporaryDirectory() as d:
+            env = {**os.environ, "PYTHONPATH": str(q),
+                   "TRADELAB_REPLAY_PRIVATE_CHECKPOINT_DIR": d,
+                   "TRADELAB_REPLAY_PRIVATE_PACK_SPAN": "40",
+                   "TRADELAB_REPLAY_PRIVATE_PACK_CODEC": "binary-v1",
+                   "TRADELAB_REPLAY_INDEX_AUTHORIZED_PREFIX": f"{route}:24"}
+
+            def write(process, payload):
+                process.stdin.write(json.dumps(payload).encode() + b"\n")
+                process.stdin.flush()
+
+            def read(process):
+                return json.loads(process.stdout.readline())
+
+            with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env) as f:
+                write(f, open_req())
+                self.assertTrue(read(f)["ok"])
+                write(f, req("prepare_index", targets=[8, 16]))
+                self.assertEqual(read(f)["completed"], 1)
+                self.assertEqual(read(f)["completed"], 2)
+                self.assertTrue(read(f)["ok"])
+                f.kill()
+                self.assertLess(f.wait(timeout=5), 0)
+            path, = Path(d).glob("*.tlp")
+            # First exact-resume should validate both anchors without touching
+            # the pack inode. Old behavior tried to overwrite its live base.
+            prior_inode = path.stat().st_ino
+            with subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env) as f:
+                write(f, open_req())
+                self.assertTrue(read(f)["ok"])
+                write(f, req("prepare_index", targets=[8, 16]))
+                self.assertEqual(read(f)["completed"], 1)
+                self.assertEqual(read(f)["completed"], 2)
+                response = read(f)
+                self.assertTrue(response["ok"], response)
+                self.assertEqual(response["indexed_targets"], 2)
+                self.assertEqual(response["cursor"], 0)
+                self.assertEqual(path.stat().st_ino, prior_inode)
+                write(f, req("prepare_index", targets=[8, 16, 24]))
+                for i in range(1,4):
+                    self.assertEqual(read(f)["completed"], i)
+                self.assertTrue(read(f)["ok"])
+                write(f, req("seek", cursor=24))
+                self.assertEqual(read(f)["frame"]["processed_bars"], 0)
+                f.stdin.close()

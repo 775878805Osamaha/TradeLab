@@ -122,7 +122,7 @@ class ReplayProtocol:
 
                     result = session.prepare_index(
                         request["targets"], authorized_through=authorized_through,
-                        cancelled=cancelled, progress=report)
+                        cancelled=cancelled, progress=report, resume=True)
                     index_total = result.saved
                 elif cmd == "seek":
                     session.seek(request["cursor"], cancelled=cancelled, validate_result=validate_frame)
