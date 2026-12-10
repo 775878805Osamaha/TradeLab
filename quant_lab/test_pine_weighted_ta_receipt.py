@@ -25,7 +25,8 @@ class WeightedNativeReceiptTests(unittest.TestCase):
             *((T0 + k * W, T0 + (k + 1) * W, "10.25", "2.5") for k in range(-12, 4)),
         ]
         # Independent analytical expectations on a constant series. HMA and
-        # VWMA equal the price; dense MFI sums vanish. The first source
+        # VWMA equal the price wherever available; sparse HMA emits na
+        # at its input gap. Dense MFI sums vanish. The first source
         # after a gap contributes both flows, giving sparse MFI 50.
         # VWAP starts at row 3.
         self.rows = []
@@ -34,6 +35,8 @@ class WeightedNativeReceiptTests(unittest.TestCase):
             msg = ["OMXTA12", "BINANCE:BTCUSDT", "5", str(self.probe.first_loaded_ms),
                    str(T0+j*W), str(T0+(j+1)*W), str(j == 2).lower(), "10.25",
                    "NaN" if j == 1 else "10.25", "2.5"] + ["10.25"] * 5 + ["NaN"] * 2
+            if j == 1:
+                msg[14] = "NaN"
             if not before_anchor:
                 msg[16] = "50"
             msg += ["NaN" if before_anchor else "10.25"] * 4
@@ -61,16 +64,19 @@ class WeightedNativeReceiptTests(unittest.TestCase):
         self.assertEqual(report["mode"], "transcribed")
 
     def test_highlights_first_native_value_and_na_mask_differences(self):
-        self.rows[1][14] = "10.20"
+        self.rows[0][14] = "10.20"
         self.rows[1][16] = "50.0"
         report = self.check()
         self.assertFalse(report["matches"])
         self.assertEqual(report["divergent_by_field"]["mfi_sparse"], 1)
         self.assertEqual(report["first_divergence"]["field"], "hma_sparse")
-        self.assertEqual(report["first_divergence"]["time_ms"], T0 + W)
+        self.assertEqual(report["first_divergence"]["time_ms"], T0)
         self.assertEqual(report["first_divergence"]["kind"], "value")
+        self.rows[0][14] = "10.25"
         self.rows[1][14] = "10.25"
-        self.assertEqual(self.check()["first_divergence"]["kind"], "na-mask")
+        masked = self.check()["first_divergence"]
+        self.assertEqual((masked["field"], masked["time_ms"], masked["kind"]),
+                         ("hma_sparse", T0 + W, "na-mask"))
 
     def test_rejects_omitted_duplicated_and_reordered_rows(self):
         original = self.rows.copy()

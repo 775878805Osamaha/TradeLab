@@ -12,6 +12,8 @@ import json
 import resource
 from statistics import median
 
+from pine_frontend import PineError
+from pine_graph import DEFAULT_PERSISTENT_CELLS, check_cell_budget
 from pine_model_audit import log_rows
 from pine_runtime import Bar, PineRuntime, valid_bar
 from pine_stage12_native_sources import render
@@ -160,7 +162,11 @@ def verify_forever_origin(original, repeated):
     return {**result,"native_origin_ms":ORIGIN,"repeat_sha256":sha256(repeated).hexdigest()}
 
 
-def run(market, native, model, *, profile=False):
+def run(market, native, model, *, profile=False, graph_cell_budget=None):
+    if graph_cell_budget is not None and model != "forever":
+        raise ValueError("graph override only allowed for the isolated pinned Forever replay")
+    budget = (DEFAULT_PERSISTENT_CELLS if graph_cell_budget is None
+              else check_cell_budget(graph_cell_budget))
     name, ref_hash, expected_count=MODELS[model]
     if sha256(native).hexdigest()!=ref_hash:
         raise ValueError("pinned native event reference changed")
@@ -178,19 +184,34 @@ def run(market, native, model, *, profile=False):
     compile_started=perf_counter()
     engine=PineRuntime(source.decode(),feeds=feeds,allow_future=True,chart_symbol=BTC,chart_timeframe="5",
                        chart_standard=True,symbol_mintick=.01,symbol_pointvalue=1,
-                       exchange_timezone="Etc/UTC",statement_budget=100_000 if model=="forever" else 10_000)
+                       exchange_timezone="Etc/UTC",statement_budget=100_000 if model=="forever" else 10_000,
+                       persistent_cell_budget=budget)
     setup_seconds=perf_counter()-compile_started
     logs=[]
     samples=[]
     snapshots=[]
     statements=[]
+    graph_peak=None
     begin=perf_counter()
     for i, chart in enumerate(feeds[(BTC,"5")]):
-        engine.measure_operations=profile and i%128==0
-        if engine.measure_operations:
+        sampled=profile and i%128==0
+        engine.measure_operations=sampled or model=="forever"
+        if sampled:
             started=perf_counter()
-        r=engine.step(chart,mode="historical",dataset_last=False)
+        try:
+            r=engine.step(chart,mode="historical",dataset_last=False)
+        except PineError as exc:
+            if model != "forever":
+                raise
+            raise PineError(f"Forever candle {i} at {chart.time}; graph cap {budget}, "
+                            f"prior committed peak {graph_peak}; {exc}") from exc
         if engine.measure_operations:
+            ops = engine.last_operation_counts
+            if graph_peak is None or ops["persistent_graph_cells"] > graph_peak["cells"]:
+                graph_peak=dict(cells=ops["persistent_graph_cells"],
+                                references=ops["persistent_graph_references"],
+                                candle_index=i, open_ms=chart.time)
+        if sampled:
             samples.append((perf_counter()-started)*1000)
             snapshots.append(engine.last_operation_counts["root_snapshot_seconds"]*1000)
             statements.append(engine.last_operation_counts["statements_charged"])
@@ -202,6 +223,9 @@ def run(market, native, model, *, profile=False):
                 feed_counts={f"{s}/{f}":len(b) for (s,f),b in feeds.items()},
                 local_event_sha256=sha256("\n".join(logs).encode()).hexdigest(),
                 elapsed_seconds=round(perf_counter()-begin,3), **differences(ref,got))
+    if model == "forever":
+        receipt["persistent_graph"] = {"cell_budget":budget,
+            "explicit_budget":graph_cell_budget is not None, "peak_committed":graph_peak}
     if samples:
         values=sorted(samples)
         receipt["sampled_performance"]={
@@ -222,12 +246,21 @@ if __name__=="__main__":
     p.add_argument("native",type=Path)
     p.add_argument("--profile",action="store_true")
     p.add_argument("--origin-repeat",type=Path,help="also verify dedicated native origin capture for Forever")
+    p.add_argument("--graph-cell-budget",type=int,
+                   help="explicit bounded persistent graph cap for isolated offline Forever parity only")
     a=p.parse_args()
     if a.origin_repeat is not None and a.model!="forever":
         p.error("--origin-repeat is for Forever only")
+    if a.graph_cell_budget is not None:
+        if a.model != "forever":
+            p.error("--graph-cell-budget is for Forever only")
+        try:
+            check_cell_budget(a.graph_cell_budget)
+        except PineError as exc:
+            p.error(str(exc))
     native=a.native.read_bytes()
     origin=verify_forever_origin(native,a.origin_repeat.read_bytes()) if a.origin_repeat else None
-    result=run(a.market.read_bytes(),native,a.model,profile=a.profile)
+    result=run(a.market.read_bytes(),native,a.model,profile=a.profile,graph_cell_budget=a.graph_cell_budget)
     if origin is not None:
         result["native_origin_proof"]=origin
     print(json.dumps(result,indent=2,default=str))

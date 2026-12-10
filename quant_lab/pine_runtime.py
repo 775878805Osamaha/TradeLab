@@ -23,7 +23,7 @@ from pine_primitives import (COLOR_CONSTANTS, INPUT_NAMES, MISSING, PineColor,
                              timeframe_seconds, parse_timestamp)
 from pine_mtf import FixedTimeframeFeed, IncrementalFixedFeed, TimedValue
 from pine_session_feed import ObservedTimeframeFeed, ObservedValue
-from pine_graph import PineObject, object_ids
+from pine_graph import DEFAULT_PERSISTENT_CELLS, PineObject, check_cell_budget, object_ids
 from pine_request_receipt import capture as capture_request
 from pine_feed_context import FeedIdentity, RequestContext, RequestObservation, raw_observation
 from pine_ta_extended import DYNAMIC_EXTREMA, make_ta_call
@@ -154,7 +154,7 @@ class PineRuntime:
                  allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None, right_visible_bar_time=None,
                  statement_budget=10000, observed_feeds=None, observed_chart=False, audit_requests=False,
                  verified_protective_stop_grid=False, audit_strategy=False, diagnostic_equity_sizing=None, verified_bracket_limit_float_noise=False, margin_policy=None,
-                 _program=None, _probe=None):
+                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, _program=None, _probe=None):
         self.program = compile_pine(source) if _program is None else _program
         self._numeric_literals = {}
         self.measure_operations=False
@@ -164,6 +164,7 @@ class PineRuntime:
         if type(statement_budget) is not int or not 1000<=statement_budget<=100000:
             raise PineError("statement_budget must be in [1000,100000]")
         self.statement_budget=statement_budget
+        self._persistent_cell_budget=check_cell_budget(persistent_cell_budget)
         self._probe=_probe
         self.probe_value=None
         if type(audit_requests) is not bool:
@@ -1747,8 +1748,16 @@ class PineRuntime:
         try:
             block(self.program.statements)
             probe_result=evaluate(self._probe) if self._probe is not None else None
-            if object_ids(persistent.values()) & object_ids(intrabar.values()):
+            graph_stats={} if measured is not None else None
+            persistent_ids=object_ids(persistent.values(), cell_budget=self._persistent_cell_budget,
+                                      stats=graph_stats)
+            # An empty bank cannot share identity; persistent still undergoes
+            # the complete resource/depth validation, even in historical replay.
+            if intrabar and not persistent_ids.isdisjoint(object_ids(intrabar.values())):
                 raise PineError("sharing a reference across var and varip is not implemented")
+            if graph_stats is not None:
+                measured["persistent_graph_cells"]=graph_stats["cells"]
+                measured["persistent_graph_references"]=graph_stats["references"]
             if any(isinstance(item,PineObject) for value in intrabar.values()
                    if isinstance(value,PineArray) for item in value.values):
                 raise PineError("varip arrays of objects are not implemented")

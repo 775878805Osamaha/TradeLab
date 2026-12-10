@@ -6,7 +6,7 @@ The maturity and known native-evidence gaps are documented in
 pine/PINE_V6_TA_STAGE12.md.
 """
 from collections import deque
-from math import fsum, isfinite, isqrt, sqrt
+from math import fsum, isfinite, isqrt, sqrt, ulp
 
 
 TA_STAGE12_NAMES = frozenset({"vwma", "hma", "mfi", "vwap"})
@@ -46,6 +46,8 @@ class TAStage12Call:
         self._bands = None
         self._anchored = False
         self._weight = self._mean = self._m2 = 0.0
+        self._price_mass = self._square_mass = 0.0
+        self._samples = 0
 
     def update(self, *args):
         name = self.name
@@ -72,12 +74,20 @@ class TAStage12Call:
                 self._volume_window = deque(maxlen=length)
 
         if name == "hma":
-            if source is not None:
-                self._window.append(source)
-                self._half.append(source)
-                full = _wma(self._window)
-                if full is not None:
-                    self._smooth.append(2 * _wma(self._half) - full)
+            if source is None:
+                # The inner weighted windows retain the previous source for
+                # this position, but the original missing sample cannot emit
+                # an intermediate Hull point or final value.
+                if self._previous is not None:
+                    self._window.append(self._previous)
+                    self._half.append(self._previous)
+                return None
+            self._previous = source
+            self._window.append(source)
+            self._half.append(source)
+            full = _wma(self._window)
+            if full is not None:
+                self._smooth.append(2 * _wma(self._half) - full)
             return _wma(self._smooth)
 
         if name == "mfi":
@@ -117,6 +127,8 @@ class TAStage12Call:
         if anchor:
             self._anchored = True
             self._weight = self._mean = self._m2 = 0.0
+            self._price_mass = self._square_mass = 0.0
+            self._samples = 0
         if self._anchored and source is not None and volume:
             # Weighted Welford avoids subtracting two large, near-equal
             # second moments. Form a candidate state before assigning it.
@@ -127,13 +139,32 @@ class TAStage12Call:
             if not all(map(isfinite, (weight, mean, m2))):
                 raise ValueError("VWAP accumulator overflow")
             self._weight, self._mean, self._m2 = weight, mean, m2
+            # Sequential weighted raw moments reproduce the observed native
+            # evaluation order. Retain stable central moments for cases where
+            # subtracting near-equal moments would lose the variance.
+            self._price_mass += source * volume
+            self._square_mass += source * source * volume
+            self._samples += 1
         if not self._weight:
             return (None, None, None) if bands else None
+        basis_raw = self._price_mass / self._weight
+        basis = basis_raw if isfinite(basis_raw) else self._mean
         if not bands:
-            return self._mean
+            return basis
         if mult is None:
-            return self._mean, None, None
-        offset = mult * sqrt(max(0.0, self._m2 / self._weight))
+            return basis, None, None
+        square = self._square_mass / self._weight
+        basis_square = basis * basis
+        variance = self._m2 / self._weight
+        if isfinite(square) and isfinite(basis_square):
+            raw_variance = square - basis_square
+            # Incoming terms and both accumulations round before subtraction.
+            # Refuse the raw estimate when its scale is comparable to that
+            # rounding envelope; this does not change comparison tolerance.
+            roundoff = 8 * self._samples * ulp(max(abs(square), basis_square))
+            if raw_variance > roundoff:
+                variance = raw_variance
+        offset = mult * sqrt(max(0.0, variance))
         if not isfinite(offset):
             raise ValueError("VWAP band overflow")
-        return self._mean, self._mean + offset, self._mean - offset
+        return basis, basis + offset, basis - offset

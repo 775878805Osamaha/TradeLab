@@ -59,6 +59,34 @@ class ContractTest(unittest.TestCase):
         self.assertTrue(out["ok"], out)
         self.assertEqual(out["events"][1]["strategy"]["post_fill"]["closed_count"], 1)
 
+    def test_explicit_multisymbol_higher_timeframe_wire_v2(self):
+        req=example(4,"replay","events")
+        req["script"]='//@version=6\nindicator("peer")\nplot(request.security("EX:B", "2", close))'
+        req.update(version=2,feeds=[{"symbol":"EX:B","timeframe":"2",
+                   "rows":[[0,120_000,10,11,9,11,3],[120_000,240_000,20,21,19,21,3]]}])
+        result=execute(req)
+        self.assertTrue(result["ok"],result)
+        self.assertEqual(result["version"],2)
+        self.assertEqual([e["tick"]["plots"][0][1] for e in result["events"]],[None,11,11,21])
+        req["script"]=req["script"].replace('close))','close, lookahead=barmerge.lookahead_on))')
+        result=execute(req)
+        self.assertFalse(result["ok"])
+        self.assertIn("future",result["error"]["message"])
+
+    def test_supplemental_fails_closed_before_compilation(self):
+        req=example(2,"replay","events")
+        req.update(version=2,feeds=[{"symbol":"EX:B","timeframe":"2",
+                   "rows":[[0,120_000,10,11,9,11,3]]}])
+        for kind in ("future","duplicate","legacy","calendar","realtime","bad_ohlcv"):
+            bad=copy.deepcopy(req)
+            if kind=="future": bad["feeds"][0]["rows"][0][:2]=[120_000,240_000]
+            if kind=="duplicate": bad["feeds"].append(copy.deepcopy(bad["feeds"][0]))
+            if kind=="legacy": bad["version"]=1
+            if kind=="calendar": bad["feeds"][0]["timeframe"]="D"
+            if kind=="realtime": bad["context"]["mode"]="realtime"
+            if kind=="bad_ohlcv": bad["feeds"][0]["rows"][0][4]=12
+            self.assertEqual(execute(bad)["error"]["phase"],"validation",kind)
+
     def test_worker_frames_and_recovery(self):
         req = example(2, "historical")
         reply = subprocess.run([sys.executable, "-m", "runtime_probe.worker"], env=environment(),

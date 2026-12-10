@@ -126,8 +126,8 @@ class PriceEntryTests(unittest.TestCase):
             b.exit("e", "x", stop=95)
         self.assertTrue(b.cancel_all())
         onclose = self.broker_at_submission(process_orders_on_close=True)
-        with self.assertRaisesRegex(PineBrokerError, "flat fixed-quantity next-bar"):
-            onclose.entry("x", "long", limit=99)
+        with self.assertRaisesRegex(PineBrokerError, "on-close price entries support only limits"):
+            onclose.entry("x", "long", stop=105)
         onclose.entry("x", "long")
         self.assertEqual(onclose.on_bar_close(0, 100).price, D(100))
         self.assertEqual(onclose.position_size, D(1))

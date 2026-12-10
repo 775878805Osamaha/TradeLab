@@ -407,6 +407,8 @@ class PineBroker:
         fill = None
         if self._pending and (self.config.process_orders_on_close or self._pending.immediately):
             fill = self._execute_pending(index, price, "close")
+        if self.config.process_orders_on_close and self._price_entry is not None:
+            fill = self._match_close_limit_entry(index, price) or fill
         self._mark, self._active = price, False
         return fill
 
@@ -431,9 +433,11 @@ class PineBroker:
         if self._price_entry is not None:
             raise PineBrokerError("cancel the pending price entry before staging another entry")
         if limit is not None or stop is not None:
-            if (self.config.margin is not None or sizing is not None or self.config.process_orders_on_close
-                    or self._pending is not None or self._bracket is not None or self._position is not None):
-                raise PineBrokerError("price entry requires a flat fixed-quantity next-bar broker without margin or competing orders")
+            if (self.config.margin is not None or sizing is not None or self._pending is not None
+                    or self._bracket is not None or self._position is not None):
+                raise PineBrokerError("price entry requires a flat fixed-quantity broker without margin or competing orders")
+            if self.config.process_orders_on_close and (stop is not None or self.config.limit_verification_ticks):
+                raise PineBrokerError("on-close price entries support only limits without verification ticks")
             quantity = self.config.default_qty if explicit is None else explicit
             return self._stage_price_entry(name, sign, quantity, limit, stop)
         if self._position and self._position.direction == sign:
@@ -449,12 +453,12 @@ class PineBroker:
         return self._stage(MarketOrder(name, "entry", sign, quantity, self._index))
 
     def _stage_price_entry(self, name, sign, qty, limit, stop):
-        # No same-close execution or currently triggered stops in this subset.
+        # A currently triggered stop is outside the modeled profile.
         s = self._price(stop) if stop is not None else None
         l = self._price(limit) if limit is not None else None
         if s is not None and (s <= self._mark if sign > 0 else s >= self._mark):
             raise PineBrokerError("marketable stop at submission is unsupported")
-        if s is None and (l >= self._mark if sign > 0 else l <= self._mark):
+        if s is None and not self.config.process_orders_on_close and (l >= self._mark if sign > 0 else l <= self._mark):
             raise PineBrokerError("marketable limit at submission is unsupported")
         kind = "stop_limit" if s is not None and l is not None else "stop" if s is not None else "limit"
         verify = self.config.limit_verification_ticks
@@ -470,6 +474,20 @@ class PineBroker:
             raise PineBrokerError(str(err)) from err
         self._price_entry = order
         return True
+
+    def _match_close_limit_entry(self, index, price):
+        # The extra processing tick sees only the actual current close, not
+        # any highs/lows which occurred before the order existed.
+        order = self._price_entry
+        if order.kind != "limit" or self.config.limit_verification_ticks:
+            raise PineBrokerError("on-close price entries support only limits without verification ticks")
+        sign = 1 if order.side == "buy" else -1
+        if (price - order.limit) * sign > 0:
+            return None
+        result = self._apply_fill(MarketOrder(order.id, "entry", sign, order.quantity, order.submitted_bar),
+                                  index, price, "close")
+        self._price_entry = None
+        return result
 
     def _match_price_entry(self, index, opening, high, low, closing):
         o = self._price_entry

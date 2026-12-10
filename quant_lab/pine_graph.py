@@ -69,16 +69,27 @@ class PineObject:
 
 
 _REFERENCE_TYPES = (PineObject, PineArray, PineMap, PineMatrix, PineDrawingRef, PineChartPoint)
+DEFAULT_PERSISTENT_CELLS = 100_000
+# Explicit, bounded opt-in for isolated offline replay. Never implied by a
+# script, remote request context, account setting, or statement budget.
+MAX_PERSISTENT_CELLS = 250_000
 _FLAT_ARRAY_TYPES = frozenset(("int", "float", "bool", "string", "color"))
 
 
-def object_ids(values):
+def check_cell_budget(value):
+    if type(value) is not int or not DEFAULT_PERSISTENT_CELLS <= value <= MAX_PERSISTENT_CELLS:
+        raise PineError(f"persistent_cell_budget must be in [{DEFAULT_PERSISTENT_CELLS},{MAX_PERSISTENT_CELLS}]")
+    return value
+
+
+def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
     """Validate one persistence bank without materializing scalar work items.
 
     Every container cell is counted even when its child is scalar, missing,
     or a duplicate reference. Reference children are still visited in the
     same last-in-first-out order as the original VM validator.
     """
+    check_cell_budget(cell_budget)
     refs = _REFERENCE_TYPES
     atoms = _ATOMIC
     todo = [(child, 0) for child in values if isinstance(child, refs)]
@@ -105,16 +116,18 @@ def object_ids(values):
             continue
         elif value.element_type in _FLAT_ARRAY_TYPES:
             cells += len(value)
-            if cells > 100_000:
-                raise PineError("persistent object graph exceeds 100000 cells")
+            if cells > cell_budget:
+                raise PineError(f"persistent object graph exceeds {cell_budget} cells")
             continue
         else:
             children = value._items if type(value) is PineArray else value.values
 
         cells += len(children)
-        if cells > 100_000:
-            raise PineError("persistent object graph exceeds 100000 cells")
+        if cells > cell_budget:
+            raise PineError(f"persistent object graph exceeds {cell_budget} cells")
         next_depth = depth + 1
         todo.extend((child, next_depth) for child in children
                     if type(child) not in atoms and isinstance(child, refs))
+    if stats is not None:
+        stats.update(cells=cells, references=len(seen))
     return seen

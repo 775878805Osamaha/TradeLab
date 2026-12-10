@@ -32,10 +32,15 @@ class Stage12TATests(unittest.TestCase):
     
     def test_hma_even_odd_integer_period_and_na_warmup(self):
         call = TAStage12Call("hma")
-        # Period 4: WMA2, WMA4 and final WMA2. First output at fifth input.
-        assert [call.update(x, 4) for x in [1, None, 2, 3, 4, 5, None, 6]] == [
-            None, None, None, None, None, 5, 5, 6
-        ]
+        # Period 4: WMA2, WMA4 and final WMA2. Missing source occupies a
+        # carry-forward inner position but contributes no midpoint/output.
+        actual = [call.update(x, 4) for x in [1, None, 2, 3, 4, 5, None, 6]]
+        expected = [None, None, None, None, 119 / 30, 5, None, 29 / 5]
+        for got, want in zip(actual, expected, strict=True):
+            if want is None:
+                self.assertIsNone(got)
+            else:
+                self.assertAlmostEqual(got, want)
         # Period 7 uses WMA3 and a final WMA2 (truncated sqrt(7)).
         odd = TAStage12Call("hma")
         ys = [odd.update(float(x), 7) for x in range(1, 11)]
