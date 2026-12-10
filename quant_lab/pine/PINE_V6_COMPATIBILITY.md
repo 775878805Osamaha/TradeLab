@@ -1,23 +1,23 @@
 # Pine v6 compatibility in TradeLab Quant Lab
 
-Current scope: [Stage 12 evidence](PINE_STAGE12_EVIDENCE.md). This bounded
+Current scope: [Stage 13 evidence](PINE_STAGE13_EVIDENCE.md). This bounded
 Python diagnostic runtime does not replace Flutter, AHV10 or risk policy.
 
 | Surface | Implemented and locally tested | Partial / not verified |
 | --- | --- | --- |
 | Language | Block functions, overloads, named arguments, tuples, typed methods, conditional/switch expressions, scoped history, selected initial-na type inference | Full Pine grammar, qualifier solver and native overload validity |
 | Collections | Bounded arrays, maps and fixed matrices, UDT references, alias-preserving snapshots with memoized UDT copies and supported rollback, reference-only graph traversal with unchanged validation limits | Field-level varip, full reference history, native loop and intrabar behavior |
-| TA | Core MA/RSI/ATR, MACD, TR, Supertrend, dynamic extrema, DMI (ADX is output 3), BB, variance, stdev, WMA, ROC, linreg, valuewhen/barssince/cum and math.sum; VWMA/HMA/MFI at fixed lengths, explicit-anchor VWAP and weighted bands | No separate ta.adx claim; default-session VWAP, additional dynamic lengths and broad native numeric parity |
+| TA | Core MA/RSI/ATR, MACD, TR, Supertrend, dynamic extrema, DMI (ADX is output 3), BB, variance, stdev, WMA, ROC, linreg, valuewhen/barssince/cum and math.sum; VWMA/HMA/MFI at fixed lengths, explicit-anchor VWAP and weighted bands | No separate ta.adx claim; default-session VWAP, additional dynamic lengths, 47 sparse HMA and 8 band numeric residuals on the 48-bar native weighted probe |
 | MTF | Explicit fixed closed feeds, tuples, requested functions/TA, lower_tf, safe uniform-lag compound requests, diagnostic lookahead, explicit-feed HA, provider-qualified Replay route and bounded raw realtime observations | Nested or calculated realtime requests, inferred calendars and broader native HA/SMT parity |
 | Time and symbol | Explicit metadata, aligned chart-resolution sessions in explicit or exchange IANA zone, fixed UTC and observed same-resolution time/time_close; strict grouping by supplied session windows, hashed native capture windows with validated stitching | No inferred holiday/provider schedules, full calendar alignment or native session clipping |
-| Graphics and alerts | Headless drawings, chart points, tables, trace/GC/rollback, plot and fill, local alerts | Native drawing/realtime parity, external alerts and Flutter rendering |
-| Strategy | Historical paper market orders, on-close/next-open, single entry, reversal, commission/slippage, trade getters, one partial stop/limit bracket; bounded flat historical limit/stop/stop-limit entries in the Pine DSL and explicit math.round_to_mintick, opt-in proven non-marketable fractional protective stops and one-ULP non-marketable bracket target cleanup; opt-in evaluation/post-fill broker receipts and strict evidence comparison; opt-in flat on-close equity sizing in a same-currency zero-cost profile; opt-in margin ledger/thresholds with seven native TVC:GOLD probe configurations, eight matched executions and 216 matched state fields | Native price-entry matching still needs probe evidence; overlapping entries/OCA, other native off-tick order semantics, general margin priority across symbols/costs, realtime fills and Bar Magnifier |
+| Graphics and alerts | Headless drawings, chart points, tables, trace/GC/rollback, plot and fill, local alerts; 576 matched Fractal historical visible snapshots | Native style, GC and intrabar drawing/realtime parity, external alerts and Flutter rendering |
+| Strategy | Historical paper market orders, on-close/next-open, single entry, reversal, commission/slippage, trade getters, one partial stop/limit bracket; bounded flat historical limit/stop/stop-limit entries in the Pine DSL and explicit math.round_to_mintick, opt-in proven non-marketable fractional protective stops and one-ULP non-marketable bracket target cleanup; opt-in evaluation/post-fill broker receipts and strict evidence comparison; opt-in flat on-close equity sizing in a same-currency zero-cost profile; opt-in margin ledger/thresholds with seven native TVC:GOLD probe configurations, eight matched executions and 216 matched state fields | Eight scoped Gold entry probes match; broader instruments and intrabar combinations, overlapping entries/OCA, other native off-tick order semantics, general margin priority across symbols/costs, realtime fills and Bar Magnifier |
 | Research | Forecast CRPS/regime scoring, causal baselines and synthetic 550-cell grid; archived isolated Kronos CPU probe; pinned causal sampling interface reuses real CPU Kronos paths across 550 synthetic cells | No verified training cutoff, no profit claim, no holdout exposure |
 
 TradingView reference evidence is scoped. Archived Forever Replay now has
 an executable 157-event parity gate with explicit missing-peer observations;
 the 14 old native-run differences remain unresolved. Fractal's historical
-63/105 and later 2/17 event matches are not proof of all-history, drawing
+63/105, 2/17 and new same-origin 78 event matches are not proof of all-history, drawing
 or realtime parity. AHV10's two native workbook windows, 234 and 238 closes,
 remain distinct from its partial native state reference. The current
 [master acceptance matrix](MASTER_ACCEPTANCE_MATRIX.md) separates these gates

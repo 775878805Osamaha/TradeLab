@@ -9,9 +9,9 @@ the volume of the execution context, not the parent chart's volume.
 
 | Pine call | Python update | Local policy tested |
 |---|---|---|
-| `ta.vwma(source, length)` | `source, length, volume` | Last N valid source/volume pairs, no result before warm-up or with zero denominator. |
-| `ta.hma(source, length)` | `source, length` | WMA of WMA differences; integer half period truncated, sqrt period rounded to nearest, each clamped to 1. Missing source does not advance windows. |
-| `ta.mfi(source, length)` | `source, length, volume` | Compares immediately adjacent source values and takes the last N valid flows; flat source counts as zero flow; no flow in either direction gives NA. |
+| `ta.vwma(source, length)` | `source, length, volume` | Independent last N nonmissing source×volume and volume windows, no result before warm-up or with zero denominator. |
+| `ta.hma(source, length)` | `source, length` | WMA of WMA differences; integer half period truncated, sqrt period truncated, each clamped to 1. Local diagnostic behavior for a missing source is not native-compatible. |
+| `ta.mfi(source, length)` | `source, length, volume` | Compares adjacent source values and takes the last N valid flows; a valid source following missing source feeds both sums; flat nonmissing adjacent source counts as zero flow. |
 | `ta.vwap(source, anchor)` | `source, anchor, volume` | NA before first anchor or positive weight, reset before adding the anchor sample. Missing or zero-volume samples do not add weight. |
 | `ta.vwap(source, anchor, stdev_mult)` | `source, anchor, volume, stdev_mult` | Same basis, volume-weighted population standard deviation, calculated incrementally. A missing multiplier gives an available basis and missing bands. |
 
@@ -23,9 +23,9 @@ exchange session from UTC date transitions.
 
 ## Native acceptance remains open
 
-The local expected values are mathematical and do not prove TradingView
-behavior. In particular, sparse/missing input, MFI zero flow, odd HMA lengths,
-and the VWAP band estimator need native evidence. The separate
+The Stage 12 local results alone did not prove TradingView behavior. See the
+[Stage 13 native capture and corrections](conformance/WEIGHTED_TA_RECEIPT.md).
+Sparse HMA and strict VWAP-band numeric agreement remain open. The separate
 [`weighted_ta_stage12.pine`](conformance/weighted_ta_stage12.pine) probe logs
 plain and sparse inputs and outputs without registering alerts or placing orders.
 Use BINANCE:BTCUSDT Spot, 5m, UTC. Preserve first loaded time, source SHA-256,
@@ -35,4 +35,5 @@ Use source/volume from an independently captured feed for validation and check
 that they agree with the native probe without replacing them. Compare each NA
 mask and value before asserting parity. Change the window via Inputs if its
 history is unavailable and record the new dates; do not relabel a substitute
-window as the default. The probe was prepared, not executed on TradingView.
+window as the default. The original default date probe was not executed on TradingView; the date-only
+Stage 13 variant was executed separately.

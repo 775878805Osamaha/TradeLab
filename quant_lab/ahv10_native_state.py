@@ -35,6 +35,7 @@ INTEGER = {"open_trades", "closed_trades"}
 UNOBSERVABLE = ("effective_stop_threshold", "pending_order_book", "intrabar_equity_path")
 PHASE = "confirmed_bar_during_script_evaluation"
 TOLERANCE = Decimal("1e-8")
+FEED_FIELDS = ("open", "high", "low", "close", "volume")
 
 
 @dataclass(frozen=True)
@@ -43,6 +44,7 @@ class StateRow:
     open_ms: int
     close_ms: int
     values: dict[str, Decimal | bool | None]
+    feed: tuple[Decimal, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -60,7 +62,7 @@ def capture_bounds(start: int, end: int, *, packed_pairs=False):
     return start, end
 
 
-def observer(source: bytes, start: int, end: int, *, packed_pairs=False) -> bytes:
+def observer(source: bytes, start: int, end: int, *, packed_pairs=False, include_ohlcv=False) -> bytes:
     require(sha256(source).hexdigest() == PIN["source"], "observer requires the pinned original source")
     capture_bounds(start, end, packed_pairs=packed_pairs)
     appendix = f'''
@@ -102,6 +104,14 @@ if barstate.isconfirmed
             '                log.info(ahv11Deferred)',
             '                ahv11Deferred := ""',
         ]
+        appendix="\n".join(lines)+"\n"
+    if include_ohlcv:
+        lines=appendix.splitlines()
+        meta=next(i for i,line in enumerate(lines) if f'{MARKER}|META|' in line)
+        lines[meta]=lines[meta][:-1]+' + "|OHLCV")'
+        bar=next(i for i,line in enumerate(lines) if f'{MARKER}|BAR|' in line)
+        suffix=''.join(f' + "|" + ahv11Fmt({field})' for field in FEED_FIELDS)
+        lines[bar]=(lines[bar]+suffix if packed_pairs else lines[bar][:-1]+suffix+")")
         appendix="\n".join(lines)+"\n"
     return source + appendix.encode("utf-8")
 
@@ -147,14 +157,17 @@ def load_chunk(raw: bytes) -> StateChunk:
     require(reader.fieldnames is not None and "Message" in reader.fieldnames,
             "expected native Pine Logs CSV with Message column")
     meta = end = None
+    feed = False
     rows = []
     for message in _state_messages(reader):
         p = message.rstrip("\r\n").split("|")
         kind = p[1]
         if kind == "META":
-            require(meta is None and not rows and end is None and len(p) in {11,12}, "malformed/repeated capture header")
-            packed=len(p)==12
-            require(not packed or p[-1]=="PACK2","unknown native state packing")
+            require(meta is None and not rows and end is None and 11 <= len(p) <= 13, "malformed/repeated capture header")
+            modes=p[11:]
+            require(modes in ([],["PACK2"],["OHLCV"],["PACK2","OHLCV"]),
+                    "unknown native state packing")
+            packed,feed="PACK2" in modes,"OHLCV" in modes
             start, stop = capture_bounds(_integer(p[2]), _integer(p[3]),packed_pairs=packed)
             require((_integer(p[4]), p[5], p[6], p[7], _value("capital", p[8]),
                      _value("mintick", p[9]), p[10]) ==
@@ -162,12 +175,17 @@ def load_chunk(raw: bytes) -> StateChunk:
                     "native observation origin, chart, strategy capital, tick size or HTF changed")
             meta = start, stop
         elif kind == "BAR":
-            require(meta is not None and end is None and len(p) == 5 + len(FIELDS), "orphan or malformed state row")
+            require(meta is not None and end is None and len(p) == 5 + len(FIELDS) + (len(FEED_FIELDS) if feed else 0), "orphan or malformed state row")
             idx, opened, closed = map(_integer, p[2:5])
             require(idx == meta[0] + len(rows) and idx < meta[1] and opened < closed and
                     (not rows or opened >= rows[-1].close_ms), "state rows not consecutive on the same native timeline")
+            prices=tuple(_value(f,v) for f,v in zip(FEED_FIELDS,p[5+len(FIELDS):])) if feed else None
+            if prices is not None:
+                require(all(v is not None for v in prices),"native OHLCV candle has missing value")
+                o,h,low,c,volume=prices
+                require(h>=max(o,c) and low<=min(o,c) and volume>=0,"invalid native OHLCV candle")
             rows.append(StateRow(idx, opened, closed,
-                                 {f: _value(f, v) for f,v in zip(FIELDS,p[5:])}))
+                                 {f: _value(f, v) for f,v in zip(FIELDS,p[5:])},prices))
         elif kind == "END":
             require(meta is not None and end is None and len(p) == 5 and len(rows) == meta[1] - meta[0],
                     "truncated or duplicate capture footer")
@@ -250,8 +268,11 @@ def main():
     p.add_argument("--end",type=int,required=True)
     p.add_argument("--pack-pairs",action="store_true",
                    help="merge two consecutive row messages per historical log event")
+    p.add_argument("--include-ohlcv",action="store_true",
+                   help="include chart candle values to verify exact data vintage")
     a=p.parse_args()
-    payload=observer(checked_bytes(a.source,"source"),a.start,a.end,packed_pairs=a.pack_pairs)
+    payload=observer(checked_bytes(a.source,"source"),a.start,a.end,
+                     packed_pairs=a.pack_pairs,include_ohlcv=a.include_ohlcv)
     write_private(a.private_output,payload)
     print(json.dumps({"start":a.start,"end_exclusive":a.end,"source_sha256":PIN["source"],
                       "observer_sha256":sha256(payload).hexdigest(),"phase":PHASE}))

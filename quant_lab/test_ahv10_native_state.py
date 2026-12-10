@@ -123,3 +123,28 @@ class TestNativeState(unittest.TestCase):
         self.assertEqual(result["first_difference"]["field"],"buy")
         self.assertIn("netprofit",result["local_unavailable"])
         self.assertEqual(result["native_unobservable"],UNOBSERVABLE)
+
+    def test_optional_main_chart_ohlcv_is_explicit_and_fails_closed(self):
+        from hashlib import sha256
+        src=b'//@version=6\nstrategy("scope")'
+        with patch.dict("ahv10_native_state.PIN",{"source":sha256(src).hexdigest()}):
+            for packing in (False,True):
+                probe=observer(src,1,3,packed_pairs=packing,include_ohlcv=True)
+                self.assertTrue(probe.startswith(src+b"\n"))
+                self.assertIn(b' + "|OHLCV")',probe)
+                self.assertIn(b' + "|" + ahv11Fmt(high)',probe)
+                self.assertIn(b' + "|" + ahv11Fmt(volume)',probe)
+        def packed(a, b):
+            source=list(csv.reader(io.StringIO(native().decode())))
+            source[2][1]+="|PACK2|OHLCV"
+            source[3][1]+="|"+a+"\n"+source.pop(4)[1]+"|"+b
+            result=io.StringIO()
+            csv.writer(result).writerows(source)
+            return result.getvalue().encode()
+        valid="42|44|41|43|310"
+        self.assertEqual(load_chunk(packed(valid,valid)).rows[0].feed,
+                         tuple(map(Decimal,valid.split("|"))))
+        self.assertIsNone(load_chunk(native()).rows[0].feed)
+        for broken in ("42|40|41|43|310","42|44|41|43|na","42|44|41|43|-1","42|44|41|43"):
+            with self.assertRaises(AcceptanceError):
+                load_chunk(packed(valid,broken))

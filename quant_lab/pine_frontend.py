@@ -86,7 +86,7 @@ STRATEGY_VALUES={"strategy.wintrades","strategy.losstrades","strategy.position_s
 STRATEGY_CONSTANTS={"strategy.long":"long","strategy.short":"short","strategy.fixed":"fixed",
                     "strategy.commission.percent":"percent"}
 STRATEGY_OPTIONS={"title","shorttitle","overlay","initial_capital","default_qty_type","default_qty_value",
-                  "commission_type","commission_value","slippage","process_orders_on_close","pyramiding",
+                  "commission_type","commission_value","slippage","backtest_fill_limits_assumption","process_orders_on_close","pyramiding",
                   "calc_on_every_tick","calc_on_order_fills","use_bar_magnifier","margin_long","margin_short"}
 OUTPUT_CALLS={"plotshape","plotchar","bgcolor","barcolor","fill"}
 VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
@@ -916,6 +916,8 @@ def compile_pine(source):
                 v=STRATEGY_CONSTANTS[node.value]
             else:
                 raise node.token.error("strategy settings must be supported constants")
+            if name=="backtest_fill_limits_assumption" and (type(v) is not int or not 0<=v<=1_000_000):
+                raise node.token.error("backtest_fill_limits_assumption must be bounded nonnegative integer ticks")
             fields[name]=v
         if type(fields.get("title")) is not str or not fields["title"]:
             raise header.token.error("strategy title required")

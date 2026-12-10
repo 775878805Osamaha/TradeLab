@@ -58,6 +58,7 @@ class StrategyConfig:
     diagnostic_equity_sizing: EquityPercentSizing | None = None
     verified_bracket_limit_float_noise: bool = False
     margin: MarginPolicy | None = None
+    limit_verification_ticks: int = 0
 
     def __post_init__(self):
         for name in ("initial_capital", "default_qty", "tick_size", "point_value", "commission_percent"):
@@ -66,6 +67,12 @@ class StrategyConfig:
             raise PineBrokerError("slippage_ticks must be a bounded nonnegative integer")
         if type(self.process_orders_on_close) is not bool:
             raise PineBrokerError("process_orders_on_close must be bool")
+        if (type(self.limit_verification_ticks) is not int
+                or not 0 <= self.limit_verification_ticks <= 1_000_000):
+            raise PineBrokerError("limit verification must be bounded nonnegative ticks")
+        if (self.limit_verification_ticks and
+                (self.process_orders_on_close or self.margin is not None or self.diagnostic_equity_sizing is not None)):
+            raise PineBrokerError("limit verification requires the fixed-quantity, no-margin next-bar profile")
         if type(self.verified_protective_stop_grid) is not bool:
             raise PineBrokerError("verified_protective_stop_grid must be boolean")
         if (type(self.verified_bracket_limit_float_noise) is not bool
@@ -450,6 +457,12 @@ class PineBroker:
         if s is None and (l >= self._mark if sign > 0 else l <= self._mark):
             raise PineBrokerError("marketable limit at submission is unsupported")
         kind = "stop_limit" if s is not None and l is not None else "stop" if s is not None else "limit"
+        verify = self.config.limit_verification_ticks
+        if verify and kind == "stop_limit":
+            raise PineBrokerError("limit verification for stop-limit orders is unsupported")
+        if verify and kind == "limit":
+            distance = self.config.tick_size * verify
+            _number(l - distance if sign > 0 else l + distance, "limit verification threshold")
         try:
             order = PriceOrder(name, "buy" if sign > 0 else "sell", kind, qty,
                                self._index, limit=l, stop=s)
@@ -462,7 +475,8 @@ class PineBroker:
         o = self._price_entry
         try:
             result = match_price_order(o, HistoricalBar(index, opening, high, low, closing),
-                                       PricePolicy(self.config.tick_size, self.config.slippage_ticks))
+                                       PricePolicy(self.config.tick_size, self.config.slippage_ticks,
+                                                   self.config.limit_verification_ticks))
         except PriceOrderError as err:
             raise PineBrokerError(str(err)) from err
         event = next((event for event in result.events if event.action == "fill"), None)
@@ -534,6 +548,8 @@ class PineBroker:
             s=self.config.tick_size*units
             if s<=0:
                 raise PineBrokerError("effective stop is outside the positive grid")
+        if limit is not None and self.config.limit_verification_ticks:
+            raise PineBrokerError("limit verification for bracket exits is unsupported")
         raw_limit = None if limit is None else _number(limit, "limit price")
         l = raw_limit
         if l is not None and l % self.config.tick_size:

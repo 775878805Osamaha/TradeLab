@@ -234,6 +234,9 @@ class PineRuntime:
                 raise PineError("strategy only supports one entry, fixed sizing, percent fees and bar-close evaluation")
             if options.get("slippage",0) and symbol_mintick is None:
                 raise PineError("nonzero slippage requires explicit symbol_mintick")
+            limit_verification=options.get("backtest_fill_limits_assumption",0)
+            if limit_verification and symbol_mintick is None:
+                raise PineError("limit verification requires explicit symbol_mintick")
             try:
                 cfg=StrategyConfig(initial_capital=options.get("initial_capital",100000),
                     default_qty=options.get("default_qty_value",1),tick_size=symbol_mintick or 0.01,
@@ -241,7 +244,8 @@ class PineRuntime:
                     verified_protective_stop_grid=verified_protective_stop_grid,
                     diagnostic_equity_sizing=diagnostic_equity_sizing,margin=margin_policy,
                     verified_bracket_limit_float_noise=verified_bracket_limit_float_noise,
-                    slippage_ticks=options.get("slippage",0),process_orders_on_close=options.get("process_orders_on_close",False))
+                    limit_verification_ticks=limit_verification,slippage_ticks=options.get("slippage",0),
+                    process_orders_on_close=options.get("process_orders_on_close",False))
                 self.broker=PineBroker(cfg)
             except PineBrokerError as err:
                 raise PineError(str(err)) from err
@@ -323,6 +327,7 @@ class PineRuntime:
         self.schema = {stmt.expr.value: stmt.body for stmt in self.program.types}
         self.pending = None
         self.last_close = None
+        self._prior_chart_close = None
         self.last_open_width = None
         self._committed_replay_route = None
         self._last_request_asof = None
@@ -394,6 +399,11 @@ class PineRuntime:
         current = dict(open=bar.open, high=bar.high, low=bar.low, close=bar.close,
                        volume=bar.volume, time=bar.time, time_close=bar.time_close, bar_index=self.count)
         current.update(self.chart_meta)
+        def chart_true_range():
+            prior = self._prior_chart_close
+            return None if prior is None else max(bar.high-bar.low, abs(bar.high-prior), abs(bar.low-prior))
+        if self._depth.get("ta.tr"):
+            current["ta.tr"]=chart_true_range()
         qualified_ticker=request_context.chart_ticker_id if request_context else None
         if qualified_ticker is not None:
             current["syminfo.tickerid"]=qualified_ticker
@@ -982,7 +992,9 @@ class PineRuntime:
                 if e.value=="format.mintick":
                     return "format.mintick"
                 if e.value=="ta.tr":
-                    return ta_call(t,"tr",(bar.high,bar.low,bar.close,False))
+                    # Built-in chart SERIES, not a call-site TA accumulator.
+                    # Conditional access still uses the preceding closed bar.
+                    return current["ta.tr"] if "ta.tr" in current else chart_true_range()
                 if e.value in ALERT_FREQUENCIES:
                     return ALERT_FREQUENCIES[e.value]
                 if e.value in COLOR_CONSTANTS:
@@ -1775,6 +1787,7 @@ class PineRuntime:
                 if depth and not isinstance(incoming,(PineArray,PineObject,PineMap,PineMatrix,PineDrawingRef,PineChartPoint)):
                     self.history.setdefault(name, deque(maxlen=depth)).append(incoming)
             self.persistent, self.last_close, self.pending = persistent, bar.time_close, None
+            self._prior_chart_close = bar.close
             if route is not None:
                 self._committed_replay_route=route
             self.ta.update(ta_updates)

@@ -3,8 +3,8 @@
 Model based on https://www.tradingview.com/pine-script-docs/concepts/strategies/
 The documented OHLC heuristic picks the closest extreme first. If both
 extremes are equidistant, compute both paths and refuse divergent outcomes.
-No competing orders/OCA, position ledger, Bar Magnifier, limit verification
-ticks, or pyramiding. Stop-limit support is for pullbacks after activation,
+No competing orders/OCA, position ledger, Bar Magnifier, or pyramiding.
+Nonzero verification is scoped to intrabar penetration of standalone limits. Stop-limit support is for pullbacks after activation,
 not a limit executable on the same trigger tick.
 """
 from __future__ import annotations
@@ -95,11 +95,15 @@ class PriceOrder:
 class PricePolicy:
     tick_size: D = D(".01")
     stop_slippage_ticks: int = 0
+    limit_verification_ticks: int = 0
 
     def __post_init__(self):
         object.__setattr__(self, "tick_size", _positive(self.tick_size, "tick size"))
         if type(self.stop_slippage_ticks) is not int or not 0 <= self.stop_slippage_ticks <= 1_000_000:
             raise PriceOrderError("invalid stop slippage ticks")
+        if (type(self.limit_verification_ticks) is not int
+                or not 0 <= self.limit_verification_ticks <= 1_000_000):
+            raise PriceOrderError("invalid limit verification ticks")
 
 
 @dataclass(frozen=True)
@@ -130,7 +134,21 @@ def _check_ticks(policy, *prices):
             raise PriceOrderError("price not on declared tick grid")
 
 
-def _model_path(order, bar, extremes, policy):
+def _standalone_limit_threshold(order, policy):
+    """Validate the bounded opt-in verification scope before consuming a bar."""
+    ticks = policy.limit_verification_ticks
+    if not ticks:
+        return None
+    if order.kind == "stop":
+        return None  # Stop-market fills do not use verification.
+    if order.kind != "limit":
+        raise PriceOrderError("limit verification for stop-limit orders is unsupported")
+    distance = policy.tick_size * ticks
+    return _positive(order.limit - distance if order.side == "buy" else order.limit + distance,
+                     "limit verification threshold")
+
+
+def _model_path(order, bar, extremes, policy, verification_threshold):
     pending = order
     events = []
     previous = None
@@ -139,7 +157,8 @@ def _model_path(order, bar, extremes, policy):
             continue
         is_limit = pending.kind == "limit" or pending.activated_bar is not None
         level = pending.limit if is_limit else pending.stop
-        if _eligible(pending.side, "limit" if is_limit else "stop", point, level):
+        trigger = verification_threshold if verification_threshold is not None else level
+        if _eligible(pending.side, "limit" if is_limit else "stop", point, trigger):
             crossed = point if previous is None else level
             phase = "open" if previous is None else "intrabar"
             if pending.kind == "stop_limit" and not is_limit:
@@ -167,7 +186,9 @@ def match_price_order(order, bar, policy=PricePolicy()):
     At the open, a marketable limit uses open (including favorable gaps).
     A stop triggered at the open uses open, not its barrier, then configured
     adverse tick slippage. Within an intrabar leg a newly crossed threshold
-    uses the exact level; no intrabar timestamp is inferred.
+    uses the exact level; no intrabar timestamp is inferred. For an opted-in
+    verified standalone limit, crossing the more favorable threshold creates
+    a fill at the original limit price, not the more favorable trigger.
     """
     if not isinstance(order, PriceOrder) or not isinstance(bar, HistoricalBar) or not isinstance(policy, PricePolicy):
         raise PriceOrderError("expected PriceOrder, HistoricalBar and PricePolicy")
@@ -176,14 +197,19 @@ def match_price_order(order, bar, policy=PricePolicy()):
     if order.activated_bar is not None and bar.index <= order.activated_bar:
         raise PriceOrderError("cannot replay already-simulated trigger bar")
     _check_ticks(policy, bar.open, bar.high, bar.low, bar.close, order.stop, order.limit)
+    threshold = _standalone_limit_threshold(order, policy)
+    if threshold is not None and _eligible(order.side, "limit", bar.open, threshold):
+        # The intrabar rule is documented; opening prints already through the
+        # verification threshold need a separate native order-price receipt.
+        raise PriceOrderError("verified limit eligible at the opening print is unsupported")
     distance_high = bar.high - bar.open
     distance_low = bar.open - bar.low
     if distance_high < distance_low:
-        return _model_path(order, bar, (bar.high, bar.low), policy)
+        return _model_path(order, bar, (bar.high, bar.low), policy, threshold)
     if distance_low < distance_high:
-        return _model_path(order, bar, (bar.low, bar.high), policy)
-    high_first = _model_path(order, bar, (bar.high, bar.low), policy)
-    low_first = _model_path(order, bar, (bar.low, bar.high), policy)
+        return _model_path(order, bar, (bar.low, bar.high), policy, threshold)
+    high_first = _model_path(order, bar, (bar.high, bar.low), policy, threshold)
+    low_first = _model_path(order, bar, (bar.low, bar.high), policy, threshold)
     if high_first != low_first:
         raise PriceOrderError("equidistant OHLC extremes imply different order outcomes")
     return high_first
@@ -213,6 +239,12 @@ class PriceOrderBook:
         if order.activated_bar is not None:
             raise PriceOrderError("cannot submit an already activated order")
         _check_ticks(self.policy, order.limit, order.stop)
+        threshold = _standalone_limit_threshold(order, self.policy)
+        if threshold is not None:
+            if process_on_close:
+                raise PriceOrderError("limit verification with on-close placement is unsupported")
+            if _eligible(order.side, "limit", self._last.close, order.limit):
+                raise PriceOrderError("limit verification for marketable submission is unsupported")
         if order.stop is not None and _eligible(order.side, "stop", self._last.close, order.stop):
             raise PriceOrderError("already marketable stops on submission are outside the frozen profile")
         if (process_on_close and order.kind == "limit"

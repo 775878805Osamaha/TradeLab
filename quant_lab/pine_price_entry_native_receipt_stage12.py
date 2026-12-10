@@ -85,7 +85,8 @@ def _maybe(s, fn=_num):
     return fn(s)
 
 
-def compare_native(raw: bytes, *, expected: ProbeInputs, bars, expected_sha256=None):
+def compare_native(raw: bytes, *, expected: ProbeInputs, bars, expected_sha256=None,
+                   limit_verification_ticks=0):
     bars = tuple(bars)
     if (not 2 <= len(bars) <= 31
             or any(not isinstance(b, ChartBar) or b.prices.index != i for i, b in enumerate(bars))
@@ -147,7 +148,7 @@ def compare_native(raw: bytes, *, expected: ProbeInputs, bars, expected_sha256=N
         raise ValueError("incomplete native log or unexpected cancellation")
     b = PineBroker(StrategyConfig(initial_capital=100_000_000, tick_size=expected.tick_size,
                                   point_value=expected.point_value, commission_percent=D(".25"),
-                                  slippage_ticks=2))
+                                  slippage_ticks=2, limit_verification_ticks=limit_verification_ticks))
     first_fill = None
     differences = []
     for chart, native in zip(bars, records):

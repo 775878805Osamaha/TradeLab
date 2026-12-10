@@ -23,9 +23,9 @@ class Stage12TATests(unittest.TestCase):
         assert call.update(300, 3, 0) is None
         assert call.update(8, 3, 2) == 8
         self.assertAlmostEqual(call.update(11, 3, 5), 71 / 7)
-        self.assertAlmostEqual(call.update(None, 3, 99), 71 / 7)
-        self.assertAlmostEqual(call.update(30, 3, None), 71 / 7)
-        self.assertAlmostEqual(call.update(2, 3, 1), 73 / 8)
+        self.assertAlmostEqual(call.update(None, 3, 99), 71 / 106)
+        self.assertAlmostEqual(call.update(30, 3, None), 71 / 106)
+        self.assertAlmostEqual(call.update(2, 3, 1), 73 / 105)
         with self.assertRaisesRegex(ValueError, "changing lookback"):
             call.update(8, 4, 2)
     
@@ -36,24 +36,28 @@ class Stage12TATests(unittest.TestCase):
         assert [call.update(x, 4) for x in [1, None, 2, 3, 4, 5, None, 6]] == [
             None, None, None, None, None, 5, 5, 6
         ]
-        # Period 7 uses WMA3 and a final WMA3 (rounded sqrt(7)).
+        # Period 7 uses WMA3 and a final WMA2 (truncated sqrt(7)).
         odd = TAStage12Call("hma")
         ys = [odd.update(float(x), 7) for x in range(1, 11)]
-        assert ys[:8] == [None] * 8
-        self.assertAlmostEqual(ys[8], 9)
-        self.assertAlmostEqual(ys[9], 10)
+        assert ys[:7] == [None] * 7
+        for i in range(7, 10):
+            self.assertAlmostEqual(ys[i], i + 1 + 1 / 3)
     
     
-    def test_mfi_requires_adjacent_prices_and_classifies_ties_as_neutral(self):
+    def test_mfi_classifies_ties_as_neutral_and_missing_prior_as_dual_flow(self):
         call = TAStage12Call("mfi")
         rows = [(10, 9), (12, 2), (11, 1), (11, 999), (13, None),
                 (14, 1), (None, 8), (15, 1), (16, 0), (17, 1)]
         ys = [call.update(p, 2, v) for p, v in rows]
         self.assertAlmostEqual(ys[2], 2400 / 35)
-        assert ys[:2] == [None] * 2
-        assert ys[3:] == [0, 0, 100, 100, 100, 100, 100]
+        assert ys[0] is None
+        self.assertAlmostEqual(ys[1], 11400 / 204)
+        assert ys[3:7] == [0, 0, 100, 100]
+        self.assertAlmostEqual(ys[7], 2900 / 44)
+        assert ys[8] == 50
+        assert ys[9] == 100
         flat = TAStage12Call("mfi")
-        assert [flat.update(5, 2, 1) for _ in range(4)] == [None] * 4
+        assert [flat.update(5, 2, 1) for _ in range(4)] == [None, 50, None, None]
         zero = TAStage12Call("mfi")
         assert [zero.update(x, 2, 0) for x in (5, 6, 7)] == [None] * 3
     

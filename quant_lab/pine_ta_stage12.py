@@ -6,7 +6,7 @@ The maturity and known native-evidence gaps are documented in
 pine/PINE_V6_TA_STAGE12.md.
 """
 from collections import deque
-from math import floor, fsum, isfinite, sqrt
+from math import fsum, isfinite, isqrt, sqrt
 
 
 TA_STAGE12_NAMES = frozenset({"vwma", "hma", "mfi", "vwap"})
@@ -41,7 +41,7 @@ class TAStage12Call:
             raise ValueError(f"unsupported weighted TA kernel: {name}")
         self.name = name
         self._length = None
-        self._window = self._half = self._smooth = None
+        self._window = self._volume_window = self._half = self._smooth = None
         self._previous = None
         self._bands = None
         self._anchored = False
@@ -67,7 +67,9 @@ class TAStage12Call:
             self._window = deque(maxlen=length)
             if name == "hma":
                 self._half = deque(maxlen=max(1, length // 2))
-                self._smooth = deque(maxlen=max(1, floor(sqrt(length) + 0.5)))
+                self._smooth = deque(maxlen=isqrt(length))
+            elif name == "vwma":
+                self._volume_window = deque(maxlen=length)
 
         if name == "hma":
             if source is not None:
@@ -80,19 +82,27 @@ class TAStage12Call:
 
         if name == "mfi":
             previous, self._previous = self._previous, source
-            if None not in (source, previous, volume):
+            if None not in (source, volume):
                 flow = source * volume
-                self._window.append((flow if source > previous else 0,
-                                     flow if source < previous else 0))
-        elif None not in (source, volume):
-            self._window.append((source * volume, volume))
+                # Pine v6 comparisons with a missing operand are false:
+                # after a missing prior source, both published ternaries
+                # therefore take the (nonmissing) flow product.
+                self._window.append((0 if previous is not None and source <= previous else flow,
+                                     0 if previous is not None and source >= previous else flow))
+        else:
+            if volume is not None:
+                self._volume_window.append(volume)
+                if source is not None:
+                    self._window.append(source * volume)
+            if len(self._window) < length or len(self._volume_window) < length:
+                return None
+            divisor = fsum(self._volume_window)
+            return fsum(self._window) / divisor if divisor else None
 
         if len(self._window) < length:
             return None
         first = fsum(p[0] for p in self._window)
         second = fsum(p[1] for p in self._window)
-        if name == "vwma":
-            return first / second if second else None
         total = first + second
         return 100 * first / total if total else None
 
