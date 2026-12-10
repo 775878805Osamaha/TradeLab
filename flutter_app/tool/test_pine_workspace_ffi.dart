@@ -106,11 +106,11 @@ Future<void> main(List<String> args) async {
     check(lanes.length == 3, 'disabled script isn’t scheduled');
     check(
       lanes.first.run?.result.outputSha256 == fixture['indicator_hash'],
-      'indicator direct-Python hash',
+      'indicator direct-Python hash: actual=${lanes.first.run?.result.outputSha256}, error=${lanes.first.error}',
     );
     check(
       lanes[1].run?.result.outputSha256 == fixture['strategy_hash'],
-      'simulated strategy direct-Python hash',
+      'simulated strategy direct-Python hash: actual=${lanes[1].run?.result.outputSha256}, error=${lanes[1].error}',
     );
     check(
       lanes[2].error is PineDiagnostic &&

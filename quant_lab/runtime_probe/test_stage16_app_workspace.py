@@ -27,7 +27,8 @@ class Stage16AppWorkspace(unittest.TestCase):
             self.skipTest("set TRADELAB_DART for the Linux C/CPython Dart bridge")
         lib_name = sysconfig.get_config_var("LDLIBRARY")
         library = next((directory / lib_name for directory in (
-            Path(sys.base_prefix) / "lib", Path(sysconfig.get_config_var("LIBDIR"))
+            Path(sys.base_prefix) / "lib", Path(sysconfig.get_config_var("LIBDIR")),
+            Path(sysconfig.get_config_var("LIBPL"))
         ) if (directory / lib_name).is_file()), None)
         self.assertIsNotNone(library, "shared Python library required")
 
@@ -62,6 +63,10 @@ class Stage16AppWorkspace(unittest.TestCase):
                 str(bridge), sys.base_prefix, str(HERE.parent),
             ], input=json.dumps(fixture), cwd=root, env={
                 "PATH": os.defpath, "HOME": str(root), "DART_SUPPRESS_ANALYTICS": "true",
+                # CPython extension modules on shared distro builds resolve the
+                # Python C ABI in the global loader scope. Dart opens our bridge
+                # locally; model a native host that already links libpython.
+                "LD_PRELOAD": str(library.resolve()),
             }, capture_output=True, text=True, timeout=60)
             self.assertEqual(output.returncode, 0, output.stdout + output.stderr)
             self.assertEqual(json.loads(output.stdout), {"assertions": 27, "ok": True})
