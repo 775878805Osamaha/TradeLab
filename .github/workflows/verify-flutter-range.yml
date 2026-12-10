@@ -58,6 +58,23 @@ jobs:
           path: ${{ runner.temp }}/pine-visual-evidence/pine-isolated-*.png
           if-no-files-found: error
           retention-days: 7
+      - name: Render calibrated full-size chart with Pine overlay
+        env:
+          TRADELAB_CHART_WITNESS_DIR: ${{ runner.temp }}/pine-chart-witness
+        run: |
+          set -euo pipefail
+          mkdir -p "$TRADELAB_CHART_WITNESS_DIR"
+          PYTHONPATH=../quant_lab python -m runtime_probe.stage17_chart_witness > "$TRADELAB_CHART_WITNESS_DIR/witness-input.json"
+          cmp test/fixtures/pine_stage17_chart_witness.json "$TRADELAB_CHART_WITNESS_DIR/witness-input.json"
+          flutter test test/pine_full_chart_witness_test.dart
+          (cd "$TRADELAB_CHART_WITNESS_DIR" && sha256sum *.json *.png > SHA256SUMS)
+      - name: Publish full-size chart calibration and screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: pine-stage17-full-chart-witness
+          path: ${{ runner.temp }}/pine-chart-witness/
+          if-no-files-found: error
+          retention-days: 14
       # The old drawing golden files were never committed. Reconstruct
       # them from the immutable PRE-upgrade main source in a separate
       # worktree, never from the PR under test. This checks regression

@@ -48,3 +48,36 @@ difference bounds, and SHA-256 of the mask's uncompressed bytes. A declared
 native capture is distinguished from local regression, but the comparator
 cannot authenticate capture provenance. Keep native style, chart gestures,
 device FPS, and live session checks separate.
+
+## Stage 17 chart-size calibration
+
+This isolated Flutter witness uses the app's Hollow Candles renderer,
+viewport, source-time grid and shared time ruler with the actual opt-in Pine
+overlay. It composes its price ruler and grid outside the production route,
+so the evidence does not describe the full production chart screen.
+
+- Actual local Pine broker and indicator execution generate 48 public
+  synthetic candles and their plots, drawings, simulated fill markers and
+  equity observations. CI recreates the checked fixture and compares it
+  byte-for-byte first.
+- The test renders 760×480, ratio 1, UTC, 13-pixel candle spacing, 2 bars
+  of end padding, linear price scale 100–145. It checks drawing geometry,
+  marker candle anchors, visible SMA values, dash and gap colors and correct
+  light/dark canvas colors. Two independently mounted frames per theme must
+  have identical calibrated raw RGBA output.
+- CI publishes both actual PNGs, both capture descriptors, fixture and
+  SHA-256 receipts. To reproduce without Android or an APK:
+
+```bash
+cd flutter_app
+out="$(mktemp -d)"
+PYTHONPATH=../quant_lab python -m runtime_probe.stage17_chart_witness > "$out/witness-input.json"
+cmp test/fixtures/pine_stage17_chart_witness.json "$out/witness-input.json"
+TRADELAB_CHART_WITNESS_DIR="$out" flutter test test/pine_full_chart_witness_test.dart
+(cd "$out" && sha256sum *.json *.png > SHA256SUMS)
+```
+
+The numeric and visual witness is synthetic. It proves neither cross-provider
+pixel parity, production-chart behavior, platform font equivalence nor
+physical-device gesture latency. A native screenshot on different candles,
+different symbol, or different viewport is not a comparison candidate.
