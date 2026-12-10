@@ -4,7 +4,7 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 26](PINE_STAGE26_EVIDENCE.md). Prior evidence: [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 27](PINE_STAGE27_EVIDENCE.md). Prior evidence: [Stage 26](PINE_STAGE26_EVIDENCE.md); [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
@@ -12,7 +12,25 @@ existing chart**. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
 
-## Stage 26: release decision
+## Stage 27: release decision
+
+**Not ready for production.** Close each row in its own scope; neither
+Linux nor a successful user-side diagnostic app budget is a full handset gate.
+
+| Gate | Status and evidence | What still needs to pass |
+| --- | --- | --- |
+| Replay restore / 638 anchors | **Host numeric target met once; not released.** 4,170/4,170 exact in both single-process runs. Plain C p99 0.4722 s, max 0.8427 s, 0 ≥1 s. Memo p99 0.5609 s, max 1.8209 s (not selected). Retained 638/638; 61,753,566 bytes, 24 packs, no evictions/rejections. | Independent repeat across hosts and Android 4,170 seeks, p99 below 0.5 s and zero ≥1 s. No default decoder or production chart change. |
+| Cold evaluator and build | **Measured partial.** Same-host paired cold AHV 6,000-bar median 28.399→25.917 s exact; peak RSS 106,612→82,726 KiB. Observed full host index 381.97→282.61 s across sessions; modest measured prefix ABBA, not full ABBA. | Stronger cold architecture only after exact whole-fixture and measured device results. |
+| Forever historical and archived | **Events pass; normal admission fails.** Native event digests unchanged. Optional real-graph validation-only ABBA 77.631→64.347 ms; state graph still peaks at 185,017 live cells. | Correctness does not relax 100,000-cell gate. Any resource-policy change requires approval. |
+| Actual Android R2 | **Physical pinned Fractal, frozen AHV10, archived and long Forever pass.** Long case 10,944 bars, 180/180, peak RSS 69,164 KiB and 1,692.614 s wall under diagnostic profile. | Physical R2 seeks: 170/170, p99 1.290 s all actions. Separate R2 build receipt, full Stage 27 workloads, shipping bridge and Flutter remain. |
+| Native C Termux probe | **Physical synthetic Android ARM64 pass**, exact Stage 27 C with Termux Python 3.14.10: 48 plain C and 16 shared-token authenticated restores match Linux on a 4 KiB target. No APK, no ADB. | Full authorized data route and handset sizing/framing/cancellation; no production default. |
+| Pine v5/v6 native broker | **Limited original scope passes.** Same-ID resting stop amendment, both versions, one OCA Cancel fill at 46,665.63 for qty 1.5; no sibling fill after trigger crossing. | Native advanced Stop-Limit variants, trailing, margin, Bar Magnifier, multi-position exits, intrabar and MTF combinations remain separate. |
+| Visual and input behavior | **Isolated Flutter geometry only.** Unintended pinch rebase fixed and focal candle remains stable, lights/darks local regression. | Fresh matched native image sets across zoom/DPR and all drawing/monthly price/time tools, plus handset motion and production-chart evidence. |
+| Isolated worker journey | **CI and process proof passed.** Real Pine engine/strategy emulator journey, large-response parse off UI isolate, failed process termination escalated in controlled test. | Real-device responsiveness, worker lifecycle, memory/thermal budgets and full production integration. |
+| Market feeds | **Partial official evidence.** Synchronous stale suppression and bounded opt-in repair. Deliberate real-wire close recovered fresh quotes in ~36.16 s; natural case 2/4 stable windows, no stale/sequence violation. | Lower actual fresh publication latency and more naturally observed disconnects; cTrader currently requires authorized read-only session. |
+| Source preservation | **Read-only acceptance.** Frozen and fresh scopes separate. Pine original reference source and risk/source policy untouched. | Native tick streams and fields unobservable from the provided references are not inferred. |
+
+## Stage 26: archived release decision
 
 **Not ready for production.** None of the following comes from opening the
 holdout or from changing the current production chart, caps, routing or risk.
