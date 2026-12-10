@@ -4,7 +4,7 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
@@ -12,7 +12,28 @@ existing chart**. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
 
-## Stage 18: active release gates
+## Stage 19: release decision
+
+**Not approved for release.** Local state parity, native Pine evidence, host
+chart geometry, visual parity, physical motion and ARM64 execution are
+independent gates. A pass in one column does not imply any other pass.
+
+| Required gate | Evidence classification | Remaining acceptance, environment or approval |
+| --- | --- | --- |
+| General indexed Replay | Disk pack and progress implemented; final AHV10 170/170 at p99 1.639 s; independently targeted Replay tranche 1,170/1,170, p99 4.397 s on 864 new non-exact disk restores; separate 6-spacing study in [Stage 19](PINE_STAGE19_EVIDENCE.md). | Arbitrary indexed p99 below 1 s, sustained on nominated device; publish separate initialization/first-visit/backward/exact receipts with CPU, RSS and disk. No holdout. |
+| Replay in isolated Flutter workspace | Host Dart process progress and cancellation; optional workspace control. Real Android process integration still open. | Run host widget and Android lifecycle/launcher tests with a pre-authorized route, prove symbol/timeframe switching invalidates pending work and rendering stays responsive. |
+| Forever storage and CPU | Integrated 180/180 historical and 157/157 archived Replay; long Full validator measured 216,148 KiB RSS and 185,017 actual cells, outside the unchanged default product limit. | Revalidate archived and long envelopes under device concurrency, cancellation, CPU, RSS, storage, and thermal loads; get explicit approval before any policy change. The old 14 native-to-native differences still require reproduction and are not an engine failure theory. |
+| AHV10 observed state | See independent private acceptance receipts and scope. Includes 234/238 native closes, 453/461 local fills and frozen/fresh comparison provenance. | Never infer hidden pending state or actual intrabar trajectory. Retain exact-private gate reruns; general simulation feature work cannot reset these baselines. |
+| Broker compound orders | [OCA Cancel/Reduce](PINE_BROKER_OCA_STAGE19.md), historical resting strategy.order, 277 native observations. Earlier 262 reservation and amendment results remain independently scoped. | Native stop/target/margin and simultaneous/gap cases, pyramiding and multiple entries, trailing, activated stop-limit amendment, fill/tick recalculation and Bar Magnifier. No order routing. |
+| General Pine v5/v6 | Versioned chart-local dynamic routing and four bounded closed scalar legs; prior native TA 528/528 and nested 84/84 preserved; new native probe not yet run. | Expand native context isolation and realtime/calendar/session/DST checks, type/overload/reference and object semantics; feed future isolation mandatory. |
+| Fractal events and drawings | Pinned event and 576 geometry/text snapshots; not a native style or realtime lifecycle trace. | Native style and GC/update timeline, Replay/realtime and independent Gold/ETH/alternative frame fixtures. |
+| Chart character/geometry/color/pixel | Original 186 BTC candles and 930 chart transform checks against the native ruler fit; strict raster acceptance still failed to obtain matching inputs. | Capture lossless aligned light/dark TradingView and actual Flutter PNGs, identical feed/range/DPR/axes, then independent text/color/mask/geometry comparisons. No production switch. |
+| Motion | Perfetto/FrameTimeline analyzer, only instrument command and tooling verified. No matched device trace. | Authorized real Flutter and TradingView runs, same gesture/workload/refresh; report FPS, deadlines, jank and independently measured touch-to-present. |
+| Android ARM64 | Latest Native CLI delivery and static manifest. Not device execution. x86_64 evidence is distinct. | Authorized arm64-v8a target with Bionic/APIs and private verified fixture transfer, runtime + offsets/memory/cancellation tests and output hashes. Separate user approval if an APK is needed. |
+| Binance public; cTrader readonly | Official BTC/ETH shared and raw each 4 × 90 s, gated through forced disconnect and recovered without observed sequence regression. Reconnect 41 s shared, 31 s raw in different runs; defaults unchanged. | More independent long holds, successful reconnect/multi-book resnapshot latency, authorized cTrader read-only comparison with real bars; production feed sources fixed. |
+| Optional Quant research | Out of core release critical path: Kronos disabled; LEAN, FinGPT and Google Gen AI remain research. | Six reference strategies and paper/role validation still open; independent thresholds, risk unchanged and final holdout sealed. |
+
+## Stage 18: archived release evidence (not the current decision)
 
 | Gate | Current evidence and environment | Remaining acceptance and permissions |
 | --- | --- | --- |
