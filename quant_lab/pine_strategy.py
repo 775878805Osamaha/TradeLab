@@ -191,6 +191,9 @@ class PineBroker:
         self._pending: MarketOrder | None = None
         self._price_entry: PriceOrder | None = None
         self._bracket: ExitBracket | None = None
+        # Optional second same-evaluation limit reservation and its raw
+        # requested quantity, needed if the first reservation is canceled.
+        self._secondary_bracket: tuple[ExitBracket, Decimal] | None = None
         self._position: _Position | None = None
         self._fills: list[Fill] = []
         self._closed: list[ClosedTrade] = []
@@ -220,7 +223,8 @@ class PineBroker:
 
     @property
     def pending_orders(self):
-        return tuple(x for x in (self._pending,self._bracket,self._price_entry) if x is not None)
+        second = self._secondary_bracket[0] if self._secondary_bracket else None
+        return tuple(x for x in (self._pending,self._bracket,second,self._price_entry) if x is not None)
 
     @property
     def netprofit(self):
@@ -370,7 +374,7 @@ class PineBroker:
             raise PineBrokerError("a pending price bracket requires closed OHLC data")
         if price_entry is not None and None in (high,low,close):
             raise PineBrokerError("a pending price entry requires closed OHLC data")
-        rollback=(self._index,self._active,self._mark,self._pending,self._bracket,self._price_entry,
+        rollback=(self._index,self._active,self._mark,self._pending,self._bracket,self._secondary_bracket,self._price_entry,
                   copy(self._position),len(self._fills),len(self._closed),self._paid_fees,self._net,
                   self._bar_margin_events) if (bracket is not None or use_margin or price_entry is not None) else None
         try:
@@ -380,13 +384,15 @@ class PineBroker:
             price_fill = None
             if use_margin:
                 price_fill = self._match_margin_bar(index,open_price,high,low,close)
+            elif self._secondary_bracket is not None:
+                price_fill = self._match_reserved_limits(index,open_price,high,low,close)
             elif bracket is not None:
                 price_fill = self._match_bracket(index,open_price,high,low,close)
             elif price_entry is not None:
                 price_fill = self._match_price_entry(index,open_price,high,low,close)
         except PineBrokerError:
             if rollback is not None:
-                (self._index,self._active,self._mark,self._pending,self._bracket,self._price_entry,self._position,
+                (self._index,self._active,self._mark,self._pending,self._bracket,self._secondary_bracket,self._price_entry,self._position,
                  fills,closed,self._paid_fees,self._net,self._bar_margin_events)=rollback
                 del self._fills[fills:]
                 del self._closed[closed:]
@@ -418,6 +424,8 @@ class PineBroker:
             raise PineBrokerError("orders require a currently open evaluation bar")
 
     def _stage(self, order):
+        if self._secondary_bracket is not None:
+            raise PineBrokerError("cancel both limit reservations before staging a market order")
         if self._pending is not None:
             raise PineBrokerError("only one uncancelled market order per evaluation is supported")
         self._pending = order
@@ -555,11 +563,13 @@ class PineBroker:
         return self._stage(MarketOrder(p.id, "close_all", -p.direction, p.quantity, self._index, immediately))
 
     def exit(self,id,from_entry,qty=None,*,stop=None,limit=None):
-        """One linked OCA-like bracket; no trail, pyramiding or concurrent reservations.
+        """Historical price exits with one same-entry limit reservation pair.
 
-        Price legs become eligible on a later bar, not on their submission
-        candle. A bracket can attach to a sole queued same-ID entry.
+        Ordinary linked brackets are unchanged. The two-order profile is
+        limited to distinct resting limits on one open position, both placed
+        in the same close evaluation, fixed quantity and without margin.
         """
+
         self._require_eval()
         name,source=_order_id(id),_order_id(from_entry)
         p=self._position
@@ -572,9 +582,19 @@ class PineBroker:
             direction,available=order.direction,order.quantity
         else:
             return False
-        if self._bracket is not None and (self._bracket.id!=name or self._bracket.from_entry!=source):
+        first = self._bracket
+        concurrent = first is not None and (first.id != name or first.from_entry != source)
+        if self._secondary_bracket is not None:
+            raise PineBrokerError("modifying or adding to two exit reservations is unsupported")
+        if concurrent and (p is None or order is not None or first.from_entry != source
+                           or first.submitted_bar != self._index
+                           or first.stop is not None or first.limit is None
+                           or stop is not None or limit is None or qty is None
+                           or self.config.margin is not None or self.config.diagnostic_equity_sizing is not None
+                           or not self.config.process_orders_on_close):
             raise PineBrokerError("competing price reservations are unsupported")
-        q=available if qty is None else min(available,_number(qty,"exit qty"))
+        requested_qty=available if qty is None else _number(qty,"exit qty")
+        q=min(available,requested_qty)
         raw_stop=None if stop is None else _number(stop,"stop price")
         s=raw_stop
         if raw_stop is not None and raw_stop % self.config.tick_size:
@@ -612,8 +632,54 @@ class PineBroker:
             raise PineBrokerError("strategy.exit requires an absolute stop or limit")
         if s is not None and l is not None and not (s<l if direction>0 else s>l):
             raise PineBrokerError("exit protective and target price ordering is invalid")
-        self._bracket=ExitBracket(name,source,"sell" if direction>0 else "buy",q,self._index,s,l,raw_stop,raw_limit)
+        side = "sell" if direction > 0 else "buy"
+        if concurrent:
+            if l == first.limit or (l-self._mark)*direction <= 0 or (first.limit-self._mark)*direction <= 0:
+                raise PineBrokerError("two exit reservations require distinct resting limit prices")
+            q = min(requested_qty, available-first.quantity)
+            if q <= 0:
+                return False
+            candidate = ExitBracket(name,source,side,q,self._index,s,l,raw_stop,raw_limit)
+            self._secondary_bracket = candidate, requested_qty
+        else:
+            self._bracket = ExitBracket(name,source,side,q,self._index,s,l,raw_stop,raw_limit)
         return True
+
+    def _match_reserved_limits(self,index,opening,high,low,closing):
+        first = self._bracket
+        second = self._secondary_bracket[0]
+        p = self._position
+        if (p is None or first is None or first.from_entry != p.id or second.from_entry != p.id
+                or first.quantity + second.quantity > p.quantity):
+            raise PineBrokerError("invalid reserved exit state")
+        if index <= first.submitted_bar:
+            return None
+        try:
+            b = HistoricalBar(index,opening,high,low,closing)
+        except PriceOrderError as err:
+            raise PineBrokerError(str(err)) from err
+        o,h,l,_ = (self._price(v) for v in (b.open,b.high,b.low,b.close))
+        direction = p.direction
+        if any((o - order.limit)*direction >= 0 for order in (first,second)):
+            raise PineBrokerError("opening-price eligibility for paired exit reservations is unsupported")
+        extreme = h if direction > 0 else l
+        # Both orders target the same side of the open. The first approach
+        # must cross the near threshold before the far one, irrespective of
+        # which extreme the candle visits first. Places follow script order
+        # for reservation; executions follow price order.
+        ordered = sorted((first,second), key=lambda order: order.limit*direction)
+        filled = []
+        last = None
+        for order in ordered:
+            if (extreme-order.limit)*direction < 0:
+                break
+            market = MarketOrder(order.id,"exit_limit",-direction,order.quantity,order.submitted_bar)
+            last = self._apply_fill(market,index,order.limit,"intrabar")
+            filled.append(order.id)
+        if filled:
+            self._bracket = next((order for order in (first,second) if order.id not in filled),None)
+            self._secondary_bracket = None
+        return last
 
     def _match_bracket(self,index,opening,high,low,closing):
         from pine_price_orders import HistoricalBar, PricePolicy, PriceOrder, PriceOrderError, match_price_order
@@ -666,6 +732,17 @@ class PineBroker:
         if self._price_entry is not None and name == self._price_entry.id:
             self._price_entry = None
             changed = True
+        if self._secondary_bracket is not None:
+            second,requested = self._secondary_bracket
+            if name in (self._bracket.id,second.id):
+                if self._index != self._bracket.submitted_bar:
+                    raise PineBrokerError("later-bar cancellation for paired exit reservations is unsupported")
+                if name == self._bracket.id:
+                    # Canceling the earlier order before submission settles
+                    # releases capacity for the second order's original size.
+                    self._bracket = replace(second,quantity=min(requested,self._position.quantity))
+                self._secondary_bracket = None
+                return True
         if self._bracket is not None and name == self._bracket.id:
             self._bracket=None
             changed=True
@@ -676,6 +753,7 @@ class PineBroker:
         had_pending = any(x is not None for x in (self._pending,self._bracket,self._price_entry))
         self._pending = None
         self._bracket=None
+        self._secondary_bracket=None
         self._price_entry=None
         return had_pending
 

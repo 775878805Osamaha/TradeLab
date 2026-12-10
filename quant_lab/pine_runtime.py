@@ -158,7 +158,7 @@ class PineRuntime:
                  allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None, right_visible_bar_time=None,
                  statement_budget=10000, observed_feeds=None, observed_chart=False, audit_requests=False,
                  verified_protective_stop_grid=False, audit_strategy=False, diagnostic_equity_sizing=None, verified_bracket_limit_float_noise=False, margin_policy=None,
-                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, object_mutation_journal=False, compact_object_storage=False, incremental_graph_validation=False, _program=None, _probe=None):
+                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, object_mutation_journal=False, compact_object_storage=False, incremental_graph_validation=False, compact_graph_leaf_packets=False, _program=None, _probe=None):
         self.program = compile_pine(source) if _program is None else _program
         self._v5 = self.program.version == 5
         self._numeric_literals = {}
@@ -177,6 +177,10 @@ class PineRuntime:
                 or incremental_graph_validation and not object_mutation_journal):
             raise PineError("incremental_graph_validation requires the object mutation journal and bool")
         self._incremental_graph_validation=incremental_graph_validation
+        if (type(compact_graph_leaf_packets) is not bool
+                or compact_graph_leaf_packets and not incremental_graph_validation):
+            raise PineError("compact_graph_leaf_packets requires incremental graph validation and bool")
+        self._compact_graph_leaf_packets=compact_graph_leaf_packets
         self._committed_graph_index=None
         if type(compact_object_storage) is not bool:
             raise PineError("compact_object_storage must be bool")
@@ -456,8 +460,10 @@ class PineRuntime:
             roots=persistence_root_ids(self.persistent.values())
             if roots != self._committed_graph_roots:
                 stats={}
-                rebuilt=(indexed_object_graph(self.persistent.values(), cell_budget=self._persistent_cell_budget)
-                         if self._incremental_graph_validation else None)
+                rebuilt=(indexed_object_graph(
+                    self.persistent.values(), cell_budget=self._persistent_cell_budget,
+                    pack_leaves=self._compact_graph_leaf_packets)
+                    if self._incremental_graph_validation else None)
                 if rebuilt is None:
                     self._committed_graph_index=None
                     self._committed_reference_ids=object_ids(
@@ -616,6 +622,12 @@ class PineRuntime:
                                   compact_object_storage=self._compact_object_storage,
                                   chart_standard=self.chart_meta.get("chart.is_standard"),
                                   observed_chart=observed,_program=program,_probe=item)
+                if item.tag == "call" and item.value == "request.security":
+                    # Nested selection is compiler-fenced to one pure scalar leg.
+                    # Share read-only input registries and raw projections, never chart
+                    # variables, order/drawing state, or evaluated child series.
+                    child.feeds=self.feeds
+                    child.remote_series=self.remote_series
                 self.remote_contexts[key]=(child,feed.calculated([]) if observed else IncrementalFixedFeed(feed.interval_ms))
             child,series=self.remote_contexts[key]
             cutoff=bar.time_close
@@ -646,6 +658,12 @@ class PineRuntime:
             for i,arg in enumerate(e.args):
                 key,expr=(arg.value,arg.args[0]) if arg.tag=="kw" else (names[i],arg)
                 args[key]=expr if key=="expression" else evaluate(expr)
+            selection=args["expression"]
+            nested=selection.tag=="call" and selection.value=="request.security"
+            scoped=nested or self._probe is not None
+            if scoped and (live or request_context is not None
+                           or self.observed_chart or args.get("lookahead","off")!="off"):
+                raise t.error("nested requests require closed fixed feeds without external routing or lookahead")
             if live and (request_context is None or request_observation is None):
                 raise t.error("realtime request merging is not implemented without explicit feed observations")
             ticker=args["symbol"] or self.chart_symbol
@@ -658,6 +676,8 @@ class PineRuntime:
             try:
                 context=(symbol,timeframe_seconds(frame)*1000)
                 feed=self.feeds.get(context)
+                if scoped and (isinstance(ticker,PineTicker) or isinstance(feed,ObservedTimeframeFeed)):
+                    raise ValueError("nested requests do not accept transformed or observed feeds")
                 ignore=args.get("ignore_invalid_symbol",False)
                 if type(ignore) is not bool:
                     raise ValueError("ignore_invalid_symbol requires a boolean")
@@ -1856,7 +1876,8 @@ class PineRuntime:
             else:
                 indexed=(indexed_object_graph(
                     persistent.values(), cell_budget=self._persistent_cell_budget,
-                    previous=self._committed_graph_index, dirty=journal.touched_storages())
+                    previous=self._committed_graph_index, dirty=journal.touched_storages(),
+                    pack_leaves=self._compact_graph_leaf_packets)
                     if self._incremental_graph_validation else None)
                 if indexed is None:
                     persistent_ids=object_ids(persistent.values(), cell_budget=self._persistent_cell_budget,

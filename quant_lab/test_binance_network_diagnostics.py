@@ -74,6 +74,7 @@ class DiagnoseTest(unittest.TestCase):
             "23:59:59.999100 *   Trying 192.0.2.99:443...",
             "00:00:00.000000 > CONNECT private:443 HTTP/1.1",
             "00:00:00.000010 > Proxy-Authorization: Basic secret",
+            "00:00:00.001000 < HTTP/1.1 100 secret",
             "00:00:00.002000 < HTTP/1.1 200 secret",
             "00:00:00.003000 * TLSv1.3 (OUT), TLS handshake, Client hello (1):",
             "00:00:00.004000 * SSL connection using secret",

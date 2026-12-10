@@ -13,7 +13,10 @@ from pine_collections import PineArray
 from pine_compact_fields import CompactFields
 from pine_drawings import PineDrawingRef
 from pine_frontend import PineError
-from pine_graph import PineObject, _EXACT_REFERENCES, _EXACT_SCALARS, _FLAT_ARRAY_TYPES, _REFERENCE_TYPES, check_cell_budget
+from pine_graph import (
+    MAX_PERSISTENT_CELLS, PineObject, _EXACT_REFERENCES, _EXACT_SCALARS,
+    _FLAT_ARRAY_TYPES, _REFERENCE_TYPES, check_cell_budget,
+)
 from pine_table_point import PineChartPoint
 from pine_tabular_collections import PineMap, PineMatrix
 
@@ -24,6 +27,19 @@ class GraphNode:
     primitive: bool
     cells: int
     edges: tuple[int, ...]
+
+
+# Scalar-only packets need no child tuple or Python dataclass. The low
+# bits hold the primitive-array marker and a bounded logical cell count;
+# all higher bits hold the full identity token. Derive the width from the
+# existing hard limit (no pointer-width or alignment assumption).
+_LEAF_CELL_BITS = MAX_PERSISTENT_CELLS.bit_length()
+_LEAF_SHIFT = _LEAF_CELL_BITS + 1
+_LEAF_CELLS = (1 << _LEAF_CELL_BITS) - 1
+
+
+def _packed_leaf(storage_id, cells, primitive):
+    return ((storage_id or 0) << _LEAF_SHIFT) | (cells << 1) | int(primitive)
 
 
 def _backing(value):
@@ -60,12 +76,14 @@ class _GraphIndex(dict):
 
 
 
-def indexed_object_graph(values, *, cell_budget, previous=None, dirty=None):
+def indexed_object_graph(values, *, cell_budget, previous=None, dirty=None, pack_leaves=False):
     """Return (index, ids, stats), or None for an unsupported host graph.
 
     Dirty is a mapping of backing-storage ID to live values from the current
     transaction's journal. It is keyed by storage, not by the mutating owner:
-    aliased field dictionaries invalidate all packets pointing at that store.
+'    aliased field dictionaries invalidate all packets pointing at that store.
+    With the experimental pack_leaves option, scalar-only packets retain
+    the same data in an integer; branches use the same ordered edge tuples.
     """
     check_cell_budget(cell_budget)
     previous = {} if previous is None else previous
@@ -95,14 +113,19 @@ def indexed_object_graph(values, *, cell_budget, previous=None, dirty=None):
         if depth > 32:
             raise PineError("persistent object graph exceeds depth 32")
         node = get_prior(identity)
-        backing = get_dirty(node.storage_id, MISSING) if node is not None else MISSING
+        packed = type(node) is int
+        storage_id = node >> _LEAF_SHIFT if packed else (node.storage_id if node is not None else None)
+        backing = get_dirty(storage_id, MISSING) if node is not None else MISSING
         if node is not None and backing is MISSING:
             reused += 1
-            children = node.edges
+            if packed:
+                count, children = (node >> 1) & _LEAF_CELLS, ()
+            else:
+                count, children = node.cells, node.edges
         else:
             reshaped += 1
             if node is not None:
-                primitive = node.primitive
+                primitive = bool(node & 1) if packed else node.primitive
             else:
                 if is_token:
                     # Caller supplied an incomplete/stale adjacency index.
@@ -117,14 +140,17 @@ def indexed_object_graph(values, *, cell_budget, previous=None, dirty=None):
                 count = len(backing)
                 sequence = backing.values() if type(backing) is dict else backing
                 children = () if primitive else tuple(item for item in sequence if reference(item))
-            node = GraphNode(id(backing) if backing is not None else None,
-                             primitive, count, tuple(id(item) for item in children))
+            storage_id = id(backing) if backing is not None else None
+            node = (_packed_leaf(storage_id, count, primitive)
+                    if pack_leaves and not children and count <= _LEAF_CELLS else
+                    GraphNode(storage_id, primitive, count, tuple(id(item) for item in children)))
         found[identity] = node
-        cells += node.cells
+        cells += count
         if cells > cell_budget:
             raise PineError(f"persistent object graph exceeds {cell_budget} cells")
-        next_depth = depth + 1
-        pending.extend([(child, next_depth) for child in children])
+        if children:
+            next_depth = depth + 1
+            pending.extend([(child, next_depth) for child in children])
     return found, set(found), dict(cells=cells, references=len(found),
                                    indexed_graph_reused_nodes=reused,
                                    indexed_graph_reshaped_nodes=reshaped)

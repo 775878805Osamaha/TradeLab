@@ -1,6 +1,32 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+const _replayFrameBytes = 16 * 1024 * 1024;
+
+Stream<String> _boundedFrames(Stream<List<int>> source) async* {
+  final pending = BytesBuilder(copy: false);
+  await for (final chunk in source) {
+    var from = 0;
+    while (from < chunk.length) {
+      final end = chunk.indexOf(10, from);
+      final length = (end == -1 ? chunk.length : end) - from;
+      if (pending.length + length > _replayFrameBytes) {
+        throw const FormatException('Replay response exceeds transport limit');
+      }
+      if (length != 0) {
+        pending.add(chunk.sublist(from, from + length));
+      }
+      if (end == -1) break;
+      yield utf8.decode(pending.takeBytes());
+      from = end + 1;
+    }
+  }
+  if (pending.isNotEmpty) {
+    throw const FormatException('Unterminated Replay response');
+  }
+}
 
 /// Private process-backed causal Replay transport. Not registered in TradeLab.
 ///
@@ -8,9 +34,7 @@ import 'dart:io';
 /// verified process launcher and packaging; this does not ship either.
 final class PineReplayProcess {
   PineReplayProcess._(this._process, this.commandTimeout) {
-    _responses = StreamIterator(
-      _process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
-    );
+    _responses = StreamIterator(_boundedFrames(_process.stdout));
     // Drain stderr to prevent a blocked child. Don't forward private diagnostics.
     unawaited(_process.stderr.drain<void>());
   }
@@ -58,6 +82,10 @@ final class PineReplayProcess {
   Future<Map<String, Object?>> seek(int cursor) =>
       _command('seek', {'cursor': cursor});
 
+  /// Explicitly saves the current closed causal position when a trusted host
+  /// configured an owner-only cache directory before launching the child.
+  Future<Map<String, Object?>> persistCheckpoint() => _command('persist');
+
   Future<Map<String, Object?>> forward() => _command('forward');
   Future<Map<String, Object?>> backward() => _command('backward');
   Future<Map<String, Object?>> pause() => _command('pause');
@@ -82,7 +110,7 @@ final class PineReplayProcess {
       final frame =
           '{"version":1,"command":"$command",'
           '"generation":$_generation${payload.length > 2 ? ',${payload.substring(1)}' : '}'}\n';
-      if (utf8.encode(frame).length > 16 * 1024 * 1024 + 1) {
+      if (utf8.encode(frame).length > _replayFrameBytes + 1) {
         throw ArgumentError('Replay frame exceeds transport limit');
       }
       try {

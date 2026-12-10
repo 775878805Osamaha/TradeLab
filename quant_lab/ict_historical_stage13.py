@@ -164,13 +164,16 @@ def verify_forever_origin(original, repeated):
 
 
 def run(market, native, model, *, profile=False, graph_cell_budget=None,
-        graph_journal=False, compact_storage=False, indexed_graph=False, on_graph_receipt=None):
+        graph_journal=False, compact_storage=False, indexed_graph=False,
+        pack_graph_leaves=False, on_graph_receipt=None):
     if type(graph_journal) is not bool:
         raise ValueError("graph_journal must be bool")
     if type(compact_storage) is not bool:
         raise ValueError("compact_storage must be bool")
     if type(indexed_graph) is not bool or indexed_graph and not graph_journal:
         raise ValueError("incremental graph validation requires graph journal")
+    if type(pack_graph_leaves) is not bool or pack_graph_leaves and not indexed_graph:
+        raise ValueError("pack_graph_leaves requires indexed_graph and bool")
     if on_graph_receipt is not None and (model != "forever" or not callable(on_graph_receipt)):
         raise ValueError("graph receipt callback requires Forever and a callable")
     if graph_cell_budget is not None and model != "forever":
@@ -196,7 +199,8 @@ def run(market, native, model, *, profile=False, graph_cell_budget=None,
                        chart_standard=True,symbol_mintick=.01,symbol_pointvalue=1,
                        exchange_timezone="Etc/UTC",statement_budget=100_000 if model=="forever" else 10_000,
                        persistent_cell_budget=budget, object_mutation_journal=graph_journal,
-                       compact_object_storage=compact_storage, incremental_graph_validation=indexed_graph)
+                       compact_object_storage=compact_storage, incremental_graph_validation=indexed_graph,
+                       compact_graph_leaf_packets=pack_graph_leaves)
     setup_seconds=perf_counter()-compile_started
     logs=[]
     samples=[]
@@ -204,6 +208,7 @@ def run(market, native, model, *, profile=False, graph_cell_budget=None,
     statements=[]
     graph_peak=None
     cached_walks=0
+    reused_packets=reshaped_packets=0
     begin=perf_counter()
     graph_guard_crossed=False
 
@@ -231,6 +236,8 @@ def run(market, native, model, *, profile=False, graph_cell_budget=None,
         if engine.measure_operations:
             ops = engine.last_operation_counts
             cached_walks+=bool(ops.get("journal_reused_graph_validation"))
+            reused_packets+=ops.get("indexed_graph_reused_nodes",0)
+            reshaped_packets+=ops.get("indexed_graph_reshaped_nodes",0)
             if graph_peak is None or ops["persistent_graph_cells"] > graph_peak["cells"]:
                 graph_peak=dict(cells=ops["persistent_graph_cells"],
                                 references=ops["persistent_graph_references"],
@@ -261,6 +268,10 @@ def run(market, native, model, *, profile=False, graph_cell_budget=None,
         receipt["compact_object_storage"]=True
     if graph_journal:
         receipt["object_mutation_journal"]={"enabled":True,"cached_graph_walks_observed":cached_walks}
+    if indexed_graph:
+        receipt["incremental_graph_validation"]={"observed_reused_packets":reused_packets,
+                                                "observed_reshaped_packets":reshaped_packets,
+                                                "compact_leaf_packets":pack_graph_leaves}
     if samples:
         values=sorted(samples)
         receipt["sampled_performance"]={
@@ -282,6 +293,8 @@ if __name__=="__main__":
     p.add_argument("--profile",action="store_true")
     p.add_argument("--graph-journal",action="store_true",help="opt-in shallow mutation transactions; graph limits remain enforced")
     p.add_argument("--indexed-graph",action="store_true",help="experimental transactional reachability index; requires --graph-journal")
+    p.add_argument("--pack-graph-leaves",action="store_true",
+                   help="experimental packed scalar-only adjacency packets; requires --indexed-graph")
     p.add_argument("--compact-storage",action="store_true",help="opt into fixed-layout UDT backing storage")
     p.add_argument("--graph-receipts",type=Path,
                    help="write structural receipts to a new private JSONL file (affects profiling)")
@@ -291,6 +304,8 @@ if __name__=="__main__":
     a=p.parse_args()
     if a.indexed_graph and not a.graph_journal:
         p.error("--indexed-graph requires --graph-journal")
+    if a.pack_graph_leaves and not a.indexed_graph:
+        p.error("--pack-graph-leaves requires --indexed-graph")
     if a.origin_repeat is not None and a.model!="forever":
         p.error("--origin-repeat is for Forever only")
     if a.graph_cell_budget is not None:
@@ -307,7 +322,8 @@ if __name__=="__main__":
     def run_selected(callback=None):
         return run(a.market.read_bytes(),native,a.model,profile=a.profile,
                    graph_cell_budget=a.graph_cell_budget,graph_journal=a.graph_journal,
-                   compact_storage=a.compact_storage,indexed_graph=a.indexed_graph,on_graph_receipt=callback)
+                   compact_storage=a.compact_storage,indexed_graph=a.indexed_graph,
+                   pack_graph_leaves=a.pack_graph_leaves,on_graph_receipt=callback)
     if a.graph_receipts is not None:
         with a.graph_receipts.open("x", encoding="utf-8") as output:
             def log_graph(row):

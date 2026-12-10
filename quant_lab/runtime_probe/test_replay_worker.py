@@ -110,3 +110,44 @@ class ReplayWorkerTests(unittest.TestCase):
             self.assertEqual(outputs(recovered), expected)
             self.assertEqual(send(replacement, req("forward"))["cursor"], 32)
             replacement.stdin.close()
+
+    def test_only_host_configuration_enables_persistent_replay_across_worker_death(self):
+        from tempfile import TemporaryDirectory
+        p = ReplayProtocol()
+        self.assertTrue(p.handle(open_req())["ok"])
+        self.assertTrue(p.handle(req("seek", cursor=12))["ok"])
+        self.assertFalse(p.handle(req("persist"))["ok"])
+        bad = open_req(1)
+        bad["checkpoint_directory"] = "wire cannot supply paths"
+        self.assertFalse(p.handle(bad)["ok"])
+
+        q = Path(__file__).resolve().parents[1]
+
+        def send(process, payload):
+            process.stdin.write(json.dumps(payload).encode() + b"\n")
+            process.stdin.flush()
+            return json.loads(process.stdout.readline())
+
+        with TemporaryDirectory() as directory:
+            def worker():
+                return subprocess.Popen([sys.executable, "-m", "runtime_probe.replay_worker"],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                    env={**os.environ, "PYTHONPATH": str(q),
+                         "TRADELAB_REPLAY_PRIVATE_CHECKPOINT_DIR": directory})
+
+            with worker() as original:
+                self.assertTrue(send(original, open_req())["ok"])
+                frame = send(original, req("seek", cursor=32))
+                persisted = send(original, req("persist"))
+                self.assertGreater(persisted["checkpoint_bytes"], 0)
+                original.kill()
+                self.assertNotEqual(original.wait(timeout=5), 0)
+            with worker() as resumed:
+                self.assertTrue(send(resumed, open_req())["ok"])
+                recovered = send(resumed, req("seek", cursor=32))
+                self.assertEqual(recovered["frame"]["processed_bars"], 0)
+                self.assertEqual(recovered["frame"]["checkpoint_cursor"], 32)
+                self.assertEqual(recovered["frame"]["scripts"], frame["frame"]["scripts"])
+                self.assertEqual(recovered["drawings"], frame["drawings"])
+                self.assertEqual(send(resumed, req("forward"))["cursor"], 33)
+                resumed.stdin.close()

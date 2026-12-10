@@ -719,7 +719,8 @@ def compile_pine(source):
             return 3
         return max(strength(expr), *(non_dynamic_strength(a) for a in expr.args)) if expr.args else strength(expr)
 
-    def check(expr, visible, root=False, regular=True, in_function=False, local=False):
+    def check(expr, visible, root=False, regular=True, in_function=False, local=False,
+              nested_leg=False):
         if (version == 5 and expr.tag == "binary" and expr.value == "/"
                 and all(strength(a) == 0 for a in expr.args)
                 and all(_constant_in_scope(a, not local and not in_function) for a in expr.args)):
@@ -727,7 +728,7 @@ def compile_pine(source):
         if (expr.tag=="binary" and expr.value in {"==","!=","<","<=",">",">="}
                 and any(a.tag=="lit" and a.value is None for a in expr.args)):
             raise expr.token.error("use na() rather than comparing with the na literal")
-        if in_function and expr.tag=="call" and expr.value in REMOTE_NAMES:
+        if in_function and not nested_leg and expr.tag=="call" and expr.value in REMOTE_NAMES:
             raise expr.token.error("nested/function-local requested contexts are not implemented")
         if expr.tag=="invoke" and expr.value not in (
                 ARRAY_METHODS|MAP_METHODS|MATRIX_METHODS|{d.split(".")[-1] for d in DRAWING_OPERATIONS|TABLE_OPERATIONS|POINT_DRAWING_OPERATIONS|POINT_OPERATIONS}
@@ -750,6 +751,29 @@ def compile_pine(source):
             if not all(k in args for k in argc[:3]):
                 raise expr.token.error("request requires symbol, timeframe and expression")
             selection=args.pop("expression")
+            nested=(selection.tag=="call" and selection.value in REMOTE_NAMES)
+            if nested or nested_leg:
+                if (not dynamic_requests or nested and nested_leg
+                        or expr.value!="request.security"
+                        or nested and selection.value!="request.security"):
+                    raise expr.token.error("nested requests require two scalar dynamic request.security calls")
+                lookahead=args.get("lookahead")
+                if lookahead is not None and (lookahead.tag!="name"
+                                             or lookahead.value!="barmerge.lookahead_off"):
+                    raise lookahead.token.error("nested requests require barmerge.lookahead_off on both legs")
+            if nested_leg:
+                for key, inherited in (("symbol","syminfo.tickerid"),
+                                       ("timeframe","timeframe.period")):
+                    part=args[key]
+                    if not (part.tag=="lit" and isinstance(part.value,str)
+                            or part.tag=="name" and part.value==inherited):
+                        raise part.token.error("nested context identity must be a string literal or inherited")
+                def pure_scalar(value):
+                    return (value.tag in {"lit","number"} or
+                            value.tag in {"name","history"} or
+                            value.tag in {"unary","binary","choice"} and all(map(pure_scalar,value.args)))
+                if not pure_scalar(selection):
+                    raise selection.token.error("nested request expression must be a pure scalar without calls")
             if not dynamic_requests and (local or any(non_dynamic_strength(args[k]) > 2 for k in argc[:2])):
                 raise expr.token.error("non-dynamic requests require top-level simple symbol/timeframe")
             items=selection.args if selection.tag=="tuple" else (selection,)
@@ -758,9 +782,10 @@ def compile_pine(source):
                             "syminfo.ticker","syminfo.prefix","timeframe.period",
                             "barstate.isfirst","barstate.isnew","barstate.isconfirmed","barstate.ishistory"}
             for item in items:
-                check(item,remote_visible,regular=True,in_function=True)
+                check(item,remote_visible,regular=True,in_function=True,nested_leg=nested)
+            arg_visible=(visible|set(MODE_CONSTANTS)) if nested_leg else visible
             for child in args.values():
-                check(child,visible,regular=regular,local=local)
+                check(child,arg_visible,regular=regular,local=local,in_function=in_function)
             return
         if expr.tag in {"name", "history", "dynamic_history"}:
             name = expr.value[0] if expr.tag == "history" else expr.value

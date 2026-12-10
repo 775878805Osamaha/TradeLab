@@ -1,10 +1,12 @@
 """One isolated offline Replay process, with a bounded versioned JSONL pipe.
 
-No network, caller-supplied file paths, or deserialization of engine objects.
-Replacing a series starts a new session; a stale generation cannot mutate it.
-An application can recover a crashed process by reopening the frozen inputs.
+No network or caller-supplied file paths. Replacing a series starts a new
+session; a stale generation cannot mutate it. If a trusted host supplies
+an owner-only checkpoint directory, explicit persist/restore can accelerate
+reopen of the exact frozen inputs after a worker restart.
 """
 import json
+import os
 import sys
 
 from pine_replay_session import PineReplaySession, ReplayCancelled, ReplayScript
@@ -19,10 +21,11 @@ class ReplayProtocol:
         "open": {"series", "scripts", "stride", "checkpoints"},
         "seek": {"cursor"},
         "forward": set(), "backward": set(), "pause": set(), "close": set(),
-        "resume": {"speed"}, "poll": {"max_steps"},
+        "resume": {"speed"}, "poll": {"max_steps"}, "persist": set(),
     }
 
-    def __init__(self):
+    def __init__(self, *, checkpoint_store=None):
+        self._checkpoint_store = checkpoint_store
         self.session = None
         self.generation = 0
         self.keys = ()
@@ -50,7 +53,8 @@ class ReplayProtocol:
                 {"inputs": script["inputs"], "statement_budget": script["statement_budget"], "feeds": feeds}))
         candidate = PineReplaySession((Bar(*r[:7]) for r in series["rows"]), all_scripts,
             symbol=series["symbol"], timeframe=series["timeframe"],
-            stride=req["stride"], max_checkpoints=req["checkpoints"])
+            stride=req["stride"], max_checkpoints=req["checkpoints"],
+            checkpoint_store=self._checkpoint_store)
         self.keys = tuple(s.key for s in all_scripts)
         self.session = candidate
         self.generation += 1
@@ -68,6 +72,7 @@ class ReplayProtocol:
             if cancelled is not None and cancelled():
                 raise ReplayCancelled("Replay command cancelled")
             projected = None
+            stored_bytes = None
 
             def validate_frame(frame, drawings):
                 nonlocal projected
@@ -84,6 +89,9 @@ class ReplayProtocol:
                 if cmd == "close":
                     self.session, self.keys = None, ()
                     self.generation += 1
+                elif cmd == "persist":
+                    require(self._checkpoint_store is not None, "durable Replay is disabled by the host")
+                    stored_bytes = session.persist_checkpoint(cancelled=cancelled)
                 elif cmd == "seek":
                     session.seek(request["cursor"], cancelled=cancelled, validate_result=validate_frame)
                 elif cmd == "forward":
@@ -102,16 +110,17 @@ class ReplayProtocol:
                       "cursor": self.session.cursor if self.session else None,
                       "length": self.session.length if self.session else None,
                       "running": bool(self.session and self.session.running)}
+            if stored_bytes is not None:
+                result["checkpoint_bytes"] = stored_bytes
             require(len(encode(result)) <= MAX_MESSAGE, "Replay response exceeds wire limit")
             return result
-        except (ValueError, RecursionError, OverflowError) as err:
+        except (OSError, ValueError, RecursionError, OverflowError) as err:
             return {"version": 1, "ok": False, "generation": self.generation,
                     "cursor": self.session.cursor if self.session else None,
                     "error": {"type": type(err).__name__, "message": str(err)[:512]}}
 
 
-def main():
-    process = ReplayProtocol()
+def _serve(process):
     while line := sys.stdin.buffer.readline(MAX_MESSAGE + 2):
         if len(line) > MAX_MESSAGE + 1 or not line.endswith(b"\n"):
             code = 1
@@ -127,6 +136,22 @@ def main():
         if code:
             return code
     return 0
+
+
+def main():
+    # Only the parent process configuration, never an editor/JSONL message,
+    # can opt into storage. Keep the default worker fully disk-free.
+    directory = os.getenv("TRADELAB_REPLAY_PRIVATE_CHECKPOINT_DIR")
+    if not directory:
+        return _serve(ReplayProtocol())
+    from pine_replay_checkpoint_store import ReplayCheckpointStore
+    try:
+        with ReplayCheckpointStore(directory) as store:
+            return _serve(ReplayProtocol(checkpoint_store=store))
+    except (OSError, ValueError):
+        # The chosen host path itself is not printed into the wire or stderr.
+        print("trusted Replay checkpoint store could not be opened", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

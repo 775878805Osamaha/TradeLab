@@ -96,9 +96,10 @@ def redact_phase_trace(stderr):
             awaiting_proxy_reply = True
         elif (reply := _HTTP_STATUS.match(text)) is not None:
             status = int(reply[1])
+            if status < 200 and status != 101:
+                continue
             kind = "proxy_connect_response" if awaiting_proxy_reply else "target_http_headers"
-            if status >= 200 or status == 101:
-                awaiting_proxy_reply = False
+            awaiting_proxy_reply = False
         elif text.startswith("* TLS") and "Client hello" in text:
             kind = "tls_client_hello_reported"
         elif text.startswith("* SSL connection using "):

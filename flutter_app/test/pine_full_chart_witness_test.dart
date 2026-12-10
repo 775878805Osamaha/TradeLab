@@ -27,6 +27,11 @@ const witnessFont = 'TradeLab Witness Sans';
 const witnessFontAsset = 'test/fixtures/fonts/TradeLabWitnessSans-Regular.ttf';
 const witnessFontSha256 =
     'ce4f19099e734d73d13920ae9632927c566e41cdc6770d2ab3e97981fce48258';
+const witnessArabicFont = 'TradeLab Witness Arabic';
+const witnessArabicFontAsset =
+    'test/fixtures/fonts/TradeLabWitnessArabic-Regular.ttf';
+const witnessArabicFontSha256 =
+    '185689ecd71f152ef4fda68860ac4cab45a71373b5007b7052016816b9f02d95';
 const plotPanel = ChartPanelSettings(
   verticalGridVisible: true,
   horizontalGridVisible: true,
@@ -347,6 +352,76 @@ void main() {
         throw StateError('Calibrated font did not load: $family');
       }
     }
+    final arabic = File(witnessArabicFontAsset).readAsBytesSync();
+    if (sha256.convert(arabic).toString() != witnessArabicFontSha256) {
+      throw const FormatException('Unknown Arabic glyph fixture');
+    }
+    await (FontLoader(
+      witnessArabicFont,
+    )..addFont(Future.value(ByteData.sublistView(arabic)))).load();
+  });
+
+  test('isolated label shapes Arabic and preserves LTR price and time', () {
+    const rtlStyle = TextStyle(fontFamily: witnessArabicFont, fontSize: 22);
+    double width(String value) {
+      final painter = TextPainter(
+        text: TextSpan(text: value, style: rtlStyle),
+        textDirection: TextDirection.rtl,
+      )..layout();
+      final result = painter.width;
+      painter.dispose();
+      return result;
+    }
+
+    final connected = width('سلام');
+    final disconnected = width('س\u200cل\u200cا\u200cم');
+    expect(connected, greaterThan(0));
+    expect((connected - disconnected).abs(), greaterThan(1));
+    const price = '123.45';
+    const time = '12:30';
+    const first = 'السعر ';
+    const second = ' الوقت ';
+    final mixed = TextPainter(
+      text: const TextSpan(
+        style: rtlStyle,
+        children: [
+          TextSpan(text: first),
+          TextSpan(
+            text: price,
+            style: TextStyle(fontFamily: witnessFont),
+          ),
+          TextSpan(text: second),
+          TextSpan(
+            text: time,
+            style: TextStyle(fontFamily: witnessFont),
+          ),
+        ],
+      ),
+      textDirection: TextDirection.rtl,
+    )..layout();
+    final priceBoxes = mixed.getBoxesForSelection(
+      TextSelection(
+        baseOffset: first.length,
+        extentOffset: first.length + price.length,
+      ),
+    );
+    final timeBoxes = mixed.getBoxesForSelection(
+      TextSelection(
+        baseOffset: first.length + price.length + second.length,
+        extentOffset: first.length + price.length + second.length + time.length,
+      ),
+    );
+    expect(priceBoxes, isNotEmpty);
+    expect(timeBoxes, isNotEmpty);
+    expect(
+      priceBoxes.every((box) => box.direction == TextDirection.ltr),
+      isTrue,
+    );
+    expect(
+      timeBoxes.every((box) => box.direction == TextDirection.ltr),
+      isTrue,
+    );
+    mixed.dispose();
   });
 
   test('witness refuses forged calibration and wrong confirmed source', () {

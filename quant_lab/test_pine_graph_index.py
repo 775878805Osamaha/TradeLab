@@ -21,10 +21,10 @@ def array(values=()):
     return PineArray("Item", values, lambda item: item.kind)
 
 
-def validate(roots, old=None, dirty=None):
+def validate(roots, old=None, dirty=None, *, compact=False):
     stat = {}
     exact = object_ids(roots, stats=stat)
-    packets, seen, count = indexed_object_graph(roots, cell_budget=BUDGET, previous=old, dirty=dirty)
+    packets, seen, count = indexed_object_graph(roots, cell_budget=BUDGET, previous=old, dirty=dirty, pack_leaves=compact)
     assert exact == seen == set(packets)
     assert stat == {k: count[k] for k in stat}
     return packets, count
@@ -88,6 +88,42 @@ class GraphIndexTests(unittest.TestCase):
         self.assertEqual(result[id(left)].edges, (id(child),))
         self.assertEqual(result[id(right)].edges, (id(child),))
         self.assertEqual(stats["indexed_graph_reshaped_nodes"], 3)
+
+    def test_compact_leaf_packet_decodes_dirty_storage_and_promotes_to_branch(self):
+        shared = CompactFields({"x": None})
+        left = PineObject("Item", shared)
+        right = PineObject("Item", shared)
+        cached, _ = validate([left, right], compact=True)
+        self.assertIs(type(cached[id(left)]), int)
+        self.assertIs(type(cached[id(right)]), int)
+        journal = ObjectMutationJournal(set(cached))
+        journal.record_fields(left)
+        child = PineObject("Item", {"payload": 1})
+        shared["x"] = child
+        branch, _ = validate([left, right], cached, journal.touched_storages(), compact=True)
+        self.assertEqual(branch[id(left)].edges, (id(child),))
+        self.assertEqual(branch[id(right)].edges, (id(child),))
+        self.assertIs(type(branch[id(child)]), int)
+        journal = ObjectMutationJournal(set(branch))
+        journal.record_fields(right)
+        shared["x"] = None
+        leaf, _ = validate([left, right], branch, journal.touched_storages(), compact=True)
+        self.assertIs(type(leaf[id(left)]), int)
+        self.assertIs(type(leaf[id(right)]), int)
+        self.assertNotIn(id(child), leaf)
+
+    def test_compact_primitive_leaf_uses_exact_hard_cap(self):
+        numbers = PineArray("int", [1]*BUDGET)
+        packed, _ = validate([numbers], compact=True)
+        self.assertIs(type(packed[id(numbers)]), int)
+        with self.assertRaisesRegex(PineError, "100000 cells"):
+            indexed_object_graph([numbers, PineObject("Item", {"x":1})],
+                                 cell_budget=BUDGET, previous=packed, pack_leaves=True)
+
+    def test_compact_packets_are_not_available_without_explicit_index(self):
+        with self.assertRaisesRegex(PineError, "requires incremental graph validation"):
+            PineRuntime('//@version=6\nindicator("guard")',
+                        compact_graph_leaf_packets=True)
 
     def test_maps_matrices_and_root_order_match_full_scanner(self):
         checker = lambda p: p.kind
@@ -163,9 +199,9 @@ plot(items.get(0).x, "first")
 plot(array.size(items), "size")
 plot(iterations, "iterations")
 """
-        def trace(index):
-            runtime = PineRuntime(script, object_mutation_journal=True,
-                                  compact_object_storage=True, incremental_graph_validation=index)
+        def trace(index, compact=False):
+            runtime = PineRuntime(script, object_mutation_journal=True, compact_object_storage=True,
+                                  incremental_graph_validation=index, compact_graph_leaf_packets=compact)
             runtime.measure_operations = True
             counts, rows = [], []
             def step(i, value, vol, close):
@@ -193,3 +229,6 @@ plot(iterations, "iterations")
         self.assertEqual([r[:2] for r in full], [r[:2] for r in incremental])
         self.assertGreater(sum(r[2] for r in incremental), 0)
         self.assertEqual(sum(r[2] for r in full), 0)
+        compact, packed_got = trace(True, True)
+        self.assertEqual(got, packed_got)
+        self.assertEqual(incremental, compact)

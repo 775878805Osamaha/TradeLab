@@ -1,8 +1,9 @@
 """Offline causal replay with bounded in-process checkpoints.
 
-A session owns a fixed market universe and immutable source bars. Checkpoints
-are not serialized or accepted from callers. A symbol/resolution change must
-open a new session with that dataset and an independently chosen cursor.
+A session owns a fixed market universe and immutable source bars. Direct
+host code may attach an owner-only durable store; no checkpoint file or path
+is accepted from scripts or the wire. A symbol/resolution change must open a
+new session with that dataset and an independently chosen cursor.
 """
 from collections import deque
 from copy import deepcopy
@@ -197,7 +198,8 @@ class PineReplaySession:
     """
 
     def __init__(self, bars, scripts, *, symbol, timeframe, stride=128, max_checkpoints=4,
-                 request_context=None, checkpoint_cache_bytes=_DEFAULT_CACHE_BYTES):
+                 request_context=None, checkpoint_cache_bytes=_DEFAULT_CACHE_BYTES,
+                 checkpoint_store=None):
         if type(stride) is not int or not 8 <= stride <= 8192:
             raise PineError("Replay checkpoint interval must be in 8..8192")
         if type(max_checkpoints) is not int or not 0 <= max_checkpoints <= 8:
@@ -218,6 +220,13 @@ class PineReplaySession:
             raise PineError("Replay requires 1..4 unique script keys")
         if request_context is not None and (type(request_context) is not RequestContext or request_context.mode != "replay"):
             raise PineError("a Replay session requires a Replay request context")
+        if checkpoint_store is not None:
+            from pine_replay_checkpoint_store import ReplayCheckpointStore
+            if type(checkpoint_store) is not ReplayCheckpointStore:
+                raise PineError("durable Replay requires an owner-only host checkpoint store")
+        self._durable = checkpoint_store
+        self._provenance = None
+        self._restore_status = ("origin", 0)
         self._request_context = request_context
         self._compiled = {}
         self._config = []
@@ -292,14 +301,68 @@ class PineReplaySession:
         checkpoints[cursor] = (snapshot, rows)
         weights[cursor] = weight
 
-    def _best(self, target):
+    @property
+    def checkpoint_restore_status(self):
+        """Most recent published anchor tier and rejected durable entry count."""
+        return self._restore_status
+
+    def _provenance_digest(self, cancelled):
+        if self._provenance is None:
+            from pine_replay_checkpoint import provenance
+            self._provenance = provenance(self._bars, self._config, self._symbol, self._timeframe,
+                                          self._request_context, cancelled=cancelled)
+        return self._provenance
+
+    def persist_checkpoint(self, *, cancelled=None):
+        """Flush the current committed position explicitly; return bytes written.
+
+        Disabled by default, and not available through the Replay wire. A
+        rejected/pending move can never write a new checkpoint.
+        """
+        from pine_replay_checkpoint import capture
+        from pine_replay_checkpoint_codec import CheckpointCancelled
+        if self._durable is None or not self._position_valid or not self.cursor:
+            raise PineError("no committed durable Replay position is available")
+        try:
+            route = self._provenance_digest(cancelled)
+            payload = capture(self.cursor, self._engine, self._rows, cancelled=cancelled)
+            return self._durable.put(route, self.cursor, payload, cancelled=cancelled)
+        except CheckpointCancelled as exc:
+            raise ReplayCancelled("Replay checkpoint save cancelled") from exc
+
+    def _best(self, target, cancelled):
         anchor = max((index for index in self._checkpoints if index <= target), default=0)
+        current = self.cursor if self._position_valid and self.cursor <= target else 0
+        rejected = 0
+        if self._durable is not None and target > max(anchor, current):
+            from decimal import DecimalException
+            from pine_replay_checkpoint import restore
+            from pine_replay_checkpoint_codec import CheckpointCancelled
+            try:
+                route = self._provenance_digest(cancelled)
+                for cursor in self._durable.candidates(route, target, cancelled=cancelled):
+                    if cursor <= max(anchor, current):
+                        break
+                    try:
+                        document = self._durable.get(route, cursor, cancelled=cancelled)
+                        engines, rows = restore(document, cursor, self._new_engines(),
+                                                self._bars[cursor - 1], cancelled=cancelled)
+                        return cursor, engines, rows, cursor, ("disk", rejected)
+                    except CheckpointCancelled:
+                        raise
+                    except (OSError, ValueError, TypeError, AttributeError, RecursionError, DecimalException):
+                        # Cache damage never prevents a safe rebuild from input.
+                        rejected += 1
+            except CheckpointCancelled as exc:
+                raise ReplayCancelled("Replay checkpoint restore cancelled") from exc
+            except (OSError, ValueError, TypeError, AttributeError, RecursionError, DecimalException):
+                rejected += 1
         if self._position_valid and anchor <= self.cursor <= target:
-            return self.cursor, self._engine, self._rows, None
+            return self.cursor, self._engine, self._rows, None, ("active", rejected)
         if not anchor:
-            return 0, tuple((key, _fork_engine(engine)) for key, engine in self._seed), (), 0
+            return 0, tuple((key, _fork_engine(engine)) for key, engine in self._seed), (), 0, ("origin", rejected)
         seeds, rows = self._checkpoints[anchor]
-        return anchor, tuple((key, _fork_engine(engine)) for key, engine in seeds), rows, anchor
+        return anchor, tuple((key, _fork_engine(engine)) for key, engine in seeds), rows, anchor, ("memory", rejected)
 
     def seek(self, target, *, cancelled=None, validate_result=None):
         """Commit cursor, output, and admitted checkpoints only after result validation."""
@@ -307,7 +370,7 @@ class PineReplaySession:
             raise PineError("Replay seek falls outside its source")
         if cancelled is not None and cancelled():
             raise ReplayCancelled("Replay seek cancelled")
-        start, engines, rows, restored = self._best(target)
+        start, engines, rows, restored, restore_status = self._best(target, cancelled)
         checkpoints, weights = self._checkpoints.copy(), self._checkpoint_weights.copy()
         try:
             for index in range(start, target):
@@ -341,6 +404,7 @@ class PineReplaySession:
         self._checkpoints, self._checkpoint_weights = checkpoints, weights
         self._cursor, self._rows, self._engine = target, rows, engines
         self._position_valid = True
+        self._restore_status = restore_status
         if target == self.length:
             self.pause()
         return frame

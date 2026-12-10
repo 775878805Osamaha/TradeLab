@@ -18,3 +18,9 @@ This subset covers ASCII labels, middle dot, nonbreaking space and ellipsis,
 not all Unicode text. During the isolated widget test only, the existing
 time ruler's requested Roboto name is bound to the test face. This is a
 readable deterministic witness, not a production or TradingView font claim.
+
+TradeLab Witness Arabic is a separate renamed OFL subset of Debian's
+Noto Sans Arabic Regular, source SHA-256
+`504d7407d86875acf7d04dfaa0fd7524d0b8797723bc4aa18022f29db25b0b6e`.
+Use the same script with `--arabic`. It covers the isolated price/time QA
+phrases; it is not an application localization font.
