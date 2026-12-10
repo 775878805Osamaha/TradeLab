@@ -21,7 +21,7 @@ def design(bar_costs, restore_cost, *, span, baseline_stride=32):
 
     Keep each baseline first anchor and the terminal cursor. Additional anchors
     are redistributed only within the same pack, using a prefix sum of actual
-    measured per-bar work and one empirical restore bound per pack. We account
+    measured per-bar work and one empirical restore estimate per pack. We account
     for the cross-pack gap and reject moving a boundary anchor; no eviction or
     assumption about encoded sizes. Costs are times, not exposed Pine state.
     """

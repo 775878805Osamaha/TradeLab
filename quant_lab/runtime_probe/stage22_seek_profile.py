@@ -15,7 +15,7 @@ from time import perf_counter, process_time
 from pine_replay_acceptance import load_ahv
 from pine_replay_durable_acceptance import state_sha
 from pine_replay_segment_acceptance import _layout
-from pine_replay_session import PineReplaySession
+from pine_replay_session import PineReplaySession, ReplayFrame
 
 
 _TAGS = {
@@ -70,7 +70,15 @@ def profile_call(call):
         active = stack[-1]
         accrued[active] += now-at
         if event == "call":
-            stack.append(category(frame.f_code) or active)
+            parent = frame.f_back
+            # A direct deepcopy from seek is the published frame copy, not
+            # the checkpoint clone or TA snapshot. ReplayFrame.__init__ is
+            # generated; identify its exact class and direct caller.
+            constructor = frame.f_code.co_name == "__init__" and type(frame.f_locals.get("self")) is ReplayFrame
+            copy_frame = (frame.f_code.co_name == "deepcopy"
+                          and frame.f_code.co_filename.rsplit("/", 1)[-1] == "copy.py")
+            final = (constructor or copy_frame) and parent is not None and parent.f_code is PineReplaySession.seek.__code__
+            stack.append("final_frame_construction" if final else category(frame.f_code) or active)
         elif event == "return":
             stack.pop()
         # Python/C library calls inherit their current exclusive domain.
