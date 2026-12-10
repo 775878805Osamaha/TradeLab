@@ -139,6 +139,8 @@ void main() {
           mode: mode,
           replayPlayback: replay,
           cursorExclusive: cursor,
+          navigationWitness: true,
+          drawingWitness: true,
           onReplayFrame: (value) => observed = value,
         ),
       ),
@@ -225,6 +227,18 @@ void main() {
           find.byType(PineChartOverlay).evaluate().length == 2,
     );
     expect(find.text('Replay السببي: 1 / 4'), findsOneWidget);
+    expect(find.byTooltip('Trend line'), findsOneWidget);
+    expect(
+      tester
+          .widget<IconButton>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is IconButton && widget.tooltip == 'Trend line',
+            ),
+          )
+          .onPressed,
+      isNotNull,
+    );
     for (final overlay in tester.widgetList<PineChartOverlay>(
       find.byType(PineChartOverlay),
     )) {
@@ -246,6 +260,7 @@ void main() {
     expect(find.text('TEST:OTHER · 5'), findsOneWidget);
     expect(find.byType(Slider), findsNothing);
     expect(find.byType(PineChartOverlay), findsNothing);
+    expect(find.byTooltip('Trend line'), findsNothing);
     expect(
       await tester.runAsync(() async => (await store.load()).scripts.length),
       2,

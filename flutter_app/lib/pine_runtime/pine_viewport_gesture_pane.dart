@@ -20,11 +20,13 @@ final class PineViewportGesturePane extends StatefulWidget {
     required this.candles,
     required this.plot,
     this.revealedOpenUtcMs = const [],
+    this.drawingWitness = false,
     this.initialViewport = const ChartViewport(rightMarginBars: 2),
   });
 
   final List<TradeCandle> candles;
   final PineViewportPlot plot;
+  final bool drawingWitness;
 
   /// Timestamps from the already revealed candle prefix, never an external clock.
   final List<int> revealedOpenUtcMs;
@@ -49,12 +51,33 @@ final class _PineViewportGesturePaneState
     widget.revealedOpenUtcMs,
     widget.candles.length,
   );
+  final _scaleMemo = ChartPriceScaleMemo();
+  (PineViewportPlot, ChartViewport, ChartPriceScale, Size)? _plotKey;
+  Widget? _cachedPlot;
+
+  Widget _plot(ChartPriceScale scale, Size size) {
+    final key = (widget.plot, _viewport, scale, size);
+    if (_plotKey != key) {
+      _cachedPlot = RepaintBoundary(child: widget.plot(_viewport, scale, size));
+      _plotKey = key;
+    }
+    return _cachedPlot!;
+  }
+
+  bool _drawing = false;
+  PineWitnessAnchor? _pending;
+  List<PineWitnessTrend> _drawings = const [];
   int? _inspectionIndex;
   double? _inspectionPrice;
 
   @override
   void didUpdateWidget(covariant PineViewportGesturePane oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.drawingWitness && !widget.drawingWitness) {
+      _drawing = false;
+      _pending = null;
+      _drawings = const [];
+    }
     if (!listEquals(oldWidget.revealedOpenUtcMs, widget.revealedOpenUtcMs) ||
         oldWidget.candles.length != widget.candles.length) {
       _axisTimes = PineWitnessTimeAxis.validated(
@@ -81,6 +104,7 @@ final class _PineViewportGesturePaneState
     _manualPrice = null;
     _inspectionIndex = null;
     _inspectionPrice = null;
+    _pending = null;
     _endGesture();
   }
 
@@ -103,8 +127,76 @@ final class _PineViewportGesturePaneState
     _inspectionPrice = pick.index != null ? scale.price(point.dy) : null;
   }
 
+  void _tap(Offset point, Size plot, ChartPriceScale scale) {
+    if (!_drawing) {
+      _inspect(point, plot, scale);
+      return;
+    }
+    if (!point.isFinite || !(Offset.zero & plot).contains(point)) return;
+    final next = PineWitnessTrend.pick(
+      point,
+      _axisTimes,
+      _viewport,
+      scale,
+      plot,
+    );
+    if (next == null) return;
+    final first = _pending;
+    if (first == null) {
+      _pending = next;
+    } else if (first != next) {
+      _drawings = [..._drawings, PineWitnessTrend(first, next)];
+      _pending = null;
+      _drawing = _drawings.length < 64;
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) {
+    final pane = _buildPane(context);
+    if (!widget.drawingWitness) return pane;
+    return Column(
+      children: [
+        SizedBox(
+          height: 44,
+          child: Row(
+            children: [
+              IconButton(
+                tooltip: 'Trend line',
+                isSelected: _drawing,
+                icon: const Icon(Icons.show_chart),
+                onPressed: _axisTimes.isEmpty || _drawings.length >= 64
+                    ? null
+                    : () => setState(() {
+                        _drawing = !_drawing;
+                        _pending = null;
+                      }),
+              ),
+              IconButton(
+                tooltip: 'Undo last drawing',
+                icon: const Icon(Icons.undo),
+                onPressed: _drawings.isEmpty && _pending == null
+                    ? null
+                    : () => setState(() {
+                        if (_pending != null) {
+                          _pending = null;
+                        } else {
+                          _drawings = _drawings.sublist(
+                            0,
+                            _drawings.length - 1,
+                          );
+                        }
+                      }),
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: pane),
+      ],
+    );
+  }
+
+  Widget _buildPane(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final plotSize = Size(
         box.maxWidth - PineViewportGesturePane.priceWidth,
@@ -116,9 +208,14 @@ final class _PineViewportGesturePaneState
           widget.candles.isEmpty)
         return const SizedBox.shrink();
       final count = widget.candles.length;
+      final manual = _manualPrice;
+      if (manual != null && manual.height != plotSize.height) {
+        // Match the pane height once, not on every overlay-only update.
+        _manualPrice = manual.withHeight(plotSize.height);
+      }
       final scale =
-          _manualPrice?.withHeight(plotSize.height) ??
-          ChartPriceScale.visible(
+          _manualPrice ??
+          _scaleMemo.valuesFor(
             widget.candles,
             _viewport,
             plotSize.width,
@@ -126,9 +223,19 @@ final class _PineViewportGesturePaneState
           );
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onDoubleTap: () => setState(_reset),
+        onDoubleTap: _drawing ? null : () => setState(_reset),
         onTapUp: (details) =>
-            setState(() => _inspect(details.localPosition, plotSize, scale)),
+            setState(() => _tap(details.localPosition, plotSize, scale)),
+        onLongPressStart: !widget.drawingWitness || _drawing
+            ? null
+            : (detail) => setState(
+                () => _inspect(detail.localPosition, plotSize, scale),
+              ),
+        onLongPressMoveUpdate: !widget.drawingWitness || _drawing
+            ? null
+            : (detail) => setState(
+                () => _inspect(detail.localPosition, plotSize, scale),
+              ),
         onScaleStart: (details) {
           final p = details.localFocalPoint;
           _kind = p.dy >= plotSize.height
@@ -201,8 +308,25 @@ final class _PineViewportGesturePaneState
               top: 0,
               width: plotSize.width,
               height: plotSize.height,
-              child: ClipRect(child: widget.plot(_viewport, scale, plotSize)),
+              child: ClipRect(child: _plot(scale, plotSize)),
             ),
+            if (widget.drawingWitness &&
+                (_drawings.isNotEmpty || _pending != null))
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _TrendPainter(
+                      _drawings,
+                      _pending,
+                      _axisTimes,
+                      _viewport,
+                      scale,
+                      plotSize,
+                      Theme.of(context).colorScheme.tertiary,
+                    ),
+                  ),
+                ),
+              ),
             IgnorePointer(
               child: CustomPaint(
                 painter: _Rulers(
@@ -363,4 +487,126 @@ final class _Rulers extends CustomPainter {
       !identical(axisTimes, old.axisTimes) ||
       inspectionIndex != old.inspectionIndex ||
       inspectionPrice != old.inspectionPrice;
+}
+
+/// Session-local annotation, based on the same transform used for candles.
+typedef PineWitnessAnchor = ({int openUtcMs, double price});
+
+final class PineWitnessTrend {
+  const PineWitnessTrend(this.first, this.last);
+  final PineWitnessAnchor first, last;
+
+  static PineWitnessAnchor? pick(
+    Offset point,
+    List<int> times,
+    ChartViewport viewport,
+    ChartPriceScale scale,
+    Size plot,
+  ) {
+    if (times.isEmpty ||
+        !point.isFinite ||
+        !(Offset.zero & plot).contains(point))
+      return null;
+    final index = viewport.indexAt(
+      x: point.dx,
+      plotWidth: plot.width,
+      candleCount: times.length,
+    );
+    final price = scale.price(point.dy);
+    return index == null || !price.isFinite
+        ? null
+        : (openUtcMs: times[index], price: price);
+  }
+
+  static Offset? project(
+    PineWitnessAnchor anchor,
+    List<int> times,
+    ChartViewport viewport,
+    ChartPriceScale scale,
+    Size plot,
+  ) {
+    int lo = 0, hi = times.length;
+    while (lo < hi) {
+      final m = (lo + hi) ~/ 2;
+      if (times[m] < anchor.openUtcMs) {
+        lo = m + 1;
+      } else {
+        hi = m;
+      }
+    }
+    if (lo == times.length || times[lo] != anchor.openUtcMs) return null;
+    final point = Offset(
+      viewport.chartX(
+        index: lo,
+        plotWidth: plot.width,
+        candleCount: times.length,
+      ),
+      scale.y(anchor.price),
+    );
+    return point.isFinite ? point : null;
+  }
+
+  (Offset, Offset)? endpoints(
+    List<int> times,
+    ChartViewport viewport,
+    ChartPriceScale scale,
+    Size plot,
+  ) {
+    final a = project(first, times, viewport, scale, plot);
+    final b = project(last, times, viewport, scale, plot);
+    // Hide the whole annotation if either endpoint is not in the revealed
+    // history. Never substitute the last bar or extrapolate a future endpoint.
+    return a == null || b == null ? null : (a, b);
+  }
+}
+
+final class _TrendPainter extends CustomPainter {
+  const _TrendPainter(
+    this.lines,
+    this.pending,
+    this.times,
+    this.viewport,
+    this.scale,
+    this.plot,
+    this.color,
+  );
+  final List<PineWitnessTrend> lines;
+  final PineWitnessAnchor? pending;
+  final List<int> times;
+  final ChartViewport viewport;
+  final ChartPriceScale scale;
+  final Size plot;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & plot);
+    final ink = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+    for (final line in lines) {
+      if (line.endpoints(times, viewport, scale, plot) case (
+        final a,
+        final b,
+      )) {
+        canvas.drawLine(a, b, ink);
+      }
+    }
+    if (pending case final anchor?) {
+      final p = PineWitnessTrend.project(anchor, times, viewport, scale, plot);
+      if (p != null) canvas.drawCircle(p, 3, ink);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _TrendPainter old) =>
+      !identical(lines, old.lines) ||
+      pending != old.pending ||
+      !identical(times, old.times) ||
+      viewport != old.viewport ||
+      scale != old.scale ||
+      plot != old.plot ||
+      color != old.color;
 }

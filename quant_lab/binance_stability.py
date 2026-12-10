@@ -16,7 +16,13 @@ def quantiles(samples):
             "p95":round(sorted(samples)[math.ceil(len(samples)*.95)-1],3),
             "max":round(max(samples),3)}
 
+class SnapshotProxyRefusal(HTTPError):
+    """Explicit CONNECT refusal, not a retryable origin HTTP response."""
+
+
 def _provider_restriction(exc):
+    if isinstance(exc, SnapshotProxyRefusal):
+        return True
     if isinstance(exc, HTTPError):
         code, headers = exc.code, exc.headers
     elif type(exc).__name__ in ("InvalidStatus", "InvalidProxyStatus"):
@@ -76,6 +82,8 @@ def _snapshot_sequence_floor(first, gate):
 
 def _retry_snapshot_error(exc):
     """Ignore neither provider limits nor permanent transport/protocol errors."""
+    if _provider_restriction(exc):
+        return False
     if isinstance(exc, SnapshotBehindStream):
         return True
     if isinstance(exc, HTTPError):
@@ -180,7 +188,8 @@ async def _close_quote_before_transport_exit(connect, gate, record):
             record("quote_revoked_before_transport_exit")
 
 
-async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000, catch_up=False):
+async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000, catch_up=False,
+                  repair_floor=None):
     if connect is None:
         connect = lambda: websocket_public(23, symbol=gate.symbol)
     if snapshot is None:
@@ -210,6 +219,8 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000, 
                 record("first_websocket_diff")
                 phase="first_diff_validate"
                 minimum_snapshot = _snapshot_sequence_floor(first, gate)
+                if repair_floor is not None:
+                    minimum_snapshot = max(minimum_snapshot, _bounded_sequence(repair_floor))
                 report["snapshot_sequence_floor"] = minimum_snapshot
                 phase="rest_snapshot"
                 record("rest_snapshot_start")
@@ -269,6 +280,8 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000, 
                         continue
                     if result!="applied":
                         report["status"]=result
+                        if result == "sequence_gap":
+                            report["failed_diff_sequence"] = _bounded_sequence(event["u"])
                         if gate.reason_detail is not None:
                             report["gate_detail"]=gate.reason_detail
                         break

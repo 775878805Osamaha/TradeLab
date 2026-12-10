@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import errno
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import time
 
 ABI = "arm64-v8a"
 PIN = "0c65a339819d53e91711688916bff825e2fece3d180bd22b7dee47775bed8b2d"
+HOST_MANIFEST_SHA256 = "3775a392b2684c87d5401607f8b519faa4b1f1a7d2f84b39140755532006f60c"
 PRIVATE_HOME = re.compile(r"/data/(?:data|user/[0-9]+)/com\.termux/files/home")
 GETPROP = "/system/bin/getprop"
 MAX_RESPONSE = 1 << 20
@@ -36,6 +38,8 @@ DIRECT_HINTS = {
     "DIRECT_ORACLE_MISMATCH": "The synthetic result did not match the pinned reference. No receipt was written.",
     "DIRECT_OUTPUT_EXISTS": "A previous output folder already exists. No existing receipt was overwritten.",
     "DIRECT_OUTPUT_NOT_PRIVATE": "The output path is not a regular private test directory.",
+    "DIRECT_HOST_INTEGRITY_FAILED": "The original helper files no longer match the verified download.",
+    "DIRECT_ISOLATED_PYTHON_REQUIRED": "Start the launcher with python -I.",
     "DIRECT_VERIFIED_HOST_REQUIRED": "The existing verified host modules could not be found.",
 }
 
@@ -56,6 +60,44 @@ def checked_root() -> Path:
             or root.name != "TradeLab_Android_Native_CLI" or root.stat().st_uid != uid):
         raise DirectError("DIRECT_BUNDLE_DIRECTORY_REQUIRED")
     return root
+
+
+def verify_host(root: Path) -> Path:
+    """Authenticate *before* importing any bundle-supplied Python module."""
+    manifest = root / "SHA256SUMS.txt"
+    host = root / "host"
+    if manifest.is_symlink() or not manifest.is_file() or host.is_symlink() or not host.is_dir():
+        raise DirectError("DIRECT_VERIFIED_HOST_REQUIRED")
+    with manifest.open("rb") as stream:
+        raw = stream.read((256 << 10) + 1)
+    if len(raw) > 256 << 10 or hashlib.sha256(raw).hexdigest() != HOST_MANIFEST_SHA256:
+        raise DirectError("DIRECT_HOST_INTEGRITY_FAILED")
+    hashes = {}
+    for line in raw.decode("ascii").splitlines():
+        digest, name = line.split("  ", 1)
+        if name.startswith("host/"):
+            hashes[name] = digest
+    found = set()
+    for folder, dirs, files in os.walk(host, followlinks=False):
+        for dirname in dirs:
+            if (Path(folder) / dirname).is_symlink():
+                raise DirectError("DIRECT_HOST_INTEGRITY_FAILED")
+        # The fresh private cache prefix used by main makes existing bytecode inert.
+        dirs[:] = [d for d in dirs if d != "__pycache__"]
+        for filename in files:
+            path = Path(folder) / filename
+            name = path.relative_to(root).as_posix()
+            if path.is_symlink() or not path.is_file() or name not in hashes:
+                raise DirectError("DIRECT_HOST_INTEGRITY_FAILED")
+            with path.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            if digest != hashes[name]:
+                raise DirectError("DIRECT_HOST_INTEGRITY_FAILED")
+            found.add(name)
+    module_root = host / "quant_lab"
+    if not hashes or found != hashes.keys() or not module_root.is_dir():
+        raise DirectError("DIRECT_HOST_INTEGRITY_FAILED")
+    return module_root
 
 
 def android_context() -> dict:
@@ -189,14 +231,15 @@ def main() -> None:
     parser.add_argument("action", choices=("check", "run"))
     args = parser.parse_args()
     try:
+        if not sys.flags.isolated:
+            raise DirectError("DIRECT_ISOLATED_PYTHON_REQUIRED")
         root = checked_root()
-        # The launcher also works as a standalone downloaded add-on.
-        # Resolve host imports only from the user's previously verified bundle.
-        host = root / "host/quant_lab"
-        if not host.is_dir() or host.resolve() != host:
-            raise DirectError("DIRECT_VERIFIED_HOST_REQUIRED")
-        sys.path.insert(0, str(host))
-        result = execute(args.action, root)
+        host = verify_host(root)
+        with tempfile.TemporaryDirectory(prefix=".direct-pycache-", dir=root) as cache:
+            sys.pycache_prefix = cache
+            sys.dont_write_bytecode = True
+            sys.path.insert(0, str(host))
+            result = execute(args.action, root)
     except DirectError as error:
         code = str(error)
         parser.exit(2, f"{code} - {DIRECT_HINTS.get(code, 'Direct test did not complete.')}\n")

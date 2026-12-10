@@ -33,12 +33,12 @@ def _digest(tick, receipt, drawings):
     return sha256(encode(to_wire((tick, receipt, drawings)))).hexdigest()
 
 
-def load_ahv(fixture_dir, extension, source_path):
+def load_ahv(fixture_dir, extension, source_path, *, input_resolver=native_inputs):
     """Use frozen contexts and native settings, omitting a future viewport."""
     raw = checked_bytes(source_path, "source")
     source = raw.decode()
     workbook = "Native_AHV10_Official_Strategy_Report.xlsx"
-    inputs = native_inputs(checked_bytes(fixture_dir / workbook, workbook), source)
+    inputs = input_resolver(checked_bytes(fixture_dir / workbook, workbook), source)
     observer = "Native_AHV10_Observer_297.csv"
 
     def convert(seq):

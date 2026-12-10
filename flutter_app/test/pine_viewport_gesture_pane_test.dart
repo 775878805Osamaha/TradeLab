@@ -92,6 +92,185 @@ void main() {
     expect(PineWitnessTimeAxis.label(times, 2), '#2');
   });
 
+  test('trend uses the same source transforms and hides unrevealed ends', () {
+    const viewport = ChartViewport(barWidth: 12);
+    const scale = ChartPriceScale(80, 120, 100);
+    const plot = Size(50, 100);
+    const times = [10, 20, 30];
+    final a = PineWitnessTrend.pick(
+      const Offset(20, 25),
+      times,
+      viewport,
+      scale,
+      plot,
+    );
+    final b = PineWitnessTrend.pick(
+      const Offset(44, 75),
+      times,
+      viewport,
+      scale,
+      plot,
+    );
+    final trend = PineWitnessTrend(a!, b!);
+    expect(a, (openUtcMs: 10, price: 110.0));
+    expect(b, (openUtcMs: 30, price: 90.0));
+    expect(trend.endpoints(times, viewport, scale, plot), (
+      const Offset(20, 25),
+      const Offset(44, 75),
+    ));
+    expect(trend.endpoints(const [10, 20], viewport, scale, plot), isNull);
+    expect(
+      trend.endpoints(const [100, 200, 300], viewport, scale, plot),
+      isNull,
+    );
+    expect(
+      PineWitnessTrend.pick(const Offset(2, 40), times, viewport, scale, plot),
+      isNull,
+    );
+  });
+
+  for (final dark in [false, true]) {
+    final theme = dark ? 'dark' : 'light';
+    testWidgets('opt-in trend line paints, undoes and fences Replay ($theme)', (
+      tester,
+    ) async {
+      const surface = ValueKey('draw-repaint');
+      var count = rows.length;
+      var contextId = 'BINANCE:BTCUSDT/5';
+      var tools = true;
+      var plotBuilds = 0;
+      Future<void> scene() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(
+              brightness: dark ? Brightness.dark : Brightness.light,
+            ),
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: RepaintBoundary(
+                key: surface,
+                child: SizedBox(
+                  width: 480,
+                  height: 300,
+                  child: Scaffold(
+                    body: PineViewportGesturePane(
+                      key: ValueKey(contextId),
+                      candles: rows.take(count).toList(growable: false),
+                      revealedOpenUtcMs: opens
+                          .take(count)
+                          .toList(growable: false),
+                      drawingWitness: tools,
+                      plot: (v, p, s) {
+                        plotBuilds++;
+                        return CustomPaint(
+                          painter: _CandleFrame(
+                            rows.take(count).toList(),
+                            v,
+                            p,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<String> pixels([String? capture]) async {
+        String? digest;
+        await tester.runAsync(() async {
+          final boundary = tester.renderObject<RenderRepaintBoundary>(
+            find.byKey(surface),
+          );
+          final image = await boundary.toImage();
+          try {
+            if (capture != null && output != null) {
+              final png = await image.toByteData(
+                format: ui.ImageByteFormat.png,
+              );
+              File('$output/$theme-trend-$capture.png')
+                  .writeAsBytesSync(Uint8List.sublistView(png!));
+            }
+            final data = await image.toByteData();
+            final bytes = Uint8List.sublistView(data!);
+            // Ignore the toolbar where the button's enabled state also changes.
+            digest = sha256
+                .convert(bytes.sublist(image.width * 44 * 4))
+                .toString();
+          } finally {
+            image.dispose();
+          }
+        });
+        return digest!;
+      }
+
+      Future<void> tool(String label) async {
+        await tester.tap(find.byTooltip(label));
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> draw() async {
+        await tool('Trend line');
+        await tester.tapAt(const Offset(170, 135));
+        await tester.pumpAndSettle();
+        await tester.tapAt(const Offset(300, 180));
+        await tester.pumpAndSettle();
+      }
+
+      await scene();
+      final base = await pixels('base');
+      final buildsBefore = plotBuilds;
+      await draw();
+      expect(
+        plotBuilds,
+        buildsBefore,
+        reason: 'annotations do not rebuild Pine/candle projections',
+      );
+      final drawn = await pixels('line');
+      expect(drawn, isNot(base));
+      // Compare with a clean pane on the exact short prefix.
+      count = rows.length - 30;
+      await scene();
+      final rewind = await pixels('rewind');
+      count = rows.length;
+      await scene();
+      expect(await pixels(), drawn);
+      await tool('Undo last drawing');
+      expect(await pixels(), base);
+      count = rows.length - 30;
+      await scene();
+      expect(await pixels(), rewind);
+
+      count = rows.length;
+      await scene();
+      await draw();
+      contextId = 'BINANCE:BTCUSDT/15';
+      await scene();
+      expect(await pixels(), base);
+      final buildsBeforeInspect = plotBuilds;
+      final hold = await tester.startGesture(const Offset(180, 155));
+      await tester.pump(const Duration(milliseconds: 550));
+      final inspected = await pixels();
+      expect(inspected, isNot(base));
+      await hold.moveBy(const Offset(40, 28));
+      await tester.pump();
+      expect(await pixels('crosshair-drag'), isNot(inspected));
+      expect(
+        plotBuilds,
+        buildsBeforeInspect,
+        reason: 'crosshair motion must not rebuild Pine/candle projections',
+      );
+      await hold.up();
+      tools = false;
+      await scene();
+      expect(find.byTooltip('Trend line'), findsNothing);
+    });
+  }
+
   for (final dark in [false, true]) {
     final theme = dark ? 'dark' : 'light';
     testWidgets(

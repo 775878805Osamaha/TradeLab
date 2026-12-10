@@ -12,7 +12,7 @@ from urllib.error import HTTPError
 from binance_combined_research import _strict_keys, combined_hold, subscription_names, websocket_combined
 from binance_live_smoke import MAX_BYTES, ms_now
 from binance_network_diagnostics import classify, observed_phase_durations, redact_phase_trace
-from binance_stability import _provider_restriction, probe_parameters, summarize
+from binance_stability import SnapshotProxyRefusal, _provider_restriction, probe_parameters, summarize
 from spot_feed import SpotDepthGate
 
 
@@ -67,10 +67,6 @@ async def run_curl(args):
                     pass
             await proc.communicate()
             raise
-
-
-class SnapshotProxyRefusal(HTTPError):
-    """The shared proxy explicitly refused CONNECT, not a retryable provider 5xx."""
 
 
 def project_curl(code, out, trace):
@@ -257,7 +253,7 @@ def _recoverable_shared_hold(hold, count):
 
 async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                          runner=run_curl, pause=asyncio.sleep, deadline_policy="legacy",
-                         recover_once=False):
+                         recover_once=False, repair_gap_once=False):
     # Preserve Stage19 thresholds. Accept up to four independent holds in
     # this opt-in experiment only; no baseline default or source changes.
     rest_deadline(deadline_policy)
@@ -271,6 +267,15 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
     blocked = asyncio.Event()
     reports, blackouts = [], []
     recovered = False
+    symbol_repair_taken = False
+
+    def take_symbol_repair():
+        nonlocal symbol_repair_taken
+        if symbol_repair_taken or blocked.is_set():
+            return False
+        symbol_repair_taken = True
+        return True
+
     for i, seconds in enumerate(holds):
         if blocked.is_set():
             break
@@ -293,11 +298,13 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                     return await attributed_snapshot(symbol, depth, audit, runner=runner,
                                                      deadline_policy=deadline_policy)
                 except HTTPError as e:
-                    if isinstance(e, SnapshotProxyRefusal) or _provider_restriction(e):
+                    if _provider_restriction(e):
                         blocked.set()
                     raise
 
             options = {"catch_up": True} if recover_once else {}
+            if repair_gap_once:
+                options["take_symbol_repair"] = take_symbol_repair
             hold = await combined_hold(gates, seconds, connect=connection, snapshot=snapshot,
                                        blocked=blocked, **options)
             boundary = last_websocket_boundary(wire)
@@ -344,6 +351,8 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                 "all_wire_attempts_passed": (not recovered and
                     all(g["all_sessions_passed"] for g in gates_ok.values()))}
                if recover_once else {}),
+            **({"symbol_repair_policy": "one_gap_repair_per_experiment_on_existing_wire",
+                "same_wire_symbol_repairs_started": int(symbol_repair_taken)} if repair_gap_once else {}),
             "all_sessions_passed": all(g["all_sessions_passed"] for g in gates_ok.values())}
 
 
@@ -358,13 +367,15 @@ def main():
                         help="opt-in response budget trial; default and setup cap unchanged")
     parser.add_argument("--recover-once", action="store_true",
                         help="opt-in private catch-up and at most one new official wire per run")
+    parser.add_argument("--repair-gap-once", action="store_true",
+                        help="opt-in one affected-symbol REST bootstrap after a sequence gap")
     a = parser.parse_args()
     if a.receipt.exists():
         parser.error("receipt must not already exist")
     try:
         result = asyncio.run(attributed_run(a.symbols, a.hold_seconds, a.disconnect_seconds,
                                             depth=a.snapshot_depth, deadline_policy=a.rest_deadline,
-                                            recover_once=a.recover_once))
+                                            recover_once=a.recover_once, repair_gap_once=a.repair_gap_once))
     except ValueError as exc:
         parser.error(str(exc))
     data = json.dumps(result, indent=2)

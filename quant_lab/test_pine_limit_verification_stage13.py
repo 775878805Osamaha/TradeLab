@@ -64,15 +64,15 @@ class PriceLimitVerificationTests(unittest.TestCase):
                 book.submit(PriceOrder("a", "buy", "limit", 1, 0, limit=level), process_on_close=close)
             self.assertIsNone(book.pending)
 
-    def test_stop_market_unchanged_and_bracket_limit_explicitly_refused(self):
+    def test_stop_market_unchanged_and_verified_bracket_admitted(self):
         b = PineBroker(StrategyConfig(tick_size=".25", limit_verification_ticks=5, slippage_ticks=1))
         b.on_bar_open(0, 100)
         b.entry("a", "long", stop=102)
         b.on_bar_close(0, 100)
         f = b.on_bar_open(1, 100, high=105, low=97, close=104)
         self.assertEqual(f.price, D("102.25"))
-        with self.assertRaisesRegex(PineBrokerError, "bracket exits"):
-            b.exit("x", "a", stop=99, limit=107)
+        self.assertTrue(b.exit("x", "a", stop=99, limit=107))
+        self.assertTrue(b.cancel("x"))
         self.assertEqual(b.pending_orders, ())
         self.assertTrue(b.exit("x", "a", stop=99))
 

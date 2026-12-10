@@ -64,13 +64,28 @@ _EXPRESSION_NAMES_V6 = _expression_names(COLOR_CONSTANTS)
 
 
 
-def _static_input_child(expr):
-    """The narrowly pure subset avoids skipping live scope or nested calls."""
-    if expr.tag in ("lit", "number"):
-        return True
-    if expr.tag in ("kw", "tuple") or expr.tag == "unary" and expr.value in ("+", "-"):
-        return all(map(_static_input_child, expr.args))
-    return False
+def _input_dependencies(args, expression_names):
+    """A small pure input-expression plan; every free local is guarded.
+
+    No calls, history, field/accessor evaluation or mutable input argument
+    can reach the cache. Binding values are sampled on the executing bar.
+    """
+    ordered = {}
+    def safe(expr):
+        if expr.tag in ("lit", "number"):
+            return True
+        if expr.tag == "name":
+            name = expr.value
+            if "." not in name and name not in expression_names:
+                ordered[name] = None
+                return True
+        if expr.tag in ("kw", "tuple") or expr.tag == "unary" and expr.value in ("+", "-"):
+            return all(map(safe, expr.args))
+        return False
+    # Preserve the dynamic active-flag validation path.
+    if any(arg.tag == "kw" and arg.value == "active" and arg.args[0].tag == "name" for arg in args):
+        return None
+    return tuple(ordered) if all(map(safe, args)) else None
 
 
 @dataclass(frozen=True)
@@ -145,10 +160,17 @@ def binary(op, a, b, t):
         # no data. A literal na operand is rejected by the frontend.
         if a is None or b is None:
             return False
-        if not (number(a) and number(b) or type(a) is type(b) and type(a) in (bool, str, PineColor) and op in {"==", "!="}):
-            raise t.error("unsupported comparison operand types")
-        if number(a) and number(b) and (type(a) is float or type(b) is float):
+        # Classify operands once. Preserve exact i64 range checks, nine
+        # decimal comparison rounding for floats, and bool/non-numeric rules.
+        at, bt = type(a), type(b)
+        if at is int and bt is int:
+            if not (-9223372036854775808 <= a < 9223372036854775808
+                    and -9223372036854775808 <= b < 9223372036854775808):
+                raise t.error("unsupported comparison operand types")
+        elif number(a) and number(b):
             a,b=round(float(a),9),round(float(b),9)
+        elif not (at is bt and at in (bool, str, PineColor) and op in {"==", "!="}):
+            raise t.error("unsupported comparison operand types")
         return COMPARE[op](a, b)
     if a is None or b is None:
         if all(x is None or number(x) for x in (a, b)):
@@ -191,8 +213,10 @@ class PineRuntime:
         self.program = compile_pine(source) if _program is None else _program
         self._v5 = self.program.version == 5
         self._numeric_literals = {}
+        self._function_parameters = {}
         # Pointer-keyed like the compiled source; never part of checkpoint data.
-        # Store only exact immutable scalar overrides and validated results.
+        # Store only exact immutable scalar dependencies, overrides and results.
+        self._input_dependency_plans = {}
         self._literal_input_cache = {}
         self.measure_operations=False
         self.last_operation_counts=None
@@ -381,6 +405,9 @@ class PineRuntime:
         self.drawing_limits={k:v for k,v in self.program.indicator_options if k.endswith("_count")}
         self.functions={}
         for f in self.program.functions:
+            parameters = tuple(n for n, _, _ in f.body)
+            direct = len(set(parameters)) == len(parameters) and all(kind is None for _, kind, _ in f.body)
+            self._function_parameters[(f.token.line, f.token.column)] = (parameters, direct)
             self.functions.setdefault((f.mode,f.name),[]).append(f)
         self.schema = {stmt.expr.value: stmt.body for stmt in self.program.types}
         scalar_dtypes = frozenset(("int", "float", "bool", "string"))
@@ -916,32 +943,40 @@ class PineRuntime:
             if measured is not None:
                 measured["user_dispatches"]=measured.get("user_dispatches",0)+1
             nonlocal function_depth
-            selected=[]
-            for f in candidates:
-                names=[n for n,_,_ in f.body]
-                try:
-                    given=bind_args(pos,kws,names)
-                    bound={}
-                    quality=0
-                    for name,kind,default in f.body:
-                        if name not in given and default is None:
-                            raise ValueError("missing argument")
-                        v=given[name] if name in given else evaluate(default)
-                        if kind is None:
-                            quality+=2
-                            bound[name]=v
-                        else:
-                            quality+=infer(v)!=kind
-                            bound[name]=typed(v,kind,t)
-                    selected.append((quality,f,bound))
-                except (ValueError,OverflowError):
-                    continue
-            selected.sort(key=lambda r:r[0])
-            if not selected and fallback:
-                return MISSING
-            if not selected or len(selected)>1 and selected[0][0]==selected[1][0]:
-                raise t.error("no unique matching user overload")
-            _,f,binding=selected[0]
+            first = candidates[0]
+            names, direct = self._function_parameters[(first.token.line, first.token.column)]
+            # Fully supplied unique untyped targets cannot hit overload,
+            # default-expression or typed-binding logic. Scope/restore and
+            # observable parameter history below remain shared.
+            if len(candidates) == 1 and direct and not kws and len(pos) == len(names):
+                f, binding = first, dict(zip(names, pos))
+            else:
+                selected=[]
+                for f in candidates:
+                    names,_=self._function_parameters[(f.token.line, f.token.column)]
+                    try:
+                        given=bind_args(pos,kws,names)
+                        bound={}
+                        quality=0
+                        for name,kind,default in f.body:
+                            if name not in given and default is None:
+                                raise ValueError("missing argument")
+                            v=given[name] if name in given else evaluate(default)
+                            if kind is None:
+                                quality+=2
+                                bound[name]=v
+                            else:
+                                quality+=infer(v)!=kind
+                                bound[name]=typed(v,kind,t)
+                        selected.append((quality,f,bound))
+                    except (ValueError,OverflowError):
+                        continue
+                selected.sort(key=lambda r:r[0])
+                if not selected and fallback:
+                    return MISSING
+                if not selected or len(selected)>1 and selected[0][0]==selected[1][0]:
+                    raise t.error("no unique matching user overload")
+                _,f,binding=selected[0]
             if function_depth>=16:
                 raise t.error("user function exceeds call depth")
             hidden=set(local_keys)|set(binding)
@@ -1328,8 +1363,13 @@ class PineRuntime:
                         key = id(e)
                         entry = self._literal_input_cache.get(key)
                         if entry is not None:
-                            location, title, previous, result = entry
-                            if self.inputs.get(location, self.inputs.get(title, MISSING)) is previous:
+                            location, title, previous, result, dependencies = entry
+                            if (self.inputs.get(location, self.inputs.get(title, MISSING)) is previous
+                                    and (not dependencies or
+                                         (current_value(dependencies[0][0], MISSING) is dependencies[0][1]
+                                          if len(dependencies) == 1 else
+                                          all(current_value(binding, MISSING) is value
+                                              for binding, value in dependencies)))):
                                 return result
                         args,kws=args_values(e.args,t)
                         title=kws.get("title",args[1] if len(args)>1 else "")
@@ -1337,8 +1377,16 @@ class PineRuntime:
                         override=self.inputs.get(location,self.inputs.get(title,MISSING) if isinstance(title,str) else MISSING)
                         result=call_input(name,args,kws,override)
                         if (type(title) is str and (override is MISSING or type(override) in _INPUT_CACHE_TYPES)
-                                and type(result) in _INPUT_CACHE_TYPES and all(map(_static_input_child,e.args))):
-                            self._literal_input_cache[key]=(location,title,override,result)
+                                and type(result) in _INPUT_CACHE_TYPES):
+                            names = self._input_dependency_plans.get(key, MISSING)
+                            if names is MISSING:
+                                names = self._input_dependency_plans[key] = _input_dependencies(e.args, expression_names)
+                            if names is not None:
+                                dependencies = tuple((binding, current_value(binding, MISSING))
+                                                     for binding in names)
+                                if all(type(value) in _INPUT_CACHE_TYPES or value is None
+                                       for _, value in dependencies):
+                                    self._literal_input_cache[key] = (location, title, override, result, dependencies)
                         return result
                     args,kws=args_values(e.args,t)
                     if prefix=="color":
@@ -1963,6 +2011,7 @@ class PineRuntime:
         except Exception:
             if journal is not None:
                 journal.rollback()
+                journal=None
             if drawing_previous is not None:
                 self.drawings.restore(drawing_previous)
             if table_previous is not None:
@@ -1981,6 +2030,10 @@ class PineRuntime:
                 self._committed_graph_index=graph_index
             else:
                 journal.rollback()
+            # Nested evaluator callbacks close over this cell and are cyclic.
+            # Retire the undo images and their prior identity set now; waiting
+            # for cyclic GC can retain several large, obsolete banks.
+            journal=None
         if confirmed:
             if broker is not None:
                 self.broker=broker
@@ -1995,18 +2048,27 @@ class PineRuntime:
                 self.committed_drawings=self.drawings.snapshot()
             for key,(sample,depth) in expression_samples.items():
                 if depth:
-                    self.expression_history.setdefault(key,deque(maxlen=depth)).append(sample)
+                    history = self.expression_history.get(key)
+                    if history is None:
+                        history = self.expression_history[key] = deque(maxlen=depth)
+                    history.append(sample)
             for name, incoming in current.items():
                 depth = self._depth.get(name, 0)
                 if depth and not isinstance(incoming,(PineArray,PineObject,PineMap,PineMatrix,PineDrawingRef,PineChartPoint)):
-                    self.history.setdefault(name, deque(maxlen=depth)).append(incoming)
+                    history = self.history.get(name)
+                    if history is None:
+                        history = self.history[name] = deque(maxlen=depth)
+                    history.append(incoming)
             self.persistent, self.last_close, self.pending = persistent, bar.time_close, None
             self._prior_chart_close = bar.close
             if route is not None:
                 self._committed_replay_route=route
             self.ta.update(ta_updates)
             for key,(sample,depth) in local_samples.items():
-                self.local_history.setdefault(key,deque(maxlen=depth)).append(sample)
+                history = self.local_history.get(key)
+                if history is None:
+                    history = self.local_history[key] = deque(maxlen=depth)
+                history.append(sample)
             self.last_open_width = bar.time_close-bar.time
             self.count += 1
         else:

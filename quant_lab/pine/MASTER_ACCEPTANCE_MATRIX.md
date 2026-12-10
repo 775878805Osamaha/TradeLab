@@ -4,13 +4,27 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 24](PINE_STAGE24_EVIDENCE.md). Prior evidence: [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 25](PINE_STAGE25_EVIDENCE.md). Prior evidence: [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
 existing chart**. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
+
+## Stage 25: current release gates
+
+| Gate | Implemented and verified scope | Remaining pass condition |
+| --- | --- | --- |
+| Android ARM64 synthetic native path | **Passed on owner's Samsung Android 13 / 4 KiB** using Termux direct without ADB. 906 pinned payload files, 41 probe files, 3 × 5 exact Linux frame projections and two cancellation modes. Original saved privately. | Separate 16 KiB, full Stage 25 engine/Flutter and worker lifecycle gates. |
+| Physical full-engine parity | Owner-only offline pack for frozen AHV, archived/historical Forever, Fractal geometry, and authenticated persistent Replay; validates against pinned Linux. Uses Termux CPython, not the older embedded C route. | Receive physical per-case receipts and compare RSS/CPU/wall/outputs; no APK authorized. |
+| Arbitrary indexed Replay | Exact causal oracle and format/caps retained. Faster write-side packing; guarded evaluator reduces repeated validation. | Requalify all 4,170 movements on integrated engine; report nonanchor disk p99 against **0.5 s**, zero hidden differences and separate cold time. |
+| Cold Replay | Fewer input evaluations without skipping any necessary bar. | Same-CPU 6,000-bar ABBA; distinguish shared-load contention from engine time, then verify physical UI and cancellation. |
+| Forever physical memory | Earlier disposal of expired rollback preimages. Archived results exact; no logical limit or live-state change. | Check full 10,944 historical bars and full-length physical RSS/time. 100,000 live-cell release guard still blocks; no new policy without Android evidence and consent. |
+| Pine and broker | Guarded v5/v6 absolute exit verification implementation and local tests; old TA/nested/amendment/OCA references remain scoped. | Fresh native positive/negative results for both Pine versions and MTF, intrabar fills and cross-asset margin; no paper-to-live authority. |
+| Isolated chart and Flutter | Trend-line and inspection interaction, confirmed-prefix fence, projection reuse, real Linux worker/editor/strategy/Replay journey; flags off. | Clean matching TradingView light/dark capture, Android motion, broader drawing/UI and physical worker recovery; production unchanged. |
+| Data sources | Controlled locally injected BTC gap recovered on actual Binance wire, ETH uninterrupted; natural adjacent recovery not proven. | Repeat long transports across real reconnects without stale display; authorized cTrader read-only session. Approved sources unchanged. |
+| AHV / Fractal / Forever acceptance | Frozen references unchanged. Model equality, visual styles and live intrabar behavior are independent gates. | Re-run integrated matching fixtures; native tick trajectory and styles remain separately unproven. |
 
 ## Stage 24: benchmark, navigation and device acceptance
 

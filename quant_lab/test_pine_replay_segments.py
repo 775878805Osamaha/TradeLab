@@ -60,6 +60,28 @@ class PackedCheckpointTests(unittest.TestCase):
                 self.assertEqual(meta.get(ROUTE, 64), a)
 
 
+    def test_writer_reuses_only_the_same_sealed_independent_base(self):
+        from pine_replay_checkpoint_segments import _index_base_chunks
+
+        rng = Random(53)
+        base = [rng.randrange(1_000_000) for _ in range(9000)]
+        changed = base[:]
+        changed[1500] = -319
+        with TemporaryDirectory() as tmp, ReplayCheckpointSegmentStore(
+                tmp, segment_span=64, binary_payload=True) as store:
+            with patch("pine_replay_checkpoint_segments._index_base_chunks",
+                       wraps=_index_base_chunks) as build:
+                store.put(ROUTE, 16, base)
+                store.put(ROUTE, 32, changed)
+                store.put(ROUTE, 48, base)
+                self.assertEqual(build.call_count, 1)
+                store.put(ROUTE, 80, base)
+                store.put(ROUTE, 96, changed)
+                self.assertEqual(build.call_count, 2)
+                self.assertEqual(store.get(ROUTE, 32), changed)
+                self.assertEqual(store.get(ROUTE, 48), base)
+                self.assertEqual(store.get(ROUTE, 96), changed)
+
     def test_delta_rejects_different_authenticated_base_with_same_route_and_cursor(self):
         rng = Random(52)
         base = [rng.randrange(1_000_000) for _ in range(9000)]

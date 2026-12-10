@@ -34,7 +34,9 @@ def _layout(path, length, mode):
 
 
 def _load_dataset(args):
-    bars, script, symbol, timeframe, pin = load_ahv(args.fixtures, args.extension, args.source)
+    resolver = getattr(args, "input_resolver", None)
+    kwargs = {} if resolver is None else {"input_resolver": resolver}
+    bars, script, symbol, timeframe, pin = load_ahv(args.fixtures, args.extension, args.source, **kwargs)
     return bars, script, symbol, timeframe, pin
 
 

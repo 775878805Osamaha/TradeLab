@@ -848,8 +848,6 @@ class PineBroker:
             s=self.config.tick_size*units
             if s<=0:
                 raise PineBrokerError("effective stop is outside the positive grid")
-        if limit is not None and self.config.limit_verification_ticks:
-            raise PineBrokerError("limit verification for bracket exits is unsupported")
         raw_limit = None if limit is None else _number(limit, "limit price")
         l = raw_limit
         if l is not None and l % self.config.tick_size:
@@ -864,6 +862,15 @@ class PineBroker:
                     or abs(l-grid) > tick/1_000_000):
                 raise PineBrokerError("market price outside instrument ticks")
             l = grid
+        verification_ticks = self.config.limit_verification_ticks
+        if l is not None and verification_ticks:
+            if p is None or order is not None or concurrent:
+                raise PineBrokerError("verified bracket limit requires one filled entry without competing orders")
+            if (l - self._mark) * direction <= 0:
+                raise PineBrokerError("verified bracket limit must be resting at submission")
+            if s is not None and (self._mark - s) * direction <= 0:
+                raise PineBrokerError("protective stop of verified bracket must be resting at submission")
+            _number(l + direction * verification_ticks * self.config.tick_size, "limit verification threshold")
         if s is None and l is None:
             raise PineBrokerError("strategy.exit requires an absolute stop or limit")
         if s is not None and l is not None and not (s<l if direction>0 else s>l):
@@ -1027,7 +1034,8 @@ class PineBroker:
             return None
         try:
             bar=HistoricalBar(index,opening,high,low,closing)
-            policy=PricePolicy(self.config.tick_size,self.config.slippage_ticks)
+            policy=PricePolicy(self.config.tick_size,self.config.slippage_ticks,
+                               self.config.limit_verification_ticks)
             matched=[]
             for kind,level in (("stop",b.stop),("limit",b.limit)):
                 if level is None:

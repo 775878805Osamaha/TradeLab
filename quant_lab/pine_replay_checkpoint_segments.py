@@ -17,7 +17,7 @@ import zlib
 
 from pine_replay_checkpoint_binary import decode_binary, encode_binary
 from pine_replay_checkpoint_codec import CheckpointCancelled, CheckpointError, check_cancelled
-from pine_replay_checkpoint_delta import compress, create_delta, restore_delta
+from pine_replay_checkpoint_delta import _delta_against_chunks, _index_base_chunks, compress, restore_delta
 from pine_replay_checkpoint_store import (
     ReplayCheckpointStore, _BLOCK, _MAX_SCAN, _NOFOLLOW, _TAG,
     _constant, _parse_float, _parse_int, _unique_items, _valid_id,
@@ -347,19 +347,22 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
                     if self.use_delta and cursor > base_cursor:
                         base_stamp = hmac.digest(self._key, records[base_cursor], "sha256")
                         cached = self._base_cache
-                        if cached is not None and cached[0] == base_stamp:
-                            base_data = cached[1]
-                        else:
+                        if cached is None or cached[0] != base_stamp:
+                            # Keep one private index, only for the currently
+                            # authenticated independent base. Never use it on reads,
+                            # repairs, or another sealed record.
+                            self._base_cache = None
                             base_data, nested = self._read_record(
                                 fd, {base_cursor: pos[base_cursor]}, provenance, base_cursor, cancelled)
                             if nested:
                                 raise CheckpointError("packed checkpoint base is not independent")
-                            self._base_cache = (base_stamp, base_data, sha256(base_data).digest())
-                        delta, copied = create_delta(base_data, raw, cancelled, binary=self.binary_payload)
+                            chunks = _index_base_chunks(base_data, cancelled, self.binary_payload)
+                            cached = self._base_cache = (base_stamp, chunks, sha256(base_data).digest())
+                        delta, copied = _delta_against_chunks(cached[1], raw, cancelled, self.binary_payload)
                         packed = compress(delta, cancelled)
                         if len(packed) < len(full):
                             entry = self._seal(provenance, cursor, base_cursor, len(raw), len(delta), packed,
-                                               base_sha=self._base_cache[2])
+                                               base_sha=cached[2])
                             shared = copied
                 finally:
                     os.close(fd)

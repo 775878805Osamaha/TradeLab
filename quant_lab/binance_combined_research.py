@@ -101,16 +101,15 @@ class _Subscription:
 
     @asynccontextmanager
     async def connect(self):
-        try:
-            yield self
-        finally:
-            self.active = False
+        yield self
 
 
-async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_now, catch_up=False):
+async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_now, catch_up=False,
+                        take_symbol_repair=None):
     """Each symbol has its own REST bootstrap/book/sequence gate over one wire.
 
-    Failure of a symbol's sequence gate ends that symbol. Failure of the
+    A sequence gap revokes that symbol. Opt-in repair can bootstrap a new
+    generation on the same uninterrupted and bounded wire. Failure of the
     shared wire or a provider restriction revokes every quote synchronously.
     Never silently drop frames or switch routes on failure.
     """
@@ -143,12 +142,35 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
             await asyncio.sleep(0)
 
     async def one(symbol):
+        pipe = pipes[symbol]
+        gate = gates[symbol]
         options = {"catch_up": True} if catch_up else {}
-        result = await session(gates[symbol], seconds, connect=pipes[symbol].connect,
-                               snapshot=lambda: snapshot(symbol), **options)
-        results[symbol] = result
-        if result.get("provider_restriction_observed"):
-            blocked.set()
+
+        async def consume(**overrides):
+            return await session(gate, seconds, connect=pipe.connect,
+                                 snapshot=lambda: snapshot(symbol), **(options | overrides))
+
+        try:
+            result = await consume()
+            results[symbol] = result
+            if result.get("provider_restriction_observed"):
+                blocked.set()
+            if (take_symbol_repair is not None and result["status"] == "sequence_gap"
+                    and not blocked.is_set() and not result["quote_safety_violations"]
+                    and not result["nonmonotonic_accepted_sequence"]
+                    and result["no_quote_after_disconnect"] and take_symbol_repair()):
+                # Don't publish during repair or trust the first frame after
+                # the gap in isolation. Require the new snapshot to cover
+                # the rejected update as well as the prior publication.
+                repaired = await consume(catch_up=True, repair_floor=result["failed_diff_sequence"])
+                results[symbol] = repaired | {"same_wire_repair": {
+                    "first": result, "elapsed_ms": round(repaired["elapsed_seconds"] * 1000, 3),
+                    "no_quote_before_repair": True,
+                }}
+                if repaired.get("provider_restriction_observed"):
+                    blocked.set()
+        finally:
+            pipe.active = False
 
     try:
         async with connect() as wire:
@@ -183,6 +205,10 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
     elapsed = (asyncio.get_running_loop().time() - started) * 1000
     open_ms = None if opened is None else round((opened-started)*1000, 3)
     for report in results.values():
+        if "same_wire_repair" in report:
+            # Repair generation bootstrap time starts later; do not present
+            # it as time measured since the wire opened.
+            continue
         # Identify the in-process wrapper handshake separately so reports
         # cannot make a slow shared WebSocket look like a fast bootstrap.
         if report.get("bootstrap_ms") is not None:

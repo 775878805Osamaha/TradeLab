@@ -1,5 +1,7 @@
 from copy import deepcopy
+import gc
 import unittest
+import weakref
 
 from pine_collections import PineArray, dispatch_array
 from pine_frontend import PineError
@@ -72,6 +74,31 @@ plot(aa.get(0).score, "node")
         duplicate.step(tick, mode="realtime", confirmed=True)
         self.assertEqual(duplicate.persistent["a"].fields["score"], 51)
         self.assertEqual(vm.persistent["a"].fields["score"], 41)
+
+    def test_commit_does_not_keep_obsolete_graph_ids_or_preimages_until_gc(self):
+        source = """//@version=6
+indicator("journal lifetime")
+type Node
+    float score
+var array<Node> nodes = array.new<Node>(1, Node.new(0))
+if bar_index > 0
+    nodes.set(0, Node.new(close))
+plot(nodes.get(0).score)
+"""
+        vm = PineRuntime(source, object_mutation_journal=True)
+        enabled = gc.isenabled()
+        gc.disable()
+        try:
+            vm.step(Bar(0, 60000, 10, 10, 10, 10, 0))
+            prior = weakref.ref(vm._committed_reference_ids)
+            old_node = weakref.ref(vm.persistent["nodes"][0])
+            output = vm.step(Bar(60000, 120000, 11, 11, 11, 11, 0))
+            self.assertEqual(output.plots, (("Plot", 11),))
+            self.assertIsNone(prior())
+            self.assertIsNone(old_node())
+        finally:
+            if enabled:
+                gc.enable()
 
     def test_chart_point_mutation_has_the_same_rollback_boundary(self):
         source = """//@version=6

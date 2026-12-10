@@ -39,11 +39,23 @@ def _chunks(data, cancelled, binary=False):
         yield start, len(data)
 
 
-def create_delta(base, raw, cancelled=None, *, binary=False):
-    copied = 0
+def _index_base_chunks(base, cancelled, binary):
+    # Keys borrow immutable authenticated bytes. Building the index pays one
+    # native hash per span but does not retain a duplicate raw byte buffer.
+    view = memoryview(base)
     chunks = {}
     for start, end in _chunks(base, cancelled, binary):
-        chunks.setdefault(base[start:end], start)
+        chunks.setdefault(view[start:end], start)
+    return chunks
+
+
+def create_delta(base, raw, cancelled=None, *, binary=False):
+    return _delta_against_chunks(_index_base_chunks(bytes(base), cancelled, binary),
+                                 raw, cancelled, binary)
+
+
+def _delta_against_chunks(chunks, raw, cancelled, binary):
+    copied = 0
     operations, literals = [], bytearray()
 
     def flush():

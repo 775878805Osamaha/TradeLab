@@ -17,6 +17,7 @@ final class PineWorkspaceChart extends StatelessWidget {
     super.key,
     required this.lanes,
     this.navigationWitness = false,
+    this.drawingWitness = false,
   }) : playback = null,
        supplied = const [];
   const PineWorkspaceChart.replay({
@@ -24,9 +25,11 @@ final class PineWorkspaceChart extends StatelessWidget {
     required this.playback,
     required this.supplied,
     this.navigationWitness = false,
+    this.drawingWitness = false,
   }) : lanes = const [];
 
   final bool navigationWitness;
+  final bool drawingWitness;
   final List<PineWorkspaceLane> lanes;
   final PineReplayPlaybackFrame? playback;
   final List<PineChartCandle> supplied;
@@ -141,6 +144,7 @@ final class PineWorkspaceChart extends StatelessWidget {
             if (navigationWitness) {
               return PineViewportGesturePane(
                 candles: candles,
+                drawingWitness: drawingWitness,
                 revealedOpenUtcMs: List<int>.unmodifiable(
                   revealed.map((row) => row.openUtcMs),
                 ),
