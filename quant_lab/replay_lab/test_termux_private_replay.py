@@ -53,6 +53,9 @@ class PrivateTermuxDeckTest(unittest.TestCase):
                 "actions": 4170, "matched": 4170, "output_sha256": launcher.SEEK_DIGEST,
                 "index_anchors": 638, "plain_c_decoder_calls": 3200, "max_seconds": .75,
                 "wall_seconds": 20, "cpu_seconds": 18, "peak_rss_kib": 64,
+                "latency": {"actions":4170,"median_ms":225,"p95_ms":370,"p99_ms":420},
+                "groups": {"arbitrary_indexed":{"actions":3364,"median_ms":300,
+                           "p95_ms":430,"p99_ms":495,"max_seconds":.74}},
             }
             rows = []
             for case, file, result in zip(("build", "seek"), paths, (build, seek)):
@@ -64,6 +67,13 @@ class PrivateTermuxDeckTest(unittest.TestCase):
             self.assertEqual(verify(*paths, manifest, tree, linux=True)["status"], "linux_reference_verified")
             with self.assertRaisesRegex(ValueError, "expected ARM64 Termux"):
                 verify(*paths, manifest, tree)
+            self.assertIsNone(verify(*paths, manifest, tree, linux=True)
+                              ["latency"]["physical_android_performance_gate_passed"])
+            seek["groups"]["arbitrary_indexed"]["p99_ms"] = 550
+            paths[1].write_text(json.dumps(rows[1]), encoding="utf8")
+            slow = verify(*paths, manifest, tree, linux=True)
+            self.assertTrue(slow["parity_passed"])
+            self.assertFalse(slow["latency"]["numeric_targets_met"])
             seek["matched"] -= 1
             paths[1].write_text(json.dumps(rows[1]), encoding="utf8")
             with self.assertRaisesRegex(ValueError, "full plain C replay parity differs"):

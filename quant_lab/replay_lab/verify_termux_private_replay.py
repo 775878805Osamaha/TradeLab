@@ -57,10 +57,43 @@ def verify(build, seek, manifest, tree, *, linux=False):
     if any(type(y[k]) not in (float, int) or not math.isfinite(y[k]) or y[k] < 0
            for k in ("max_seconds", "wall_seconds", "cpu_seconds", "peak_rss_kib")):
         raise ValueError("invalid replay metrics")
+    # Match the released benchmark definition: arbitrary, non-anchor
+    # indexed seeks. Overall latency is also disclosed, but cannot pass
+    # the arbitrary group on the strength of exact anchors or active frames.
+    def latency(group, count):
+        if type(group) is not dict or type(group.get("actions")) is not int or group["actions"] != count:
+            raise ValueError("unexpected latency group")
+        points = tuple(group.get(k) for k in ("median_ms", "p95_ms", "p99_ms"))
+        if any(type(t) not in (int,float) or not math.isfinite(t) or t <= 0 for t in points):
+            raise ValueError("missing or invalid percentile")
+        if not points[0] <= points[1] <= points[2] <= y["max_seconds"] * 1000:
+            raise ValueError("inconsistent percentiles")
+        return points
+
+    overall = latency(y.get("latency"), ACTIONS)
+    groups = y.get("groups")
+    if type(groups) is not dict:
+        raise ValueError("arbitrary seek metrics missing")
+    arbitrary_group = groups.get("arbitrary_indexed")
+    arbitrary = latency(arbitrary_group, 3364)
+    arbitrary_max = arbitrary_group.get("max_seconds")
+    if (type(arbitrary_max) not in (int,float) or not math.isfinite(arbitrary_max) or
+            not arbitrary[2] <= arbitrary_max*1000 <= y["max_seconds"]*1000):
+        raise ValueError("inconsistent maximum indexed seek")
+    numerically_passed = arbitrary[2] < 500 and y["max_seconds"] < 1
+    latency_summary = dict(arbitrary_indexed_actions=3364,
+                    arbitrary_p50_ms=arbitrary[0], arbitrary_p95_ms=arbitrary[1],
+                    arbitrary_p99_ms=arbitrary[2], arbitrary_max_seconds=arbitrary_max,
+                    overall_p50_ms=overall[0],overall_p95_ms=overall[1],
+                    overall_p99_ms=overall[2],overall_max_seconds=y["max_seconds"],
+                    no_transition_at_least_one_second=y["max_seconds"]<1,
+                    numeric_targets_met=numerically_passed,
+                    physical_android_performance_gate_passed=(None if linux else numerically_passed))
     return {"status": "linux_reference_verified" if linux else "owner_receipts_consistent_not_attestation",
             "build_receipt_sha256": build_sha, "seek_receipt_sha256": seek_sha,
             "actions_matched": ACTIONS, "anchors": len(EXPECTED), "plain_c_calls": y["plain_c_decoder_calls"],
-            "seek_projection_sha256": SEEK_DIGEST, "platform": a["platform"]}
+            "seek_projection_sha256": SEEK_DIGEST, "platform": a["platform"],
+            "parity_passed": True, "latency": latency_summary}
 
 
 def main():
