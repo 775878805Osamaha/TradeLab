@@ -1,7 +1,8 @@
-"""Offline Pine strategy broker, fixed-quantity market-order subset.
+"""Offline Pine strategy broker, fixed-quantity historical order subset.
 
 One open entry at a time (pyramiding=1); deliberately accepts at most one
 uncancelled market order per script evaluation. Bar-close evaluations only.
+One flat price entry may be pending in the next-bar, no-margin profile.
 No routing or intrabar script recalculation. Margin is an opt-in research profile.
 Semantics: https://www.tradingview.com/pine-script-docs/concepts/strategies/
 """
@@ -15,6 +16,7 @@ from math import ulp
 
 from pine_equity_sizing import EquityPercentSizing
 from pine_margin import MarginError, MarginEvent, MarginPolicy, MarginState, liquidation, state
+from pine_price_orders import HistoricalBar, PriceOrder, PriceOrderError, PricePolicy, match_price_order
 
 D = Decimal
 
@@ -141,7 +143,7 @@ class BrokerSnapshot:
     equity: Decimal
     new_closed: tuple[ClosedTrade, ...]
     fills: tuple[Fill, ...]
-    pending: tuple[MarketOrder | ExitBracket, ...]
+    pending: tuple[MarketOrder | ExitBracket | PriceOrder, ...]
     margin_state: MarginState | None = None
     margin_events: tuple[MarginEvent, ...] = ()
 
@@ -179,6 +181,7 @@ class PineBroker:
         self._index: int | None = None
         self._active = False
         self._pending: MarketOrder | None = None
+        self._price_entry: PriceOrder | None = None
         self._bracket: ExitBracket | None = None
         self._position: _Position | None = None
         self._fills: list[Fill] = []
@@ -209,7 +212,7 @@ class PineBroker:
 
     @property
     def pending_orders(self):
-        return tuple(x for x in (self._pending,self._bracket) if x is not None)
+        return tuple(x for x in (self._pending,self._bracket,self._price_entry) if x is not None)
 
     @property
     def netprofit(self):
@@ -354,19 +357,28 @@ class PineBroker:
                 market.action=="entry" and self._position is None and market.id==bracket.from_entry):
             raise PineBrokerError("competing market and bracket before bar open are unsupported")
         use_margin=self.config.margin is not None and (self._position is not None or market is not None)
+        price_entry=self._price_entry
         if (bracket is not None or use_margin) and None in (high,low,close):
             raise PineBrokerError("a pending price bracket requires closed OHLC data")
-        rollback=(self._index,self._active,self._mark,self._pending,self._bracket,copy(self._position),
-                  len(self._fills),len(self._closed),self._paid_fees,self._net,self._bar_margin_events) if (bracket is not None or use_margin) else None
+        if price_entry is not None and None in (high,low,close):
+            raise PineBrokerError("a pending price entry requires closed OHLC data")
+        rollback=(self._index,self._active,self._mark,self._pending,self._bracket,self._price_entry,
+                  copy(self._position),len(self._fills),len(self._closed),self._paid_fees,self._net,
+                  self._bar_margin_events) if (bracket is not None or use_margin or price_entry is not None) else None
         try:
             self._bar_margin_events=()
             fill = self._execute_pending(index, price, "open")
             self._index, self._active, self._mark = index, True, price
-            price_fill=(self._match_margin_bar(index,open_price,high,low,close) if use_margin else
-                        self._match_bracket(index,open_price,high,low,close) if bracket is not None else None)
+            price_fill = None
+            if use_margin:
+                price_fill = self._match_margin_bar(index,open_price,high,low,close)
+            elif bracket is not None:
+                price_fill = self._match_bracket(index,open_price,high,low,close)
+            elif price_entry is not None:
+                price_fill = self._match_price_entry(index,open_price,high,low,close)
         except PineBrokerError:
             if rollback is not None:
-                (self._index,self._active,self._mark,self._pending,self._bracket,self._position,
+                (self._index,self._active,self._mark,self._pending,self._bracket,self._price_entry,self._position,
                  fills,closed,self._paid_fees,self._net,self._bar_margin_events)=rollback
                 del self._fills[fills:]
                 del self._closed[closed:]
@@ -401,7 +413,7 @@ class PineBroker:
         self._pending = order
         return True
 
-    def entry(self, id, direction, qty=None):
+    def entry(self, id, direction, qty=None, *, limit=None, stop=None):
         self._require_eval()
         name = _order_id(id)
         if direction not in ("long", "short"):
@@ -409,6 +421,14 @@ class PineBroker:
         sign = 1 if direction == "long" else -1
         sizing = self.config.diagnostic_equity_sizing
         explicit = None if qty is None else _number(qty, "entry qty")
+        if self._price_entry is not None:
+            raise PineBrokerError("cancel the pending price entry before staging another entry")
+        if limit is not None or stop is not None:
+            if (self.config.margin is not None or sizing is not None or self.config.process_orders_on_close
+                    or self._pending is not None or self._bracket is not None or self._position is not None):
+                raise PineBrokerError("price entry requires a flat fixed-quantity next-bar broker without margin or competing orders")
+            quantity = self.config.default_qty if explicit is None else explicit
+            return self._stage_price_entry(name, sign, quantity, limit, stop)
         if self._position and self._position.direction == sign:
             return False
         if qty is None and sizing is not None:
@@ -420,6 +440,39 @@ class PineBroker:
         else:
             quantity = self.config.default_qty if explicit is None else explicit
         return self._stage(MarketOrder(name, "entry", sign, quantity, self._index))
+
+    def _stage_price_entry(self, name, sign, qty, limit, stop):
+        # No same-close execution or currently triggered stops in this subset.
+        s = self._price(stop) if stop is not None else None
+        l = self._price(limit) if limit is not None else None
+        if s is not None and (s <= self._mark if sign > 0 else s >= self._mark):
+            raise PineBrokerError("marketable stop at submission is unsupported")
+        if s is None and (l >= self._mark if sign > 0 else l <= self._mark):
+            raise PineBrokerError("marketable limit at submission is unsupported")
+        kind = "stop_limit" if s is not None and l is not None else "stop" if s is not None else "limit"
+        try:
+            order = PriceOrder(name, "buy" if sign > 0 else "sell", kind, qty,
+                               self._index, limit=l, stop=s)
+        except PriceOrderError as err:
+            raise PineBrokerError(str(err)) from err
+        self._price_entry = order
+        return True
+
+    def _match_price_entry(self, index, opening, high, low, closing):
+        o = self._price_entry
+        try:
+            result = match_price_order(o, HistoricalBar(index, opening, high, low, closing),
+                                       PricePolicy(self.config.tick_size, self.config.slippage_ticks))
+        except PriceOrderError as err:
+            raise PineBrokerError(str(err)) from err
+        event = next((event for event in result.events if event.action == "fill"), None)
+        fill = None
+        if event is not None:
+            sign = 1 if o.side == "buy" else -1
+            fill = self._apply_fill(MarketOrder(o.id, "entry", sign, o.quantity, o.submitted_bar),
+                                    index, event.price, event.phase)
+        self._price_entry = result.pending
+        return fill
 
     def close(self, id, qty=None, *, immediately=False):
         self._require_eval()
@@ -453,6 +506,8 @@ class PineBroker:
         name,source=_order_id(id),_order_id(from_entry)
         p=self._position
         order=self._pending
+        if self._price_entry is not None and self._price_entry.id == source:
+            raise PineBrokerError("a bracket linked to an unfilled price entry is unsupported")
         if p is not None and p.id==source:
             direction,available=p.direction,p.quantity
         elif p is None and order is not None and order.action=="entry" and order.id==source:
@@ -548,6 +603,9 @@ class PineBroker:
         if self._pending is not None and name == self._pending.id:
             self._pending = None
             changed=True
+        if self._price_entry is not None and name == self._price_entry.id:
+            self._price_entry = None
+            changed = True
         if self._bracket is not None and name == self._bracket.id:
             self._bracket=None
             changed=True
@@ -555,9 +613,10 @@ class PineBroker:
 
     def cancel_all(self):
         self._require_eval()
-        had_pending = self._pending is not None or self._bracket is not None
+        had_pending = any(x is not None for x in (self._pending,self._bracket,self._price_entry))
         self._pending = None
         self._bracket=None
+        self._price_entry=None
         return had_pending
 
     def _execute_pending(self, index, price, phase):

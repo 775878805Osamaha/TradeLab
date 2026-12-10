@@ -53,16 +53,16 @@ class StateChunk:
     sha256: str
 
 
-def capture_bounds(start: int, end: int):
+def capture_bounds(start: int, end: int, *, packed_pairs=False):
     require(type(start) is int and type(end) is int and
-            0 <= start < end <= EXTENDED_BARS and end - start <= MAX_CHUNK,
+            0 <= start < end <= EXTENDED_BARS and (packed_pairs or end - start <= MAX_CHUNK),
             "invalid half-open archive bar-index interval")
     return start, end
 
 
-def observer(source: bytes, start: int, end: int) -> bytes:
+def observer(source: bytes, start: int, end: int, *, packed_pairs=False) -> bytes:
     require(sha256(source).hexdigest() == PIN["source"], "observer requires the pinned original source")
-    capture_bounds(start, end)
+    capture_bounds(start, end, packed_pairs=packed_pairs)
     appendix = f'''
 // AHV11 diagnostic suffix only. Do not save over or publish the original.
 var int ahv11Origin = time
@@ -81,11 +81,33 @@ if barstate.isconfirmed
         if bar_index == {end - 1}
             log.info("{MARKER}|END|{start}|{end}|" + str.tostring(time_close))
 '''
+    if packed_pairs:
+        # 11,481 archived bars use 5,743 log events including metadata and
+        # footer (TradingView keeps the 10,000 latest historical log events).
+        appendix=appendix.replace("var float ahv11Peak", 'var string ahv11Deferred = ""\nvar float ahv11Peak',1)
+        appendix=appendix.replace(' + htfTf)', ' + htfTf + "|PACK2")',1)
+        lines=appendix.splitlines()
+        barline=next(i for i,line in enumerate(lines) if f'log.info("{MARKER}|BAR|' in line)
+        lines[barline]=lines[barline].replace("log.info(", "string ahv11Row = ",1)[:-1]
+        lines[barline+1:barline+1]=[
+            '        if ahv11Deferred == ""',
+            '            ahv11Deferred := ahv11Row',
+            '        else',
+            '            log.info(ahv11Deferred + "\\n" + ahv11Row)',
+            '            ahv11Deferred := ""',
+        ]
+        footer=next(i for i,line in enumerate(lines) if f'log.info("{MARKER}|END|' in line)
+        lines[footer:footer]=[
+            '            if ahv11Deferred != ""',
+            '                log.info(ahv11Deferred)',
+            '                ahv11Deferred := ""',
+        ]
+        appendix="\n".join(lines)+"\n"
     return source + appendix.encode("utf-8")
 
 
 def _integer(value: str) -> int:
-    require(value.isascii() and value.isdigit(), "invalid unsigned integer in state row")
+    require(len(value)<=18 and value.isascii() and value.isdigit(), "invalid unsigned integer in state row")
     return int(value)
 
 
@@ -97,12 +119,27 @@ def _value(field: str, value: str):
         return Decimal(_integer(value))
     if value == "na":
         return None
+    require(0<len(value)<=64, f"empty or oversized decimal {field}")
     try:
         decoded = Decimal(value)
     except InvalidOperation as exc:
         raise AcceptanceError(f"invalid decimal {field}") from exc
-    require(decoded.is_finite(), f"nonfinite {field}; use literal na for missing")
+    require(decoded.is_finite() and (not decoded or abs(decoded.adjusted()) <= 30),
+            f"nonfinite or oversized {field}; use literal na for missing")
     return decoded
+
+
+def _state_messages(reader):
+    """Accept single-line historical exports or pairs in a quoted CSV cell."""
+    for record in reader:
+        message=record["Message"] or ""
+        if not message.startswith(MARKER+"|"):
+            continue
+        lines=message.rstrip("\r\n").splitlines()
+        require(len(lines)==1 or (len(lines)==2 and
+                all(line.startswith(MARKER+"|BAR|") for line in lines)),
+                "malformed multiline Pine Logs state record")
+        yield from lines
 
 
 def load_chunk(raw: bytes) -> StateChunk:
@@ -111,15 +148,14 @@ def load_chunk(raw: bytes) -> StateChunk:
             "expected native Pine Logs CSV with Message column")
     meta = end = None
     rows = []
-    for rec in reader:
-        message = rec["Message"] or ""
-        if not message.startswith(MARKER + "|"):
-            continue
+    for message in _state_messages(reader):
         p = message.rstrip("\r\n").split("|")
         kind = p[1]
         if kind == "META":
-            require(meta is None and not rows and end is None and len(p) == 11, "malformed/repeated capture header")
-            start, stop = capture_bounds(_integer(p[2]), _integer(p[3]))
+            require(meta is None and not rows and end is None and len(p) in {11,12}, "malformed/repeated capture header")
+            packed=len(p)==12
+            require(not packed or p[-1]=="PACK2","unknown native state packing")
+            start, stop = capture_bounds(_integer(p[2]), _integer(p[3]),packed_pairs=packed)
             require((_integer(p[4]), p[5], p[6], p[7], _value("capital", p[8]),
                      _value("mintick", p[9]), p[10]) ==
                     (ORIGIN, "TVC:GOLD", "60", "America/New_York", Decimal("10000"), Decimal(".001"), "60"),
@@ -212,8 +248,10 @@ def main():
     p.add_argument("--private-output",type=Path,required=True)
     p.add_argument("--start",type=int,required=True)
     p.add_argument("--end",type=int,required=True)
+    p.add_argument("--pack-pairs",action="store_true",
+                   help="merge two consecutive row messages per historical log event")
     a=p.parse_args()
-    payload=observer(checked_bytes(a.source,"source"),a.start,a.end)
+    payload=observer(checked_bytes(a.source,"source"),a.start,a.end,packed_pairs=a.pack_pairs)
     write_private(a.private_output,payload)
     print(json.dumps({"start":a.start,"end_exclusive":a.end,"source_sha256":PIN["source"],
                       "observer_sha256":sha256(payload).hexdigest(),"phase":PHASE}))

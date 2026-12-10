@@ -1,0 +1,55 @@
+//@version=6
+strategy("TradeLab Stage 12 isolated price-order receipt", pyramiding=1,
+    initial_capital=100000000, default_qty_type=strategy.fixed,
+    commission_type=strategy.commission.percent, commission_value=0.25,
+    slippage=2, margin_long=0, margin_short=0, process_orders_on_close=false,
+    calc_on_order_fills=false, calc_on_every_tick=false, use_bar_magnifier=false,
+    backtest_fill_limits_assumption=0)
+
+// Use the exact UTC epoch of an existing evaluation bar. The fixed settings
+// above deliberately isolate the price order (no competing orders or risk).
+int start = input.time(0, "Submission bar open (must exist)")
+string scenario = input.string("limit", "Order", options=["limit","stop","stop_limit"])
+string pos = input.string("long", "Direction", options=["long","short"])
+int distance = input.int(100, "Stop distance (ticks)", minval=2)
+int pullback = input.int(200, "Limit distance (ticks)", minval=1)
+int cancelAfter = input.int(0, "Cancel at evaluation after N bars (0 = never)", minval=0, maxval=30)
+int captureBars = input.int(12, "Subsequent bars", minval=1, maxval=30)
+float quantity = input.float(0.01, "Fixed quantity", minval=0.000000001)
+var int origin = time
+var int submitted = na
+
+if barstate.isconfirmed and time == start and na(submitted)
+    submitted := bar_index
+    bool buy = pos == "long"
+    float s = scenario == "limit" ? na : math.round_to_mintick(close + (buy ? 1 : -1) * distance * syminfo.mintick)
+    float l = scenario == "stop" ? na : math.round_to_mintick(close + (buy ? -1 : 1) * pullback * syminfo.mintick)
+    strategy.entry("P12", buy ? strategy.long : strategy.short, qty=quantity, limit=l, stop=s)
+    log.info("P12ORDER|SUB|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}|{11}|{12}",
+        str.tostring(origin), str.tostring(bar_index), str.tostring(time),
+        ticker.standard(syminfo.tickerid), timeframe.period, str.tostring(syminfo.mintick,format.mintick),
+        str.tostring(syminfo.pointvalue,"#.##########"), scenario, pos,
+        str.tostring(quantity,"#.##########"), str.tostring(l,format.mintick),
+        str.tostring(s,format.mintick), str.tostring(captureBars))
+
+if barstate.isconfirmed and not na(submitted)
+    int rel = bar_index - submitted
+    if rel >= 0 and rel <= captureBars
+        if rel > 0 and rel == cancelAfter
+            strategy.cancel("P12")
+            log.info("P12ORDER|CANCEL|{0}", str.tostring(rel))
+        bool opened = strategy.opentrades == 1
+        int ft = opened ? strategy.opentrades.entry_time(0) : na
+        float fp = opened ? strategy.opentrades.entry_price(0) : na
+        float fq = opened ? strategy.opentrades.size(0) : na
+        float fc = opened ? strategy.opentrades.commission(0) : na
+        log.info("P12ORDER|BAR|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}|{10}",
+            str.tostring(rel),str.tostring(time),str.tostring(time_close),
+            str.tostring(open,format.mintick),str.tostring(high,format.mintick),
+            str.tostring(low,format.mintick),str.tostring(close,format.mintick),
+            str.tostring(ft),str.tostring(fp,format.mintick),
+            str.tostring(fq,"#.##########"),str.tostring(fc,"#.##########"))
+        if rel == captureBars
+            log.info("P12ORDER|END|{0}", str.tostring(rel + 1))
+
+plot(strategy.position_size, "Position")

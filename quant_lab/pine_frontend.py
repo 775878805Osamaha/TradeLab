@@ -6,6 +6,7 @@ import re
 
 from pine_ta import TA_NAMES
 from pine_ta_extended import TA_EXTENDED_NAMES
+from pine_ta_stage12 import TA_STAGE12_NAMES
 from pine_ta_statistics import TA_STATISTICS_NAMES
 from pine_series_ops import SERIES_TA_NAMES
 from pine_alerts import ALERT_FREQUENCIES
@@ -678,7 +679,7 @@ def compile_pine(source):
             raise expr.token.error(f"unsupported postfix method: {expr.value}")
         if expr.tag == "call" and expr.value in REMOTE_NAMES:
             # Pure series projection is validated separately from chart-local bindings.
-            argc = ("symbol","timeframe","expression","gaps","lookahead") if expr.value=="request.security" else ("symbol","timeframe","expression")
+            argc = ("symbol","timeframe","expression","gaps","lookahead","ignore_invalid_symbol") if expr.value=="request.security" else ("symbol","timeframe","expression","ignore_invalid_symbol")
             positional=0; named=False; args={}
             for arg in expr.args:
                 if arg.tag=="kw":
@@ -711,7 +712,7 @@ def compile_pine(source):
         if expr.tag == "call":
             bounds = NATIVE.get(expr.value)
             ctor = expr.value.endswith(".new") and expr.value[:-4] in types
-            ta = expr.value.startswith("ta.") and expr.value[3:] in (TA_NAMES|TA_EXTENDED_NAMES|TA_STATISTICS_NAMES|SERIES_TA_NAMES)
+            ta = expr.value.startswith("ta.") and expr.value[3:] in (TA_NAMES|TA_EXTENDED_NAMES|TA_STATISTICS_NAMES|SERIES_TA_NAMES|TA_STAGE12_NAMES)
             if expr.value in STRATEGY_COMMANDS and not is_strategy:
                 raise expr.token.error("strategy command outside strategy")
             if expr.value=="alertcondition" and is_strategy:
@@ -736,6 +737,10 @@ def compile_pine(source):
                     child=arg.args[0] if arg.tag=="kw" else arg
                     if title_or_message and (child.tag!="lit" or type(child.value) is not str):
                         raise child.token.error("alertcondition title/message must be literal strings")
+            if expr.value[0:3]=="ta." and expr.value[3:] in TA_STAGE12_NAMES:
+                accepted=(2,3) if expr.value=="ta.vwap" else (2,)
+                if len(expr.args) not in accepted:
+                    raise expr.token.error("unsupported weighted TA arity; VWAP needs an explicit anchor")
             user=user_call(expr.value,visible)
             if bounds is None and not user and not ctor and not ta and expr.value not in OPTIONAL_CALLS and not array_call(expr.value, visible):
                 raise expr.token.error(f"unsupported function: {expr.value}")

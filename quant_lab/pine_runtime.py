@@ -25,7 +25,9 @@ from pine_mtf import FixedTimeframeFeed, IncrementalFixedFeed, TimedValue
 from pine_session_feed import ObservedTimeframeFeed, ObservedValue
 from pine_graph import PineObject, object_ids
 from pine_request_receipt import capture as capture_request
+from pine_feed_context import FeedIdentity, RequestContext, RequestObservation, raw_observation
 from pine_ta_extended import DYNAMIC_EXTREMA, make_ta_call
+from pine_ta_stage12 import TA_STAGE12_NAMES, TAStage12Call
 from pine_series_ops import SERIES_TA_NAMES, SeriesCall, lagged_expression
 from pine_alerts import ALERT_FREQUENCIES, AlertIteration
 from pine_tabular_collections import PineMap, PineMatrix, construct_map, construct_matrix, dispatch_map, dispatch_matrix
@@ -168,6 +170,7 @@ class PineRuntime:
             raise PineError("audit_requests must be bool")
         self.audit_requests=audit_requests
         self.last_request_receipts=()
+        self.last_unavailable_requests=()
         self.last_request_receipts_truncated=False
         self.remote_contexts={}
         self.inputs=dict(inputs or {})
@@ -321,6 +324,8 @@ class PineRuntime:
         self.pending = None
         self.last_close = None
         self.last_open_width = None
+        self._committed_replay_route = None
+        self._last_request_asof = None
         self.count = 0
         self._depth = {}
         def collect(e):
@@ -344,9 +349,18 @@ class PineRuntime:
         if _probe is not None:
             collect(_probe)
 
-    def step(self, bar, *, mode="historical", confirmed=True, dataset_last=None, last_confirmed_history=None):
+    def step(self, bar, *, mode="historical", confirmed=True, dataset_last=None, last_confirmed_history=None,
+             request_context=None, request_observation=None):
         if mode not in {"historical", "replay", "realtime"} or type(confirmed) is not bool:
             raise PineError("invalid execution mode or confirmed flag")
+        if request_context is not None and (type(request_context) is not RequestContext
+                or request_context.mode != mode):
+            raise PineError("request context must match execution mode")
+        route=(request_context.session_id,request_context.panel_id) if mode=="replay" and request_context else None
+        if self._committed_replay_route is not None and route!=self._committed_replay_route:
+            raise PineError("a new Replay route requires a new runtime")
+        if request_context and request_context.chart_ticker_id and not self.chart_symbol:
+            raise PineError("qualified chart ticker requires canonical chart symbol")
         if mode != "realtime" and not confirmed:
             raise PineError("historical/replay inputs must be closed")
         if not valid_bar(bar):
@@ -355,6 +369,18 @@ class PineRuntime:
             raise PineError("observed chart bar exceeds its nominal resolution")
         if self.last_close is not None and bar.time < self.last_close:
             raise PineError("overlapping or already committed bar")
+        if request_observation is not None:
+            if (type(request_observation) is not RequestObservation or mode!="realtime"
+                    or request_context is None
+                    or not bar.time <= request_observation.asof_ms <= bar.time_close
+                    or confirmed!=(request_observation.asof_ms==bar.time_close)):
+                raise PineError("live request observation must match the provisional or confirmed chart revision")
+            if self.pending is not None and self._last_request_asof is not None and request_observation.asof_ms<self._last_request_asof:
+                raise PineError("live request observations must not move backwards")
+            for identity, preview in request_observation.developing.items():
+                if (not valid_bar(preview) or preview.time_close-preview.time>identity.period_ms
+                        or not preview.time <= request_observation.asof_ms < preview.time_close):
+                    raise PineError("developing feed observation is out of scope")
         if self.pending is not None:
             prior = self.pending
             if (mode != "realtime" or bar.time != prior.time or bar.time_close != prior.time_close
@@ -364,9 +390,13 @@ class PineRuntime:
         live = mode == "realtime"
         request_receipts=[] if self.audit_requests else None
         requests_truncated=False
+        unavailable_requests=[]
         current = dict(open=bar.open, high=bar.high, low=bar.low, close=bar.close,
                        volume=bar.volume, time=bar.time, time_close=bar.time_close, bar_index=self.count)
         current.update(self.chart_meta)
+        qualified_ticker=request_context.chart_ticker_id if request_context else None
+        if qualified_ticker is not None:
+            current["syminfo.tickerid"]=qualified_ticker
         current.update({"barstate.isfirst": self.count == 0,
                         "barstate.isnew": not live or self.pending is None,
                         "barstate.isconfirmed": confirmed, "barstate.ishistory": not live,
@@ -407,7 +437,8 @@ class PineRuntime:
             # a lexical site in this same bar start from its prior committed state.
             old=self.ta.get(site)
             call=deepcopy(old) if old is not None else (
-                SeriesCall(fn) if fn in SERIES_TA_NAMES or fn=="sum" else make_ta_call(fn,dynamic=dynamic))
+                SeriesCall(fn) if fn in SERIES_TA_NAMES or fn=="sum" else
+                TAStage12Call(fn) if fn in TA_STAGE12_NAMES else make_ta_call(fn,dynamic=dynamic))
             try:
                 out=call.update(*args)
             except (ValueError,OverflowError) as err:
@@ -549,23 +580,88 @@ class PineRuntime:
                 measured["requested_calls"]=measured.get("requested_calls",0)+1
             t=e.token
             security=e.value=="request.security"
-            names=("symbol","timeframe","expression","gaps","lookahead") if security else ("symbol","timeframe","expression")
+            names=("symbol","timeframe","expression","gaps","lookahead","ignore_invalid_symbol") if security else ("symbol","timeframe","expression","ignore_invalid_symbol")
             args={}
             for i,arg in enumerate(e.args):
                 key,expr=(arg.value,arg.args[0]) if arg.tag=="kw" else (names[i],arg)
                 args[key]=expr if key=="expression" else evaluate(expr)
-            if live:
-                raise t.error("realtime request merging is not implemented")
+            if live and (request_context is None or request_observation is None):
+                raise t.error("realtime request merging is not implemented without explicit feed observations")
             ticker=args["symbol"] or self.chart_symbol
             symbol=ticker.symbol if isinstance(ticker,PineTicker) else ticker
+            if qualified_ticker is not None and symbol==qualified_ticker:
+                symbol=self.chart_symbol
             frame=args["timeframe"] or self.chart_timeframe
             if not isinstance(symbol,str) or not symbol:
                 raise t.error("request requires a bound symbol")
             try:
                 context=(symbol,timeframe_seconds(frame)*1000)
                 feed=self.feeds.get(context)
+                ignore=args.get("ignore_invalid_symbol",False)
+                if type(ignore) is not bool:
+                    raise ValueError("ignore_invalid_symbol requires a boolean")
+                state="unknown"
+                if request_context is not None:
+                    modifier=ticker.modifier if isinstance(ticker,PineTicker) else ""
+                    state=request_context.state_at(FeedIdentity(*context,modifier),bar.time)
+                if state=="unavailable" or (feed is None and ignore and state!="available"):
+                    # Availability is per caller route, no cache poisoning or fabricated
+                    # samples. It never overrides the independent lookahead policy.
+                    selection=args["expression"]
+                    gaps,lookahead=args.get("gaps","off"),args.get("lookahead","off")
+                    if gaps not in ("off","on") or lookahead not in ("off","on"):
+                        raise ValueError("unsupported gaps or lookahead")
+                    nominal=self.nominal_chart_ms or bar.time_close-bar.time
+                    items=selection.args if selection.tag=="tuple" else (selection,)
+                    if security and lookahead=="on" and context[1]>nominal and not self.allow_future:
+                        for item in items:
+                            if item.tag=="history":
+                                offset=item.value[1]
+                            elif item.tag=="expr_history":
+                                offset=item.value if isinstance(item.value,int) else 0
+                            else:
+                                offset,_=lagged_expression(item)
+                            if not offset:
+                                raise ValueError("unoffset higher-timeframe lookahead would expose future data")
+                    if security:
+                        missing=[None for _ in items]
+                    else:
+                        if context[1]>nominal:
+                            raise ValueError("lower_tf does not accept a higher timeframe")
+                        missing=[PineArray(inferred_expression(item,requested=True) or "float",
+                                           (),reference_type=ref_type) for item in items]
+                    if self.audit_requests and len(unavailable_requests)<256:
+                        unavailable_requests.append((t.line,t.column,symbol,frame,state))
+                    return tuple(missing) if selection.tag=="tuple" else missing[0]
                 if feed is None:
                     raise ValueError("requested feed unavailable; no fallback")
+                if live:
+                    if isinstance(ticker,PineTicker):
+                        raise ValueError("live requested transformed feeds are not supported")
+                    selection=args["expression"]
+                    items=selection.args if selection.tag=="tuple" else (selection,)
+                    gaps,lookahead=args.get("gaps","off"),args.get("lookahead","off")
+                    nominal=self.nominal_chart_ms or bar.time_close-bar.time
+                    if lookahead not in ("off","on") or max(nominal,context[1])%min(nominal,context[1]):
+                        raise ValueError("invalid live requested lookahead or resolution")
+                    if not security and context[1]>nominal:
+                        raise ValueError("lower_tf does not accept a higher timeframe")
+                    if security and context[1]<nominal:
+                        raise ValueError("live lower-frame scalar merge is unsupported; use lower_tf")
+                    asof=request_observation.asof_ms
+                    preview=request_observation.developing.get(FeedIdentity(*context))
+                    result=[]
+                    for item in items:
+                        if item.tag not in {"name","history"}:
+                            raise ValueError("live requested data supports raw fields only")
+                        field,off=item.value if item.tag=="history" else (item.value,0)
+                        val=raw_observation(feed,field=field,offset=off,chart_open=bar.time,asof=asof,
+                                            developing=preview,gaps=gaps,lower=not security)
+                        if not security:
+                            typ="int" if field in {"bar_index","time","time_close"} else "float"
+                            val=PineArray(typ,val,reference_type=ref_type)
+                        result.append(val)
+                    return tuple(result) if selection.tag=="tuple" else result[0]
                 if isinstance(ticker,PineTicker):
                     context=(*context,ticker.modifier)
                     if context not in self.remote_series:
@@ -956,7 +1052,7 @@ class PineRuntime:
                 k=e.value.split(".")[1]
                 if broker is None:
                     raise t.error("strategy emulator unavailable")
-                names={"entry":("id","direction","qty"),"exit":("id","from_entry","qty","stop","limit"),"close":("id","qty","immediately"),
+                names={"entry":("id","direction","qty","limit","stop"),"exit":("id","from_entry","qty","stop","limit"),"close":("id","qty","immediately"),
                        "close_all":("immediately",),"cancel":("id",),"cancel_all":()}[k]
                 required={"entry":2,"exit":2,"close":1,"cancel":1,"close_all":0,"cancel_all":0}[k]
                 args,kws=args_values(e.args,t)
@@ -1188,6 +1284,10 @@ class PineRuntime:
                     v = (bar.high if fn.startswith("highest") else bar.low,*v)
                 elif fn in {"pivothigh","pivotlow"} and len(v) == 2:
                     v = (bar.high if fn == "pivothigh" else bar.low,*v)
+                if fn in {"vwma","mfi"}:
+                    v=(*v,bar.volume)
+                elif fn=="vwap":
+                    v=(*v[:2],bar.volume,*v[2:])
                 if fn=="barssince":
                     v=(*v,self.count)
                 if fn in {"tr","supertrend","dmi"}:
@@ -1234,6 +1334,8 @@ class PineRuntime:
                 return {"bool":bool,"int":int,"float":float}[name](a)
             elif name in {"ticker.standard","ticker.heikinashi"}:
                 raw=v[0].symbol if isinstance(v[0],PineTicker) else v[0]
+                if qualified_ticker is not None and raw==qualified_ticker:
+                    raw=self.chart_symbol
                 if type(raw) is not str or not __import__("re").fullmatch(r"[A-Za-z0-9_.-]+:[A-Za-z0-9_./!-]+",raw):
                     raise t.error("ticker transformation requires a known standard symbol identifier")
                 return raw if name=="ticker.standard" else PineTicker(raw,"heikinashi")
@@ -1380,7 +1482,7 @@ class PineRuntime:
                 if values <= {"int","float"}:
                     return "float" if "float" in values or e.value=="/" else "int"
             if e.tag=="call":
-                if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum"}:
+                if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum","ta.vwma","ta.hma","ta.mfi","ta.vwap"}:
                     return "float"
                 if e.value in {"ta.highestbars","ta.lowestbars"}:
                     return "int"
@@ -1673,6 +1775,8 @@ class PineRuntime:
                 if depth and not isinstance(incoming,(PineArray,PineObject,PineMap,PineMatrix,PineDrawingRef,PineChartPoint)):
                     self.history.setdefault(name, deque(maxlen=depth)).append(incoming)
             self.persistent, self.last_close, self.pending = persistent, bar.time_close, None
+            if route is not None:
+                self._committed_replay_route=route
             self.ta.update(ta_updates)
             for key,(sample,depth) in local_samples.items():
                 self.local_history.setdefault(key,deque(maxlen=depth)).append(sample)
@@ -1681,6 +1785,7 @@ class PineRuntime:
         else:
             self.pending = bar
         self.intrabar, self.types = intrabar, types
+        self._last_request_asof=request_observation.asof_ms if request_observation is not None and not confirmed else None
         if measured is not None:
             measured["statements_charged"]=self.statement_budget-remaining
             measured["visible_drawings"]=len(self.drawings.visible()) if self.drawings is not None else 0
@@ -1688,6 +1793,7 @@ class PineRuntime:
         self.probe_value=probe_result
         if request_receipts is not None:
             self.last_request_receipts=tuple(request_receipts)
+            self.last_unavailable_requests=tuple(unavailable_requests)
             self.last_request_receipts_truncated=requests_truncated
         if alert_eval is not None and alert_eval.once_already:
             self.alert_once_bar=bar.time

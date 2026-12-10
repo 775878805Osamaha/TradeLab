@@ -13,13 +13,15 @@ EXPORTS = frozenset({
 SYSTEM = {"libc.so", "libdl.so", "liblog.so", "libm.so"}
 PAGE_BYTES = 16384
 API = 24
+MACHINES = {"arm64-v8a": "AArch64", "x86_64": "Advanced Micro Devices X86-64"}
 
 
-def audit_elf(report, kind):
+def audit_elf(report, kind, abi="arm64-v8a"):
     if kind not in {"bridge", "python", "smoke"}:
         raise ValueError("unexpected artifact kind")
-    if not re.search(r"^\s*Machine:\s+AArch64\s*$", report, re.M):
-        raise ValueError("expected arm64 ELF")
+    machine = MACHINES.get(abi)
+    if machine is None or not re.search(r"^\s*Machine:\s+" + re.escape(machine) + r"\s*$", report, re.M):
+        raise ValueError(f"expected Android ELF machine for {abi}")
     if not re.search(r"^\s*Class:\s+ELF64\s*$", report, re.M):
         raise ValueError("expected ELF64")
     if not re.search(r"^\s*Type:\s+DYN\b", report, re.M):
@@ -44,7 +46,7 @@ def audit_elf(report, kind):
     sony = re.findall(r"\(SONAME\)\s+Library soname: \[([^\]]+)\]", report)
     if kind == "smoke":
         if "/system/bin/linker64]" not in report or sony:
-            raise ValueError("smoke is not a standard Android arm64 PIE")
+            raise ValueError("smoke is not a standard Android 64-bit PIE")
         expected = "libtradelab_pine.so"
     else:
         if "Requesting program interpreter:" in report:
@@ -62,17 +64,17 @@ def audit_elf(report, kind):
         report, re.I | re.M))
     if kind == "bridge" and exported != EXPORTS:
         raise ValueError(f"wrong bridge ABI exports: {sorted(exported ^ EXPORTS)}")
-    return {"min_api": API, "machine": "AArch64", "elf_load_alignments": loads,
+    return {"min_api": API, "machine": machine, "elf_load_alignments": loads,
             "needed": sorted(deps),
             **({"exports": sorted(exported)} if kind == "bridge" else {})}
 
 
-def verify(path, reader, kind):
+def verify(path, reader, kind, abi="arm64-v8a"):
     artifact = Path(path)
     report = subprocess.check_output(
         [reader, "-h", "-l", "-n", "-d", "--dyn-syms", "--wide", str(artifact)],
         text=True, timeout=30)
-    return {**audit_elf(report, kind),
+    return {**audit_elf(report, kind, abi),
             "sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
             "bytes": artifact.stat().st_size}
 
@@ -81,6 +83,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("readelf", "python", "bridge", "smoke"):
         p.add_argument("--" + name, required=True)
+    p.add_argument("--abi", choices=tuple(MACHINES), default="arm64-v8a")
     args = p.parse_args()
-    print(json.dumps({name: verify(getattr(args, name), args.readelf, name)
+    print(json.dumps({name: verify(getattr(args, name), args.readelf, name, args.abi)
                       for name in ("python", "bridge", "smoke")}, indent=2))

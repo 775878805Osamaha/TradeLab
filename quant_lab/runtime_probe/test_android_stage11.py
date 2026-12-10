@@ -30,6 +30,11 @@ ELF = """  Class: ELF64
 class AndroidStage11Test(unittest.TestCase):
     def test_elf_gate_rejects_wrong_api_glibc_exports_and_alignment(self):
         self.assertEqual(audit_elf(ELF, "bridge")["min_api"], 24)
+        x86 = ELF.replace("AArch64", "Advanced Micro Devices X86-64")
+        self.assertEqual(audit_elf(x86, "bridge", "x86_64")["machine"],
+                         "Advanced Micro Devices X86-64")
+        with self.assertRaises(ValueError):
+            audit_elf(x86, "bridge", "arm64-v8a")
         for bad in (
             ELF.replace("AArch64", "X86-64"),
             ELF.replace("18 00", "17 00"),
@@ -62,14 +67,15 @@ class AndroidStage11Test(unittest.TestCase):
                             str(pyfile), "-o", str(bridge)], check=True, timeout=20)
             subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
                             f"-Wl,-rpath,{d}", f"-Wl,-rpath-link,{pyfile.parent}",
-                            str(SRC / "android_stage11_smoke.c"), str(bridge), "-o",
+                            "-pthread", str(SRC / "android_stage11_smoke.c"), str(bridge), "-o",
                             str(smoke)], check=True, timeout=20)
             fixtures(d)
             out = d / "actual.ndjson"
             with out.open("wb") as stream:
                 subprocess.run([str(smoke), sys.base_prefix, str(SRC.parent),
                                 "historical.json", "replay.json", "realtime.json",
-                                "-cancel", "compile_error.json", "recovery.json"],
+                                "-cancel", "-cancel-in-flight", "cancel_inflight.json",
+                                "compile_error.json", "recovery.json"],
                                cwd=d, env={"PATH": os.defpath}, stdout=stream,
                                check=True, timeout=30)
             self.assertEqual(compare(d / "expected.txt", out), 5)

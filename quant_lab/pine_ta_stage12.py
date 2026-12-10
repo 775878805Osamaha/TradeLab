@@ -1,0 +1,129 @@
+"""Pine v6 weighted/money-flow kernels; runtime must provide context volume.
+
+One stateful instance per call site. A deepcopy is a provisional-bar
+checkpoint, not a second execution of the call. Missing samples use None.
+The maturity and known native-evidence gaps are documented in
+pine/PINE_V6_TA_STAGE12.md.
+"""
+from collections import deque
+from math import floor, fsum, isfinite, sqrt
+
+
+TA_STAGE12_NAMES = frozenset({"vwma", "hma", "mfi", "vwap"})
+_MAX_LENGTH = 10_000
+
+
+def _number(value):
+    if value is None:
+        return None
+    if type(value) not in (int, float) or not isfinite(value):
+        raise ValueError("expected finite numeric sample or None")
+    return value
+
+
+def _wma(window):
+    n = window.maxlen
+    if len(window) < n:
+        return None
+    return fsum(i * value for i, value in enumerate(window, 1)) / (n * (n + 1) / 2)
+
+
+class TAStage12Call:
+    """Fixed-length VWMA/HMA/MFI and explicitly anchored VWAP.
+
+    update(source,length,volume): VWMA or MFI.
+    update(source,length): HMA.
+    update(source,anchor,volume[,stdev_mult]): anchored VWAP or 3-tuple.
+    """
+
+    def __init__(self, name):
+        if name not in TA_STAGE12_NAMES:
+            raise ValueError(f"unsupported weighted TA kernel: {name}")
+        self.name = name
+        self._length = None
+        self._window = self._half = self._smooth = None
+        self._previous = None
+        self._bands = None
+        self._anchored = False
+        self._weight = self._mean = self._m2 = 0.0
+
+    def update(self, *args):
+        name = self.name
+        arities = {"hma": (2,), "vwma": (3,), "mfi": (3,), "vwap": (3, 4)}
+        if len(args) not in arities[name]:
+            raise ValueError(f"wrong arity for ta.{name}")
+        source = _number(args[0])
+        volume = _number(args[2]) if len(args) >= 3 else None
+        if volume is not None and volume < 0:
+            raise ValueError("volume must be nonnegative")
+        if name == "vwap":
+            return self._vwap(source, args[1], volume, args[3:])
+        length = args[1]
+        if (type(length) is not int or not 1 <= length <= _MAX_LENGTH
+                or self._length not in (None, length)):
+            raise ValueError("invalid or unsupported changing lookback")
+        if self._length is None:
+            self._length = length
+            self._window = deque(maxlen=length)
+            if name == "hma":
+                self._half = deque(maxlen=max(1, length // 2))
+                self._smooth = deque(maxlen=max(1, floor(sqrt(length) + 0.5)))
+
+        if name == "hma":
+            if source is not None:
+                self._window.append(source)
+                self._half.append(source)
+                full = _wma(self._window)
+                if full is not None:
+                    self._smooth.append(2 * _wma(self._half) - full)
+            return _wma(self._smooth)
+
+        if name == "mfi":
+            previous, self._previous = self._previous, source
+            if None not in (source, previous, volume):
+                flow = source * volume
+                self._window.append((flow if source > previous else 0,
+                                     flow if source < previous else 0))
+        elif None not in (source, volume):
+            self._window.append((source * volume, volume))
+
+        if len(self._window) < length:
+            return None
+        first = fsum(p[0] for p in self._window)
+        second = fsum(p[1] for p in self._window)
+        if name == "vwma":
+            return first / second if second else None
+        total = first + second
+        return 100 * first / total if total else None
+
+    def _vwap(self, source, anchor, volume, multiplier):
+        bands = bool(multiplier)
+        if type(anchor) is not bool:
+            raise ValueError("VWAP anchor must be bool")
+        if self._bands not in (None, bands):
+            raise ValueError("VWAP overload cannot change at one call site")
+        mult = _number(multiplier[0]) if bands else None
+        self._bands = bands
+        if anchor:
+            self._anchored = True
+            self._weight = self._mean = self._m2 = 0.0
+        if self._anchored and source is not None and volume:
+            # Weighted Welford avoids subtracting two large, near-equal
+            # second moments. Form a candidate state before assigning it.
+            weight = self._weight + volume
+            delta = source - self._mean
+            mean = self._mean + (volume / weight) * delta
+            m2 = self._m2 + volume * delta * (source - mean)
+            if not all(map(isfinite, (weight, mean, m2))):
+                raise ValueError("VWAP accumulator overflow")
+            self._weight, self._mean, self._m2 = weight, mean, m2
+        if not self._weight:
+            return (None, None, None) if bands else None
+        if not bands:
+            return self._mean
+        if mult is None:
+            return self._mean, None, None
+        offset = mult * sqrt(max(0.0, self._m2 / self._weight))
+        if not isfinite(offset):
+            raise ValueError("VWAP band overflow")
+        return self._mean, self._mean + offset, self._mean - offset
