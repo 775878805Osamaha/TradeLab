@@ -180,14 +180,14 @@ async def _close_quote_before_transport_exit(connect, gate, record):
             record("quote_revoked_before_transport_exit")
 
 
-async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000):
+async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000, catch_up=False):
     if connect is None:
         connect = lambda: websocket_public(23, symbol=gate.symbol)
     if snapshot is None:
         async def snapshot():
             return await asyncio.to_thread(
                 rest_public, 11, symbol=gate.symbol, depth_limit=depth_limit)
-    gen = gate.begin()
+    gen = gate.begin(hold_publication=True) if catch_up else gate.begin()
     phase = "ws_handshake"
     started=time.monotonic()
     report={"generation":gen,"hold_requested_seconds":hold,"wire_diffs":0,
@@ -225,7 +225,11 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000):
                 if not gate.snapshot(gen,raw,received_at_ms=ms_now()):
                     raise RuntimeError(gate.reason)
                 phase="snapshot_bridge"
-                idx=0
+                idx = 0
+                warm_deadline = time.monotonic() + 5
+                first_applied = False
+                if catch_up:
+                    report["private_bootstrap_diffs"] = 0
                 while True:
                     if synced_at is not None and time.monotonic()-synced_at>=hold:
                         if gate.quote(now_ms=ms_now()) is None:
@@ -234,20 +238,29 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000):
                             report["status"]="verified_hold"
                             report["forced_close_started"]=True
                         break
+                    if catch_up and synced_at is None and time.monotonic() >= warm_deadline:
+                        report["status"] = "bootstrap_catchup_timeout"
+                        break
                     if idx < len(buffered):
                         wire, recv = buffered[idx]
                         idx+=1
                     else:
                         try:
                             wire, recv = await asyncio.wait_for(
-                                _read_timestamped(stream, ms_now), timeout=5)
+                                _read_timestamped(stream, ms_now),
+                                timeout=max(0, warm_deadline-time.monotonic())
+                                if catch_up and synced_at is None else 5)
                         except TimeoutError:
                             gate.quote(now_ms=ms_now())
-                            report["status"]="unexpected_silence"
+                            report["status"] = ("bootstrap_catchup_timeout"
+                                                if catch_up and synced_at is None
+                                                else "unexpected_silence")
                             break
                     event=_payload(wire)
                     report["wire_diffs"]+=1
-                    result=gate.update(gen,event,received_at_ms=recv)
+                    initial = {"bootstrap_replay_age_ms": max(25_000, gate.max_age_ms)} if (
+                        catch_up and not first_applied and gate.max_age_ms <= 30_000) else {}
+                    result = gate.update(gen, event, received_at_ms=recv, **initial)
                     if result in ("duplicate","old_update"):
                         report["ignored_old_diffs"]+=1
                         if synced_at is not None and gate.quote(now_ms=ms_now()) is None:
@@ -259,7 +272,13 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000):
                         if gate.reason_detail is not None:
                             report["gate_detail"]=gate.reason_detail
                         break
-                    q=gate.quote(now_ms=ms_now())
+                    first_applied = True
+                    now = ms_now()
+                    if catch_up and synced_at is None and (
+                            idx < len(buffered) or not gate.release_bootstrap(gen, now_ms=now)):
+                        report["private_bootstrap_diffs"] += 1
+                        continue
+                    q = gate.quote(now_ms=now)
                     if q is None or not q.ask>q.bid>0:
                         report["quote_safety_violations"]+=1
                         report["status"]="quote_safety_hold"

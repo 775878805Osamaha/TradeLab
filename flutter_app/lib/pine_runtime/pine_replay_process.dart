@@ -111,6 +111,29 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
     return reply['authenticated_index_candidates'] as int;
   }
 
+  /// Deep, read-only authenticated verification; the host must authorize
+  /// the exact causal input prefix. No state is returned or attached to the
+  /// visible chart, even when an individual checkpoint is rejected.
+  Future<({int checked, int rejected})> auditIndex({
+    required void Function(int checked, int total, int rejected) onProgress,
+  }) async {
+    final reply = await _command(
+      'verify_index',
+      const {},
+      null,
+      null,
+      onProgress,
+    );
+    if (reply['ok'] != true) {
+      throw StateError('Authenticated Replay audit unavailable');
+    }
+    final counts = reply['index_audit'] as Map<String, dynamic>;
+    return (
+      checked: counts['checked'] as int,
+      rejected: counts['rejected'] as int,
+    );
+  }
+
   Future<Map<String, Object?>> forward() => _command('forward');
   Future<Map<String, Object?>> backward() => _command('backward');
   Future<Map<String, Object?>> pause() => _command('pause');
@@ -125,6 +148,7 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
     Map<String, Object?> fields = const {},
     void Function(int, int)? onIndexProgress,
     int? expectedIndexTargets,
+    void Function(int, int, int)? onAuditProgress,
   ]) {
     if (_closed || _queued >= 32) {
       return Future.error(StateError('Replay process closed or queue full'));
@@ -144,12 +168,40 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
         _process.stdin.write(frame);
         await _process.stdin.flush().timeout(commandTimeout);
         var completed = 0;
+        int? auditTotal;
+        var rejected = 0;
         Object? raw;
         while (true) {
           final found = await _responses.moveNext().timeout(commandTimeout);
           if (!found) throw StateError('Replay process ended without a reply');
           raw = jsonDecode(_responses.current);
           if (raw is! Map<String, dynamic> || !raw.containsKey('event')) break;
+          if (command == 'verify_index') {
+            final checked = raw['checked'];
+            final total = raw['total'];
+            final failed = raw['rejected'];
+            if (onAuditProgress == null ||
+                raw.length != 6 ||
+                raw['version'] != 1 ||
+                raw['event'] != 'index_audit_progress' ||
+                raw['generation'] != _generation ||
+                checked is! int ||
+                checked != completed + 1 ||
+                total is! int ||
+                total < checked ||
+                total > 2048 ||
+                (auditTotal != null && total != auditTotal) ||
+                failed is! int ||
+                failed < rejected ||
+                failed > rejected + 1) {
+              throw const FormatException('Invalid Replay audit progress');
+            }
+            completed = checked;
+            auditTotal = total;
+            rejected = failed;
+            onAuditProgress(checked, total, failed);
+            continue;
+          }
           if (onIndexProgress == null ||
               raw.length != 5 ||
               raw['version'] != 1 ||
@@ -194,6 +246,27 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
               count < 0 ||
               count > 2048) {
             throw const FormatException('Invalid Replay index discovery');
+          }
+        }
+        if (command == 'verify_index' && raw['ok'] == true) {
+          const expected = {
+            'version',
+            'ok',
+            'generation',
+            'cursor',
+            'length',
+            'running',
+            'index_audit',
+          };
+          final report = raw['index_audit'];
+          if (raw.length != expected.length ||
+              !expected.containsAll(raw.keys) ||
+              report is! Map<String, dynamic> ||
+              report.length != 2 ||
+              report['checked'] != completed ||
+              report['rejected'] != rejected ||
+              completed != (auditTotal ?? 0)) {
+            throw const FormatException('Invalid Replay audit completion');
           }
         }
         final generation = raw['generation'] as int;

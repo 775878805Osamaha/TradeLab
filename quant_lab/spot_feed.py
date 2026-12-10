@@ -98,6 +98,7 @@ class SpotDepthGate:
         self._accepted=None
         self._bid_floor=self._ask_ceiling=None
         self._best_bid=self._best_ask=None
+        self._publication_blocked = False
 
     def disconnect(self, reason="disconnected"):
         self.generation+=1
@@ -110,8 +111,10 @@ class SpotDepthGate:
         """Read-only watermark from finished generations; never a current quote."""
         return self._published_sequence
 
-    def begin(self):
-        return self.disconnect("snapshot_required")
+    def begin(self, *, hold_publication=False):
+        generation = self.disconnect("snapshot_required")
+        self._publication_blocked = hold_publication
+        return generation
 
     def snapshot(self, generation, payload, *, received_at_ms):
         if generation!=self.generation or self.reason!="snapshot_required":
@@ -139,7 +142,7 @@ class SpotDepthGate:
         self.reason="diff_required"
         return True
 
-    def update(self, generation, payload, *, received_at_ms):
+    def update(self, generation, payload, *, received_at_ms, bootstrap_replay_age_ms=None):
         if generation!=self.generation or self.reason not in ("ready","diff_required"):
             return "snapshot_required"
         try:
@@ -160,7 +163,17 @@ class SpotDepthGate:
             # Binance bootstrap buffers WebSocket events *before* obtaining
             # REST depth. A bridging event may predate the snapshot receipt,
             # unlike events after the first accepted diff.
-            delayed = (abs(now-self._snapshot_time)>self.max_age_ms if self._received is None
+            source_age = self.max_age_ms
+            if bootstrap_replay_age_ms is not None:
+                # An opt-in consumer may apply contiguous, historically received
+                # deltas privately during recovery. Never alter the age used
+                # by quote(), the per-event staleness, or ongoing arrival gaps.
+                if (not self._publication_blocked or self._received is not None
+                        or type(bootstrap_replay_age_ms) is not int
+                        or not self.max_age_ms <= bootstrap_replay_age_ms <= 30_000):
+                    raise ValueError("invalid initial replay horizon")
+                source_age = bootstrap_replay_age_ms
+            delayed = (abs(now-self._snapshot_time)>source_age if self._received is None
                        else not 0<=now-self._received<=self.max_age_ms)
             if (delayed
                     or now-event>self.max_age_ms or event-now>self.max_future_ms
@@ -194,11 +207,23 @@ class SpotDepthGate:
             self.disconnect("invalid_diff")
             return "invalid_diff"
 
+    def candidate_is_fresh(self, *, now_ms):
+        """Non-mutating check; a private catch-up never moves the watermark."""
+        now = _integer(now_ms)
+        return (self.reason == "ready" and now >= self._received
+                and max(now-self._received, now-self._event) <= self.max_age_ms)
+
+    def release_bootstrap(self, generation, *, now_ms):
+        if generation != self.generation or not self.candidate_is_fresh(now_ms=now_ms):
+            return False
+        self._publication_blocked = False
+        return True
+
     def quote(self, *, now_ms):
         now=_integer(now_ms)
-        if self.reason!="ready":
+        if self._publication_blocked or self.reason!="ready":
             return None
-        if now<self._received or max(now-self._received,now-self._event)>self.max_age_ms:
+        if not self.candidate_is_fresh(now_ms=now):
             self.disconnect("heartbeat_expired")
             return None
         self._published_sequence=self._sequence

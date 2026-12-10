@@ -1,5 +1,5 @@
 """Streaming Pine series helpers with bounded sample windows."""
-from collections import deque
+from pine_ta_window import TAScalarWindow
 from math import fsum, isfinite
 from dataclasses import replace
 
@@ -18,7 +18,7 @@ def numeric(v):
 class SeriesCall:
     def __init__(self,name):
         self.name=name
-        self.values=deque(maxlen=MAX_WINDOW)
+        self.values=TAScalarWindow(maxlen=MAX_WINDOW)
         self.running=None
 
     def update(self,*args):

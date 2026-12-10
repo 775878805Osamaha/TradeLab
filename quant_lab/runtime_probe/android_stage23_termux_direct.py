@@ -21,6 +21,25 @@ MAX_RESPONSE = 1 << 20
 TIMEOUT = 40
 
 
+DIRECT_HINTS = {
+    "DIRECT_TERMUX_PRIVATE_REQUIRED": "Run inside the private home of the official Termux app, without root.",
+    "DIRECT_BUNDLE_DIRECTORY_REQUIRED": "Enter the existing extracted TradeLab_Android_Native_CLI folder and try again.",
+    "DIRECT_ANDROID_ARM64_REQUIRED": "This synthetic launcher requires Android 11+ and ARM64.",
+    "DIRECT_PAGE_SIZE_UNSUPPORTED": "The reported memory page size is not supported.",
+    "DIRECT_EXEC_BIT_MISSING": "The verified native executable is not accessible with execute permission here.",
+    "DIRECT_EXEC_DENIED": "Android denied execution. No security bypass was attempted.",
+    "DIRECT_LINKER_UNAVAILABLE": "Android could not load the pinned native program or its libraries.",
+    "DIRECT_CPYTHON_INIT_FAILED": "The bundled Python runtime did not initialize.",
+    "DIRECT_NATIVE_TIMEOUT": "The native synthetic test exceeded its time limit.",
+    "DIRECT_NATIVE_FAILED": "The native synthetic test exited without a valid result.",
+    "DIRECT_FRAME_SIZE_INVALID": "The native output did not fit the verified response bounds.",
+    "DIRECT_ORACLE_MISMATCH": "The synthetic result did not match the pinned reference. No receipt was written.",
+    "DIRECT_OUTPUT_EXISTS": "A previous output folder already exists. No existing receipt was overwritten.",
+    "DIRECT_OUTPUT_NOT_PRIVATE": "The output path is not a regular private test directory.",
+    "DIRECT_VERIFIED_HOST_REQUIRED": "The existing verified host modules could not be found.",
+}
+
+
 class DirectError(ValueError):
     """A stage-only code with no raw command, paths, or device values."""
 
@@ -179,13 +198,14 @@ def main() -> None:
         sys.path.insert(0, str(host))
         result = execute(args.action, root)
     except DirectError as error:
-        parser.exit(2, f"{error}\n")
+        code = str(error)
+        parser.exit(2, f"{code} - {DIRECT_HINTS.get(code, 'Direct test did not complete.')}\n")
     except KeyboardInterrupt:
-        parser.exit(130, "DIRECT_CANCELLED\n")
+        parser.exit(130, "DIRECT_CANCELLED - Test cancelled.\n")
     except (ModuleNotFoundError, ImportError):
-        parser.exit(2, "DIRECT_HOST_MODULE_UNAVAILABLE\n")
+        parser.exit(2, "DIRECT_HOST_MODULE_UNAVAILABLE - Verified host modules are unavailable.\n")
     except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError):
-        parser.exit(2, "DIRECT_LOCAL_OR_PAYLOAD_CHECK_FAILED\n")
+        parser.exit(2, "DIRECT_LOCAL_OR_PAYLOAD_CHECK_FAILED - Local setup or package verification did not pass.\n")
     print(json.dumps(result, indent=2, sort_keys=True))
 
 

@@ -776,7 +776,8 @@ class PineBroker:
         return self._stage(MarketOrder(p.id, "close_all", -p.direction, p.quantity, self._index, immediately))
 
     def exit(self,id,from_entry,qty=None,*,stop=None,limit=None,
-             trail_price=None,trail_points=None,trail_offset=None):
+             trail_price=None,trail_points=None,trail_offset=None,
+             profit=None,loss=None,pine_version=6):
         """Historical price exits with one same-entry limit reservation pair.
 
         Ordinary linked brackets are unchanged. The two-order profile is
@@ -789,9 +790,12 @@ class PineBroker:
         if self.config.pyramiding > 1:
             raise PineBrokerError("linked price exits with pyramid lots are unsupported")
         name,source=_order_id(id),_order_id(from_entry)
+        if pine_version == 5:
+            profit = None if limit is not None else profit
+            loss = None if stop is not None else loss
         if any(value is not None for value in (trail_price,trail_points,trail_offset)):
-            if stop is not None or limit is not None:
-                raise PineBrokerError("mixing trailing exits with absolute stop/limit is unsupported")
+            if any(value is not None for value in (stop,limit,profit,loss)):
+                raise PineBrokerError("mixing trailing exits with absolute or relative stop/limit is unsupported")
             return self._stage_trailing(name,source,qty,trail_price,trail_points,trail_offset)
         self._require_no_trailing()
         p=self._position
@@ -804,8 +808,18 @@ class PineBroker:
             direction,available=order.direction,order.quantity
         else:
             return False
+        relative = profit is not None or loss is not None
+        if relative:
+            if (p is None or order is not None or self.config.margin is not None
+                    or self.config.diagnostic_equity_sizing is not None
+                    or self.config.limit_verification_ticks):
+                raise PineBrokerError("relative exit requires a filled single entry without pending orders or margin")
+            limit = self._relative_exit_level(p, limit, profit, target=True, version=pine_version)
+            stop = self._relative_exit_level(p, stop, loss, target=False, version=pine_version)
         first = self._bracket
         concurrent = first is not None and (first.id != name or first.from_entry != source)
+        if concurrent and relative:
+            raise PineBrokerError("competing relative exit reservations are unsupported")
         if self._secondary_bracket is not None:
             raise PineBrokerError("modifying or adding to two exit reservations is unsupported")
         if concurrent and (p is None or order is not None or first.from_entry != source
@@ -866,6 +880,26 @@ class PineBroker:
         else:
             self._bracket = ExitBracket(name,source,side,q,self._index,s,l,raw_stop,raw_limit)
         return True
+
+    def _relative_exit_level(self, position, absolute, ticks, *, target, version):
+        """Resolve unambiguous resting alternatives without consulting future bars."""
+        if ticks is None:
+            return absolute
+        if version not in (5, 6):
+            raise PineBrokerError("relative exit requires Pine version 5 or 6")
+        distance = _number(ticks, "profit/loss ticks")
+        if distance % 1 or distance > 1_000_000:
+            raise PineBrokerError("profit/loss must use positive whole ticks in the offline profile")
+        orientation = position.direction if target else -position.direction
+        barrier = self._price(position.price + distance * self.config.tick_size * orientation)
+        if (barrier - self._mark) * orientation <= 0:
+            raise PineBrokerError("relative exit must rest on the correct side of the mark")
+        if absolute is None:
+            return barrier
+        a = self._price(absolute)
+        if (a - self._mark) * orientation <= 0:
+            raise PineBrokerError("competing absolute and relative exits must both rest")
+        return min(a, barrier) if orientation > 0 else max(a, barrier)
 
     def _require_no_trailing(self):
         if self._trailing is not None:

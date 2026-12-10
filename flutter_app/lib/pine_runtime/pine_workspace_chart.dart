@@ -8,19 +8,25 @@ import 'pine_chart_adapter.dart';
 import 'pine_chart_overlay.dart';
 import 'pine_replay_playback.dart';
 import 'pine_workspace.dart';
+import 'pine_viewport_gesture_pane.dart';
 
 /// Diagnostic chart for the isolated editor. This is not the production chart
-/// and does not register a route, provider, or gesture surface.
+/// and does not register a route or provider. Navigation is explicit QA opt-in.
 final class PineWorkspaceChart extends StatelessWidget {
-  const PineWorkspaceChart({super.key, required this.lanes})
-    : playback = null,
-      supplied = const [];
+  const PineWorkspaceChart({
+    super.key,
+    required this.lanes,
+    this.navigationWitness = false,
+  }) : playback = null,
+       supplied = const [];
   const PineWorkspaceChart.replay({
     super.key,
     required this.playback,
     required this.supplied,
+    this.navigationWitness = false,
   }) : lanes = const [];
 
+  final bool navigationWitness;
   final List<PineWorkspaceLane> lanes;
   final PineReplayPlaybackFrame? playback;
   final List<PineChartCandle> supplied;
@@ -88,43 +94,60 @@ final class PineWorkspaceChart extends StatelessWidget {
               width,
               height,
             );
-            try {
-              return Stack(
-                fit: StackFit.expand,
-                children: [
-                  ColoredBox(
-                    color: colors.surfaceContainerLowest,
-                    child: CustomPaint(
-                      painter: _WorkspaceCandles(
-                        candles,
-                        viewport,
-                        scale,
-                        const Color(0xff00897b),
-                        const Color(0xffe53935),
-                      ),
-                    ),
-                  ),
-                  for (final run in runs)
-                    PineChartOverlay(
-                      frame: run.project(viewport, scale, width),
-                    ),
-                  if (replay != null)
-                    for (final key in scriptKeys)
-                      PineChartOverlay(
-                        frame: PineChartFrame.projectPlayback(
-                          playback: replay,
-                          scriptKey: key,
-                          revealed: revealed,
-                          viewport: viewport,
-                          priceScale: scale,
-                          plotWidth: width,
+            Widget plot(
+              ChartViewport viewport,
+              ChartPriceScale scale,
+              Size plotSize,
+            ) {
+              try {
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ColoredBox(
+                      color: colors.surfaceContainerLowest,
+                      child: CustomPaint(
+                        painter: _WorkspaceCandles(
+                          candles,
+                          viewport,
+                          scale,
+                          const Color(0xff00897b),
+                          const Color(0xffe53935),
                         ),
                       ),
-                ],
-              );
-            } on FormatException {
-              return const Text('تعذّر عرض نتائج هذا السياق');
+                    ),
+                    for (final run in runs)
+                      PineChartOverlay(
+                        frame: run.project(viewport, scale, plotSize.width),
+                      ),
+                    if (replay != null)
+                      for (final key in scriptKeys)
+                        PineChartOverlay(
+                          frame: PineChartFrame.projectPlayback(
+                            playback: replay,
+                            scriptKey: key,
+                            revealed: revealed,
+                            viewport: viewport,
+                            priceScale: scale,
+                            plotWidth: plotSize.width,
+                          ),
+                        ),
+                  ],
+                );
+              } on FormatException {
+                return const Text('تعذّر عرض نتائج هذا السياق');
+              }
             }
+
+            if (navigationWitness) {
+              return PineViewportGesturePane(
+                candles: candles,
+                revealedOpenUtcMs: List<int>.unmodifiable(
+                  revealed.map((row) => row.openUtcMs),
+                ),
+                plot: plot,
+              );
+            }
+            return plot(viewport, scale, Size(width, height));
           },
         ),
       ),

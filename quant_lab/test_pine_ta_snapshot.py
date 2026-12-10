@@ -64,3 +64,61 @@ class BatchGraphWindows(TestCase):
         document[1][0][2][2048] = a[2048]
         with self.assertRaises(CheckpointError):
             decode_graph(document)
+
+
+class TypedScalarWindowTests(TestCase):
+    def test_public_insertions_certify_exact_atomic_sample_types(self):
+        from pine_ta_window import TAScalarWindow
+        window = TAScalarWindow([1, -0.0], 5)
+        appenders = (
+            lambda: window.append([]),
+            lambda: window.appendleft([]),
+            lambda: window.extend([[]]),
+            lambda: window.extendleft([[]]),
+            lambda: window.insert(0, []),
+            lambda: window.__setitem__(0, []),
+            lambda: window.__iadd__([[]]),
+        )
+        for attempt in appenders:
+            with self.assertRaisesRegex(ValueError, "mutable or foreign"):
+                attempt()
+        self.assertEqual(list(window), [1, -0.0])
+        self.assertEqual(window.maxlen, 5)
+
+    def test_admission_is_one_time_unserialized_and_source_never_mutates(self):
+        from math import copysign
+        from unittest.mock import patch
+        from pine_replay_checkpoint_binary import encode_binary
+        from pine_replay_checkpoint_codec import decode_graph, encode_graph
+        from pine_ta_window import TAScalarWindow
+        source = DynamicExtremaCall("highestbars")
+        source.values = deque((2, -0.0, None, 2), maxlen=5000)
+        source_wire = encode_binary(encode_graph(source), 10000)
+        admitted = snapshot_ta(source)
+        exact_wire = encode_binary(encode_graph(admitted), 10000)
+        self.assertEqual(source_wire, exact_wire)
+        self.assertIs(type(admitted.values), TAScalarWindow)
+        self.assertIsNot(source.values, admitted.values)
+        self.assertEqual(copysign(1, admitted.values[1]), -1)
+        restored = decode_graph(encode_graph(admitted))
+        self.assertIs(type(restored.values), deque)
+        cloned = snapshot_ta(restored)
+        with patch("pine_ta_snapshot.atomic_samples", side_effect=AssertionError("rescanned")):
+            repeated = snapshot_ta(cloned)
+        self.assertEqual(repeated.update(2.0, 3), 0)
+        self.assertEqual(len(source.values), 4)
+        self.assertEqual(len(admitted.values), 4)
+        self.assertEqual(len(restored.values), 4)
+        self.assertEqual(len(cloned.values), 4)
+        self.assertEqual(len(repeated.values), 5)
+
+    def test_admitted_container_aliases_with_copy_and_checkpoint(self):
+        from pine_replay_checkpoint_codec import decode_graph, encode_graph
+        call = DynamicExtremaCall("lowest")
+        call.values.append(-3.0)
+        a, b = decode_graph(encode_graph((call.values, call.values)))
+        self.assertIs(a, b)
+        self.assertEqual(a[0], -3.0)
+        _copy = deepcopy((call.values, call.values))
+        self.assertIs(_copy[0], _copy[1])
+        self.assertIsNot(_copy[0], call.values)

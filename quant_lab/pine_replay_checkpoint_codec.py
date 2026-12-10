@@ -5,6 +5,7 @@ payload. Only these local record classes and fixed storage fields are legal.
 Identity is explicit so mutable UDT aliases and drawing/table handles survive.
 """
 from collections import deque
+from pine_ta_window import TAScalarWindow
 from dataclasses import fields
 from decimal import Decimal
 from math import isfinite
@@ -146,7 +147,7 @@ def encode_graph(root, *, cancelled=None):
         elif kind in (dict, MappingProxyType):
             node = ["dict" if kind is dict else "readonly",
                     [[token(k), token(v)] for k, v in obj.items()]]
-        elif kind is deque:
+        elif kind in (deque, TAScalarWindow):
             node = ["deque", obj.maxlen, [token(v) for v in obj]]
         elif kind is Decimal:
             node = ["decimal", str(_decimal(obj))]

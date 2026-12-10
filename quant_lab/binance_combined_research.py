@@ -107,7 +107,7 @@ class _Subscription:
             self.active = False
 
 
-async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_now):
+async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_now, catch_up=False):
     """Each symbol has its own REST bootstrap/book/sequence gate over one wire.
 
     Failure of a symbol's sequence gate ends that symbol. Failure of the
@@ -143,8 +143,9 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
             await asyncio.sleep(0)
 
     async def one(symbol):
+        options = {"catch_up": True} if catch_up else {}
         result = await session(gates[symbol], seconds, connect=pipes[symbol].connect,
-                               snapshot=lambda: snapshot(symbol))
+                               snapshot=lambda: snapshot(symbol), **options)
         results[symbol] = result
         if result.get("provider_restriction_observed"):
             blocked.set()

@@ -213,8 +213,51 @@ def last_websocket_boundary(events):
     return "before_origin_transport_unlocalized"
 
 
+_TRANSIENT_NETWORK = {"timeout", "ConnectionClosedError", "ConnectionResetError",
+                      "CombinedServerShutdown"}
+_RESYNCHRONIZE = {"sequence_gap", "snapshot_sequence_regression", "unexpected_silence",
+                  "bootstrap_catchup_timeout", "stale_or_inconsistent_clock"}
+
+
+def _recoverable_shared_hold(hold, count):
+    """Only an explicitly transient failure warrants another official connection.
+
+    Do not interrupt a healthy peer, use a fallback, or hide a protocol failure.
+    Any malformed/integrity failure in a completed peer vetoes the retry.
+    """
+    symbols = tuple(hold["symbols"].values())
+    if hold.get("provider_restriction_observed") or any(
+            symbol.get("provider_restriction_observed")
+            or symbol.get("quote_safety_violations", 0)
+            or symbol.get("nonmonotonic_accepted_sequence", 0)
+            or symbol.get("status") == "verified_hold" for symbol in symbols):
+        return False
+
+    def transient(failure):
+        code = failure.get("error")
+        return code in _TRANSIENT_NETWORK or (
+            code == "http_error" and failure.get("status") in (408, 500, 502, 503, 504))
+
+    def recoverable_symbol(symbol):
+        status = symbol.get("status")
+        if status in _RESYNCHRONIZE:
+            return True
+        if status != "transport_or_gate_blocked":
+            return False
+        e = symbol.get("error", {})
+        return transient(e) or (symbol.get("phase") == "rest_snapshot"
+                                and e.get("error") == "SnapshotBehindStream")
+
+    if not all(map(recoverable_symbol, symbols)):
+        return False
+    if hold.get("error"):
+        return transient(hold["error"])
+    return len(symbols) == count and all(hold["no_quotes_after_disconnect"].values())
+
+
 async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
-                         runner=run_curl, pause=asyncio.sleep, deadline_policy="legacy"):
+                         runner=run_curl, pause=asyncio.sleep, deadline_policy="legacy",
+                         recover_once=False):
     # Preserve Stage19 thresholds. Accept up to four independent holds in
     # this opt-in experiment only; no baseline default or source changes.
     rest_deadline(deadline_policy)
@@ -227,6 +270,7 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
     gates = {s: SpotDepthGate(s) for s in symbols}
     blocked = asyncio.Event()
     reports, blackouts = [], []
+    recovered = False
     for i, seconds in enumerate(holds):
         if blocked.is_set():
             break
@@ -238,27 +282,45 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                               "requested_seconds": blackout,
                               "pre_reconnect_no_quote": {s:g.quote(now_ms=ms_now()) is None
                                                         for s,g in gates.items()}})
-        audit, wire = [], []
-        connection = connect if connect is not None else lambda: witnessed_websocket(symbols, wire)
+        async def one_attempt():
+            audit, wire = [], []
+            connection = connect if connect is not None else lambda: witnessed_websocket(symbols, wire)
 
-        async def snapshot(symbol):
-            if blocked.is_set():
-                raise RuntimeError("shared route restricted")
-            try:
-                return await attributed_snapshot(symbol, depth, audit, runner=runner, deadline_policy=deadline_policy)
-            except HTTPError as e:
-                if isinstance(e, SnapshotProxyRefusal) or _provider_restriction(e):
-                    blocked.set()
-                raise
+            async def snapshot(symbol):
+                if blocked.is_set():
+                    raise RuntimeError("shared route restricted")
+                try:
+                    return await attributed_snapshot(symbol, depth, audit, runner=runner,
+                                                     deadline_policy=deadline_policy)
+                except HTTPError as e:
+                    if isinstance(e, SnapshotProxyRefusal) or _provider_restriction(e):
+                        blocked.set()
+                    raise
 
-        hold = await combined_hold(gates, seconds, connect=connection, snapshot=snapshot, blocked=blocked)
-        boundary = last_websocket_boundary(wire)
-        if boundary == "websocket_redirect_refused":
-            blocked.set()
-        reports.append(hold | {"actual_rest_transports": sorted(audit, key=lambda a: a["started_utc_ms"]),
-                               "actual_websocket_milestones": wire,
-                               "actual_websocket_last_boundary": boundary,
-                               "requested_hold_seconds": seconds})
+            options = {"catch_up": True} if recover_once else {}
+            hold = await combined_hold(gates, seconds, connect=connection, snapshot=snapshot,
+                                       blocked=blocked, **options)
+            boundary = last_websocket_boundary(wire)
+            if boundary == "websocket_redirect_refused":
+                blocked.set()
+            return hold | {"actual_rest_transports": sorted(audit, key=lambda a: a["started_utc_ms"]),
+                           "actual_websocket_milestones": wire,
+                           "actual_websocket_last_boundary": boundary,
+                           "requested_hold_seconds": seconds}
+
+        hold = await one_attempt()
+        if (recover_once and not recovered and not blocked.is_set()
+                and _recoverable_shared_hold(hold, len(symbols))):
+            # One additional wire in the entire experiment, after all
+            # children exit and every gate is revoked. Preserve the failure.
+            recovered = True
+            watermarks = {symbol: gate.last_published_sequence for symbol, gate in gates.items()}
+            await pause(1)
+            if not blocked.is_set() and all(gate.quote(now_ms=ms_now()) is None for gate in gates.values()):
+                second = await one_attempt()
+                hold = second | {"recovery_attempt": {"first": hold,
+                    "no_quote_before_reacquisition": True, "prior_watermarks": watermarks}}
+        reports.append(hold)
     gates_ok = {}
     for symbol in symbols:
         by_hold = [r["symbols"].get(symbol) for r in reports]
@@ -277,6 +339,11 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             "ordered_holds": reports, "forced_blackouts": blackouts, "symbols": gates_ok,
             "provider_or_proxy_restricted": blocked.is_set(), "live_trading": False,
             "rest_deadline_policy": deadline_policy,
+            **({"recovery_policy": "private_catchup_and_one_same_route_reacquisition",
+                "reacquisitions_attempted": sum("recovery_attempt" in r for r in reports),
+                "all_wire_attempts_passed": (not recovered and
+                    all(g["all_sessions_passed"] for g in gates_ok.values()))}
+               if recover_once else {}),
             "all_sessions_passed": all(g["all_sessions_passed"] for g in gates_ok.values())}
 
 
@@ -289,12 +356,15 @@ def main():
     parser.add_argument("--snapshot-depth", type=int, choices=(100,500,1000), default=1000)
     parser.add_argument("--rest-deadline", choices=tuple(REST_DEADLINES), default="legacy",
                         help="opt-in response budget trial; default and setup cap unchanged")
+    parser.add_argument("--recover-once", action="store_true",
+                        help="opt-in private catch-up and at most one new official wire per run")
     a = parser.parse_args()
     if a.receipt.exists():
         parser.error("receipt must not already exist")
     try:
         result = asyncio.run(attributed_run(a.symbols, a.hold_seconds, a.disconnect_seconds,
-                                            depth=a.snapshot_depth, deadline_policy=a.rest_deadline))
+                                            depth=a.snapshot_depth, deadline_policy=a.rest_deadline,
+                                            recover_once=a.recover_once))
     except ValueError as exc:
         parser.error(str(exc))
     data = json.dumps(result, indent=2)

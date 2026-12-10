@@ -6,7 +6,7 @@ References: https://www.tradingview.com/pine-script-reference/v6/#fun_ta.tr
 and https://www.tradingview.com/support/solutions/43000634738-supertrend/.
 Sparse/na Supertrend behavior is an explicit local policy, not native parity.
 """
-from collections import deque
+from pine_ta_window import TAScalarWindow
 from math import fsum, isfinite
 
 
@@ -129,7 +129,7 @@ class DynamicExtremaCall:
     """Bounded active-call observations; ties use most recent non-missing sample."""
     def __init__(self,name):
         self.name=name
-        self.values=deque(maxlen=5000)
+        self.values=TAScalarWindow(maxlen=5000)
 
     def update(self,*args):
         if len(args)!=2 or type(args[1]) is not int or not 1<=args[1]<=5000:
