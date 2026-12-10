@@ -77,3 +77,36 @@ class ReplayWorkerTests(unittest.TestCase):
         self.assertIn("wire limit", failed["error"]["message"])
         self.assertEqual(failed["cursor"], 10)
         self.assertEqual(p.handle(req("forward"))["cursor"], 11)
+
+    def test_child_crash_then_reopen_rebuilds_same_causal_outputs(self):
+        q = Path(__file__).resolve().parents[1]
+
+        def worker():
+            return subprocess.Popen([sys.executable, "-m", "runtime_probe.replay_worker"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                env={**os.environ, "PYTHONPATH": str(q)})
+
+        def send(process, payload):
+            process.stdin.write(json.dumps(payload).encode() + b"\n")
+            process.stdin.flush()
+            return json.loads(process.stdout.readline())
+
+        def outputs(result):
+            self.assertTrue(result["ok"])
+            return (result["frame"]["scripts"], result["drawings"])
+
+        with worker() as original:
+            self.assertTrue(send(original, open_req())["ok"])
+            expected = outputs(send(original, req("seek", cursor=31)))
+            original.kill()
+            self.assertNotEqual(original.wait(timeout=5), 0)
+
+        # Recovery uses fresh execution from privately retained validated inputs,
+        # not a disk/process memory restore and not an automatic supervisor.
+        with worker() as replacement:
+            self.assertTrue(send(replacement, open_req())["ok"])
+            recovered = send(replacement, req("seek", cursor=31))
+            self.assertEqual(recovered["frame"]["processed_bars"], 31)
+            self.assertEqual(outputs(recovered), expected)
+            self.assertEqual(send(replacement, req("forward"))["cursor"], 32)
+            replacement.stdin.close()

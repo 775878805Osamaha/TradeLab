@@ -234,3 +234,62 @@ plot(chart.right_visible_bar_time, "visible")
         with self.assertRaisesRegex(PineError, "session-owned"):
             create(self.bars, [ReplayScript("invalid", script.source,
                     {"right_visible_bar_time": self.bars[-1].time})])
+
+    def test_tables_restore_cells_without_leaking_later_mutations(self):
+        source = """//@version=6
+indicator("Causal table")
+var table history = table.new(position.top_right, 1, 1)
+table.cell(history, 0, 0, str.tostring(chart.right_visible_bar_time))
+"""
+        replay = create(self.bars, [ReplayScript("tables", source)], stride=8)
+        for target in (1, 64, 8, 51, 16, 63):
+            replay.seek(target)
+            actual = replay.tables("tables")
+            self.assertEqual(actual[0]["cells"][0]["text"], str(self.bars[target - 1].time))
+        replay.seek(0)
+        self.assertEqual(replay.tables("tables"), [])
+
+    def test_perturbed_future_chart_and_remote_values_cannot_change_prior_seeks(self):
+        from dataclasses import replace
+        src = """//@version=6
+indicator("Cross-symbol causal invariance")
+plot(request.security("X:B", "2", close, lookahead=barmerge.lookahead_off), "seal")
+plot(request.security("X:B", "2", close[1], lookahead=barmerge.lookahead_on), "lag")
+plot(chart.right_visible_bar_time, "edge")
+"""
+        end = self.bars[34].time_close
+
+        def changed(b, eligible):
+            return replace(b, open=b.open + 1000, close=b.close + 1000,
+                           high=b.high + 1000, low=b.low + 1000) if eligible else b
+
+        feed = tuple(bar(i, 2 * MIN) for i in range(35))
+        rival = tuple(changed(b, b.time_close > end) for b in feed)
+        altered = tuple(changed(b, b.time >= end) for b in self.bars)
+        a = create(self.bars, [ReplayScript("check", src, {"feeds": {("X:B", "2"): feed}})], stride=8)
+        b = create(altered, [ReplayScript("check", src, {"feeds": {("X:B", "2"): rival}})], stride=8)
+        self.assertNotEqual(a.seek(70).scripts, b.seek(70).scripts)
+        for cursor in (35, 11, 32, 34, 33, 5, 29, 35):
+            self.assertEqual(a.seek(cursor).scripts, b.seek(cursor).scripts)
+
+    def test_checkpoint_shares_sealed_observed_feed_geometry_not_calculated_values(self):
+        opts = {"observed_feeds": {("X:B", "2"): [bar(i, 2 * MIN) for i in range(35)]}}
+        src = REMOTE + '\nplot(request.security("X:B","2",close), "sealed")\n'
+        replay = create(self.bars, [ReplayScript("clock", src, opts)], stride=8, max_checkpoints=8)
+        early = replay.seek(8).scripts
+        active = replay._engine[0][1]
+        seed = replay._checkpoints[8][0][0][1]
+        self.assertTrue(active.remote_series)
+        self.assertIsNot(active.remote_series, seed.remote_series)
+        for key, feed in active.remote_series.items():
+            self.assertIs(seed.remote_series[key], feed)
+        child, prefix = next(iter(active.remote_contexts.values()))
+        saved_child, saved_prefix = next(iter(seed.remote_contexts.values()))
+        self.assertIsNot(saved_child, child)
+        self.assertIsNot(prefix, saved_prefix)
+        self.assertIsNot(prefix._value_prefix, saved_prefix._value_prefix)
+        self.assertIs(saved_prefix.samples, prefix.samples)
+        self.assertIs(saved_prefix._closes, prefix._closes)
+        replay.seek(21)
+        self.assertGreater(len(prefix._value_prefix), len(saved_prefix._value_prefix))
+        self.assertEqual(replay.seek(8).scripts, early)

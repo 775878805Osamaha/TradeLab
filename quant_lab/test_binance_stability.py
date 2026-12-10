@@ -65,6 +65,20 @@ class OfflineIntervalTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["disconnect_interval"]["no_quote_before_reconnect"])
         self.assertTrue(result["reconnect_verified"])
 
+    async def test_single_default_probe_honors_restrictions_without_second_connection(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import AsyncMock, patch
+        from binance_stability import main
+        blocked = hold(status="transport_or_gate_blocked",provider_restriction_observed=True)
+        with TemporaryDirectory() as tmp, redirect_stdout(StringIO()), \
+                patch("binance_stability.session",new=AsyncMock(return_value=blocked)) as check:
+            self.assertTrue(await main(Path(tmp)/"blocked.json",[30,30],10))
+        check.assert_awaited_once()
+
+
 
 class SnapshotRecoveryTest(unittest.IsolatedAsyncioTestCase):
     async def test_timeout_retries_same_route_and_retains_diff_receive_times(self):

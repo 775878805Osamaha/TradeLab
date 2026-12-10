@@ -7,14 +7,17 @@ open a new session with that dataset and an independently chosen cursor.
 from collections import deque
 from copy import deepcopy
 from dataclasses import dataclass
+from gc import get_referents
 from itertools import islice
 from sys import getsizeof
 from time import monotonic
-from types import FunctionType, MethodType, ModuleType
+from types import FunctionType, MappingProxyType, MethodType, ModuleType
 
 from pine_feed_context import RequestContext
 from pine_frontend import PineError, compile_pine
+from pine_mtf import FixedTimeframeFeed
 from pine_runtime import PineRuntime, valid_bar
+from pine_session_feed import ObservedTimeframeFeed
 
 
 def _fork_engine(engine):
@@ -22,6 +25,14 @@ def _fork_engine(engine):
     memo = {id(engine.program): engine.program, id(engine._plot_owner): engine._plot_owner}
     for feed in engine.feeds.values():
         memo[id(feed)] = feed
+    # Requested raw arrays and transformed Heikin-Ashi rows are fully
+    # materialized from the sealed source, never appended to. Reuse them;
+    # deepcopy of their records at every anchor otherwise scales with the
+    # whole input timeline, even when saving the first few confirmed bars.
+    for feed in engine.remote_series.values():
+        if type(feed) is FixedTimeframeFeed or (
+                type(feed) is ObservedTimeframeFeed and feed._value_prefix is None):
+            memo[id(feed)] = feed
     for attr in ("drawings", "tables"):
         store = getattr(engine, attr)
         if store is not None:
@@ -29,8 +40,13 @@ def _fork_engine(engine):
             committed = getattr(engine, "committed_" + attr)
             if committed is not None:
                 memo[id(committed)] = committed
-    for child, _ in engine.remote_contexts.values():
+    for child, feed in engine.remote_contexts.values():
         memo[id(child)] = _fork_engine(child)
+        if type(feed) is ObservedTimeframeFeed:
+            # A calculated feed owns a mutable value prefix. Only its sealed
+            # sample geometry is shared; deepcopy still clones the prefix.
+            for backbone in (feed.samples, feed._opens, feed._closes):
+                memo[id(backbone)] = backbone
     return deepcopy(engine, memo)
 
 
@@ -61,6 +77,10 @@ def _checkpoint_weight(engines, rows, limit):
         if isinstance(obj, dict):
             pending.extend(obj.keys())
             pending.extend(obj.values())
+        elif isinstance(obj, MappingProxyType):
+            # Drawing/table COW snapshots frequently wrap backing dictionaries.
+            # Charge the actual backing map rather than only the small proxy.
+            pending.extend(get_referents(obj))
         elif isinstance(obj, (tuple, list, set, frozenset, deque)):
             pending.extend(obj)
         elif not isinstance(obj, (str, bytes, int, float, complex)):
@@ -262,13 +282,20 @@ class PineReplaySession:
     def backward(self, **kwargs):
         return self.seek(max(0, self.cursor - 1), **kwargs)
 
-    def drawings(self, key):
+    def _visible(self, key, attr):
         if not self._position_valid:
             self.seek(self.cursor)
         for script, engine in self._engine:
             if script == key:
-                return [] if engine.drawings is None else engine.drawings.visible()
+                store = getattr(engine, attr)
+                return [] if store is None else store.visible()
         raise PineError("unknown Replay script key")
+
+    def drawings(self, key):
+        return self._visible(key, "drawings")
+
+    def tables(self, key):
+        return self._visible(key, "tables")
 
     def pause(self):
         self._next = None

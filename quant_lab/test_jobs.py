@@ -1,6 +1,9 @@
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import replace
+from dataclasses import asdict, replace
+import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import threading
 import unittest
@@ -138,6 +141,30 @@ class ResearchJobTests(unittest.TestCase):
         with self.assertRaises(StaleLease):
             reopened.complete(replace(lease, token="0" * 32), self.result)
         self.assertNotIn(lease.token, repr(reopened.audit(job_id)))
+
+    def test_process_exit_after_commit_before_ack_survives_reopen_and_retry(self):
+        job_id = self.add()
+        lease = self.queue.claim(10)
+        code = """
+import json,os,sys
+from jobs import JobQueue,Lease
+raw=json.load(sys.stdin)
+JobQueue(sys.argv[1],clock=lambda:101.).complete(Lease(**raw["lease"]),raw["digest"])
+os._exit(77)
+"""
+        child = subprocess.run([sys.executable, "-c", code, str(self.path)],
+                               cwd=Path(__file__).resolve().parent,
+                               input=json.dumps({"lease": asdict(lease), "digest": self.result}),
+                               text=True, capture_output=True, timeout=15)
+        self.assertEqual(child.returncode, 77, child.stderr)
+        self.assertEqual(child.stdout, "")
+        self.now += 100
+        reopened = JobQueue(self.path, clock=lambda: self.now)
+        self.assertEqual(reopened.status(job_id)["state"], "completed")
+        reopened.complete(lease, self.result)
+        self.assertIsNone(reopened.claim())
+        self.assertEqual([event["event"] for event in reopened.audit(job_id)],
+                         ["queued","claimed","completed"])
 
     def test_prior_generation_cannot_ack_retry_after_reassigned_worker_completes(self):
         job_id = self.add()

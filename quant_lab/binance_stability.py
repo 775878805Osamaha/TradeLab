@@ -14,6 +14,18 @@ def quantiles(samples):
             "p95":round(sorted(samples)[math.ceil(len(samples)*.95)-1],3),
             "max":round(max(samples),3)}
 
+def _provider_restriction(exc):
+    if isinstance(exc, HTTPError):
+        code, headers = exc.code, exc.headers
+    elif type(exc).__name__ == "InvalidStatus":
+        response = getattr(exc, "response", None)
+        code, headers = getattr(response, "status_code", None), getattr(response, "headers", None)
+    else:
+        return False
+    return (code in (401, 403, 418, 429, 451)
+            or headers is not None and "Retry-After" in headers)
+
+
 def _retry_snapshot_error(exc):
     """Ignore neither provider limits nor permanent transport/protocol errors."""
     if isinstance(exc, HTTPError):
@@ -167,6 +179,8 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000):
                     report["accepted_diffs"]+=1
     except Exception as exc:
         report.update(status="transport_or_gate_blocked", phase=phase, error=issue(exc))
+        if _provider_restriction(exc):
+            report["provider_restriction_observed"]=True
     finally:
         gate.disconnect()
     report["last_valid_sequence"]=last_sequence
@@ -216,11 +230,15 @@ async def main(dest,holds,between):
                         "observed_seconds": round(time.monotonic()-start,3),
                         "no_quote_before_reconnect": gate.quote(now_ms=ms_now()) is None}
         rs.append(await session(gate,hold))
+        if rs[-1].get("provider_restriction_observed"):
+            break
     receipt={"start_utc":started.isoformat(),"end_utc":datetime.now(timezone.utc).isoformat(),
              "library":"websockets","provider":"Binance Spot","symbol":"BTCUSDT","live_trading":False,
              "scope":"bounded_public_read_only_session_stability",
              "sessions":rs, "disconnect_interval":blackout,
              **summarize(rs, blackout_quote_blocked=blackout and blackout["no_quote_before_reconnect"])}
+    if len(rs) != len(holds):
+        receipt["all_sessions_passed"] = False
     with Path(dest).open("x") as out: json.dump(receipt,out,indent=2)
     print(json.dumps(receipt,indent=2))
     return not receipt["all_sessions_passed"]
@@ -256,8 +274,7 @@ async def multi_main(dest, symbols, holds, between, *, depth_limit=1000, run_ses
         try:
             return await asyncio.to_thread(rest_public, 11, symbol=symbol, depth_limit=depth_limit)
         except HTTPError as exc:
-            if (exc.code in (403, 418, 429, 451)
-                    or exc.headers is not None and "Retry-After" in exc.headers):
+            if _provider_restriction(exc):
                 blocked.set()
             raise
 
@@ -278,6 +295,8 @@ async def multi_main(dest, symbols, holds, between, *, depth_limit=1000, run_ses
             }
         async def one(symbol):
             receipt = await run_session(gates[symbol], hold, snapshot=lambda: snapshot(symbol))
+            if receipt.get("provider_restriction_observed"):
+                blocked.set()
             return symbol, receipt
         for symbol, receipt in await asyncio.gather(*(one(symbol) for symbol in symbols)):
             receipts[symbol].append(receipt)

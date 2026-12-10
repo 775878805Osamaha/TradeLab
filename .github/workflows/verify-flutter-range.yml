@@ -47,7 +47,16 @@ jobs:
       - name: Analyze Dart and Flutter
         run: flutter analyze --no-fatal-infos
       - name: Verify isolated Pine overlay pixels and gesture pass-through
-        run: flutter test test/pine_chart_overlay_test.dart
+        env:
+          TRADELAB_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/pine-visual-evidence
+        run: flutter test test/pine_chart_overlay_test.dart test/pine_visual_evidence_test.dart
+      - name: Publish isolated synthetic chart render evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: pine-isolated-light-dark
+          path: ${{ runner.temp }}/pine-visual-evidence/pine-isolated-*.png
+          if-no-files-found: error
+          retention-days: 7
       # The old drawing golden files were never committed. Reconstruct
       # them from the immutable PRE-upgrade main source in a separate
       # worktree, never from the PR under test. This checks regression
