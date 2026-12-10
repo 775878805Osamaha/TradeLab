@@ -4,7 +4,7 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 25](PINE_STAGE25_EVIDENCE.md). Prior evidence: [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 26](PINE_STAGE26_EVIDENCE.md). Prior evidence: [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
@@ -12,7 +12,27 @@ existing chart**. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
 
-## Stage 25: current release gates
+## Stage 26: release decision
+
+**Not ready for production.** None of the following comes from opening the
+holdout or from changing the current production chart, caps, routing or risk.
+
+| Gate | Decision and measured evidence | Remaining pass condition |
+| --- | --- | --- |
+| Physical Fractal (Termux R2) | **Passed within R2's pinned scope.** The owner's Android 13 ARM64 receipt on a 4 KiB device matches Linux on 10,944 bars, 78 ordered events (no extra/missing), and 576 drawing snapshots. Wall 153.30 s, peak 80.63 MiB. | Qualify the current bridge, Flutter, thermals and device lifecycle. No APK authorization. |
+| Physical AHV10 (Termux R2) | **Passed within R2 pinned frozen scope.** 11,481 bars, 2,673 monitored fields, 238 closes / 461 fills / 15 margin events, every ledger SHA-256 exact against Linux. Wall 183.12 s, peak 118.62 MiB. | Long historical Forever and persistent Replay need separate physical receipts. Fresh 183,696-field AHV scope is separately Linux-verified, not implied by this phone receipt. |
+| Physical archived Forever Replay (Termux R2) | **Passed within the original archived replay scope.** 4,608 execution bars and 576 comparison bars; exact log SHA-256, 157 ordered matches and no extra/missing. Wall 193.59 s; 39.27 MiB peak RSS. | Long historical Forever cap/thermal gate and strict causal persistent Replay are separate. |
+| Replay tail and dense index | **Full exact seek suite; performance target open.** 4,170/4,170 in one uninterrupted process. Integrated opt-in C + 638 anchors p99 0.676 s, max 0.993 s on 3,364 arbitrary seeks, zero ≥1 s. Stage 25 p99 0.977 s and 29 ≥1 s. 61,753,566 B / 24 packs, no evictions/rejections or lost history; 238 closes/461 fills. | Repeat below 0.5 s p99 on all arbitrary movements and verify Android; index build takes 381.970 s and the optional decoder remains off in the app. |
+| Cold Replay / AST | **Partial.** Compact AST + direct assignment dispatch: exact 6,000-bar ABBA, median 39.690→38.468 s. A separate closure lifetime experiment is not integrated: 106,614→82,460 KiB and 37.163→35.350 s versus compact on the same 6,000-bar scope. | Verify memory improvement across all indicator models and an integrated cold path; judge actual device cancellation/latency. |
+| Forever resource budget | **Logical gate still open.** Measured physical backing and typed rejection prefix are distinct from cell count. At bar 7,275 the live state is 100,096 cells; the production guard is 100,000. No partial output committed. | Device RSS, wall, CPU, cancellation/recovery and UI headroom with whole workloads; explicit approval before any resource-profile change. |
+| Native strategy orders / Pine v5+v6 | **Original narrow native scope passed.** Four long/short v5/v6 cases on TradingView; 56/56 fields across 8 partial exits. Independent local guards fence competing entries, margin and unqualified OHLC paths. | Native intrabar, multi-entry reservation, cost/margin, advanced realtime and multiple timeframes remain separate. |
+| AHV10 preservation | **Four pinned gates passed on integrated code.** Fresh reference: 183,696 historical state values and 11,481 capital held values; frozen/fresh confirmed cumulative drawdown each 11,481. Frozen/extended orders remain 234/238 closes and 453/461 executions. | Mobile receipt, native tick trajectories and unavailable fields not inferred. |
+| Visual and drawing parity | **Restricted native crop.** Light native at one spacing/DPR: 24 visible closed candles, max 1 px in measured body and wick edges; earlier dark reference remains scoped. 576 candle measurements across local density/zoom/theme are not additional native evidence. Fractal 78 events/576 snapshots remain exact on Linux. | Native multi-scale full-axis and drawing visuals, actual mobile touch-to-present/jank, and viewport overlays. |
+| Isolated Flutter and worker | **Linux editor→real engine→strategy/Replay passed** in a fresh scoped run; typed v2 quota rejection covered across Dart. Chart changes are disabled in production. | Actual mobile lifecycle, crash recovery, frame timing and all supported strategy/result interactions. |
+| Data delivery | **Partial official Binance proof.** 6/6 symbol windows, 4/4 scheduled reconnects, 2,039 accepted diffs, no stale or sequence violations. Same-route safe opt-in repair passes controlled faults. The sample still reacquired fresh quotes after 24.85–31.69 s. | Longer paired reliability, lower recovery delay, larger coverage; cTrader requires a currently authorized read-only session. |
+| Research scopes | **Optional**, never a practical release prerequisite. | No changes to holdout, risk controls or defaults. |
+
+## Stage 25: archived release gates
 
 | Gate | Implemented and verified scope | Remaining pass condition |
 | --- | --- | --- |
