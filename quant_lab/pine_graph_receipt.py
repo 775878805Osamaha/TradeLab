@@ -37,6 +37,23 @@ def _describe(value):
     return f"array:{value.element_type}", value.values, None
 
 
+def _owned_graph_storage(value, backing):
+    """Enumerate shallow storage, never recursive Python/scalar payloads."""
+    yield "node_wrappers", value
+    state = getattr(value, "__dict__", None)
+    if state is not None:
+        yield "instance_state", state
+    if backing is not None:
+        yield "backing_stores", backing
+    if isinstance(value, PineObject) and type(value.fields) is CompactFields:
+        fields = value.fields
+        yield "compact_field_wrappers", fields
+        yield "compact_shared_layouts", fields._indices
+        if fields._graph_hint is not None:
+            yield "compact_shared_layouts", fields._graph_hint
+            yield "compact_shared_layouts", fields._graph_hint[1]
+
+
 def describe_persistent_graph(bank, *, cell_budget):
     """Audit each distinct reachable node and non-transitive edge by type.
 
@@ -44,7 +61,9 @@ def describe_persistent_graph(bank, *, cell_budget):
     once; each cell counts once even when two slots alias the same object.
     Root ownership is a union with explicit overlap, not a first-path
     assignment. Cost is shallow Python wrapper/backing-store bytes only,
-    excluding scalar payloads, histories, and VM memory.
+    excluding scalar payloads, histories, and VM memory. A second, unique
+    shallow-byte tally includes per-instance dictionaries and shared object
+    layouts that the legacy type buckets omit; neither tally is worker RSS.
     """
     expected = {}
     identities = object_ids(bank.values(), cell_budget=cell_budget, stats=expected)
@@ -55,6 +74,8 @@ def describe_persistent_graph(bank, *, cell_budget):
     types = {}
     todo = [value for value in bank.values() if isinstance(value, _REFERENCE_TYPES)]
     counted_storage = set()
+    accounted_storage = set()
+    physical_bytes = Counter()
     while todo:
         value = todo.pop()
         key = id(value)
@@ -69,6 +90,11 @@ def describe_persistent_graph(bank, *, cell_budget):
         if storage is not None and id(storage) not in counted_storage:
             counted_storage.add(id(storage))
             line["backing_store_bytes"] += getsizeof(storage)
+        for category, obj in _owned_graph_storage(value, storage):
+            storage_id = id(obj)
+            if storage_id not in accounted_storage:
+                accounted_storage.add(storage_id)
+                physical_bytes[category] += getsizeof(obj)
         node_cells[key] = len(children)
         links = []
         if not isinstance(value, PineArray) or value.element_type not in _FLAT_ARRAY_TYPES:
@@ -121,5 +147,10 @@ def describe_persistent_graph(bank, *, cell_budget):
         "edges_by_type": [{"owner": a, "child": b, "occurrences": count}
                           for (a, b), count in sorted(edges.items())],
         "root_groups": sorted(roots, key=lambda x: (-x["cells"], x["bindings"])),
+        "unique_shallow_python_storage": {
+            "total_bytes": sum(physical_bytes.values()),
+            "categories": dict(sorted(physical_bytes.items())),
+            "includes_worker_rss": False,
+        },
         "overlapping_cells": sum(node_cells[item] for item, count in ownership.items() if count == -1),
     }

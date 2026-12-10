@@ -11,13 +11,18 @@ import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 
 void main() {
   final path = Platform.environment['S25_RASTER_CONFIG'];
-  testWidgets('measured native grid maps a closed dark candle slice', (
+  testWidgets('measured native grid maps a closed candle slice', (
     tester,
   ) async {
     if (path == null) return;
     await tester.runAsync(() async {
       final manifest = File(path);
       final raw = jsonDecode(manifest.readAsStringSync()) as Map;
+      final rawTheme = raw['theme'];
+      if (rawTheme != null && rawTheme != 'light' && rawTheme != 'dark') {
+        throw const FormatException('Unknown native raster theme');
+      }
+      final theme = rawTheme ?? 'dark';
       final root = manifest.parent;
       final bytes = File('${root.path}/binance-spot.json').readAsBytesSync();
       expect(sha256.convert(bytes).toString(), raw['binance_sha256']);
@@ -42,7 +47,12 @@ void main() {
       for (final snap in [false, true]) {
         final picture = ui.PictureRecorder();
         final canvas = ui.Canvas(picture);
-        canvas.drawColor(const ui.Color(0xff000000), ui.BlendMode.src);
+        canvas.drawColor(
+          theme == 'light'
+              ? const ui.Color(0xffffffff)
+              : const ui.Color(0xff000000),
+          ui.BlendMode.src,
+        );
         PineWorkspaceCandlePainter(
           candles,
           viewport,
@@ -55,8 +65,9 @@ void main() {
         final image = await drawing.toImage(width.toInt(), height.toInt());
         try {
           final output = await image.toByteData(format: ui.ImageByteFormat.png);
-          File('${root.path}/TradeLab-dark-${snap ? 'snapped' : 'default'}.png')
-              .writeAsBytesSync(output!.buffer.asUint8List());
+          File(
+            '${root.path}/TradeLab-$theme-${snap ? 'snapped' : 'default'}.png',
+          ).writeAsBytesSync(output!.buffer.asUint8List());
         } finally {
           image.dispose();
           drawing.dispose();

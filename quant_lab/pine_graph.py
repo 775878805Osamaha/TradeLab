@@ -79,6 +79,29 @@ MAX_PERSISTENT_CELLS = 250_000
 _FLAT_ARRAY_TYPES = frozenset(("int", "float", "bool", "string", "color"))
 
 
+class PersistentGraphCellLimit(PineError):
+    """A fail-fast logical quota crossing, not a worker memory measurement.
+
+    Counts describe the visited prefix only. Do not walk rejected work
+    past the limit to produce a total: doing so would defeat the guard.
+    """
+
+    def __init__(self, limit, visited_cells, visited_references):
+        super().__init__(f"persistent object graph exceeds {limit} cells")
+        self.limit = limit
+        self.visited_cells = visited_cells
+        self.visited_references = visited_references
+
+    def receipt(self):
+        return {
+            "dimension": "logical_cells",
+            "limit": self.limit,
+            "visited_cells_at_rejection": self.visited_cells,
+            "visited_references_at_rejection": self.visited_references,
+            "complete_census": False,
+        }
+
+
 def check_cell_budget(value):
     if type(value) is not int or not DEFAULT_PERSISTENT_CELLS <= value <= MAX_PERSISTENT_CELLS:
         raise PineError(f"persistent_cell_budget must be in [{DEFAULT_PERSISTENT_CELLS},{MAX_PERSISTENT_CELLS}]")
@@ -148,7 +171,7 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
                     # reachable edges retain original LIFO/depth order.
                     cells += len(children)
                     if cells > cell_budget:
-                        raise PineError(f"persistent object graph exceeds {cell_budget} cells")
+                        raise PersistentGraphCellLimit(cell_budget, cells, len(seen))
                     next_depth = depth + 1
                     for i in hint[1]:
                         child = children[i]
@@ -162,7 +185,7 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
             if value._kind in _FLAT_ARRAY_TYPES:
                 cells += len(value._items)
                 if cells > cell_budget:
-                    raise PineError(f"persistent object graph exceeds {cell_budget} cells")
+                    raise PersistentGraphCellLimit(cell_budget, cells, len(seen))
                 continue
             children = value._items
         elif klass is PineMap:
@@ -181,14 +204,14 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
         elif value.element_type in _FLAT_ARRAY_TYPES:
             cells += len(value)
             if cells > cell_budget:
-                raise PineError(f"persistent object graph exceeds {cell_budget} cells")
+                raise PersistentGraphCellLimit(cell_budget, cells, len(seen))
             continue
         else:
             children = value.values
 
         cells += len(children)
         if cells > cell_budget:
-            raise PineError(f"persistent object graph exceeds {cell_budget} cells")
+            raise PersistentGraphCellLimit(cell_budget, cells, len(seen))
         next_depth = depth + 1
         # The graph is visited last-in first-out. Preserve exact child order,
         # including alias multiplicity (important for bounded depth checks).

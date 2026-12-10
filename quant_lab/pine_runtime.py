@@ -41,6 +41,7 @@ from pine_collections import PineArray, PineCollectionError, ARRAY_FACTORIES, co
 
 
 _DRAWING_DISPATCH = DRAWING_OPERATIONS | TABLE_OPERATIONS | POINT_OPERATIONS | POINT_DRAWING_OPERATIONS
+_ASSIGNMENT_MODES = frozenset(("=", "var", "varip", "const", ":=", "+=", "-=", "*=", "/=", "%="))
 _HISTORY_TAGS = frozenset(("history", "dynamic_history"))
 _SCALAR_FIELD_TYPES = {"int": int, "float": float, "bool": bool, "string": str, "color": PineColor}
 _REFERENCE_FIELD_TYPES = frozenset(("line", "box", "label", "table", "chart.point"))
@@ -1772,42 +1773,42 @@ class PineRuntime:
             return evaluate(s.expr)
 
         def assignment(s, local=False):
-            key = s.name
+            key, mode, token = s.name, s.mode, s.token
             if "." in key:
                 base,field=key.rsplit(".",1)
-                obj=field_value(base,s.token)
+                obj=field_value(base,token)
                 if not isinstance(obj,(PineObject,PineChartPoint)) or field not in obj.fields:
-                    raise s.token.error("invalid field update")
+                    raise token.error("invalid field update")
                 value=right(s)
-                if s.mode!=":=":
-                    value=binary(s.mode[0],obj.fields[field],value,s.token)
+                if mode!=":=":
+                    value=binary(mode[0],obj.fields[field],value,token)
                 if isinstance(obj,PineChartPoint):
                     try:
                         if journal is not None:
                             journal.record_fields(obj)
                         obj.set_field(field,value)
                     except PineDrawingError as err:
-                        raise s.token.error(str(err)) from err
+                        raise token.error(str(err)) from err
                 else:
                     spec=next(f for f in self.schema[obj.kind] if f.name==field)
-                    value=typed(value,spec.dtype,s.token)
+                    value=typed(value,spec.dtype,token)
                     if journal is not None:
                         journal.record_fields(obj)
                     obj.fields[field]=value
                 return
-            if s.mode in {"=", "var", "varip", "const"}:
-                cache=("local",tuple(callsites),s.token.line,s.token.column) if local else key
-                bank = persistent if s.mode == "var" else intrabar
-                value=bank[cache] if s.mode in {"var","varip"} and cache in bank else right(s)
+            if mode in {"=", "var", "varip", "const"}:
+                cache=("local",tuple(callsites),token.line,token.column) if local else key
+                bank = persistent if mode == "var" else intrabar
+                value=bank[cache] if mode in {"var","varip"} and cache in bank else right(s)
                 if local:
                     local_binding(key)
                     local_keys[key]=cache
-                modes[key]=s.mode
+                modes[key]=mode
                 bank_keys[key]=cache
             else:
                 value = right(s)
-                if s.mode != ":=":
-                    value = binary(s.mode[0], current[key], value, s.token)
+                if mode != ":=":
+                    value = binary(mode[0], current[key], value, token)
             dtype = types.get(key) or s.dtype
             if dtype is None:
                 dtype = infer(value) or inferred_expression(s.expr)
@@ -1816,24 +1817,25 @@ class PineRuntime:
                     if target != "ta.change":
                         dtype = "int" if target.endswith("bars") or target=="ta.barssince" else "float"
                 if value is None and dtype is None:
-                    raise s.token.error("declaration starts with na; specify a scalar or array type")
+                    raise token.error("declaration starts with na; specify a scalar or array type")
                 if isinstance(value,PineArray):
                     dtype = f"array<{value.element_type}>"
                 elif isinstance(value,PineObject):
                     dtype = value.kind
                 elif dtype is None:
-                    raise s.token.error("scalar or reference value required; use destructuring for tuples")
-            if modes[key] == "const" and (dtype.startswith(("array<","map<","matrix<")) or dtype in self.schema or dtype in _REFERENCE_FIELD_TYPES):
-                raise s.token.error("const reference bindings are not implemented")
-            if modes[key] == "varip" and (dtype in self.schema or dtype in _REFERENCE_FIELD_TYPES or dtype.startswith(("map<","matrix<"))):
-                raise s.token.error("varip object fields are not implemented")
-            value = typed(value,dtype,s.token)
+                    raise token.error("scalar or reference value required; use destructuring for tuples")
+            binding_mode = modes[key]
+            if binding_mode == "const" and (dtype.startswith(("array<","map<","matrix<")) or dtype in self.schema or dtype in _REFERENCE_FIELD_TYPES):
+                raise token.error("const reference bindings are not implemented")
+            if binding_mode == "varip" and (dtype in self.schema or dtype in _REFERENCE_FIELD_TYPES or dtype.startswith(("map<","matrix<"))):
+                raise token.error("varip object fields are not implemented")
+            value = typed(value,dtype,token)
             current[key], types[key] = value, dtype
             if key not in local_keys:
                 global_values[key]=value
-            if modes[key] == "var":
+            if binding_mode == "var":
                 persistent[bank_keys[key]] = value
-            if modes[key] == "varip":
+            elif binding_mode == "varip":
                 intrabar[bank_keys[key]] = value
 
         def block(statements, local=False, result=None):
@@ -1843,8 +1845,12 @@ class PineRuntime:
             try:
                 for ix,stmt in enumerate(statements):
                     spend(stmt)
-                    capture=result if ix==len(statements)-1 else None
-                    if stmt.mode == "destructure":
+                    mode = stmt.mode
+                    if mode in _ASSIGNMENT_MODES:
+                        assignment(stmt, local)
+                        continue
+                    capture=result if result is not None and ix==len(statements)-1 else None
+                    if mode == "destructure":
                         values=evaluate(stmt.expr.args[0])
                         keys=stmt.expr.value
                         # A requested tuple has na per component when gaps_on.

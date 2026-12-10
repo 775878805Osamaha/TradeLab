@@ -82,6 +82,78 @@ class PackedCheckpointTests(unittest.TestCase):
                 self.assertEqual(store.get(ROUTE, 48), base)
                 self.assertEqual(store.get(ROUTE, 96), changed)
 
+    def test_opt_in_compact_partition_keeps_bounds_and_checkpoint_graph_aliases(self):
+        from pine_replay_checkpoint_codec import decode_graph, encode_graph
+        from pine_replay_checkpoint_delta import _chunks, _delta_against_chunks, _index_base_chunks
+
+        # Four-byte sample words that match the new heuristic. At near
+        # maximum raw size no legacy delta limits are widened.
+        word = bytes.fromhex("11000040")
+        raw = word * ((8 * 1024 * 1024) // len(word))
+        bounds = list(_chunks(raw, None, True, compact=True))
+        self.assertEqual(bounds[0][0], 0)
+        self.assertEqual(bounds[-1][1], len(raw))
+        self.assertLessEqual(len(bounds), 32_768)
+        self.assertTrue(all(a[1] == b[0] for a, b in zip(bounds, bounds[1:])))
+        with self.assertRaises(CheckpointCancelled):
+            _index_base_chunks(raw, lambda: True, True, compact=True)
+        chunks = _index_base_chunks(raw, None, True, compact=True)
+        with self.assertRaises(CheckpointCancelled):
+            _delta_against_chunks(chunks, raw, lambda: True, True, compact=True)
+        delta, copied = _delta_against_chunks(chunks, raw, None, True, compact=True)
+        self.assertEqual(copied, len(raw))
+        self.assertEqual(restore_delta(raw, delta, len(raw)), raw)
+
+        rng = Random(73)
+        values = [rng.randrange(1_000_000) for _ in range(9000)]
+        shared, distinct = [values[:]], [values[:]]
+        base = encode_graph([shared, distinct, shared])
+        shared[0][2000] = -71
+        distinct[0][2000] = -71
+        later = encode_graph([shared, distinct, shared])
+        settings = {"segment_span": 64, "binary_payload": True}
+        with TemporaryDirectory() as tmp:
+            with ReplayCheckpointSegmentStore(tmp, compact_binary_delta=True, **settings) as store:
+                store.put(ROUTE, 16, base)
+                store.put(ROUTE, 32, later)
+                for cursor, expected in ((16, base), (32, later)):
+                    got = store.get(ROUTE, cursor)
+                    self.assertEqual(got, expected)
+                    a, b, alias = decode_graph(got)
+                    self.assertIs(a, alias)
+                    self.assertIsNot(a, b)
+                    self.assertEqual(a, b)
+            with self.assertRaisesRegex(CheckpointError, "original segment width and codec"):
+                ReplayCheckpointSegmentStore(tmp, **settings)
+            with ReplayCheckpointSegmentStore(tmp, compact_binary_delta=True, **settings) as store:
+                self.assertEqual(store.get(ROUTE, 32), later)
+
+    def test_layout_sweep_visits_exact_anchors_for_nonmultiples(self):
+        import json
+        from types import SimpleNamespace
+
+        from pine_replay_durable_acceptance import state_sha
+        from pine_replay_segment_acceptance import sweep
+
+        bars, script = tuple(bar(i) for i in range(97)), ReplayScript("s", STRAT)
+        reference = create(bars, (script,), max_checkpoints=0)
+        frame = reference.seek(len(bars))
+        expected = state_sha(reference, frame, script.key, ledger=True)
+        with TemporaryDirectory() as tmp:
+            oracle = Path(tmp) / "oracle.json"
+            oracle.write_text(json.dumps({"source_sha": "test", "expected": {"97": expected}}))
+            args = SimpleNamespace(oracle=oracle, store=Path(tmp) / "packs",
+                                   layout=["18:binary-dense", "32:binary-delta"])
+            with patch("pine_replay_segment_acceptance._load_dataset",
+                       return_value=(bars, script, "X:A", "1", "test")):
+                result = sweep(args)["layouts"]
+        for key, cursors in {"18_binary-dense": [18, 36, 54, 72, 90, 97],
+                             "32_binary-delta": [32, 64, 96, 97]}.items():
+            row = result[key]
+            self.assertEqual([r["cursor"] for r in row["trace"]], cursors)
+            self.assertEqual(row["retained_anchors"], len(cursors))
+            self.assertEqual(row["pack_evictions"], 0)
+
     def test_delta_rejects_different_authenticated_base_with_same_route_and_cursor(self):
         rng = Random(52)
         base = [rng.randrange(1_000_000) for _ in range(9000)]

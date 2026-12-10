@@ -253,7 +253,7 @@ def _recoverable_shared_hold(hold, count):
 
 async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                          runner=run_curl, pause=asyncio.sleep, deadline_policy="legacy",
-                         recover_once=False, repair_gap_once=False):
+                         recover_once=False, repair_gap_once=False, repair_rest_once=False):
     # Preserve Stage19 thresholds. Accept up to four independent holds in
     # this opt-in experiment only; no baseline default or source changes.
     rest_deadline(deadline_policy)
@@ -303,8 +303,10 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                     raise
 
             options = {"catch_up": True} if recover_once else {}
-            if repair_gap_once:
+            if repair_gap_once or repair_rest_once:
                 options["take_symbol_repair"] = take_symbol_repair
+            if repair_rest_once:
+                options["repair_rest"] = True
             hold = await combined_hold(gates, seconds, connect=connection, snapshot=snapshot,
                                        blocked=blocked, **options)
             boundary = last_websocket_boundary(wire)
@@ -349,10 +351,13 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             **({"recovery_policy": "private_catchup_and_one_same_route_reacquisition",
                 "reacquisitions_attempted": sum("recovery_attempt" in r for r in reports),
                 "all_wire_attempts_passed": (not recovered and
+                    not symbol_repair_taken and
                     all(g["all_sessions_passed"] for g in gates_ok.values()))}
                if recover_once else {}),
-            **({"symbol_repair_policy": "one_gap_repair_per_experiment_on_existing_wire",
-                "same_wire_symbol_repairs_started": int(symbol_repair_taken)} if repair_gap_once else {}),
+            **({"symbol_repair_policy": (
+                "one_gap_or_transient_rest_repair_per_experiment_on_existing_wire" if repair_rest_once
+                else "one_gap_repair_per_experiment_on_existing_wire"),
+                "same_wire_symbol_repairs_started": int(symbol_repair_taken)} if repair_gap_once or repair_rest_once else {}),
             "all_sessions_passed": all(g["all_sessions_passed"] for g in gates_ok.values())}
 
 
@@ -369,13 +374,16 @@ def main():
                         help="opt-in private catch-up and at most one new official wire per run")
     parser.add_argument("--repair-gap-once", action="store_true",
                         help="opt-in one affected-symbol REST bootstrap after a sequence gap")
+    parser.add_argument("--repair-transient-rest-once", action="store_true",
+                        help="opt-in one shared gap/REST repair ticket on the same official wire")
     a = parser.parse_args()
     if a.receipt.exists():
         parser.error("receipt must not already exist")
     try:
         result = asyncio.run(attributed_run(a.symbols, a.hold_seconds, a.disconnect_seconds,
                                             depth=a.snapshot_depth, deadline_policy=a.rest_deadline,
-                                            recover_once=a.recover_once, repair_gap_once=a.repair_gap_once))
+                                            recover_once=a.recover_once, repair_gap_once=a.repair_gap_once,
+                                            repair_rest_once=a.repair_transient_rest_once))
     except ValueError as exc:
         parser.error(str(exc))
     data = json.dumps(result, indent=2)

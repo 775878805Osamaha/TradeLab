@@ -157,6 +157,38 @@ Object? _freeze(Object? x) {
   return x;
 }
 
+/// A fail-closed logical cell quota crossing, never an estimate of worker RSS.
+final class PineLogicalCellLimit {
+  const PineLogicalCellLimit._(
+    this.limit,
+    this.visitedCells,
+    this.visitedReferences,
+  );
+
+  final int limit, visitedCells, visitedReferences;
+
+  static PineLogicalCellLimit? _fromWire(Object? wire) {
+    // Older workers and other resource dimensions have no typed detail here.
+    if (wire is! Map<String, Object?> ||
+        wire['dimension'] != 'logical_cells' ||
+        wire['complete_census'] != false) {
+      return null;
+    }
+    final limit = wire['limit'];
+    final cells = wire['visited_cells_at_rejection'];
+    final references = wire['visited_references_at_rejection'];
+    if (limit is! int ||
+        cells is! int ||
+        references is! int ||
+        limit <= 0 ||
+        cells <= limit ||
+        references <= 0) {
+      return null;
+    }
+    return PineLogicalCellLimit._(limit, cells, references);
+  }
+}
+
 final class PineDiagnostic implements Exception {
   const PineDiagnostic(
     this.phase,
@@ -164,6 +196,7 @@ final class PineDiagnostic implements Exception {
     this.line,
     this.column,
     this.updateIndex,
+    this.logicalCellLimit,
   });
 
   factory PineDiagnostic.fromWire(Object? wire) {
@@ -174,11 +207,15 @@ final class PineDiagnostic implements Exception {
       line: map['line'] as int?,
       column: map['column'] as int?,
       updateIndex: map['update_index'] as int?,
+      logicalCellLimit: PineLogicalCellLimit._fromWire(map['resource']),
     );
   }
 
   final String phase, message;
   final int? line, column, updateIndex;
+
+  /// The visited prefix when a v2 worker rejects; not a complete census.
+  final PineLogicalCellLimit? logicalCellLimit;
 
   @override
   String toString() => 'Pine $phase: $message';

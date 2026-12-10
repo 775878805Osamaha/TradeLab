@@ -11,22 +11,32 @@ from pine_replay_checkpoint_codec import CheckpointError, check_cancelled
 
 _OP = Struct(">II")
 _MIN_CHUNK = 512
+_COMPACT_BINARY_MIN_CHUNK = 256
 _MAX_CHUNKS = 65_536
 _BLOCK = 64 * 1024
 _ANCHOR = re.compile(rb"(?:2[6-9]|7[0-3])(?=[,\]])")
 
 
-# Match a subset of little-endian token/reference suffixes. Delimiters
-# are a compression heuristic only, never an input grammar or validation.
+# Legacy and compact variants use exactly the same bounded delta format.
 _BINARY_ANCHOR = re.compile(rb"[\x11\x29\x47\x91\xd5]...[\x00\x30]", re.DOTALL)
 
+# Sample four-byte little-endian words near small integer, reference,
+# or dictionary indices. Text-heavy event journals now retain more matching
+# spans whose locations shifted after a small state change. This is a
+# compression heuristic only, never an input grammar or validation.
+_COMPACT_BINARY_ANCHOR = re.compile(rb"[\x11\x29\x47\x61\x71\x91\xb1\xd5\xef]..[\x00\x30\x40]", re.DOTALL)
 
-def _chunks(data, cancelled, binary=False):
+
+def _chunks(data, cancelled, binary=False, *, compact=False):
     start = 0
     count = 0
-    for match in (_BINARY_ANCHOR if binary else _ANCHOR).finditer(data):
+    if compact:
+        minimum, anchor = _COMPACT_BINARY_MIN_CHUNK, _COMPACT_BINARY_ANCHOR
+    else:
+        minimum, anchor = _MIN_CHUNK, _BINARY_ANCHOR if binary else _ANCHOR
+    for match in anchor.finditer(data):
         end = match.end()
-        if end - start < _MIN_CHUNK:
+        if end - start < minimum:
             continue
         if not count % 128:
             check_cancelled(cancelled)
@@ -39,12 +49,12 @@ def _chunks(data, cancelled, binary=False):
         yield start, len(data)
 
 
-def _index_base_chunks(base, cancelled, binary):
+def _index_base_chunks(base, cancelled, binary, *, compact=False):
     # Keys borrow immutable authenticated bytes. Building the index pays one
     # native hash per span but does not retain a duplicate raw byte buffer.
     view = memoryview(base)
     chunks = {}
-    for start, end in _chunks(base, cancelled, binary):
+    for start, end in _chunks(base, cancelled, binary, compact=compact):
         chunks.setdefault(view[start:end], start)
     return chunks
 
@@ -54,7 +64,7 @@ def create_delta(base, raw, cancelled=None, *, binary=False):
                                  raw, cancelled, binary)
 
 
-def _delta_against_chunks(chunks, raw, cancelled, binary):
+def _delta_against_chunks(chunks, raw, cancelled, binary, *, compact=False):
     copied = 0
     operations, literals = [], bytearray()
 
@@ -63,7 +73,7 @@ def _delta_against_chunks(chunks, raw, cancelled, binary):
             operations.append(_OP.pack(0, len(literals)) + bytes(literals))
             literals.clear()
 
-    for start, end in _chunks(raw, cancelled, binary):
+    for start, end in _chunks(raw, cancelled, binary, compact=compact):
         chunk = raw[start:end]
         where = chunks.get(chunk)
         if where is None:

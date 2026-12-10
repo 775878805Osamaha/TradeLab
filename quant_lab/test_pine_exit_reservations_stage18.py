@@ -73,7 +73,7 @@ class ReservationTests(unittest.TestCase):
         b.exit("A","E",qty="1.5",limit=105)
         saved = b.pending_orders
         for kwargs in ({"limit":105,"qty":1},{"limit":99,"qty":1},
-                       {"limit":106},{"limit":106,"qty":1,"stop":90}):
+                       {"limit":106},{"limit":106,"qty":1,"stop":102}):
             with self.subTest(kwargs=kwargs),self.assertRaises(PineBrokerError):
                 b.exit("B","E",**kwargs)
             self.assertEqual(b.pending_orders,saved)

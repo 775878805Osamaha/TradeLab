@@ -104,8 +104,21 @@ class _Subscription:
         yield self
 
 
+def _rest_repair_trigger(result):
+    """Only exhausted transient snapshot attempts merit a new bootstrap."""
+    return (result.get("status") == "transport_or_gate_blocked"
+            and result.get("phase") == "rest_snapshot"
+            and len(result.get("snapshot_attempts", ())) == 2
+            and all(attempt["status"] == "failed" for attempt in result["snapshot_attempts"])
+            and (result["error"]["error"] in (
+                "timeout", "ConnectionError", "ConnectionResetError", "ConnectionRefusedError",
+                "BrokenPipeError", "SnapshotBehindStream",
+            ) or (result["error"]["error"] == "http_error"
+                  and result["error"].get("status") in (408, 500, 502, 503, 504))))
+
+
 async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_now, catch_up=False,
-                        take_symbol_repair=None):
+                        take_symbol_repair=None, repair_rest=False):
     """Each symbol has its own REST bootstrap/book/sequence gate over one wire.
 
     A sequence gap revokes that symbol. Opt-in repair can bootstrap a new
@@ -155,17 +168,29 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
             results[symbol] = result
             if result.get("provider_restriction_observed"):
                 blocked.set()
-            if (take_symbol_repair is not None and result["status"] == "sequence_gap"
+            gap = result["status"] == "sequence_gap"
+            rest_repair = (repair_rest and _rest_repair_trigger(result)
+                           and any(p.active for s, p in pipes.items() if s != symbol))
+            if (take_symbol_repair is not None and (gap or rest_repair)
                     and not blocked.is_set() and not result["quote_safety_violations"]
                     and not result["nonmonotonic_accepted_sequence"]
                     and result["no_quote_after_disconnect"] and take_symbol_repair()):
                 # Don't publish during repair or trust the first frame after
                 # the gap in isolation. Require the new snapshot to cover
                 # the rejected update as well as the prior publication.
-                repaired = await consume(catch_up=True, repair_floor=result["failed_diff_sequence"])
+                # REST failure may occur before any accepted diff. Discard
+                # queued pre-failure frames for that symbol only, then use a
+                # later live frame as the official snapshot/bridge floor.
+                # With no await, the pump cannot race this queue generation.
+                if rest_repair:
+                    while not pipe.pending.empty():
+                        pipe.pending.get_nowait()
+                    pipe.bytes_pending = 0
+                repaired = await consume(catch_up=True, repair_floor=result.get("failed_diff_sequence"))
                 results[symbol] = repaired | {"same_wire_repair": {
                     "first": result, "elapsed_ms": round(repaired["elapsed_seconds"] * 1000, 3),
                     "no_quote_before_repair": True,
+                    **({"trigger": "exhausted_transient_rest_bootstrap"} if rest_repair else {}),
                 }}
                 if repaired.get("provider_restriction_observed"):
                     blocked.set()

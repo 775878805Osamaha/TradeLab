@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
@@ -375,6 +377,75 @@ abstract final class PineWitnessTimeAxis {
   }
 }
 
+/// Tick selection for the isolated preview. Index alignment keeps a label on
+/// its actual candle as the plot pans; a gap never manufactures a timestamp.
+abstract final class PineWitnessTicks {
+  static List<({int index, double x})> time(
+    ChartViewport viewport,
+    double width,
+    int count,
+  ) {
+    if (!width.isFinite ||
+        width <= 48 ||
+        count <= 0 ||
+        !viewport.barWidth.isFinite ||
+        viewport.barWidth <= 0) {
+      return const [];
+    }
+    final stride = (64 / viewport.barWidth).clamp(1, count).ceil();
+    final (first, end) = viewport.visibleIndices(
+      plotWidth: width,
+      candleCount: count,
+      overdraw: 0,
+    );
+    final aligned = ((first + stride - 1) ~/ stride) * stride;
+    return [
+      for (var i = aligned; i < end; i += stride)
+        if (viewport.chartX(index: i, plotWidth: width, candleCount: count)
+            case final x when x >= 23 && x <= width - 23)
+          (index: i, x: x),
+    ];
+  }
+
+  static List<({double price, double y, int digits})> price(
+    ChartPriceScale scale,
+    double height,
+  ) {
+    // This isolated surface uses a linear absolute price scale only.
+    final span = scale.maximum - scale.minimum;
+    if (!span.isFinite ||
+        span <= 0 ||
+        height < 28 ||
+        !height.isFinite ||
+        scale.usesLogarithmic ||
+        scale.usesRelativeScale) {
+      return const [];
+    }
+    final rawStep = span / math.min(12, height / 28);
+    if (!rawStep.isFinite || rawStep <= 0) return const [];
+    final decade = math.pow(10, (math.log(rawStep) / math.ln10).floor());
+    if (!decade.isFinite || decade <= 0) return const [];
+    final unit = rawStep / decade;
+    final mult = unit <= 1
+        ? 1
+        : unit <= 2
+        ? 2
+        : unit <= 5
+        ? 5
+        : 10;
+    final step = math.max(.000000000001, decade * mult).toDouble();
+    if (!step.isFinite) return const [];
+    final digits = (-(math.log(step) / math.ln10 + 1e-10).floor()).clamp(2, 12);
+    final head = (scale.minimum / step).ceil();
+    return [
+      for (var i = head; i < head + 14; i++)
+        if (i * step case final price when price <= scale.maximum)
+          if (scale.y(price) case final y when y >= 7 && y <= height - 7)
+            (price: price, y: y, digits: digits),
+    ];
+  }
+}
+
 final class _Rulers extends CustomPainter {
   const _Rulers(
     this.plot,
@@ -421,7 +492,12 @@ final class _Rulers extends CustomPainter {
       Offset(plot.width, plot.height),
       line,
     );
-    void label(String text, Offset p, double maxWidth) {
+    void label(
+      String text,
+      Offset p,
+      double maxWidth, {
+      bool centered = false,
+    }) {
       final painter = TextPainter(
         text: TextSpan(
           text: text,
@@ -434,30 +510,34 @@ final class _Rulers extends CustomPainter {
         maxLines: 1,
         ellipsis: '…',
       )..layout(maxWidth: maxWidth);
-      painter.paint(canvas, p);
+      painter.paint(canvas, centered ? p.translate(-painter.width / 2, 0) : p);
       painter.dispose();
     }
 
-    for (var i = 1; i <= 3; i++) {
-      final y = plot.height * i / 4;
+    for (final tick in PineWitnessTicks.price(scale, plot.height)) {
+      canvas.drawLine(
+        Offset(plot.width, tick.y),
+        Offset(plot.width + 3, tick.y),
+        line,
+      );
       label(
-        scale.axisLabel(scale.price(y), 2),
-        Offset(plot.width + 4, y - 6),
+        scale.axisLabel(tick.price, tick.digits),
+        Offset(plot.width + 4, tick.y - 6),
         PineViewportGesturePane.priceWidth - 6,
       );
-      final x = plot.width * i / 4;
-      final index = viewport.indexAt(
-        x: x,
-        plotWidth: plot.width,
-        candleCount: count,
+    }
+    for (final tick in PineWitnessTicks.time(viewport, plot.width, count)) {
+      canvas.drawLine(
+        Offset(tick.x, plot.height),
+        Offset(tick.x, plot.height + 3),
+        line,
       );
-      if (index != null) {
-        label(
-          PineWitnessTimeAxis.label(axisTimes, index),
-          Offset(x - 14, plot.height + 4),
-          38,
-        );
-      }
+      label(
+        PineWitnessTimeAxis.label(axisTimes, tick.index),
+        Offset(tick.x, plot.height + 4),
+        46,
+        centered: true,
+      );
     }
     if (axisTimes.isNotEmpty) {
       label(

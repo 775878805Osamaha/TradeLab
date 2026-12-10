@@ -20,7 +20,7 @@ class PineError(ValueError):
     """Source-positioned reject, never a successfully executed unknown construct."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Token:
     kind: str
     value: str
@@ -31,7 +31,7 @@ class Token:
         return PineError(f"{self.line}:{self.column}: {message}")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Expr:
     token: Token
     tag: str
@@ -39,7 +39,7 @@ class Expr:
     args: tuple[Expr, ...] = ()
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Stmt:
     token: Token
     expr: Expr

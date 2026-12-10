@@ -14,7 +14,7 @@ from pine_compact_fields import CompactFields
 from pine_drawings import PineDrawingRef
 from pine_frontend import PineError
 from pine_graph import (
-    MAX_PERSISTENT_CELLS, PineObject, _EXACT_REFERENCES, _EXACT_SCALARS,
+    MAX_PERSISTENT_CELLS, PersistentGraphCellLimit, PineObject, _EXACT_REFERENCES, _EXACT_SCALARS,
     _FLAT_ARRAY_TYPES, _REFERENCE_TYPES, check_cell_budget,
 )
 from pine_table_point import PineChartPoint
@@ -147,7 +147,7 @@ def indexed_object_graph(values, *, cell_budget, previous=None, dirty=None, pack
         found[identity] = node
         cells += count
         if cells > cell_budget:
-            raise PineError(f"persistent object graph exceeds {cell_budget} cells")
+            raise PersistentGraphCellLimit(cell_budget, cells, len(found))
         if children:
             next_depth = depth + 1
             pending.extend([(child, next_depth) for child in children])

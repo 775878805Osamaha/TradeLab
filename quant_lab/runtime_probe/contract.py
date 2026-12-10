@@ -9,6 +9,7 @@ import re
 import time
 
 from pine_frontend import PineError, compile_pine
+from pine_graph import PersistentGraphCellLimit
 from pine_runtime import Bar, PineRuntime
 from pine_strategy import PineBrokerError
 
@@ -208,7 +209,13 @@ def execute(request, *, cancelled=None, cache_program=False):
     except (PineError, PineBrokerError, ContractError, RecursionError, UnicodeError) as exc:
         string = str(exc)
         position = re.match(r"^(\d+):(\d+):", string)
-        return {"version": wire_version, "ok": False, "error": {
+        resource_limited = isinstance(exc, PersistentGraphCellLimit)
+        error = {
             "phase": "cancelled" if isinstance(exc, Cancelled) else phase,
-            "update_index": index, "type": type(exc).__name__, "message": string[:512],
-            "line": int(position[1]) if position else None, "column": int(position[2]) if position else None}}
+            "update_index": index, "type": "PineError" if resource_limited else type(exc).__name__,
+            "message": string[:512], "line": int(position[1]) if position else None,
+            "column": int(position[2]) if position else None,
+        }
+        if resource_limited and wire_version == 2:
+            error["resource"] = exc.receipt()
+        return {"version": wire_version, "ok": False, "error": error}

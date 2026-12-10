@@ -23,14 +23,15 @@ from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
 from pine_replay_durable_acceptance import _latency, state_sha, targets
 from pine_replay_session import PineReplaySession
 
-SPACINGS = (16, 32, 64, 128, 256, 512)
+SPACINGS = (16, 18, 24, 32, 64, 128, 256, 512)
 
 
 def _layout(path, length, mode):
     # Fixed number of disk slots; no seek target influences segment boundaries.
     return ReplayCheckpointSegmentStore(path, segment_span=(length + 23) // 24,
-                                        use_delta=mode in ("delta", "binary-delta"),
-                                        binary_payload=mode.startswith("binary-"))
+                                        use_delta=mode in ("delta", "binary-delta", "binary-dense"),
+                                        binary_payload=mode.startswith("binary-"),
+                                        compact_binary_delta=mode == "binary-dense")
 
 
 def _load_dataset(args):
@@ -139,8 +140,11 @@ def sweep(args):
         paths = {layout: args.store / f"{layout[0]}-{layout[1]}" for layout in requested}
         layouts = {layout: stack.enter_context(_layout(path, length, layout[1]))
                    for layout, path in paths.items()}
-        finest = min(spacing for spacing, _ in requested)
-        for target in (*range(finest, length, finest), length):
+        # Spacings are not necessarily multiples; each layout must see
+        # its exact independent positions despite sharing causal execution.
+        targets = sorted({length}.union(*(range(spacing, length, spacing)
+                                          for spacing, _ in requested)))
+        for observed, target in enumerate(targets, 1):
             frame = p.seek(target)
             graph = capture(target, p._engine, p._rows)
             for (spacing, kind), layout in layouts.items():
@@ -154,7 +158,7 @@ def sweep(args):
                     receipt = {"storage_rejection": str(err)}
                 stats[(spacing, kind)].append({"cursor": target} | receipt | {
                     "write_wall_seconds": perf_counter() - wall_at, "write_cpu_seconds": process_time() - cpu_at})
-            if not (target // finest % 25) or target == length:
+            if observed % 25 == 0 or target == length:
                 print(f"layout sweep: {target}/{length}", file=sys.stderr, flush=True)
         if state_sha(p, frame, script.key, ledger=True) != expected["expected"][str(length)]:
             raise ValueError("sweep terminal state differs from continuous oracle")
@@ -309,7 +313,7 @@ if __name__ == "__main__":
         if action != "oracle":
             command.add_argument("store", type=Path)
             if action != "sweep":
-                command.add_argument("--mode", choices=("delta", "full", "binary-delta", "binary-full"), default="delta")
+                command.add_argument("--mode", choices=("delta", "full", "binary-delta", "binary-full", "binary-dense"), default="delta")
         if action == "oracle":
             command.add_argument("--seed", type=int, default=1910284519)
         if action == "build":
@@ -325,6 +329,6 @@ if __name__ == "__main__":
         elif action == "sweep":
             command.add_argument("--oracle", type=Path, required=True)
             command.add_argument("--layout", action="append", required=True,
-                                 choices=[f"{spacing}:{kind}" for spacing in SPACINGS for kind in ("delta", "full", "binary-delta", "binary-full")])
+                                 choices=[f"{spacing}:{kind}" for spacing in SPACINGS for kind in ("delta", "full", "binary-delta", "binary-full", "binary-dense")])
     args = parser.parse_args()
     print(json.dumps({"build": build, "oracle": oracle, "seek": seek, "sweep": sweep}[args.command](args), sort_keys=True))
