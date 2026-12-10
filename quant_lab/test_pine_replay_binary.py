@@ -52,8 +52,10 @@ class BinaryCheckpointTests(TestCase):
         # Back-to-back inner and outer closes at the maximum permitted nesting.
         original = 42
         for _ in range(MAX_DEPTH):
-            original = [[], original] if original == 42 else [original]
+            original = [None, original] if original == 42 else [original]
         exact(decode_binary(encode_binary(original, 4096)), original)
+        with self.assertRaises(CheckpointError):
+            encode_binary([original], 4096)
 
     def test_bounds_types_finite_and_cancellation(self):
         too_deep = scalar = []
