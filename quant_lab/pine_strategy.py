@@ -264,6 +264,19 @@ class PineBroker:
     def closed_trades(self):
         return tuple(self._closed)
 
+    def open_trade_at(self, index):
+        """Immutable per-entry observation; never expose the mutable lot."""
+        if type(index) is not int or not 0 <= index < self.open_trade_count:
+            return None
+        lot = self._lots[index] if self.config.pyramiding > 1 else self._position
+        mark = self._mark if self._mark is not None else lot.price
+        pnl = (mark - lot.price) * lot.direction * lot.quantity * self.config.point_value - lot.entry_fee
+        return OpenTradeState(lot.id, lot.bar, lot.direction * lot.quantity, lot.price, lot.entry_fee, pnl)
+
+    def closed_trade_at(self, index):
+        """Get an immutable ledger row without rebuilding the entire ledger tuple."""
+        return self._closed[index] if type(index) is int and 0 <= index < len(self._closed) else None
+
     @property
     def pending_orders(self):
         second = self._secondary_bracket[0] if self._secondary_bracket else None

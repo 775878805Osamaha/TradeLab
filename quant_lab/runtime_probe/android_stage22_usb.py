@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from collections.abc import Callable
 import re
 import subprocess
 import sys
@@ -26,16 +27,22 @@ MAX_RESPONSE = 1 << 20
 SPACE_RESERVE = 8 << 20
 
 
+def _adb_prefix(adb):
+    if isinstance(adb, tuple):
+        return [os.fspath(word) for word in adb]
+    return [os.fspath(adb)]
+
+
 def _invoke(adb, *args, deadline):
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise TimeoutError("ADB test time budget exhausted")
-    result = subprocess.run([str(adb), *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    result = subprocess.run([*_adb_prefix(adb), *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             timeout=remaining, check=False)
     if result.returncode:
         # ADB stderr can contain device identifiers and host paths; no public log.
         raise ValueError(f"ADB {args[0] if not args[0].startswith('-') else 'device'} operation failed "
-                         f"(exit {result.returncode}); verify USB authorization, storage and Platform Tools")
+                         f"(exit {result.returncode}); verify local authorization and storage")
     if len(result.stdout) > MAX_RESPONSE:
         raise ValueError("ADB response exceeded the bounded receipt limit")
     return result.stdout
@@ -93,7 +100,8 @@ def _wire_serial(adb) -> str:
 
 
 def run(adb: Path, staged: Path, pin: str, out: Path | None, *, repeats: int = 3,
-        timeout: int = 300, private_deck: Path | None = None, private_pin: str | None = None) -> dict:
+        timeout: int = 300, private_deck: Path | None = None, private_pin: str | None = None,
+        _transport: tuple[str, Callable, Callable, str] | None = None) -> dict:
     if not 1 <= repeats <= 5 or not 30 <= timeout <= 900:
         raise ValueError("repeat count 1–5 and timeout 30–900 seconds required")
     if private_deck is not None and os.name == "nt":
@@ -108,14 +116,25 @@ def run(adb: Path, staged: Path, pin: str, out: Path | None, *, repeats: int = 3
     need = SPACE_RESERVE + sum((staged / (rel if rel.startswith("python/") else f"probe/{rel}")).stat().st_size
                                for rel, _sha in files)
     checks = {rel: sha for rel, sha in files}
-    serial = _wire_serial(adb)
-    ctx = _device_context(adb, serial)
+    if _transport is None:
+        serial = _wire_serial(adb)
+        check_target = lambda: assert_usb(adb, serial)
+        check_context = lambda: _device_context(adb, serial)
+        scope = "wired local Android ARM64 Native CLI; no APK, Flutter, or device UI"
+        transfer = "wired"
+    else:
+        if private_deck is not None:
+            raise ValueError("Termux path accepts synthetic vectors only")
+        serial, check_target, check_context, scope = _transport
+        transfer = "termux_loopback_wireless_debugging"
+    check_target()
+    ctx = check_context()
     deadline = time.monotonic() + timeout
 
     def current_device():
-        assert_usb(adb, serial)
-        if _device_context(adb, serial) != ctx:
-            raise ValueError("wired target or device boot changed; no receipt issued")
+        check_target()
+        if check_context() != ctx:
+            raise ValueError("target or device boot changed; no receipt issued")
 
     def device(*args):
         return _invoke(adb, "-s", serial, *args, deadline=deadline)
@@ -132,7 +151,7 @@ def run(adb: Path, staged: Path, pin: str, out: Path | None, *, repeats: int = 3
         release = None
     summary = {
         "receipt_version": 1,
-        "scope": "wired local Android ARM64 Native CLI; no APK, Flutter, or device UI",
+        "scope": scope, "transport": transfer,
         "android_abi": ABI, "kernel_machine": ctx["kernel_machine"], "android_api": ctx["android_api"],
         "page_size_bytes": ctx["page_size_bytes"], "android_release": release,
         "available_storage_before_bytes": free, "package_receipt_sha256": pin,
@@ -140,7 +159,7 @@ def run(adb: Path, staged: Path, pin: str, out: Path | None, *, repeats: int = 3
         "native_cli_sha256": checks["tradelab_pine_smoke"], "libpython_sha256": checks["python/lib/libpython3.14.so"],
     }
     if out is None:
-        assert_usb(adb, serial)
+        current_device()
         return {**summary, "status": "preflight_only_no_execution"}
     out.mkdir(mode=0o700, parents=False, exist_ok=False)
     expected = probe / "vectors" / "expected.txt"
@@ -172,7 +191,7 @@ def run(adb: Path, staged: Path, pin: str, out: Path | None, *, repeats: int = 3
                 actual = shell(f"cd '{remote}' && sha256sum {names}")
                 expected_hashes = "".join(f"{sha}  {name}\n" for name, sha in batch).encode("ascii")
                 if actual != expected_hashes:
-                    raise ValueError("complete wired transfer hash verification failed")
+                    raise ValueError("complete device transfer hash verification failed")
             native = (f"set -e; cd '{remote}'; chmod 700 ./tradelab_pine_smoke; "
                       f"LD_LIBRARY_PATH='{remote}:{remote}/python/lib' ./tradelab_pine_smoke "
                       f"'{remote}/python' '{remote}/modules'")

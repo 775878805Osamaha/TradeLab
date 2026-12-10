@@ -29,6 +29,32 @@ class BinaryCheckpointTests(TestCase):
         self.assertIs(restored["aliases"][0], restored["head"])
         self.assertIs(restored["aliases"][0], restored["aliases"][1])
 
+    def test_iterative_decoder_keeps_parent_boundaries_and_scalar_types(self):
+        rng = Random(73423)
+        atoms = (None, True, 1, False, 0, -17, 1 << 35, -0.0, 1.125, "shared")
+        def tree(depth):
+            if depth == 0 or rng.random() < .58:
+                return rng.choice(atoms)
+            return [tree(depth-1) for _ in range(rng.randrange(8))]
+        def exact(a, b):
+            self.assertIs(type(a), type(b))
+            if isinstance(a, list):
+                self.assertEqual(len(a), len(b))
+                for x, y in zip(a, b):
+                    exact(x, y)
+            elif isinstance(a, float) and a == 0:
+                self.assertEqual(math.copysign(1, a), math.copysign(1, b))
+            else:
+                self.assertEqual(a, b)
+        for _ in range(256):
+            original = [[tree(8), [], [400]], [float(i) for i in range(19)], tree(9)]
+            self.assertIsNone(exact(decode_binary(encode_binary(original, 128 * 1024)), original))
+        # Back-to-back inner and outer closes at the maximum permitted nesting.
+        original = 42
+        for _ in range(MAX_DEPTH):
+            original = [[], original] if original == 42 else [original]
+        exact(decode_binary(encode_binary(original, 4096)), original)
+
     def test_bounds_types_finite_and_cancellation(self):
         too_deep = scalar = []
         for _ in range(MAX_DEPTH+2):

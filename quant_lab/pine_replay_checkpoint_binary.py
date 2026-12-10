@@ -12,7 +12,7 @@ from sys import byteorder
 
 from pine_replay_checkpoint_codec import CheckpointError, check_cancelled
 
-MAGIC = b"TLRBN001"
+MAGIC = b"TLRBN002"
 HEAD = Struct("<8sIIIII")  # token, floats, wide ints, strings, string lane bytes
 LENGTH = Struct("<I")
 MAX_DEPTH = 16
@@ -169,58 +169,69 @@ def decode_binary(raw, *, cancelled=None):
     if p != len(view):
         raise CheckpointError("binary checkpoint text lane has trailing bytes")
 
+    # Explicit stack: scalar-heavy history/reference lanes do not need a
+    # Python call or closure allocation per token. Count logical values,
+    # including children represented implicitly by REF/F64S.
     pos = f = w = edges = 0
-
-    def read(level):
-        nonlocal pos, f, w, edges
-        edges += 1
-        if pos >= nwords:
-            raise CheckpointError("binary checkpoint tape ended prematurely")
+    stack = []
+    current, left = [], 1  # virtual parent holds the single graph root
+    while True:
+        word = tape[pos]
         if not pos % 1024:
             check_cancelled(cancelled)
-            if edges > MAX_VALUES:
+            if edges >= MAX_VALUES:
                 raise CheckpointError("binary checkpoint graph value limit exceeded")
-        word = tape[pos]
         pos += 1
-        tag = word >> 28
-        payload = word & MASK
+        edges += 1
+        tag, payload = word >> 28, word & MASK
         if tag == SINT:
-            return (payload >> 1) ^ -(payload & 1)
-        if tag == F64 and payload == 0 and f < nfloats:
+            value = (payload >> 1) ^ -(payload & 1)
+        elif tag == REF and len(stack) < MAX_DEPTH and payload < MAX_REF and edges < MAX_VALUES:
+            edges += 1
+            value = [payload]
+        elif tag == TEXT and payload < nstrings:
+            value = strings[payload]
+        elif tag == F64 and payload == 0 and f < nfloats:
             value = numbers[f]
             f += 1
             if not isfinite(value):
                 raise CheckpointError("nonfinite binary checkpoint float")
-            return value
-        if tag == LIST and level < MAX_DEPTH and payload <= min(nwords-pos, MAX_VALUES-edges):
-            return [read(level+1) for _ in range(payload)]
-        if tag == REF and level < MAX_DEPTH and payload < MAX_REF and edges < MAX_VALUES:
-            edges += 1
-            return [payload]
-        if tag == TEXT and payload < nstrings:
-            return strings[payload]
-        if tag == CONST and payload <= 2:
-            return (None, True, False)[payload]
-        if tag == I64 and payload == 0 and w < nwide:
+        elif tag == LIST and len(stack) < MAX_DEPTH and payload <= nwords-pos and payload <= MAX_VALUES-edges:
+            value = []
+            if payload:
+                current.append(value)
+                stack.append((current, left-1))
+                current, left = value, payload
+                continue
+        elif tag == CONST and payload <= 2:
+            value = (None, True, False)[payload]
+        elif tag == I64 and payload == 0 and w < nwide:
             value = wide[w]
             w += 1
-            return value
-        if tag == F64S and level < MAX_DEPTH and 16 <= payload <= min(nfloats-f, MAX_VALUES-edges):
+        elif tag == F64S and len(stack) < MAX_DEPTH and 16 <= payload <= nfloats-f and payload <= MAX_VALUES-edges:
             stop = f + payload
-            values = []
+            value = []
             for p in range(f, stop, BLOCK_VALUES):
                 check_cancelled(cancelled)
                 part = numbers[p:min(p+BLOCK_VALUES, stop)]
                 if not all(map(isfinite, part)):
                     raise CheckpointError("nonfinite binary checkpoint float")
-                values.extend(part)
+                value.extend(part)
             f = stop
             edges += payload
-            return values
-        raise CheckpointError("invalid binary checkpoint opcode or value bounds")
+        else:
+            raise CheckpointError("invalid binary checkpoint opcode or value bounds")
+        current.append(value)
+        left -= 1
+        while left == 0 and stack:
+            current, left = stack.pop()
+        if left == 0:
+            break
+        if pos == nwords:
+            raise CheckpointError("binary checkpoint tape ended prematurely")
 
-    result = read(0)
     if pos != nwords or f != nfloats or w != nwide or edges > MAX_VALUES:
         raise CheckpointError("binary checkpoint did not consume its exact lanes")
+    result = current[0]
     check_cancelled(cancelled)
     return result

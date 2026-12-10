@@ -41,7 +41,7 @@ def doctor(adb: Path, serial: str) -> dict:
 
     def device(*cmd: str) -> str:
         proc = subprocess.run(
-            [os.fspath(adb), "-s", serial, *cmd], capture_output=True, check=True, timeout=18,
+            [*(os.fspath(word) for word in (adb if isinstance(adb, tuple) else (adb,))), "-s", serial, *cmd], capture_output=True, check=True, timeout=18,
             text=True,
         )
         return proc.stdout.strip()

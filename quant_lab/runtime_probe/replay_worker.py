@@ -24,7 +24,7 @@ class ReplayProtocol:
         "seek": {"cursor"},
         "forward": set(), "backward": set(), "pause": set(), "close": set(),
         "resume": {"speed"}, "poll": {"max_steps"}, "persist": set(),
-        "prepare_index": {"targets"},
+        "prepare_index": {"targets"}, "inspect_index": set(),
     }
 
     def __init__(self, *, checkpoint_store=None, index_authorization=None):
@@ -84,6 +84,7 @@ class ReplayProtocol:
             projected = None
             stored_bytes = None
             index_total = None
+            index_candidates = None
 
             def validate_frame(frame, drawings):
                 nonlocal projected
@@ -103,12 +104,11 @@ class ReplayProtocol:
                 elif cmd == "persist":
                     require(self._checkpoint_store is not None, "durable Replay is disabled by the host")
                     stored_bytes = session.persist_checkpoint(cancelled=cancelled)
-                elif cmd == "prepare_index":
+                elif cmd in {"prepare_index", "inspect_index"}:
                     require(self._index_authorization is not None,
                             "Replay index preparation is disabled by the host")
                     route, authorized_through = self._index_authorization
-                    require(type(request["targets"]) is list
-                            and hmac.compare_digest(route, session._provenance_digest(cancelled)),
+                    require(hmac.compare_digest(route, session._provenance_digest(cancelled)),
                             "Replay index authorization does not match these inputs")
 
                     def report(receipt):
@@ -120,10 +120,16 @@ class ReplayProtocol:
                                       "completed": receipt.saved,
                                       "total": receipt.requested})
 
-                    result = session.prepare_index(
-                        request["targets"], authorized_through=authorized_through,
-                        cancelled=cancelled, progress=report, resume=True)
-                    index_total = result.saved
+                    if cmd == "inspect_index":
+                        from pine_replay_index_inspection import inspect_index
+                        index_candidates = inspect_index(session,
+                            authorized_through=authorized_through, cancelled=cancelled)
+                    else:
+                        require(type(request["targets"]) is list, "invalid Replay index targets")
+                        result = session.prepare_index(
+                            request["targets"], authorized_through=authorized_through,
+                            cancelled=cancelled, progress=report, resume=True)
+                        index_total = result.saved
                 elif cmd == "seek":
                     session.seek(request["cursor"], cancelled=cancelled, validate_result=validate_frame)
                 elif cmd == "forward":
@@ -144,6 +150,8 @@ class ReplayProtocol:
                       "running": bool(self.session and self.session.running)}
             if stored_bytes is not None:
                 result["checkpoint_bytes"] = stored_bytes
+            if index_candidates is not None:
+                result["authenticated_index_candidates"] = index_candidates
             if index_total is not None:
                 result["indexed_targets"] = index_total
             require(len(encode(result)) <= MAX_MESSAGE, "Replay response exceeds wire limit")

@@ -15,7 +15,7 @@ from pine_collections import PineArray
 from pine_compact_fields import CompactFields
 from pine_drawings import (
     PineDrawingRef, PineDrawingStore, _BoundedEventTrace, _Record,
-    _Snapshot as DrawingSnapshot, _TraceBlock, _TraceEvent, _TraceState,
+    _Snapshot as DrawingSnapshot, _TraceBlock, _TraceEvent, _TraceState, _event_columns,
 )
 from pine_equity_sizing import EquityPercentSizing
 from pine_graph import PineObject
@@ -275,6 +275,13 @@ def decode_graph(document, *, cancelled=None):
             _, names = _RECORDS[node[1]]
             for name, token in zip(names, node[2]):
                 object.__setattr__(objects[i], name, read(token))
+            if node[1] == "_TraceEvent":
+                event = objects[i]
+                if type(event.column_pattern) is not str or type(event.values) is not tuple:
+                    raise CheckpointError("invalid Replay journal columns")
+                columns = _event_columns(event.column_pattern)
+                if len(columns) != len(event.values) or "" in columns:
+                    raise CheckpointError("invalid Replay journal column count")
     for i, node in enumerate(nodes):
         tag = node[0]
         if tag == "list":

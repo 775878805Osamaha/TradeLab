@@ -82,7 +82,15 @@ MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
 INDICATOR_OPTIONS = {"title": str, "shorttitle": str, "overlay": bool,
                      "max_boxes_count": int, "max_lines_count": int, "max_labels_count": int, "dynamic_requests": bool}
 STRATEGY_COMMANDS={"strategy.entry","strategy.order","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"}
-STRATEGY_GETTERS={f"strategy.closedtrades.{x}" for x in ("entry_price","exit_price","size","entry_bar_index","exit_bar_index","profit","commission","entry_id")}
+_TRADE_ENTRY_GETTERS={"entry_price":"float","size":"float","entry_bar_index":"int",
+                      "commission":"float","entry_id":"string"}
+STRATEGY_GETTER_TYPES={
+    **{f"strategy.opentrades.{name}": kind for name,kind in _TRADE_ENTRY_GETTERS.items()},
+    **{f"strategy.closedtrades.{name}": kind for name,kind in (
+        _TRADE_ENTRY_GETTERS | {"exit_price":"float","exit_bar_index":"int","profit":"float","exit_id":"string"}
+    ).items()},
+}
+STRATEGY_GETTERS=set(STRATEGY_GETTER_TYPES)
 STRATEGY_VALUES={"strategy.wintrades","strategy.losstrades","strategy.position_size","strategy.position_avg_price","strategy.opentrades","strategy.closedtrades",
                  "strategy.netprofit","strategy.equity","strategy.openprofit","strategy.margin_liquidation_price"}
 STRATEGY_CONSTANTS={"strategy.long":"long","strategy.short":"short","strategy.fixed":"fixed",
@@ -825,7 +833,7 @@ def compile_pine(source):
             bounds = NATIVE.get(expr.value)
             ctor = expr.value.endswith(".new") and expr.value[:-4] in types
             ta = expr.value.startswith("ta.") and expr.value[3:] in (TA_NAMES|TA_EXTENDED_NAMES|TA_STATISTICS_NAMES|SERIES_TA_NAMES|TA_STAGE12_NAMES)
-            if expr.value in STRATEGY_COMMANDS and not is_strategy:
+            if (expr.value in STRATEGY_COMMANDS or expr.value in STRATEGY_GETTERS) and not is_strategy:
                 raise expr.token.error("strategy command outside strategy")
             if expr.value=="alertcondition" and is_strategy:
                 raise expr.token.error("alertcondition only exposed for indicators")

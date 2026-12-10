@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 import math
 import operator
 
-from pine_frontend import (MODE_CONSTANTS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS,
+from pine_frontend import (MODE_CONSTANTS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS, STRATEGY_GETTER_TYPES,
                            STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, PineError, compile_pine)
 from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS,
                               TABLE_POINT_CONSTANTS, PineTableStore, PineChartPoint,
@@ -1180,23 +1180,35 @@ class PineRuntime:
                     raise t.error(str(err)) from err
             if tag=="call" and e.value in STRATEGY_GETTERS:
                 if broker is None:
-                    raise t.error("closed-trade ledger unavailable")
+                    raise t.error("strategy trade ledger unavailable")
                 pos,kw=args_values(e.args,t)
                 try:
                     i=bind_args(pos,kw,("trade_num",),required=1)["trade_num"]
                 except ValueError as err:
                     raise t.error(str(err)) from err
+                if i is None:
+                    return None
                 if type(i) is not int:
                     raise t.error("trade number must be an integer")
-                trades=broker.closed_trades
-                if not 0<=i<len(trades):
+                _,ledger,k=e.value.split(".")
+                if ledger=="opentrades":
+                    trade=broker.open_trade_at(i)
+                    if trade is None:
+                        return None
+                    if k=="size":
+                        return float(trade.quantity_signed)
+                    if k=="entry_id":
+                        return trade.entry_id
+                    if k=="entry_bar_index":
+                        return trade.entry_bar
+                    return float(getattr(trade,k))
+                trade=broker.closed_trade_at(i)
+                if trade is None:
                     return None
-                trade=trades[i]
-                k=e.value.rsplit(".",1)[1]
                 if k=="size":
                     return float(trade.quantity)*(1 if trade.direction=="long" else -1)
-                if k=="entry_id":
-                    return trade.entry_id
+                if k in {"entry_id","exit_id"}:
+                    return getattr(trade,k)
                 if k=="profit":
                     return float(trade.net_profit)
                 if k=="commission":
@@ -1640,6 +1652,8 @@ class PineRuntime:
                 if values <= {"int","float"}:
                     return "float" if "float" in values or e.value=="/" else "int"
             if e.tag=="call":
+                if e.value in STRATEGY_GETTER_TYPES:
+                    return STRATEGY_GETTER_TYPES[e.value]
                 if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum","ta.vwma","ta.hma","ta.mfi","ta.vwap"}:
                     return "float"
                 if e.value in {"ta.highestbars","ta.lowestbars"}:

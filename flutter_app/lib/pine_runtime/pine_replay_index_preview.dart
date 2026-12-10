@@ -11,6 +11,7 @@ final class PineReplayIndexPlan {
   PineReplayIndexPlan({
     required this.openPrivateWorker,
     required Iterable<int> checkpoints,
+    this.allowFastInspection = false,
   }) : checkpoints = List.unmodifiable(checkpoints) {
     if (this.checkpoints.isEmpty ||
         this.checkpoints.first <= 0 ||
@@ -22,6 +23,7 @@ final class PineReplayIndexPlan {
 
   final Future<PineReplayProcess> Function() openPrivateWorker;
   final List<int> checkpoints;
+  final bool allowFastInspection;
 }
 
 /// Explicitly mounted in the experimental workspace only. Progress contains
@@ -44,6 +46,8 @@ class _PineReplayIndexPreviewState extends State<PineReplayIndexPreview> {
   bool _running = false;
   bool _stopping = false;
   int? _verified;
+  int? _candidates;
+  bool _inspecting = false;
   String? _notice;
 
   @override
@@ -53,15 +57,17 @@ class _PineReplayIndexPreviewState extends State<PineReplayIndexPreview> {
       unawaited(_retire());
       _completed = 0;
       _verified = null;
+      _candidates = null;
+      _inspecting = false;
       _notice = null;
       _running = false;
       _stopping = false;
     }
   }
 
-  void _start() {
+  void _start({bool inspect = false}) {
     if (_job != null) return;
-    final pending = _run();
+    final pending = _run(inspect: inspect);
     _job = pending;
     unawaited(
       pending.whenComplete(() {
@@ -71,7 +77,7 @@ class _PineReplayIndexPreviewState extends State<PineReplayIndexPreview> {
     );
   }
 
-  Future<void> _run() async {
+  Future<void> _run({required bool inspect}) async {
     final plan = widget.plan;
     final revision = ++_generation;
     setState(() {
@@ -79,12 +85,21 @@ class _PineReplayIndexPreviewState extends State<PineReplayIndexPreview> {
       _verified = null;
       _completed = 0;
       _running = true;
+      _inspecting = inspect;
+      _candidates = null;
     });
     PineReplayProcess? child;
     try {
       child = await plan.openPrivateWorker();
       if (!mounted || revision != _generation) return;
       _child = child;
+      if (inspect) {
+        final candidates = await child.inspectIndex();
+        if (mounted && revision == _generation) {
+          setState(() => _candidates = candidates);
+        }
+        return;
+      }
       final result = await child.prepareIndex(
         plan.checkpoints,
         onProgress: (completed, _) {
@@ -135,7 +150,7 @@ class _PineReplayIndexPreviewState extends State<PineReplayIndexPreview> {
     setState(() {
       _running = false;
       _stopping = true;
-      _notice = 'أُلغيت الفهرسة';
+      _notice = _inspecting ? 'أُلغي فحص الفهرس' : 'أُلغيت الفهرسة';
     });
     await retired;
     await _job;
@@ -157,19 +172,33 @@ class _PineReplayIndexPreviewState extends State<PineReplayIndexPreview> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (_running) ...[
-          LinearProgressIndicator(value: _completed / total),
-          Text('نقاط الحالة المحفوظة: $_completed / $total'),
+          LinearProgressIndicator(
+            value: _inspecting ? null : _completed / total,
+          ),
+          if (_inspecting)
+            const Text('جارٍ فحص دليل الفهرس')
+          else
+            Text('نقاط الحالة المحفوظة: $_completed / $total'),
         ],
+        if (_candidates case final count?)
+          Text('النقاط المدرجة في الدليل المصدّق: $count (دون فحص الحالة)'),
         if (_verified case final count?)
           Text('نقاط الحالة المتحقق منها: $count / $total'),
         if (_notice case final notice?) Text(notice),
+        if (widget.plan.allowFastInspection && !_running)
+          TextButton(
+            onPressed: _stopping || _job != null
+                ? null
+                : () => _start(inspect: true),
+            child: const Text('فحص فهرس Replay سريعًا'),
+          ),
         OutlinedButton(
           onPressed: _stopping || (!_running && _job != null)
               ? null
               : (_running ? _cancel : _start),
           child: Text(
             _running
-                ? 'إلغاء الفهرسة'
+                ? (_inspecting ? 'إلغاء فحص الفهرس' : 'إلغاء الفهرسة')
                 : _verified != null
                 ? 'إعادة التحقق من الفهرس'
                 : 'إعداد فهرس Replay',

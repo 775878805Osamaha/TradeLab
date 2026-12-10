@@ -7,7 +7,7 @@ import unittest
 
 from PIL import Image, ImageDraw
 
-from candle_raster_triplet import compare, measure
+from candle_raster_triplet import compare, endpoint_blends, measure
 from native_chart_viewport import hash_bytes
 
 
@@ -27,6 +27,30 @@ class RasterTest(unittest.TestCase):
         pen.point((8, 3), fill="teal")
         self.assertEqual(measure(pic, (0, 0, 12, 15), {(0, 128, 128)}, [])[1],
                          "split_color_run")
+
+    def test_endpoint_rgb_blend_never_changes_core_geometry(self):
+        pic = Image.new("RGB", (24, 16), (24, 24, 24))
+        pen = ImageDraw.Draw(pic)
+        fg = (8, 184, 104)
+        pen.line((5, 2, 5, 12), fill=fg)
+        pen.rectangle((3, 5, 7, 8), fill=fg)
+        pen.point((5, 13), fill=(16, 104, 64))
+        fence = (0, 0, 12, 16)
+        geometry, _ = measure(pic, fence, {fg}, [])
+        self.assertEqual(geometry["outer_bottom"], 12)
+        edge = endpoint_blends(pic, fence, {fg}, geometry, [])
+        self.assertEqual(edge["bottom"]["candidate_y"], 13)
+        self.assertEqual(edge["bottom"]["mix_fraction"], 0.5)
+        self.assertEqual(edge["top"]["status"], "background")
+        self.assertEqual(endpoint_blends(pic, fence, {fg}, geometry, [(5, 13, 6, 14)])
+                         ["bottom"]["status"], "near_occlusion")
+        pen.point((4, 13), fill=(30, 30, 30))
+        self.assertEqual(endpoint_blends(pic, fence, {fg}, geometry, [])
+                         ["bottom"]["status"], "nonuniform_background")
+        pen.point((4, 13), fill=(24, 24, 24))
+        pen.point((5, 13), fill=(136, 104, 64))
+        self.assertEqual(endpoint_blends(pic, fence, {fg}, geometry, [])
+                         ["bottom"]["status"], "not_consistent_with_rgb_blend")
 
     def test_cli_three_captures_and_calibration_guards(self):
         with TemporaryDirectory() as temp:

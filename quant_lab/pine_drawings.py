@@ -125,11 +125,19 @@ class _TraceState:
 
 
 @lru_cache(maxsize=256)
-def _event_columns(keys):
-    # Positional shape reuse keeps common table-cell style dictionaries from
-    # consuming a new hash table for every audit event. Keys preserve insertion
-    # order; changing-key events simply use a different shape.
-    return keys
+def _column_pattern(keys):
+    # The journal's field names are owned by the drawing/table engine. This is
+    # an ordered scalar wire value, not a Pine reference. A cached Python tuple
+    # identity changed when execution resumed from a decoded checkpoint, which
+    # made otherwise identical causal repairs disagree with their signed hash.
+    if any(type(key) is not str or not key or "\0" in key for key in keys):
+        raise PineDrawingError("invalid drawing journal column")
+    return "\0".join(keys)
+
+
+@lru_cache(maxsize=256)
+def _event_columns(pattern):
+    return tuple(pattern.split("\0")) if pattern else ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -138,18 +146,19 @@ class _TraceEvent:
     kind: str
     ident: int
     bar_index: int
-    keys: tuple
+    column_pattern: str
     values: tuple
 
     @classmethod
     def freeze(cls, event):
         values = event["values"]
         return cls(event["action"], event["kind"], event["id"], event["bar_index"],
-                   _event_columns(tuple(values)), tuple(values.values()))
+                   _column_pattern(tuple(values)), tuple(values.values()))
 
     def record(self):
         return {"action": self.action, "kind": self.kind, "id": self.ident,
-                "bar_index": self.bar_index, "values": dict(zip(self.keys, self.values))}
+                "bar_index": self.bar_index,
+                "values": dict(zip(_event_columns(self.column_pattern), self.values))}
 
 
 class _BoundedEventTrace:

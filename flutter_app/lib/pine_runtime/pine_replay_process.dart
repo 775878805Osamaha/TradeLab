@@ -101,6 +101,16 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
     targets.length,
   );
 
+  /// Counts authenticated directory entries only. No checkpoint state, frame
+  /// or anchor positions may be returned by this command.
+  Future<int> inspectIndex() async {
+    final reply = await _command('inspect_index');
+    if (reply['ok'] != true) {
+      throw StateError('Authenticated Replay inspection unavailable');
+    }
+    return reply['authenticated_index_candidates'] as int;
+  }
+
   Future<Map<String, Object?>> forward() => _command('forward');
   Future<Map<String, Object?>> backward() => _command('backward');
   Future<Map<String, Object?>> pause() => _command('pause');
@@ -166,6 +176,25 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
             raw['ok'] is! bool ||
             raw['generation'] is! int) {
           throw const FormatException('Invalid Replay response envelope');
+        }
+        if (command == 'inspect_index' && raw['ok'] == true) {
+          const expected = {
+            'version',
+            'ok',
+            'generation',
+            'cursor',
+            'length',
+            'running',
+            'authenticated_index_candidates',
+          };
+          final count = raw['authenticated_index_candidates'];
+          if (raw.length != expected.length ||
+              !expected.containsAll(raw.keys) ||
+              count is! int ||
+              count < 0 ||
+              count > 2048) {
+            throw const FormatException('Invalid Replay index discovery');
+          }
         }
         final generation = raw['generation'] as int;
         final changed =

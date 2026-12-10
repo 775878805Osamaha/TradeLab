@@ -82,6 +82,60 @@ def measure(image, fence, core, forbidden):
     return result, "body_and_wicks"
 
 
+def endpoint_blends(image, fence, core, geometry, forbidden):
+    """Report only colors consistent with an adjacent partial-coverage pixel.
+
+    This diagnostic never moves an exact-core endpoint. With no full core or
+    no uniform local background, there is no estimate. Even a successful
+    result is not provenance for a pixel (another layer can share its RGB).
+    """
+    left, top, right, bottom = fence
+    px = image.load()
+    if geometry is None or "body_width" not in geometry:
+        return {}
+    results = {}
+    for name, step in (("top", -1), ("bottom", 1)):
+        y_core = geometry["outer_" + name]
+        y = y_core + step
+        center = geometry["wick_center_" + name]
+        width = geometry["wick_width_" + name]
+        # Deliberately support only the unambiguous one-physical-pixel case.
+        x = int(center)
+        if not (width == 1 and center == x + 0.5 and left < x < right-1
+                and top <= y+step < bottom and top <= y < bottom):
+            continue
+        if any(l < x+2 and r > x-1 and t <= max(y, y+step) and b > min(y, y+step)
+               for l, t, r, b in forbidden):
+            results[name] = {"status": "near_occlusion"}
+            continue
+        fg = px[x, y_core]
+        if fg not in core:
+            results[name] = {"status": "center_not_in_endpoint_core"}
+            continue
+        bg = px[x-1, y]
+        if any(px[sx, sy] != bg
+               for sx, sy in ((x+1, y), (x-1, y+step), (x, y+step), (x+1, y+step))):
+            results[name] = {"status": "nonuniform_background"}
+            continue
+        candidate = px[x, y]
+        if candidate == bg:
+            results[name] = {"status": "background"}
+            continue
+        d = [f-b for f, b in zip(fg, bg)]
+        leverage = sum(v*v for v in d)
+        if leverage < 24*24:
+            results[name] = {"status": "low_contrast"}
+            continue
+        alpha = sum((c-b)*v for c, b, v in zip(candidate, bg, d)) / leverage
+        residual = max(abs(c-b-alpha*v) for c, b, v in zip(candidate, bg, d))
+        if not 0.04 <= alpha < 0.98 or residual > 1.0:
+            results[name] = {"status": "not_consistent_with_rgb_blend"}
+            continue
+        results[name] = {"status": "consistent_with_rgb_blend", "candidate_y": y,
+                         "mix_fraction": round(alpha, 4), "max_rgb_residual": round(residual, 4)}
+    return results
+
+
 def _metrics(reference, candidate, area):
     difference = ImageChops.difference(reference.crop(area), candidate.crop(area))
     histogram = difference.histogram()
@@ -183,7 +237,10 @@ def compare(manifest, out):
             geometry, status = measure(images[k], (x0, top, x1, bottom), colors[k][direction],
                                        no_measure[k])
             statuses[k][status] += 1
-            row[key] = dict(geometry=geometry, status=status)
+            row[key] = dict(geometry=geometry, status=status,
+                            endpoint_diagnostics=endpoint_blends(
+                                images[k], (x0, top, x1, bottom), colors[k][direction],
+                                geometry, no_measure[k]))
         ref, before, after = [row[k]["geometry"] for k in ("reference", "before", "after")]
         for k, geo in (("before_delta", before), ("after_delta", after)):
             row[k] = ({metric: geo[metric]-ref[metric] for metric in sorted(geo.keys() & ref.keys())}
@@ -231,7 +288,9 @@ def compare(manifest, out):
                          median_after=median(b for _, b in items))
                for key, items in sorted(paired.items())}
     report = dict(
-        protocol="clean-candle-raster-triplet-v1",
+        protocol="clean-candle-raster-triplet-v2",
+        endpoint_diagnostics_scope=("One-pixel full-core wick endpoints only; partial colors "
+                                    "are diagnostics, not geometry or layer attribution"),
         scope="declared provenance, independently measured color cores; no parity verdict",
         ab_common_measurable_only=fair_ab, palette_values=colors_as_json(colors), capture_hashes=[data[1] for data in inputs],
         time_alignment_sha256=spec["time_alignment_sha256"], calibration=cal,

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -81,6 +82,99 @@ void main() {
       expect(find.textContaining('توقف عامل'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'signed directory discovery is separate from verified state',
+    (tester) async {
+      final env = Platform.environment;
+      final directory = Directory.systemTemp.createTempSync(
+        'replay-index-inspect-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final plan = PineReplayIndexPlan(
+        checkpoints: [8, 16],
+        allowFastInspection: true,
+        openPrivateWorker: () => PineReplayProcess.start(
+          executable: env['TRADELAB_PINE_TEST_PYTHON']!,
+          arguments: [
+            '-c',
+            '''
+import sys
+from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
+from test_pine_replay_index_host import session
+from runtime_probe.replay_worker import ReplayProtocol, _serve
+with ReplayCheckpointSegmentStore(sys.argv[1], segment_span=16, binary_payload=True) as store:
+    writer = session(store)
+    writer.prepare_index([8, 16], authorized_through=16)
+    replay = session(store)
+    protocol = ReplayProtocol(checkpoint_store=store,
+                              index_authorization=(replay._provenance_digest(None), 16))
+    protocol.session = replay
+    raise SystemExit(_serve(protocol))
+''',
+            '${directory.path}/private',
+          ],
+          environment: {
+            'PYTHONPATH': env['TRADELAB_PINE_MODULES']!,
+            'PYTHONDONTWRITEBYTECODE': '1',
+          },
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: PineReplayIndexPreview(plan: plan)),
+        ),
+      );
+      await tester.runAsync(
+        () => tester.tap(find.text('فحص فهرس Replay سريعًا')),
+      );
+      for (var i = 0; i < 200; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+        if (find.textContaining('دون فحص الحالة').evaluate().isNotEmpty) {
+          break;
+        }
+      }
+      expect(
+        find.text('النقاط المدرجة في الدليل المصدّق: 2 (دون فحص الحالة)'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('نقاط الحالة المتحقق منها'), findsNothing);
+    },
+    skip:
+        Platform.environment['TRADELAB_PINE_MODULES'] == null ||
+        Platform.environment['TRADELAB_PINE_TEST_PYTHON'] == null,
+  );
+
+  testWidgets('retired fast inspection cannot populate replacement plan', (
+    tester,
+  ) async {
+    final oldOpening = Completer<PineReplayProcess>();
+    final initial = PineReplayIndexPlan(
+      checkpoints: [8, 16],
+      allowFastInspection: true,
+      openPrivateWorker: () => oldOpening.future,
+    );
+    final replacement = PineReplayIndexPlan(
+      checkpoints: [4, 8],
+      openPrivateWorker: () => throw StateError('unused'),
+    );
+    Widget page(PineReplayIndexPlan plan) => MaterialApp(
+      home: Scaffold(body: PineReplayIndexPreview(plan: plan)),
+    );
+    await tester.pumpWidget(page(initial));
+    await tester.tap(find.text('فحص فهرس Replay سريعًا'));
+    await tester.pump();
+    expect(find.text('جارٍ فحص دليل الفهرس'), findsOneWidget);
+    await tester.pumpWidget(page(replacement));
+    oldOpening.completeError(StateError('replaced input generation'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('توقف عامل'), findsNothing);
+    expect(find.textContaining('دون فحص الحالة'), findsNothing);
+    expect(find.text('فحص فهرس Replay سريعًا'), findsNothing);
+  });
 
   test('index plan snapshots external input and rejects target ambiguity', () {
     final supplied = [8, 16];

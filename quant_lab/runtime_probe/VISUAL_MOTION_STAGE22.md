@@ -49,6 +49,16 @@ body measurement. The report deliberately does not certify anti-aliasing
 equivalence, crosshair/font interactions, overlay lifecycle, motion or full
 TradingView visual parity.
 
+### Endpoint sensitivity diagnostics
+
+For a separable, one-physical-pixel wick, the v2 receipt tests the adjacent
+pixel against an RGB mixture of the exact endpoint color and the locally
+uniform background. It omits ambiguous cases and labels non-uniform
+backgrounds, declared occlusions and incompatible colors. The mixture is a
+color consistency check, not inferred renderer alpha or an alternate geometry
+endpoint. All regional and exact-core geometry deltas remain independent of it.
+A fully compressed or misclassified image cannot be certified by this check.
+
 ## Paired hardware motion
 
 Follow `ANDROID_MOTION_STAGE19.md` for device and scenario controls. Use the
