@@ -127,6 +127,38 @@ plot(close * d)
             self.assertEqual(b.cursor, 0)
             self.assertEqual(b.seek(64).scripts, prior.scripts)
 
+    def test_older_seek_never_loads_newer_anchor_and_live_pending_cannot_be_saved(self):
+        src = """//@version=6
+indicator("shared")
+type Cell
+    float amount
+var Cell owner = Cell.new(0.0)
+var array<Cell> aliases = array.new<Cell>()
+if barstate.isfirst
+    array.push(aliases, owner)
+owner.amount := owner.amount + close
+alias = array.get(aliases, 0)
+plot(alias.amount)
+"""
+        script = (ReplayScript("shared", src),)
+        with TemporaryDirectory() as root, ReplayCheckpointStore(root) as store:
+            a = self.session(store, scripts=script)
+            expected42 = a.seek(42).scripts
+            a.seek(64)
+            a.persist_checkpoint()
+            expected71 = a.seek(71).scripts
+            b = self.session(store, scripts=script)
+            early = b.seek(42)
+            self.assertEqual(early.processed_bars, 42)
+            self.assertEqual(early.scripts, expected42)
+            self.assertNotEqual(b.checkpoint_restore_status[0], "disk")
+            later = b.seek(71)
+            self.assertEqual((later.checkpoint_cursor, later.processed_bars), (64, 7))
+            self.assertEqual(later.scripts, expected71)
+            b._engine[0][1].pending = self.bars[71]  # simulate provisional host state
+            with self.assertRaisesRegex(CheckpointError, "closed causal"):
+                b.persist_checkpoint()
+
     def test_wire_node_types_and_immutable_cycles_reject(self):
         node = PineObject("Sample", {})
         node.fields["parent"] = [node]
