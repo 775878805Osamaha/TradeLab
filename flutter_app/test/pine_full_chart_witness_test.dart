@@ -41,7 +41,18 @@ const symbols = ChartSymbolSettings(
   timeZone: ChartTimeZone.utc,
 );
 
-final class ChartWitness {
+abstract interface class WitnessViewport {
+  List<PineChartCandle> get candles;
+  double get width;
+  double get height;
+  double get priceHeight;
+  double get plotWidth;
+  ChartPriceScale get scale;
+  String get timeframe;
+  List<int> get times;
+}
+
+final class ChartWitness implements WitnessViewport {
   ChartWitness._(this.bytes, this.json, this.candles, this.result);
 
   factory ChartWitness.read() =>
@@ -164,22 +175,31 @@ final class ChartWitness {
 
   final Uint8List bytes;
   final Map<String, Object?> json;
+  @override
   final List<PineChartCandle> candles;
   final PineResult result;
 
   Map<String, Object?> get config => json['config'] as Map<String, Object?>;
   Map<String, Object?> get context => json['context'] as Map<String, Object?>;
   double setting(String name) => (config[name] as num).toDouble();
+  @override
+  String get timeframe => context['timeframe'] as String;
+  @override
   double get width => setting('width');
+  @override
   double get height => setting('height');
+  @override
   double get priceHeight => height - setting('ruler_height');
+  @override
   double get plotWidth => width - setting('axis_width');
+  @override
   ChartPriceScale get scale =>
       ChartPriceScale(setting('price_min'), setting('price_max'), priceHeight);
   ChartViewport get viewport => ChartViewport(
     barWidth: setting('bar_width'),
     rightMarginBars: setting('right_margin_bars'),
   );
+  @override
   List<int> get times => candles.map((row) => row.openUtcMs).toList();
 }
 
@@ -187,7 +207,7 @@ final class ChartWitness {
 // axes and grid composition are intentionally separate from the screen route.
 final class WitnessBasePainter extends CustomPainter {
   WitnessBasePainter(this.fixture, this.viewport, this.dark);
-  final ChartWitness fixture;
+  final WitnessViewport fixture;
   final ChartViewport viewport;
   final bool dark;
 
@@ -264,13 +284,13 @@ final class FullWitness extends StatelessWidget {
     required this.fixture,
     required this.viewport,
     required this.dark,
-    required this.frame,
+    this.frame,
   });
 
-  final ChartWitness fixture;
+  final WitnessViewport fixture;
   final ChartViewport viewport;
   final bool dark;
-  final PineChartFrame frame;
+  final PineChartFrame? frame;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -285,17 +305,18 @@ final class FullWitness extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               CustomPaint(painter: WitnessBasePainter(fixture, viewport, dark)),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: SizedBox(
-                  width: fixture.plotWidth,
-                  height: fixture.priceHeight,
-                  child: PineChartOverlay(
-                    frame: frame,
-                    labelFontFamily: witnessFont,
+              if (frame case final witnessOverlay?)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: SizedBox(
+                    width: fixture.plotWidth,
+                    height: fixture.priceHeight,
+                    child: PineChartOverlay(
+                      frame: witnessOverlay,
+                      labelFontFamily: witnessFont,
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -307,7 +328,7 @@ final class FullWitness extends StatelessWidget {
               viewport: viewport,
               candleCount: fixture.candles.length,
               timestamps: fixture.times,
-              timeframe: fixture.context['timeframe'] as String,
+              timeframe: fixture.timeframe,
               rangeMode: false,
               panel: plotPanel,
               scaleSettings: const ChartScaleSettings(),
@@ -321,45 +342,47 @@ final class FullWitness extends StatelessWidget {
   );
 }
 
+Future<void> loadWitnessFonts() async {
+  final bytes = File(witnessFontAsset).readAsBytesSync();
+  if (sha256.convert(bytes).toString() != witnessFontSha256) {
+    throw const FormatException('Unknown witness glyph fixture');
+  }
+  // Bind the shared ruler's family inside this isolate only; do not change
+  // application defaults, package fonts, or capture browser private data.
+  for (final family in [witnessFont, 'Roboto']) {
+    final loader = FontLoader(family)
+      ..addFont(Future.value(ByteData.sublistView(bytes)));
+    await loader.load();
+    double measure(String text) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: TextStyle(fontFamily: family, fontSize: 22),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    if (measure('WWWW') <= measure('iiii') * 1.5) {
+      throw StateError('Calibrated font did not load: $family');
+    }
+  }
+  final arabic = File(witnessArabicFontAsset).readAsBytesSync();
+  if (sha256.convert(arabic).toString() != witnessArabicFontSha256) {
+    throw const FormatException('Unknown Arabic glyph fixture');
+  }
+  await (FontLoader(
+    witnessArabicFont,
+  )..addFont(Future.value(ByteData.sublistView(arabic)))).load();
+}
+
 void main() {
   final fixture = ChartWitness.read();
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(() async {
-    final bytes = File(witnessFontAsset).readAsBytesSync();
-    if (sha256.convert(bytes).toString() != witnessFontSha256) {
-      throw const FormatException('Unknown witness glyph fixture');
-    }
-    // Bind the shared ruler's family inside this isolate only; do not change
-    // application defaults, package fonts, or capture browser private data.
-    for (final family in [witnessFont, 'Roboto']) {
-      final loader = FontLoader(family)
-        ..addFont(Future.value(ByteData.sublistView(bytes)));
-      await loader.load();
-      double measure(String text) {
-        final painter = TextPainter(
-          text: TextSpan(
-            text: text,
-            style: TextStyle(fontFamily: family, fontSize: 22),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        final width = painter.width;
-        painter.dispose();
-        return width;
-      }
-
-      if (measure('WWWW') <= measure('iiii') * 1.5) {
-        throw StateError('Calibrated font did not load: $family');
-      }
-    }
-    final arabic = File(witnessArabicFontAsset).readAsBytesSync();
-    if (sha256.convert(arabic).toString() != witnessArabicFontSha256) {
-      throw const FormatException('Unknown Arabic glyph fixture');
-    }
-    await (FontLoader(
-      witnessArabicFont,
-    )..addFont(Future.value(ByteData.sublistView(arabic)))).load();
-  });
+  setUpAll(loadWitnessFonts);
 
   test('isolated label shapes Arabic and preserves LTR price and time', () {
     const rtlStyle = TextStyle(fontFamily: witnessArabicFont, fontSize: 22);

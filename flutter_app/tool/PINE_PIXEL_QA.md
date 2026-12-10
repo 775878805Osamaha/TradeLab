@@ -107,3 +107,41 @@ Geometry is only as authoritative as the source of its points; the tool
 doesn't infer positions from different candles or authenticate TradingView
 provenance. Pixel data are not recolored, aligned, resized, or silently
 treated as equal across mismatched color metadata.
+
+## Private native viewport recorder
+
+TradingView viewport probes can use the official **Pine Logs → Settings →
+Download logs** in an authorized temporary tab. Capture an unchanged
+historical viewport across the screenshot (same Pine visible left/right
+timestamps, symbol, resolution and tick; UTC ruler). Raw vendor data and
+screenshots must stay in a private fixture directory **outside this repo**
+and must never be uploaded to CI. With the supplied probe, diagnostics
+collect timestamps and precision-preserving decimal OHLCV, not broker
+data or user configuration.
+
+Run the verifier locally with Pillow and the three original files
+`native-capture.json`, `native-viewport-logs.csv`, and
+`native-viewport-full.private.jpg` in that directory:
+
+```bash
+python tool/native_chart_viewport.py /private/native-capture /private/calibrated
+TRADELAB_PRIVATE_CANDLE_WITNESS=/private/calibrated/private-candidate-render-input.json \
+TRADELAB_PRIVATE_CANDIDATE_OUTPUT=/private/calibrated/tradelab-local.png \
+  flutter test test/pine_native_chart_candidate_test.dart
+```
+
+The native receipt fields are `full_jpeg_sha256`, `log_sha256`,
+`utc_control`, `before_meta`, `after_meta`, and integer `clip` with
+`x/y/width/height`. The before/after fields are literal
+`OMXV18META|symbol|minutes|first_visible_open|last_visible_open|tick`
+observations. The CSV is the untouched `Date,Message` download for
+`OMXV18|sealed|open_ms|close_ms|open|high|low|close|volume`. Reject
+incomplete windows, missing or duplicate bars, foreign viewport rows,
+unsealed bars, unaligned prices, and out-of-crop images.
+
+The candidate test is skipped by default and consumes precisely the same
+sealed OHLCV at the same image size. Its local viewport uses a separate
+price-axis fit with the existing chart renderer, **not** approximated
+TradingView bounds. A retained JPEG viewport and JSON cannot establish
+an exact native price transform or lossless RGB pixels. Do not run the
+exact pixel-parity gate on this pair as if those facts were known.
