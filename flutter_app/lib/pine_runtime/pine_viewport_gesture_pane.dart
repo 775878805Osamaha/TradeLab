@@ -338,6 +338,7 @@ final class _PineViewportGesturePaneState
                   _inspectionIndex,
                   _inspectionPrice,
                   _axisTimes,
+                  Theme.of(context).textTheme.labelSmall,
                 ),
               ),
             ),
@@ -384,6 +385,7 @@ final class _Rulers extends CustomPainter {
     this.inspectionIndex,
     this.inspectionPrice,
     this.axisTimes,
+    this.labelStyle,
   );
   final Size plot;
   final ChartViewport viewport;
@@ -393,6 +395,7 @@ final class _Rulers extends CustomPainter {
   final int? inspectionIndex;
   final double? inspectionPrice;
   final List<int> axisTimes;
+  final TextStyle? labelStyle;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -422,7 +425,10 @@ final class _Rulers extends CustomPainter {
       final painter = TextPainter(
         text: TextSpan(
           text: text,
-          style: TextStyle(color: colors.onSurface, fontSize: 10),
+          style: (labelStyle ?? const TextStyle()).copyWith(
+            color: colors.onSurface,
+            fontSize: 10,
+          ),
         ),
         textDirection: TextDirection.ltr,
         maxLines: 1,
@@ -484,6 +490,7 @@ final class _Rulers extends CustomPainter {
       scale != old.scale ||
       count != old.count ||
       colors != old.colors ||
+      labelStyle != old.labelStyle ||
       !identical(axisTimes, old.axisTimes) ||
       inspectionIndex != old.inspectionIndex ||
       inspectionPrice != old.inspectionPrice;

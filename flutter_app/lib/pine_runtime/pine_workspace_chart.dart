@@ -109,12 +109,16 @@ final class PineWorkspaceChart extends StatelessWidget {
                     ColoredBox(
                       color: colors.surfaceContainerLowest,
                       child: CustomPaint(
-                        painter: _WorkspaceCandles(
+                        painter: PineWorkspaceCandlePainter(
                           candles,
                           viewport,
                           scale,
                           const Color(0xff00897b),
                           const Color(0xffe53935),
+                          nativeRaster: navigationWitness,
+                          devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                            context,
+                          ),
                         ),
                       ),
                     ),
@@ -159,18 +163,23 @@ final class PineWorkspaceChart extends StatelessWidget {
   }
 }
 
-final class _WorkspaceCandles extends CustomPainter {
-  const _WorkspaceCandles(
+/// Candle-only painter shared by the opt-in workspace and native raster QA.
+final class PineWorkspaceCandlePainter extends CustomPainter {
+  const PineWorkspaceCandlePainter(
     this.candles,
     this.viewport,
     this.scale,
     this.up,
-    this.down,
-  );
+    this.down, {
+    this.nativeRaster = false,
+    this.devicePixelRatio = 1,
+  });
   final List<TradeCandle> candles;
   final ChartViewport viewport;
   final ChartPriceScale scale;
   final Color up, down;
+  final bool nativeRaster;
+  final double devicePixelRatio;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -191,13 +200,59 @@ final class _WorkspaceCandles extends CustomPainter {
         candleCount: candles.length,
       );
       final open = scale.y(candle.open), close = scale.y(candle.close);
+      final highY = scale.y(candle.high), lowY = scale.y(candle.low);
+      if (!x.isFinite ||
+          !open.isFinite ||
+          !close.isFinite ||
+          !highY.isFinite ||
+          !lowY.isFinite) {
+        continue;
+      }
       final top = math.min(open, close);
-      paint.color = candle.close >= candle.open ? up : down;
-      canvas.drawLine(
-        Offset(x, scale.y(candle.high)),
-        Offset(x, scale.y(candle.low)),
-        paint,
-      );
+      final rising = candle.close >= candle.open;
+      if (nativeRaster && devicePixelRatio.isFinite && devicePixelRatio > 0) {
+        // Raster snapping is display-only. Keep the same price/time transform
+        // for drawing anchors, Replay, overlays and crosshair navigation.
+        final dpr = devicePixelRatio;
+        final column = (x * dpr).floorToDouble();
+        final slot = viewport.barWidth * dpr;
+        final pixels = math.max(
+          1.0,
+          math.min(
+            math.max(1.0, slot.floorToDouble() - 1),
+            (slot * .83).roundToDouble(),
+          ),
+        );
+        final left = column - ((pixels - 1) / 2).floorToDouble();
+        final high = (highY * dpr).roundToDouble();
+        final low = (lowY * dpr).roundToDouble();
+        final bodyTop = (top * dpr).roundToDouble();
+        final bodyEnd = (math.max(open, close) * dpr).roundToDouble();
+        paint.color = rising
+            ? const Color(0xff089981)
+            : const Color(0xfff23645);
+        canvas.drawRect(
+          Rect.fromLTRB(
+            column / dpr,
+            high / dpr,
+            (column + 1) / dpr,
+            math.max(high + 1, low + 1) / dpr,
+          ),
+          paint,
+        );
+        canvas.drawRect(
+          Rect.fromLTRB(
+            left / dpr,
+            bodyTop / dpr,
+            (left + pixels) / dpr,
+            math.max(bodyTop + 1, bodyEnd + 1) / dpr,
+          ),
+          paint,
+        );
+        continue;
+      }
+      paint.color = rising ? up : down;
+      canvas.drawLine(Offset(x, highY), Offset(x, lowY), paint);
       canvas.drawRect(
         Rect.fromLTRB(
           x - halfBody,
@@ -212,10 +267,12 @@ final class _WorkspaceCandles extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _WorkspaceCandles oldDelegate) =>
+  bool shouldRepaint(covariant PineWorkspaceCandlePainter oldDelegate) =>
       !identical(candles, oldDelegate.candles) ||
       viewport != oldDelegate.viewport ||
       scale != oldDelegate.scale ||
       up != oldDelegate.up ||
-      down != oldDelegate.down;
+      down != oldDelegate.down ||
+      nativeRaster != oldDelegate.nativeRaster ||
+      devicePixelRatio != oldDelegate.devicePixelRatio;
 }

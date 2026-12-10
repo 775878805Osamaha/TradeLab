@@ -43,3 +43,24 @@ Focused verification:
 ```sh
 PYTHONPATH=quant_lab python -m unittest test_pine_verified_bracket_stage25 test_pine_limit_verification_stage13 test_pine_relative_exits_stage24 test_pine_exit_reservations_stage18 test_pine_price_orders test_pine_strategy test_pine_close_rule_stage22 test_pine_oca_stage19 test_pine_stop_limit_stage17 test_pine_margin
 ```
+
+## Original native Stage 25 receipt obtained
+
+A separate private TradingView layout rendered the BINANCE:BTCUSDT 5-minute
+standard chart (UTC) and executed four original probes, two per language
+version. The two-tick verified bracket and its zero-tick control used the same
+entry at 18:50 UTC on 2026-12-10 (47,435.24), and both closed 1.5 at 18:55 UTC
+with 2.5 remaining. With two verification ticks, the first high touched
+47,453.71 without penetration and the stop filled at 47,354.91. With zero
+ticks the target filled at 47,453.71. Entry/exit IDs, prices/times, closed and
+remaining quantity, status and displayed PnL matched the native Strategy
+Report for all four comparisons (40 fields). No risk/production change.
+
+The pinned local calculation uses official Binance Spot bars and the same
+entry and exit statements, with the read-only Pine logging removed and the
+explicit zero margin declaration represented by offline no-margin mode.
+`strategy.closedtrades.exit_time()` in the native logging wrapper is not yet
+supported by the local language; the local comparison derives time directly
+from the closed ledger's bar index. This is broker behavior for a long partial
+exit in a single absolute bracket, not exact acceptance of the full logging
+source, other margin or order interactions, or native intrabar ticks.

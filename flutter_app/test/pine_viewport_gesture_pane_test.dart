@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_symbol_settings.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
@@ -45,6 +46,30 @@ void main() {
   final source = Platform.environment['GESTURE_BARS'];
   final geometry = Platform.environment['GESTURE_GEOMETRY'];
   final output = Platform.environment['GESTURE_OUT'];
+  final fontPath = Platform.environment['GESTURE_FONT'];
+  if (output != null && (fontPath == null || !File(fontPath).existsSync())) {
+    throw StateError('A real GESTURE_FONT is required for visual evidence');
+  }
+  ThemeData sceneTheme(bool dark) {
+    final base = ThemeData(
+      brightness: dark ? Brightness.dark : Brightness.light,
+    );
+    return fontPath == null
+        ? base
+        : base.copyWith(
+            textTheme: base.textTheme.apply(fontFamily: 'TradeLabEvidenceSans'),
+          );
+  }
+
+  if (fontPath != null) {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    setUpAll(() async {
+      final bytes = File(fontPath).readAsBytesSync();
+      await (FontLoader(
+        'TradeLabEvidenceSans',
+      )..addFont(Future.value(ByteData.sublistView(bytes)))).load();
+    });
+  }
   if ([source, geometry, output].whereType<String>().isNotEmpty &&
       [source, geometry, output].whereType<String>().length != 3) {
     throw const FormatException('Provide the complete private gesture fixture');
@@ -142,9 +167,7 @@ void main() {
       Future<void> scene() async {
         await tester.pumpWidget(
           MaterialApp(
-            theme: ThemeData(
-              brightness: dark ? Brightness.dark : Brightness.light,
-            ),
+            theme: sceneTheme(dark),
             home: Align(
               alignment: Alignment.topLeft,
               child: RepaintBoundary(
@@ -282,9 +305,7 @@ void main() {
         const key = ValueKey('gesture-repaint');
         await tester.pumpWidget(
           MaterialApp(
-            theme: ThemeData(
-              brightness: dark ? Brightness.dark : Brightness.light,
-            ),
+            theme: sceneTheme(dark),
             home: Align(
               alignment: Alignment.topLeft,
               child: RepaintBoundary(
