@@ -90,6 +90,86 @@ class PackedCheckpointTests(unittest.TestCase):
             with self.assertRaisesRegex(CheckpointError, "base was replaced"):
                 store.get(ROUTE, 32)
 
+    def test_corrupt_base_repair_keeps_authenticated_dependents_byte_exact(self):
+        for binary in (False, True):
+            with self.subTest(binary=binary), TemporaryDirectory() as tmp:
+                rng = Random(52)
+                base = [rng.randrange(1_000_000) for _ in range(9000)]
+                changed = base[:]
+                changed[3000] = -777
+                config = {"segment_span": 64, "binary_payload": binary}
+                with ReplayCheckpointSegmentStore(tmp, **config) as store:
+                    store.put(ROUTE, 16, base)
+                    store.put(ROUTE, 32, changed)
+                    self.assertGreater(store.last_put["copied_bytes"], 0)
+                path, = Path(tmp).glob("*.tlp")
+                healthy = path.read_bytes()
+                _, offset, length = _ENTRY.unpack_from(healthy, _PACK.size)
+                damaged = bytearray(healthy)
+                damaged[offset + length - 1] ^= 1
+                path.write_bytes(damaged)
+                with ReplayCheckpointSegmentStore(tmp, **config) as restarted:
+                    for cursor in (16, 32):
+                        with self.assertRaisesRegex(CheckpointError, "unauthenticated"):
+                            restarted.get(ROUTE, cursor)
+                    with self.assertRaisesRegex(CheckpointError, "differs"):
+                        restarted.put(ROUTE, 16, base[:-1])
+                    self.assertEqual(path.read_bytes(), damaged)
+                    with patch("pine_replay_checkpoint_store.os.write",
+                               side_effect=OSError(errno.ENOSPC, "injected ENOSPC")):
+                        with self.assertRaises(OSError) as error:
+                            restarted.put(ROUTE, 16, base)
+                        self.assertEqual(error.exception.errno, errno.ENOSPC)
+                    self.assertEqual(path.read_bytes(), damaged)
+                    self.assertEqual(restarted.candidates(ROUTE, 64), (32, 16))
+                    self.assertEqual(restarted.candidates("a" * 64, 64), ())
+                    restarted.put(ROUTE, 16, base)
+                    self.assertEqual(path.read_bytes(), healthy)
+                with ReplayCheckpointSegmentStore(tmp, **config) as reopened:
+                    self.assertEqual(reopened.get(ROUTE, 16), base)
+                    self.assertEqual(reopened.get(ROUTE, 32), changed)
+
+    def test_resume_rebuilds_only_corrupt_pack_base_and_reuses_dependents(self):
+        scripts = (ReplayScript("indicator", IND), ReplayScript("strategy", STRAT))
+        bars = tuple(bar(i) for i in range(512))
+        plan = (128, 160, 192, 288, 320, 352)
+        with TemporaryDirectory() as tmp:
+            with ReplayCheckpointSegmentStore(tmp, segment_span=256, binary_payload=True) as store:
+                indexed = create(bars, scripts, checkpoint_store=store, max_checkpoints=0)
+                indexed.prepare_index(plan, authorized_through=plan[-1])
+            damaged, untouched = sorted(Path(tmp).glob("*.tlp"))
+            expected = damaged.read_bytes()
+            previous = untouched.stat()
+            _, offset, length = _ENTRY.unpack_from(expected, _PACK.size)
+            damaged_bytes = bytearray(expected)
+            damaged_bytes[offset + length - 1] ^= 1
+            damaged.write_bytes(damaged_bytes)
+            with ReplayCheckpointSegmentStore(tmp, segment_span=256, binary_payload=True) as store:
+                restarted = create(bars, scripts, checkpoint_store=store, max_checkpoints=0)
+                self.assertEqual(restarted.prepare_index(plan, authorized_through=plan[-1], resume=True).reused,
+                                 len(plan) - 1)
+                self.assertEqual(restarted.cursor, 0)
+                final = restarted.seek(plan[-1])
+                continuous = create(bars, scripts, max_checkpoints=0).seek(plan[-1])
+                self.assertEqual(final.processed_bars, 0)
+                self.assertEqual(final.scripts, continuous.scripts)
+            self.assertEqual(damaged.read_bytes(), expected)
+            self.assertEqual(untouched.stat().st_ino, previous.st_ino)
+            self.assertEqual(untouched.stat().st_mtime_ns, previous.st_mtime_ns)
+
+    def test_invalid_manifest_cannot_be_repaired_using_untrusted_offsets(self):
+        with TemporaryDirectory() as tmp, ReplayCheckpointSegmentStore(tmp, segment_span=32) as store:
+            store.put(ROUTE, 8, {"cursor": 8})
+            store.put(ROUTE, 16, {"cursor": 16})
+            path, = Path(tmp).glob("*.tlp")
+            damaged = bytearray(path.read_bytes())
+            damaged[_PACK.size + 2 * _ENTRY.size] ^= 1
+            path.write_bytes(damaged)
+            self.assertEqual(store.candidates(ROUTE, 16), ())
+            with self.assertRaisesRegex(CheckpointError, "unauthenticated"):
+                store.put(ROUTE, 8, {"cursor": 8})
+            self.assertEqual(path.read_bytes(), damaged)
+
     def test_foreign_format_incompatible_span_and_sparse_retention(self):
         with TemporaryDirectory() as tmp:
             with ReplayCheckpointSegmentStore(tmp, segment_span=10, max_entries=2) as store:

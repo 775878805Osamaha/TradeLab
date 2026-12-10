@@ -105,11 +105,16 @@ class HostPressure:
 
 
 def linux_host_pressure(*, foreground_headroom_bytes, thermal_blocked=False,
-                        proc_meminfo="/proc/meminfo"):
+                        proc_meminfo="/proc/meminfo", cgroup_hierarchy=(),
+                        thermal_thresholds=()):
     """Read Linux MemAvailable, not MemFree and not a provisioned capacity.
 
-    Android must supply a platform observation; this helper does not infer
-    thermal status or a safe foreground budget from a generic Linux host.
+    Owners may additionally pin the cgroup-v2 worker hierarchy (including
+    visible ancestors) and readable thermal sensors plus thresholds. A tight
+    cgroup may have far less headroom than the overall host. Missing requested
+    readings are errors, never silently treated as available capacity.
+    No hierarchy/thermal limits are inferred; Android must supply its own
+    platform observation and safe foreground budget.
     """
     from pathlib import Path
 
@@ -118,7 +123,40 @@ def linux_host_pressure(*, foreground_headroom_bytes, thermal_blocked=False,
     if (len(rows) != 1 or len(rows[0]) != 3 or rows[0][2] != "kB"
             or not rows[0][1].isascii() or not rows[0][1].isdecimal()):
         raise ValueError("MemAvailable observation is invalid or unavailable")
-    return HostPressure(int(rows[0][1]) * KIB, foreground_headroom_bytes, thermal_blocked)
+    if (type(cgroup_hierarchy) not in (tuple, list) or len(cgroup_hierarchy) > 32
+            or type(thermal_thresholds) not in (tuple, list) or len(thermal_thresholds) > 16
+            or type(thermal_blocked) is not bool):
+        raise ValueError("invalid pressure sensor configuration")
+
+    def integer(path, *, allow_max=False, allow_signed=False):
+        with path.open("r", encoding="ascii") as reading:
+            raw = reading.read(64)
+        value = raw.strip()
+        if allow_max and value == "max":
+            return None
+        digits = value[1:] if allow_signed and value.startswith("-") else value
+        if (len(raw) == 64 or not digits or not digits.isascii() or not digits.isdecimal()
+                or len(digits) > 20):
+            raise ValueError("invalid bounded pressure sensor reading")
+        return int(value)
+
+    available = int(rows[0][1]) * KIB
+    for directory in cgroup_hierarchy:
+        location = Path(directory)
+        usage = integer(location / "memory.current")
+        hard = integer(location / "memory.max", allow_max=True)
+        throttled = integer(location / "memory.high", allow_max=True)
+        limits = tuple(limit for limit in (hard, throttled) if limit is not None)
+        if limits:
+            available = min(available, max(0, min(limits) - usage))
+    for sensor, ceiling in thermal_thresholds:
+        if type(ceiling) is not int or not 0 < ceiling <= 150_000:
+            raise ValueError("expected thermal threshold in millidegrees Celsius")
+        millidegrees = integer(Path(sensor), allow_signed=True)
+        if not -100_000 <= millidegrees <= 200_000:
+            raise ValueError("thermal reading outside sensor range")
+        thermal_blocked |= millidegrees >= ceiling
+    return HostPressure(available, foreground_headroom_bytes, thermal_blocked)
 
 
 class Admission:
@@ -135,7 +173,7 @@ class Admission:
     @property
     def state(self):
         with self._lock:
-            return sum(self._workers.values()), self._reserved
+            return sum(map(len, self._workers.values())), self._reserved
 
     @contextmanager
     def reserve(self, profile):
@@ -143,18 +181,25 @@ class Admission:
             raise ValueError("resource envelope required")
         key = profile.name
         with self._lock:
-            n = self._workers.get(key, 0)
-            if (sum(self._workers.values()) >= self.capacity.max_workers
-                    or n >= profile.max_concurrent
+            active = self._workers.get(key, [])
+            # Another caller using a looser envelope with the same name must
+            # not weaken limits already promised to active workers.
+            same_profile_cap = min([profile.max_concurrent, *active])
+            if (sum(map(len, self._workers.values())) >= self.capacity.max_workers
+                    or len(active) >= same_profile_cap
                     or self._reserved + profile.reserved_bytes > self.capacity.available_bytes_for_pine):
                 raise CapacityError("insufficient configured worker or memory reservation")
-            self._workers[key] = n + 1
+            active.append(profile.max_concurrent)
+            self._workers[key] = active
             self._reserved += profile.reserved_bytes
         try:
             yield
         finally:
             with self._lock:
-                self._workers[key] -= 1
+                active = self._workers[key]
+                active.remove(profile.max_concurrent)
+                if not active:
+                    del self._workers[key]
                 self._reserved -= profile.reserved_bytes
 
 

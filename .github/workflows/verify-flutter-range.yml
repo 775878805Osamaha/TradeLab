@@ -49,6 +49,22 @@ jobs:
         run: flutter pub get
       - name: Analyze Dart and Flutter
         run: flutter analyze --no-fatal-infos
+      - name: Run isolated editor, paper strategy and Replay with real workers
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TRADELAB_PINE_TEST_PYTHON="$(command -v python)"
+          export TRADELAB_PY_HOME="$(python -c 'import sys; print(sys.base_prefix)')"
+          export TRADELAB_PINE_MODULES="$(realpath ../quant_lab)"
+          export TRADELAB_PINE_BRIDGE="$RUNNER_TEMP/libtradelab_pine_journey.so"
+          include="$(python -c 'import sysconfig; print(sysconfig.get_path("include"))')"
+          libdir="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
+          library="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LDLIBRARY"))')"
+          cc -std=c11 -fPIC -shared -fvisibility=hidden -pthread \
+            -Wall -Wextra -Werror -Wl,-z,defs -I"$include" -Wl,-rpath,"$libdir" \
+            ../quant_lab/runtime_probe/native.c "$libdir/$library" \
+            -o "$TRADELAB_PINE_BRIDGE"
+          flutter test --concurrency=1 test/pine_workspace_journey_test.dart test/pine_workspace_index_fence_test.dart
       - name: Verify isolated Pine overlay pixels and gesture pass-through
         env:
           TRADELAB_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/pine-visual-evidence

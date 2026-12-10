@@ -12,6 +12,7 @@ import 'pine_replay_playback_preview.dart';
 import 'pine_runtime_service.dart';
 import 'pine_strategy_report.dart';
 import 'pine_workspace.dart';
+import 'pine_workspace_chart.dart';
 
 /// Isolated, unregistered editor. The caller owns the store and offline pool;
 /// no existing editor, feed, chart or order route is replaced.
@@ -64,6 +65,7 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
   int _replayRevision = 0;
   PineReplayPlaybackBinding? _retiredPlayback;
   PineReplayIndexPlan? _retiredIndex;
+  PineReplayPlaybackFrame? _visiblePlayback;
 
   @override
   void initState() {
@@ -121,6 +123,7 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
 
   void _fencePlayback(PineReplayPlaybackBinding? old) {
     final revision = ++_replayRevision;
+    _visiblePlayback = null;
     _retiredPlayback = identical(old, widget.replayPlayback) ? old : null;
     if (old != null && widget.onReplayFrame != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -235,20 +238,39 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
   Widget build(BuildContext context) {
     final workspace = _workspace;
     final canEdit = workspace != null && !_saving;
+    final binding = widget.replayPlayback;
+    final persistent =
+        widget.mode == PineMode.replay &&
+        binding != null &&
+        !identical(binding, _retiredPlayback) &&
+        binding.symbol == widget.symbol &&
+        binding.timeframe == widget.timeframe &&
+        binding.length == widget.candles.length;
+    final playbackRevision = _replayRevision;
+    final batchAllowed =
+        widget.mode != PineMode.replay ||
+        (!persistent && widget.cursorExclusive != null);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         const Text('مساحة Pine المحلية التجريبية'),
         Text('${widget.symbol} · ${widget.timeframe}'),
-        if (widget.mode == PineMode.replay)
-          if (widget.replayPlayback case final binding?
-              when !identical(binding, _retiredPlayback) &&
-                  binding.symbol == widget.symbol &&
-                  binding.timeframe == widget.timeframe)
-            PineReplayPlaybackPreview(
-              binding: binding,
-              onFrame: widget.onReplayFrame,
+        if (persistent) ...[
+          PineReplayPlaybackPreview(
+            binding: binding,
+            onFrame: (frame) {
+              if (mounted && playbackRevision == _replayRevision) {
+                setState(() => _visiblePlayback = frame);
+                widget.onReplayFrame?.call(frame);
+              }
+            },
+          ),
+          if (_visiblePlayback case final frame? when frame.cursor > 0)
+            PineWorkspaceChart.replay(
+              playback: frame,
+              supplied: widget.candles,
             ),
+        ],
         if (widget.mode == PineMode.replay)
           if (widget.replayIndexPlan case final plan?
               when !identical(plan, _retiredIndex))
@@ -370,6 +392,7 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
                 FilledButton(
                   onPressed:
                       canEdit &&
+                          batchAllowed &&
                           workspace.enabled.isNotEmpty &&
                           widget.candles.isNotEmpty
                       ? _evaluate
@@ -378,6 +401,8 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
                 ),
             ],
           ),
+          if (_lanes.any((lane) => lane.run != null))
+            PineWorkspaceChart(lanes: _lanes),
           for (final lane in _lanes) ...[
             Text(lane.script.title),
             if (lane.run case final run?) ...[

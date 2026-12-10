@@ -284,6 +284,35 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
         check_cancelled(cancelled)
         return graph
 
+    def _validate_base_repair(self, fd, positions, provenance, cursor, raw, records, cancelled):
+        """Replace only a corrupt base reconstructed by causal Replay.
+
+        A valid base must not be replaced, and every independently authenticated
+        dependent must commit to the exact bytes of the reconstructed base.
+        Unauthenticated records remain unusable until independently regenerated.
+        """
+        try:
+            self._read_record(fd, {cursor: positions[cursor]}, provenance, cursor, cancelled)
+        except CheckpointCancelled:
+            raise
+        except CheckpointError:
+            pass
+        else:
+            raise CheckpointError("cannot replace a nontrivial Replay pack base")
+        regenerated = sha256(raw).digest()
+        for position, record in records.items():
+            check_cancelled(cancelled)
+            body, tag = record[:-_TAG], record[-_TAG:]
+            if not hmac.compare_digest(tag, self._mac(body)):
+                # Untrusted bytes cannot dictate what a valid base should be.
+                continue
+            magic, route, saved, base, _, _, expected_base = _BODY.unpack_from(body)
+            if (magic != self._record_magic or route.hex() != provenance or saved != position or
+                    base not in (0, cursor)):
+                raise CheckpointError("invalid authenticated Replay checkpoint dependent")
+            if base and not hmac.compare_digest(expected_base, regenerated):
+                raise CheckpointError("regenerated Replay checkpoint base differs from authenticated dependents")
+
     def put(self, provenance, cursor, graph, *, cancelled=None):
         _valid_id(provenance, cursor)
         fname = self._name(provenance, cursor)
@@ -307,14 +336,14 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
                 try:
                     pos = self._manifest(fd, provenance, bucket, cancelled)
                     base_cursor = next(iter(pos))
-                    if cursor == base_cursor and len(pos) > 1:
-                        raise CheckpointError("cannot replace a nontrivial Replay pack base")
                     if cursor < base_cursor:
                         raise CheckpointError("packed checkpoints must be added in ascending order")
                     if cursor not in pos and len(pos) >= _MAX_PER_PACK:
                         raise CheckpointError("too many Replay anchors in one packed segment")
                     records = {point: self._read_at(fd, *where, cancelled)
                                for point, where in pos.items() if point != cursor}
+                    if cursor == base_cursor and len(pos) > 1:
+                        self._validate_base_repair(fd, pos, provenance, cursor, raw, records, cancelled)
                     if self.use_delta and cursor > base_cursor:
                         base_stamp = hmac.digest(self._key, records[base_cursor], "sha256")
                         cached = self._base_cache

@@ -62,6 +62,7 @@ class StrategyConfig:
     margin: MarginPolicy | None = None
     limit_verification_ticks: int = 0
     pyramiding: int = 1
+    close_entries_rule: str = "FIFO"
 
     def __post_init__(self):
         for name in ("initial_capital", "default_qty", "tick_size", "point_value", "commission_percent"):
@@ -92,6 +93,10 @@ class StrategyConfig:
             raise PineBrokerError("experimental margin requires a policy and zero execution costs")
         if type(self.pyramiding) is not int or not 0 <= self.pyramiding <= 8:
             raise PineBrokerError("strategy pyramiding must be an integer in 0..8")
+        if type(self.close_entries_rule) is not str or self.close_entries_rule not in ("FIFO","ANY"):
+            raise PineBrokerError('close_entries_rule must be "FIFO" or "ANY"')
+        if self.close_entries_rule == "ANY" and self.pyramiding <= 1:
+            raise PineBrokerError("ANY requires the historical market-only pyramid profile")
         if self.pyramiding > 1 and (
                 self.margin is not None or self.diagnostic_equity_sizing is not None or
                 self.limit_verification_ticks or self.verified_protective_stop_grid or
@@ -740,9 +745,13 @@ class PineBroker:
                 if self.config.pyramiding > 1 else p.quantity if p.id == name else D(0))
         if not linked:
             return False
-        # For FIFO, the ID selects quantity, not the lot that closes first.
-        return self._stage(MarketOrder(name,"close",-p.direction,linked if qty is None
-                                       else min(qty,linked),self._index,immediately))
+        quantity=linked if qty is None else min(qty,linked)
+        # ANY scopes the fill to this ID. Do not infer native attribution
+        # between multiple same-ID lots for an ambiguous partial close.
+        if (self.config.close_entries_rule=="ANY" and quantity<linked
+                and sum(lot.id==name for lot in self._lots)>1):
+            raise PineBrokerError("partial ANY close against multiple lots with the same ID is unsupported")
+        return self._stage(MarketOrder(name,"close",-p.direction,quantity,self._index,immediately))
 
     def close_all(self, *, immediately=False):
         self._require_eval()
@@ -1080,11 +1089,14 @@ class PineBroker:
             lots.append(_Position(order.id,order.direction,order.quantity,price,index,fee))
         elif order.action in ("close","close_all"):
             remaining=order.quantity
-            if (not lots or order.direction == lots[0].direction or
-                    remaining > sum(lot.quantity for lot in lots)):
-                raise PineBrokerError("invalid FIFO close size")
+            only_id=(order.id if self.config.close_entries_rule=="ANY" and order.action=="close"
+                     else None)
+            available=sum(lot.quantity for lot in lots if only_id is None or lot.id==only_id)
+            if not lots or order.direction==lots[0].direction or remaining>available:
+                raise PineBrokerError("invalid pyramid close size")
             while remaining:
-                lot=lots[0]
+                slot=0 if only_id is None else next(i for i,lot in enumerate(lots) if lot.id==only_id)
+                lot=lots[slot]
                 quantity=min(lot.quantity,remaining)
                 complete=quantity == lot.quantity
                 entry_fee=lot.entry_fee if complete else lot.entry_fee*quantity/lot.quantity
@@ -1095,9 +1107,9 @@ class PineBroker:
                                            quantity,lot.bar,index,lot.price,price,gross,
                                            entry_fee,exit_fee,net,order.id,order.action))
                 if complete:
-                    lots.pop(0)
+                    lots.pop(slot)
                 else:
-                    lots[0]=replace(lot,quantity=lot.quantity-quantity,entry_fee=lot.entry_fee-entry_fee)
+                    lots[slot]=replace(lot,quantity=lot.quantity-quantity,entry_fee=lot.entry_fee-entry_fee)
                 remaining-=quantity
         else:
             raise PineBrokerError("unknown market-only pyramid order")

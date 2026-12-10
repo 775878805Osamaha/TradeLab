@@ -106,6 +106,7 @@ class SnapshotProofTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(r, body)
         self.assertFalse(held_path[0].exists())
         self.assertEqual(trace[0]["phase"],"https_response_ok")
+        self.assertEqual(trace[0]["snapshot_body"],"unique_json_object")
         self.assertNotIn("lastUpdateId", str(trace))
 
     async def test_refusal_timeout_and_invalid_payload_fail_closed(self):
@@ -270,3 +271,16 @@ class SplitDeadlineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["symbols"]["BTCUSDT"]["status"],"stale_or_inconsistent_clock")
         self.assertEqual(result["symbols"]["BTCUSDT"]["accepted_diffs"],0)
         self.assertTrue(result["no_quotes_after_disconnect"]["BTCUSDT"])
+
+class Stage22SnapshotSchemaTests(unittest.IsolatedAsyncioTestCase):
+    async def test_http_success_does_not_allow_duplicate_snapshot_fields(self):
+        async def runner(args):
+            path, _ = response_args(args)
+            path.write_bytes(b'{"lastUpdateId":10,"lastUpdateId":11,"bids":[],"asks":[]}')
+            return 0, b'{"response_code":200,"http_connect":200}\n', TRACE
+        audit = []
+        with self.assertRaisesRegex(ValueError, "invalid official snapshot JSON"):
+            await attributed_snapshot("BTCUSDT", 1000, audit, runner=runner)
+        self.assertEqual(audit[0]["phase"], "https_response_ok")
+        self.assertEqual(audit[0]["snapshot_body"], "invalid_json_object")
+        self.assertNotIn("lastUpdateId", str(audit))

@@ -82,7 +82,7 @@ MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
 INDICATOR_OPTIONS = {"title": str, "shorttitle": str, "overlay": bool,
                      "max_boxes_count": int, "max_lines_count": int, "max_labels_count": int, "dynamic_requests": bool}
 STRATEGY_COMMANDS={"strategy.entry","strategy.order","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"}
-STRATEGY_GETTERS={f"strategy.closedtrades.{x}" for x in ("entry_price","exit_price","size","entry_bar_index","exit_bar_index","profit","commission")}
+STRATEGY_GETTERS={f"strategy.closedtrades.{x}" for x in ("entry_price","exit_price","size","entry_bar_index","exit_bar_index","profit","commission","entry_id")}
 STRATEGY_VALUES={"strategy.wintrades","strategy.losstrades","strategy.position_size","strategy.position_avg_price","strategy.opentrades","strategy.closedtrades",
                  "strategy.netprofit","strategy.equity","strategy.openprofit","strategy.margin_liquidation_price"}
 STRATEGY_CONSTANTS={"strategy.long":"long","strategy.short":"short","strategy.fixed":"fixed",
@@ -90,7 +90,7 @@ STRATEGY_CONSTANTS={"strategy.long":"long","strategy.short":"short","strategy.fi
                     **{f"strategy.oca.{mode}":f"strategy.oca.{mode}" for mode in ("none","cancel","reduce")}}
 STRATEGY_OPTIONS={"title","shorttitle","overlay","initial_capital","default_qty_type","default_qty_value",
                   "commission_type","commission_value","slippage","backtest_fill_limits_assumption","process_orders_on_close","pyramiding",
-                  "calc_on_every_tick","calc_on_order_fills","use_bar_magnifier","margin_long","margin_short","dynamic_requests"}
+                  "calc_on_every_tick","calc_on_order_fills","use_bar_magnifier","margin_long","margin_short","dynamic_requests","close_entries_rule"}
 OUTPUT_CALLS={"plotshape","plotchar","bgcolor","barcolor","fill"}
 VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
  ("shape","xcross cross diamond circle square triangleup triangledown labelup labeldown arrowup arrowdown flag"),
@@ -1048,6 +1048,8 @@ def compile_pine(source):
                 raise node.token.error("strategy settings must be supported constants")
             if name=="backtest_fill_limits_assumption" and (type(v) is not int or not 0<=v<=1_000_000):
                 raise node.token.error("backtest_fill_limits_assumption must be bounded nonnegative integer ticks")
+            if name=="close_entries_rule" and (type(v) is not str or v not in ("FIFO","ANY")):
+                raise node.token.error('close_entries_rule must be "FIFO" or "ANY"')
             fields[name]=v
         if type(fields.get("title")) is not str or not fields["title"]:
             raise header.token.error("strategy title required")

@@ -3,6 +3,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
+from math import isfinite
 import re
 from pathlib import Path
 import secrets
@@ -115,6 +116,47 @@ def redact_phase_trace(stderr):
     return list(events.values())
 
 
+def observed_phase_durations(events, timers, *, proxied, websocket=False):
+    """Count only independently observed boundaries; leave other phases null.
+
+    libcurl timers are since operation start and may be unavailable during a
+    proxy tunnel timeout. Never treat absent/zero markers as evidence of a
+    fast phase, and never label elapsed DNS/TCP/TLS time as origin latency.
+    """
+    offsets = {}
+    for row in events:
+        timestamp = row.get("offset_ms")
+        if type(timestamp) in (int, float) and isfinite(timestamp) and 0 <= timestamp <= 120_000:
+            offsets.setdefault(row.get("step"), timestamp)
+
+    def delta(start, finish):
+        left, right = offsets.get(start), offsets.get(finish)
+        return round(right-left, 3) if left is not None and right is not None and right >= left else None
+
+    resolver = timers.get("time_namelookup")
+    observed_dns = (
+        resolver if type(resolver) in (int, float) and isfinite(resolver)
+        and 0 < resolver <= 120_000 and "resolver_reported" in offsets else None
+    )
+    # curl can emit its generic "Connected to" line only after the CONNECT
+    # response and TLS finish. Such a line is not a TCP-connect timestamp.
+    tcp_witness = offsets.get("socket_connected_reported")
+    tcp_cutoffs = [offsets[key] for key in ("proxy_connect_request", "tls_client_hello_reported")
+                   if key in offsets]
+    tcp = delta("tcp_attempt_reported", "socket_connected_reported")
+    if (tcp_witness is None or not tcp_cutoffs or tcp_witness > min(tcp_cutoffs)):
+        tcp = None
+    return {
+        "resolver_report_ms": observed_dns,
+        "resolver_scope": ("proxy" if proxied else "target") if observed_dns is not None else None,
+        "tcp_attempt_to_connected_ms": tcp,
+        "proxy_connect_request_to_reply_ms": delta("proxy_connect_request", "proxy_connect_response"),
+        "tls_client_hello_to_negotiated_ms": delta("tls_client_hello_reported", "tls_negotiated_reported"),
+        "target_get_to_headers_ms": delta("target_get_request", "target_http_headers") if not websocket else None,
+        "websocket_get_to_headers_ms": delta("target_get_request", "target_http_headers") if websocket else None,
+    }
+
+
 def _probe(name, seconds, runner=subprocess.run, *, phase_events=False):
     url=TARGETS[name]
     started=datetime.now(timezone.utc).isoformat()
@@ -156,12 +198,14 @@ def _probe(name, seconds, runner=subprocess.run, *, phase_events=False):
     def number(k,default=0):
         v=meta.get(k,default)
         return v if type(v) in (int,float) else default
+    timing = {k:round(number(k)*1000,3) for k in _TIMERS}
     return {"target":name,"started_utc":started,"finished_utc":datetime.now(timezone.utc).isoformat(),
             "proxy_configured":proxied,"phase":phase,"received_bytes":number("size_download"),
             "retry_after_observed":retry_after,"http_status":number("response_code"),"connect_status":number("http_connect"),
             "curl_exit":number("exitcode",-1),
-            "timing_ms":{k:round(number(k)*1000,3) for k in _TIMERS}} | (
-                {"phase_events":milestones} if phase_events else {})
+            "timing_ms":timing} | (
+                {"phase_events":milestones, "phase_durations_ms":observed_phase_durations(
+                    milestones, timing, proxied=proxied, websocket=ws)} if phase_events else {})
 
 
 def diagnose(seconds=10, *, phase_events=False):

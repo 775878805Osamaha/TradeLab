@@ -106,3 +106,43 @@ class OfficialOnlyTest(unittest.TestCase):
         self.assertEqual(seen, ["binance_rest","binance_ws","binance_ws_combined"])
         self.assertTrue(report["stopped_on_provider_or_proxy_restriction"])
         self.assertFalse(report["provider_live_data_verified"])
+
+
+class TransportPhaseDurationTests(unittest.TestCase):
+    def test_ambiguous_or_unfinished_phases_are_not_counted_as_zero(self):
+        from binance_network_diagnostics import observed_phase_durations
+
+        events = [{"step": "proxy_connect_request", "offset_ms": 25}]
+        timing = {"time_connect": 10, "time_namelookup": 6}
+        self.assertEqual(observed_phase_durations(events, timing, proxied=True),
+                         dict.fromkeys(("resolver_report_ms", "resolver_scope",
+                                        "tcp_attempt_to_connected_ms", "proxy_connect_request_to_reply_ms",
+                                        "tls_client_hello_to_negotiated_ms", "target_get_to_headers_ms",
+                                        "websocket_get_to_headers_ms")))
+
+    def test_verified_connect_tls_and_upgrade_boundaries_remain_distinct(self):
+        from binance_network_diagnostics import observed_phase_durations
+
+        steps = ("resolver_reported", "tcp_attempt_reported", "socket_connected_reported",
+                 "proxy_connect_request", "proxy_connect_response", "tls_client_hello_reported",
+                 "tls_negotiated_reported", "target_get_request", "target_http_headers")
+        events = [{"step": step, "offset_ms": t} for step, t in
+                  zip(steps, (1, 2, 12, 12, 93, 94, 180, 182, 220))]
+        result = observed_phase_durations(events, {"time_namelookup": 1.3}, proxied=True, websocket=True)
+        self.assertEqual(result, {
+            "resolver_report_ms": 1.3, "resolver_scope": "proxy", "tcp_attempt_to_connected_ms": 10,
+            "proxy_connect_request_to_reply_ms": 81, "tls_client_hello_to_negotiated_ms": 86,
+            "target_get_to_headers_ms": None, "websocket_get_to_headers_ms": 38,
+        })
+
+    def test_curl_line_after_tls_is_not_a_tcp_timestamp(self):
+        from binance_network_diagnostics import observed_phase_durations
+        events = [{"step": step, "offset_ms": t} for step, t in (
+            ("tcp_attempt_reported", 10), ("proxy_connect_request", 20),
+            ("proxy_connect_response", 300), ("tls_client_hello_reported", 330),
+            ("tls_negotiated_reported", 500), ("socket_connected_reported", 501),
+        )]
+        result = observed_phase_durations(events, {}, proxied=True)
+        self.assertIsNone(result["tcp_attempt_to_connected_ms"])
+        self.assertEqual(result["proxy_connect_request_to_reply_ms"], 280)
+        self.assertEqual(result["tls_client_hello_to_negotiated_ms"], 170)

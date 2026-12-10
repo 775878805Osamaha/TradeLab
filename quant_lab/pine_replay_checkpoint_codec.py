@@ -248,6 +248,26 @@ def decode_graph(document, *, cancelled=None):
             resolving.remove(i)
         return objects[i]
 
+    def extend_sequence(destination, values):
+        # Large finite float windows dominate dense Replay graph restores.
+        # Batch validation still charges each scalar edge, with bounded checks
+        # for cancellation. A mixed or nonfinite block follows the general
+        # checked dispatcher rather than being accepted as a numeric lane.
+        nonlocal edge_count
+        if len(values) < 32 or type(values[0]) is not float:
+            destination.extend(read(v) for v in values)
+            return
+        for start in range(0, len(values), 1024):
+            check_cancelled(cancelled)
+            block = values[start:start + 1024]
+            if all(type(v) is float and isfinite(v) for v in block):
+                edge_count += len(block)
+                if edge_count > _MAX_EDGES:
+                    raise CheckpointError("Replay checkpoint graph edge limit exceeded")
+                destination.extend(block)
+            else:
+                destination.extend(read(v) for v in block)
+
     # Seed class attributes first. Lookup tables may hash immutable record
     # keys, whose fields must exist before populating a dictionary.
     for i, node in enumerate(nodes):
@@ -258,9 +278,9 @@ def decode_graph(document, *, cancelled=None):
     for i, node in enumerate(nodes):
         tag = node[0]
         if tag == "list":
-            objects[i].extend(read(v) for v in node[1])
+            extend_sequence(objects[i], node[1])
         elif tag == "deque":
-            objects[i].extend(read(v) for v in node[2])
+            extend_sequence(objects[i], node[2])
         elif tag == "set":
             objects[i].update(read(v) for v in node[1])
         elif tag in ("dict", "readonly"):

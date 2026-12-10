@@ -15,6 +15,7 @@ from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_
                               call_chart_point, dispatch_point_drawing)
 from pine_margin import MarginPolicy
 from pine_broker_snapshot import snapshot_broker_for_bar
+from pine_ta_snapshot import snapshot_ta
 from pine_strategy import BrokerSnapshot, PineBroker, PineBrokerError, StrategyConfig
 from pine_primitives import (COLOR_CONSTANTS, COLOR_CONSTANTS_V5, INPUT_NAMES, MISSING, PineColor,
                              bind_args, call_color, call_input, call_string,
@@ -301,7 +302,8 @@ class PineRuntime:
                     verified_bracket_limit_float_noise=verified_bracket_limit_float_noise,
                     limit_verification_ticks=limit_verification,slippage_ticks=options.get("slippage",0),
                     process_orders_on_close=options.get("process_orders_on_close",False),
-                    pyramiding=options.get("pyramiding",1))
+                    pyramiding=options.get("pyramiding",1),
+                    close_entries_rule=options.get("close_entries_rule","FIFO"))
                 self.broker=PineBroker(cfg)
             except PineBrokerError as err:
                 raise PineError(str(err)) from err
@@ -540,7 +542,7 @@ class PineRuntime:
             # Only the closing execution is persisted; repeated evaluations of
             # a lexical site in this same bar start from its prior committed state.
             old=self.ta.get(site)
-            call=deepcopy(old) if old is not None else (
+            call=snapshot_ta(old) if old is not None else (
                 SeriesCall(fn) if fn in SERIES_TA_NAMES or fn=="sum" else
                 TAStage12Call(fn) if fn in TA_STAGE12_NAMES else make_ta_call(fn,dynamic=dynamic))
             try:
@@ -1193,6 +1195,8 @@ class PineRuntime:
                 k=e.value.rsplit(".",1)[1]
                 if k=="size":
                     return float(trade.quantity)*(1 if trade.direction=="long" else -1)
+                if k=="entry_id":
+                    return trade.entry_id
                 if k=="profit":
                     return float(trade.net_profit)
                 if k=="commission":

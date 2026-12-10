@@ -43,6 +43,7 @@ class _PineReplayIndexPreviewState extends State<PineReplayIndexPreview> {
   int _completed = 0;
   bool _running = false;
   bool _stopping = false;
+  int? _verified;
   String? _notice;
 
   @override
@@ -51,6 +52,7 @@ class _PineReplayIndexPreviewState extends State<PineReplayIndexPreview> {
     if (!identical(oldWidget.plan, widget.plan)) {
       unawaited(_retire());
       _completed = 0;
+      _verified = null;
       _notice = null;
       _running = false;
       _stopping = false;
@@ -74,6 +76,7 @@ class _PineReplayIndexPreviewState extends State<PineReplayIndexPreview> {
     final revision = ++_generation;
     setState(() {
       _notice = null;
+      _verified = null;
       _completed = 0;
       _running = true;
     });
@@ -92,6 +95,7 @@ class _PineReplayIndexPreviewState extends State<PineReplayIndexPreview> {
       );
       if (mounted && revision == _generation) {
         setState(() {
+          if (result['ok'] == true) _verified = _completed;
           _notice = result['ok'] == true
               ? 'اكتمل إعداد فهرس Replay'
               : 'لم يكتمل إعداد الفهرس';
@@ -156,12 +160,20 @@ class _PineReplayIndexPreviewState extends State<PineReplayIndexPreview> {
           LinearProgressIndicator(value: _completed / total),
           Text('نقاط الحالة المحفوظة: $_completed / $total'),
         ],
+        if (_verified case final count?)
+          Text('نقاط الحالة المتحقق منها: $count / $total'),
         if (_notice case final notice?) Text(notice),
         OutlinedButton(
           onPressed: _stopping || (!_running && _job != null)
               ? null
               : (_running ? _cancel : _start),
-          child: Text(_running ? 'إلغاء الفهرسة' : 'إعداد فهرس Replay'),
+          child: Text(
+            _running
+                ? 'إلغاء الفهرسة'
+                : _verified != null
+                ? 'إعادة التحقق من الفهرس'
+                : 'إعداد فهرس Replay',
+          ),
         ),
       ],
     );

@@ -68,3 +68,24 @@ Linux acceptance (no Flutter packaging or APK):
 TRADELAB_DART="$(command -v dart)" PYTHONPATH=quant_lab \
   python -m unittest runtime_probe.test_stage16_app_workspace -v
 ```
+
+### Isolated Workspace → Chart journey
+
+The opt-in workspace composes successful historical/realtime batches as a single
+candle surface using the same price/time transform for each drawing and order
+fill overlay. Mixed lanes are refused; chart drawings are inert and failures in
+one lane do not suppress validated siblings. This is a desktop diagnostic view,
+not the production chart or a TradingView parity witness.
+
+With a matching persistent Playback binding it instead renders the current,
+confirmed worker frame and the revealed candle prefix only. Step back to zero
+empties the surface. The persistent frame represents only the cursor's
+drawings/plots/fills; the separate historical run contains the full confirmed
+strategy report. The batch evaluator refuses Replay without an explicit prefix.
+A changed symbol, timeframe, market data or saved script retires the old host
+binding before any new frame is displayed.
+
+Index check counts are displayed while working, but the completed verified
+count appears only after the worker's terminal authenticated success. Recheck
+opens a new isolated child for the same host-owned plan. Cancellation or a
+context change does not publish a successful or partial result as completed.

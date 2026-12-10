@@ -9,9 +9,9 @@ from time import monotonic
 import tempfile
 from urllib.error import HTTPError
 
-from binance_combined_research import combined_hold, subscription_names, websocket_combined
+from binance_combined_research import _strict_keys, combined_hold, subscription_names, websocket_combined
 from binance_live_smoke import MAX_BYTES, ms_now
-from binance_network_diagnostics import classify, redact_phase_trace
+from binance_network_diagnostics import classify, observed_phase_durations, redact_phase_trace
 from binance_stability import _provider_restriction, probe_parameters, summarize
 from spot_feed import SpotDepthGate
 
@@ -93,12 +93,14 @@ def project_curl(code, out, trace):
     proxied = bool(tunnel or any(e["step"] == "proxy_connect_request" for e in events)
                    or type(meta.get("proxy_used")) is int and meta["proxy_used"] == 1
                    or code == 5)
+    timing = {k: round(v*1000, 3) for k, v in numeric.items()}
     return {
         "phase": classify(numeric | {"response_code": status, "http_connect": tunnel,
                                     "exitcode": code}, proxied=proxied),
         "curl_exit": code, "http_status": status, "connect_status": tunnel,
         "proxy_observed": proxied, "retry_after_observed": bool(retry_after.strip()),
-        "phase_events": events, "timing_ms": {k: round(v*1000, 3) for k, v in numeric.items()},
+        "phase_events": events, "timing_ms": timing,
+        "phase_durations_ms": observed_phase_durations(events, timing, proxied=proxied),
     }
 
 
@@ -110,7 +112,8 @@ async def attributed_snapshot(symbol, depth, audit, *, runner=run_curl, deadline
     url = f"https://data-api.binance.vision/api/v3/depth?symbol={symbol}&limit={depth}"
     connect_seconds, total_seconds = rest_deadline(deadline_policy)
     before = ms_now()
-    row = {"symbol": symbol, "started_utc_ms": before, "deadline_policy": deadline_policy}
+    row = {"symbol": symbol, "started_utc_ms": before, "deadline_policy": deadline_policy,
+           "snapshot_body": "unverified"}
     try:
         with tempfile.TemporaryDirectory(prefix="tl-binance-depth-") as work:
             body = Path(work) / "body"
@@ -138,9 +141,16 @@ async def attributed_snapshot(symbol, depth, audit, *, runner=run_curl, deadline
                 payload = data.read(MAX_BYTES+1)
             if len(payload) > MAX_BYTES:
                 raise ValueError("official snapshot exceeded body limit")
-            snapshot = json.loads(payload)
-            if type(snapshot) is not dict:
-                raise ValueError("invalid snapshot envelope")
+            try:
+                snapshot = json.loads(payload, object_pairs_hook=_strict_keys)
+                if type(snapshot) is not dict:
+                    raise ValueError("invalid snapshot envelope")
+            except (ValueError, RecursionError) as exc:
+                row["snapshot_body"] = "invalid_json_object"
+                raise ValueError("invalid official snapshot JSON object") from exc
+            row["snapshot_body"] = "unique_json_object"
+            # The quote synchronizer, not this transport, validates the
+            # depth schema, book coverage, sequence continuity and staleness.
             return snapshot
     except asyncio.CancelledError:
         row["cancelled"] = True

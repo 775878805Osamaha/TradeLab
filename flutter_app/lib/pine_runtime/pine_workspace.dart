@@ -194,6 +194,9 @@ final class PineWorkspaceManager {
     if (_closed) throw StateError('Local Pine manager is closed');
     invalidate();
     final generation = _generation;
+    if (mode == PineMode.replay && cursorExclusive == null) {
+      throw ArgumentError('Replay workspace requires an explicit visible prefix');
+    }
     final edge = cursorExclusive ?? candles.length;
     if (edge < 1 ||
         edge > candles.length ||

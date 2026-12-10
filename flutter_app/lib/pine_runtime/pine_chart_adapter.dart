@@ -1,6 +1,7 @@
 import '../chart/chart_viewport.dart';
 import '../data/tradelab_data.dart';
 import 'pine_models.dart';
+import 'pine_replay_playback.dart';
 
 /// Immutable chart data, sourced exclusively from the caller's revealed prefix.
 /// A chart candle deliberately has no time fields: do not infer the session
@@ -169,20 +170,42 @@ final class PineChartFrame {
     required ChartPriceScale priceScale,
     required double plotWidth,
   }) {
-    final candles = List<PineChartCandle>.of(revealed);
-    final frame = reply['frame'];
-    final allDrawings = reply['drawings'];
     if (reply['version'] != 1 ||
         reply['ok'] != true ||
-        reply['generation'] != expectedGeneration ||
-        reply['cursor'] != candles.length ||
+        reply['generation'] != expectedGeneration) {
+      throw const FormatException('Invalid Replay response envelope');
+    }
+    return _currentReplay(
+      cursor: reply['cursor'],
+      frame: reply['frame'],
+      drawings: reply['drawings'],
+      scriptKey: scriptKey,
+      revealed: revealed,
+      viewport: viewport,
+      priceScale: priceScale,
+      plotWidth: plotWidth,
+    );
+  }
+
+  static PineChartFrame _currentReplay({
+    required Object? cursor,
+    required Object? frame,
+    required Object? drawings,
+    required String scriptKey,
+    required Iterable<PineChartCandle> revealed,
+    required ChartViewport viewport,
+    required ChartPriceScale priceScale,
+    required double plotWidth,
+  }) {
+    final candles = List<PineChartCandle>.of(revealed);
+    if (cursor != candles.length ||
         candles.isEmpty ||
         !candles.last.confirmed ||
         frame is! Map<String, Object?> ||
         frame['cursor'] != candles.length ||
         frame['time_close'] != candles.last.closeUtcMs ||
         frame['scripts'] is! List<Object?> ||
-        allDrawings is! Map<String, Object?>) {
+        drawings is! Map<String, Object?>) {
       throw const FormatException(
         'Replay response does not describe this prefix',
       );
@@ -190,7 +213,7 @@ final class PineChartFrame {
     final scripts = (frame['scripts'] as List<Object?>)
         .whereType<List<Object?>>()
         .where((row) => row.length == 3 && row[0] == scriptKey);
-    final items = allDrawings[scriptKey];
+    final items = drawings[scriptKey];
     if (scripts.length != 1 || items is! List<Object?>) {
       throw const FormatException('No unique matching Replay script');
     }
@@ -213,6 +236,25 @@ final class PineChartFrame {
       currentOnly: true,
     );
   }
+
+  /// Accept only a frame already validated/frozen by the playback lane.
+  static PineChartFrame projectPlayback({
+    required PineReplayPlaybackFrame playback,
+    required String scriptKey,
+    required Iterable<PineChartCandle> revealed,
+    required ChartViewport viewport,
+    required ChartPriceScale priceScale,
+    required double plotWidth,
+  }) => _currentReplay(
+    cursor: playback.cursor,
+    frame: playback.frame,
+    drawings: playback.drawings,
+    scriptKey: scriptKey,
+    revealed: revealed,
+    viewport: viewport,
+    priceScale: priceScale,
+    plotWidth: plotWidth,
+  );
 
   static PineChartFrame _project(
     List<PineChartCandle> candles,

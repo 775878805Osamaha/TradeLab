@@ -25,7 +25,7 @@ TOOLS = (
     "android_stage18_device.py", "android_gesture_frames.py", "android_frame_timeline.py",
     "android_motion_19.pbtxt", "ANDROID_MOTION_STAGE19.md", "ANDROID_GESTURE_FRAME_EVIDENCE.md",
     "benchmark.py", "ANDROID_STAGE20_LOCAL_DEVICE.md", "android_stage21_private.py",
-    "ANDROID_STAGE21_PRIVATE_PHASE.md",
+    "ANDROID_STAGE21_PRIVATE_PHASE.md", "android_stage22_usb.py", "ANDROID_STAGE22_USB.md",
 )
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -107,6 +107,18 @@ def build(previous: Path, pin: str, pins: dict, output: Path, abi: str,
             shutil.copyfile(source, target)
             if rel in python_sources and digest(target) != digest(new_cli / "probe" / "modules" / rel):
                 raise ValueError(f"host/guest Python source drift: {rel}")
+        for source, destination in (
+            ("android_stage22_run.cmd", "run-windows.cmd"),
+            ("android_stage22_run.sh", "run-linux.sh"),
+            ("android_stage22_run.sh", "run-macos.sh"),
+            ("ANDROID_STAGE22_USB.md", "README-AR.md"),
+        ):
+            source_file, destination_file = root / "runtime_probe" / source, deliver / destination
+            if destination.endswith(".cmd"):
+                dest_bytes = source_file.read_text(encoding="ascii").replace("\n", "\r\n")
+                destination_file.write_bytes(dest_bytes.encode("ascii"))
+            else:
+                shutil.copyfile(source_file, destination_file)
         shutil.copyfile(root.parent / "LICENSE", deliver / "LICENSE-TradeLab.txt")
         receipt = {
             "abi": abi, "source_revision_label": revision, "native_inputs": actual,
@@ -123,7 +135,9 @@ def build(previous: Path, pin: str, pins: dict, output: Path, abi: str,
             "# TradeLab offline Android Native CLI package\n\n"
             "Use a previously authorized ADB target; no APK or installation.\n"
             "Keep this archive private, and verify its independently sent SHA-256 before unpacking.\n"
-            "Select actual 4096 or 16384 page size (test both separately where possible).\n\n"
+            "For Android ARM64, use the wired USB Windows, Linux or macOS launcher and README-AR.md.\n"
+            f"Inner package receipt SHA-256 for the runner: {pin_new}\n\n"
+            "The script below is the legacy Linux/guest route. Select actual 4096 or 16384 page size.\n\n"
             "```sh\n"
             f"export RECEIPT_SHA256={pin_new}\n"
             f"export ABI={abi}\n"

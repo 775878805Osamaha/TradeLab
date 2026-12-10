@@ -112,7 +112,7 @@ def supervise(request, *, admission, profile, cancelled=None, poll_interval=.010
         }
         proc = subprocess.Popen(
             [sys.executable, "-m", "runtime_probe.supervised_child", str(profile.cpu_seconds),
-             str(MAX_MESSAGE + 128)],
+             str(MAX_MESSAGE + 128), str(os.getpid())],
             stdin=stdin, stdout=stdout, stderr=err, env=env, start_new_session=True,
         )
         status = "ok"
@@ -193,5 +193,8 @@ def supervise(request, *, admission, profile, cancelled=None, poll_interval=.010
                 status, result = denied, None
         if status == "ok" and cancelled is not None and cancelled():
             status, result = "cancelled", None
+        elapsed = monotonic() - start
+        if status == "ok" and elapsed > profile.wall_seconds:
+            status, result = "wall_budget", None
         return WorkerReceipt(status, elapsed, cpu, observed, peak, inherited_peak,
                              profile.name.value, exit_code, result)
