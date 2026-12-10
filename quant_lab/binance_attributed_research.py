@@ -247,13 +247,22 @@ def _recoverable_shared_hold(hold, count):
     if not all(map(recoverable_symbol, symbols)):
         return False
     if hold.get("error"):
+        if hold["error"].get("error") == "ConnectionClosedOK":
+            # A peer's normal WebSocket close code is still an unexpected
+            # outage when it ends an unfinished hold. Our scheduled local exit
+            # cancels the reader without recording this receive failure fence.
+            fence = hold.get("wire_failure_fence") or {}
+            return (hold.get("phase") == "stream_processing"
+                    and fence.get("all_quotes_revoked") is True
+                    and all(hold["no_quotes_after_disconnect"].values()))
         return transient(hold["error"])
     return len(symbols) == count and all(hold["no_quotes_after_disconnect"].values())
 
 
 async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                          runner=run_curl, pause=asyncio.sleep, deadline_policy="legacy",
-                         recover_once=False, repair_gap_once=False, repair_rest_once=False):
+                         recover_once=False, repair_gap_once=False, repair_rest_once=False,
+                         repair_coverage_once=False):
     # Preserve Stage19 thresholds. Accept up to four independent holds in
     # this opt-in experiment only; no baseline default or source changes.
     rest_deadline(deadline_policy)
@@ -303,10 +312,12 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                     raise
 
             options = {"catch_up": True} if recover_once else {}
-            if repair_gap_once or repair_rest_once:
+            if repair_gap_once or repair_rest_once or repair_coverage_once:
                 options["take_symbol_repair"] = take_symbol_repair
             if repair_rest_once:
                 options["repair_rest"] = True
+            if repair_coverage_once:
+                options["repair_coverage"] = True
             hold = await combined_hold(gates, seconds, connect=connection, snapshot=snapshot,
                                        blocked=blocked, **options)
             boundary = last_websocket_boundary(wire)
@@ -324,11 +335,27 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             # children exit and every gate is revoked. Preserve the failure.
             recovered = True
             watermarks = {symbol: gate.last_published_sequence for symbol, gate in gates.items()}
+            recovery_started = asyncio.get_running_loop().time()
+            fence = hold.get("wire_failure_fence") or {}
+            observed_loss_ms = fence.get("offset_ms")
+            cleanup_ms = max(0, hold["elapsed_ms"] - observed_loss_ms) if observed_loss_ms is not None else 0
             await pause(1)
             if not blocked.is_set() and all(gate.quote(now_ms=ms_now()) is None for gate in gates.values()):
+                reacquisition_started = asyncio.get_running_loop().time()
                 second = await one_attempt()
+                wait_ms = round((reacquisition_started - recovery_started) * 1000, 3)
+                # A repaired symbol's generation clock can start later than
+                # the wire itself; don't issue ambiguous first-quote timings.
+                fresh_bootstrap = {
+                    s: r["whole_wire_bootstrap_ms"] + wait_ms + cleanup_ms
+                    for s, r in second["symbols"].items()
+                    if r.get("whole_wire_bootstrap_ms") is not None and r.get("accepted_diffs", 0)
+                }
                 hold = second | {"recovery_attempt": {"first": hold,
-                    "no_quote_before_reacquisition": True, "prior_watermarks": watermarks}}
+                    "no_quote_before_reacquisition": True, "prior_watermarks": watermarks,
+                    "retry_backoff_ms": wait_ms,
+                    "observed_wire_loss_to_fresh_quote_ms": fresh_bootstrap
+                        if observed_loss_ms is not None else {}}}
         reports.append(hold)
     gates_ok = {}
     for symbol in symbols:
@@ -355,9 +382,11 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                     all(g["all_sessions_passed"] for g in gates_ok.values()))}
                if recover_once else {}),
             **({"symbol_repair_policy": (
+                "one_gap_or_opted_in_snapshot_repair_per_experiment_on_existing_wire"
+                if repair_coverage_once else
                 "one_gap_or_transient_rest_repair_per_experiment_on_existing_wire" if repair_rest_once
                 else "one_gap_repair_per_experiment_on_existing_wire"),
-                "same_wire_symbol_repairs_started": int(symbol_repair_taken)} if repair_gap_once or repair_rest_once else {}),
+                "same_wire_symbol_repairs_started": int(symbol_repair_taken)} if repair_gap_once or repair_rest_once or repair_coverage_once else {}),
             "all_sessions_passed": all(g["all_sessions_passed"] for g in gates_ok.values())}
 
 
@@ -376,6 +405,8 @@ def main():
                         help="opt-in one affected-symbol REST bootstrap after a sequence gap")
     parser.add_argument("--repair-transient-rest-once", action="store_true",
                         help="opt-in one shared gap/REST repair ticket on the same official wire")
+    parser.add_argument("--repair-snapshot-coverage-once", action="store_true",
+                        help="opt-in shared repair ticket after safe snapshot coverage fencing")
     a = parser.parse_args()
     if a.receipt.exists():
         parser.error("receipt must not already exist")
@@ -383,7 +414,8 @@ def main():
         result = asyncio.run(attributed_run(a.symbols, a.hold_seconds, a.disconnect_seconds,
                                             depth=a.snapshot_depth, deadline_policy=a.rest_deadline,
                                             recover_once=a.recover_once, repair_gap_once=a.repair_gap_once,
-                                            repair_rest_once=a.repair_transient_rest_once))
+                                            repair_rest_once=a.repair_transient_rest_once,
+                                            repair_coverage_once=a.repair_snapshot_coverage_once))
     except ValueError as exc:
         parser.error(str(exc))
     data = json.dumps(result, indent=2)

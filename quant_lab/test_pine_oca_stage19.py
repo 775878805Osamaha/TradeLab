@@ -116,7 +116,7 @@ class OcaBrokerTests(unittest.TestCase):
         with self.assertRaisesRegex(PineBrokerError,"isolated fixed|other order profiles"):
             b.entry("legacy","long")
         with self.assertRaisesRegex(PineBrokerError,"amendment"):
-            submit(b,"entry","long",2,stop=104)
+            submit(b,"entry","long",2,stop=104,group="different")
         with self.assertRaisesRegex(PineBrokerError,"marketable"):
             submit(b,"gap","long",2,limit=102)
         with self.assertRaisesRegex(PineBrokerError,"one resting"):

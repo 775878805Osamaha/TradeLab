@@ -32,6 +32,13 @@ jobs:
       - run: python -m pip install -c quant_lab/constraints-infrastructure-linux-py312.txt -r quant_lab/requirements-infrastructure.txt
       - run: python -m pip check
       - run: python -m unittest discover -s quant_lab -v
+      - name: Verify opt-in tape and the Termux source package on the Linux host
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/quant_lab"
+          python -m unittest discover -s quant_lab/replay_lab -p 'test_termux_native_tape.py' -v
+          python quant_lab/replay_lab/build_native_tape.py "$RUNNER_TEMP/replay-tape"
+          python quant_lab/replay_lab/verify_native_tape.py "$RUNNER_TEMP/replay-tape"
 
   optional-reference-tests:
     if: github.event_name != 'pull_request' || github.head_ref == 'integration/ai-quant-lab'

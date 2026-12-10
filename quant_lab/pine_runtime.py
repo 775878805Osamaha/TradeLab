@@ -136,11 +136,10 @@ class TickOutput:
 
 
 def number(value):
-    if type(value) not in (int, float):
-        return False
-    if type(value) is int:
-        return -(2**63) <= value < 2**63
-    return math.isfinite(value)
+    kind = type(value)
+    if kind is float:
+        return math.isfinite(value)
+    return kind is int and -9223372036854775808 <= value < 9223372036854775808
 
 
 def boolean(value, t):
@@ -168,13 +167,16 @@ def binary(op, a, b, t):
             if not (-9223372036854775808 <= a < 9223372036854775808
                     and -9223372036854775808 <= b < 9223372036854775808):
                 raise t.error("unsupported comparison operand types")
+        elif at is float and bt is float and math.isfinite(a) and math.isfinite(b):
+            a,b=round(a,9),round(b,9)
         elif number(a) and number(b):
             a,b=round(float(a),9),round(float(b),9)
         elif not (at is bt and at in (bool, str, PineColor) and op in {"==", "!="}):
             raise t.error("unsupported comparison operand types")
         return COMPARE[op](a, b)
     if a is None or b is None:
-        if all(x is None or number(x) for x in (a, b)):
+        other = b if a is None else a
+        if other is None or number(other):
             return None
         raise t.error("unsupported arithmetic operand types")
     if op == "+" and type(a) is type(b) is str:
@@ -619,7 +621,15 @@ class PineRuntime:
                 raise PineError(str(err)) from err
         expression_samples={}
 
+        # A UDT name takes precedence in the existing type checker. Exact
+        # built-in scalar fast matches are safe only when no schema shadows it.
+        builtin_scalars = (_SCALAR_FIELD_TYPES if not self.schema else
+                           {k: v for k, v in _SCALAR_FIELD_TYPES.items() if k not in self.schema})
+        exact_scalar = builtin_scalars.get
+
         def typed(value,dtype,t):
+            if type(value) is exact_scalar(dtype):
+                return value
             if dtype.startswith("array<"):
                 okay = value is None or isinstance(value,PineArray) and dtype == f"array<{value.element_type}>"
             elif dtype.startswith(("map<","matrix<")):
@@ -642,9 +652,11 @@ class PineRuntime:
             bits = path.split(".")
             obj = current[bits[0]]
             for part in bits[1:]:
-                if not isinstance(obj,(PineObject,PineChartPoint)) or part not in obj.fields:
+                if not isinstance(obj,(PineObject,PineChartPoint)):
                     raise t.error(f"unknown field or invalid receiver: {path}")
-                obj = obj.fields[part]
+                obj = obj.fields.get(part, MISSING)
+                if obj is MISSING:
+                    raise t.error(f"unknown field or invalid receiver: {path}")
             return obj
 
         def instantiate(kind,args,t):
@@ -1107,26 +1119,6 @@ class PineRuntime:
                 raise t.error(f"context value unavailable: {name}")
             if tag == "lit":
                 return e.value
-            if tag=="field":
-                receiver=evaluate(e.args[0])
-                if not isinstance(receiver,(PineObject,PineChartPoint)) or e.value not in receiver.fields:
-                    raise t.error(f"unknown field: {e.value}")
-                return receiver.fields[e.value]
-            if tag=="invoke":
-                obj=evaluate(e.args[0])
-                pos,kws=args_values(e.args[1:],t)
-                return invoke_postfix(obj,e.value,pos,kws,t)
-            if tag=="expr_history":
-                value=evaluate(e.args[0])
-                if value is not None and infer(value) not in {"int","float","bool","string","color"}:
-                    raise t.error("only scalar expression history is implemented")
-                offset=e.value if e.value is not None else evaluate(e.args[1])
-                if type(offset) is not int or not 0<=offset<=5000:
-                    raise t.error("history offset must be an int in [0, 5000]")
-                key=(tuple(callsites),t.line,t.column)
-                expression_samples[key]=(value,5000 if e.value is None else offset)
-                history=self.expression_history.get(key,())
-                return value if offset==0 else history[-offset] if len(history)>=offset else False if not v5 and type(value) is bool else None
             if tag == "number":
                 got=self._numeric_literals.get(e.value)
                 if got is not None:
@@ -1139,28 +1131,6 @@ class PineRuntime:
                     raise t.error("numeric literal is outside supported range")
                 self._numeric_literals[e.value]=got
                 return got
-            if tag in _HISTORY_TAGS:
-                if measured is not None:
-                    measured["named_history_reads"]=measured.get("named_history_reads",0)+1
-                if tag == "history":
-                    name, offset = e.value
-                else:
-                    name, offset = e.value, evaluate(e.args[0])
-                    if type(offset) is not int or not 0 <= offset <= 5000:
-                        raise t.error("history offset must be an int in [0, 5000]")
-                constants=palette if name in palette else MODE_CONSTANTS if name in MODE_CONSTANTS else DRAWING_CONSTANTS
-                if name in constants:
-                    return constants[name] if offset<=self.count else None
-                if name not in current:
-                    raise t.error(f"context history unavailable: {name}")
-                if isinstance(current[name], (PineArray,PineObject,PineMap,PineMatrix,PineDrawingRef,PineChartPoint)) or types.get(name,"").startswith("array<") or types.get(name) in self.schema:
-                    raise t.error("history of collection IDs is not implemented")
-                if offset == 0:
-                    return current[name]
-                series = self.local_history.get(local_keys[name],()) if name in local_keys else self.history.get(name, ())
-                if len(series) >= offset:
-                    return series[-offset]
-                return False if not v5 and type(current[name]) is bool else None
             if tag == "choice":
                 test, yes, no = e.args
                 return evaluate(yes if condition(evaluate(test), t) else no)
@@ -1189,6 +1159,48 @@ class PineRuntime:
                     quotient = abs(a) // abs(b)
                     return -quotient if (a < 0) != (b < 0) else quotient
                 return binary(e.value, a, b, t)
+            if tag=="field":
+                receiver=evaluate(e.args[0])
+                if not isinstance(receiver,(PineObject,PineChartPoint)) or e.value not in receiver.fields:
+                    raise t.error(f"unknown field: {e.value}")
+                return receiver.fields[e.value]
+            if tag=="invoke":
+                obj=evaluate(e.args[0])
+                pos,kws=args_values(e.args[1:],t)
+                return invoke_postfix(obj,e.value,pos,kws,t)
+            if tag=="expr_history":
+                value=evaluate(e.args[0])
+                if value is not None and infer(value) not in {"int","float","bool","string","color"}:
+                    raise t.error("only scalar expression history is implemented")
+                offset=e.value if e.value is not None else evaluate(e.args[1])
+                if type(offset) is not int or not 0<=offset<=5000:
+                    raise t.error("history offset must be an int in [0, 5000]")
+                key=(tuple(callsites),t.line,t.column)
+                expression_samples[key]=(value,5000 if e.value is None else offset)
+                history=self.expression_history.get(key,())
+                return value if offset==0 else history[-offset] if len(history)>=offset else False if not v5 and type(value) is bool else None
+            if tag in _HISTORY_TAGS:
+                if measured is not None:
+                    measured["named_history_reads"]=measured.get("named_history_reads",0)+1
+                if tag == "history":
+                    name, offset = e.value
+                else:
+                    name, offset = e.value, evaluate(e.args[0])
+                    if type(offset) is not int or not 0 <= offset <= 5000:
+                        raise t.error("history offset must be an int in [0, 5000]")
+                constants=palette if name in palette else MODE_CONSTANTS if name in MODE_CONSTANTS else DRAWING_CONSTANTS
+                if name in constants:
+                    return constants[name] if offset<=self.count else None
+                if name not in current:
+                    raise t.error(f"context history unavailable: {name}")
+                if isinstance(current[name], (PineArray,PineObject,PineMap,PineMatrix,PineDrawingRef,PineChartPoint)) or types.get(name,"").startswith("array<") or types.get(name) in self.schema:
+                    raise t.error("history of collection IDs is not implemented")
+                if offset == 0:
+                    return current[name]
+                series = self.local_history.get(local_keys[name],()) if name in local_keys else self.history.get(name, ())
+                if len(series) >= offset:
+                    return series[-offset]
+                return False if not v5 and type(current[name]) is bool else None
             if tag=="call" and e.value in {"time","time_close"}:
                 try:
                     p,k=args_values(e.args,t)
@@ -2023,6 +2035,11 @@ class PineRuntime:
             if table_previous is not None:
                 self.tables.restore(table_previous)
             raise
+        finally:
+            # AST callbacks recurse through these cells. No callback is
+            # published in the state or outputs. Retire the per-step closure
+            # state promptly rather than waiting for cyclic GC.
+            evaluate = block = None
         if journal is not None:
             if measured is not None:
                 measured["journal_written_containers"]=len(journal)

@@ -46,6 +46,7 @@ final class _PineViewportGesturePaneState
   late ChartViewport _viewport = widget.initialViewport;
   ChartPriceScale? _manualPrice;
   ChartTouchGesture? _plotGesture;
+  final _horizontalScale = PineWitnessHorizontalScale();
   _GestureKind? _kind;
   Offset? _lastPointer;
   Offset? _axisAnchor;
@@ -115,6 +116,7 @@ final class _PineViewportGesturePaneState
     _plotGesture = null;
     _lastPointer = null;
     _axisAnchor = null;
+    _horizontalScale.rebase();
   }
 
   void _inspect(Offset point, Size plotSize, ChartPriceScale scale) {
@@ -267,7 +269,10 @@ final class _PineViewportGesturePaneState
                 viewport: _viewport,
                 pointerCount: details.pointerCount,
                 focalX: p.dx,
-                scale: details.scale,
+                scale: _horizontalScale.update(
+                  details.pointerCount,
+                  trackpadScale: details.horizontalScale,
+                ),
                 deltaX: p.dx - (previous?.dx ?? p.dx),
                 plotWidth: plotSize.width,
                 candleCount: count,
@@ -302,53 +307,119 @@ final class _PineViewportGesturePaneState
           }
         },
         onScaleEnd: (_) => _endGesture(),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Positioned(
-              left: 0,
-              top: 0,
-              width: plotSize.width,
-              height: plotSize.height,
-              child: ClipRect(child: _plot(scale, plotSize)),
-            ),
-            if (widget.drawingWitness &&
-                (_drawings.isNotEmpty || _pending != null))
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: _TrendPainter(
-                      _drawings,
-                      _pending,
-                      _axisTimes,
-                      _viewport,
-                      scale,
-                      plotSize,
-                      Theme.of(context).colorScheme.tertiary,
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (event) =>
+              _horizontalScale.track(event.pointer, event.localPosition.dx),
+          onPointerMove: (event) =>
+              _horizontalScale.track(event.pointer, event.localPosition.dx),
+          onPointerUp: (event) => _horizontalScale.release(event.pointer),
+          onPointerCancel: (event) => _horizontalScale.release(event.pointer),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                width: plotSize.width,
+                height: plotSize.height,
+                child: ClipRect(child: _plot(scale, plotSize)),
+              ),
+              if (widget.drawingWitness &&
+                  (_drawings.isNotEmpty || _pending != null))
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: _TrendPainter(
+                        _drawings,
+                        _pending,
+                        _axisTimes,
+                        _viewport,
+                        scale,
+                        plotSize,
+                        Theme.of(context).colorScheme.tertiary,
+                      ),
                     ),
                   ),
                 ),
-              ),
-            IgnorePointer(
-              child: CustomPaint(
-                painter: _Rulers(
-                  plotSize,
-                  _viewport,
-                  scale,
-                  count,
-                  Theme.of(context).colorScheme,
-                  _inspectionIndex,
-                  _inspectionPrice,
-                  _axisTimes,
-                  Theme.of(context).textTheme.labelSmall,
+              IgnorePointer(
+                child: CustomPaint(
+                  painter: _Rulers(
+                    plotSize,
+                    _viewport,
+                    scale,
+                    count,
+                    Theme.of(context).colorScheme,
+                    _inspectionIndex,
+                    _inspectionPrice,
+                    _axisTimes,
+                    Theme.of(context).textTheme.labelSmall,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
     },
   );
+}
+
+/// Tracks real horizontal separation (not Euclidean pinch scale). When the
+/// touches are nearly vertically aligned, ignore tiny horizontal jitter and
+/// rebase before zooming again. All distances are logical screen pixels.
+final class PineWitnessHorizontalScale {
+  static const minSpan = 24.0;
+  final Map<int, double> _positions = {};
+  double _scale = 1;
+  double? _previousSpan;
+
+  void track(int pointer, double x) {
+    if (!_positions.containsKey(pointer)) _previousSpan = null;
+    _positions[pointer] = x;
+  }
+
+  void release(int pointer) {
+    if (_positions.remove(pointer) != null) _previousSpan = null;
+  }
+
+  void rebase() {
+    _scale = 1;
+    _previousSpan = null;
+  }
+
+  double update(int pointerCount, {double trackpadScale = 1}) {
+    // Trackpad pan-zoom events have no raw touch positions. Flutter
+    // already reports their horizontal scale as a normalized signal.
+    if (_positions.isEmpty &&
+        pointerCount > 1 &&
+        trackpadScale.isFinite &&
+        trackpadScale > 0)
+      return trackpadScale;
+    if (pointerCount < 2 ||
+        _positions.length != pointerCount ||
+        _positions.values.any((x) => !x.isFinite)) {
+      _previousSpan = null;
+      return _scale;
+    }
+    var low = double.infinity, high = -double.infinity;
+    for (final x in _positions.values) {
+      low = math.min(low, x);
+      high = math.max(high, x);
+    }
+    final span = high - low;
+    if (!span.isFinite || span < minSpan) {
+      _previousSpan = null;
+      return _scale;
+    }
+    final previous = _previousSpan;
+    _previousSpan = span;
+    if (previous != null) {
+      final candidate = _scale * (span / previous);
+      if (candidate.isFinite && candidate > 0) _scale = candidate;
+    }
+    return _scale;
+  }
 }
 
 /// Narrow UTC labels for this isolated preview. Exchange calendar labels and

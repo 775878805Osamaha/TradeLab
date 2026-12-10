@@ -632,7 +632,9 @@ class PineBroker:
         An order can open a single flat position or reduce that position without
         increasing/flipping it. Unsupported fills fail the entire bar. This does
         not model exchange partial fills, stop-limits, native same-tick priority,
-        margin, or command-level pyramiding.
+        margin, or command-level pyramiding. Amendments only change the
+        resting price and explicit quantity of a same-side, same-kind order
+        without reassigning its OCA group or type.
         """
         self._require_eval()
         name = _order_id(id)
@@ -651,22 +653,29 @@ class PineBroker:
             oca_name = _order_id(oca_name)
         elif oca_name is not None:
             _order_id(oca_name)
-        if name in self._oca_orders:
-            raise PineBrokerError("strategy.order amendment is unsupported; cancel the old ID first")
-        if len(self._oca_orders) >= 32:
-            raise PineBrokerError("resting strategy.order profile supports up to 32 live legs")
-        q = self.config.default_qty if qty is None else _number(qty, "order qty")
+        previous = self._oca_orders.get(name)
         kind = "limit" if limit is not None else "stop"
         side = "buy" if direction == "long" else "sell"
+        group = oca_name or ""
+        if previous is not None:
+            if (qty is None or (side, kind, group, oca_type) !=
+                    (previous.order.side, previous.order.kind, previous.group, previous.oca_type)):
+                raise PineBrokerError("strategy.order amendment requires explicit quantity and unchanged side, kind and OCA group")
+        elif len(self._oca_orders) >= 32:
+            raise PineBrokerError("resting strategy.order profile supports up to 32 live legs")
+        q = self.config.default_qty if qty is None else _number(qty, "order qty")
         barrier = self._price(limit if kind == "limit" else stop)
         if self._oca_eligible(kind, side, self._mark, barrier):
             raise PineBrokerError("marketable strategy.order at submission is unsupported")
         try:
             prices = {"limit": barrier} if kind == "limit" else {"stop": barrier}
-            price_order = PriceOrder(name, side, kind, q, self._index, **prices)
+            # This runs after the bar's OHLC matching. Preserve submission
+            # provenance without allowing the new price to match earlier ticks.
+            submitted = self._index if previous is None else previous.order.submitted_bar
+            price_order = PriceOrder(name, side, kind, q, submitted, **prices)
         except PriceOrderError as err:
             raise PineBrokerError(str(err)) from err
-        self._oca_orders[name] = OcaPriceOrder(price_order, oca_name or "", oca_type)
+        self._oca_orders[name] = OcaPriceOrder(price_order, group, oca_type)
         return True
 
     @staticmethod

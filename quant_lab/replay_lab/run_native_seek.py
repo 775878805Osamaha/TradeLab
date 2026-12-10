@@ -12,6 +12,8 @@ import pine_replay_checkpoint_segments as segments
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--memoize-reference-tokens",action="store_true",
+                   help="share temporary ref tokens within each authenticated tape")
     p.add_argument("trusted_build",type=Path,help="owner-run local build_native_tape.py output")
     p.add_argument("seek_args",nargs=argparse.REMAINDER)
     args=p.parse_args()
@@ -26,12 +28,13 @@ def main():
     native=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(native)
     old=segments.decode_binary
+    decode_tape=(native.decode_graph_tape if args.memoize_reference_tokens else native.decode)
 
     def decode(raw,*,cancelled=None):
         # The existing authenticated delta decoder may return bytearray;
         # C never borrows writable storage across a cancellation callback.
         immutable=raw if type(raw) is bytes else bytes(raw)
-        return native.decode(immutable,CheckpointError,
+        return decode_tape(immutable,CheckpointError,
                              None if cancelled is None else lambda:check_cancelled(cancelled))
 
     segments.decode_binary=decode

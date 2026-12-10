@@ -1,0 +1,28 @@
+//@version=6
+// Native witness: same-ID resting stop amendment in a fixed OCA Cancel group.
+// Select a clean BTCUSDT 5m window where neither order is filled before the
+// amendment and its new trigger is hit afterwards; capture all S27OA logs.
+strategy("TradeLab isolated - OCA stop amendment", overlay=true, initial_capital=1000000,
+  margin_long=0, margin_short=0, pyramiding=1, process_orders_on_close=false,
+  calc_on_order_fills=false, calc_on_every_tick=false)
+int origin = input.time(timestamp("07 Dec 2026 00:00 +0000"), "Initial order bar UTC")
+int oldTicks = input.int(20000, "Old upper stop ticks from first close", minval=1)
+int newTicks = input.int(2500, "New upper stop ticks from amendment close", minval=1)
+int lowerTicks = input.int(12000, "Lower stop ticks from first close", minval=1)
+bool started = time == origin and barstate.isconfirmed
+if started
+    float upper = math.round_to_mintick(close + oldTicks * syminfo.mintick)
+    float lower = math.round_to_mintick(close - lowerTicks * syminfo.mintick)
+    strategy.order("upper", strategy.long, qty=1, stop=upper, oca_name="G", oca_type=strategy.oca.cancel)
+    strategy.order("lower", strategy.short, qty=1, stop=lower, oca_name="G", oca_type=strategy.oca.cancel)
+    log.info("S27OA|ORDER|{0}|{1}|{2}|{3}|{4}", syminfo.tickerid, timeframe.period, time, upper, lower)
+if started[1] and barstate.isconfirmed and strategy.position_size == 0
+    float amended = math.round_to_mintick(close + newTicks * syminfo.mintick)
+    strategy.order("upper", strategy.long, qty=1.5, stop=amended, oca_name="G", oca_type=strategy.oca.cancel)
+    log.info("S27OA|AMEND|{0}|{1}", time, amended)
+if time >= origin and time < origin + 7200000 and barstate.isconfirmed
+    log.info("S27OA|BAR|{0}|{1}|{2}|{3}|{4}|{5}|{6}", time, open, high, low, close, strategy.position_size, strategy.position_avg_price)
+if strategy.opentrades > nz(strategy.opentrades[1]) and barstate.isconfirmed
+    int i = strategy.opentrades - 1
+    log.info("S27OA|FILL|{0}|{1}|{2}|{3}", strategy.opentrades.entry_time(i),
+      strategy.opentrades.entry_id(i), strategy.opentrades.entry_price(i), strategy.opentrades.size(i))

@@ -19,6 +19,8 @@ typedef struct {
     const unsigned char *tape, *floats, *wide;
     uint32_t nw, nf, ni, ns, pos, f, i, edges;
     PyObject *strings, *error, *check;
+    PyObject **refs;
+    uint32_t ref_slots;
 } Cursor;
 
 static uint32_t word(const unsigned char *p) {
@@ -83,11 +85,17 @@ static PyObject *value(Cursor *s, unsigned depth) {
     case REF:
         if (depth >= MAX_DEPTH || payload >= MAX_REF || s->edges >= MAX_VALUES) break;
         ++s->edges;
+        /* Ephemeral list tokens are not runtime objects. The graph reader
+         * reads but never mutates them. Cache only this tape's own address
+         * tokens; actual graph aliases are still verified by the restore. */
+        if (payload < s->ref_slots && s->refs[payload] != NULL)
+            return Py_NewRef(s->refs[payload]);
         out = PyList_New(1);
         if (out == NULL) return NULL;
         item = PyLong_FromUnsignedLong(payload);
         if (item == NULL) { Py_DECREF(out); return NULL; }
         PyList_SET_ITEM(out, 0, item);
+        if (payload < s->ref_slots) s->refs[payload] = Py_NewRef(out);
         return out;
     case LIST:
         if (depth >= MAX_DEPTH || payload > s->nw-s->pos || payload > MAX_VALUES-s->edges) break;
@@ -116,8 +124,7 @@ static PyObject *value(Cursor *s, unsigned depth) {
     return fail(s, "invalid binary checkpoint opcode or value bounds");
 }
 
-static PyObject *decode(PyObject *self, PyObject *args) {
-    (void)self;
+static PyObject *decode_impl(PyObject *args, int share_tokens) {
     PyObject *raw;
     Cursor s = {0};
     if (!PyArg_ParseTuple(args, "OOO:decode", &raw, &s.error, &s.check)) return NULL;
@@ -159,6 +166,16 @@ static PyObject *decode(PyObject *self, PyObject *args) {
         p+=n; remain-=n;
     }
     if (remain) { fail(&s,"binary checkpoint text lane has trailing bytes"); goto done; }
+    if (share_tokens && s.nw >= 3 &&
+        word(s.tape) == ((uint32_t)LIST<<28 | 2u) &&
+        (word(s.tape+4)>>28) == REF && (word(s.tape+8)>>28) == LIST) {
+        const uint32_t nodes = word(s.tape+8) & 0x0fffffffu;
+        if (nodes > 0 && nodes <= MAX_REF && nodes <= s.nw-3) {
+            s.refs=PyMem_Calloc(nodes,sizeof(*s.refs));
+            if (s.refs==NULL) { PyErr_NoMemory(); goto done; }
+            s.ref_slots=nodes;
+        }
+    }
     root=value(&s,0);
     if (root!=NULL && (s.pos!=s.nw || s.f!=s.nf || s.i!=s.ni || s.edges>MAX_VALUES)) {
         Py_CLEAR(root);
@@ -166,10 +183,25 @@ static PyObject *decode(PyObject *self, PyObject *args) {
     }
     if (root!=NULL && checkpoint(&s)<0) Py_CLEAR(root);
 done:
+    for (uint32_t j=0;j<s.ref_slots;++j) Py_XDECREF(s.refs[j]);
+    PyMem_Free(s.refs);
     Py_DECREF(s.strings);
     return root;
 }
 
-static PyMethodDef methods[]={{"decode",decode,METH_VARARGS,NULL},{NULL,NULL,0,NULL}};
+static PyObject *decode(PyObject *self, PyObject *args) {
+    (void)self;
+    return decode_impl(args,0);
+}
+static PyObject *decode_graph_tape(PyObject *self, PyObject *args) {
+    (void)self;
+    return decode_impl(args,1);
+}
+static PyMethodDef methods[]={
+    {"decode",decode,METH_VARARGS,NULL},
+    {"decode_graph_tape",decode_graph_tape,METH_VARARGS,
+       "Decode an authenticated tape for immediate read-only graph restoration."},
+    {NULL,NULL,0,NULL}
+};
 static struct PyModuleDef mod={PyModuleDef_HEAD_INIT,"_tradelab_replay_tape",NULL,-1,methods,NULL,NULL,NULL,NULL};
 PyMODINIT_FUNC PyInit__tradelab_replay_tape(void) {return PyModule_Create(&mod);}

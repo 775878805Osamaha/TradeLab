@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'pine_replay_playback.dart';
 
 const _replayFrameBytes = 16 * 1024 * 1024;
+const _replayInlineJsonCharacters = 64 * 1024;
+Future<Object?> _decodeLargeFrame(String frame) =>
+    Isolate.run<Object?>(() => jsonDecode(frame));
 
 Stream<String> _boundedFrames(Stream<List<int>> source) async* {
   final pending = BytesBuilder(copy: false);
@@ -174,7 +178,14 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
         while (true) {
           final found = await _responses.moveNext().timeout(commandTimeout);
           if (!found) throw StateError('Replay process ended without a reply');
-          raw = jsonDecode(_responses.current);
+          final line = _responses.current;
+          // Progress and small control messages stay on the same event loop.
+          // A large state frame may take multiple UI frames to parse. Do not
+          // let this isolated preview parse it synchronously on Flutter's isolate.
+          raw = line.length <= _replayInlineJsonCharacters
+              ? jsonDecode(line)
+              : await _decodeLargeFrame(line).timeout(commandTimeout);
+          if (_closed) throw StateError('Replay process is closed');
           if (raw is! Map<String, dynamic> || !raw.containsKey('event')) break;
           if (command == 'verify_index') {
             final checked = raw['checked'];
@@ -303,7 +314,16 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
   Future<void> _dispose() async {
     _closed = true;
     _process.kill();
-    await _responses.cancel();
+    // A child can ignore SIGTERM and keep its stdout open. The read-side
+    // cancellation must not block the escalation deadline.
+    final drain = _responses.cancel();
+    await Future.wait<void>([
+      drain,
+      _awaitExit(),
+    ], eagerError: false).timeout(const Duration(seconds: 5));
+  }
+
+  Future<void> _awaitExit() async {
     try {
       await _process.exitCode.timeout(const Duration(seconds: 2));
     } on TimeoutException {

@@ -269,39 +269,45 @@ def decode_graph(document, *, cancelled=None):
             else:
                 destination.extend(read(v) for v in block)
 
-    # Seed class attributes first. Lookup tables may hash immutable record
-    # keys, whose fields must exist before populating a dictionary.
-    for i, node in enumerate(nodes):
-        if node[0] == "record":
-            _, names = _RECORDS[node[1]]
-            for name, token in zip(names, node[2]):
-                object.__setattr__(objects[i], name, read(token))
-            if node[1] == "_TraceEvent":
-                event = objects[i]
-                if type(event.column_pattern) is not str or type(event.values) is not tuple:
-                    raise CheckpointError("invalid Replay journal columns")
-                columns = _event_columns(event.column_pattern)
-                if len(columns) != len(event.values) or "" in columns:
-                    raise CheckpointError("invalid Replay journal column count")
-    for i, node in enumerate(nodes):
-        tag = node[0]
-        if tag == "list":
-            extend_sequence(objects[i], node[1])
-        elif tag == "deque":
-            extend_sequence(objects[i], node[2])
-        elif tag == "set":
-            objects[i].update(read(v) for v in node[1])
-        elif tag in ("dict", "readonly"):
-            destination = objects[i] if tag == "dict" else backings[i]
-            for pair in node[1]:
-                if type(pair) is not list or len(pair) != 2:
-                    raise CheckpointError("invalid Replay checkpoint mapping item")
-                k, v = read(pair[0]), read(pair[1])
-                if k in destination:
-                    raise CheckpointError("duplicate Replay checkpoint mapping key")
-                destination[k] = v
-        elif tag in ("tuple", "frozenset") and objects[i] is absent:
-            read([i])  # Also validate nodes not reachable from root.
-    result = read(root)
-    check_cancelled(cancelled)
-    return result
+    # The immutable resolver references itself. Drop that private reference
+    # after the synchronous restore so it cannot keep the decoded graph,
+    # encoded tape and cancellation callback alive until cyclic collection.
+    try:
+        # Seed class attributes first. Lookup tables may hash immutable record
+        # keys, whose fields must exist before populating a dictionary.
+        for i, node in enumerate(nodes):
+            if node[0] == "record":
+                _, names = _RECORDS[node[1]]
+                for name, token in zip(names, node[2]):
+                    object.__setattr__(objects[i], name, read(token))
+                if node[1] == "_TraceEvent":
+                    event = objects[i]
+                    if type(event.column_pattern) is not str or type(event.values) is not tuple:
+                        raise CheckpointError("invalid Replay journal columns")
+                    columns = _event_columns(event.column_pattern)
+                    if len(columns) != len(event.values) or "" in columns:
+                        raise CheckpointError("invalid Replay journal column count")
+        for i, node in enumerate(nodes):
+            tag = node[0]
+            if tag == "list":
+                extend_sequence(objects[i], node[1])
+            elif tag == "deque":
+                extend_sequence(objects[i], node[2])
+            elif tag == "set":
+                objects[i].update(read(v) for v in node[1])
+            elif tag in ("dict", "readonly"):
+                destination = objects[i] if tag == "dict" else backings[i]
+                for pair in node[1]:
+                    if type(pair) is not list or len(pair) != 2:
+                        raise CheckpointError("invalid Replay checkpoint mapping item")
+                    k, v = read(pair[0]), read(pair[1])
+                    if k in destination:
+                        raise CheckpointError("duplicate Replay checkpoint mapping key")
+                    destination[k] = v
+            elif tag in ("tuple", "frozenset") and objects[i] is absent:
+                read([i])  # Also validate nodes not reachable from root.
+        result = read(root)
+        check_cancelled(cancelled)
+        return result
+    finally:
+        read = None

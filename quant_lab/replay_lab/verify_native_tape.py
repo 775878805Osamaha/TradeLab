@@ -70,6 +70,23 @@ class DeltaTapeTests(unittest.TestCase):
             self.native.decode(memoryview(b),CheckpointError,None)
 
 
+    def test_readonly_reference_memo_does_not_unify_distinct_runtime_nodes(self):
+        shared = [1]
+        x = [shared, shared, [1], []]
+        x[-1].append(x)
+        graph = encode_graph(x)
+        b = reference.encode_binary(graph, 1 << 20)
+        tape = self.native.decode_graph_tape(b, CheckpointError,None)
+        self.assertTrue(compatible(graph,tape))
+        self.assertIs(tape[1][0][1][0],tape[1][0][1][1])
+        restored = decode_graph(tape)
+        self.assertIs(restored[0],restored[1])
+        self.assertIsNot(restored[0],restored[2])
+        self.assertIs(restored[3][0],restored)
+        for truncate in range(len(b)):
+            with self.assertRaises(CheckpointError):
+                self.native.decode_graph_tape(b[:truncate],CheckpointError,None)
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("explicit_build_directory",type=Path)

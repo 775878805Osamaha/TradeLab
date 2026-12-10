@@ -126,7 +126,12 @@ def encode_binary(graph, limit, *, cancelled=None):
         tape.append((tag << 28) | payload)
 
     check_cancelled(cancelled)
-    emit(graph, 0)
+    try:
+        emit(graph, 0)
+    finally:
+        # The recursive emitter holds the temporary byte lanes and input
+        # graph. Break its private cycle on success and cancellation alike.
+        emit = None
     check_cancelled(cancelled)
     if used() > limit or edge_count > MAX_VALUES:
         raise CheckpointError("binary checkpoint exceeds bounds")

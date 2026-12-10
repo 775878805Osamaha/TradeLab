@@ -280,7 +280,9 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000, 
                         continue
                     if result!="applied":
                         report["status"]=result
-                        if result == "sequence_gap":
+                        if (result == "sequence_gap" or
+                                (result == "invalid_or_exhausted_book"
+                                 and gate.reason_detail == "outside_snapshot_coverage")):
                             report["failed_diff_sequence"] = _bounded_sequence(event["u"])
                         if gate.reason_detail is not None:
                             report["gate_detail"]=gate.reason_detail

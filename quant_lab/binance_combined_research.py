@@ -118,7 +118,7 @@ def _rest_repair_trigger(result):
 
 
 async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_now, catch_up=False,
-                        take_symbol_repair=None, repair_rest=False):
+                        take_symbol_repair=None, repair_rest=False, repair_coverage=False):
     """Each symbol has its own REST bootstrap/book/sequence gate over one wire.
 
     A sequence gap revokes that symbol. Opt-in repair can bootstrap a new
@@ -133,13 +133,14 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
     results = {}
     started = asyncio.get_running_loop().time()
     opened = None
+    wire_failure_fence = None
 
     def revoke_all():
         for gate in gates.values():
             if gate.reason != "disconnected":
                 gate.disconnect()
 
-    async def pump(wire):
+    async def pump_frames(wire):
         while True:
             raw = await wire.recv()
             got = clock()
@@ -153,6 +154,22 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
             # recv() may have an already-buffered frame and not suspend. Keep
             # the consumer scheduling fair even during a burst.
             await asyncio.sleep(0)
+
+    async def pump(wire):
+        nonlocal wire_failure_fence
+        try:
+            await pump_frames(wire)
+        except Exception:
+            # There may be buffered receives ready in the same event-loop
+            # turn. Neither they nor a new repair generation may publish
+            # after we observe a terminal shared receive/protocol error.
+            revoke_all()
+            wire_failure_fence = {
+                "offset_ms": round((asyncio.get_running_loop().time() - started) * 1000, 3),
+                "watermarks": {s: g.last_published_sequence for s, g in gates.items()},
+                "all_quotes_revoked": all(g.quote(now_ms=clock()) is None for g in gates.values()),
+            }
+            raise
 
     async def one(symbol):
         pipe = pipes[symbol]
@@ -171,8 +188,11 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
             gap = result["status"] == "sequence_gap"
             rest_repair = (repair_rest and _rest_repair_trigger(result)
                            and any(p.active for s, p in pipes.items() if s != symbol))
-            if (take_symbol_repair is not None and (gap or rest_repair)
-                    and not blocked.is_set() and not result["quote_safety_violations"]
+            coverage = (repair_coverage and result["status"] == "invalid_or_exhausted_book"
+                        and result.get("gate_detail") == "outside_snapshot_coverage")
+            if (take_symbol_repair is not None and (gap or rest_repair or coverage)
+                    and wire_failure_fence is None and not blocked.is_set()
+                    and not result["quote_safety_violations"]
                     and not result["nonmonotonic_accepted_sequence"]
                     and result["no_quote_after_disconnect"] and take_symbol_repair()):
                 # Don't publish during repair or trust the first frame after
@@ -191,6 +211,7 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
                     "first": result, "elapsed_ms": round(repaired["elapsed_seconds"] * 1000, 3),
                     "no_quote_before_repair": True,
                     **({"trigger": "exhausted_transient_rest_bootstrap"} if rest_repair else {}),
+                    **({"trigger": "outside_snapshot_coverage"} if coverage else {}),
                 }}
                 if repaired.get("provider_restriction_observed"):
                     blocked.set()
@@ -249,6 +270,8 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
     }
     if failure is not None:
         receipt["error"] = failure
+    if wire_failure_fence is not None:
+        receipt["wire_failure_fence"] = wire_failure_fence
     if restricted or blocked.is_set():
         receipt["provider_restriction_observed"] = True
     return receipt
