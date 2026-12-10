@@ -57,6 +57,8 @@ jobs:
           export TRADELAB_PY_HOME="$(python -c 'import sys; print(sys.base_prefix)')"
           export TRADELAB_PINE_MODULES="$(realpath ../quant_lab)"
           export TRADELAB_PINE_BRIDGE="$RUNNER_TEMP/libtradelab_pine_journey.so"
+          export TRADELAB_PINE_REPLAY_TAPE_BUILD="$RUNNER_TEMP/tradelab-replay-tape"
+          python ../quant_lab/replay_lab/build_native_tape.py "$TRADELAB_PINE_REPLAY_TAPE_BUILD"
           include="$(python -c 'import sysconfig; print(sysconfig.get_path("include"))')"
           libdir="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
           library="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LDLIBRARY"))')"
@@ -65,7 +67,7 @@ jobs:
             ../quant_lab/runtime_probe/native.c "$libdir/$library" \
             -o "$TRADELAB_PINE_BRIDGE"
           flutter test --concurrency=1 test/pine_workspace_journey_test.dart test/pine_workspace_index_fence_test.dart \
-            test/pine_replay_process_stage27_test.dart test/pine_horizontal_pinch_stage27_test.dart
+            test/pine_replay_process_stage27_test.dart test/pine_horizontal_pinch_stage27_test.dart test/pine_vertical_pan_stage28_test.dart
       - name: Verify isolated Pine overlay pixels and gesture pass-through
         env:
           TRADELAB_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/pine-visual-evidence

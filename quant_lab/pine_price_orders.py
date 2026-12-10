@@ -87,7 +87,7 @@ class PriceOrder:
                 raise PriceOrderError("same-tick marketable stop-limit inspection is unsupported")
         if self.activated_bar is not None:
             _index(self.activated_bar)
-            if self.kind != "stop_limit" or self.activated_bar <= self.submitted_bar:
+            if self.kind != "stop_limit" or self.activated_bar < self.submitted_bar:
                 raise PriceOrderError("invalid stop-limit activation state")
 
 

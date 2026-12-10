@@ -235,6 +235,7 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000, 
                 report["snapshot_sequence"]=raw["lastUpdateId"]
                 if not gate.snapshot(gen,raw,received_at_ms=ms_now()):
                     raise RuntimeError(gate.reason)
+                record("snapshot_book_validated")
                 phase="snapshot_bridge"
                 idx = 0
                 warm_deadline = time.monotonic() + 5
@@ -319,6 +320,20 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000, 
         if gate.reason != "disconnected":
             gate.disconnect()
         record("session_finished")
+    offsets = {mark["step"]: mark["offset_ms"] for mark in report["timeline"]}
+
+    def elapsed(a, b):
+        return round(offsets[b]-offsets[a], 3) if a in offsets and b in offsets else None
+
+    report["local_publication_phases_ms"] = {
+        "websocket_connect": elapsed("connect_start", "websocket_open"),
+        "first_depth_frame_wait": elapsed("websocket_open", "first_websocket_diff"),
+        "first_depth_frame_validation": elapsed("first_websocket_diff", "rest_snapshot_start"),
+        "snapshot_fetch_retries_and_buffering": elapsed("rest_snapshot_start", "rest_snapshot_received"),
+        "snapshot_book_validation": elapsed("rest_snapshot_received", "snapshot_book_validated"),
+        "sequence_bridge_and_private_catchup": elapsed("snapshot_book_validated", "bridge_synced"),
+        "connect_to_fresh_quote": elapsed("connect_start", "bridge_synced"),
+    }
     report["last_valid_sequence"]=last_sequence
     report["observed_hold_seconds"]=round(time.monotonic()-synced_at,3) if synced_at else 0
     report["elapsed_seconds"]=round(time.monotonic()-started,3)

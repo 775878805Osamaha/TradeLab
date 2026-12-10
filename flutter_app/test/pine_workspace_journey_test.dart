@@ -76,50 +76,94 @@ void main() {
       await directory.delete(recursive: true);
     });
 
+    final tapeBuild = env['TRADELAB_PINE_REPLAY_TAPE_BUILD'];
+    final indexDir = await tester.runAsync(
+      () => Directory('${directory.path}/signed-replay').create(),
+    );
+    // Binary packs enforce owner-only directories. Only explicitly opted-in
+    // Linux CI runs this extra path, using a directory we just created.
+    if (tapeBuild != null) {
+      final chmod = await tester.runAsync(
+        () => Process.run('/bin/chmod', ['700', indexDir!.path]),
+      );
+      expect(chmod!.exitCode, 0);
+    }
+
+    Future<PineReplayProcess> openWorker({bool witness = false}) async {
+      final worker = await PineReplayProcess.start(
+        executable: env[keys[3]]!,
+        arguments: [
+          if (tapeBuild == null) ...[
+            '-m',
+            'runtime_probe.replay_worker',
+          ] else ...[
+            '-m',
+            'replay_lab.run_native_worker',
+            tapeBuild,
+            indexDir!.path,
+            '--span',
+            '4',
+            if (witness) '--witness',
+          ],
+        ],
+        environment: {
+          'PYTHONPATH': env[keys[2]]!,
+          'PYTHONDONTWRITEBYTECODE': '1',
+        },
+      );
+      try {
+        final opened = await worker.open(
+          series: {
+            'symbol': 'TEST:PAIR',
+            'timeframe': '1',
+            'rows': [for (final bar in candles) bar.toPineBar().wire()],
+          },
+          scripts: [
+            {
+              'key': 'paper',
+              'source': _strategy,
+              'inputs': <String, Object?>{},
+              'statement_budget': 10000,
+            },
+            {
+              'key': 'test',
+              'source': _indicator,
+              'inputs': {'Factor': 3},
+              'statement_budget': 10000,
+            },
+          ],
+          stride: 8,
+          checkpoints: 0,
+        );
+        if (opened['ok'] != true) {
+          throw StateError('Worker did not open: $opened');
+        }
+        return worker;
+      } catch (_) {
+        await worker.dispose();
+        rethrow;
+      }
+    }
+
+    if (tapeBuild != null) {
+      await tester.runAsync(() async {
+        final builder = await openWorker();
+        try {
+          expect((await builder.seek(1))['ok'], true);
+          final stored = await builder.persistCheckpoint();
+          expect(stored['ok'], true);
+          expect(stored['checkpoint_bytes'], greaterThan(0));
+        } finally {
+          await builder.dispose();
+        }
+      });
+    }
+
     final binding = PineReplayPlaybackBinding(
       symbol: 'TEST:PAIR',
       timeframe: '1',
       length: candles.length,
-      openWorker: () async {
-        final worker = await PineReplayProcess.start(
-          executable: env[keys[3]]!,
-          arguments: ['-m', 'runtime_probe.replay_worker'],
-          environment: {
-            'PYTHONPATH': env[keys[2]]!,
-            'PYTHONDONTWRITEBYTECODE': '1',
-          },
-        );
-        try {
-          final opened = await worker.open(
-            series: {
-              'symbol': 'TEST:PAIR',
-              'timeframe': '1',
-              'rows': [for (final bar in candles) bar.toPineBar().wire()],
-            },
-            scripts: [
-              {
-                'key': 'paper',
-                'source': _strategy,
-                'inputs': <String, Object?>{},
-                'statement_budget': 10000,
-              },
-              {
-                'key': 'test',
-                'source': _indicator,
-                'inputs': {'Factor': 3},
-                'statement_budget': 10000,
-              },
-            ],
-            stride: 8,
-          );
-          if (opened['ok'] != true)
-            throw StateError('Worker did not open: $opened');
-          return worker;
-        } catch (_) {
-          await worker.dispose();
-          rethrow;
-        }
-      },
+      openWorker: () => openWorker(witness: tapeBuild != null),
     );
     PineReplayPlaybackFrame? observed;
     Widget page({
@@ -227,6 +271,15 @@ void main() {
           find.byType(PineChartOverlay).evaluate().length == 2,
     );
     expect(find.text('Replay السببي: 1 / 4'), findsOneWidget);
+    if (tapeBuild != null) {
+      final witness = await tester.runAsync(
+        () =>
+            File('${indexDir!.path}/plain-native-tape-witness.json')
+                .readAsString(),
+      );
+      expect(witness, contains('"plain_native_tape_called": true'));
+      expect(witness, contains('"memo_tokens": false'));
+    }
     expect(find.byTooltip('Trend line'), findsOneWidget);
     expect(
       tester

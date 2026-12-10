@@ -14,6 +14,8 @@ typedef PineViewportPlot = Widget Function(
 
 enum _GestureKind { plot, price, time, gutter }
 
+enum _PlotDrag { horizontal, vertical }
+
 /// Opt-in workspace-only navigation. No market data is mutated or requested.
 /// All children, gestures, and the rulers receive the same plot dimensions.
 final class PineViewportGesturePane extends StatefulWidget {
@@ -48,6 +50,8 @@ final class _PineViewportGesturePaneState
   ChartTouchGesture? _plotGesture;
   final _horizontalScale = PineWitnessHorizontalScale();
   _GestureKind? _kind;
+  _PlotDrag? _plotDrag;
+  Offset? _plotDown;
   Offset? _lastPointer;
   Offset? _axisAnchor;
   late List<int> _axisTimes = PineWitnessTimeAxis.validated(
@@ -113,6 +117,8 @@ final class _PineViewportGesturePaneState
 
   void _endGesture() {
     _kind = null;
+    _plotDrag = null;
+    _plotDown = null;
     _plotGesture = null;
     _lastPointer = null;
     _axisAnchor = null;
@@ -252,6 +258,18 @@ final class _PineViewportGesturePaneState
           _lastPointer = p;
           _axisAnchor = p;
           _plotGesture = ChartTouchGesture();
+          final origin = _plotDown;
+          if (_kind == _GestureKind.plot &&
+              details.pointerCount == 1 &&
+              origin != null &&
+              p != origin) {
+            // The recognizer consumes touch slop before ScaleStart. Use the
+            // physical contact to choose an axis, but never replay that slop.
+            final direction = p - origin;
+            _plotDrag = direction.dy.abs() > direction.dx.abs()
+                ? _PlotDrag.vertical
+                : _PlotDrag.horizontal;
+          }
         },
         onScaleUpdate: (details) {
           final kind = _kind;
@@ -264,20 +282,43 @@ final class _PineViewportGesturePaneState
           final previous = _lastPointer;
           _lastPointer = p;
           if (kind == _GestureKind.plot) {
-            setState(
-              () => _viewport = _plotGesture!.update(
-                viewport: _viewport,
-                pointerCount: details.pointerCount,
-                focalX: p.dx,
-                scale: _horizontalScale.update(
-                  details.pointerCount,
-                  trackpadScale: details.horizontalScale,
-                ),
-                deltaX: p.dx - (previous?.dx ?? p.dx),
-                plotWidth: plotSize.width,
-                candleCount: count,
+            final delta = previous == null ? Offset.zero : p - previous;
+            final multi = details.pointerCount > 1;
+            if (multi) {
+              _plotDrag = null;
+            } else if (delta != Offset.zero && _plotDrag == null) {
+              _plotDrag = delta.dy.abs() > delta.dx.abs()
+                  ? _PlotDrag.vertical
+                  : _PlotDrag.horizontal;
+            }
+            final vertical = !multi && _plotDrag == _PlotDrag.vertical;
+            final gesture = _plotGesture!;
+            final next = gesture.update(
+              viewport: _viewport,
+              pointerCount: details.pointerCount,
+              focalX: p.dx,
+              scale: _horizontalScale.update(
+                details.pointerCount,
+                trackpadScale: details.horizontalScale,
               ),
+              deltaX: vertical ? 0 : delta.dx,
+              plotWidth: plotSize.width,
+              candleCount: count,
             );
+            if (gesture.ignoredPointerTransition && !multi) _plotDrag = null;
+            if (next != _viewport) setState(() => _viewport = next);
+            if (vertical &&
+                !gesture.ignoredPointerTransition &&
+                details.pointerCount == 1 &&
+                delta.dy != 0) {
+              final shifted = PineWitnessTicks.panPrice(
+                _manualPrice ?? scale,
+                delta.dy,
+              );
+              if (shifted != (_manualPrice ?? scale)) {
+                setState(() => _manualPrice = shifted);
+              }
+            }
           } else if (details.pointerCount == 1 &&
               previous != null &&
               _axisAnchor != null) {
@@ -309,8 +350,12 @@ final class _PineViewportGesturePaneState
         onScaleEnd: (_) => _endGesture(),
         child: Listener(
           behavior: HitTestBehavior.opaque,
-          onPointerDown: (event) =>
-              _horizontalScale.track(event.pointer, event.localPosition.dx),
+          onPointerDown: (event) {
+            _plotDown = _horizontalScale._positions.isEmpty
+                ? event.localPosition
+                : null;
+            _horizontalScale.track(event.pointer, event.localPosition.dx);
+          },
           onPointerMove: (event) =>
               _horizontalScale.track(event.pointer, event.localPosition.dx),
           onPointerUp: (event) => _horizontalScale.release(event.pointer),
@@ -451,6 +496,23 @@ abstract final class PineWitnessTimeAxis {
 /// Tick selection for the isolated preview. Index alignment keeps a label on
 /// its actual candle as the plot pans; a gap never manufactures a timestamp.
 abstract final class PineWitnessTicks {
+  /// Translate the source range without changing zoom. The isolated chart
+  /// only admits a finite, linear absolute price domain.
+  static ChartPriceScale panPrice(ChartPriceScale scale, double dy) {
+    if (!dy.isFinite ||
+        dy == 0 ||
+        !scale.height.isFinite ||
+        scale.height <= 0 ||
+        scale.usesLogarithmic ||
+        scale.usesRelativeScale) {
+      return scale;
+    }
+    final low = scale.translatedPrice(scale.minimum, -dy);
+    final high = scale.translatedPrice(scale.maximum, -dy);
+    if (low == null || high == null || high <= low) return scale;
+    return ChartPriceScale(low, high, scale.height, inverted: scale.inverted);
+  }
+
   static List<({int index, double x})> time(
     ChartViewport viewport,
     double width,

@@ -482,8 +482,13 @@ class PineBroker:
         fill = None
         if self._pending and (self.config.process_orders_on_close or self._pending.immediately):
             fill = self._execute_pending(index, price, "close")
-        if self.config.process_orders_on_close and self._price_entry is not None:
-            fill = self._match_close_price_entry(index, price) or fill
+        if self._price_entry is not None:
+            entry = self._price_entry
+            just_activated = (entry.kind == "stop_limit" and entry.submitted_bar == index
+                              and entry.activated_bar is None
+                              and self._activate_passive_limit(entry, index, price))
+            if self.config.process_orders_on_close and not just_activated:
+                fill = self._match_close_price_entry(index, price) or fill
         self._mark, self._active = price, False
         return fill
 
@@ -550,11 +555,12 @@ class PineBroker:
         return self._stage(MarketOrder(name, "entry", sign, quantity, self._index))
 
     def _stage_price_entry(self, name, sign, qty, limit, stop, previous):
-        # A currently triggered stop is outside the modeled profile.
         s = self._price(stop) if stop is not None else None
         l = self._price(limit) if limit is not None else None
-        if s is not None and (s <= self._mark if sign > 0 else s >= self._mark):
-            raise PineBrokerError("marketable stop at submission is unsupported")
+        if s is not None and (self._mark-s)*sign >= 0:
+            if (l is None or previous is not None or (self._mark-s)*sign == 0
+                    or (self._mark-l)*sign <= 0):
+                raise PineBrokerError("marketable stop at submission is unsupported except a new stop-limit with a strictly passive limit")
         if s is None and not self.config.process_orders_on_close and (l >= self._mark if sign > 0 else l <= self._mark):
             raise PineBrokerError("marketable limit at submission is unsupported")
         kind = "stop_limit" if s is not None and l is not None else "stop" if s is not None else "limit"
@@ -574,6 +580,19 @@ class PineBroker:
         except PriceOrderError as err:
             raise PineBrokerError(str(err)) from err
         self._price_entry = order
+        return True
+
+    def _activate_passive_limit(self, order, index, price):
+        """A better-priced stop activates its passive limit at evaluation close."""
+        sign = 1 if order.side == "buy" else -1
+        stop_at_mark = (price-order.stop)*sign
+        if stop_at_mark < 0:
+            return False
+        if price != self._mark:
+            raise PineBrokerError("marketable stop on the close tick needs the confirmed close mark")
+        if stop_at_mark == 0 or (price-order.limit)*sign <= 0:
+            raise PineBrokerError("stop-limit activation requires a strictly better stop and a passive limit")
+        self._price_entry = replace(order, activated_bar=index)
         return True
 
     def _match_close_price_entry(self, index, price):

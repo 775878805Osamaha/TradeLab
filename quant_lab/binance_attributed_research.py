@@ -20,12 +20,15 @@ from spot_feed import SpotDepthGate
 # diagnostic-only split allows a bounded response window after setup rather
 # than treating a near-deadline but established tunnel exactly like no tunnel.
 REST_DEADLINES = {"legacy": (11, 11), "split": (11, 15)}
+# Internal policy: tighten the setup deadline on the first attempt only;
+# preserve the ordinary response budget and approved route.
+_FIRST_SETUP_PROBE = {"legacy": (7, 11), "split": (7, 15)}
 
 
-def rest_deadline(policy):
+def rest_deadline(policy, *, fast_first=False):
     if type(policy) is not str or policy not in REST_DEADLINES:
         raise ValueError("unrecognized REST deadline policy")
-    return REST_DEADLINES[policy]
+    return (_FIRST_SETUP_PROBE if fast_first else REST_DEADLINES)[policy]
 
 
 def deadline_evidence(row, connect_seconds, total_seconds):
@@ -100,16 +103,20 @@ def project_curl(code, out, trace):
     }
 
 
-async def attributed_snapshot(symbol, depth, audit, *, runner=run_curl, deadline_policy="legacy"):
+async def attributed_snapshot(symbol, depth, audit, *, runner=run_curl, deadline_policy="legacy",
+                              fast_first=False):
     """Observe the exact official request used by the live order-book gate."""
     subscription_names((symbol,))
     if type(depth) is not int or depth not in (100,500,1000):
         raise ValueError("unsupported diagnostic depth")
     url = f"https://data-api.binance.vision/api/v3/depth?symbol={symbol}&limit={depth}"
-    connect_seconds, total_seconds = rest_deadline(deadline_policy)
+    connect_seconds, total_seconds = rest_deadline(deadline_policy, fast_first=fast_first)
     before = ms_now()
+    started = monotonic()
     row = {"symbol": symbol, "started_utc_ms": before, "deadline_policy": deadline_policy,
-           "snapshot_body": "unverified"}
+           "snapshot_body": "unverified",
+           "configured_budget_ms": {"setup": connect_seconds * 1000, "total": total_seconds * 1000},
+           "fast_first_setup": fast_first}
     try:
         with tempfile.TemporaryDirectory(prefix="tl-binance-depth-") as work:
             body = Path(work) / "body"
@@ -118,7 +125,9 @@ async def attributed_snapshot(symbol, depth, audit, *, runner=run_curl, deadline
                     "--connect-timeout", str(connect_seconds), "--max-time", str(total_seconds),
                     "--output", str(body),
                     "--write-out", "%{json}\n%header{retry-after}", url]
+            process_started = monotonic()
             code, out, trace = await runner(args)
+            row["subprocess_wall_ms"] = round((monotonic()-process_started)*1000, 3)
             row |= project_curl(code, out, trace)
             row["deadline_evidence"] = deadline_evidence(row, connect_seconds, total_seconds)
             http, tunnel = row["http_status"], row["connect_status"]
@@ -137,6 +146,7 @@ async def attributed_snapshot(symbol, depth, audit, *, runner=run_curl, deadline
                 payload = data.read(MAX_BYTES+1)
             if len(payload) > MAX_BYTES:
                 raise ValueError("official snapshot exceeded body limit")
+            decode_started = monotonic()
             try:
                 snapshot = json.loads(payload, object_pairs_hook=_strict_keys)
                 if type(snapshot) is not dict:
@@ -145,6 +155,7 @@ async def attributed_snapshot(symbol, depth, audit, *, runner=run_curl, deadline
                 row["snapshot_body"] = "invalid_json_object"
                 raise ValueError("invalid official snapshot JSON object") from exc
             row["snapshot_body"] = "unique_json_object"
+            row["json_decode_wall_ms"] = round((monotonic()-decode_started)*1000, 3)
             # The quote synchronizer, not this transport, validates the
             # depth schema, book coverage, sequence continuity and staleness.
             return snapshot
@@ -152,7 +163,8 @@ async def attributed_snapshot(symbol, depth, audit, *, runner=run_curl, deadline
         row["cancelled"] = True
         raise
     finally:
-        audit.append(row | {"completed_utc_ms": ms_now()})
+        audit.append(row | {"completed_utc_ms": ms_now(),
+                            "local_total_wall_ms": round((monotonic()-started)*1000, 3)})
 
 
 class OfficialWebSocketRedirect(ValueError):
@@ -262,7 +274,7 @@ def _recoverable_shared_hold(hold, count):
 async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                          runner=run_curl, pause=asyncio.sleep, deadline_policy="legacy",
                          recover_once=False, repair_gap_once=False, repair_rest_once=False,
-                         repair_coverage_once=False):
+                         repair_coverage_once=False, fast_first_rest=False):
     # Preserve Stage19 thresholds. Accept up to four independent holds in
     # this opt-in experiment only; no baseline default or source changes.
     rest_deadline(deadline_policy)
@@ -298,14 +310,17 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                                                         for s,g in gates.items()}})
         async def one_attempt():
             audit, wire = [], []
+            first_budget_used = set()
             connection = connect if connect is not None else lambda: witnessed_websocket(symbols, wire)
 
             async def snapshot(symbol):
                 if blocked.is_set():
                     raise RuntimeError("shared route restricted")
                 try:
+                    fast = fast_first_rest and symbol not in first_budget_used
+                    first_budget_used.add(symbol)
                     return await attributed_snapshot(symbol, depth, audit, runner=runner,
-                                                     deadline_policy=deadline_policy)
+                        deadline_policy=deadline_policy, **({"fast_first": True} if fast else {}))
                 except HTTPError as e:
                     if _provider_restriction(e):
                         blocked.set()
@@ -375,6 +390,7 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             "ordered_holds": reports, "forced_blackouts": blackouts, "symbols": gates_ok,
             "provider_or_proxy_restricted": blocked.is_set(), "live_trading": False,
             "rest_deadline_policy": deadline_policy,
+            "first_rest_setup_probe": "7s_setup_same_route" if fast_first_rest else "disabled",
             **({"recovery_policy": "private_catchup_and_one_same_route_reacquisition",
                 "reacquisitions_attempted": sum("recovery_attempt" in r for r in reports),
                 "all_wire_attempts_passed": (not recovered and
@@ -407,6 +423,8 @@ def main():
                         help="opt-in one shared gap/REST repair ticket on the same official wire")
     parser.add_argument("--repair-snapshot-coverage-once", action="store_true",
                         help="opt-in shared repair ticket after safe snapshot coverage fencing")
+    parser.add_argument("--fast-first-rest", action="store_true",
+                        help="experiment: 7s setup on the first per-symbol attempt only")
     a = parser.parse_args()
     if a.receipt.exists():
         parser.error("receipt must not already exist")
@@ -415,7 +433,8 @@ def main():
                                             depth=a.snapshot_depth, deadline_policy=a.rest_deadline,
                                             recover_once=a.recover_once, repair_gap_once=a.repair_gap_once,
                                             repair_rest_once=a.repair_transient_rest_once,
-                                            repair_coverage_once=a.repair_snapshot_coverage_once))
+                                            repair_coverage_once=a.repair_snapshot_coverage_once,
+                                            fast_first_rest=a.fast_first_rest))
     except ValueError as exc:
         parser.error(str(exc))
     data = json.dumps(result, indent=2)

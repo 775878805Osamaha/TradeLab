@@ -36,7 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           export PYTHONPATH="$PWD/quant_lab"
-          python -m unittest discover -s quant_lab/replay_lab -p 'test_termux_native_tape.py' -v
+          python -m unittest discover -s quant_lab/replay_lab -p 'test_termux_*' -v
           python quant_lab/replay_lab/build_native_tape.py "$RUNNER_TEMP/replay-tape"
           python quant_lab/replay_lab/verify_native_tape.py "$RUNNER_TEMP/replay-tape"
 

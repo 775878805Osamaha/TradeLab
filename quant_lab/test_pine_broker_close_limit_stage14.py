@@ -44,7 +44,7 @@ class CloseLimitTests(unittest.TestCase):
         broker = self.broker()
         broker.on_bar_open(0, 100)
         with self.assertRaisesRegex(PineBrokerError, "marketable stop"):
-            broker.entry("S", "long", stop=95, limit=93)
+            broker.entry("S", "long", stop=95, limit=101)
         self.assertFalse(broker.pending_orders)
         with self.assertRaisesRegex(PineBrokerError, "limit verification requires"):
             self.broker(limit_verification_ticks=1)
