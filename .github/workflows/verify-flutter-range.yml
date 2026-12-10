@@ -30,6 +30,14 @@ jobs:
         with:
           channel: stable
           cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exercise the isolated Dart Replay process
+        run: |
+          set -o pipefail
+          dart ../quant_lab/runtime_probe/stage15_replay_smoke.dart "$(command -v python)" "$(realpath ../quant_lab)"
+          PYTHONPATH=../quant_lab python ../quant_lab/runtime_probe/chart_adapter_vector.py | dart tool/test_pine_chart_adapter.dart
       # Flutter/Dart widget and unit tests need no generated Android host,
       # Gradle, Java toolchain, emulator or APK signing.
       - name: Fetch dependencies
@@ -114,6 +122,7 @@ jobs:
             test/chart_data_window_test.dart \
             test/chart_bookmarks_test.dart \
             test/pine_preview_output_test.dart \
+            test/pine_chart_overlay_test.dart \
             test/paper_ledger_test.dart \
             test/paper_journal_controller_test.dart \
             test/paper_trade_service_test.dart

@@ -30,7 +30,7 @@ def assert_parity(reference, local, executed):
             "missing":0,"extra":0,"ordered_match":True,"native_features":dict(features)}
 
 
-def run(baseline, supplement):
+def run(baseline, supplement, *, graph_journal=False):
     p=Path(__file__).parent/"pine"/OBSERVER_FILES["Forever"]
     source=p.read_bytes()
     if hashlib.sha256(source).hexdigest()!=SOURCE_SHA:
@@ -50,7 +50,8 @@ def run(baseline, supplement):
         {peer:(FeedAvailability(samples[0].time,samples[-1].time_close,"unavailable"),)})
     runtime=PineRuntime(script,feeds=feeds,allow_future=True,chart_symbol="BINANCE:BTCUSDT",
         chart_timeframe="5", chart_standard=True, symbol_mintick=.01,symbol_pointvalue=1,
-        exchange_timezone="UTC",inputs=overrides(script,inputs),statement_budget=50_000)
+        exchange_timezone="UTC",inputs=overrides(script,inputs),statement_budget=50_000,
+        object_mutation_journal=graph_journal)
     messages=[]
     start=perf_counter()
     for i,b in enumerate(samples):
@@ -68,5 +69,6 @@ if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("baseline",type=Path)
     p.add_argument("supplement",type=Path)
+    p.add_argument("--graph-journal",action="store_true")
     a=p.parse_args()
-    print(json.dumps(run(a.baseline,a.supplement),indent=2))
+    print(json.dumps(run(a.baseline,a.supplement,graph_journal=a.graph_journal),indent=2))

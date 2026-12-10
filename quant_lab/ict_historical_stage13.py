@@ -162,7 +162,9 @@ def verify_forever_origin(original, repeated):
     return {**result,"native_origin_ms":ORIGIN,"repeat_sha256":sha256(repeated).hexdigest()}
 
 
-def run(market, native, model, *, profile=False, graph_cell_budget=None):
+def run(market, native, model, *, profile=False, graph_cell_budget=None, graph_journal=False):
+    if type(graph_journal) is not bool:
+        raise ValueError("graph_journal must be bool")
     if graph_cell_budget is not None and model != "forever":
         raise ValueError("graph override only allowed for the isolated pinned Forever replay")
     budget = (DEFAULT_PERSISTENT_CELLS if graph_cell_budget is None
@@ -185,13 +187,14 @@ def run(market, native, model, *, profile=False, graph_cell_budget=None):
     engine=PineRuntime(source.decode(),feeds=feeds,allow_future=True,chart_symbol=BTC,chart_timeframe="5",
                        chart_standard=True,symbol_mintick=.01,symbol_pointvalue=1,
                        exchange_timezone="Etc/UTC",statement_budget=100_000 if model=="forever" else 10_000,
-                       persistent_cell_budget=budget)
+                       persistent_cell_budget=budget, object_mutation_journal=graph_journal)
     setup_seconds=perf_counter()-compile_started
     logs=[]
     samples=[]
     snapshots=[]
     statements=[]
     graph_peak=None
+    cached_walks=0
     begin=perf_counter()
     for i, chart in enumerate(feeds[(BTC,"5")]):
         sampled=profile and i%128==0
@@ -207,6 +210,7 @@ def run(market, native, model, *, profile=False, graph_cell_budget=None):
                             f"prior committed peak {graph_peak}; {exc}") from exc
         if engine.measure_operations:
             ops = engine.last_operation_counts
+            cached_walks+=bool(ops.get("journal_reused_graph_validation"))
             if graph_peak is None or ops["persistent_graph_cells"] > graph_peak["cells"]:
                 graph_peak=dict(cells=ops["persistent_graph_cells"],
                                 references=ops["persistent_graph_references"],
@@ -226,6 +230,8 @@ def run(market, native, model, *, profile=False, graph_cell_budget=None):
     if model == "forever":
         receipt["persistent_graph"] = {"cell_budget":budget,
             "explicit_budget":graph_cell_budget is not None, "peak_committed":graph_peak}
+    if graph_journal:
+        receipt["object_mutation_journal"]={"enabled":True,"cached_graph_walks_observed":cached_walks}
     if samples:
         values=sorted(samples)
         receipt["sampled_performance"]={
@@ -245,6 +251,7 @@ if __name__=="__main__":
     p.add_argument("market",type=Path)
     p.add_argument("native",type=Path)
     p.add_argument("--profile",action="store_true")
+    p.add_argument("--graph-journal",action="store_true",help="opt-in shallow mutation transactions; graph limits remain enforced")
     p.add_argument("--origin-repeat",type=Path,help="also verify dedicated native origin capture for Forever")
     p.add_argument("--graph-cell-budget",type=int,
                    help="explicit bounded persistent graph cap for isolated offline Forever parity only")
@@ -260,7 +267,7 @@ if __name__=="__main__":
             p.error(str(exc))
     native=a.native.read_bytes()
     origin=verify_forever_origin(native,a.origin_repeat.read_bytes()) if a.origin_repeat else None
-    result=run(a.market.read_bytes(),native,a.model,profile=a.profile,graph_cell_budget=a.graph_cell_budget)
+    result=run(a.market.read_bytes(),native,a.model,profile=a.profile,graph_cell_budget=a.graph_cell_budget,graph_journal=a.graph_journal)
     if origin is not None:
         result["native_origin_proof"]=origin
     print(json.dumps(result,indent=2,default=str))

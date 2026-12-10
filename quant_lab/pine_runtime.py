@@ -23,7 +23,9 @@ from pine_primitives import (COLOR_CONSTANTS, INPUT_NAMES, MISSING, PineColor,
                              timeframe_seconds, parse_timestamp)
 from pine_mtf import FixedTimeframeFeed, IncrementalFixedFeed, TimedValue
 from pine_session_feed import ObservedTimeframeFeed, ObservedValue
-from pine_graph import DEFAULT_PERSISTENT_CELLS, PineObject, check_cell_budget, object_ids
+from pine_graph import (DEFAULT_PERSISTENT_CELLS, PineObject, check_cell_budget,
+                        object_ids, persistence_root_ids)
+from pine_object_journal import ObjectMutationJournal
 from pine_request_receipt import capture as capture_request
 from pine_feed_context import FeedIdentity, RequestContext, RequestObservation, raw_observation
 from pine_ta_extended import DYNAMIC_EXTREMA, make_ta_call
@@ -154,7 +156,7 @@ class PineRuntime:
                  allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None, right_visible_bar_time=None,
                  statement_budget=10000, observed_feeds=None, observed_chart=False, audit_requests=False,
                  verified_protective_stop_grid=False, audit_strategy=False, diagnostic_equity_sizing=None, verified_bracket_limit_float_noise=False, margin_policy=None,
-                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, _program=None, _probe=None):
+                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, object_mutation_journal=False, _program=None, _probe=None):
         self.program = compile_pine(source) if _program is None else _program
         self._numeric_literals = {}
         self.measure_operations=False
@@ -165,6 +167,12 @@ class PineRuntime:
             raise PineError("statement_budget must be in [1000,100000]")
         self.statement_budget=statement_budget
         self._persistent_cell_budget=check_cell_budget(persistent_cell_budget)
+        if type(object_mutation_journal) is not bool or (object_mutation_journal and _probe is not None):
+            raise PineError("object_mutation_journal requires a standalone runtime and bool")
+        self._object_mutation_journal=object_mutation_journal
+        self._committed_reference_ids=set()
+        self._committed_graph_stats=None
+        self._committed_graph_roots=None
         self._probe=_probe
         self.probe_value=None
         if type(audit_requests) is not bool:
@@ -418,7 +426,19 @@ class PineRuntime:
         if measured is not None:
             from time import perf_counter
             snapshot_started=perf_counter()
-        persistent = deepcopy(self.persistent)
+        journal = None
+        if self._object_mutation_journal:
+            # A trusted host can deepcopy the VM for an in-memory Replay
+            # checkpoint. Python objects are newly allocated in that clone,
+            # so integer identity metadata must be re-derived before writes.
+            roots=persistence_root_ids(self.persistent.values())
+            if roots != self._committed_graph_roots:
+                stats={}
+                self._committed_reference_ids=object_ids(
+                    self.persistent.values(), cell_budget=self._persistent_cell_budget, stats=stats)
+                self._committed_graph_roots, self._committed_graph_stats=roots, stats
+            journal=ObjectMutationJournal(self._committed_reference_ids)
+        persistent = deepcopy(self.persistent) if journal is None else self.persistent.copy()
         intrabar = deepcopy(self.intrabar)
         if measured is not None:
             measured["root_snapshot_seconds"]=perf_counter()-snapshot_started
@@ -861,6 +881,11 @@ class PineRuntime:
                 for n,receipt in saved.items():
                     restore_binding(n,receipt)
 
+        def dispatch_collection(dispatch, method, receiver, *args):
+            if journal is not None:
+                journal.record_collection(receiver, method)
+            return dispatch(method, receiver, *args)
+
         def invoke_postfix(obj,method,pos,kws,t):
             if ("method",method) in self.functions:
                 result=user_invoke(self.functions[("method",method)],(obj,*pos),kws,t,fallback=True)
@@ -876,10 +901,10 @@ class PineRuntime:
                 if isinstance(obj,PineObject) and method=="copy" and not pos:
                     return PineObject(obj.kind,dict(obj.fields))
                 if isinstance(obj,PineMap):
-                    return dispatch_map(method,obj,*pos)
+                    return dispatch_collection(dispatch_map, method,obj,*pos)
                 if isinstance(obj,PineMatrix):
-                    return dispatch_matrix(method,obj,*pos)
-                return dispatch_array(method,obj,*pos)
+                    return dispatch_collection(dispatch_matrix, method,obj,*pos)
+                return dispatch_collection(dispatch_array, method,obj,*pos)
             except PineCollectionError as error:
                 raise t.error(str(error)) from error
 
@@ -1192,7 +1217,7 @@ class PineRuntime:
                 if kws or not pos:
                     raise t.error("requires positional tabular receiver and arguments")
                 try:
-                    return (dispatch_map if name=="map" else dispatch_matrix)(op,pos[0],*pos[1:])
+                    return dispatch_collection(dispatch_map if name=="map" else dispatch_matrix, op,pos[0],*pos[1:])
                 except PineCollectionError as error:
                     raise t.error(str(error)) from error
             if tag == "tuple":
@@ -1265,7 +1290,7 @@ class PineRuntime:
                         if kws:
                             raise t.error("named tabular method arguments are not implemented")
                         try:
-                            return (dispatch_map if isinstance(obj,PineMap) else dispatch_matrix)(method,obj,*pos)
+                            return dispatch_collection(dispatch_map if isinstance(obj,PineMap) else dispatch_matrix, method,obj,*pos)
                         except PineCollectionError as error:
                             raise t.error(str(error)) from error
             if tag == "array_ctor":
@@ -1319,14 +1344,14 @@ class PineRuntime:
                         return construct_array(method, None, *v, reference_type=ref_type)
                     if not v:
                         raise t.error("array call needs its receiver")
-                    return dispatch_array(method, v[0], *v[1:])
+                    return dispatch_collection(dispatch_array, method, v[0], *v[1:])
                 if "." in name:
                     receiver, method = name.rsplit(".",1)
                     if receiver.split(".",1)[0] in current:
                         obj=field_value(receiver,t)
                         if isinstance(obj,PineObject) and method=="copy" and not v:
                             return PineObject(obj.kind,dict(obj.fields))
-                        return dispatch_array(method, obj, *v)
+                        return dispatch_collection(dispatch_array, method, obj, *v)
             except PineCollectionError as error:
                 raise t.error(str(error)) from error
             if name == "plot":
@@ -1573,12 +1598,17 @@ class PineRuntime:
                     value=binary(s.mode[0],obj.fields[field],value,s.token)
                 if isinstance(obj,PineChartPoint):
                     try:
+                        if journal is not None:
+                            journal.record_fields(obj)
                         obj.set_field(field,value)
                     except PineDrawingError as err:
                         raise s.token.error(str(err)) from err
                 else:
                     spec=next(f for f in self.schema[obj.kind] if f.name==field)
-                    obj.fields[field]=typed(value,spec.dtype,s.token)
+                    value=typed(value,spec.dtype,s.token)
+                    if journal is not None:
+                        journal.record_fields(obj)
+                    obj.fields[field]=value
                 return
             if s.mode in {"=", "var", "varip", "const"}:
                 cache=("local",tuple(callsites),s.token.line,s.token.column) if local else key
@@ -1748,14 +1778,24 @@ class PineRuntime:
         try:
             block(self.program.statements)
             probe_result=evaluate(self._probe) if self._probe is not None else None
-            graph_stats={} if measured is not None else None
-            persistent_ids=object_ids(persistent.values(), cell_budget=self._persistent_cell_budget,
-                                      stats=graph_stats)
+            graph_stats={} if measured is not None or journal is not None else None
+            if journal is not None:
+                graph_roots=persistence_root_ids(persistent.values())
+                reuse_graph=(graph_roots==self._committed_graph_roots and
+                             journal.preserves_topology())
+            else:
+                reuse_graph=False
+            if reuse_graph:
+                persistent_ids=self._committed_reference_ids
+                graph_stats=self._committed_graph_stats
+            else:
+                persistent_ids=object_ids(persistent.values(), cell_budget=self._persistent_cell_budget,
+                                          stats=graph_stats)
             # An empty bank cannot share identity; persistent still undergoes
             # the complete resource/depth validation, even in historical replay.
             if intrabar and not persistent_ids.isdisjoint(object_ids(intrabar.values())):
                 raise PineError("sharing a reference across var and varip is not implemented")
-            if graph_stats is not None:
+            if measured is not None:
                 measured["persistent_graph_cells"]=graph_stats["cells"]
                 measured["persistent_graph_references"]=graph_stats["references"]
             if any(isinstance(item,PineObject) for value in intrabar.values()
@@ -1771,11 +1811,23 @@ class PineRuntime:
                     strategy_receipt = StrategyStepReceipt(bar.time, bar.time_close, evaluation,
                                 broker.snapshot(*self._strategy_post_fill_cursor))
         except Exception:
+            if journal is not None:
+                journal.rollback()
             if drawing_previous is not None:
                 self.drawings.restore(drawing_previous)
             if table_previous is not None:
                 self.tables.restore(table_previous)
             raise
+        if journal is not None:
+            if measured is not None:
+                measured["journal_written_containers"]=len(journal)
+                measured["journal_reused_graph_validation"]=reuse_graph
+            if confirmed:
+                self._committed_reference_ids=persistent_ids
+                self._committed_graph_roots=graph_roots
+                self._committed_graph_stats=graph_stats
+            else:
+                journal.rollback()
         if confirmed:
             if broker is not None:
                 self.broker=broker

@@ -82,6 +82,21 @@ def check_cell_budget(value):
     return value
 
 
+def persistence_root_ids(values):
+    """Ordered roots as the depth/cell validator visits them (including aliases)."""
+    return tuple(id(child) for child in values if isinstance(child, _REFERENCE_TYPES))
+
+
+def same_persistence_topology(before, after):
+    """Does a written cell container preserve count and reference walk order?"""
+    if len(before) != len(after):
+        return False
+    prior = before.values() if type(before) is dict else before
+    current = after.values() if type(after) is dict else after
+    return all(a is b or (not isinstance(a, _REFERENCE_TYPES) and
+                         not isinstance(b, _REFERENCE_TYPES)) for a, b in zip(prior, current))
+
+
 def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
     """Validate one persistence bank without materializing scalar work items.
 

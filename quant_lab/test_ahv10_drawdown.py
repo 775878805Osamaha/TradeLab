@@ -1,9 +1,10 @@
 """Synthetic, narrow test cases; no private bars or trades are embedded."""
 from decimal import Decimal as D
+from types import SimpleNamespace
 import unittest
 
 from ahv10_acceptance import AcceptanceError, Bar
-from ahv10_drawdown import compare_intrabar_drawdown
+from ahv10_drawdown import compare_intrabar_drawdown, compare_native_drawdown_prefix
 
 
 def b(n,o,h,l,c):
@@ -62,3 +63,18 @@ class IntrabarDrawdownScope(unittest.TestCase):
             compare_intrabar_drawdown(bars,case(8,-2,2))
         with self.assertRaisesRegex(AcceptanceError,"missing audited margin node"):
             compare_intrabar_drawdown(bars,case(8,-2,2,action="margin_call"))
+
+    def test_prefix_retains_maximum_on_flat_bars_and_reports_native_difference(self):
+        bars = [b(0, 10, 20, 1, 10), b(1, 10, 11, 4, 10), b(2, 9, 10, 8, 9)]
+        receipt = compare_intrabar_drawdown(bars, case(7, -3, 3), include_prefix=True)
+        self.assertEqual(receipt["ohlc_prefix_max_drawdown"], (D(0), D(3), D(3)))
+        rows = [SimpleNamespace(index=i, open_ms=bar.time, close_ms=bar.time_close,
+                                values={"native_max_drawdown": value})
+                for i, (bar, value) in enumerate(zip(bars, (0, 2, 3)))]
+        comparison = compare_native_drawdown_prefix(rows, bars, receipt)
+        self.assertEqual((comparison["matches"], comparison["differences"]), (2, 1))
+        self.assertEqual(comparison["first_difference"]["index"], 1)
+        self.assertFalse(comparison["native_tick_path_observed"])
+        rows[-1].close_ms += 1
+        with self.assertRaisesRegex(AcceptanceError, "alignment"):
+            compare_native_drawdown_prefix(rows, bars, receipt)

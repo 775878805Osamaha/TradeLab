@@ -1,0 +1,141 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+/// Private process-backed causal Replay transport. Not registered in TradeLab.
+///
+/// Intended for opted-in host/native experiments. Android needs a separately
+/// verified process launcher and packaging; this does not ship either.
+final class PineReplayProcess {
+  PineReplayProcess._(this._process, this.commandTimeout) {
+    _responses = StreamIterator(
+      _process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+    );
+    // Drain stderr to prevent a blocked child. Don't forward private diagnostics.
+    unawaited(_process.stderr.drain<void>());
+  }
+
+  static Future<PineReplayProcess> start({
+    required String executable,
+    required List<String> arguments,
+    Map<String, String> environment = const {},
+    Duration commandTimeout = const Duration(seconds: 45),
+  }) async {
+    if (commandTimeout <= Duration.zero) {
+      throw ArgumentError.value(commandTimeout, 'commandTimeout');
+    }
+    final process = await Process.start(
+      executable,
+      List<String>.of(arguments),
+      environment: Map<String, String>.of(environment),
+      includeParentEnvironment: false,
+      runInShell: false,
+    );
+    return PineReplayProcess._(process, commandTimeout);
+  }
+
+  final Process _process;
+  final Duration commandTimeout;
+  late final StreamIterator<String> _responses;
+  Future<void> _tail = Future<void>.value();
+  Future<void>? _shutdown;
+  int _generation = 0;
+  bool _closed = false;
+  int _queued = 0;
+
+  Future<Map<String, Object?>> open({
+    required Map<String, Object?> series,
+    required List<Map<String, Object?>> scripts,
+    int stride = 128,
+    int checkpoints = 4,
+  }) => _command('open', {
+    'series': series,
+    'scripts': scripts,
+    'stride': stride,
+    'checkpoints': checkpoints,
+  });
+
+  Future<Map<String, Object?>> seek(int cursor) =>
+      _command('seek', {'cursor': cursor});
+
+  Future<Map<String, Object?>> forward() => _command('forward');
+  Future<Map<String, Object?>> backward() => _command('backward');
+  Future<Map<String, Object?>> pause() => _command('pause');
+  Future<Map<String, Object?>> resume(double speed) =>
+      _command('resume', {'speed': speed});
+  Future<Map<String, Object?>> poll({int maxSteps = 32}) =>
+      _command('poll', {'max_steps': maxSteps});
+  Future<Map<String, Object?>> closeSession() => _command('close');
+
+  Future<Map<String, Object?>> _command(
+    String command, [
+    Map<String, Object?> fields = const {},
+  ]) {
+    if (_closed || _queued >= 32) {
+      return Future.error(StateError('Replay process closed or queue full'));
+    }
+    // Copy input at submission. Generation cannot be captured until dispatch.
+    final payload = jsonEncode(fields);
+    _queued++;
+    final result = _tail.then((_) async {
+      if (_closed) throw StateError('Replay process is closed');
+      final frame =
+          '{"version":1,"command":"$command",'
+          '"generation":$_generation${payload.length > 2 ? ',${payload.substring(1)}' : '}'}\n';
+      if (utf8.encode(frame).length > 16 * 1024 * 1024 + 1) {
+        throw ArgumentError('Replay frame exceeds transport limit');
+      }
+      try {
+        _process.stdin.write(frame);
+        await _process.stdin.flush().timeout(commandTimeout);
+        final found = await _responses.moveNext().timeout(commandTimeout);
+        if (!found) throw StateError('Replay process ended without a reply');
+        final raw = jsonDecode(_responses.current);
+        if (raw is! Map<String, dynamic> ||
+            raw['version'] != 1 ||
+            raw['ok'] is! bool ||
+            raw['generation'] is! int) {
+          throw const FormatException('Invalid Replay response envelope');
+        }
+        final generation = raw['generation'] as int;
+        final changed =
+            raw['ok'] == true && (command == 'open' || command == 'close');
+        if (generation != _generation + (changed ? 1 : 0)) {
+          throw const FormatException('Invalid Replay response generation');
+        }
+        _generation = generation;
+        return Map<String, Object?>.unmodifiable(raw);
+      } on Object {
+        // Responses are ordered; after timeout or corrupted framing this
+        // pipe is not reusable. The caller can reopen inputs on a fresh child.
+        await dispose();
+        rethrow;
+      }
+    });
+    _tail = result.then<void>(
+      (_) {
+        _queued--;
+      },
+      onError: (Object _, StackTrace __) {
+        _queued--;
+      },
+    );
+    return result;
+  }
+
+  /// Stops the process, also cancelling any in-flight execution. Checkpoints
+  /// belong to the process; reopen and seek on a new transport after a crash.
+  Future<void> dispose() => _shutdown ??= _dispose();
+
+  Future<void> _dispose() async {
+    _closed = true;
+    _process.kill();
+    await _responses.cancel();
+    try {
+      await _process.exitCode.timeout(const Duration(seconds: 2));
+    } on TimeoutException {
+      _process.kill(ProcessSignal.sigkill);
+      await _process.exitCode.timeout(const Duration(seconds: 2));
+    }
+  }
+}

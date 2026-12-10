@@ -64,3 +64,97 @@ class OfflineIntervalTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["disconnect_interval"]["requested_seconds"], 18)
         self.assertTrue(result["disconnect_interval"]["no_quote_before_reconnect"])
         self.assertTrue(result["reconnect_verified"])
+
+
+class SnapshotRecoveryTest(unittest.IsolatedAsyncioTestCase):
+    async def test_timeout_retries_same_route_and_retains_diff_receive_times(self):
+        import asyncio
+        import json
+        from binance_stability import fetch_snapshot_buffered
+        from spot_feed import SpotDepthGate
+
+        gate = SpotDepthGate("BTCUSDT")
+        generation = gate.begin()
+        snapshot = {"lastUpdateId": 103, "bids": [["100","1"]], "asks": [["101","1"]]}
+
+        def diff(seq):
+            return {"e": "depthUpdate", "s": "BTCUSDT", "U": seq, "u": seq,
+                    "E": 900 + seq, "b": [], "a": []}
+
+        stream = asyncio.Queue()
+        for seq in (102, 103, 104, 105):
+            stream.put_nowait(json.dumps(diff(seq)))
+        stream.recv = stream.get
+        attempts, calls, sleeps = [], [], []
+
+        async def request():
+            self.assertIsNone(gate.quote(now_ms=1001))
+            calls.append(None)
+            if len(calls) == 1:
+                raise TimeoutError()
+            await asyncio.sleep(0)
+            return snapshot
+
+        async def pause(seconds):
+            sleeps.append(seconds)
+            await asyncio.sleep(0)
+
+        times = iter((1002, 1003, 1004, 1005))
+        data, wire = await fetch_snapshot_buffered(
+            stream, (json.dumps(diff(101)), 1001), attempts, snapshot=request,
+            pause=pause, clock=lambda: next(times))
+        self.assertEqual(data, snapshot)
+        self.assertEqual(sleeps, [.25])
+        self.assertEqual([x["status"] for x in attempts], ["failed", "received"])
+        self.assertTrue(gate.snapshot(generation, data, received_at_ms=1005))
+        self.assertIsNone(gate.quote(now_ms=1005))
+        # Test the real gate in order across both buffered (if any) and the
+        # still-live stream; no old quote before the bridging diff.
+        while not stream.empty():
+            wire.append((await stream.get(), next(times)))
+        self.assertEqual([gate.update(generation, json.loads(raw), received_at_ms=receipt)
+                          for raw, receipt in wire],
+                         ["old_update", "old_update", "duplicate", "applied", "applied"])
+        self.assertEqual(gate.quote(now_ms=1005).sequence, 105)
+
+    async def test_policy_and_malformed_responses_are_not_retried(self):
+        import asyncio
+        from urllib.error import HTTPError
+        from binance_stability import fetch_snapshot_buffered
+
+        async def no_receive():
+            await asyncio.Event().wait()
+
+        for failure in (HTTPError("https://example.invalid", 429, "limit", None, None),
+                        HTTPError("https://example.invalid", 451, "blocked", None, None),
+                        HTTPError("https://example.invalid", 503, "busy", {"Retry-After": "10"}, None),
+                        ValueError("malformed snapshot")):
+            attempts = []
+            async def request():
+                raise failure
+            stream = type("Stream", (), {"recv": staticmethod(no_receive)})()
+            with self.assertRaises(type(failure)):
+                await fetch_snapshot_buffered(stream, ("first", 1), attempts, snapshot=request)
+            self.assertEqual(len(attempts), 1)
+
+    async def test_buffer_pressure_never_publishes_snapshot(self):
+        import asyncio
+        from binance_stability import fetch_snapshot_buffered
+
+        stopped = asyncio.Event()
+        started = asyncio.Event()
+        async def request():
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        async def receive():
+            await started.wait()
+            return "next"
+
+        stream = type("Stream", (), {"recv": staticmethod(receive)})()
+        with self.assertRaisesRegex(RuntimeError, "buffer limit"):
+            await fetch_snapshot_buffered(stream, ("first", 1), [], snapshot=request, buffer_limit=2)
+        self.assertTrue(stopped.is_set())

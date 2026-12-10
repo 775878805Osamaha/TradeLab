@@ -2,7 +2,8 @@
 
 One open entry at a time (pyramiding=1); deliberately accepts at most one
 uncancelled market order per script evaluation. Bar-close evaluations only.
-One flat price entry may be pending in the next-bar, no-margin profile.
+One flat price entry may be pending in the no-margin profile. A standalone
+limit can be modified without reusing earlier price movement.
 No routing or intrabar script recalculation. Margin is an opt-in research profile.
 Semantics: https://www.tradingview.com/pine-script-docs/concepts/strategies/
 """
@@ -430,7 +431,10 @@ class PineBroker:
         sign = 1 if direction == "long" else -1
         sizing = self.config.diagnostic_equity_sizing
         explicit = None if qty is None else _number(qty, "entry qty")
-        if self._price_entry is not None:
+        previous = self._price_entry
+        if previous is not None and not (
+                previous.id == name and previous.side == ("buy" if sign > 0 else "sell")
+                and previous.kind == "limit" and limit is not None and stop is None):
             raise PineBrokerError("cancel the pending price entry before staging another entry")
         if limit is not None or stop is not None:
             if (self.config.margin is not None or sizing is not None or self._pending is not None
@@ -439,7 +443,7 @@ class PineBroker:
             if self.config.process_orders_on_close and (stop is not None or self.config.limit_verification_ticks):
                 raise PineBrokerError("on-close price entries support only limits without verification ticks")
             quantity = self.config.default_qty if explicit is None else explicit
-            return self._stage_price_entry(name, sign, quantity, limit, stop)
+            return self._stage_price_entry(name, sign, quantity, limit, stop, previous)
         if self._position and self._position.direction == sign:
             return False
         if qty is None and sizing is not None:
@@ -452,7 +456,7 @@ class PineBroker:
             quantity = self.config.default_qty if explicit is None else explicit
         return self._stage(MarketOrder(name, "entry", sign, quantity, self._index))
 
-    def _stage_price_entry(self, name, sign, qty, limit, stop):
+    def _stage_price_entry(self, name, sign, qty, limit, stop, previous):
         # A currently triggered stop is outside the modeled profile.
         s = self._price(stop) if stop is not None else None
         l = self._price(limit) if limit is not None else None
@@ -468,8 +472,12 @@ class PineBroker:
             distance = self.config.tick_size * verify
             _number(l - distance if sign > 0 else l + distance, "limit verification threshold")
         try:
+            # Retain the existing order's identity and original submission bar.
+            # This stage is after the current bar's matching and therefore
+            # cannot match an amended price against prior intrabar extremes.
+            submitted = previous.submitted_bar if previous is not None else self._index
             order = PriceOrder(name, "buy" if sign > 0 else "sell", kind, qty,
-                               self._index, limit=l, stop=s)
+                               submitted, limit=l, stop=s)
         except PriceOrderError as err:
             raise PineBrokerError(str(err)) from err
         self._price_entry = order

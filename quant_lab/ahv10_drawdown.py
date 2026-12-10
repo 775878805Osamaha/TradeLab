@@ -25,7 +25,8 @@ def marks(c):
     return [("open",opening),*path,("close",close)], high-opening==opening-low
 
 
-def compare_intrabar_drawdown(bars, receipt, *, starting_equity=10000, point_value=1):
+def compare_intrabar_drawdown(bars, receipt, *, starting_equity=10000, point_value=1,
+                              include_prefix=False):
     """Apply observed fills only, evaluating adverse ticks up to each exit.
 
     Uses the highest previously realized cash equity at trade entry and
@@ -67,6 +68,7 @@ def compare_intrabar_drawdown(bars, receipt, *, starting_equity=10000, point_val
     last_bar=-1
     tick_count=0
     used_margins=set()
+    prefix_updates = {} if include_prefix else None
     for f in entries:
         entry=f["filled_bar"]
         legs=exits.pop(entry,())
@@ -96,6 +98,8 @@ def compare_intrabar_drawdown(bars, receipt, *, starting_equity=10000, point_val
             dd=before_peak-cash-sign*qty*(mark-price)*pv
             if dd>maximum:
                 maximum=dd
+                if prefix_updates is not None:
+                    prefix_updates[index] = dd
                 argmax={"entry_bar":entry,"bar":index,"time":bars[index].time,
                          "node":node,"sample_phase":phase,"price":mark,
                          "previous_peak":before_peak,"realized_cash":cash,"open_quantity":qty}
@@ -141,7 +145,54 @@ def compare_intrabar_drawdown(bars, receipt, *, starting_equity=10000, point_val
         require(qty==0 and not by_bar,"position remains open after last exit")
     require(not exits and used_margins==set(margin_nodes),"unpaired closed leg or margin snapshot")
     native=dh(receipt["strategy_tester_summary"]["full_strategy_tester_max_drawdown_intrabar"])
-    return {"method":"prior_closed_equity_peak_and_open_contracts_on_clipped_ohlc_path",
+    output = {"method":"prior_closed_equity_peak_and_open_contracts_on_clipped_ohlc_path",
             "local":maximum,"native_workbook":native,"difference":maximum-native,
             "match_within_display":abs(maximum-native)<=D(".005"),"positions":len(entries),
             "samples":tick_count,"maximum_at":argmax,"native_tick_path_observed":False}
+
+    if prefix_updates is not None:
+        maximum = D(0)
+        prefix = []
+        for index in range(len(bars)):
+            maximum = prefix_updates.get(index, maximum)
+            prefix.append(maximum)
+        output["ohlc_prefix_max_drawdown"] = tuple(prefix)
+    return output
+
+
+def compare_native_drawdown_prefix(native, bars, reconstructed, *, tolerance=D("1e-8")):
+    """Compare cumulative maxima published at confirmed evaluation, not ticks.
+
+    Local values are derived from the independently reconstructed OHLC/ledger
+    route. Disagreement is recorded, never repaired or omitted. Both the times
+    and the complete zero-based capture matter because the maxima are cumulative.
+    """
+    values = reconstructed["ohlc_prefix_max_drawdown"]
+    require(reconstructed.get("native_tick_path_observed") is False and
+            len(native) == len(bars) == len(values) and bool(native),
+            "cumulative drawdown comparison requires a complete OHLC reconstruction")
+    require(tolerance.is_finite() and tolerance >= 0, "invalid drawdown comparison tolerance")
+    matches = 0
+    first_difference = None
+    maximum_absolute_difference = D(0)
+    previous = D(0)
+    for index, (row, bar, candidate) in enumerate(zip(native, bars, values)):
+        require((row.index, row.open_ms, row.close_ms) == (index, bar.time, bar.time_close),
+                "native drawdown prefix candle alignment differs")
+        actual = dh(row.values["native_max_drawdown"])
+        require(actual >= 0 and actual >= previous - tolerance,
+                "invalid native cumulative drawdown progression")
+        previous = actual
+        delta = dh(candidate) - actual
+        maximum_absolute_difference = max(maximum_absolute_difference, abs(delta))
+        if abs(delta) <= tolerance:
+            matches += 1
+        elif first_difference is None:
+            first_difference = {"index":index, "time":bar.time, "native":actual,
+                                "ohlc_reconstruction":candidate, "difference":delta}
+    return {
+        "checked":len(native), "matches":matches, "differences":len(native)-matches,
+        "first_difference":first_difference, "maximum_absolute_difference":maximum_absolute_difference,
+        "tolerance":tolerance, "native_tick_path_observed":False,
+        "scope":"native_confirmed_cumulative_max_vs_local_ohlc_and_ledger_reconstruction",
+    }

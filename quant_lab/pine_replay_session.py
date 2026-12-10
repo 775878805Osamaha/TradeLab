@@ -1,0 +1,216 @@
+"""Offline causal replay with bounded in-process checkpoints.
+
+A session owns a fixed market universe and immutable source bars. Checkpoints
+are not serialized or accepted from callers. A symbol/resolution change must
+open a new session with that dataset and an independently chosen cursor.
+"""
+from copy import deepcopy
+from dataclasses import dataclass
+from itertools import islice
+from time import monotonic
+
+from pine_feed_context import RequestContext
+from pine_frontend import PineError, compile_pine
+from pine_runtime import PineRuntime, valid_bar
+
+
+def _fork_engine(engine):
+    """Fork an owned runtime without duplicating frozen feeds/drawing traces."""
+    memo = {id(engine.program): engine.program, id(engine._plot_owner): engine._plot_owner}
+    for feed in engine.feeds.values():
+        memo[id(feed)] = feed
+    for attr in ("drawings", "tables"):
+        store = getattr(engine, attr)
+        if store is not None:
+            memo[id(store)] = store.clone()
+            committed = getattr(engine, "committed_" + attr)
+            if committed is not None:
+                memo[id(committed)] = committed
+    for child, _ in engine.remote_contexts.values():
+        memo[id(child)] = _fork_engine(child)
+    return deepcopy(engine, memo)
+
+
+@dataclass(frozen=True)
+class ReplayScript:
+    key: str
+    source: str
+    # Options understood by PineRuntime, including authoritative sealed feeds.
+    options: dict | None = None
+
+
+@dataclass(frozen=True)
+class ReplayFrame:
+    cursor: int                 # closed bars consumed, zero before first bar
+    time_close: int | None
+    scripts: tuple              # (key, TickOutput, confirmed strategy receipt)
+    processed_bars: int         # actual number of source rows evaluated
+    checkpoint_cursor: int | None
+
+
+class ReplayCancelled(PineError):
+    pass
+
+
+class PineReplaySession:
+    """Own one causal replay timeline and up to four independent script instances.
+
+    Dataset-last is fixed relative to the supplied series, not the moving
+    cursor. In particular, this is not equivalent to calling a historical
+    prefix API which marks the last bar of every prefix as dataset-last.
+    """
+
+    def __init__(self, bars, scripts, *, symbol, timeframe, stride=128, max_checkpoints=4, request_context=None):
+        if type(stride) is not int or not 8 <= stride <= 8192:
+            raise PineError("Replay checkpoint interval must be in 8..8192")
+        if type(max_checkpoints) is not int or not 0 <= max_checkpoints <= 8:
+            raise PineError("Replay checkpoint count must be in 0..8")
+        if type(symbol) is not str or not symbol or type(timeframe) is not str or not timeframe:
+            raise PineError("Replay requires a symbol and timeframe")
+        bars = tuple(islice(bars, 100_001))
+        if not 0 < len(bars) <= 100_000 or any(not valid_bar(b) for b in bars):
+            raise PineError("Replay requires 1..100000 valid closed bars")
+        if any(a.time_close > b.time for a, b in zip(bars, bars[1:])):
+            raise PineError("Replay source bars overlap or are unordered")
+        scripts = tuple(islice(scripts, 5))
+        if (not 0 < len(scripts) <= 4 or any(type(s) is not ReplayScript or
+                type(s.key) is not str or not s.key for s in scripts) or
+                len({s.key for s in scripts}) != len(scripts)):
+            raise PineError("Replay requires 1..4 unique script keys")
+        if request_context is not None and (type(request_context) is not RequestContext or request_context.mode != "replay"):
+            raise PineError("a Replay session requires a Replay request context")
+        self._request_context = request_context
+        self._compiled = {}
+        self._config = []
+        for item in scripts:
+            options = deepcopy(item.options or {})
+            if not isinstance(options, dict) or any(type(key) is not str or key.startswith("_") or key in {
+                    "allow_future", "chart_symbol", "chart_timeframe", "right_visible_bar_time",
+                    "persistent_cell_budget", "audit_strategy", "object_mutation_journal"
+            } for key in options):
+                raise PineError("Replay cannot override session-owned runtime settings")
+            if type(item.source) is not str:
+                raise PineError("Replay script source must be text")
+            if item.source not in self._compiled:
+                self._compiled[item.source] = compile_pine(item.source)
+            self._config.append((item.key, item.source, options))
+        self._bars, self._symbol, self._timeframe = bars, symbol, timeframe
+        self._stride, self._limit = stride, max_checkpoints
+        self._checkpoints = {}
+        self._engine = self._new_engines()
+        self._cursor, self._rows = 0, ()
+        self._position_valid = True
+        self._speed, self._next, self._clock_seen = 1.0, None, None
+
+    @property
+    def cursor(self):
+        return self._cursor
+
+    @property
+    def running(self):
+        return self._next is not None
+
+    @property
+    def length(self):
+        return len(self._bars)
+
+    def _new_engines(self):
+        return tuple((key, PineRuntime(source, chart_symbol=self._symbol, chart_timeframe=self._timeframe,
+                                      audit_strategy=True, allow_future=False,
+                                      _program=self._compiled[source], **opts))
+                     for key, source, opts in self._config)
+
+    def _checkpoint(self, cursor, engines, rows):
+        if not self._limit or cursor % self._stride or cursor in self._checkpoints:
+            return
+        snapshot = tuple((key, _fork_engine(engine)) for key, engine in engines)
+        self._checkpoints[cursor] = (snapshot, rows)
+        # Retain a spread of older cuts instead of all-most-recent neighbors.
+        if len(self._checkpoints) > self._limit:
+            keys = sorted(self._checkpoints)
+            victim = min(range(len(keys) - 1), key=lambda i: keys[i + 1] - (keys[i - 1] if i else 0))
+            del self._checkpoints[keys[victim]]
+
+    def _best(self, target):
+        anchor = max((index for index in self._checkpoints if index <= target), default=0)
+        if self._position_valid and anchor <= self.cursor <= target:
+            return self.cursor, self._engine, self._rows, None
+        if not anchor:
+            return 0, self._new_engines(), (), 0
+        seeds, rows = self._checkpoints[anchor]
+        return anchor, tuple((key, _fork_engine(engine)) for key, engine in seeds), rows, anchor
+
+    def seek(self, target, *, cancelled=None):
+        if type(target) is not int or not 0 <= target <= self.length:
+            raise PineError("Replay seek falls outside its source")
+        if cancelled is not None and cancelled():
+            raise ReplayCancelled("Replay seek cancelled")
+        start, engines, rows, restored = self._best(target)
+        try:
+            for index in range(start, target):
+                if cancelled is not None and cancelled():
+                    raise ReplayCancelled("Replay seek cancelled")
+                bar = self._bars[index]
+                rows = tuple((key, engine.step(bar, mode="replay", dataset_last=index + 1 == self.length,
+                                          request_context=self._request_context),
+                              engine.last_strategy_receipt) for key, engine in engines)
+                self._checkpoint(index + 1, engines, rows)
+        except Exception:
+            # The published frame remains unchanged. Recovery starts at an
+            # owned checkpoint; a runtime half-mutated by failure isn't reused.
+            if engines is self._engine:
+                self._position_valid = False
+            self.pause()
+            raise
+        self._cursor, self._rows, self._engine = target, rows, engines
+        self._position_valid = True
+        if target == self.length:
+            self.pause()
+        return ReplayFrame(target, self._bars[target - 1].time_close if target else None,
+                           deepcopy(rows), target - start, restored)
+
+    def forward(self, **kwargs):
+        return self.seek(min(self.length, self.cursor + 1), **kwargs)
+
+    def backward(self, **kwargs):
+        return self.seek(max(0, self.cursor - 1), **kwargs)
+
+    def drawings(self, key):
+        if not self._position_valid:
+            self.seek(self.cursor)
+        for script, engine in self._engine:
+            if script == key:
+                return [] if engine.drawings is None else engine.drawings.visible()
+        raise PineError("unknown Replay script key")
+
+    def pause(self):
+        self._next = None
+
+    def resume(self, *, now=None, speed=1.0):
+        if type(speed) not in (int, float) or not .25 <= speed <= 32:
+            raise PineError("Replay playback speed must be in 0.25..32")
+        self._speed = speed
+        t = self._clock(now)
+        if self.cursor != self.length:
+            self._next = t + 1 / self._speed
+
+    def _clock(self, now):
+        from math import isfinite
+        t = monotonic() if now is None else now
+        if type(t) not in (int, float) or not isfinite(t) or (
+                self._clock_seen is not None and t < self._clock_seen):
+            raise PineError("Replay playback requires monotonic time")
+        self._clock_seen = t
+        return t
+
+    def play_due(self, *, now=None, max_steps=32, cancelled=None):
+        if type(max_steps) is not int or not 1 <= max_steps <= 128:
+            raise PineError("Replay playback batch must be in 1..128")
+        t = self._clock(now)
+        if self._next is None or t < self._next:
+            return None
+        steps = min(max_steps, 1 + int((t - self._next) * self._speed))
+        frame = self.seek(min(self.cursor + steps, self.length), cancelled=cancelled)
+        if self._next is not None:
+            self._next += steps / self._speed
+        return frame

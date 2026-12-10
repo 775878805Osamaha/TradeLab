@@ -1,0 +1,415 @@
+import '../chart/chart_viewport.dart';
+import '../data/tradelab_data.dart';
+import 'pine_models.dart';
+
+/// Immutable chart data, sourced exclusively from the caller's revealed prefix.
+/// A chart candle deliberately has no time fields: do not infer the session
+/// close from a nominal interval, or replace missing volume with zero.
+final class PineChartCandle {
+  const PineChartCandle(
+    this.candle,
+    this.openUtcMs,
+    this.closeUtcMs, {
+    this.confirmed = true,
+  });
+
+  final TradeCandle candle;
+  final int openUtcMs, closeUtcMs;
+  final bool confirmed;
+
+  PineBar toPineBar() {
+    final c = candle;
+    final volume = c.sourceVolume;
+    if (openUtcMs < 0 ||
+        closeUtcMs <= openUtcMs ||
+        !c.open.isFinite ||
+        !c.high.isFinite ||
+        !c.low.isFinite ||
+        !c.close.isFinite ||
+        c.high < c.low ||
+        c.open < c.low ||
+        c.open > c.high ||
+        c.close < c.low ||
+        c.close > c.high ||
+        volume == null ||
+        !volume.isFinite ||
+        volume < 0) {
+      throw const FormatException('Missing or malformed chart candle');
+    }
+    return PineBar(
+      openUtcMs: openUtcMs,
+      closeUtcMs: closeUtcMs,
+      open: c.open,
+      high: c.high,
+      low: c.low,
+      close: c.close,
+      volume: volume,
+      confirmed: confirmed,
+    );
+  }
+}
+
+enum PineChartDrawingKind { line, box, label }
+
+/// Pixel-space output with its untouched Pine state. The renderer may choose
+/// whether to support a style; it must not interpret a missing style as parity.
+final class PineChartDrawing {
+  const PineChartDrawing(
+    this.id,
+    this.kind,
+    this.x1,
+    this.y1,
+    this.x2,
+    this.y2,
+    this.source,
+  );
+
+  final int id;
+  final PineChartDrawingKind kind;
+  final double x1, y1;
+  final double? x2, y2;
+  final Map<String, Object?> source;
+}
+
+typedef PineChartPlot = ({
+  int barIndex,
+  String title,
+  int ordinal,
+  double x,
+  double? y,
+  bool confirmed,
+});
+
+typedef PineChartEquity = ({
+  int barIndex,
+  String equity,
+  String netProfit,
+  String openProfit,
+});
+
+typedef PineChartFill = ({
+  int barIndex,
+  String orderId,
+  String side,
+  String action,
+  double x,
+  double y,
+  String price,
+  String quantity,
+  String fee,
+});
+
+/// Opt-in, read-only projection against the production chart's transforms.
+/// It has no listeners, widgets, routes or providers on the default chart.
+final class PineChartFrame {
+  PineChartFrame._(
+    List<PineChartDrawing> drawings,
+    List<PineChartPlot> plots,
+    List<PineChartFill> fills,
+    List<Map<String, Object?>> trace,
+    List<int> unmappedDrawingIds,
+    List<PineChartEquity> equity,
+  ) : drawings = List.unmodifiable(drawings),
+      plots = List.unmodifiable(plots),
+      fills = List.unmodifiable(fills),
+      trace = List.unmodifiable(trace),
+      unmappedDrawingIds = List.unmodifiable(unmappedDrawingIds),
+      equity = List.unmodifiable(equity);
+
+  final List<PineChartDrawing> drawings;
+  final List<PineChartPlot> plots;
+  final List<PineChartFill> fills;
+  final List<Map<String, Object?>> trace;
+  final List<int> unmappedDrawingIds;
+  final List<PineChartEquity> equity;
+
+  static PineChartFrame project({
+    required PineResult result,
+    required Iterable<PineChartCandle> revealed,
+    required ChartViewport viewport,
+    required ChartPriceScale priceScale,
+    required double plotWidth,
+  }) {
+    final candles = List<PineChartCandle>.of(revealed);
+    final lastBar = candles.length - 1;
+    if (lastBar < 0 ||
+        result.cursor['bar_index'] != lastBar ||
+        result.cursor['confirmed'] != candles[lastBar].confirmed ||
+        result.cursor['last_committed_open_ms'] !=
+            (candles[lastBar].confirmed
+                ? candles[lastBar].openUtcMs
+                : lastBar > 0
+                ? candles[lastBar - 1].openUtcMs
+                : null)) {
+      throw const FormatException('Pine result does not describe this prefix');
+    }
+    if (result.events.length != result.cursor['updates']) {
+      throw const FormatException('Chart projection requires event output');
+    }
+    return _project(
+      candles,
+      viewport,
+      priceScale,
+      plotWidth,
+      result.drawings.visible,
+      result.drawings.retainedTrace,
+      result.events,
+    );
+  }
+
+  /// Project a persistent worker's current confirmed frame only. This does
+  /// not fabricate a batch digest or imply a plot/fill history. Callers pivot
+  /// to the historical archive when drawing a complete strategy trajectory.
+  static PineChartFrame projectReplayFrame({
+    required Map<String, Object?> reply,
+    required int expectedGeneration,
+    required String scriptKey,
+    required Iterable<PineChartCandle> revealed,
+    required ChartViewport viewport,
+    required ChartPriceScale priceScale,
+    required double plotWidth,
+  }) {
+    final candles = List<PineChartCandle>.of(revealed);
+    final frame = reply['frame'];
+    final allDrawings = reply['drawings'];
+    if (reply['version'] != 1 ||
+        reply['ok'] != true ||
+        reply['generation'] != expectedGeneration ||
+        reply['cursor'] != candles.length ||
+        candles.isEmpty ||
+        !candles.last.confirmed ||
+        frame is! Map<String, Object?> ||
+        frame['cursor'] != candles.length ||
+        frame['time_close'] != candles.last.closeUtcMs ||
+        frame['scripts'] is! List<Object?> ||
+        allDrawings is! Map<String, Object?>) {
+      throw const FormatException(
+        'Replay response does not describe this prefix',
+      );
+    }
+    final scripts = (frame['scripts'] as List<Object?>)
+        .whereType<List<Object?>>()
+        .where((row) => row.length == 3 && row[0] == scriptKey);
+    final items = allDrawings[scriptKey];
+    if (scripts.length != 1 || items is! List<Object?>) {
+      throw const FormatException('No unique matching Replay script');
+    }
+    final script = scripts.single;
+    return _project(
+      candles,
+      viewport,
+      priceScale,
+      plotWidth,
+      items.map(PineDrawing.fromWire),
+      const [],
+      [
+        <String, Object?>{
+          'time': candles.last.openUtcMs,
+          'time_close': frame['time_close'],
+          'tick': script[1],
+          'strategy': script[2],
+        },
+      ],
+      currentOnly: true,
+    );
+  }
+
+  static PineChartFrame _project(
+    List<PineChartCandle> candles,
+    ChartViewport viewport,
+    ChartPriceScale priceScale,
+    double plotWidth,
+    Iterable<PineDrawing> visible,
+    List<Map<String, Object?>> trace,
+    List<Map<String, Object?>> events, {
+    bool currentOnly = false,
+  }) {
+    if (candles.isEmpty ||
+        !plotWidth.isFinite ||
+        plotWidth <= 0 ||
+        !viewport.barWidth.isFinite ||
+        viewport.barWidth <= 0 ||
+        !viewport.scrollBars.isFinite ||
+        !viewport.rightMarginBars.isFinite ||
+        !priceScale.height.isFinite ||
+        priceScale.height <= 0 ||
+        !priceScale.minimum.isFinite ||
+        !priceScale.maximum.isFinite ||
+        priceScale.maximum <= priceScale.minimum) {
+      throw const FormatException('Invalid Pine chart projection bounds');
+    }
+    final indexByTime = <int, int>{};
+    for (var i = 0; i < candles.length; i++) {
+      final c = candles[i];
+      if (i > 0 &&
+              (candles[i - 1].closeUtcMs > c.openUtcMs ||
+                  !candles[i - 1].confirmed) ||
+          c.closeUtcMs <= c.openUtcMs) {
+        throw const FormatException('Chart prefix is out of sequence');
+      }
+      indexByTime[c.openUtcMs] = i;
+    }
+    // Same-bar realtime updates all map to one revealed candle slot.
+    final lastBar = candles.length - 1;
+    double x(int i) => viewport.chartX(
+      index: i,
+      candleCount: candles.length,
+      plotWidth: plotWidth,
+    );
+    final y = priceScale.prepareYForFrame();
+    double? px(Object? coord, Object? xloc) {
+      if (coord is! int) return null;
+      final i = switch (xloc) {
+        'xloc.bar_time' => indexByTime[coord],
+        'xloc.bar_index' => coord,
+        _ => null,
+      };
+      // bar_index is an explicit coordinate (including deliberate future
+      // projection); unknown bar_time must never snap to a different candle.
+      return i == null ? null : x(i);
+    }
+
+    double? priceY(Object? v) {
+      if (v is! num || !v.isFinite) return null;
+      if (priceScale.usesLogarithmic && v <= 0) return null;
+      final coord = y(v.toDouble());
+      return coord.isFinite ? coord : null;
+    }
+
+    final drawings = <PineChartDrawing>[];
+    final unmapped = <int>[];
+    // Use the authoritative visible set, not the retained trace. History may be
+    // truncated, or contain snapshots superseded by a delete or rollback.
+    for (final drawing in visible) {
+      final v = drawing.values;
+      final id = v['id'] as int;
+      final (kind, x1Key, y1Key, x2Key, y2Key) = switch (drawing.kind) {
+        'line' => (PineChartDrawingKind.line, 'x1', 'y1', 'x2', 'y2'),
+        'box' => (PineChartDrawingKind.box, 'left', 'top', 'right', 'bottom'),
+        'label' => (PineChartDrawingKind.label, 'x', 'y', null, null),
+        _ => throw FormatException('Unsupported drawing: ${drawing.kind}'),
+      };
+      final a = px(v[x1Key], drawing.xloc);
+      final b = priceY(v[y1Key]);
+      final c = x2Key == null ? null : px(v[x2Key], drawing.xloc);
+      final d = y2Key == null ? null : priceY(v[y2Key]);
+      if (a == null ||
+          b == null ||
+          (x2Key != null && (c == null || d == null)) ||
+          kind == PineChartDrawingKind.label && v['yloc'] != 'yloc.price') {
+        unmapped.add(id);
+        continue;
+      }
+      drawings.add(PineChartDrawing(id, kind, a, b, c, d, v));
+    }
+    final plots = <PineChartPlot>[];
+    final fills = <PineChartFill>[];
+    final equity = <PineChartEquity>[];
+    var priorConfirmed = true;
+    var hasFinal = false;
+    var previousEventIndex = currentOnly ? lastBar - 1 : -1;
+    for (var n = 0; n < events.length; n++) {
+      final event = events[n];
+      final tick = event['tick'] as Map<String, Object?>;
+      final i = tick['bar_index'] as int;
+      if (i < 0 ||
+          i > lastBar ||
+          i != (priorConfirmed ? previousEventIndex + 1 : previousEventIndex) ||
+          candles[i].openUtcMs != event['time'] ||
+          candles[i].closeUtcMs != event['time_close']) {
+        throw const FormatException('Pine event is outside its chart context');
+      }
+      previousEventIndex = i;
+      final isConfirmed = tick['confirmed'] as bool;
+      priorConfirmed = isConfirmed;
+      hasFinal = isConfirmed;
+      // Use only the latest full plot snapshot for a given candle. Merely
+      // replacing points by title would leave stale conditional plots visible.
+      if (!isConfirmed && n + 1 < events.length) continue;
+      final occurrences = <String, int>{};
+      for (final row in tick['plots'] as List<Object?>) {
+        final pair = row as List<Object?>;
+        final title = pair[0] as String;
+        final ordinal = occurrences.update(
+          title,
+          (n) => n + 1,
+          ifAbsent: () => 0,
+        );
+        plots.add((
+          barIndex: i,
+          title: title,
+          ordinal: ordinal,
+          x: x(i),
+          y: priceY(pair[1]),
+          confirmed: isConfirmed,
+        ));
+      }
+      final strategy = event['strategy'] as Map<String, Object?>?;
+      final post = strategy?['post_fill'] as Map<String, Object?>?;
+      if (post == null) continue;
+      equity.add((
+        barIndex: i,
+        equity: post['equity'] as String,
+        netProfit: post['netprofit'] as String,
+        openProfit: post['openprofit'] as String,
+      ));
+      for (final raw in post['fills'] as List<Object?>) {
+        final fill = raw as Map<String, Object?>;
+        // A receipt is incremental since the prior post-fill snapshot.
+        // Use the fill bar, not the order submission bar, as the marker.
+        if (fill['filled_bar'] != i) continue;
+        final price = fill['price'] as String;
+        final fy = priceY(double.tryParse(price));
+        if (fy == null) continue;
+        fills.add((
+          barIndex: i,
+          orderId: fill['order_id'] as String,
+          action: fill['action'] as String,
+          side: fill['side'] as String,
+          price: price,
+          quantity: fill['quantity'] as String,
+          fee: fill['fee'] as String,
+          x: x(i),
+          y: fy,
+        ));
+      }
+    }
+    if (previousEventIndex != lastBar ||
+        hasFinal != candles[lastBar].confirmed) {
+      throw const FormatException('Pine events do not reach the chart edge');
+    }
+    return PineChartFrame._(drawings, plots, fills, trace, unmapped, equity);
+  }
+}
+
+const _pinePreviewPalette = <String, int>{
+  'color.aqua': 0xff00bcd4,
+  'color.black': 0xff363a45,
+  'color.blue': 0xff2196f3,
+  'color.fuchsia': 0xffe040fb,
+  'color.gray': 0xff787b86,
+  'color.green': 0xff4caf50,
+  'color.lime': 0xff00e676,
+  'color.maroon': 0xff880e4f,
+  'color.navy': 0xff311b92,
+  'color.olive': 0xff808000,
+  'color.orange': 0xffff9800,
+  'color.purple': 0xff9c27b0,
+  'color.red': 0xfff23645,
+  'color.silver': 0xffb2b5be,
+  'color.teal': 0xff089981,
+  'color.white': 0xffffffff,
+  'color.yellow': 0xfffdd835,
+};
+final _pinePreviewHex = RegExp(r'^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$');
+
+/// Translation of a drawing-wire Pine color into Flutter ARGB.
+/// The source value remains untouched. Unknown or na colors are not painted.
+int? pinePreviewArgb(Object? value) {
+  if (value is! String) return null;
+  if (!_pinePreviewHex.hasMatch(value)) return _pinePreviewPalette[value];
+  final hex = int.parse(value.substring(1), radix: 16);
+  return value.length == 7
+      ? 0xff000000 | hex
+      : ((hex & 0xff) << 24) | (hex >> 8);
+}

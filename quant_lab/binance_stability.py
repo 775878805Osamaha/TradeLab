@@ -1,6 +1,7 @@
 """Bounded opt-in Binance Spot stability probe; no orders or account access."""
 import argparse
 import asyncio, json, math, statistics, time
+from urllib.error import HTTPError, URLError
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -12,6 +13,63 @@ def quantiles(samples):
     return {"p50":round(statistics.median(samples),3),
             "p95":round(sorted(samples)[math.ceil(len(samples)*.95)-1],3),
             "max":round(max(samples),3)}
+
+def _retry_snapshot_error(exc):
+    """Ignore neither provider limits nor permanent transport/protocol errors."""
+    if isinstance(exc, HTTPError):
+        return (exc.code in (408, 500, 502, 503, 504)
+                and (exc.headers is None or "Retry-After" not in exc.headers))
+    if isinstance(exc, URLError):
+        exc = exc.reason
+    return isinstance(exc, (TimeoutError, ConnectionError))
+
+
+async def fetch_snapshot_buffered(stream, first, attempts, *, snapshot=None,
+                                  clock=ms_now, pause=asyncio.sleep, buffer_limit=512):
+    """Keep one ordered/timestamped queue while the same official REST route retries.
+
+    The quote gate remains closed: this function never writes a snapshot into it.
+    One thread performs one request at a time; the stream reader remains active
+    during backoff. No retry for rate limits, auth/geo policy or malformed data.
+    """
+    if snapshot is None:
+        async def snapshot():
+            return await asyncio.to_thread(rest_public, 11)
+
+    async def request():
+        for n in range(2):
+            start = time.monotonic()
+            try:
+                raw = await snapshot()
+            except Exception as exc:
+                attempts.append({"elapsed_ms": (time.monotonic()-start)*1000,
+                                 "status": "failed", **issue(exc)})
+                if n or not _retry_snapshot_error(exc):
+                    raise
+                await pause(.25)
+            else:
+                attempts.append({"elapsed_ms": (time.monotonic()-start)*1000,
+                                 "status": "received"})
+                return raw
+
+    task = asyncio.create_task(request())
+    buffered = [first]
+    try:
+        while not task.done() and len(buffered) < buffer_limit:
+            try:
+                buffered.append((await asyncio.wait_for(stream.recv(), timeout=.25), clock()))
+            except TimeoutError:
+                pass
+        if not task.done():
+            raise RuntimeError("bootstrap buffer limit")
+        return await task, buffered
+    finally:
+        # Always retrieve the result/exception if the stream failed or if the
+        # caller was cancelled before the response arrived.
+        if not task.done():
+            task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+
 
 async def session(gate, hold):
     gen = gate.begin()
@@ -30,18 +88,10 @@ async def session(gate, hold):
                 first_received=ms_now()
                 phase="rest_snapshot"
                 before=time.monotonic()
-                # Continuously stamp receipt while the REST snapshot is being fetched.
-                pending=asyncio.create_task(asyncio.to_thread(rest_public, 23))
-                buffered=[(first,first_received)]
-                try:
-                    while not pending.done() and len(buffered)<512:
-                        try: buffered.append((await asyncio.wait_for(stream.recv(),timeout=0.25),ms_now()))
-                        except TimeoutError: pass
-                    if len(buffered)>=512 and not pending.done():
-                        raise RuntimeError("bootstrap buffer limit")
-                    raw=await pending
-                finally:
-                    if not pending.done(): pending.cancel()
+                report["snapshot_attempts"] = []
+                raw, buffered = await fetch_snapshot_buffered(
+                    stream, (first, first_received), report["snapshot_attempts"])
+                report["buffered_diffs"] = len(buffered)
                 report["snapshot_ms"]=(time.monotonic()-before)*1000
                 report["snapshot_sequence"]=raw["lastUpdateId"]
                 if not gate.snapshot(gen,raw,received_at_ms=ms_now()):
