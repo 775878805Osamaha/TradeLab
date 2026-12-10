@@ -18,7 +18,7 @@ from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_
 from pine_margin import MarginPolicy
 from pine_broker_snapshot import snapshot_broker_for_bar
 from pine_strategy import BrokerSnapshot, PineBroker, PineBrokerError, StrategyConfig
-from pine_primitives import (COLOR_CONSTANTS, INPUT_NAMES, MISSING, PineColor,
+from pine_primitives import (COLOR_CONSTANTS, COLOR_CONSTANTS_V5, INPUT_NAMES, MISSING, PineColor,
                              bind_args, call_color, call_input, call_string,
                              timeframe_seconds, parse_timestamp)
 from pine_mtf import FixedTimeframeFeed, IncrementalFixedFeed, TimedValue
@@ -26,6 +26,7 @@ from pine_session_feed import ObservedTimeframeFeed, ObservedValue
 from pine_compact_fields import CompactFields
 from pine_graph import (DEFAULT_PERSISTENT_CELLS, PineObject, check_cell_budget,
                         object_ids, persistence_root_ids)
+from pine_graph_index import indexed_object_graph
 from pine_object_journal import ObjectMutationJournal
 from pine_request_receipt import capture as capture_request
 from pine_feed_context import FeedIdentity, RequestContext, RequestObservation, raw_observation
@@ -157,7 +158,7 @@ class PineRuntime:
                  allow_future=False, chart_standard=None, symbol_mintick=None, symbol_pointvalue=None, exchange_timezone=None, symbol_type=None, right_visible_bar_time=None,
                  statement_budget=10000, observed_feeds=None, observed_chart=False, audit_requests=False,
                  verified_protective_stop_grid=False, audit_strategy=False, diagnostic_equity_sizing=None, verified_bracket_limit_float_noise=False, margin_policy=None,
-                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, object_mutation_journal=False, compact_object_storage=False, _program=None, _probe=None):
+                 persistent_cell_budget=DEFAULT_PERSISTENT_CELLS, object_mutation_journal=False, compact_object_storage=False, incremental_graph_validation=False, _program=None, _probe=None):
         self.program = compile_pine(source) if _program is None else _program
         self._v5 = self.program.version == 5
         self._numeric_literals = {}
@@ -172,6 +173,11 @@ class PineRuntime:
         if type(object_mutation_journal) is not bool or (object_mutation_journal and _probe is not None):
             raise PineError("object_mutation_journal requires a standalone runtime and bool")
         self._object_mutation_journal=object_mutation_journal
+        if (type(incremental_graph_validation) is not bool
+                or incremental_graph_validation and not object_mutation_journal):
+            raise PineError("incremental_graph_validation requires the object mutation journal and bool")
+        self._incremental_graph_validation=incremental_graph_validation
+        self._committed_graph_index=None
         if type(compact_object_storage) is not bool:
             raise PineError("compact_object_storage must be bool")
         self._compact_object_storage=compact_object_storage
@@ -408,6 +414,7 @@ class PineRuntime:
                 raise PineError("invalid update of the still-open realtime bar")
         live = mode == "realtime"
         v5 = self._v5
+        palette = COLOR_CONSTANTS_V5 if v5 else COLOR_CONSTANTS
         if v5:
             def condition(value, token):
                 if value is None:
@@ -449,8 +456,14 @@ class PineRuntime:
             roots=persistence_root_ids(self.persistent.values())
             if roots != self._committed_graph_roots:
                 stats={}
-                self._committed_reference_ids=object_ids(
-                    self.persistent.values(), cell_budget=self._persistent_cell_budget, stats=stats)
+                rebuilt=(indexed_object_graph(self.persistent.values(), cell_budget=self._persistent_cell_budget)
+                         if self._incremental_graph_validation else None)
+                if rebuilt is None:
+                    self._committed_graph_index=None
+                    self._committed_reference_ids=object_ids(
+                        self.persistent.values(), cell_budget=self._persistent_cell_budget, stats=stats)
+                else:
+                    self._committed_graph_index, self._committed_reference_ids, stats=rebuilt
                 self._committed_graph_roots, self._committed_graph_stats=roots, stats
             journal=ObjectMutationJournal(self._committed_reference_ids)
         persistent = deepcopy(self.persistent) if journal is None else self.persistent.copy()
@@ -830,6 +843,10 @@ class PineRuntime:
                 if name in POINT_OPERATIONS:
                     return call_chart_point(name,pos,kwargs,bar_index=self.count,bar_time=bar.time)
                 store=drawing_store()
+                if v5 and name == "label.new" and "textcolor" not in kwargs:
+                    point_overload = "point" in kwargs or bool(pos and isinstance(pos[0], PineChartPoint))
+                    if len(pos) < (7 if point_overload else 8):
+                        kwargs["textcolor"] = "color.black"
                 return dispatch_point_drawing(store,name,pos,kwargs,bar_index=self.count,xloc_of=store.xloc_of) if name in POINT_DRAWING_OPERATIONS else store.call(name,pos,kwargs,bar_index=self.count)
             except PineDrawingError as error:
                 raise t.error(str(error)) from error
@@ -1040,8 +1057,8 @@ class PineRuntime:
                     return current["ta.tr"] if "ta.tr" in current else chart_true_range()
                 if e.value in ALERT_FREQUENCIES:
                     return ALERT_FREQUENCIES[e.value]
-                if e.value in COLOR_CONSTANTS:
-                    return COLOR_CONSTANTS[e.value]
+                if e.value in palette:
+                    return palette[e.value]
                 if e.value in MODE_CONSTANTS:
                     return MODE_CONSTANTS[e.value]
                 if e.value in DRAWING_CONSTANTS:
@@ -1063,7 +1080,7 @@ class PineRuntime:
                     name, offset = e.value, evaluate(e.args[0])
                     if type(offset) is not int or not 0 <= offset <= 5000:
                         raise t.error("history offset must be an int in [0, 5000]")
-                constants=COLOR_CONSTANTS if name in COLOR_CONSTANTS else MODE_CONSTANTS if name in MODE_CONSTANTS else DRAWING_CONSTANTS
+                constants=palette if name in palette else MODE_CONSTANTS if name in MODE_CONSTANTS else DRAWING_CONSTANTS
                 if name in constants:
                     return constants[name] if offset<=self.count else None
                 if name not in current:
@@ -1475,13 +1492,35 @@ class PineRuntime:
         frames=[]
         global_values={}
         def bindings_snapshot(key):
-            return tuple(m.get(key,MISSING) for m in (current,types,modes,bank_keys,local_keys))
+            # Read all five binding tables in the existing order. This avoids
+            # a generator allocation per hidden/local binding on user calls.
+            return (current.get(key,MISSING), types.get(key,MISSING),
+                    modes.get(key,MISSING), bank_keys.get(key,MISSING),
+                    local_keys.get(key,MISSING))
+
         def restore_binding(key, state):
-            for m,value in zip((current,types,modes,bank_keys,local_keys),state):
-                if value is MISSING:
-                    m.pop(key,None)
-                else:
-                    m[key]=value
+            value, dtype, mode, bank_key, local_key = state
+            if value is MISSING:
+                current.pop(key,None)
+            else:
+                current[key]=value
+            if dtype is MISSING:
+                types.pop(key,None)
+            else:
+                types[key]=dtype
+            if mode is MISSING:
+                modes.pop(key,None)
+            else:
+                modes[key]=mode
+            if bank_key is MISSING:
+                bank_keys.pop(key,None)
+            else:
+                bank_keys[key]=bank_key
+            if local_key is MISSING:
+                local_keys.pop(key,None)
+            else:
+                local_keys[key]=local_key
+
         def local_binding(key):
             frames[-1][key]=bindings_snapshot(key)
             for m in (types,modes,bank_keys,local_keys):
@@ -1818,12 +1857,23 @@ class PineRuntime:
                              journal.preserves_topology())
             else:
                 reuse_graph=False
+            graph_index=None
+            indexed_this_step=False
             if reuse_graph:
                 persistent_ids=self._committed_reference_ids
                 graph_stats=self._committed_graph_stats
+                graph_index=self._committed_graph_index
             else:
-                persistent_ids=object_ids(persistent.values(), cell_budget=self._persistent_cell_budget,
-                                          stats=graph_stats)
+                indexed=(indexed_object_graph(
+                    persistent.values(), cell_budget=self._persistent_cell_budget,
+                    previous=self._committed_graph_index, dirty=journal.touched_storages())
+                    if self._incremental_graph_validation else None)
+                if indexed is None:
+                    persistent_ids=object_ids(persistent.values(), cell_budget=self._persistent_cell_budget,
+                                              stats=graph_stats)
+                else:
+                    graph_index,persistent_ids,graph_stats=indexed
+                    indexed_this_step=True
             # An empty bank cannot share identity; persistent still undergoes
             # the complete resource/depth validation, even in historical replay.
             if intrabar and not persistent_ids.isdisjoint(object_ids(intrabar.values())):
@@ -1855,10 +1905,13 @@ class PineRuntime:
             if measured is not None:
                 measured["journal_written_containers"]=len(journal)
                 measured["journal_reused_graph_validation"]=reuse_graph
+                measured["indexed_graph_reused_nodes"]=graph_stats.get("indexed_graph_reused_nodes", 0) if indexed_this_step else 0
+                measured["indexed_graph_reshaped_nodes"]=graph_stats.get("indexed_graph_reshaped_nodes", 0) if indexed_this_step else 0
             if confirmed:
                 self._committed_reference_ids=persistent_ids
                 self._committed_graph_roots=graph_roots
                 self._committed_graph_stats=graph_stats
+                self._committed_graph_index=graph_index
             else:
                 journal.rollback()
         if confirmed:

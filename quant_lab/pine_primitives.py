@@ -40,6 +40,14 @@ COLOR_CONSTANTS = {
 }
 
 
+# TradingView v5 -> v6 migration guide specifies these three changed values.
+COLOR_CONSTANTS_V5 = COLOR_CONSTANTS | {
+    "color.red": PineColor.hex("#FF5252"),
+    "color.teal": PineColor.hex("#00897B"),
+    "color.yellow": PineColor.hex("#FFEB3B"),
+}
+
+
 def _numeric(x):
     return (type(x) is int and -(2**63) <= x < 2**63
             or type(x) is float and math.isfinite(x))

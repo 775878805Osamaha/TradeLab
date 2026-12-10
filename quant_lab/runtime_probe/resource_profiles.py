@@ -1,0 +1,133 @@
+"""Experimental host-only resource admission. Never changes Pine graph limits."""
+
+from contextlib import contextmanager
+from dataclasses import dataclass
+from enum import Enum
+from threading import Lock
+
+from pine_graph import DEFAULT_PERSISTENT_CELLS, MAX_PERSISTENT_CELLS
+
+MIB = 1024 ** 2
+KIB = 1024
+
+
+class CapacityError(RuntimeError):
+    """Resource requests are rejected before work starts."""
+
+
+class ProfileName(str, Enum):
+    STANDARD = "standard"
+    HEAVY = "heavy-indicator"
+    ANALYSIS = "isolated-analysis"
+
+
+@dataclass(frozen=True)
+class ResourceEnvelope:
+    """Host-authorized bounds, never accepted from script or wire fields."""
+    name: ProfileName
+    worker_rss_bytes: int
+    cpu_seconds: int
+    wall_seconds: int
+    checkpoint_bytes: int
+    logical_cells: int
+    graph_references: int
+    max_concurrent: int
+
+    def __post_init__(self):
+        if not isinstance(self.name, ProfileName):
+            raise ValueError("expected known resource profile")
+        for value in (self.worker_rss_bytes, self.cpu_seconds, self.wall_seconds,
+                      self.logical_cells, self.graph_references, self.max_concurrent):
+            if type(value) is not int or value <= 0:
+                raise ValueError("resource bounds must be positive integers")
+        if (type(self.checkpoint_bytes) is not int or self.checkpoint_bytes < 0
+                or self.cpu_seconds > self.wall_seconds
+                or self.logical_cells > MAX_PERSISTENT_CELLS
+                or self.graph_references > self.logical_cells
+                or self.max_concurrent > 16):
+            raise ValueError("invalid experimental resource envelope")
+        if self.name is ProfileName.STANDARD and self.logical_cells > DEFAULT_PERSISTENT_CELLS:
+            raise ValueError("standard profile cannot increase the application ceiling")
+
+    @property
+    def reserved_bytes(self):
+        # Conservative additive reservation: owned checkpoint space may be
+        # independent of worker RSS. It is not a claim of double physical use.
+        return self.worker_rss_bytes + self.checkpoint_bytes
+
+
+def experimental_profiles():
+    """Lab calibration candidates, not production defaults or a script override.
+
+    Only existing diagnostic hosts may use the analytical logical envelope.
+    Device limits are checked separately even if a named profile exists.
+    """
+    cap = DEFAULT_PERSISTENT_CELLS
+    return {
+        ProfileName.STANDARD: ResourceEnvelope(ProfileName.STANDARD, 128*MIB, 30, 60, 32*MIB, cap, cap, 4),
+        ProfileName.HEAVY: ResourceEnvelope(ProfileName.HEAVY, 256*MIB, 120, 240, 64*MIB, cap, cap, 2),
+        ProfileName.ANALYSIS: ResourceEnvelope(ProfileName.ANALYSIS, 384*MIB, 1800, 3600, 64*MIB,
+                                               MAX_PERSISTENT_CELLS, MAX_PERSISTENT_CELLS, 1),
+    }
+
+
+@dataclass(frozen=True)
+class DeviceCapacity:
+    available_bytes_for_pine: int
+    max_workers: int
+
+    def __post_init__(self):
+        if (type(self.available_bytes_for_pine) is not int or self.available_bytes_for_pine <= 0
+                or type(self.max_workers) is not int or not 1 <= self.max_workers <= 16):
+            raise ValueError("explicit host capacity required")
+
+
+class Admission:
+    """One supervisor's shared, thread-safe reservations, not OS-wide accounting."""
+
+    def __init__(self, capacity):
+        if type(capacity) is not DeviceCapacity:
+            raise ValueError("device capacity must be owner-configured")
+        self.capacity = capacity
+        self._workers = {}
+        self._reserved = 0
+        self._lock = Lock()
+
+    @property
+    def state(self):
+        with self._lock:
+            return sum(self._workers.values()), self._reserved
+
+    @contextmanager
+    def reserve(self, profile):
+        if type(profile) is not ResourceEnvelope:
+            raise ValueError("resource envelope required")
+        key = profile.name
+        with self._lock:
+            n = self._workers.get(key, 0)
+            if (sum(self._workers.values()) >= self.capacity.max_workers
+                    or n >= profile.max_concurrent
+                    or self._reserved + profile.reserved_bytes > self.capacity.available_bytes_for_pine):
+                raise CapacityError("insufficient configured worker or memory reservation")
+            self._workers[key] = n + 1
+            self._reserved += profile.reserved_bytes
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._workers[key] -= 1
+                self._reserved -= profile.reserved_bytes
+
+
+def evaluate_graph(profile, *, logical_cells, references, checkpoint_bytes=0):
+    """Classify measured host receipts without deleting state or re-counting aliases."""
+    if type(profile) is not ResourceEnvelope:
+        raise ValueError("resource envelope required")
+    dimensions = (
+        ("logical_cells", logical_cells, profile.logical_cells),
+        ("graph_references", references, profile.graph_references),
+        ("checkpoint_bytes", checkpoint_bytes, profile.checkpoint_bytes),
+    )
+    if any(type(actual) is not int or actual < 0 for _, actual, _ in dimensions):
+        raise ValueError("metrics must be nonnegative integers")
+    return tuple(name for name, actual, limit in dimensions if actual > limit)

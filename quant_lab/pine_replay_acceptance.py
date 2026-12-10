@@ -63,7 +63,7 @@ def load_ahv(fixture_dir, extension, source_path):
     return bars, ReplayScript("ahv", source, profile), meta.symbol, meta.timeframe, sha256(raw).hexdigest()
 
 
-def run_ahv(fixture_dir, extension, source_path, *, cold_only=False, progress=None):
+def run_ahv(fixture_dir, extension, source_path, *, cold_only=False, progress=None, trace=False):
     bars, script, symbol, timeframe, source_sha = load_ahv(fixture_dir, extension, source_path)
     report = {"runtime_fingerprint": runtime_fingerprint(), "source_sha256": source_sha,
               "rows": len(bars), "execution": "causal_replay", "future_viewport_override": False}
@@ -102,8 +102,9 @@ def run_ahv(fixture_dir, extension, source_path, *, cold_only=False, progress=No
     session = PineReplaySession(bars, [script], symbol=symbol, timeframe=timeframe,
                                  stride=256, max_checkpoints=8)
     start, start_cpu = perf_counter(), process_time()
-    samples, processed = [], 0
+    samples, seeks, processed = [], [], 0
     for t in targets:
+        prior = session.cursor
         lap = perf_counter()
         frame = session.seek(t)
         samples.append(perf_counter() - lap)
@@ -112,9 +113,17 @@ def run_ahv(fixture_dir, extension, source_path, *, cold_only=False, progress=No
         if candidate != reference[t]:
             raise ValueError(f"checkpoint output differs from uninterrupted causal Replay at cursor {t}")
         processed += frame.processed_bars
+        if trace:
+            # Only bar ordinals/measurement metadata, never output or prices.
+            seeks.append({"prior_cursor": prior, "target": t,
+                          "start_cursor": t - frame.processed_bars,
+                          "checkpoint_cursor": frame.checkpoint_cursor,
+                          "processed_bars": frame.processed_bars,
+                          "elapsed_ms": 1000 * samples[-1],
+                          "cache": list(session.checkpoint_cache)})
         if progress and t >= 300 and len(samples) <= 142:
             progress(f"checkpoint comparisons: {len(samples)}/{len(targets)}")
-    return report | _latency(samples) | {
+    return report | _latency(samples) | ({"seek_trace": seeks} if trace else {}) | {
         "comparison_scope": "checkpointed against uninterrupted causal runtime; not native Replay",
         "closed_operations": closes, "fills": fills, "checkpoint_comparisons": len(targets),
         "matches": len(targets), "processed_bars_for_seeks": processed,
@@ -168,12 +177,13 @@ if __name__ == "__main__":
     for name in ("fixtures", "extension", "source"):
         ahv.add_argument(name, type=Path)
     ahv.add_argument("--cold-only", action="store_true", help="profile seek-to-zero using real frozen feeds")
+    ahv.add_argument("--trace", action="store_true", help="include per-seek ordinals, elapsed time and checkpoint use")
     ict = commands.add_parser("ict")
     ict.add_argument("market", type=Path)
     args = parser.parse_args()
     if args.command == "ahv":
         import sys
-        result = run_ahv(args.fixtures, args.extension, args.source, cold_only=args.cold_only,
+        result = run_ahv(args.fixtures, args.extension, args.source, cold_only=args.cold_only, trace=args.trace,
                          progress=lambda line: print(line, file=sys.stderr, flush=True))
     else:
         result = run_ict(args.market.read_bytes())

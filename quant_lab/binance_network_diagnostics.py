@@ -11,6 +11,8 @@ import urllib.request
 
 TARGETS = {
     "binance_rest": "https://data-api.binance.vision/api/v3/ping",
+    "btc_depth_1000": "https://data-api.binance.vision/api/v3/depth?symbol=BTCUSDT&limit=1000",
+    "eth_depth_1000": "https://data-api.binance.vision/api/v3/depth?symbol=ETHUSDT&limit=1000",
     "binance_ws": "https://data-stream.binance.vision/ws/btcusdt@depth@100ms",
     "https_control": "https://example.com/",
 }
@@ -27,7 +29,9 @@ def classify(m, *, proxied, websocket=False):
     if code:
         if websocket:
             return "ws_upgrade_101" if code==101 else "ws_upgrade_not_accepted"
-        return "https_response_ok" if 200<=code<300 else "https_http_failure"
+        if not 200 <= code < 300:
+            return "https_http_failure"
+        return "https_response_ok" if x in (0,-1) else "https_headers_body_unverified"
     if x in (5,6):
         return "proxy_name_resolution_failure" if x==5 else "target_name_resolution_failure"
     if x in (35,51,60,77):
@@ -54,11 +58,12 @@ def _proxy_configured(host):
 
 def _probe(name, seconds, runner=subprocess.run):
     url=TARGETS[name]
+    started=datetime.now(timezone.utc).isoformat()
     ws=name=="binance_ws"
     proxied=_proxy_configured(url.split("/")[2])
     args=["curl","-q","--silent","--output","/dev/null","--proto","=https",
-          "--connect-timeout",str(seconds),"--max-time",str(seconds+2),
-          "--write-out","%{json}"]
+          "--max-filesize","2000000","--connect-timeout",str(seconds),"--max-time",str(seconds+2),
+          "--write-out","%{json}\n%header{retry-after}"]
     if ws:
         # HTTP 101 confirms the upgrade only. This never verifies payload
         # delivery, sequencing or reconnect; use binance_live_smoke for that.
@@ -68,9 +73,12 @@ def _probe(name, seconds, runner=subprocess.run):
                "--header","Sec-WebSocket-Version: 13","--header","Sec-WebSocket-Key: "+key]
     args.append(url)
     meta={}
+    retry_after=False
     try:
         result=runner(args,capture_output=True,text=True,timeout=seconds+4,check=False)
-        meta=json.loads(result.stdout)
+        metadata_row,_,retry_after_raw=result.stdout.partition("\n")
+        retry_after=bool(retry_after_raw.strip())
+        meta=json.loads(metadata_row)
         if not isinstance(meta,dict):
             raise ValueError("curl diagnostic output not a record")
         meta.setdefault("exitcode",result.returncode)
@@ -84,8 +92,9 @@ def _probe(name, seconds, runner=subprocess.run):
     def number(k,default=0):
         v=meta.get(k,default)
         return v if type(v) in (int,float) else default
-    return {"target":name,"proxy_configured":proxied,"phase":phase,
-            "http_status":number("response_code"),"connect_status":number("http_connect"),
+    return {"target":name,"started_utc":started,"finished_utc":datetime.now(timezone.utc).isoformat(),
+            "proxy_configured":proxied,"phase":phase,"received_bytes":number("size_download"),
+            "retry_after_observed":retry_after,"http_status":number("response_code"),"connect_status":number("http_connect"),
             "curl_exit":number("exitcode",-1),
             "timing_ms":{k:round(number(k)*1000,3) for k in _TIMERS}}
 
@@ -94,7 +103,7 @@ def diagnose(seconds=10):
     if type(seconds) is not int or not 3<=seconds<=30:
         raise ValueError("timeout must be 3 to 30 seconds")
     with ThreadPoolExecutor(max_workers=3) as executor:
-        probes=list(executor.map(lambda name:_probe(name,seconds),TARGETS))
+        probes=list(executor.map(lambda name:_probe(name,seconds),("binance_rest","binance_ws","https_control")))
     return {"checked_utc":datetime.now(timezone.utc).isoformat(),
             "scope":"public_read_only_transport_phases",
             "probes":probes,"no_network_policy_changed":True,
@@ -103,14 +112,39 @@ def diagnose(seconds=10):
                    "Neither a tunnel response nor HTTP 101 verifies market data."}
 
 
+def diagnose_depths(seconds=11, rounds=2, *, probe=_probe):
+    """Small sequential comparison of official depth endpoints; no body retained."""
+    if type(seconds) is not int or not 3<=seconds<=30:
+        raise ValueError("timeout must be 3 to 30 seconds")
+    if type(rounds) is not int or not 1<=rounds<=4:
+        raise ValueError("round count must be 1 to 4")
+    checks=[]
+    names=("btc_depth_1000","eth_depth_1000")
+    # Alternate which symbol goes first to limit order confounding.
+    for index in range(rounds):
+        for name in names[::(-1 if index % 2 else 1)]:
+            row=probe(name,seconds)
+            checks.append({"round":index+1, **row})
+            if (row.get("retry_after_observed")
+                    or row["http_status"] in (401,403,418,429,451)
+                    or row["connect_status"] and not 200 <= row["connect_status"] < 300):
+                return {"scope":"public_binance_depth_transport_only", "probes":checks,
+                        "stopped_on_provider_or_proxy_restriction":True}
+    return {"scope":"public_binance_depth_transport_only", "probes":checks,
+            "stopped_on_provider_or_proxy_restriction":False}
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("receipt",type=Path)
     p.add_argument("--seconds",type=int,default=10)
+    p.add_argument("--depth-rounds",type=int,choices=range(1,5),
+                   help="compare the actual BTC and ETH 1000-depth URLs sequentially")
     a=p.parse_args()
     if a.receipt.exists():
         p.error("receipt already exists")
-    result=diagnose(a.seconds)
+    result=(diagnose(a.seconds) if a.depth_rounds is None
+            else diagnose_depths(a.seconds,a.depth_rounds))
     payload=json.dumps(result,indent=2)
     with a.receipt.open("x",encoding="utf-8") as out:
         out.write(payload+"\n")

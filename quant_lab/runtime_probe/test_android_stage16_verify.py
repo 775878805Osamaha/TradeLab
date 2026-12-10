@@ -1,5 +1,7 @@
 import hashlib
 import json
+import io
+import tarfile
 from pathlib import Path
 import shutil
 import tempfile
@@ -7,7 +9,9 @@ import unittest
 
 from runtime_probe.android_stage12_bundle import NATIVE
 from runtime_probe.android_stage15_package import REQUIRED
-from runtime_probe.android_stage16_verify import _device_name, verify_round_trip, verify_staged
+from runtime_probe.android_stage16_verify import (
+    _device_name, verify_round_trip, verify_round_trip_stream, verify_staged,
+)
 
 
 class StagedVerificationTest(unittest.TestCase):
@@ -99,6 +103,41 @@ class StagedVerificationTest(unittest.TestCase):
         manifest.unlink()
         with self.assertRaisesRegex(ValueError, "inventory"):
             verify_round_trip(guest, expected)
+
+    def test_round_trip_stream_validates_every_file_without_extraction(self):
+        checksums = self.root / "checksums"
+        pairs = verify_staged(self.root, self.sha, self.abi)
+        checksums.write_text("".join(f"{sha}  {name}\n" for name, sha in pairs), encoding="ascii")
+
+        def make_archive(variant=None):
+            stream = io.BytesIO()
+            with tarfile.open(fileobj=stream, mode="w") as tar:
+                for source in sorted(self.expected["files"]):
+                    name = "./" + source.removeprefix("probe/")
+                    payload = (self.root / source).read_bytes()
+                    if source == "probe/manifest.json":
+                        if variant == "missing":
+                            continue
+                        if variant == "corrupt":
+                            payload += b"altered"
+                    info = tarfile.TarInfo(name)
+                    info.size = len(payload)
+                    tar.addfile(info, io.BytesIO(payload))
+                    if variant == "duplicate":
+                        tar.addfile(info, io.BytesIO(payload))
+                if variant in ("link", "unexpected"):
+                    info = tarfile.TarInfo("./surprise")
+                    if variant == "link":
+                        info.type = tarfile.SYMTYPE
+                        info.linkname = "/other"
+                    tar.addfile(info)
+            stream.seek(0)
+            return stream
+
+        self.assertEqual(verify_round_trip_stream(make_archive(), checksums), len(pairs))
+        for bad in ("missing", "corrupt", "duplicate", "link", "unexpected"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verify_round_trip_stream(make_archive(bad), checksums)
 
     def test_duplicate_round_trip_record_is_invalid(self):
         expected = self.root / "checksums"

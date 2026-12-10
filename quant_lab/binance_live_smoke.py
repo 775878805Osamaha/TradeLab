@@ -51,8 +51,9 @@ def ms_now():
 def issue(exc):
     if isinstance(exc,urllib.error.HTTPError):
         return {"error":"http_error","status":exc.code}
-    if type(exc).__name__=="InvalidStatus":
-        return {"error":"ws_http_error","status":exc.response.status_code}
+    if type(exc).__name__ in ("InvalidStatus", "InvalidProxyStatus"):
+        kind = "ws_proxy_http_error" if type(exc).__name__ == "InvalidProxyStatus" else "ws_http_error"
+        return {"error":kind,"status":exc.response.status_code}
     if isinstance(exc,TimeoutError):
         return {"error":"timeout"}
     if isinstance(exc,urllib.error.URLError):

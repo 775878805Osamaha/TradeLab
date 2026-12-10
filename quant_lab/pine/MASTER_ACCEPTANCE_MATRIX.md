@@ -4,7 +4,7 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
@@ -130,3 +130,15 @@ Stage 10 extends [headless host prototypes](../runtime_probe/README.md) with com
 | Needs device; APK requires separate approval | ARM64 native slim bundle, ABI/byte receipts and offline CLI tooling available. | Run no-APK ARM64 smoke and full allowed fixtures; verify outputs, linker, isolated workers and performance. Then request APK approval separately only after release criteria are met. |
 | External | Authenticated cTrader read-only quote/history and session verification. Binance is public and separate. | Confirm authorized broker session, correct symbol metadata and discontinuity recovery; no alternative provider. |
 | Optional research | Kronos, LEAN, FinGPT, Google Gen AI and further research evidence. | Remain optional and out of published runtime dependencies; no holdout or risk-policy action. |
+
+## Stage 17: release decision
+
+| Classification | Implemented and verified | Remaining measurable gate / approval |
+| --- | --- | --- |
+| Historical reference matched; device release blocked | Opt-in indexed/compacted graph, existing cell accounting, bounded Linux process resource supervisor. | Preserve 180/157 exact, prove under an approved real-device envelope. Current 100k app ceiling and 250k diagnostics unchanged. New resource-policy approval and physical ARM64 measurements required. |
+| Local causal; latency release gate | Checkpoint storage billing/packing, tests against uninterrupted Replay, unchanged Pine causality. | Demonstrate p99 under one second on the agreed initialized workload, with separately reported cold/warm timings and actual device; no untrusted disk-state load. |
+| Narrow native reference | Stage 17 dialect values and negative static requests; independent Stop-Limit amendment 98 fields. | General v5/v6 qualifiers/MTF/mode scope and advanced broker, OCA, multiple brackets, magnifier and cross-instrument margin require native probes and parity. |
+| Tested on Android x86_64 | Exact transfer, native ABI/API 24 runtime, offline frames and cancellation; no APK. | Run ARM64 authorized target; then Dart FFI/process lifecycle, thermals, startup and gestures. APK only with separate explicit permission. |
+| Local UI screenshots only | Full-size light/dark witness and off-by-default integration; read-only native TradingView snapshot not calibrated to Flutter inputs. | Align OHLC+symbol+viewport+scale+theme+DPR and get pixel/geometry diffs; gather frame/gesture evidence on-device with no production activation. |
+| Data transport external / unfinished | Scoped sequence/timing safeguards and same-route tracing. | Stable multi-symbol reconnect/REST on representative authorized paths and an authorized cTrader Read Only session. |
+| Research optional | Existing protected roles and research contracts preserved. | Six strategy and 44 paper review backlog remains; keep optional ML engines and holdout off. |

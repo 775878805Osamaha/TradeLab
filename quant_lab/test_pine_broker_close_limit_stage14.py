@@ -43,8 +43,8 @@ class CloseLimitTests(unittest.TestCase):
     def test_reject_unverified_close_profiles_without_mutating_order_state(self):
         broker = self.broker()
         broker.on_bar_open(0, 100)
-        with self.assertRaisesRegex(PineBrokerError, "on-close"):
-            broker.entry("S", "long", stop=105, limit=103)
+        with self.assertRaisesRegex(PineBrokerError, "marketable stop"):
+            broker.entry("S", "long", stop=95, limit=93)
         self.assertFalse(broker.pending_orders)
         with self.assertRaisesRegex(PineBrokerError, "limit verification requires"):
             self.broker(limit_verification_ticks=1)

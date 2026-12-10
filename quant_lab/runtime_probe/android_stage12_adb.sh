@@ -108,11 +108,17 @@ if [[ -n "$staged_root" ]]; then
     printf 'page_size_bytes=%s\npackage_receipt_sha256=%s\n' "$page_size" "$receipt_sha" >> "$results/guest.txt"
     # Round-trip the transferred payload: old Android shell images do not
     # consistently offer sha256sum, whereas ADB pull works without root/install.
-    mkdir -- "$work/guest"
-    device pull "$remote/." "$work/guest" >&2
-    PYTHONPATH="$root" python -m runtime_probe.android_stage16_verify \
-        --round-trip "$work/guest" "$results/device_sha256.txt" > "$results/device_checksum.log"
-    rm -rf -- "$work/guest"
+    if device shell "command -v tar >/dev/null 2>&1 || /system/bin/toybox tar --help >/dev/null 2>&1"; then
+        device exec-out "set -e; cd '$remote'; if command -v tar >/dev/null 2>&1; then tar -cf - .; else /system/bin/toybox tar -cf - .; fi" |
+            PYTHONPATH="$root" python -m runtime_probe.android_stage16_verify \
+                --round-trip-tar - "$results/device_sha256.txt" > "$results/device_checksum.log"
+    else
+        mkdir -- "$work/guest"
+        device pull "$remote/." "$work/guest" >&2
+        PYTHONPATH="$root" python -m runtime_probe.android_stage16_verify \
+            --round-trip "$work/guest" "$results/device_sha256.txt" > "$results/device_checksum.log"
+        rm -rf -- "$work/guest"
+    fi
 fi
 # Host wall includes ADB dispatch and the guest process, not only compute.
 # Trial one is a fresh process, but guest OS storage caches are not flushed.

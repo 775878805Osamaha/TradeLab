@@ -283,3 +283,90 @@ class MultiSymbolStabilityTest(unittest.IsolatedAsyncioTestCase):
             with self.subTest(symbols=symbols,holds=holds,between=between,depth=depth):
                 with self.assertRaises(ValueError):
                     probe_parameters(symbols,holds,between,depth)
+
+class BootstrapFloorSafetyTest(unittest.IsolatedAsyncioTestCase):
+    async def test_behind_rest_returns_second_consistent_snapshot_without_publishing(self):
+        import asyncio
+        from binance_stability import fetch_snapshot_buffered
+        calls = []
+        report = []
+        async def receive():
+            await asyncio.Event().wait()
+        async def snapshot():
+            calls.append(None)
+            return {"lastUpdateId": 700 if len(calls) == 1 else 800}
+        async def pause(seconds):
+            self.assertEqual(seconds,.25)
+        stream = type("Stream", (), {"recv":staticmethod(receive)})()
+        raw, frames = await fetch_snapshot_buffered(stream, ("first",1), report, snapshot=snapshot,
+                                                   pause=pause, sequence_floor=750)
+        self.assertEqual(raw["lastUpdateId"],800)
+        self.assertEqual(frames,[("first",1)])
+        self.assertEqual([r["attempt"] for r in report],[1,2])
+        self.assertEqual(report[0]["failure"]["error"],"SnapshotBehindStream")
+
+    async def test_no_additional_attempts_after_behind_retry_is_exhausted(self):
+        import asyncio
+        from binance_stability import fetch_snapshot_buffered, SnapshotBehindStream
+        attempts=[]
+        async def receive():
+            await asyncio.Event().wait()
+        async def snapshot():
+            return {"lastUpdateId": 700}
+        async def pause(seconds):
+            pass
+        stream=type("Stream", (), {"recv":staticmethod(receive)})()
+        with self.assertRaises(SnapshotBehindStream):
+            await fetch_snapshot_buffered(stream, ("first",1), attempts, snapshot=snapshot,
+                                          pause=pause, sequence_floor=750)
+        self.assertEqual(len(attempts),2)
+
+    async def test_quote_revoked_before_websocket_close_awaits(self):
+        from contextlib import asynccontextmanager
+        from binance_stability import _close_quote_before_transport_exit
+        from spot_feed import SpotDepthGate
+        gate=SpotDepthGate("ETHUSDT")
+        generation=gate.begin()
+        self.assertTrue(gate.snapshot(generation, {"lastUpdateId":1,"bids":[["10","1"]],
+                            "asks":[["11","1"]]}, received_at_ms=1000))
+        self.assertEqual(gate.update(generation, {"e":"depthUpdate","s":"ETHUSDT","U":2,
+            "u":2,"E":1001,"b":[],"a":[]},received_at_ms=1001),"applied")
+        events=[]
+        @asynccontextmanager
+        async def transport():
+            try:
+                yield object()
+            finally:
+                self.assertIsNone(gate.quote(now_ms=1001))
+                events.append("transport_close")
+        async with _close_quote_before_transport_exit(transport,gate,events.append):
+            self.assertIsNotNone(gate.quote(now_ms=1001))
+        self.assertEqual(events,["quote_revoked_before_transport_exit","transport_close"])
+
+    def test_replay_floor_preserves_bridge_and_previous_watermark(self):
+        import json
+        from binance_stability import _snapshot_sequence_floor
+        from spot_feed import SpotDepthGate
+        gate=SpotDepthGate("ETHUSDT")
+        generation=gate.begin()
+        delta={"e":"depthUpdate","s":"ETHUSDT","U":21,"u":24,"E":1000,"b":[],"a":[]}
+        self.assertEqual(_snapshot_sequence_floor(json.dumps(delta),gate),20)
+        self.assertTrue(gate.snapshot(generation,{"lastUpdateId":20,"bids":[["10","1"]],
+                        "asks":[["11","1"]]},received_at_ms=1000))
+        self.assertEqual(gate.update(generation,delta,received_at_ms=1000),"applied")
+        self.assertEqual(gate.quote(now_ms=1000).sequence,24)
+        gate.begin()
+        self.assertEqual(_snapshot_sequence_floor(json.dumps(delta),gate),24)
+        for invalid in (dict(delta,s="BTCUSDT"),dict(delta,U=25),dict(delta,U=True),
+                        dict(delta,pu=19)):
+            with self.assertRaises(ValueError):
+                _snapshot_sequence_floor(json.dumps(invalid),gate)
+
+    def test_websocket_proxy_rejection_is_policy_stop_and_safe_receipt(self):
+        from types import SimpleNamespace
+        from binance_stability import _provider_restriction
+        from binance_live_smoke import issue
+        error = type("InvalidProxyStatus", (Exception,), {})()
+        error.response = SimpleNamespace(status_code=407, headers={"x-private": "secret"})
+        self.assertTrue(_provider_restriction(error))
+        self.assertEqual(issue(error), {"error":"ws_proxy_http_error","status":407})

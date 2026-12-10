@@ -17,7 +17,7 @@ PROBE = Path(__file__).with_name("pine_stop_amendment_stage16_probe.pine")
 FIELDS = ("close", "position_size", "entry_lane", "entry_price", "closed_count", "exit_price", "fees")
 
 
-def rows(raw):
+def rows(raw, *, tag="OMXSTOP16"):
     reader = csv.DictReader(io.StringIO(raw.decode("utf-8-sig"), newline=""))
     if reader.fieldnames != ["Date", "Message"]:
         raise ValueError("expected timestamped Pine Logs transcription")
@@ -31,7 +31,7 @@ def rows(raw):
         if when.tzinfo is None or when != datetime.fromtimestamp(expected // 1000, timezone.utc):
             raise ValueError("native observation timestamp mismatch")
         data = row["Message"].split("|")
-        if len(data) != 3 + len(FIELDS) or data[:3] != ["OMXSTOP16", str(lane), str(expected)]:
+        if len(data) != 3 + len(FIELDS) or data[:3] != [tag, str(lane), str(expected)]:
             raise ValueError("bad case, lane, timestamp or fields")
         try:
             values = tuple(None if value == "NaN" else D(value) for value in data[3:])
@@ -62,14 +62,14 @@ def local_source(native):
     return prefix.replace(", margin_long=0, margin_short=0", "") + "plot(strategy.position_size,display=display.none)\n"
 
 
-def compare(market, native):
+def compare_stop_probe(market, native, *, probe, tag, expected_fills, scope):
     if sha256(market).hexdigest() != MARKET_SHA:
         raise ValueError("market pin mismatch")
     chart = [b for b in load_market(market)[(BTC, "5")] if START <= b.time < START + WINDOW * STEP]
     if [b.time for b in chart] != [START + i * STEP for i in range(WINDOW)]:
         raise ValueError("missing independent candles")
-    original = rows(native)
-    script = PROBE.read_bytes()
+    original = rows(native, tag=tag)
+    script = probe.read_bytes()
     source = local_source(script.decode("utf-8"))
     runtime = PineRuntime(source, chart_symbol=BTC, chart_timeframe="5", symbol_mintick=.01, audit_strategy=True)
     diffs, local = [], []
@@ -90,9 +90,7 @@ def compare(market, native):
         local.append(dict(time=bar.time, **dict(zip(FIELDS,seen,strict=True))))
     broker = runtime.broker
     fills = broker.fills
-    shape = [(f.order_id, f.quantity, f.submitted_bar, f.filled_bar, f.phase) for f in fills] == [
-        ("amend-buy", D("1.25"), 0, 2, "intrabar"), ("amend-buy", D("1.25"), 3, 3, "close"),
-        ("amend-sell", D("1.25"), 5, 7, "intrabar"), ("amend-sell", D("1.25"), 8, 8, "close")]
+    shape = [(f.order_id, f.quantity, f.submitted_bar, f.filled_bar, f.phase) for f in fills] == expected_fills
     count = WINDOW * len(FIELDS)
     return dict(compared_rows=WINDOW, compared_fields=count, matching=count-len(diffs), differences=diffs,
                 passes=not diffs and shape and len(broker.closed_trades) == 2 and not broker.pending_orders,
@@ -100,7 +98,17 @@ def compare(market, native):
                 native_sha256=sha256(native).hexdigest(), source_sha256=sha256(script).hexdigest(),
                 local_source_sha256=sha256(source.encode()).hexdigest(), market_sha256=MARKET_SHA,
                 native_format="manually transcribed visible Pine Logs; timestamp and payload preserved",
-                scope="historical single-entry, fixed qty, tick-grid idle close-tick Stop amendment and cancel")
+                scope=scope)
+
+
+def compare(market, native):
+    return compare_stop_probe(
+        market, native, probe=PROBE, tag="OMXSTOP16",
+        expected_fills=[
+            ("amend-buy", D("1.25"), 0, 2, "intrabar"), ("amend-buy", D("1.25"), 3, 3, "close"),
+            ("amend-sell", D("1.25"), 5, 7, "intrabar"), ("amend-sell", D("1.25"), 8, 8, "close")],
+        scope="historical single-entry, fixed qty, tick-grid idle close-tick Stop amendment and cancel",
+    )
 
 
 if __name__ == "__main__":

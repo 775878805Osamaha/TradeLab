@@ -164,11 +164,13 @@ def verify_forever_origin(original, repeated):
 
 
 def run(market, native, model, *, profile=False, graph_cell_budget=None,
-        graph_journal=False, compact_storage=False, on_graph_receipt=None):
+        graph_journal=False, compact_storage=False, indexed_graph=False, on_graph_receipt=None):
     if type(graph_journal) is not bool:
         raise ValueError("graph_journal must be bool")
     if type(compact_storage) is not bool:
         raise ValueError("compact_storage must be bool")
+    if type(indexed_graph) is not bool or indexed_graph and not graph_journal:
+        raise ValueError("incremental graph validation requires graph journal")
     if on_graph_receipt is not None and (model != "forever" or not callable(on_graph_receipt)):
         raise ValueError("graph receipt callback requires Forever and a callable")
     if graph_cell_budget is not None and model != "forever":
@@ -194,7 +196,7 @@ def run(market, native, model, *, profile=False, graph_cell_budget=None,
                        chart_standard=True,symbol_mintick=.01,symbol_pointvalue=1,
                        exchange_timezone="Etc/UTC",statement_budget=100_000 if model=="forever" else 10_000,
                        persistent_cell_budget=budget, object_mutation_journal=graph_journal,
-                       compact_object_storage=compact_storage)
+                       compact_object_storage=compact_storage, incremental_graph_validation=indexed_graph)
     setup_seconds=perf_counter()-compile_started
     logs=[]
     samples=[]
@@ -279,6 +281,7 @@ if __name__=="__main__":
     p.add_argument("native",type=Path)
     p.add_argument("--profile",action="store_true")
     p.add_argument("--graph-journal",action="store_true",help="opt-in shallow mutation transactions; graph limits remain enforced")
+    p.add_argument("--indexed-graph",action="store_true",help="experimental transactional reachability index; requires --graph-journal")
     p.add_argument("--compact-storage",action="store_true",help="opt into fixed-layout UDT backing storage")
     p.add_argument("--graph-receipts",type=Path,
                    help="write structural receipts to a new private JSONL file (affects profiling)")
@@ -286,6 +289,8 @@ if __name__=="__main__":
     p.add_argument("--graph-cell-budget",type=int,
                    help="explicit bounded persistent graph cap for isolated offline Forever parity only")
     a=p.parse_args()
+    if a.indexed_graph and not a.graph_journal:
+        p.error("--indexed-graph requires --graph-journal")
     if a.origin_repeat is not None and a.model!="forever":
         p.error("--origin-repeat is for Forever only")
     if a.graph_cell_budget is not None:
@@ -302,7 +307,7 @@ if __name__=="__main__":
     def run_selected(callback=None):
         return run(a.market.read_bytes(),native,a.model,profile=a.profile,
                    graph_cell_budget=a.graph_cell_budget,graph_journal=a.graph_journal,
-                   compact_storage=a.compact_storage,on_graph_receipt=callback)
+                   compact_storage=a.compact_storage,indexed_graph=a.indexed_graph,on_graph_receipt=callback)
     if a.graph_receipts is not None:
         with a.graph_receipts.open("x", encoding="utf-8") as output:
             def log_graph(row):

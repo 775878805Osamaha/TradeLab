@@ -6,6 +6,9 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
+import tarfile
+from typing import BinaryIO
 
 from .android_stage12_bundle import NATIVE, digest
 from .android_stage15_package import MACHINES, REQUIRED, inventory
@@ -65,8 +68,7 @@ def verify_staged(root: Path, receipt_sha256: str, abi: str) -> list[tuple[str, 
     return sorted(result.items())
 
 
-def verify_round_trip(root: Path, checksum_file: Path) -> int:
-    """Verify bytes retrieved from a fresh ADB guest transfer, before execution."""
+def _read_checksums(checksum_file: Path) -> dict[str, str]:
     expected: dict[str, str] = {}
     for line in checksum_file.read_text(encoding="ascii").splitlines():
         match = re.fullmatch(r"([0-9a-f]{64})  (.+)", line)
@@ -78,6 +80,12 @@ def verify_round_trip(root: Path, checksum_file: Path) -> int:
         if name in expected:
             raise ValueError(f"duplicate guest path: {name}")
         expected[name] = sha
+    return expected
+
+
+def verify_round_trip(root: Path, checksum_file: Path) -> int:
+    """Verify bytes retrieved from a fresh ADB guest transfer, before execution."""
+    expected = _read_checksums(checksum_file)
     found = inventory(root)
     if not expected or set(expected) != set(found):
         raise ValueError("guest round-trip inventory differs from audited payload")
@@ -87,14 +95,56 @@ def verify_round_trip(root: Path, checksum_file: Path) -> int:
     return len(found)
 
 
+def verify_round_trip_stream(stream: BinaryIO, checksum_file: Path) -> int:
+    """Verify every device tar member without extracting it or trusting its paths."""
+    expected = _read_checksums(checksum_file)
+    if not expected:
+        raise ValueError("empty guest checksum inventory")
+    seen: set[str] = set()
+    with tarfile.open(mode="r|", fileobj=stream) as archive:
+        for member in archive:
+            name = member.name.removeprefix("./")
+            if member.isdir():
+                if name != ".":
+                    _device_name("probe/" + name)
+                continue
+            _device_name("probe/" + name)
+            if (name not in expected or name in seen or member.type not in
+                    (tarfile.REGTYPE, tarfile.AREGTYPE) or member.sparse is not None):
+                raise ValueError(f"unexpected guest tar member: {name}")
+            data = archive.extractfile(member)
+            if data is None:
+                raise ValueError(f"guest tar member is not readable: {name}")
+            with data:
+                sha = hashlib.sha256()
+                while chunk := data.read(256 * 1024):
+                    sha.update(chunk)
+            if sha.hexdigest() != expected[name]:
+                raise ValueError(f"guest round-trip SHA-256 mismatch: {name}")
+            seen.add(name)
+    if seen != set(expected):
+        raise ValueError("guest round-trip inventory differs from audited payload")
+    return len(seen)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("staged", type=Path)
     parser.add_argument("receipt_sha256_or_checksum_file")
     parser.add_argument("abi", nargs="?", choices=tuple(MACHINES))
-    parser.add_argument("--round-trip", action="store_true")
+    operations = parser.add_mutually_exclusive_group()
+    operations.add_argument("--round-trip", action="store_true")
+    operations.add_argument("--round-trip-tar", action="store_true")
     args = parser.parse_args()
-    if args.round_trip:
+    if args.round_trip_tar:
+        if args.abi or args.staged != Path("-"):
+            parser.error("use '-' for standard input and do not pass ABI with --round-trip-tar")
+        count = verify_round_trip_stream(sys.stdin.buffer, Path(args.receipt_sha256_or_checksum_file))
+        # Drain TAR's final padding so ADB can terminate normally under pipefail.
+        while sys.stdin.buffer.read(256 * 1024):
+            pass
+        print(f"Verified {count} guest round-trip payload files (streamed tar).")
+    elif args.round_trip:
         if args.abi:
             parser.error("do not pass ABI with --round-trip")
         count = verify_round_trip(args.staged, Path(args.receipt_sha256_or_checksum_file))

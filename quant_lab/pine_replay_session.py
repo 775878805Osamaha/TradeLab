@@ -12,12 +12,22 @@ from itertools import islice
 from sys import getsizeof
 from time import monotonic
 from types import FunctionType, MappingProxyType, MethodType, ModuleType
+from weakref import ref
 
 from pine_feed_context import RequestContext
 from pine_frontend import PineError, compile_pine
 from pine_mtf import FixedTimeframeFeed
 from pine_runtime import PineRuntime, valid_bar
 from pine_session_feed import ObservedTimeframeFeed
+
+
+def _sealed(feed):
+    return type(feed) is FixedTimeframeFeed or (
+        type(feed) is ObservedTimeframeFeed and feed._value_prefix is None)
+
+
+def _backbone(feed):
+    return (feed.samples, feed._opens) + ((feed._closes,) if type(feed) is ObservedTimeframeFeed else ())
 
 
 def _fork_engine(engine):
@@ -30,8 +40,7 @@ def _fork_engine(engine):
     # deepcopy of their records at every anchor otherwise scales with the
     # whole input timeline, even when saving the first few confirmed bars.
     for feed in engine.remote_series.values():
-        if type(feed) is FixedTimeframeFeed or (
-                type(feed) is ObservedTimeframeFeed and feed._value_prefix is None):
+        if _sealed(feed):
             memo[id(feed)] = feed
     for attr in ("drawings", "tables"):
         store = getattr(engine, attr)
@@ -50,20 +59,79 @@ def _fork_engine(engine):
     return deepcopy(engine, memo)
 
 
-# This bounds the estimated retained Python state of cached checkpoints only.
-# It is not an RSS or active-runtime limit. Shared snapshots are charged at
-# their full logical footprint, but immutable program/feed data are excluded.
+# Budget estimated retained checkpoint state, not active-runtime RSS. The
+# frozen source data always owned by the session is excluded. Derived sealed
+# feeds retained by one or more checkpoints are accounted for by identity.
 _DEFAULT_CACHE_BYTES = 64 * 1024 * 1024
 
 
-def _checkpoint_weight(engines, rows, limit):
-    seen = set()
-    pending = [engines, rows]
+@dataclass(frozen=True)
+class _CheckpointWeight:
+    exclusive: int
+    shared: tuple  # (identity, estimated bytes), never serialized
+
+    @property
+    def standalone(self):
+        return self.exclusive + sum(size for _, size in self.shared)
+
+
+def _retained_bytes(weights):
+    unique = {}
+    total = 0
+    for weight in weights:
+        total += weight.exclusive
+        for identity, size in weight.shared:
+            unique[identity] = max(unique.get(identity, 0), size)
+    return total + sum(unique.values())
+
+
+def _checkpoint_weight(engines, rows, limit, measured):
+    permanent = set()
+    projected, auxiliary = {}, {}
     runtimes = [runtime for _, runtime in engines]
     while runtimes:
         runtime = runtimes.pop()
-        seen.update((id(runtime.program), *(id(feed) for feed in runtime.feeds.values())))
-        runtimes.extend(child for child, _ in runtime.remote_contexts.values())
+        permanent.add(id(runtime.program))
+        for feed in runtime.feeds.values():
+            permanent.add(id(feed))
+            permanent.update(map(id, _backbone(feed)))
+        for feed in runtime.remote_series.values():
+            if _sealed(feed):
+                projected[id(feed)] = feed
+        for child, feed in runtime.remote_contexts.values():
+            runtimes.append(child)
+            if type(feed) is ObservedTimeframeFeed:
+                auxiliary.update((id(part), part) for part in _backbone(feed))
+    # A calculated prefix shares geometry with either a permanent input or one
+    # of the sealed derived feeds. Only a distinct geometry needs its own bill.
+    for feed in projected.values():
+        for part in _backbone(feed):
+            auxiliary.pop(id(part), None)
+    roots = {key: root for key, root in (projected | auxiliary).items() if key not in permanent}
+    # Bill a whole projected bundle as a graph. Independently sizing each
+    # field projection would count overlapping timing/price objects several
+    # times. Distinct complete bundles remain conservatively separate.
+    signature = tuple(sorted(roots))
+    for key, (pointers, _) in list(measured.items()):
+        if any(pointer() is None for pointer in pointers):
+            del measured[key]
+    cached = measured.get(signature)
+    if cached is None:
+        shared_size = _estimate(list(roots.values()), permanent.copy(), limit)
+        # Weak identities prevent holding abandoned branches alive. Cache
+        # only independently weak-referenceable sealed feed wrappers.
+        if shared_size <= limit and all(key in projected for key in roots):
+            measured[signature] = (tuple(ref(root) for root in roots.values()), shared_size)
+    else:
+        shared_size = cached[1]
+    shared = ((signature, shared_size),) if roots else ()
+    exclusive = (_estimate([engines, rows], permanent | roots.keys(), limit - shared_size)
+                 if shared_size <= limit else 0)
+    return _CheckpointWeight(exclusive, shared)
+
+
+
+def _estimate(pending, seen, limit):
     total = 0
     while pending:
         obj = pending.pop()
@@ -170,6 +238,7 @@ class PineReplaySession:
         self._cache_budget = checkpoint_cache_bytes
         self._checkpoints = {}
         self._checkpoint_weights = {}
+        self._sealed_sizes = {}
         # Warm an unstepped seed once. Rewinding before the earliest retained
         # checkpoint must not re-parse or rebuild large immutable feeds.
         self._seed = self._new_engines()
@@ -199,22 +268,22 @@ class PineReplaySession:
     @property
     def checkpoint_cache(self):
         """(retained checkpoint count, estimated bytes, configured byte cap)."""
-        return len(self._checkpoints), sum(self._checkpoint_weights.values()), self._cache_budget
+        return len(self._checkpoints), _retained_bytes(self._checkpoint_weights.values()), self._cache_budget
 
     def _checkpoint(self, cursor, engines, rows, checkpoints, weights):
         if not self._limit or not self._cache_budget or cursor % self._stride or cursor in checkpoints:
             return
-        weight = _checkpoint_weight(engines, rows, self._cache_budget)
-        if weight > self._cache_budget:
+        weight = _checkpoint_weight(engines, rows, self._cache_budget, self._sealed_sizes)
+        if weight.standalone > self._cache_budget:
             return
         # Keep old/new anchors spread across the series. Never evict the newest
         # retained anchor when a later candidate still fits by itself.
         keys = sorted((*checkpoints, cursor))
-        total = sum(weights.values()) + weight
-        while len(keys) > self._limit or total > self._cache_budget:
+        considered = weights | {cursor: weight}
+        while (len(keys) > self._limit or
+               _retained_bytes(considered[k] for k in keys) > self._cache_budget):
             idx = min(range(len(keys) - 1), key=lambda i: keys[i + 1] - (keys[i - 1] if i else 0))
-            victim = keys.pop(idx)
-            total -= weight if victim == cursor else weights[victim]
+            keys.pop(idx)
         if cursor not in keys:
             return
         snapshot = tuple((key, _fork_engine(engine)) for key, engine in engines)

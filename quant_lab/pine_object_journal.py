@@ -42,6 +42,9 @@ class ObjectMutationJournal:
         elif type(owner) is PineMatrix and method in _MATRIX_WRITES:
             self._save(owner, owner._items)
 
+    def touched_storages(self):
+        return {identity: storage for identity, (storage, _) in self._undo.items()}
+
     def preserves_topology(self):
         return all(same_persistence_topology(old, current)
                    for current, old in self._undo.values())

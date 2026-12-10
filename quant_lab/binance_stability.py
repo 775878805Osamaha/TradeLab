@@ -1,5 +1,6 @@
 """Bounded opt-in Binance Spot stability probe; no orders or account access."""
 import argparse
+from contextlib import asynccontextmanager
 import asyncio, json, math, statistics, time
 from urllib.error import HTTPError, URLError
 from datetime import datetime, timezone
@@ -17,17 +18,44 @@ def quantiles(samples):
 def _provider_restriction(exc):
     if isinstance(exc, HTTPError):
         code, headers = exc.code, exc.headers
-    elif type(exc).__name__ == "InvalidStatus":
+    elif type(exc).__name__ in ("InvalidStatus", "InvalidProxyStatus"):
         response = getattr(exc, "response", None)
         code, headers = getattr(response, "status_code", None), getattr(response, "headers", None)
+        if type(exc).__name__ == "InvalidProxyStatus":
+            # Explicit CONNECT rejection is a route restriction; unlike a
+            # timeout it must not trigger repeated attempts or a fallback.
+            return True
     else:
         return False
     return (code in (401, 403, 418, 429, 451)
             or headers is not None and "Retry-After" in headers)
 
 
+class SnapshotBehindStream(RuntimeError):
+    """Public REST responded, but its sequence cannot bridge the captured stream."""
+
+
+def _bounded_sequence(value):
+    if type(value) is not int or not 0 <= value <= 2**63-1:
+        raise ValueError("invalid Binance sequence")
+    return value
+
+
+def _snapshot_sequence_floor(first, gate):
+    payload = json.loads(first)
+    if (not isinstance(payload, dict) or payload.get("e") != "depthUpdate"
+            or payload.get("s") != gate.symbol or "pu" in payload):
+        raise ValueError("unexpected initial Binance diff envelope")
+    low = _bounded_sequence(payload.get("U"))
+    if _bounded_sequence(payload.get("u")) < low:
+        raise ValueError("unexpected initial Binance diff sequence interval")
+    return max(0, low-1, gate.last_published_sequence or 0)
+
+
 def _retry_snapshot_error(exc):
     """Ignore neither provider limits nor permanent transport/protocol errors."""
+    if isinstance(exc, SnapshotBehindStream):
+        return True
     if isinstance(exc, HTTPError):
         return (exc.code in (408, 500, 502, 503, 504)
                 and (exc.headers is None or "Retry-After" not in exc.headers))
@@ -37,7 +65,8 @@ def _retry_snapshot_error(exc):
 
 
 async def fetch_snapshot_buffered(stream, first, attempts, *, snapshot=None,
-                                  clock=ms_now, pause=asyncio.sleep, buffer_limit=512):
+                                  clock=ms_now, pause=asyncio.sleep, buffer_limit=512,
+                                  sequence_floor=None):
     """Keep one ordered/timestamped queue while the same official REST route retries.
 
     The quote gate remains closed: this function never writes a snapshot into it.
@@ -51,16 +80,25 @@ async def fetch_snapshot_buffered(stream, first, attempts, *, snapshot=None,
     async def request():
         for n in range(2):
             start = time.monotonic()
+            started_utc_ms = ms_now()
             try:
                 raw = await snapshot()
+                if sequence_floor is not None:
+                    if not isinstance(raw, dict):
+                        raise ValueError("invalid Binance snapshot envelope")
+                    sequence = _bounded_sequence(raw.get("lastUpdateId"))
+                    if sequence < sequence_floor:
+                        raise SnapshotBehindStream()
             except Exception as exc:
-                attempts.append({"elapsed_ms": (time.monotonic()-start)*1000,
+                attempts.append({"attempt": n+1, "started_utc_ms": started_utc_ms,
+                                 "elapsed_ms": (time.monotonic()-start)*1000,
                                  "status": "failed", "failure": issue(exc)})
                 if n or not _retry_snapshot_error(exc):
                     raise
                 await pause(.25)
             else:
-                attempts.append({"elapsed_ms": (time.monotonic()-start)*1000,
+                attempts.append({"attempt": n+1, "started_utc_ms": started_utc_ms,
+                                 "elapsed_ms": (time.monotonic()-start)*1000,
                                  "status": "received"})
                 return raw
 
@@ -94,6 +132,18 @@ async def fetch_snapshot_buffered(stream, first, attempts, *, snapshot=None,
         await asyncio.gather(*pending, return_exceptions=True)
 
 
+@asynccontextmanager
+async def _close_quote_before_transport_exit(connect, gate, record):
+    async with connect() as stream:
+        try:
+            yield stream
+        finally:
+            # A WebSocket close handshake may block. Invalidate synchronously
+            # before the provider transport gets control of that handshake.
+            gate.disconnect()
+            record("quote_revoked_before_transport_exit")
+
+
 async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000):
     if connect is None:
         connect = lambda: websocket_public(23, symbol=gate.symbol)
@@ -107,19 +157,32 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000):
     report={"generation":gen,"hold_requested_seconds":hold,"wire_diffs":0,
             "accepted_diffs":0,"ignored_old_diffs":0,"quote_safety_violations":0,
             "nonmonotonic_accepted_sequence":0,"forced_close_started":False}
+    report["timeline"] = []
+    def record(step):
+        report["timeline"].append({"step": step, "utc_ms": ms_now(),
+                                   "offset_ms": round((time.monotonic()-started)*1e3,3)})
     lag=[]; gaps=[]; last_accept=None; last_sequence=None; synced_at=None
+    record("connect_start")
     try:
         async with asyncio.timeout(2*23+hold+10):
-            async with connect() as stream:
+            async with _close_quote_before_transport_exit(connect, gate, record) as stream:
                 report["handshake_ms"]=(time.monotonic()-started)*1000
+                record("websocket_open")
                 phase="first_diff"
                 first = await asyncio.wait_for(stream.recv(),timeout=5)
                 first_received=ms_now()
+                record("first_websocket_diff")
+                phase="first_diff_validate"
+                minimum_snapshot = _snapshot_sequence_floor(first, gate)
+                report["snapshot_sequence_floor"] = minimum_snapshot
                 phase="rest_snapshot"
+                record("rest_snapshot_start")
                 before=time.monotonic()
                 report["snapshot_attempts"] = []
                 raw, buffered = await fetch_snapshot_buffered(
-                    stream, (first, first_received), report["snapshot_attempts"], snapshot=snapshot)
+                    stream, (first, first_received), report["snapshot_attempts"],
+                    snapshot=snapshot, sequence_floor=minimum_snapshot)
+                record("rest_snapshot_received")
                 report["buffered_diffs"] = len(buffered)
                 report["snapshot_ms"]=(time.monotonic()-before)*1000
                 report["snapshot_sequence"]=raw["lastUpdateId"]
@@ -170,6 +233,7 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000):
                         report["bootstrap_ms"]=(time.monotonic()-started)*1000
                         synced_at=time.monotonic()
                         phase="monitoring"
+                        record("bridge_synced")
                     elif q.sequence<=last_sequence:
                         report["nonmonotonic_accepted_sequence"]+=1
                     if last_accept is not None: gaps.append(recv-last_accept)
@@ -182,7 +246,9 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000):
         if _provider_restriction(exc):
             report["provider_restriction_observed"]=True
     finally:
-        gate.disconnect()
+        if gate.reason != "disconnected":
+            gate.disconnect()
+        record("session_finished")
     report["last_valid_sequence"]=last_sequence
     report["observed_hold_seconds"]=round(time.monotonic()-synced_at,3) if synced_at else 0
     report["elapsed_seconds"]=round(time.monotonic()-started,3)

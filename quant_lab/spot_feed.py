@@ -105,6 +105,11 @@ class SpotDepthGate:
         self._clear()
         return self.generation
 
+    @property
+    def last_published_sequence(self):
+        """Read-only watermark from finished generations; never a current quote."""
+        return self._published_sequence
+
     def begin(self):
         return self.disconnect("snapshot_required")
 

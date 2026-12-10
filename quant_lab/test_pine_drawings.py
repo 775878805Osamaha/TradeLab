@@ -207,3 +207,27 @@ class PineDrawingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CompactTraceTests(unittest.TestCase):
+    def test_shape_reuse_preserves_exact_order_types_limits_and_copy_on_restore(self):
+        from pine_drawings import _BoundedEventTrace
+        trace = _BoundedEventTrace(65)
+        expected = []
+        for n in range(220):
+            row = dict(action="set" if n % 2 else "new", kind="line", id=7, bar_index=n,
+                       values={"color": None, "width": n} if n % 2 else {"width": n})
+            trace.append(row)
+            expected.append(row)
+            if n == 93:
+                saved = trace.state
+                saved_records = trace.records()
+        got = trace.records()
+        self.assertEqual(got, expected[-65:])
+        self.assertEqual([tuple(row["values"]) for row in got],
+                         [tuple(row["values"]) for row in expected[-65:]])
+        got[0]["values"]["width"] = "mutated consumer result"
+        self.assertEqual(trace.records(), expected[-65:])
+        trace.state = saved
+        self.assertEqual(trace.records(), saved_records)
+        self.assertEqual(saved_records, expected[:94][-65:])

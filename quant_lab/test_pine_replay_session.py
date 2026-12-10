@@ -156,7 +156,7 @@ plot(close)
     def test_actual_cache_budget_evicts_checkpoints_without_losing_state(self):
         replay = create(self.bars, self.scripts, stride=8, max_checkpoints=8)
         replay.seek(8)
-        weight = replay._checkpoint_weights[8]
+        weight = replay._checkpoint_weights[8].standalone
         budget = weight * 2
         capped = create(self.bars, self.scripts, stride=8, max_checkpoints=8,
                         checkpoint_cache_bytes=budget)
@@ -293,3 +293,41 @@ plot(chart.right_visible_bar_time, "edge")
         replay.seek(21)
         self.assertGreater(len(prefix._value_prefix), len(saved_prefix._value_prefix))
         self.assertEqual(replay.seek(8).scripts, early)
+
+    def test_byte_budget_charges_shared_sealed_context_once_but_distinct_entries_in_full(self):
+        from pine_replay_session import _retained_bytes
+        long_feed = [bar(i, 2 * MIN) for i in range(2048)]
+        opts = {"observed_feeds": {("X:B", "2"): long_feed}}
+        src = REMOTE + '\nplot(request.security("X:B","2",close), "raw")\n'
+        scripts = [ReplayScript("peer", src, opts)]
+        scout = create(self.bars, scripts, stride=8, max_checkpoints=8)
+        scout.seek(64)
+        w = scout._checkpoint_weights
+        weights = list(w.values())
+        self.assertEqual(len(weights), 8)
+        identities = [dict(item.shared) for item in weights]
+        self.assertTrue(identities[0])
+        self.assertTrue(all(item == identities[0] for item in identities))
+        full_shared = sum(identities[0].values())
+        budget = sum(item.exclusive for item in weights) + full_shared
+        self.assertEqual(_retained_bytes(weights), budget)
+        self.assertGreater(sum(item.standalone for item in weights), budget)
+
+        budget += 16_384  # CPython instance dictionaries may shrink as keys become shared.
+        bounded = create(self.bars, scripts, stride=8, max_checkpoints=8,
+                         checkpoint_cache_bytes=budget)
+        bounded.seek(64)
+        count, used, limit = bounded.checkpoint_cache
+        self.assertEqual(count, 8)
+        self.assertTrue(0 < used <= limit == budget)
+        for target in (31, 15, 55, 8, 33, 69):
+            self.assertEqual(bounded.seek(target).scripts, scout.seek(target).scripts)
+            self.assertLessEqual(bounded.checkpoint_cache[1], budget)
+
+        # Identical values from an independently constructed market route do
+        # not imply shared storage; both sealed objects incur their own bill.
+        another = create(self.bars, scripts, stride=8)
+        another.seek(8)
+        other = another._checkpoint_weights[8]
+        self.assertTrue(dict(other.shared).keys().isdisjoint(identities[0]))
+        self.assertEqual(_retained_bytes((other, weights[0])), other.standalone + weights[0].standalone)

@@ -7,6 +7,7 @@ and https://www.tradingview.com/pine-script-docs/visuals/text-and-shapes/.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 import math
 import re
 from types import MappingProxyType
@@ -123,6 +124,34 @@ class _TraceState:
     stored: int = 0
 
 
+@lru_cache(maxsize=256)
+def _event_columns(keys):
+    # Positional shape reuse keeps common table-cell style dictionaries from
+    # consuming a new hash table for every audit event. Keys preserve insertion
+    # order; changing-key events simply use a different shape.
+    return keys
+
+
+@dataclass(frozen=True, slots=True)
+class _TraceEvent:
+    action: str
+    kind: str
+    ident: int
+    bar_index: int
+    keys: tuple
+    values: tuple
+
+    @classmethod
+    def freeze(cls, event):
+        values = event["values"]
+        return cls(event["action"], event["kind"], event["id"], event["bar_index"],
+                   _event_columns(tuple(values)), tuple(values.values()))
+
+    def record(self):
+        return {"action": self.action, "kind": self.kind, "id": self.ident,
+                "bar_index": self.bar_index, "values": dict(zip(self.keys, self.values))}
+
+
 class _BoundedEventTrace:
     """Persistent, bounded log with O(1) snapshot and restore.
 
@@ -137,7 +166,7 @@ class _BoundedEventTrace:
         self.state = _TraceState()
 
     def append(self, event):
-        frozen = _readonly({**event, "values": _readonly(event["values"])})
+        frozen = _TraceEvent.freeze(event)
         previous = self.state
         tail = (*previous.tail, frozen)
         if self.maxlen <= self._BLOCK_SIZE:
@@ -179,7 +208,7 @@ class _BoundedEventTrace:
     def records(self):
         chunks = self._newest_chunks(self.state, min(self.maxlen, self.state.stored))
         return [
-            {**event, "values": dict(event["values"])}
+            event.record()
             for chunk in reversed(chunks)
             for event in chunk
         ]

@@ -48,3 +48,21 @@ class DiagnoseTest(unittest.TestCase):
     def test_bounds(self):
         with self.assertRaises(ValueError):
             diagnose(5000)
+
+    def test_http_headers_alone_do_not_certify_snapshot_body(self):
+        for exitcode in (18,23,28,63):
+            self.assertEqual(classify({"response_code":200,"exitcode":exitcode},
+                                      proxied=True),"https_headers_body_unverified")
+
+    def test_depth_matrix_alternates_and_stops_on_restriction(self):
+        from binance_network_diagnostics import diagnose_depths
+        def fake(name,seconds):
+            return {"target":name,"http_status":200,"connect_status":200}
+        receipt=diagnose_depths(11,2,probe=fake)
+        self.assertEqual([(x["round"],x["target"]) for x in receipt["probes"]],
+                         [(1,"btc_depth_1000"),(1,"eth_depth_1000"),
+                          (2,"eth_depth_1000"),(2,"btc_depth_1000")])
+        blocked=diagnose_depths(11,4,probe=lambda name,_:
+                                {"target":name,"http_status":429,"connect_status":200})
+        self.assertTrue(blocked["stopped_on_provider_or_proxy_restriction"])
+        self.assertEqual(len(blocked["probes"]),1)

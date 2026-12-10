@@ -659,6 +659,30 @@ def compile_pine(source):
         raise dynamic_arg.token.error("dynamic_requests requires a constant bool")
     dynamic_requests = version == 6 if dynamic_arg is None else dynamic_arg.value
     v5_constant_divisions = set()
+    immutable_constants = set()
+    # A name that is ever rebound is not promoted by this conservative
+    # const-flow subset, even when that rebinding is in a shadowed scope.
+    # Native v5 has further mutable qualifier quirks which we do not emulate.
+    rebound, may_shadow = set(), set()
+    if version == 5 or not dynamic_requests:
+        pending = [(item, False) for item in statements]
+        while pending:
+            item, nested = pending.pop()
+            if item.name is not None and item.mode in {":=", "+=", "-=", "*=", "/=", "%="}:
+                rebound.add(item.name.partition(".")[0])
+            if nested and item.name is not None and item.mode in {"=", "var", "varip", "const"}:
+                may_shadow.add(item.name)
+            if nested and item.mode == "destructure":
+                may_shadow.update(item.expr.value)
+            if item.mode == "for":
+                keys = (item.expr.value,) if item.expr.tag == "for" else item.expr.value
+                may_shadow.update(keys)
+            if item.mode in {"function", "method"}:
+                may_shadow.update(name for name, _, _ in item.body)
+            else:
+                pending.extend((child, True) for child in item.body)
+            pending.extend((child, True) for child in item.alternative)
+
 
     def array_call(name, visible):
         if name.startswith("array."):
@@ -683,14 +707,22 @@ def compile_pine(source):
         return receiver.split(".",1)[0] in visible and any(
             f.name==method and f.mode=="method" for f in functions)
 
-    def _constant_in_scope(expr):
-        return (expr.tag in {"lit", "number"} or expr.tag in {"binary", "unary", "choice"}
-                and all(_constant_in_scope(a) for a in expr.args))
+    def _constant_in_scope(expr, allow_shadowed_global=False):
+        return (expr.tag in {"lit", "number"}
+                or expr.tag == "name" and expr.value in immutable_constants
+                and (allow_shadowed_global or expr.value not in may_shadow)
+                or expr.tag in {"binary", "unary", "choice"}
+                and all(_constant_in_scope(a, allow_shadowed_global) for a in expr.args))
+
+    def non_dynamic_strength(expr):
+        if expr.tag == "name" and expr.value in rebound:
+            return 3
+        return max(strength(expr), *(non_dynamic_strength(a) for a in expr.args)) if expr.args else strength(expr)
 
     def check(expr, visible, root=False, regular=True, in_function=False, local=False):
         if (version == 5 and expr.tag == "binary" and expr.value == "/"
                 and all(strength(a) == 0 for a in expr.args)
-                and all(_constant_in_scope(a) for a in expr.args)):
+                and all(_constant_in_scope(a, not local and not in_function) for a in expr.args)):
             v5_constant_divisions.add((expr.token.line, expr.token.column))
         if (expr.tag=="binary" and expr.value in {"==","!=","<","<=",">",">="}
                 and any(a.tag=="lit" and a.value is None for a in expr.args)):
@@ -718,7 +750,7 @@ def compile_pine(source):
             if not all(k in args for k in argc[:3]):
                 raise expr.token.error("request requires symbol, timeframe and expression")
             selection=args.pop("expression")
-            if not dynamic_requests and (local or any(strength(args[k]) > 2 for k in argc[:2])):
+            if not dynamic_requests and (local or any(non_dynamic_strength(args[k]) > 2 for k in argc[:2])):
                 raise expr.token.error("non-dynamic requests require top-level simple symbol/timeframe")
             items=selection.args if selection.tag=="tuple" else (selection,)
             # Reuse general expression analysis, without inheriting chart-local values.
@@ -900,6 +932,10 @@ def compile_pine(source):
                     raise stmt.token.error(f"{stmt.qualifier} declaration cannot consume a stronger qualifier")
                 if not local:
                     qualified[stmt.name]=3 if stmt.mode in {"var","varip"} else want if want is not None else grade
+                    if (version == 5 and stmt.mode in {"=", "const"}
+                            and stmt.name not in rebound and qualified[stmt.name] == 0
+                            and _constant_in_scope(stmt.expr, True)):
+                        immutable_constants.add(stmt.name)
                 if stmt.mode == "const" or stmt.qualifier == "const":
                     if not constant(stmt.expr):
                         raise stmt.token.error("const initializer cannot depend on runtime values")
