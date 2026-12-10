@@ -46,3 +46,22 @@ Keep the deck in private Termux storage. Ctrl-C cancels local work. Start with
 `check` and `fractal`; leave `forever-long` for when the phone is cool and has
 sufficient charge. No thermal reading or phone performance is inferred from
 host tests. This acceptance mode has no ordering or broker credentials.
+
+## R2: Android 13 / Termux Python 3.14 receipt publication
+
+The owner observed `AttributeError` in receipt publication and independently
+verified `os.link available: False`. This was a launcher capability issue
+during preflight; it did not represent a Pine engine or fixture failure.
+
+R2 uses an owner-only nonempty staging directory, syncs the completed JSON
+and directory, then renames the directory within private storage. POSIX
+rename refuses replacing an existing nonempty case directory. Prior flat
+receipts are also recognized and preserved. Expected path:
+`receipts/<case>/<case>.json`. Interrupted pre-publication writes leave no
+successful receipt. An app can re-use the original extracted input files
+with the standalone R2 launcher. R2 full ZIP changes only the launcher,
+and all 120 other archive members (including the manifest, engine, and
+fixtures) remain byte-identical. Tests remove `os.link` entirely and exercise
+simultaneous writers, interruption, legacy output preservation and strict pins.
+The new launcher awaits a physical continuation receipt; no phone retest
+is inferred from its Linux regression.

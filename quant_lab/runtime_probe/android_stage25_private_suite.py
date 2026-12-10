@@ -70,17 +70,51 @@ def same(actual, expected):
     return actual
 
 
+def _sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def receipt_exists(path):
+    destination = path.with_suffix("")
+    return (path.exists() or path.is_symlink()
+            or destination.exists() or destination.is_symlink())
+
+
 def atomic_json(path, value):
-    with tempfile.NamedTemporaryFile(prefix=".receipt-", dir=path.parent, delete=False, mode="w") as stream:
-        tmp = Path(stream.name)
-        try:
+    """Publish a complete nonempty receipt directory without hard links.
+
+    The stage and destination share a filesystem. POSIX rename refuses
+    replacing a nonempty directory, including when two writers race after
+    preflight. Existing flat receipts from the first launcher also stay intact.
+    """
+    destination = path.with_suffix("")
+    if receipt_exists(path):
+        raise FileExistsError
+    with tempfile.TemporaryDirectory(prefix=".receipt-", dir=path.parent) as temp:
+        staged = Path(temp) / "complete"
+        staged.mkdir(mode=0o700)
+        with (staged / path.name).open("x", encoding="utf-8", newline="\n") as stream:
             json.dump(value, stream, sort_keys=True, indent=2, allow_nan=False)
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
-            os.link(tmp, path)
-        finally:
-            tmp.unlink(missing_ok=True)
+        _sync_directory(staged)
+        # Recheck the older flat naming convention. The rename itself also
+        # refuses every prior nonempty case directory, not just this check.
+        if receipt_exists(path):
+            raise FileExistsError
+        try:
+            os.rename(staged, destination)
+        except OSError:
+            if receipt_exists(path):
+                raise FileExistsError from None
+            raise
+        _sync_directory(path.parent)
+    return destination / path.name
 
 
 def run_case(case, root, out, data):
@@ -200,7 +234,7 @@ def main():
         if out.is_symlink() or out.stat().st_uid != os.geteuid() or out.stat().st_mode & 0o077:
             raise ValueError("PRIVATE_OUTPUT_NOT_PRIVATE")
         receipt = out / (args.case + ".json")
-        if receipt.exists() or receipt.is_symlink():
+        if receipt_exists(receipt):
             raise ValueError("PRIVATE_RECEIPT_ALREADY_EXISTS")
         print("PRIVATE_CASE_STARTED " + args.case, file=sys.stderr, flush=True)
         with tempfile.TemporaryDirectory(prefix=".pycache-", dir=root) as cache:
@@ -214,14 +248,16 @@ def main():
                   "android_api": api, "abi": abi, "page_bytes": page, "findings": result,
                   "wall_seconds": perf_counter() - start, "cpu_seconds": process_time() - cpu,
                   "peak_rss_kib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss}
-        atomic_json(receipt, report)
+        receipt = atomic_json(receipt, report)
+    except FileExistsError:
+        ap.exit(2, "PRIVATE_RECEIPT_ALREADY_EXISTS\n")
     except KeyboardInterrupt:
         ap.exit(130, "PRIVATE_CANCELLED\n")
     except Exception as error:
         message = str(error)
         code = message if re.fullmatch(r"PRIVATE_[A-Z_]+", message) else "PRIVATE_RUN_OR_REFERENCE_FAILED"
         ap.exit(2, code + "\n")
-    print("PRIVATE_RECEIPT_READY " + receipt.name)
+    print("PRIVATE_RECEIPT_READY " + str(receipt.relative_to(root)))
 
 
 if __name__ == "__main__":
