@@ -15,6 +15,9 @@ from .supervised_worker import supervise
 from .test_supervised_worker_stage17 import fixture
 
 
+_QUANT_ROOT = Path(__file__).resolve().parents[1]
+
+
 @unittest.skipUnless(sys.platform.startswith("linux") and Path("/proc/self/stat").exists(),
                      "actual Linux worker required")
 class SupervisorLifecycleTests(unittest.TestCase):
@@ -31,7 +34,8 @@ print('ready', flush=True)
 print(supervise(fixture(100_000), admission=Admission(DeviceCapacity(512*MIB, 2)),
                 profile=profile).status, flush=True)
 """
-        proc = subprocess.Popen([sys.executable, "-c", body], stdout=subprocess.PIPE, text=True)
+        proc = subprocess.Popen([sys.executable, "-c", body], cwd=_QUANT_ROOT,
+                                stdout=subprocess.PIPE, text=True)
         worker_pid = None
         try:
             deadline = time.monotonic() + 10
@@ -123,7 +127,7 @@ main()
 """
         request = fixture(16)
         proc = subprocess.run([sys.executable, "-c", code], input=encode(request)+b"\n",
-                              capture_output=True, timeout=5)
+                              capture_output=True, timeout=5, cwd=_QUANT_ROOT)
         self.assertEqual(proc.returncode, 0, proc.stderr[-1024:])
         self.assertEqual(proc.stderr, b"parent-death=SIGKILL\n")
         import json
