@@ -56,13 +56,15 @@ def run(args):
     anchors = set(range(STRIDE, length, STRIDE)) | {length}
     start_open, start_cpu = perf_counter(), process_time()
     with ReplayCheckpointStore(args.store) as store:
+        hot = args.memory_checkpoints if args.command == "restore" else 0
         session = PineReplaySession(bars, [script], symbol=symbol, timeframe=timeframe,
-                                    max_checkpoints=0, checkpoint_store=store)
+                                    max_checkpoints=hot, checkpoint_store=store)
         route = session._provenance_digest(None)
         setup_wall, setup_cpu = perf_counter() - start_open, process_time() - start_cpu
         common = {"source_sha256": pin, "runtime_fingerprint": runtime_fingerprint(),
                   "rows": length, "provenance_sha256": route, "targets": len(cursor_targets),
-                  "setup_wall_seconds": setup_wall, "setup_cpu_seconds": setup_cpu}
+                  "setup_wall_seconds": setup_wall, "setup_cpu_seconds": setup_cpu,
+                  "memory_checkpoint_limit": hot}
         start, start_cpu = perf_counter(), process_time()
         if args.command == "index":
             if store.candidates(route, length):
@@ -143,4 +145,5 @@ if __name__ == "__main__":
             command.add_argument(name, type=Path)
         if action == "restore":
             command.add_argument("--expected", type=Path, required=True)
+            command.add_argument("--memory-checkpoints", type=int, choices=range(9), default=0)
     print(json.dumps(run(parser.parse_args()), indent=2, sort_keys=True))
