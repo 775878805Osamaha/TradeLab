@@ -75,10 +75,11 @@ engine-speedup claim.
   terminal drawdown within 1.1e-12 USD; native intrabar path and every
   per-bar intrabar high-water mark remain unobserved. Locked data retains
   27 derived-capital differences within one position abutting a candle
-  whose close was revised by 0.01 USD. The original 16-field experiment and
-  its archived 185 differences remain distinctly labeled. The four private
-  regression gates passed on the frozen Stage 14 core and private accepted
-  ledger is provided outside Git.
+  whose close was revised by 0.01 USD. Under the controlled substitution
+  of only updated main Gold OHLCV, the Stage 14 core again matched
+  183,696/183,696 native state values and the 11,481 additional capital-held
+  checks, with 238 closes/461 fills/15 margin rows. Frozen ledgers and the
+  fresh-input diagnostic ledger are separate and private.
 - **Quant Lab:** [independent rolling validation](../RESEARCH_WALKFORWARD_STAGE14.md)
   on 595 verified BTC development bars and 96 variants; 57,120/57,120
   independent online signal evaluations and 372,864/372,864 prefix checks
@@ -87,3 +88,22 @@ engine-speedup claim.
 - **Release:** LEAN, FinGPT and disabled Kronos are optional research
   integrations, not core requirements. Do not approve a paper trial,
   Android build or production chart migration on these receipts.
+
+## 4. Read-only market transport
+
+The public cTrader gateway health responded HTTP 200, anonymous session access
+denied with HTTP 401 and 48 Node tests passed. This is not verification of a
+logged-in user's market feeds or streaming. Two public BTCUSDT Spot holds
+accepted 807 ordered updates with no safety/order violations. In one run the
+reconnect handshake timed out; in the second, after a measured 18-second
+intentional disconnect and a successful WebSocket handshake, the fresh REST
+snapshot timed out. The quote stayed suppressed during the outage and no
+successful long-run recovery is counted. The receipt now distinguishes a
+healthy hold from an independently verified reconnect.
+
+For the full Fractal workload (10,944 chart bars, ABBA order, identical input
+and output digests on the shared Linux host), base wall times were 36.224 and
+38.407 s; Stage 14 wall times were 45.746 and 37.892 s. Median sampled p95
+changed from 9.432 to 9.801 ms. There is **no proven Fractal speedup**.
+Observed peak RSS was approximately 45.2–45.4 MiB. FFI microbenchmarks
+must not be substituted for this full-indicator measurement.
