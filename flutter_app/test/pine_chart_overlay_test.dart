@@ -107,19 +107,29 @@ void main() {
       expect(taps, 1);
       final render =
           boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final image = await render.toImage();
-      final rgba = (await image.toByteData(
-        format: ui.ImageByteFormat.rawRgba,
-      ))!;
-      List<int> pixel(int x, int y) => List<int>.generate(
-        4,
-        (i) => rgba.getUint8((y * image.width + x) * 4 + i),
-      );
-      expect(pixel(80, 20), [255, 0, 0, 255], reason: 'projected line center');
-      expect(pixel(80, 50)[0], closeTo(127, 1), reason: 'half-alpha box');
-      expect(pixel(80, 50)[2], 255);
-      expect(pixel(20, 20), [255, 255, 255, 255], reason: 'underlay unchanged');
-      image.dispose();
+      // Raster readback crosses an engine task runner. Await it in the real
+      // async zone; waiting directly in testWidgets stalls the fake clock.
+      final sample = await tester.runAsync(() async {
+        final image = await render.toImage();
+        try {
+          final rgba = (await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!;
+          List<int> pixel(int x, int y) => List<int>.generate(
+            4,
+            (i) => rgba.getUint8((y * image.width + x) * 4 + i),
+          );
+          return (pixel(80, 20), pixel(80, 50), pixel(20, 20));
+        } finally {
+          image.dispose();
+        }
+      });
+      expect(sample, isNotNull);
+      final (line, box, underlay) = sample!;
+      expect(line, [255, 0, 0, 255], reason: 'projected line center');
+      expect(box[0], closeTo(127, 1), reason: 'half-alpha box');
+      expect(box[2], 255);
+      expect(underlay, [255, 255, 255, 255], reason: 'underlay unchanged');
     },
   );
 }

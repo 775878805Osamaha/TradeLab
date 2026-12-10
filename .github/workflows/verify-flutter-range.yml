@@ -44,6 +44,8 @@ jobs:
         run: flutter pub get
       - name: Analyze Dart and Flutter
         run: flutter analyze --no-fatal-infos
+      - name: Verify isolated Pine overlay pixels and gesture pass-through
+        run: flutter test test/pine_chart_overlay_test.dart
       # The old drawing golden files were never committed. Reconstruct
       # them from the immutable PRE-upgrade main source in a separate
       # worktree, never from the PR under test. This checks regression
@@ -122,7 +124,6 @@ jobs:
             test/chart_data_window_test.dart \
             test/chart_bookmarks_test.dart \
             test/pine_preview_output_test.dart \
-            test/pine_chart_overlay_test.dart \
             test/paper_ledger_test.dart \
             test/paper_journal_controller_test.dart \
             test/paper_trade_service_test.dart
