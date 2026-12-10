@@ -1,10 +1,25 @@
 from pathlib import Path
+import os
 import subprocess
+import hashlib
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from runtime_probe.android_stage18_device import PAGE_COMMAND, parity_receipt, preflight, run
+from runtime_probe.android_stage18_device import PAGE_COMMAND, doctor, parity_receipt, preflight, run
+
+
+FINGERPRINT = "Android/Pixel/Pixel_Device"
+BOOT = "12dca8b2-58ac-4a2d-b735-4353641358e3"
+DEVICE = {
+    ("get-state",): "device", ("shell", "getprop ro.product.cpu.abi"): "arm64-v8a",
+    ("shell", "uname -m"): "aarch64", ("shell", "getprop ro.build.version.sdk"): "35",
+    ("shell", PAGE_COMMAND): "16384",
+    ("shell", "getprop ro.build.fingerprint"): FINGERPRINT,
+    ("shell", "cat /proc/sys/kernel/random/boot_id"): BOOT,
+    ("shell", "getprop sys.boot_completed"): "1",
+}
 
 
 class AndroidDeviceGateTest(unittest.TestCase):
@@ -29,7 +44,7 @@ class AndroidDeviceGateTest(unittest.TestCase):
         def run_device(args, **kwargs):
             self.assertEqual(args[:3], ["adb", "-s", "device.test:5555"])
             self.assertEqual(kwargs["timeout"], 18)
-            stdout = responses[tuple(args[3:])]
+            stdout = {**DEVICE, **responses}[tuple(args[3:])]
             return subprocess.CompletedProcess(args, 0, stdout + "\n", "")
         return patch("runtime_probe.android_stage18_device.subprocess.run", side_effect=run_device)
 
@@ -43,6 +58,95 @@ class AndroidDeviceGateTest(unittest.TestCase):
         self.assertEqual(result["abi"], "arm64-v8a")
         self.assertEqual(result["verified_local_payload_files"], 1)
         self.assertEqual(result["verified_local_probe_manifest_files"], 3)
+
+    def test_doctor_is_read_only_and_reports_current_boot_without_raw_id(self):
+        with self.props({}):
+            got = doctor(self.adb, "device.test:5555")
+        self.assertEqual(got["boot_binding_sha256"],
+                         hashlib.sha256(f"{FINGERPRINT}\n{BOOT}".encode()).hexdigest())
+        self.assertNotIn(BOOT, str(got))
+        self.assertEqual(got["page_size_bytes"], 16384)
+
+    def test_doctor_rejects_incomplete_boot_or_malformed_boot_id(self):
+        for changes in (
+            {("shell", "getprop sys.boot_completed"): "0"},
+            {("shell", "cat /proc/sys/kernel/random/boot_id"): "denied"},
+        ):
+            with self.subTest(changes), self.props(changes), self.assertRaisesRegex(ValueError, "boot"):
+                doctor(self.adb, "device.test:5555")
+
+    def test_boot_change_during_run_does_not_publish_even_if_child_status_is_zero(self):
+        staged_boot = {**self.context, "boot_binding_sha256": "a" * 64}
+        next_boot = {**staged_boot, "boot_binding_sha256": "b" * 64}
+        module = "runtime_probe.android_stage18_device."
+        output = self.root / "out"
+        with (patch(module + "preflight", return_value=staged_boot),
+              patch(module + "doctor", return_value=next_boot),
+              patch(module + "parity_receipt") as seal,
+              patch(module + "subprocess.Popen") as popen):
+            popen.return_value.__enter__.return_value.wait.return_value = 0
+            with self.assertRaisesRegex(ValueError, "changed"):
+                run(self.adb, "device.test:5555", self.stage, self.pin, "arm64-v8a", 16384,
+                    output, repeats=1, timeout=90)
+            seal.assert_not_called()
+            self.assertEqual(popen.call_args.kwargs["env"]["TL_HOST_PYTHON"], sys.executable)
+            self.assertEqual(popen.call_args.kwargs["env"]["TL_EXPECTED_BOOT_BINDING"], "a" * 64)
+        self.assertFalse(output.exists())
+
+    def test_shell_boot_binding_blocks_before_any_device_write(self):
+        prefix = self.stage / "python"
+        (prefix / "lib/python3.14").mkdir(parents=True)
+        bundle = self.stage / "probe"
+        bundle.mkdir()
+        (bundle / "manifest.json").write_text("{}")
+        ledger = self.root / "device-read-log"
+        fake_adb = self.root / "adb"
+        fake_adb.write_text(f"""#!{sys.executable}
+import os
+import sys
+
+command = " ".join(sys.argv[3:])
+with open(os.environ["TRACE_ADB"], "a") as log:
+    print(command, file=log)
+props = {{
+    "get-state": "device",
+    "shell getprop ro.build.version.sdk": "35",
+    "shell getprop ro.product.cpu.abi": "arm64-v8a",
+    "shell getprop ro.build.fingerprint": {FINGERPRINT!r},
+    "shell cat /proc/sys/kernel/random/boot_id": {BOOT!r},
+}}
+if command.startswith("shell getconf PAGE_SIZE"):
+    print("16384")
+elif command in props:
+    print(props[command])
+else:
+    sys.exit("unexpected simulated device command")
+""")
+        fake_adb.chmod(0o700)
+        shim = self.root / "host-python"
+        shim.write_text(f"""#!/usr/bin/env bash
+if [[ "$1" == '-c' ]]; then exec {sys.executable!r} "$@"; fi
+# Cryptographic fixture checks are covered independently; keep this transport test stubbed.
+if [[ "$1" == '-' ]]; then cat >/dev/null; fi
+""")
+        shim.chmod(0o700)
+        runner = Path(__file__).with_name("android_stage12_adb.sh")
+        result = subprocess.run(
+            ["bash", str(runner), str(fake_adb), "unit-test", str(prefix), str(bundle),
+             str(self.root / "result")],
+            text=True, capture_output=True, timeout=10,
+            env={**os.environ, "TL_STAGED_ROOT": str(self.stage),
+                 "TL_EXPECTED_ANDROID_PAGE_SIZE": "16384", "TL_PACKAGE_RECEIPT_SHA256": self.pin,
+                 "TL_HOST_PYTHON": str(shim), "TRACE_ADB": str(ledger),
+                 "TL_EXPECTED_BOOT_BINDING": "f" * 64},
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("no files pushed", result.stderr)
+        device_commands = ledger.read_text()
+        self.assertIn("boot_id", device_commands)
+        self.assertNotIn("mktemp", device_commands)
+        self.assertNotIn("push", device_commands)
+        self.assertFalse((self.root / "result/parity-receipt.json").exists())
 
     def test_non_native_alias_and_wrong_page_rejected(self):
         common = {

@@ -218,3 +218,48 @@ class ReplayWorkerTests(unittest.TestCase):
                 self.assertEqual(recovered["drawings"], frame["drawings"])
                 self.assertEqual(send(resumed, req("forward"))["cursor"], 33)
                 resumed.stdin.close()
+
+    def test_binary_codec_is_host_only_and_survives_actual_worker_death(self):
+        from tempfile import TemporaryDirectory
+        from pine_replay_checkpoint_segments import _BINARY_RECORD_MAGIC
+
+        q = Path(__file__).resolve().parents[1]
+
+        def send(process, payload):
+            process.stdin.write(json.dumps(payload).encode() + b"\n")
+            process.stdin.flush()
+            result = process.stdout.readline()
+            self.assertTrue(result, "worker stopped before reporting result")
+            return json.loads(result)
+
+        def worker(directory, codec):
+            return subprocess.Popen([sys.executable, "-m", "runtime_probe.replay_worker"],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                env={**os.environ, "PYTHONPATH": str(q),
+                     "TRADELAB_REPLAY_PRIVATE_CHECKPOINT_DIR": directory,
+                     "TRADELAB_REPLAY_PRIVATE_PACK_SPAN": "40",
+                     "TRADELAB_REPLAY_PRIVATE_PACK_CODEC": codec})
+
+        with TemporaryDirectory() as directory:
+            with worker(directory, "binary-v1") as original:
+                self.assertTrue(send(original, open_req())["ok"])
+                self.assertTrue(send(original, req("seek", cursor=16))["ok"])
+                self.assertTrue(send(original, req("persist"))["ok"])
+                reference = send(original, req("seek", cursor=32))
+                self.assertTrue(send(original, req("persist"))["ok"])
+                original.kill()
+                self.assertLess(original.wait(timeout=5), 0)
+            pack, = Path(directory).glob("*.tlp")
+            self.assertIn(_BINARY_RECORD_MAGIC, pack.read_bytes())
+            with worker(directory, "binary-v1") as resumed:
+                self.assertTrue(send(resumed, open_req())["ok"])
+                restored = send(resumed, req("seek", cursor=32))
+                self.assertEqual(restored["frame"]["processed_bars"], 0)
+                self.assertEqual(restored["frame"]["scripts"], reference["frame"]["scripts"])
+                self.assertEqual(restored["drawings"], reference["drawings"])
+                self.assertEqual(send(resumed, req("forward"))["cursor"], 33)
+                resumed.stdin.close()
+            with worker(directory, "json-v1") as mismatched:
+                _, error = mismatched.communicate(timeout=5)
+                self.assertEqual(mismatched.returncode, 2)
+                self.assertNotIn(directory.encode(), error)

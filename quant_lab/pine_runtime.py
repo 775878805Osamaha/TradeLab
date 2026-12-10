@@ -44,6 +44,16 @@ _DRAWING_DISPATCH = DRAWING_OPERATIONS | TABLE_OPERATIONS | POINT_OPERATIONS | P
 _HISTORY_TAGS = frozenset(("history", "dynamic_history"))
 _SCALAR_FIELD_TYPES = {"int": int, "float": float, "bool": bool, "string": str, "color": PineColor}
 _REFERENCE_FIELD_TYPES = frozenset(("line", "box", "label", "table", "chart.point"))
+_INPUT_CACHE_TYPES = frozenset((int, float, str, bool, PineColor))
+
+
+def _static_input_child(expr):
+    """The narrowly pure subset avoids skipping live scope or nested calls."""
+    if expr.tag in ("lit", "number"):
+        return True
+    if expr.tag in ("kw", "tuple") or expr.tag == "unary" and expr.value in ("+", "-"):
+        return all(map(_static_input_child, expr.args))
+    return False
 
 
 @dataclass(frozen=True)
@@ -164,6 +174,9 @@ class PineRuntime:
         self.program = compile_pine(source) if _program is None else _program
         self._v5 = self.program.version == 5
         self._numeric_literals = {}
+        # Pointer-keyed like the compiled source; never part of checkpoint data.
+        # Store only exact immutable scalar overrides and validated results.
+        self._literal_input_cache = {}
         self.measure_operations=False
         self.last_operation_counts=None
         self._plot_sites = {}
@@ -351,6 +364,11 @@ class PineRuntime:
         for f in self.program.functions:
             self.functions.setdefault((f.mode,f.name),[]).append(f)
         self.schema = {stmt.expr.value: stmt.body for stmt in self.program.types}
+        scalar_dtypes = frozenset(("int", "float", "bool", "string"))
+        self._compact_scalar_names = {
+            kind: frozenset(f.name for f in fields if f.dtype in scalar_dtypes)
+            for kind, fields in self.schema.items()
+        } if compact_object_storage else {}
         self.pending = None
         self.last_close = None
         self._prior_chart_close = None
@@ -598,7 +616,9 @@ class PineRuntime:
                 result[name]=evaluate(expr)
             values={f.name:typed(result[f.name] if f.name in result else evaluate(f.expr),
                                  f.dtype,f.token) for f in fields}
-            return PineObject(kind,CompactFields(values) if self._compact_object_storage else values)
+            return PineObject(kind, CompactFields(
+                values, scalar_names=self._compact_scalar_names[kind]
+            ) if self._compact_object_storage else values)
 
         def calculated_series(key,feed,symbol,frame,item,gaps,lookahead,security):
             offset=0
@@ -1154,11 +1174,13 @@ class PineRuntime:
                 if broker is None:
                     raise t.error("strategy emulator unavailable")
                 names={"entry":("id","direction","qty","limit","stop"),
-                       "order":("id","direction","qty","limit","stop","oca_name","oca_type"),"exit":("id","from_entry","qty","stop","limit"),"close":("id","qty","immediately"),
+                       "order":("id","direction","qty","limit","stop","oca_name","oca_type"),"exit":("id","from_entry","qty","stop","limit","trail_price","trail_points","trail_offset"),"close":("id","qty","immediately"),
                        "close_all":("immediately",),"cancel":("id",),"cancel_all":()}[k]
                 required={"entry":2,"order":2,"exit":2,"close":1,"cancel":1,"close_all":0,"cancel_all":0}[k]
                 args,kws=args_values(e.args,t)
                 try:
+                    if k=="exit" and len(args)>5:
+                        raise PineBrokerError("trailing exit parameters must be named in the offline profile")
                     return getattr(broker,k)(**bind_args(args,kws,names,required=required))
                 except (PineBrokerError,ValueError) as err:
                     raise t.error(str(err)) from err
@@ -1291,6 +1313,22 @@ class PineRuntime:
             if tag=="call" and e.value.startswith(("str.","color.","input.","timeframe.")):
                 prefix,name=e.value.split(".",1)
                 try:
+                    if prefix == "input" and name in INPUT_NAMES:
+                        key = id(e)
+                        entry = self._literal_input_cache.get(key)
+                        if entry is not None:
+                            location, title, previous, result = entry
+                            if self.inputs.get(location, self.inputs.get(title, MISSING)) is previous:
+                                return result
+                        args,kws=args_values(e.args,t)
+                        title=kws.get("title",args[1] if len(args)>1 else "")
+                        location=f"{t.line}:{t.column}"
+                        override=self.inputs.get(location,self.inputs.get(title,MISSING) if isinstance(title,str) else MISSING)
+                        result=call_input(name,args,kws,override)
+                        if (type(title) is str and (override is MISSING or type(override) in _INPUT_CACHE_TYPES)
+                                and type(result) in _INPUT_CACHE_TYPES and all(map(_static_input_child,e.args))):
+                            self._literal_input_cache[key]=(location,title,override,result)
+                        return result
                     args,kws=args_values(e.args,t)
                     if prefix=="color":
                         return call_color(name,args,kws)
@@ -1315,10 +1353,6 @@ class PineRuntime:
                                 raise ValueError("str.format_time requires an explicit or exchange timezone")
                             kws["timezone"]=zone
                         return call_string(name,args,kws)
-                    if prefix=="input" and name in INPUT_NAMES:
-                        title=kws.get("title",args[1] if len(args)>1 else "")
-                        override=self.inputs.get(f"{t.line}:{t.column}",self.inputs.get(title,MISSING) if isinstance(title,str) else MISSING)
-                        return call_input(name,args,kws,override)
                     if prefix=="timeframe":
                         p=bind_args(args,kws,("timeframe",),required=(name=="change"))
                         seconds=timeframe_seconds(p.get("timeframe") or self.chart_timeframe)

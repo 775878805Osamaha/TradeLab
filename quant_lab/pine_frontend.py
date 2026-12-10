@@ -1,7 +1,7 @@
 """First fail-closed frontend for a bounded, model-independent Pine v6 subset."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import re
 
 from pine_ta import TA_NAMES
@@ -668,25 +668,25 @@ def compile_pine(source):
     # const-flow subset, even when that rebinding is in a shadowed scope.
     # Native v5 has further mutable qualifier quirks which we do not emulate.
     rebound, may_shadow = set(), set()
-    if version == 5 or not dynamic_requests:
-        pending = [(item, False) for item in statements]
-        while pending:
-            item, nested = pending.pop()
-            if item.name is not None and item.mode in {":=", "+=", "-=", "*=", "/=", "%="}:
-                rebound.add(item.name.partition(".")[0])
-            if nested and item.name is not None and item.mode in {"=", "var", "varip", "const"}:
-                may_shadow.add(item.name)
-            if nested and item.mode == "destructure":
-                may_shadow.update(item.expr.value)
-            if item.mode == "for":
-                keys = (item.expr.value,) if item.expr.tag == "for" else item.expr.value
-                may_shadow.update(keys)
-            if item.mode in {"function", "method"}:
-                may_shadow.update(name for name, _, _ in item.body)
-            else:
-                pending.extend((child, True) for child in item.body)
-            pending.extend((child, True) for child in item.alternative)
-
+    request_aliases = {}
+    expanded_alias_uses = {}
+    pending = [(item, False) for item in statements]
+    while pending:
+        item, nested = pending.pop()
+        if item.name is not None and item.mode in {":=", "+=", "-=", "*=", "/=", "%="}:
+            rebound.add(item.name.partition(".")[0])
+        if nested and item.name is not None and item.mode in {"=", "var", "varip", "const"}:
+            may_shadow.add(item.name)
+        if nested and item.mode == "destructure":
+            may_shadow.update(item.expr.value)
+        if item.mode == "for":
+            keys = (item.expr.value,) if item.expr.tag == "for" else item.expr.value
+            may_shadow.update(keys)
+        if item.mode in {"function", "method"}:
+            may_shadow.update(name for name, _, _ in item.body)
+        else:
+            pending.extend((child, True) for child in item.body)
+        pending.extend((child, True) for child in item.alternative)
 
     def array_call(name, visible):
         if name.startswith("array."):
@@ -766,6 +766,15 @@ def compile_pine(source):
             if not all(k in args for k in argc[:3]):
                 raise expr.token.error("request requires symbol, timeframe and expression")
             selection=args.pop("expression")
+            if selection.tag=="name" and selection.value in request_aliases:
+                # Only a read-only global alias of a full scalar request can
+                # be re-evaluated. Never inject the chart's materialized value
+                # into an evaluator of another symbol/timeframe.
+                if not dynamic_requests or selection.value in may_shadow:
+                    raise selection.token.error("request aliases require an unshadowed dynamic context")
+                expanded=request_aliases[selection.value]
+                expanded_alias_uses[selection.token]=expanded
+                selection=expanded
             nested=(selection.tag=="call" and selection.value in REMOTE_NAMES)
             if nested or nested_leg:
                 if (not dynamic_requests or expr.value!="request.security"
@@ -993,6 +1002,12 @@ def compile_pine(source):
                     if not constant(stmt.expr):
                         raise stmt.token.error("const initializer cannot depend on runtime values")
                     constants.add(stmt.name)
+                if not local and stmt.mode=="=" and stmt.name not in rebound:
+                    source=stmt.expr
+                    if source.tag=="call" and source.value=="request.security":
+                        request_aliases[stmt.name]=source
+                    elif source.tag=="name" and source.value in request_aliases:
+                        request_aliases[stmt.name]=request_aliases[source.value]
                 visible.add(stmt.name)
                 if local:
                     local_declared.add(stmt.name)
@@ -1037,4 +1052,21 @@ def compile_pine(source):
         if type(fields.get("title")) is not str or not fields["title"]:
             raise header.token.error("strategy title required")
         options=tuple(fields.items())
+    if expanded_alias_uses:
+        def lower_expr(expr):
+            replacement=expanded_alias_uses.get(expr.token)
+            if replacement is not None and expr.tag=="name":
+                return lower_expr(replacement)
+            if not expr.args:
+                return expr
+            args=tuple(map(lower_expr,expr.args))
+            return replace(expr,args=args) if any(a is not b for a,b in zip(args,expr.args)) else expr
+
+        def lower_stmt(stmt):
+            body=stmt.body if stmt.mode in {"function","method"} else tuple(map(lower_stmt,stmt.body))
+            return replace(stmt,expr=lower_expr(stmt.expr),body=body,
+                           alternative=tuple(map(lower_stmt,stmt.alternative)))
+
+        statements=tuple(map(lower_stmt,statements))
+        functions=[s for s in statements if s.mode in {"function","method"}]
     return Program(tuple(statements),options,tuple(types.values()),tuple(functions),version,frozenset(v5_constant_divisions))

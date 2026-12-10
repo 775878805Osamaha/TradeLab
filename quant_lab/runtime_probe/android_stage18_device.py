@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import signal
 import subprocess
+import sys
 
 from .android_stage11_vectors import compare
 from .android_stage12_bundle import digest, verify_bundle
@@ -32,13 +33,10 @@ def _target(abi: str, page: int) -> None:
         raise ValueError("explicit Android ABI and supported page size required")
 
 
-def preflight(adb: Path, serial: str, staged: Path, pin: str, abi: str, page: int) -> dict:
-    """Read target properties and verify package; do not upload or execute the probe."""
-    _target(abi, page)
-    if not SERIAL.fullmatch(serial):
+def doctor(adb: Path, serial: str) -> dict:
+    """Inspect only one already-authorized ADB target; no upload, launch or pairing."""
+    if not SERIAL.fullmatch(serial) or serial.startswith("-"):
         raise ValueError("an explicit authorized ADB serial is required")
-    payload = verify_staged(staged, pin, abi)
-    probe_files = verify_bundle(staged / "probe", abi)
 
     def device(*cmd: str) -> str:
         proc = subprocess.run(
@@ -50,28 +48,52 @@ def preflight(adb: Path, serial: str, staged: Path, pin: str, abi: str, page: in
     if device("get-state") != "device":
         raise ValueError("specified Android target is not online/authorized")
     observed_abi = device("shell", "getprop ro.product.cpu.abi")
-    if observed_abi != abi:
-        raise ValueError(f"target ABI mismatch: expected {abi}; observed {observed_abi!r}")
     observed_kernel = device("shell", "uname -m")
-    if observed_kernel != TARGETS[abi]:
-        raise ValueError(f"target kernel architecture mismatch: {observed_kernel!r}")
     sdk = device("shell", "getprop ro.build.version.sdk")
     if not re.fullmatch("[0-9]{1,4}", sdk) or int(sdk) < 24:
         raise ValueError(f"unsupported Android API: {sdk!r}")
     observed_page = device("shell", PAGE_COMMAND)
-    if observed_page != str(page):
-        raise ValueError(f"target page size mismatch: expected {page}; observed {observed_page!r}")
+    if observed_page not in ("4096", "16384"):
+        raise ValueError(f"unsupported or unreported Android page size: {observed_page!r}")
+    fingerprint = device("shell", "getprop ro.build.fingerprint")
+    boot = device("shell", "cat /proc/sys/kernel/random/boot_id")
+    if not (fingerprint and len(fingerprint) <= 512 and all(32 < ord(c) < 127 for c in fingerprint)
+            and re.fullmatch(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", boot)):
+        raise ValueError("cannot uniquely bind authorized target to Android boot identity")
+    if device("shell", "getprop sys.boot_completed") != "1":
+        raise ValueError("authorized device is online but Android has not completed booting")
+    # Avoid retaining even the boot's ephemeral raw UUID in owner-shareable evidence.
+    identity = hashlib.sha256(f"{fingerprint}\n{boot}".encode("ascii")).hexdigest()
+    if device("shell", "cat /proc/sys/kernel/random/boot_id") != boot:
+        raise ValueError("Android boot identity changed during target probe")
     return {
-        "scope": "native CLI preflight only; no upload, execution or APK",
-        "abi": abi,
-        "kernel_machine": observed_kernel,
-        "android_api": int(sdk),
-        "page_size_bytes": page,
+        "scope": "read-only Android target preflight; no upload, execution or APK",
+        "abi": observed_abi, "kernel_machine": observed_kernel, "android_api": int(sdk),
+        "page_size_bytes": int(observed_page), "device_fingerprint": fingerprint,
+        "boot_binding_sha256": identity,
+    }
+
+
+def preflight(adb: Path, serial: str, staged: Path, pin: str, abi: str, page: int) -> dict:
+    """Read target properties and verify package; do not upload or execute the probe."""
+    _target(abi, page)
+    if not SERIAL.fullmatch(serial) or serial.startswith("-"):
+        raise ValueError("an explicit authorized ADB serial is required")
+    payload = verify_staged(staged, pin, abi)
+    probe_files = verify_bundle(staged / "probe", abi)
+    context = doctor(adb, serial)
+    if context["abi"] != abi:
+        raise ValueError(f"target ABI mismatch: expected {abi}; observed {context['abi']!r}")
+    if context["kernel_machine"] != TARGETS[abi]:
+        raise ValueError(f"target kernel architecture mismatch: {context['kernel_machine']!r}")
+    if context["page_size_bytes"] != page:
+        raise ValueError(f"target page size mismatch: expected {page}; observed {context['page_size_bytes']}")
+    return {
+        **context,
         "package_receipt_sha256": pin,
         "verified_local_payload_files": len(payload),
         "verified_local_probe_manifest_files": probe_files,
     }
-
 
 def _load_guest_context(path: Path) -> dict[str, str]:
     parsed: dict[str, str] = {}
@@ -154,7 +176,8 @@ def run(adb: Path, serial: str, staged: Path, pin: str, abi: str, page: int,
     context = preflight(adb, serial, staged, pin, abi, page)
     runner = Path(__file__).with_name("android_stage12_adb.sh")
     env = dict(os.environ, TL_STAGED_ROOT=str(staged.resolve()), TL_PACKAGE_RECEIPT_SHA256=pin,
-               TL_EXPECTED_ANDROID_PAGE_SIZE=str(page))
+               TL_EXPECTED_ANDROID_PAGE_SIZE=str(page), TL_HOST_PYTHON=sys.executable,
+               TL_EXPECTED_BOOT_BINDING=context["boot_binding_sha256"])
     command = [
         "bash", os.fspath(runner), os.fspath(adb), serial, os.fspath(staged / "python"),
         os.fspath(staged / "probe"), os.fspath(results), str(repeats),
@@ -174,7 +197,13 @@ def run(adb: Path, serial: str, staged: Path, pin: str, abi: str, page: int,
             raise
         if status:
             raise subprocess.CalledProcessError(status, command)
+    after = doctor(adb, serial)
+    for key in ("boot_binding_sha256", "abi", "kernel_machine", "android_api", "page_size_bytes"):
+        if after[key] != context[key]:
+            raise ValueError("Android boot or target changed; no success receipt issued")
     receipt = parity_receipt(staged, results, context, repeats)
+    receipt["same_authorized_boot_before_and_after_run"] = True
+    receipt["boot_binding_sha256"] = context["boot_binding_sha256"]
     receipt["prestart_cancellations_passed"] = repeats
     receipt["observed_inflight_cancellations_passed"] = repeats
     receipt["scope_note"] = "cancellation counts derive from successful native CLI trial exits"
@@ -187,17 +216,22 @@ def run(adb: Path, serial: str, staged: Path, pin: str, abi: str, page: int,
 
 def main(args: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("preflight", "run"))
+    parser.add_argument("action", choices=("doctor", "preflight", "run"))
     parser.add_argument("--adb", type=Path, required=True)
     parser.add_argument("--serial", required=True)
-    parser.add_argument("--staged", type=Path, required=True)
-    parser.add_argument("--receipt-sha256", required=True)
-    parser.add_argument("--abi", choices=TARGETS, required=True)
-    parser.add_argument("--page-size", choices=PAGES, required=True, type=int)
+    parser.add_argument("--staged", type=Path)
+    parser.add_argument("--receipt-sha256")
+    parser.add_argument("--abi", choices=TARGETS)
+    parser.add_argument("--page-size", choices=PAGES, type=int)
     parser.add_argument("--results", type=Path)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--timeout", type=int, default=240)
     opts = parser.parse_args(args)
+    if opts.action == "doctor":
+        print(json.dumps(doctor(opts.adb, opts.serial), sort_keys=True, indent=2))
+        return
+    if not (opts.staged and opts.receipt_sha256 and opts.abi and opts.page_size):
+        parser.error("preflight and run require --staged, --receipt-sha256, --abi and --page-size")
     args = (opts.adb, opts.serial, opts.staged, opts.receipt_sha256, opts.abi, opts.page_size)
     if opts.action == "run":
         if opts.results is None:

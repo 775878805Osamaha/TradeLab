@@ -7,6 +7,8 @@ import 'pine_chart_adapter.dart';
 import 'pine_editor_preview.dart';
 import 'pine_models.dart';
 import 'pine_replay_index_preview.dart';
+import 'pine_replay_playback.dart';
+import 'pine_replay_playback_preview.dart';
 import 'pine_runtime_service.dart';
 import 'pine_strategy_report.dart';
 import 'pine_workspace.dart';
@@ -25,6 +27,8 @@ class PineWorkspacePreview extends StatefulWidget {
     this.mode = PineMode.historical,
     this.cursorExclusive,
     this.replayIndexPlan,
+    this.replayPlayback,
+    this.onReplayFrame,
   });
 
   final PineRuntimeService service;
@@ -35,6 +39,8 @@ class PineWorkspacePreview extends StatefulWidget {
   final PineMode mode;
   final int? cursorExclusive;
   final PineReplayIndexPlan? replayIndexPlan;
+  final PineReplayPlaybackBinding? replayPlayback;
+  final ValueChanged<PineReplayPlaybackFrame?>? onReplayFrame;
 
   @override
   State<PineWorkspacePreview> createState() => _WorkspacePreviewState();
@@ -55,6 +61,8 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
   bool _running = false;
   int _storeRevision = 0;
   int _resultRevision = 0;
+  int _replayRevision = 0;
+  PineReplayPlaybackBinding? _retiredPlayback;
 
   @override
   void initState() {
@@ -81,6 +89,16 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
         oldWidget.store != widget.store) {
       _invalidate();
     }
+    if (oldWidget.symbol != widget.symbol ||
+        oldWidget.timeframe != widget.timeframe ||
+        oldWidget.mode != widget.mode ||
+        oldWidget.service != widget.service ||
+        oldWidget.store != widget.store ||
+        !identical(oldWidget.candles, widget.candles) ||
+        !identical(oldWidget.feeds, widget.feeds) ||
+        !identical(oldWidget.replayPlayback, widget.replayPlayback)) {
+      _fencePlayback(oldWidget.replayPlayback);
+    }
     if (oldWidget.store != widget.store) {
       _workspace = null;
       _clearEditor();
@@ -94,6 +112,17 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
     _lanes = const [];
     _running = false;
     _error = null;
+  }
+
+  void _fencePlayback(PineReplayPlaybackBinding? old) {
+    final revision = ++_replayRevision;
+    _retiredPlayback = identical(old, widget.replayPlayback) ? old : null;
+    if (old != null && widget.onReplayFrame != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && revision == _replayRevision)
+          widget.onReplayFrame?.call(null);
+      });
+    }
   }
 
   Future<void> _restore() async {
@@ -137,6 +166,7 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
     final revision = _storeRevision;
     setState(() {
       _invalidate();
+      _fencePlayback(widget.replayPlayback);
       _saving = true;
     });
     try {
@@ -198,6 +228,15 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
       children: [
         const Text('مساحة Pine المحلية التجريبية'),
         Text('${widget.symbol} · ${widget.timeframe}'),
+        if (widget.mode == PineMode.replay)
+          if (widget.replayPlayback case final binding?
+              when !identical(binding, _retiredPlayback) &&
+                  binding.symbol == widget.symbol &&
+                  binding.timeframe == widget.timeframe)
+            PineReplayPlaybackPreview(
+              binding: binding,
+              onFrame: widget.onReplayFrame,
+            ),
         if (widget.mode == PineMode.replay)
           if (widget.replayIndexPlan case final plan?)
             PineReplayIndexPreview(

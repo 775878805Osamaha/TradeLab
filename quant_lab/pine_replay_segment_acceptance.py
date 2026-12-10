@@ -9,6 +9,7 @@ from collections import Counter, defaultdict
 from contextlib import ExitStack
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from random import Random
 from resource import RUSAGE_SELF, getrusage
@@ -27,7 +28,9 @@ SPACINGS = (16, 32, 64, 128, 256, 512)
 
 def _layout(path, length, mode):
     # Fixed number of disk slots; no seek target influences segment boundaries.
-    return ReplayCheckpointSegmentStore(path, segment_span=(length + 23) // 24, use_delta=(mode == "delta"))
+    return ReplayCheckpointSegmentStore(path, segment_span=(length + 23) // 24,
+                                        use_delta=mode in ("delta", "binary-delta"),
+                                        binary_payload=mode.startswith("binary-"))
 
 
 def _load_dataset(args):
@@ -46,7 +49,8 @@ def oracle(args):
     length = len(bars)
     if length < 7:
         raise ValueError("independent seek targets need at least seven bars")
-    rng = Random(1910284519)
+    seed = getattr(args, "seed", 1910284519)
+    rng = Random(seed)
     requested = [rng.randrange(1, length + 1) for _ in range(850)]
     for unused in range(30):
         begin = rng.randrange(1, length - 5)
@@ -62,7 +66,7 @@ def oracle(args):
         hashes[str(target)] = state_sha(p, f, script.key, ledger=target == length)
     book = p._engine[0][1].broker
     return _timing(start, cpu) | {"source_sha": pin, "bars": length, "expected": hashes,
-            "targets": requested, "seed": 1910284519, "closed": len(book.closed_trades),
+            "targets": requested, "seed": seed, "closed": len(book.closed_trades),
             "fills": len(book.fills)}
 
 
@@ -183,9 +187,28 @@ def seek(args):
     if expected["source_sha"] != pin:
         raise ValueError("continuous oracle source does not match benchmark source")
     length = len(bars)
-    requested = targets(length) + expected["targets"][:args.additional]
-    index = _layout(args.store, length, args.mode)
-    with index:
+    if expected.get("bars", length) != length or len(expected["targets"]) < args.additional:
+        raise ValueError("continuous oracle lacks the requested sequence")
+    requested = [(t, "legacy", expected) for t in targets(length)]
+    requested += [(t, "independent", expected) for t in expected["targets"][:args.additional]]
+    another = getattr(args, "new_oracle", None)
+    if another is not None:
+        successor = json.loads(another.read_text())
+        if (successor["source_sha"] != pin or successor.get("bars", length) != length or
+                len(successor["targets"]) != 1000 or successor["targets"] == expected["targets"] or
+                any(successor["expected"][k] != v for k, v in expected["expected"].items()
+                    if k in successor["expected"])):
+            raise ValueError("second independent oracle is inconsistent or repeats the original sequence")
+        requested += [(t, "new_independent", successor) for t in successor["targets"]]
+    if any(type(t) is not int or not 1 <= t <= length for t, _, _ in requested):
+        raise ValueError("Replay oracle target outside authorized fixtures")
+    with ExitStack() as stack:
+        index = stack.enter_context(_layout(args.store, length, args.mode))
+        progress = getattr(args, "progress", None)
+        journal = None
+        if progress is not None:
+            fd = os.open(progress, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            journal = stack.enter_context(os.fdopen(fd, "w", encoding="utf-8"))
         session = PineReplaySession(bars, [script], symbol=symbol, timeframe=timeframe,
                                     max_checkpoints=args.memory, checkpoint_store=index)
         provenance = session._provenance_digest(None)
@@ -195,13 +218,13 @@ def seek(args):
         cold = _timing(started, cpu)
         started, cpu = perf_counter(), process_time()
         history, stamps, traces = set(), sha256(), []
-        for step, target in enumerate(requested, 1):
+        for step, (target, cohort, oracle_result) in enumerate(requested, 1):
             prior = session.cursor
             a, b = perf_counter(), process_time()
             frame = session.seek(target)
             wall, elapsed_cpu = perf_counter() - a, process_time() - b
             result = state_sha(session, frame, script.key, ledger=target == length)
-            if result != expected["expected"][str(target)]:
+            if result != oracle_result["expected"][str(target)]:
                 raise ValueError(f"seek changed output at {target}")
             tier, rejected = session.checkpoint_restore_status
             if rejected:
@@ -214,23 +237,26 @@ def seek(args):
                            "processed": frame.processed_bars, "tier": tier, "kind": kind,
                            "nominal_anchor": target in anchors,
                            "first_visit": target not in history, "backward": target < prior,
-                           "wall_seconds": wall, "cpu_seconds": elapsed_cpu})
+                           "wall_seconds": wall, "cpu_seconds": elapsed_cpu, "cohort": cohort})
+            if journal is not None:
+                journal.write(json.dumps({"verified_step": step, "expected_steps": len(requested)} | traces[-1]) + "\n")
+                journal.flush()
             history.add(target)
             if not step % 100:
                 print(f"verified {step}/{len(requested)}", file=sys.stderr, flush=True)
         groups = defaultdict(list)
-        for i, entry in enumerate(traces):
+        for entry in traces:
             latency = entry["wall_seconds"]
             groups[entry["kind"]].append(latency)
             groups["first_visit" if entry["first_visit"] else "revisited"].append(latency)
             if entry["backward"]:
                 groups["backward"].append(latency)
-            if i >= len(targets(length)):
-                groups["independent"].append(latency)
-                if not entry["nominal_anchor"] and entry["tier"] == "disk":
-                    groups["independent_nonanchor_disk"].append(latency)
+            groups[entry["cohort"]].append(latency)
+            if entry["cohort"] != "legacy" and not entry["nominal_anchor"] and entry["tier"] == "disk":
+                groups[entry["cohort"] + "_nonanchor_disk"].append(latency)
         return _timing(started, cpu) | {
             "actions": len(traces), "matched": len(traces), "output_sha256": stamps.hexdigest(),
+            "source_sha": pin, "mode": args.mode, "provenance": provenance,
             "cold_start": cold, "index_anchors": len(anchors),
             "tiers": Counter(r["tier"] for r in traces),
             "max_seconds": max(r["wall_seconds"] for r in traces),
@@ -251,16 +277,20 @@ if __name__ == "__main__":
         if action != "oracle":
             command.add_argument("store", type=Path)
             if action != "sweep":
-                command.add_argument("--mode", choices=("delta", "full"), default="delta")
+                command.add_argument("--mode", choices=("delta", "full", "binary-delta", "binary-full"), default="delta")
+        if action == "oracle":
+            command.add_argument("--seed", type=int, default=1910284519)
         if action == "build":
             command.add_argument("--stride", choices=SPACINGS, type=int, required=True)
         elif action == "seek":
             command.add_argument("--oracle", type=Path, required=True)
+            command.add_argument("--new-oracle", type=Path)
+            command.add_argument("--progress", type=Path, help="write validated partial timing rows only to a new owner-only file")
             command.add_argument("--additional", type=int, choices=range(1001), metavar="0..1000", default=1000)
             command.add_argument("--memory", type=int, choices=range(9), default=0)
         elif action == "sweep":
             command.add_argument("--oracle", type=Path, required=True)
             command.add_argument("--layout", action="append", required=True,
-                                 choices=[f"{spacing}:{kind}" for spacing in SPACINGS for kind in ("delta", "full")])
+                                 choices=[f"{spacing}:{kind}" for spacing in SPACINGS for kind in ("delta", "full", "binary-delta", "binary-full")])
     args = parser.parse_args()
     print(json.dumps({"build": build, "oracle": oracle, "seek": seek, "sweep": sweep}[args.command](args), sort_keys=True))

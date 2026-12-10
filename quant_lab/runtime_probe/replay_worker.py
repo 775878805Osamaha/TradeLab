@@ -192,13 +192,17 @@ def main():
         else:
             authorization = None
         span = os.getenv("TRADELAB_REPLAY_PRIVATE_PACK_SPAN")
+        codec = os.getenv("TRADELAB_REPLAY_PRIVATE_PACK_CODEC")
         if span is None:
+            require(codec is None, "Replay pack codec requires a trusted pack span")
             store = ReplayCheckpointStore(directory)
         else:
             require(re.fullmatch(r"[1-9][0-9]{0,5}", span) is not None,
                     "invalid trusted Replay pack span")
+            require(codec in (None, "json-v1", "binary-v1"), "invalid trusted Replay pack codec")
             from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
-            store = ReplayCheckpointSegmentStore(directory, segment_span=int(span))
+            store = ReplayCheckpointSegmentStore(directory, segment_span=int(span),
+                                                 binary_payload=codec == "binary-v1")
         with store:
             return _serve(ReplayProtocol(checkpoint_store=store, index_authorization=authorization))
     except (OSError, ValueError):

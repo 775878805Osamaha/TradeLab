@@ -76,6 +76,9 @@ final class NativeRulerCalibration {
     );
   }
 
+  double scrollFor(int candleCount) =>
+      candleCount - .5 + (firstCenter - plotRight) / barSpacing;
+
   final double plotRight,
       plotBottom,
       barSpacing,
@@ -85,10 +88,8 @@ final class NativeRulerCalibration {
 }
 
 extension NativePlotTransforms on NativeRulerCalibration {
-  ChartViewport viewport(int candleCount) => ChartViewport(
-    barWidth: barSpacing,
-    scrollBars: candleCount - .5 + (firstCenter - plotRight) / barSpacing,
-  );
+  ChartViewport viewport(int candleCount) =>
+      ChartViewport(barWidth: barSpacing, scrollBars: scrollFor(candleCount));
   ChartPriceScale get priceScale =>
       ChartPriceScale(priceMin, priceMax, plotBottom);
 }

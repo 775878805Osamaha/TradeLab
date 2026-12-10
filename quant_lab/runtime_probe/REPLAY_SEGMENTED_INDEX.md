@@ -30,3 +30,31 @@ per anchor, and minimizes the measured reexecution-cost proxy, not restore
 latency. Pass the returned ordered `targets` to the same route-authorized
 `prepare_index` interface. This does not enable adaptive defaults or assert
 that a planned layout meets actual disk or device latency budgets.
+
+## Stage 20: Experimental binary lanes
+
+Set the trusted worker variable `TRADELAB_REPLAY_PRIVATE_PACK_CODEC=binary-v1`
+only with a private checkpoint directory and the existing trusted pack span.
+A binary directory cannot be opened as a legacy store or a JSON pack. The
+default remains JSON for opt-in packs, and remains disk-free for ordinary
+workers. The wire protocol cannot set this flag.
+
+`TLRSEGB1` retains independently authenticated pack contents, exact provenance,
+one validated older base and bounded inflate. The binary payload `TLRBN001`
+uses fixed-width little-endian structural and numerical lanes plus a bounded
+UTF-8 string dictionary. The restricted graph validator still binds only its
+allowlisted state classes and restores graph aliases. The binary reader rejects
+truncation, unsupported tokens, non-finite floats, overly deep structures and
+inconsistent section lengths. Nothing on disk is imported, executed or passed
+to pickle/marshal. The new runtime provenance invalidates earlier checkpoints;
+it does not silently reinterpret a legacy record or change the production cap.
+
+Private benchmark reproduction: use `--mode binary-delta` (or
+`--mode binary-full`) with a fresh owner-only store. Keep both the original
+`oracle` schedule and a distinct `oracle --seed NUMBER`. Seek can accept
+`--new-oracle SECOND_ORACLE --progress NEW_PRIVATE_NDJSON`. The journal contains
+validated ordinals/timing only, not state, prices or a success claim for
+unfinished runs. The completion JSON separates the legacy 170, original
+independent 1,000 and new independent 1,000, including non-exact disk cohorts.
+Use the same authorized fixtures, source and runtime fingerprint. Do not use
+this tool on a held-out dataset.

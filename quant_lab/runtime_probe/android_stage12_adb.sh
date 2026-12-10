@@ -2,6 +2,7 @@
 # Run only on an explicitly authorized connected Android guest/test device.
 # This uses a new temporary shell directory; it never installs an APK.
 set -euo pipefail
+umask 077
 if [[ $# != 5 && $# != 6 ]]; then
     echo "Usage: bash $0 ADB SERIAL CPYTHON_ANDROID_PREFIX STAGED_BUNDLE NEW_RESULT_DIRECTORY [REPEATS_1_TO_5]" >&2
     exit 2
@@ -12,6 +13,7 @@ prefix="$(cd -- "$3" && pwd)"
 bundle="$(cd -- "$4" && pwd)"
 results="$5"
 repeats="${6:-1}"
+host_python="${TL_HOST_PYTHON:-python3}"
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 [[ "$repeats" =~ ^[1-5]$ && "$serial" =~ ^[A-Za-z0-9.:-]+$ && -d "$prefix/lib/python3.14" &&
    -f "$bundle/manifest.json" && ! -e "$results" ]] ||
@@ -40,7 +42,7 @@ trap 'rm -rf -- "$work"' EXIT
 lib="$prefix/lib"
 if [[ -z "$staged_root" ]]; then
 lib="$work/lib"
-python - "$prefix/lib" "$lib" <<'PY_PACKAGE'
+"$host_python" - "$prefix/lib" "$lib" <<'PY_PACKAGE'
 import os
 import pathlib
 import shutil
@@ -82,10 +84,10 @@ if [[ -n "$staged_root" ]]; then
         echo "Observed Android page size '$page_size'; expected $expected_page." >&2
         exit 2
     }
-    PYTHONPATH="$root" python -m runtime_probe.android_stage16_verify \
+    PYTHONPATH="$root" "$host_python" -m runtime_probe.android_stage16_verify \
         "$staged_root" "$receipt_sha" "$abi" > "$results/device_sha256.txt"
 fi
-PYTHONPATH="$root" python - "$bundle" "$abi" "$lib/libpython3.14.so" <<'PY_VERIFY'
+PYTHONPATH="$root" "$host_python" - "$bundle" "$abi" "$lib/libpython3.14.so" <<'PY_VERIFY'
 import pathlib
 import sys
 from runtime_probe.android_stage12_bundle import elf_abi, verify_bundle
@@ -94,6 +96,15 @@ if elf_abi(python) != abi:
     raise ValueError("CPython archive does not match connected test ABI")
 print(f"verified {verify_bundle(bundle, abi)} local manifest entries")
 PY_VERIFY
+if [[ -n "${TL_EXPECTED_BOOT_BINDING:-}" ]]; then
+    boot_fingerprint="$(device shell getprop ro.build.fingerprint | tr -d '\r')"
+    boot_uuid="$(device shell 'cat /proc/sys/kernel/random/boot_id' | tr -d '\r')"
+    observed_binding="$(printf '%s\n%s' "$boot_fingerprint" "$boot_uuid" | "$host_python" -c         'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())')"
+    [[ "$observed_binding" == "$TL_EXPECTED_BOOT_BINDING" ]] || {
+        echo 'Android target changed between preflight and deployment; no files pushed.' >&2
+        exit 2
+    }
+fi
 remote="$(device shell mktemp -d /data/local/tmp/tradelab-pine.XXXXXXXX | tr -d '\r')"
 [[ "$remote" =~ ^/data/local/tmp/tradelab-pine\.[A-Za-z0-9]+$ ]] ||
     { echo 'No safe remote scratch directory was created.' >&2; exit 2; }
@@ -110,12 +121,12 @@ if [[ -n "$staged_root" ]]; then
     # consistently offer sha256sum, whereas ADB pull works without root/install.
     if device shell "command -v tar >/dev/null 2>&1 || /system/bin/toybox tar --help >/dev/null 2>&1"; then
         device exec-out "set -e; cd '$remote'; if command -v tar >/dev/null 2>&1; then tar -cf - .; else /system/bin/toybox tar -cf - .; fi" |
-            PYTHONPATH="$root" python -m runtime_probe.android_stage16_verify \
+            PYTHONPATH="$root" "$host_python" -m runtime_probe.android_stage16_verify \
                 --round-trip-tar - "$results/device_sha256.txt" > "$results/device_checksum.log"
     else
         mkdir -- "$work/guest"
         device pull "$remote/." "$work/guest" >&2
-        PYTHONPATH="$root" python -m runtime_probe.android_stage16_verify \
+        PYTHONPATH="$root" "$host_python" -m runtime_probe.android_stage16_verify \
             --round-trip "$work/guest" "$results/device_sha256.txt" > "$results/device_checksum.log"
         rm -rf -- "$work/guest"
     fi
@@ -131,7 +142,7 @@ for ((trial=1; trial<=repeats; trial++)); do
         LD_LIBRARY_PATH='$remote:$remote/python/lib' ./tradelab_pine_smoke '$remote/python' '$remote/modules' \
         vectors/historical.json vectors/replay.json vectors/realtime.json -cancel -cancel-in-flight \
         vectors/cancel_inflight.json vectors/compile_error.json vectors/recovery.json" > "$out" 2> "$results/stderr-$trial.log"; } 2> "$results/time-$trial.txt"
-    PYTHONPATH="$root" python -m runtime_probe.android_stage11_vectors \
+    PYTHONPATH="$root" "$host_python" -m runtime_probe.android_stage11_vectors \
         "$bundle/vectors" --actual "$out"
     printf '%s	%s
 ' "$trial" "$(cat "$results/time-$trial.txt")" >> "$results/wall.tsv"

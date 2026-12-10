@@ -35,12 +35,13 @@ def subscription_names(symbols):
     return {f"{symbol.lower()}@depth@100ms": symbol for symbol in symbols}
 
 
-def websocket_combined(symbols):
+def websocket_combined(symbols, *, connection_factory=None):
     import websockets
     names = subscription_names(symbols)
     url = "wss://data-stream.binance.vision/stream?streams=" + "/".join(names)
+    factory = {} if connection_factory is None else {"create_connection": connection_factory}
     return websockets.connect(url, open_timeout=23, close_timeout=1, max_size=MAX_BYTES,
-                              max_queue=16)
+                              max_queue=16, **factory)
 
 
 def _strict_keys(pairs):

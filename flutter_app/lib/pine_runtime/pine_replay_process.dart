@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'pine_replay_playback.dart';
+
 const _replayFrameBytes = 16 * 1024 * 1024;
 
 Stream<String> _boundedFrames(Stream<List<int>> source) async* {
@@ -32,7 +34,7 @@ Stream<String> _boundedFrames(Stream<List<int>> source) async* {
 ///
 /// Intended for opted-in host/native experiments. Android needs a separately
 /// verified process launcher and packaging; this does not ship either.
-final class PineReplayProcess {
+final class PineReplayProcess implements PineReplayPlaybackWorker {
   PineReplayProcess._(this._process, this.commandTimeout) {
     _responses = StreamIterator(_boundedFrames(_process.stdout));
     // Drain stderr to prevent a blocked child. Don't forward private diagnostics.
@@ -79,6 +81,7 @@ final class PineReplayProcess {
     'checkpoints': checkpoints,
   });
 
+  @override
   Future<Map<String, Object?>> seek(int cursor) =>
       _command('seek', {'cursor': cursor});
 
@@ -192,6 +195,7 @@ final class PineReplayProcess {
 
   /// Stops the process, also cancelling any in-flight execution. Checkpoints
   /// belong to the process; reopen and seek on a new transport after a crash.
+  @override
   Future<void> dispose() => _shutdown ??= _dispose();
 
   Future<void> _dispose() async {

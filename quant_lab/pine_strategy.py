@@ -152,7 +152,7 @@ class BrokerSnapshot:
     equity: Decimal
     new_closed: tuple[ClosedTrade, ...]
     fills: tuple[Fill, ...]
-    pending: tuple[MarketOrder | ExitBracket | PriceOrder | OcaPriceOrder, ...]
+    pending: tuple[MarketOrder | ExitBracket | PriceOrder | OcaPriceOrder | TrailingExit, ...]
     margin_state: MarginState | None = None
     margin_events: tuple[MarginEvent, ...] = ()
 
@@ -189,6 +189,17 @@ class OcaPriceOrder:
     oca_type: str
 
 
+@dataclass(frozen=True)
+class TrailingExit:
+    id: str
+    from_entry: str
+    quantity: Decimal
+    submitted_bar: int
+    activation: Decimal
+    offset: Decimal
+    best: Decimal | None = None
+
+
 class PineBroker:
     """Explicit bar lifecycle; request methods run once per bar, at evaluation."""
 
@@ -202,6 +213,7 @@ class PineBroker:
         self._price_entry: PriceOrder | None = None
         self._oca_orders: dict[str, OcaPriceOrder] = {}
         self._bracket: ExitBracket | None = None
+        self._trailing: TrailingExit | None = None
         # Optional second same-evaluation limit reservation and its raw
         # requested quantity, needed if the first reservation is canceled.
         self._secondary_bracket: tuple[ExitBracket, Decimal] | None = None
@@ -235,7 +247,7 @@ class PineBroker:
     @property
     def pending_orders(self):
         second = self._secondary_bracket[0] if self._secondary_bracket else None
-        return tuple(x for x in (self._pending,self._bracket,second,self._price_entry) if x is not None) + tuple(self._oca_orders.values())
+        return tuple(x for x in (self._pending,self._bracket,second,self._price_entry,self._trailing) if x is not None) + tuple(self._oca_orders.values())
 
     @property
     def netprofit(self):
@@ -387,9 +399,12 @@ class PineBroker:
             raise PineBrokerError("a pending price entry requires closed OHLC data")
         if self._oca_orders and None in (high,low,close):
             raise PineBrokerError("pending strategy.order legs require closed OHLC data")
+        trailing=self._trailing
+        if trailing is not None and None in (high,low,close):
+            raise PineBrokerError("a trailing exit requires closed OHLC data")
         rollback=(self._index,self._active,self._mark,self._pending,self._bracket,self._secondary_bracket,self._price_entry,
                   copy(self._position),len(self._fills),len(self._closed),self._paid_fees,self._net,
-                  self._bar_margin_events,self._oca_orders) if (bracket is not None or use_margin or price_entry is not None or self._oca_orders) else None
+                  self._bar_margin_events,self._oca_orders,self._trailing) if (bracket is not None or use_margin or price_entry is not None or self._oca_orders or trailing is not None) else None
         try:
             self._bar_margin_events=()
             fill = self._execute_pending(index, price, "open")
@@ -405,10 +420,12 @@ class PineBroker:
                 price_fill = self._match_price_entry(index,open_price,high,low,close)
             elif self._oca_orders:
                 price_fill = self._match_oca_orders(index,open_price,high,low,close)
+            elif trailing is not None:
+                price_fill = self._match_trailing(index,open_price,high,low,close)
         except PineBrokerError:
             if rollback is not None:
                 (self._index,self._active,self._mark,self._pending,self._bracket,self._secondary_bracket,self._price_entry,self._position,
-                 fills,closed,self._paid_fees,self._net,self._bar_margin_events,self._oca_orders)=rollback
+                 fills,closed,self._paid_fees,self._net,self._bar_margin_events,self._oca_orders,self._trailing)=rollback
                 del self._fills[fills:]
                 del self._closed[closed:]
             raise
@@ -440,6 +457,7 @@ class PineBroker:
 
     def _stage(self, order):
         self._require_no_oca()
+        self._require_no_trailing()
         if self._secondary_bracket is not None:
             raise PineBrokerError("cancel both limit reservations before staging a market order")
         if self._pending is not None:
@@ -450,6 +468,7 @@ class PineBroker:
     def entry(self, id, direction, qty=None, *, limit=None, stop=None):
         self._require_eval()
         self._require_no_oca()
+        self._require_no_trailing()
         name = _order_id(id)
         if direction not in ("long", "short"):
             raise PineBrokerError("entry direction must be long or short")
@@ -576,7 +595,7 @@ class PineBroker:
             raise PineBrokerError("order direction must be long or short")
         if (self.config.margin is not None or self.config.diagnostic_equity_sizing is not None
                 or self.config.limit_verification_ticks or self._price_entry is not None
-                or self._pending is not None or self._bracket is not None):
+                or self._pending is not None or self._bracket is not None or self._trailing is not None):
             raise PineBrokerError("strategy.order requires an isolated fixed-quantity profile")
         if (limit is None) == (stop is None):
             raise PineBrokerError("strategy.order models one resting limit or stop leg")
@@ -701,7 +720,8 @@ class PineBroker:
             return False
         return self._stage(MarketOrder(p.id, "close_all", -p.direction, p.quantity, self._index, immediately))
 
-    def exit(self,id,from_entry,qty=None,*,stop=None,limit=None):
+    def exit(self,id,from_entry,qty=None,*,stop=None,limit=None,
+             trail_price=None,trail_points=None,trail_offset=None):
         """Historical price exits with one same-entry limit reservation pair.
 
         Ordinary linked brackets are unchanged. The two-order profile is
@@ -712,6 +732,11 @@ class PineBroker:
         self._require_eval()
         self._require_no_oca()
         name,source=_order_id(id),_order_id(from_entry)
+        if any(value is not None for value in (trail_price,trail_points,trail_offset)):
+            if stop is not None or limit is not None:
+                raise PineBrokerError("mixing trailing exits with absolute stop/limit is unsupported")
+            return self._stage_trailing(name,source,qty,trail_price,trail_points,trail_offset)
+        self._require_no_trailing()
         p=self._position
         order=self._pending
         if self._price_entry is not None and self._price_entry.id == source:
@@ -784,6 +809,85 @@ class PineBroker:
         else:
             self._bracket = ExitBracket(name,source,side,q,self._index,s,l,raw_stop,raw_limit)
         return True
+
+    def _require_no_trailing(self):
+        if self._trailing is not None:
+            raise PineBrokerError("cancel the trailing exit before staging another order")
+
+    def _stage_trailing(self,name,source,qty,price,points,offset):
+        self._require_no_trailing()
+        if (price is None) == (points is None) or offset is None:
+            raise PineBrokerError("trailing exit requires one activation argument and trail_offset")
+        p=self._position
+        if (self.config.margin is not None or self.config.diagnostic_equity_sizing is not None
+                or self.config.limit_verification_ticks or self._pending is not None
+                or self._price_entry is not None or self._bracket is not None):
+            raise PineBrokerError("trailing exit requires an isolated fixed-quantity profile")
+        if p is None or p.id != source:
+            raise PineBrokerError("trailing exit requires the referenced position already open")
+        q=p.quantity if qty is None else min(_number(qty,"exit qty"),p.quantity)
+        ticks=self.config.tick_size
+        delta=_number(offset,"trailing offset ticks")
+        if delta % 1:
+            raise PineBrokerError("trailing offset must use whole ticks")
+        if price is None:
+            n=_number(points,"trailing activation ticks",zero=True)
+            if n % 1:
+                raise PineBrokerError("trailing activation must use whole ticks")
+            price=p.price+p.direction*n*ticks
+        activation=self._price(price)
+        if (activation-self._mark)*p.direction<=0:
+            raise PineBrokerError("marketable trailing activation is unsupported")
+        delta*=ticks
+        if activation-p.direction*delta<=0:
+            raise PineBrokerError("trailing stop is outside the positive price grid")
+        self._trailing=TrailingExit(name,source,q,self._index,activation,delta)
+        return True
+
+    @staticmethod
+    def _trail_path(trail,direction,points):
+        best=trail.best
+        previous=None
+        for point in points:
+            if point == previous:
+                continue
+            if best is None:
+                if (point-trail.activation)*direction>=0:
+                    best=point
+            elif (point-(best-direction*trail.offset))*direction<=0:
+                if previous is None:
+                    return None, (point, "open")
+                return None, (best-direction*trail.offset, "intrabar")
+            elif (point-best)*direction>0:
+                best=point
+            previous=point
+        return trail if best == trail.best else replace(trail,best=best), None
+
+    def _match_trailing(self,index,opening,high,low,closing):
+        trail,p=self._trailing,self._position
+        if p is None or p.id!=trail.from_entry or p.quantity<trail.quantity:
+            raise PineBrokerError("trailing exit lost its reserved position")
+        if index<=trail.submitted_bar:
+            return None
+        try:
+            bar=HistoricalBar(index,opening,high,low,closing)
+        except PriceOrderError as err:
+            raise PineBrokerError(str(err)) from err
+        o,h,l,c=map(self._price,(bar.open,bar.high,bar.low,bar.close))
+        up,down=h-o,o-l
+        path=(o,h,l,c) if up<=down else (o,l,h,c)
+        next_trail,fill=self._trail_path(trail,p.direction,path)
+        if up==down and h!=l and (next_trail,fill)!=self._trail_path(trail,p.direction,(o,l,h,c)):
+            raise PineBrokerError("equidistant OHLC extremes imply different trailing exit outcomes")
+        self._trailing=next_trail
+        if fill is None:
+            return None
+        price,phase=fill
+        price-=p.direction*self.config.slippage_ticks*self.config.tick_size
+        if price<=0:
+            raise PineBrokerError("slippage makes trailing fill price nonpositive")
+        order=MarketOrder(trail.id,"exit_trailing",-p.direction,trail.quantity,trail.submitted_bar)
+        return self._apply_fill(order,index,price,phase)
 
     def _match_reserved_limits(self,index,opening,high,low,closing):
         first = self._bracket
@@ -866,6 +970,9 @@ class PineBroker:
         self._require_eval()
         name = _order_id(id)
         changed = self._oca_orders.pop(name, None) is not None
+        if self._trailing is not None and self._trailing.id == name:
+            self._trailing = None
+            changed = True
         if self._pending is not None and name == self._pending.id:
             self._pending = None
             changed=True
@@ -892,6 +999,7 @@ class PineBroker:
         self._require_eval()
         had_pending = bool(self.pending_orders)
         self._oca_orders.clear()
+        self._trailing=None
         self._pending = None
         self._bracket=None
         self._secondary_bracket=None

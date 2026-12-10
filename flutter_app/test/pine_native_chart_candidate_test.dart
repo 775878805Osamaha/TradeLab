@@ -131,14 +131,17 @@ final class PrivateCandidate implements WitnessViewport {
     final native = geometry;
     return native == null
         ? ChartViewport(barWidth: plotWidth / candles.length)
-        : native.viewport(candles.length);
+        : ChartViewport(
+            barWidth: native.barSpacing,
+            scrollBars: native.scrollFor(candles.length),
+          );
   }
 
   @override
   ChartPriceScale get scale {
     final native = geometry;
     if (native != null) {
-      return native.priceScale;
+      return ChartPriceScale(native.priceMin, native.priceMax, priceHeight);
     }
     return ChartPriceScale.visible(
       candles.map((row) => row.candle).toList(),
@@ -152,6 +155,7 @@ final class PrivateCandidate implements WitnessViewport {
 void main() {
   final input = Platform.environment['TRADELAB_PRIVATE_CANDLE_WITNESS'];
   final output = Platform.environment['TRADELAB_PRIVATE_CANDIDATE_OUTPUT'];
+  final snap = Platform.environment['TRADELAB_PRIVATE_SNAP_THIN_WICKS'] == '1';
   final calibration = Platform.environment['TRADELAB_PRIVATE_RULER_FIT'];
   final theme =
       Platform.environment['TRADELAB_PRIVATE_CANDIDATE_THEME'] ?? 'light';
@@ -198,9 +202,8 @@ void main() {
               fixture: chart,
               viewport: chart.viewport,
               dark: theme == 'dark',
-              chartKind: fit == null
-                  ? ChartKind.hollowCandles
-                  : ChartKind.candles,
+              chartKind: ChartKind.candles,
+              snapThinWicks: snap,
               decimalPlaces: fit == null ? null : 2,
             ),
           ),
@@ -217,6 +220,25 @@ void main() {
             'Candidate size differs from the native crop',
           );
         }
+        final raw = (await snapshot.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        final colors = [0, 0];
+        for (var y = 0; y < chart.priceHeight.floor(); y++) {
+          for (var x = 0; x < chart.plotWidth.floor(); x++) {
+            final index = (y * snapshot.width + x) * 4;
+            final r = raw.getUint8(index);
+            final g = raw.getUint8(index + 1);
+            final b = raw.getUint8(index + 2);
+            if (g - r > 38 && b - r > 25) colors[0]++;
+            if (r - g > 45 && r - b > 45) colors[1]++;
+          }
+        }
+        if (colors.any((count) => count < chart.candles.length)) {
+          throw const FormatException(
+            'Filled candidate omitted candlestick pixels',
+          );
+        }
         final rgb = await snapshot.toByteData(format: ui.ImageByteFormat.png);
         if (rgb == null) throw const FormatException('Missing candidate PNG');
         final bytes = Uint8List.sublistView(rgb);
@@ -229,6 +251,9 @@ void main() {
           'scope': 'same sealed OHLCV, no native pixel parity',
           'theme': theme,
           'approximate_ruler_fit': fit != null,
+          'snap_thin_wicks': snap,
+          'chart_kind': 'filledCandles',
+          'colored_plot_pixels': colors,
           'bar_spacing': chart.viewport.barWidth,
           'plot_width': chart.plotWidth,
           'plot_height': chart.priceHeight,

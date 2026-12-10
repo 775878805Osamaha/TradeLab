@@ -23,6 +23,8 @@ import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_overlay.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
 
+import 'isolated_filled_candle_witness.dart';
+
 const sourceName = 'test/fixtures/pine_stage17_chart_witness.json';
 const witnessFont = 'TradeLab Witness Sans';
 const witnessFontAsset = 'test/fixtures/fonts/TradeLabWitnessSans-Regular.ttf';
@@ -213,11 +215,13 @@ final class WitnessBasePainter extends CustomPainter {
     this.dark,
     this.chartKind,
     this.decimalPlaces,
+    this.snapThinWicks,
   );
   final WitnessViewport fixture;
   final ChartViewport viewport;
   final bool dark;
   final ChartKind chartKind;
+  final bool snapThinWicks;
   final int? decimalPlaces;
 
   @override
@@ -253,17 +257,32 @@ final class WitnessBasePainter extends CustomPainter {
       candleCount: fixture.candles.length,
       overdraw: 1,
     );
-    ChartSeriesRenderer.paint(
-      canvas,
-      chartKind,
-      fixture.candles.map((row) => row.candle).toList(),
-      viewport,
-      fixture.scale,
-      symbols,
-      width,
-      visible.$1,
-      visible.$2,
-    );
+    final candles = fixture.candles.map((row) => row.candle).toList();
+    if (chartKind == ChartKind.candles) {
+      paintIsolatedFilledCandles(
+        canvas: canvas,
+        candles: candles,
+        viewport: viewport,
+        scale: fixture.scale,
+        symbols: symbols,
+        plotWidth: width,
+        first: visible.$1,
+        end: visible.$2,
+        snapThinWicks: snapThinWicks,
+      );
+    } else {
+      ChartSeriesRenderer.paint(
+        canvas,
+        chartKind,
+        candles,
+        viewport,
+        fixture.scale,
+        symbols,
+        width,
+        visible.$1,
+        visible.$2,
+      );
+    }
     canvas.restore();
     canvas.drawLine(Offset(width, 0), Offset(width, height), grid);
     for (final price in ticks) {
@@ -289,6 +308,7 @@ final class WitnessBasePainter extends CustomPainter {
       viewport != oldDelegate.viewport ||
       dark != oldDelegate.dark ||
       chartKind != oldDelegate.chartKind ||
+      snapThinWicks != oldDelegate.snapThinWicks ||
       decimalPlaces != oldDelegate.decimalPlaces ||
       fixture != oldDelegate.fixture;
 }
@@ -301,6 +321,7 @@ final class FullWitness extends StatelessWidget {
     required this.dark,
     this.frame,
     this.chartKind = ChartKind.hollowCandles,
+    this.snapThinWicks = false,
     this.decimalPlaces,
   });
 
@@ -309,6 +330,7 @@ final class FullWitness extends StatelessWidget {
   final bool dark;
   final PineChartFrame? frame;
   final ChartKind chartKind;
+  final bool snapThinWicks;
   final int? decimalPlaces;
 
   @override
@@ -331,6 +353,7 @@ final class FullWitness extends StatelessWidget {
                   dark,
                   chartKind,
                   decimalPlaces,
+                  snapThinWicks,
                 ),
               ),
               if (frame case final witnessOverlay?)

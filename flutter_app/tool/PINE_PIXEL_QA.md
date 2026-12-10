@@ -194,3 +194,44 @@ pair: the original chart contains native overlays, a different ruler/pane
 layout and a lossy screenshot, and the exact scale remains unverified.
 Neither the calibration nor the Flutter test enables or replaces the
 production chart.
+
+## Stage 20 same-feed Flutter images and independently measured raster geometry
+
+The private Flutter test uses actual Skia output and asserts the presence of
+both candle colors. Its isolated **filled** candle painter mirrors the
+confirmed-candle body and wick rules; the shared renderer handles only the
+non-default types and does not implement filled candles. The production
+screen is untouched. Before/after use the same bodies, timestamps, colors,
+font, dimensions and OHLCV. The before panel autoscales; after uses a ruler
+fit and the symbol's two-decimal QA precision. No exact native calibration
+or Flutter on Android is claimed.
+
+Run the Stage 19 command once with no ruler-fit variable, then again with
+the fit and a distinct output filename. A separate optional wick pixel
+snap is an experimental control, not a suggested default. Original native
+and same-feed local PNGs stay outside the repository and CI.
+
+```sh
+umask 077
+python tool/archived_chart_raster_diagnostic.py /private/calibrated \
+  /private/native-fit/native-ruler-fit.json /private/before.png \
+  /private/after.png /private/raw-rgb-diagnostic
+python tool/archived_candle_geometry_diagnostic.py /private/calibrated \
+  /private/native-fit/native-ruler-fit.json /private/occlusions.json \
+  /private/after.png /private/raster-geometry
+```
+
+The first command creates an RGB-difference image for one unresized integer
+plot rectangle (includes overlays and JPEG compression). Never use this
+artifact to certify a native reference. The second command measures each
+renderer independently in non-overlapping per-candle slots. Supply
+`occlusions.json` with `reference_sha256` (exact decoded crop),
+`allow_plot` and `exclude`, the latter explicit image-space rectangles
+drawn around native labels and crosshair before scoring. Clipped and
+ambiguous points and near overlaps from same-color neighbors are excluded
+and counted. Candle OHLC defines a bounded region for *identity*; geometry
+within that fence is estimated from supported chromatic runs, not taken
+from fitted endpoints. Thin candles may not have resolvably different body
+and wick widths. Report missing geometry rather than interpolating it.
+The native crop and locally rendered image are not equivalent full chart
+screen captures, and no dark native or motion comparison is implied.

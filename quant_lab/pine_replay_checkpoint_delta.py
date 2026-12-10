@@ -16,10 +16,15 @@ _BLOCK = 64 * 1024
 _ANCHOR = re.compile(rb"(?:2[6-9]|7[0-3])(?=[,\]])")
 
 
-def _chunks(data, cancelled):
+# Match a subset of little-endian token/reference suffixes. Delimiters
+# are a compression heuristic only, never an input grammar or validation.
+_BINARY_ANCHOR = re.compile(rb"[\x11\x29\x47\x91\xd5]...[\x00\x30]", re.DOTALL)
+
+
+def _chunks(data, cancelled, binary=False):
     start = 0
     count = 0
-    for match in _ANCHOR.finditer(data):
+    for match in (_BINARY_ANCHOR if binary else _ANCHOR).finditer(data):
         end = match.end()
         if end - start < _MIN_CHUNK:
             continue
@@ -34,10 +39,10 @@ def _chunks(data, cancelled):
         yield start, len(data)
 
 
-def create_delta(base, raw, cancelled=None):
+def create_delta(base, raw, cancelled=None, *, binary=False):
     copied = 0
     chunks = {}
-    for start, end in _chunks(base, cancelled):
+    for start, end in _chunks(base, cancelled, binary):
         chunks.setdefault(base[start:end], start)
     operations, literals = [], bytearray()
 
@@ -46,7 +51,7 @@ def create_delta(base, raw, cancelled=None):
             operations.append(_OP.pack(0, len(literals)) + bytes(literals))
             literals.clear()
 
-    for start, end in _chunks(raw, cancelled):
+    for start, end in _chunks(raw, cancelled, binary):
         chunk = raw[start:end]
         where = chunks.get(chunk)
         if where is None:

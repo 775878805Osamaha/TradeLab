@@ -140,7 +140,24 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
 
         if klass is PineObject or klass is PineChartPoint:
             fields = value.fields
-            children = fields._cells if type(fields) is CompactFields else fields.values()
+            if type(fields) is CompactFields:
+                children = fields._cells
+                if (hint := fields._graph_hint) is not None:
+                    # Charge every logical slot; skip only slots proven
+                    # atomic by the compact field store. All possibly
+                    # reachable edges retain original LIFO/depth order.
+                    cells += len(children)
+                    if cells > cell_budget:
+                        raise PineError(f"persistent object graph exceeds {cell_budget} cells")
+                    next_depth = depth + 1
+                    for i in hint[1]:
+                        child = children[i]
+                        known = known_reference(type(child))
+                        if known or (known is None and reference(child)):
+                            append((child, next_depth))
+                    continue
+            else:
+                children = fields.values()
         elif klass is PineArray:
             if value._kind in _FLAT_ARRAY_TYPES:
                 cells += len(value._items)

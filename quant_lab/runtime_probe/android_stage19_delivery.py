@@ -24,7 +24,7 @@ TOOLS = (
     "android_stage12_bundle.py", "android_stage15_package.py", "android_stage16_verify.py",
     "android_stage18_device.py", "android_gesture_frames.py", "android_frame_timeline.py",
     "android_motion_19.pbtxt", "ANDROID_MOTION_STAGE19.md", "ANDROID_GESTURE_FRAME_EVIDENCE.md",
-    "benchmark.py",
+    "benchmark.py", "ANDROID_STAGE20_LOCAL_DEVICE.md",
 )
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -127,6 +127,9 @@ def build(previous: Path, pin: str, pins: dict, output: Path, abi: str,
             f"export RECEIPT_SHA256={pin_new}\n"
             f"export ABI={abi}\n"
             "export PYTHONPATH=host/quant_lab\n"
+            "python3 -m runtime_probe.android_stage18_device doctor \\\n"
+            "  --adb \"$ADB\" --serial \"$AUTHORIZED_SERIAL\"\n"
+            "# Set TEST_PAGE to the observed page_size_bytes (4096 or 16384).\n"
             "python3 -m runtime_probe.android_stage18_device preflight \\\n"
             "  --adb \"$ADB\" --serial \"$AUTHORIZED_SERIAL\" --staged cli \\\n"
             "  --abi \"$ABI\" --page-size \"$TEST_PAGE\" --receipt-sha256 \"$RECEIPT_SHA256\"\n"

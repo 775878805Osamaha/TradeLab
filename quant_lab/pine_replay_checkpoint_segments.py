@@ -15,6 +15,7 @@ import stat
 from struct import Struct
 import zlib
 
+from pine_replay_checkpoint_binary import decode_binary, encode_binary
 from pine_replay_checkpoint_codec import CheckpointCancelled, CheckpointError, check_cancelled
 from pine_replay_checkpoint_delta import compress, create_delta, restore_delta
 from pine_replay_checkpoint_store import (
@@ -24,6 +25,7 @@ from pine_replay_checkpoint_store import (
 
 _PACK_MAGIC = b"TLRPACK1"
 _RECORD_MAGIC = b"TLRSEG01"
+_BINARY_RECORD_MAGIC = b"TLRSEGB1"
 _PACK = Struct(">8s32sIII")  # version, provenance, bucket, span, count
 _ENTRY = Struct(">III")  # cursor, byte position, byte length
 _BODY = Struct(">8s32sIIII32s")  # version, route, cursor, base, raw size, delta size, base SHA
@@ -82,11 +84,14 @@ def _inflate(data, total, cancelled):
 
 class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
     """Opt-in exact index within the unextended Stage18 disk budget."""
-    def __init__(self, directory, *, segment_span, use_delta=True, **limits):
-        if type(segment_span) is not int or not 1 <= segment_span <= 100_000 or type(use_delta) is not bool:
+    def __init__(self, directory, *, segment_span, use_delta=True, binary_payload=False, **limits):
+        if (type(segment_span) is not int or not 1 <= segment_span <= 100_000 or
+                type(use_delta) is not bool or type(binary_payload) is not bool):
             raise CheckpointError("invalid Replay pack configuration")
         self.segment_span = segment_span
         self.use_delta = use_delta
+        self.binary_payload = binary_payload
+        self._record_magic = _BINARY_RECORD_MAGIC if binary_payload else _RECORD_MAGIC
         self.last_put = None
         self._base_cache = None
         super().__init__(directory, **limits)
@@ -100,13 +105,14 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
                     raise CheckpointError("legacy Replay directory cannot be converted in place")
                 if self._files(None):
                     raise CheckpointError("packed Replay checkpoints need a separate legacy-free directory")
+                required = segment_span.to_bytes(4, "big") + (b"B" if binary_payload else b"")
                 try:
-                    marker = self._read(".pack_format", 4)
+                    marker = self._read(".pack_format", 5)
                 except FileNotFoundError:
-                    marker = segment_span.to_bytes(4, "big")
+                    marker = required
                     self._write_atomic(".pack_format", marker, None)
-                if marker != segment_span.to_bytes(4, "big"):
-                    raise CheckpointError("Replay pack directory must retain its original segment width")
+                if marker != required:
+                    raise CheckpointError("Replay pack directory must retain its original segment width and codec")
         except BaseException:
             self.close()
             raise
@@ -221,7 +227,7 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
         return tuple(result)
 
     def _seal(self, route, cursor, base_cursor, raw_len, delta_len, content, *, base_sha=bytes(32)):
-        body = _BODY.pack(_RECORD_MAGIC, bytes.fromhex(route), cursor, base_cursor, raw_len, delta_len, base_sha) + content
+        body = _BODY.pack(self._record_magic, bytes.fromhex(route), cursor, base_cursor, raw_len, delta_len, base_sha) + content
         return body + self._mac(body)
 
     def _read_record(self, fd, positions, route, cursor, cancelled):
@@ -232,7 +238,7 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
         if not hmac.compare_digest(tag, self._mac(body)):
             raise CheckpointError("unauthenticated packed checkpoint record")
         magic, record, index, base, raw_len, delta_len, base_sha = _BODY.unpack_from(body)
-        if (magic != _RECORD_MAGIC or record.hex() != route or index != cursor or
+        if (magic != self._record_magic or record.hex() != route or index != cursor or
                 not 0 < raw_len <= self.max_raw_bytes or
                 (base and not (base == next(iter(positions)) < cursor and
                                0 < delta_len <= min(self.max_raw_bytes + _MAX_DELTA_OVERHEAD,
@@ -265,6 +271,8 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
             data, _ = self._read_record(fd, positions, provenance, cursor, cancelled)
         finally:
             os.close(fd)
+        if self.binary_payload:
+            return decode_binary(data, cancelled=cancelled)
         _bounded_json(data, cancelled)
         try:
             graph = json.loads(data, object_pairs_hook=_unique_items, parse_int=_parse_int,
@@ -284,7 +292,8 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
         # json.dumps is C-accelerated, but an entire call is one cancellation
         # interval. The graph encoder and authenticated I/O remain cancellable
         # at their own finer-grained bounds, and only runtime-owned graphs are supplied.
-        raw = json.dumps(graph, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+        raw = (encode_binary(graph, self.max_raw_bytes, cancelled=cancelled) if self.binary_payload else
+               json.dumps(graph, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii"))
         if not raw or len(raw) > self.max_raw_bytes:
             raise CheckpointError("packed checkpoint raw payload exceeds bound")
         full = compress(raw, cancelled)
@@ -317,7 +326,7 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
                             if nested:
                                 raise CheckpointError("packed checkpoint base is not independent")
                             self._base_cache = (base_stamp, base_data, sha256(base_data).digest())
-                        delta, copied = create_delta(base_data, raw, cancelled)
+                        delta, copied = create_delta(base_data, raw, cancelled, binary=self.binary_payload)
                         packed = compress(delta, cancelled)
                         if len(packed) < len(full):
                             entry = self._seal(provenance, cursor, base_cursor, len(raw), len(delta), packed,
