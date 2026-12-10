@@ -2,6 +2,9 @@ import errno
 
 from pathlib import Path
 from random import Random
+from select import select
+from subprocess import PIPE, Popen
+import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import unittest
@@ -10,7 +13,7 @@ from pine_replay_checkpoint_codec import CheckpointCancelled, CheckpointError
 from pine_replay_checkpoint_delta import create_delta, restore_delta
 from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore, _ENTRY, _PACK
 from pine_replay_checkpoint_store import ReplayCheckpointStore
-from pine_replay_session import ReplayCancelled, ReplayScript
+from pine_replay_session import PineReplaySession, ReplayCancelled, ReplayScript
 from test_pine_replay_session import IND, STRAT, bar, create
 
 
@@ -123,6 +126,46 @@ class PackedCheckpointTests(unittest.TestCase):
             self.assertFalse(stage.exists())
             self.assertEqual(store.candidates(ROUTE, 10), (3, 1))
 
+
+    def test_actual_killed_writer_reopens_last_committed_pack(self):
+        child = """
+import sys
+import time
+from unittest.mock import patch
+from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
+
+def stop_before_publish(*args, **kwargs):
+    print("staged", flush=True)
+    time.sleep(30)
+    raise SystemExit(42)
+
+with ReplayCheckpointSegmentStore(sys.argv[1], segment_span=32) as store:
+    with patch("pine_replay_checkpoint_store.os.replace", side_effect=stop_before_publish):
+        store.put(sys.argv[2], 2, {"cursor": 2})
+"""
+        with TemporaryDirectory() as tmp:
+            with ReplayCheckpointSegmentStore(tmp, segment_span=32) as store:
+                store.put(ROUTE, 1, {"cursor": 1})
+            worker = Popen([sys.executable, "-c", child, tmp, ROUTE], cwd=Path(__file__).parent,
+                           stdout=PIPE, stderr=PIPE, text=True)
+            try:
+                # The child is waiting inside the atomic publish hook, with
+                # its staged bytes on disk and the lock still held.
+                ready, _, _ = select([worker.stdout], [], [], 10)
+                self.assertTrue(ready, "checkpoint worker never reached pre-publish")
+                self.assertEqual(worker.stdout.readline().strip(), "staged")
+                self.assertTrue(list(Path(tmp).glob(".write.*")))
+            finally:
+                worker.kill()
+                worker.communicate(timeout=10)
+            self.assertLess(worker.returncode, 0)
+            with ReplayCheckpointSegmentStore(tmp, segment_span=32) as store:
+                self.assertEqual(store.candidates(ROUTE, 3), (1,))
+                self.assertEqual(store.get(ROUTE, 1), {"cursor": 1})
+                store.put(ROUTE, 3, {"cursor": 3})
+                self.assertEqual(store.candidates(ROUTE, 3), (3, 1))
+                self.assertFalse(list(Path(tmp).glob(".write.*")))
+
     def test_provenance_cursor_cancellation_and_record_corruption(self):
         scripts = (ReplayScript("indicator", IND), ReplayScript("strategy", STRAT))
         bars = tuple(bar(i) for i in range(96))
@@ -159,6 +202,27 @@ class PackedCheckpointTests(unittest.TestCase):
                 self.assertEqual(result.scripts, expected[33])
                 self.assertEqual(restored.checkpoint_restore_status, ("disk", 1))
                 self.assertEqual(result.checkpoint_cursor, 16)
+
+
+    def test_engine_symbol_and_timeframe_change_invalidate_exact_context(self):
+        bars = tuple(bar(i) for i in range(72))
+        script = (ReplayScript("indicator", IND),)
+        with TemporaryDirectory() as tmp, ReplayCheckpointSegmentStore(tmp, segment_span=32) as store:
+            def session(symbol="X:A", timeframe="1"):
+                return PineReplaySession(bars, script, symbol=symbol, timeframe=timeframe,
+                                         max_checkpoints=0, checkpoint_store=store)
+
+            original = session()
+            original.prepare_index((16,), authorized_through=24)
+            old_route = original._provenance_digest(None)
+            self.assertEqual(session().seek(16).processed_bars, 0)
+            for instance in (session(symbol="X:OTHER"), session(timeframe="2")):
+                self.assertNotEqual(instance._provenance_digest(None), old_route)
+                self.assertEqual(instance.seek(16).processed_bars, 16)
+            with patch("pine_replay_checkpoint.runtime_fingerprint", return_value="test-new-engine"):
+                instance = session()
+                self.assertNotEqual(instance._provenance_digest(None), old_route)
+                self.assertEqual(instance.seek(16).processed_bars, 16)
 
     def test_cancel_crossing_a_manifest_or_json_block(self):
         with TemporaryDirectory() as tmp, ReplayCheckpointSegmentStore(tmp, segment_span=32) as store:

@@ -6,6 +6,7 @@ Never use an unapproved dataset or any reserved holdout.
 """
 from argparse import ArgumentParser
 from collections import Counter, defaultdict
+from contextlib import ExitStack
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -112,6 +113,69 @@ def build(args):
             "write_trace": results, "positions": positions}
 
 
+def sweep(args):
+    """Pass each closed capture to each requested layout without duplicate evaluation."""
+    bars, script, symbol, timeframe, pin = _load_dataset(args)
+    length = len(bars)
+    requested = tuple((int(spacing), kind) for spacing, kind in
+                      (value.split(":") for value in args.layout))
+    if len(set(requested)) != len(requested):
+        raise ValueError("duplicate Replay analysis layout")
+    args.store.mkdir(mode=0o700, parents=False, exist_ok=False)
+    expected = json.loads(args.oracle.read_text())
+    if expected["source_sha"] != pin:
+        raise ValueError("continuous oracle source does not match sweep source")
+    p = PineReplaySession(bars, [script], symbol=symbol, timeframe=timeframe, max_checkpoints=0)
+    route = p._provenance_digest(None)
+    stats = defaultdict(list)
+    start, cpu = perf_counter(), process_time()
+    with ExitStack() as stack:
+        paths = {layout: args.store / f"{layout[0]}-{layout[1]}" for layout in requested}
+        layouts = {layout: stack.enter_context(_layout(path, length, layout[1]))
+                   for layout, path in paths.items()}
+        finest = min(spacing for spacing, _ in requested)
+        for target in (*range(finest, length, finest), length):
+            frame = p.seek(target)
+            graph = capture(target, p._engine, p._rows)
+            for (spacing, kind), layout in layouts.items():
+                if target % spacing and target != length:
+                    continue
+                wall_at, cpu_at = perf_counter(), process_time()
+                try:
+                    layout.put(route, target, graph)
+                    receipt = layout.last_put.copy()
+                except (CheckpointError, OSError) as err:
+                    receipt = {"storage_rejection": str(err)}
+                stats[(spacing, kind)].append({"cursor": target} | receipt | {
+                    "write_wall_seconds": perf_counter() - wall_at, "write_cpu_seconds": process_time() - cpu_at})
+            if not (target // finest % 25) or target == length:
+                print(f"layout sweep: {target}/{length}", file=sys.stderr, flush=True)
+        if state_sha(p, frame, script.key, ledger=True) != expected["expected"][str(length)]:
+            raise ValueError("sweep terminal state differs from continuous oracle")
+        summaries = {}
+        for (spacing, kind), layout in layouts.items():
+            detail = stats[(spacing, kind)]
+            durable = layout.candidates(route, length)
+            summaries[f"{spacing}_{kind}"] = {
+                "attempted_anchors": len(detail), "retained_anchors": len(durable),
+                "first_retained_anchor": min(durable, default=0), "budget_bytes": layout.max_bytes,
+                "exact_disk_bytes": sum(q.stat().st_size for q in paths[(spacing, kind)].glob("*.tlp")),
+                "storage_cpu_seconds": sum(r["write_cpu_seconds"] for r in detail),
+                "storage_wall_seconds": sum(r["write_wall_seconds"] for r in detail),
+                "pack_evictions": sum(r.get("evicted_packs", 0) for r in detail),
+                "full_record_bytes": sum(r.get("full_record_bytes", 0) for r in detail),
+                "stored_record_bytes": sum(r.get("stored_record_bytes", 0) for r in detail),
+                "shared_raw_bytes": sum(r.get("copied_bytes", 0) for r in detail),
+                "trace": detail,
+            }
+    book = p._engine[0][1].broker
+    return _timing(start, cpu) | {
+        "source_sha": pin, "bars": length, "closed": len(book.closed_trades), "fills": len(book.fills),
+        "scope": "captures shared; storage/write cost per layout, not isolated full builds or ABBA",
+        "layouts": summaries,
+    }
+
+
 def seek(args):
     started, cpu = perf_counter(), process_time()
     bars, script, symbol, timeframe, pin = _load_dataset(args)
@@ -180,18 +244,23 @@ def seek(args):
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for action in ("oracle", "build", "seek"):
+    for action in ("oracle", "build", "seek", "sweep"):
         command = commands.add_parser(action)
         for name in ("fixtures", "extension", "source"):
             command.add_argument(name, type=Path)
         if action != "oracle":
             command.add_argument("store", type=Path)
-            command.add_argument("--mode", choices=("delta", "full"), default="delta")
+            if action != "sweep":
+                command.add_argument("--mode", choices=("delta", "full"), default="delta")
         if action == "build":
             command.add_argument("--stride", choices=SPACINGS, type=int, required=True)
         elif action == "seek":
             command.add_argument("--oracle", type=Path, required=True)
             command.add_argument("--additional", type=int, choices=range(1001), metavar="0..1000", default=1000)
             command.add_argument("--memory", type=int, choices=range(9), default=0)
+        elif action == "sweep":
+            command.add_argument("--oracle", type=Path, required=True)
+            command.add_argument("--layout", action="append", required=True,
+                                 choices=[f"{spacing}:{kind}" for spacing in SPACINGS for kind in ("delta", "full")])
     args = parser.parse_args()
-    print(json.dumps({"build": build, "oracle": oracle, "seek": seek}[args.command](args), sort_keys=True))
+    print(json.dumps({"build": build, "oracle": oracle, "seek": seek, "sweep": sweep}[args.command](args), sort_keys=True))

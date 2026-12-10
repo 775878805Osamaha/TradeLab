@@ -51,7 +51,7 @@ jobs:
       - name: Verify isolated Pine overlay pixels and gesture pass-through
         env:
           TRADELAB_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/pine-visual-evidence
-        run: flutter test test/pine_chart_overlay_test.dart test/pine_visual_evidence_test.dart
+        run: flutter test test/pine_chart_overlay_test.dart test/pine_visual_evidence_test.dart test/pine_replay_index_preview_test.dart
       - name: Publish isolated synthetic chart render evidence
         uses: actions/upload-artifact@v4
         with:

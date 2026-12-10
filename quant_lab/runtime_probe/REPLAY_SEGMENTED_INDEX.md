@@ -22,3 +22,11 @@ python quant_lab/pine_replay_segment_acceptance.py seek FIXTURES EXTENSION SOURC
 Use explicit separate store directories for each of 16, 32, 64, 128, 256 and 512 bars. To measure full packing without delta behavior use `--mode full` on both build and seek. Timing reports separate cold initialization, build CPU/wall, per-record encode/write, exact restored anchors, arbitrary disk-backed seeks, origin rebuilds, backward seeks and active/memory seeks. The default seek order is the earlier 170-action sequence, then 850 seeded uniform draws and 30 independent groups of five sequential draws. Exact oracle hashes include the terminal complete ledger. No output metric is a TradingView Replay semantics claim. Over quota, write records can be evicted or rejected; inspect actual retained positions rather than candidate stride alone.
 
 This does not automatically choose an optimal stride, perform predictive lookahead, or make phone capacity claims. Select a profile only after actual end-to-end target measurements on the device class. Timing collected alongside other jobs is not a controlled ABBA comparison.
+
+The opt-in `pine_replay_index_plan.adaptive_index_plan` can propose variable
+anchor spacing from an authorized causal **per-bar CPU profile**. It requires
+explicit total and per-bucket byte/cardinality limits, uses conservative bytes
+per anchor, and minimizes the measured reexecution-cost proxy, not restore
+latency. Pass the returned ordered `targets` to the same route-authorized
+`prepare_index` interface. This does not enable adaptive defaults or assert
+that a planned layout meets actual disk or device latency budgets.
