@@ -35,3 +35,53 @@ Linux x86_64, Python 3.12, five separate cold processes per adapter/workload (se
 | 5,000 live bars (10,000 updates) | 921.0 ms / 0.153 ms / 18,660 KiB | 1,034.6 ms / 0.156 ms / 21,052 KiB |
 
 The paired host run establishes behavior across two transport/launcher options. It does not establish why the runtimes showed different performance, a production winner, or performance on a phone.
+
+## Stage 10: native FFI boundary
+
+`native.h` defines a C ABI (version 1); `native.c` builds as a shared
+library linked to CPython 3.12 and calls the same interpreter and version 1
+wire contract. It accepts a single bounded UTF-8 JSON body (no stdio framing),
+without market access, sockets, or Android dependencies. This is not connected
+to the chart or its current interpreter.
+
+- Initialize once from the native host using absolute, app-owned CPython home
+  and module directory paths. The standalone mode ignores Python environment
+  variables and disables site import, signal handlers, and bytecode writes.
+  The host-Python test uses the existing interpreter with two null arguments.
+- Each isolated batch has a single-use opaque job. Run it on a worker thread
+  or background isolate. The caller owns input; the library owns output until
+  job destruction. After a job returns, the caller must copy the result and
+  join any cancellation/status traffic before freeing the job. Do not retain
+  a pointer past the object's lifetime. Do not unload the native library or
+  finalize its standalone interpreter while jobs can execute.
+- A second thread can request cancellation. The interpreter checks before
+  validation, after validation, before each bar, and before output. A
+  cancellation that wins the completion race returns status `TL_CANCELLED`
+  and no partial plots, orders or replay state. This is cooperative at bar
+  boundaries; JSON decoding, validation, compilation, and evaluation of a
+  single bar are not interrupted mid-operation.
+- A malformed envelope or Pine error returns the ordinary structured
+  version-1 JSON error. Transport/internal-bridge failure returns a distinct
+  native status with no output. In both cases, issue a fresh job to restart
+  from the supplied warm-up series. This does not prove that a mobile app
+  could recover from a native process crash; that requires worker-process
+  isolation rather than only an isolate.
+- The Linux tests compile the actual shared library with strict compiler
+  warnings enabled, compare outputs to direct Pine, exercise cancellation
+  and reuse after errors, and launch independent CPython bootstrap in a
+  fresh process. The no-network test rejects Python socket creation; it is
+  not an operating-system network sandbox.
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 python -m unittest discover -s quant_lab/runtime_probe -t quant_lab -v
+```
+
+For Android bring-up, cross-compile the C source for each chosen ABI against
+that ABI's matching CPython headers and shared library, package the matching
+offline standard library and app-owned engine modules, and bootstrap paths
+before opening any jobs. Then run the same hash comparisons and cancellation
+tests on-device, in airplane mode, and measure startup/RSS/latency independently.
+No Android SDK, emulator, device, APK build, or CPython Android packaging was
+verified in this host run. CPython still uses its process GIL; several jobs
+do not imply parallel Pine evaluation. The in-process demonstration is not a
+sandbox for user-supplied untrusted scripts in production.

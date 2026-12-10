@@ -23,6 +23,15 @@ class ContractError(ValueError):
     pass
 
 
+class Cancelled(ContractError):
+    pass
+
+
+def check_cancelled(cancelled):
+    if cancelled is not None and cancelled():
+        raise Cancelled("execution cancelled; no intermediate state returned")
+
+
 def require(condition, message):
     if not condition:
         raise ContractError(message)
@@ -92,11 +101,13 @@ def percentile(sorted_samples, p):
     return sorted_samples[math.ceil(len(sorted_samples) * p) - 1]
 
 
-def execute(request):
+def execute(request, *, cancelled=None):
     """A request owns one engine instance and is discarded on failure."""
     phase, index = "validation", None
     try:
+        check_cancelled(cancelled)
         validate(request)
+        check_cancelled(cancelled)
         source, context, rows = request["script"], request["context"], request["updates"]
         phase = "compile"
         before = time.perf_counter_ns()
@@ -109,6 +120,7 @@ def execute(request):
         events = [] if request["response"] == "events" else None
         last_confirmed_open = None
         for index, row in enumerate(rows):
+            check_cancelled(cancelled)
             started = time.perf_counter_ns()
             out = engine.step(Bar(*row[:7]), mode=context["mode"], confirmed=row[-1],
                               dataset_last=index == len(rows) - 1)
@@ -130,6 +142,7 @@ def execute(request):
                              "confirmed": rows[-1][-1], "last_committed_open_ms": last_confirmed_open},
                   "timing": {"compile_ns": compiled - before, "execution_ns": execution_elapsed,
                              **{f"step_p{int(p * 100)}_ns": percentile(latencies, p) for p in (.5, .95, .99)}}}
+        check_cancelled(cancelled)
         if events is not None:
             result["events"] = events
             result["drawings"] = drawing_state
@@ -139,5 +152,6 @@ def execute(request):
         string = str(exc)
         position = re.match(r"^(\d+):(\d+):", string)
         return {"version": VERSION, "ok": False, "error": {
-            "phase": phase, "update_index": index, "type": type(exc).__name__, "message": string[:512],
+            "phase": "cancelled" if isinstance(exc, Cancelled) else phase,
+            "update_index": index, "type": type(exc).__name__, "message": string[:512],
             "line": int(position[1]) if position else None, "column": int(position[2]) if position else None}}
