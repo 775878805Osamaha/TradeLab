@@ -4,7 +4,7 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 27](PINE_STAGE27_EVIDENCE.md). Prior evidence: [Stage 26](PINE_STAGE26_EVIDENCE.md); [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 28](PINE_STAGE28_EVIDENCE.md). Prior evidence: [Stage 27](PINE_STAGE27_EVIDENCE.md); [Stage 26](PINE_STAGE26_EVIDENCE.md); [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
@@ -12,7 +12,25 @@ existing chart**. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
 
-## Stage 27: release decision
+## Stage 28: release decision
+
+**Not ready for production.** Owner-only Android raw market data,
+checkpoint keys and contents are not part of the branch. Host repeat
+suites target the pinned Stage 27 device package, not a newer Pine binary.
+
+| Gate | Decision and verified scope | Open release requirement |
+| --- | --- | --- |
+| Replay host under different load | **Parity passed; tail not repeatably qualified.** Stage 27 plain-C repeats 4,170/4,170 each. Original p99 0.472 s with zero ≥1 s; new host repeats 0.559/0.694 s and 3/5 moves ≥1 s. Same 638 anchors and budget, no memo tokens. | Stable below 0.5 s and zero ≥1 s in release conditions and full phone workload. Opt-in only. |
+| Corruption, cancellation and atomic reopen | **Passed scoped real-index fault tests.** 15-bar authentic fallback repaired exact pack, whole-manifest fault fell back 465 bars, cancellation kept last cursor, killed writer and ENOSPC kept earlier signed state. Source 24 packs byte unchanged. | More hostile host/storage cases and physical Android lifecycle in the integrated application. |
+| Full Termux ARM64 | **Physical Android build verified.** 638 anchors / 61,753,566 B, zero evictions/rejections; build 588.548 s, peak RSS 103,248 KiB. Separate owner-only package and host proof. | Device seek receipt, exact 4,170, and sub-0.5-second physical performance. R2 and prior synthetic phone results are not this gate. |
+| Pine cold / bounded scalar IR | **Experimental candidate rejected.** Corrected diff passes 508 and causal 6000 hashes, final controlled median 31.443→31.956 s. Fractal 576/576 in candidate; profiler call count improvement does not prove speed. | Adopt only after repeatable whole-runtime/end-to-end improvement and full oracle checks. <10 s remains open. |
+| Forever resource limit | **Logical distinction preserved; no cap change.** Independent ownership witness assigns all charged slots to reachable roots and identifies actual addressable state. | Lower legitimate logical demand or obtain explicit new policy decision after device proof; no relabeling RSS as logical cells. |
+| Native Pine broker | **Narrow native Stop-Limit witness passes.** v5/v6 later fill time, price, quantity and display commission; OHLC intersects both triggers. The stronger activation distinction is local-only. | Complete session/tick/Bar Magnifier, MTF, margin and remaining combinations with native evidence. |
+| Native visuals | **Isolated input/geometry improvement only.** Vertical plot drag, axis lock, Replay cancellation, same prior light/dark screenshots. Failed fresh native renderer, no FPS or whole chart judgment. | New matching light/dark references at multiple DPR/zoom, full tools and physical Android latency. |
+| Integrated journey | **Opt-in Linux workspace path with authenticated native C replay**, separate worker from editor C/CPython FFI; restart demonstrates real signed restore. | Verify the same journey on a specifically authorized Android candidate; no APK yet. |
+| Approved market sources | **No route change.** Stage timing logged; bounded faster-first candidate failed natural ABBA (baseline 4/4 vs 3/4). | Lower actual fresh recovery without reducing integrity. Read-only cTrader needs a current authorized session. |
+
+## Stage 27: archived release decision
 
 **Not ready for production.** Close each row in its own scope; neither
 Linux nor a successful user-side diagnostic app budget is a full handset gate.
