@@ -4,7 +4,7 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
@@ -12,7 +12,25 @@ existing chart**. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
 
-## Stage 20: current release gates
+## Stage 21: current release gates
+
+**Not approved.** Acceptance results below are deliberately separate.
+
+| Gate | Stage 21 code and result | Remaining / required authorization |
+| --- | --- | --- |
+| Causal Replay and storage | Exact authenticated anchors can be resumed after worker restart, with no visible cursor advance; bounded typed restore and expression dispatch. 3,170/3,170 exact causal outcomes, 359 anchors retained; p99 1.401 s all arbitrary disk, 1.096 s new arbitrary disk. | Require general arbitrary indexed p99 below 1 s at matched workload and device, include post-restore bars/output and report cold, build and repeat separately. No cap increase or unusable stride seeding. |
+| Visual chart | 186 matching bars rendered on Linux; optional silhouette-width improvement on 20 usable archived silhouettes. The old 14 px outlier was contaminated by a trade annotation. | Obtain clean light/dark native images with resolved candle bodies, matched axes/DPR/crop, then independent pixel/geometry/color/text comparisons and richer drawings. Do not adopt compact defaults yet. |
+| Motion | Paired Perfetto validation tooling retained; no new device run. | Both apps on same authorized device with same gestures, workloads and refresh rate; report input→present and UI/raster deadlines separately. New Flutter screen requires a later approved no-production test deployment. |
+| ARM64 native/device | Reproducible exact-source no-APK synthetic CLI, plus same-boot, owner-local USB-only private phase. Host parity is not Android. | Owner runs read-only doctor, preflight and synthetic CLI, returns private receipt; then operate only accepted local private cases. Full Pine/persistent Replay and Flutter device acceptance remain independent. |
+| Forever and resources | Opt-in pressure-and-interruption supervision on Linux only. 180/180 historical (10,944 bars) and 157/157 archived; first cap crossing at 7,275 and 100,096 live cells. | App/diagnostic limits unchanged. Obtain Android RSS/CPU/concurrency/thermal data before proposing general policy; approval required. No deletion of live graph state or explanation for 14 unreproduced native differences. |
+| Pine v5/v6 | Bounded session/DST clock projection; 528 TA / 84 nested archived checks retained. | Obtain native positive/negative session and dynamic probes, prove exchange calendars, provisional MTF, and remaining qualifier/function/reference behaviors. |
+| Broker and AHV10 | Bounded fixed-size market FIFO and multiple IDs verified locally; prior native amendment/reservation/OCA scopes retained. Exact re-run of four private AHV10 gates; aligned native 183,696 state values, 11,481 capital-held, separate native drawdown prefixes. | Fresh trailing/FIFO/native compound order traces, cross-asset margin and fill order not cleared. No hidden pending order or native tick-path claim. |
+| Fractal historical vs realtime | Same ordered 78 event hashes across measured comparison; local geometric and text range does not prove native styles. | Native style/lifecycle/rollback and fresh Gold/ETH/frame coverage. Preserve strict causal refusal for unoffset HTF that leaks future values. |
+| Flutter integration | Real host FFI workspace and generation fence for edited/deleted context; save/restore remains isolated. | Physical worker lifecycle, rendering, chart switch and motion; no default activation, production chart replacement or APK. |
+| Data providers | Opt-in depth response budget study retained stale gating; 2/4 holds in each ABBA arm. | Authorized stable long-run reconnect evidence; cTrader read-only session still needed. No source or default deadline change. |
+| Optional research and release | Protected risk, research and final validation boundaries retained. | Kronos disabled; LEAN, FinGPT and Google Gen AI are optional, never release prerequisites. |
+
+## Stage 20: archived release gates
 
 **Not approved.** Phone execution, visual differences, native strategy
 semantics and causal restore performance have independent gates. The
