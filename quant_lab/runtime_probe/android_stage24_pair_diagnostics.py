@@ -162,8 +162,11 @@ def main() -> int:
         print(f"TL-ADB-{error.code.replace('_', '-')} - {HINTS[error.code]}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
-        print("TL-ADB-CANCELLED - Cancelled; no data sent.", file=sys.stderr)
+        print("TL-ADB-CANCELLED - Cancelled; no diagnostic details were printed.", file=sys.stderr)
         return 130
+    except (ImportError, OSError, ValueError, TypeError, subprocess.SubprocessError):
+        print("TL-ADB-CONTEXT - The local setup or verified host modules could not be opened.", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":

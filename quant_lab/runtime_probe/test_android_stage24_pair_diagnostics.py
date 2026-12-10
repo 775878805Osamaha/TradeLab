@@ -73,3 +73,13 @@ class PairDiagnosticTest(unittest.TestCase):
         self.assertIn("TL-ADB-PAIR-PROTOCOL", capture.getvalue())
         for private in ("019837", "37911", "127.0.0.1", "hidden-fingerprint", "private"):
             self.assertNotIn(private, capture.getvalue())
+
+    def test_local_setup_errors_do_not_print_exception_paths(self):
+        capture = io.StringIO()
+        with contextlib.redirect_stderr(capture), patch.object(
+            diag, "package_root", side_effect=OSError("private-path device-address 738921")
+        ), patch.object(sys, "argv", ["phone.py", "prepare"]):
+            self.assertEqual(diag.main(), 2)
+        self.assertIn("TL-ADB-CONTEXT", capture.getvalue())
+        for private in ("private-path", "device-address", "738921", "Traceback"):
+            self.assertNotIn(private, capture.getvalue())

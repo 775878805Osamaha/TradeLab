@@ -4,7 +4,7 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 23](PINE_STAGE23_EVIDENCE.md). Prior evidence: [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 24](PINE_STAGE24_EVIDENCE.md). Prior evidence: [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
@@ -12,7 +12,25 @@ existing chart**. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
 
-## Stage 23: current release gates
+## Stage 24: benchmark, navigation and device acceptance
+
+**The release is not approved.** Phone execution, motion, TradingView-native
+semantics and reconnect reliability are separate gates from Linux correctness.
+The production chart, risk controls and sources remain unchanged. No APK,
+main-branch merge, or protected holdout access.
+
+| Gate | New verified scope | What still has to pass |
+| --- | --- | --- |
+| Samsung Android 13 ARM64 | English-only terminal labels; private allowlisted ADB diagnostics distinguish server, refused/closed/timeout, protocol and authentication. The direct locked synthetic CLI avoids ADB and the focus-sensitive dialog. Host and synthetic oracle tested; actual phone not yet verified. | Owner's real direct receipt or sanitized error. Device support and flutter/touch remain separately unqualified. |
+| Replay correctness and tail latency | Typed scalar windows verify exact ownership and keep the deque-shaped checkpoint format. Completed 4,170/4,170 on the unchanged 64 MiB / 24 pack / 8 MiB limits. Indirect p99 0.780 s, max 1.063 s; all 12 prior slow actions now below 1 s. The host interruption required 1,664 + 2,506 serial actions. | Confirm repeatable uninterrupted performance and Android event-loop/thermal latency; do not apply the indexed result to cold reprocessing. |
+| Replay cold and index overhead | Unindexed wall 47.007→39.731 s in pinned ABBA. Full fixed-32 build 214.304 s, 359 anchors. Guarded two-process standalone audit 90.139→54.137 s, with memory cost. Optional Linux four-process audit reuses no untrusted state, still authenticates/decodes/rehydrates every record; isolated Flutter audit shows counts and rejects. | Physical Android and UI budget, worker process behavior and reuse after actual restart. Parallel is an opt-in Linux-only audit, with increased aggregate memory. |
+| Pine v5/v6 and broker | Actual relative `strategy.exit` tick-distance support for already-filled single-position cases; versioned absolute precedence and resting barrier setup, scoped gap/part size and checkpoint tests. Public versioned probes included. | Fresh TradingView-native results for both versions, fill-driven/intrabar order and margin interactions, unaccepted multiple orders and broad MTF/closure semantics. Existing private strategies unchanged. |
+| Forever limits | New structural and graph traversal prototypes are separately measured, not defaults. The application still refuses the same 100,000 live-cell bound; no cap change. | Determine whole-model improvement on pinned and physical environments, not a microbenchmark or a higher limit; existing 14 discrepancies unresolved. |
+| Drawing and axes | Isolated, opt-in pan, pinch, two independent ruler gestures, crosshair, double-tap reset. Visible candle time labels use confirmed UTC timestamps. Genuine 95 closed Binance bars in Flutter light/dark; TradingView image/reference remains separate. | Lossless native image/OHLC comparison, actual mobile gesture/latency tests, editable drawings, richer axis/calendar styles. No Linux or Flutter-test substitution for Android performance. |
+| Binance and cTrader | Opt-in one bounded same-route reacquisition and hidden catch-up of contiguous buffered diffs; publishes only a fresh quote. Local delayed-snapshot test and gap fence pass. Actual short official comparison did not improve adjacent recovery. | Longer verified multi-symbol live recovery; cTrader remains read-only and requires authorized session. Source preferences unchanged. |
+| Regression guards | Frozen references and newer diagnostics kept separate. Source and evidence receipts are scope-qualified. | Integrated AHV state 183,696, capital/drawdown prefixes 11,481, Fractal 78 events / 576 geometry-and-text bars, Forever 180 historical / 157 archived Replay exact. No native tick-path inference. |
+
+## Stage 23: archived release gates
 
 **Not approved.** The implementation and bench scopes below are independent.
 The Stage 22 frozen/fresh fixtures have not been replaced. No default
