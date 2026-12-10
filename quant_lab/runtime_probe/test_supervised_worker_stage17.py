@@ -70,6 +70,13 @@ class WorkerTests(unittest.TestCase):
         self.assertGreater(receipt.cpu_seconds, 0)
         self.assertEqual(self.manager.state,(0,0))
 
+    def test_large_host_does_not_contaminate_worker_rss_peak(self):
+        inherited = bytearray(132*MIB)
+        receipt = supervise(fixture(10), admission=self.manager, profile=self.standard)
+        self.assertEqual(inherited[-1], 0)  # retain the allocated parent through the fork
+        self.assertEqual(receipt.status,"ok")
+        self.assertLess(receipt.process_peak_rss_bytes, self.standard.worker_rss_bytes)
+
     def test_out_of_rss_rejects_entire_result(self):
         constrained = replace(self.standard, worker_rss_bytes=1*MIB)
         receipt = supervise(fixture(10), admission=self.manager, profile=constrained)

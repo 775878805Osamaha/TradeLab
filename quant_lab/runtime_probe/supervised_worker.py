@@ -27,6 +27,7 @@ class WorkerReceipt:
     cpu_seconds: float
     observed_peak_rss_bytes: int
     process_peak_rss_bytes: int
+    wait4_lifetime_peak_rss_bytes: int
     profile: str
     exit_code: int | None
     result: dict | None
@@ -34,7 +35,11 @@ class WorkerReceipt:
 
 def _resident_and_cpu(pid):
     # comm is parenthesized and may contain spaces or closing parentheses.
-    stat = Path(f"/proc/{pid}/stat").read_text()
+    root = Path(f"/proc/{pid}")
+    # Do not charge the parent's fork image to the newly exec'd Pine worker.
+    if b"runtime_probe.worker" not in (root / "cmdline").read_bytes().split(b"\0"):
+        return 0, 0
+    stat = (root / "stat").read_text()
     f = stat[stat.rindex(")") + 2:].split()
     return (
         int(f[21]) * os.sysconf("SC_PAGE_SIZE"),
@@ -76,16 +81,17 @@ def supervise(request, *, admission, profile, cancelled=None, poll_interval=.010
     with admission.reserve(profile), TemporaryFile() as stdin, TemporaryFile() as stdout, TemporaryFile() as err:
         start = monotonic()
         if cancelled is not None and cancelled():
-            return WorkerReceipt("cancelled", 0, 0, 0, 0, profile.name.value, None, None)
+            return WorkerReceipt("cancelled", 0, 0, 0, 0, 0, profile.name.value, None, None)
         stdin.write(frame + b"\n")
         stdin.seek(0)
         env = {
             "PATH": os.defpath, "LC_ALL": "C.UTF-8", "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONPATH": str(Path(__file__).resolve().parents[1]), "PYTHONNOUSERSITE": "1",
+            "TRADELAB_RESOURCE_PEAK": "1",
         }
         proc = subprocess.Popen(
             [sys.executable, "-m", "runtime_probe.supervised_child", str(profile.cpu_seconds),
-             str(MAX_MESSAGE + 1)],
+             str(MAX_MESSAGE + 128)],
             stdin=stdin, stdout=stdout, stderr=err, env=env, start_new_session=True,
         )
         status = "ok"
@@ -121,8 +127,8 @@ def supervise(request, *, admission, profile, cancelled=None, poll_interval=.010
         exit_code, usage = ended
         elapsed = monotonic() - start
         cpu = usage.ru_utime + usage.ru_stime
-        peak = usage.ru_maxrss * 1024  # Linux wait4 reports KiB
-        # Recheck native peak even if the process completed between RSS polls.
+        inherited_peak = usage.ru_maxrss * 1024  # may include the pre-exec fork image
+        peak = observed
         # A cancel observed before publication wins over a computed result.
         if status == "ok":
             if cancelled is not None and cancelled():
@@ -131,23 +137,28 @@ def supervise(request, *, admission, profile, cancelled=None, poll_interval=.010
                 status = "wall_budget"
             elif cpu > profile.cpu_seconds:
                 status = "cpu_budget"
-            elif peak > profile.worker_rss_bytes:
-                status = "rss_budget"
             elif exit_code != 0:
                 status = "worker_failed"
         result = None
         if status == "ok":
             stdout.seek(0)
-            raw = stdout.read(MAX_MESSAGE + 2)
+            raw = stdout.read(MAX_MESSAGE + 129)
             try:
-                if (len(raw) > MAX_MESSAGE + 1 or not raw.endswith(b"\n")
+                if (len(raw) > MAX_MESSAGE + 128 or not raw.endswith(b"\n")
                         or raw.count(b"\n") != 1):
                     raise ValueError("invalid result frame")
                 result = json.loads(raw, object_pairs_hook=unique_object)
                 if type(result) is not dict or type(result.get("ok")) is not bool:
                     raise ValueError("missing result indicator")
+                vm_peak = result.pop("host_vm_peak_rss_kib", None)
+                if type(vm_peak) is not int or vm_peak <= 0:
+                    raise ValueError("missing post-exec worker peak")
+                peak = max(observed, vm_peak * 1024)
+                if peak > profile.worker_rss_bytes:
+                    status = "rss_budget"
+                    result = None
             except (ValueError, RecursionError):
                 result = None
                 status = "invalid_response"
-        return WorkerReceipt(status, elapsed, cpu, observed, peak, profile.name.value,
-                             exit_code, result)
+        return WorkerReceipt(status, elapsed, cpu, observed, peak, inherited_peak,
+                             profile.name.value, exit_code, result)
