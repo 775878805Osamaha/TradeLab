@@ -79,7 +79,7 @@ void main() {
                     editDrawings: true,
                   ),
                   revealedOpenUtcMs: List.generate(60, (i) => i * 60000),
-                  plot: (_, scale, _) {
+                  plot: (_, scale, __) {
                     seen = scale;
                     return const SizedBox.expand();
                   },
