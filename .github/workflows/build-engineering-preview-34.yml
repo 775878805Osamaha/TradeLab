@@ -1,0 +1,199 @@
+name: TradeLab Engineering Preview 34 ARM64
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - 'flutter_app/tool/engineering_preview/build-request-34.txt'
+permissions:
+  contents: read
+concurrency:
+  group: isolated-tradelab-preview34
+  cancel-in-progress: false
+
+jobs:
+  scoped-tests:
+    if: github.ref == 'refs/heads/integration/ai-quant-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify isolated, one-commit build request at tested source
+        run: |
+          set -euo pipefail
+          marker=flutter_app/tool/engineering_preview/build-request-34.txt
+          base="$(head -n 1 "$marker")"
+          test "$base" = "$(git rev-parse HEAD^)"
+          grep -Fx 'engineering-preview34-arm64-only' "$marker"
+          git diff-tree --no-commit-id --name-only -r HEAD | grep -Fx "$marker"
+          git diff-tree --no-commit-id --name-only -r HEAD |
+            awk -v marker="$marker" '$0 != marker && $0 != ".github/workflows/build-engineering-preview-34.yml" {exit 1}'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Verify Python, native engine and synthetic isolated worker
+        working-directory: quant_lab
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+          TRADELAB_TEST_FULL_SYNTHETIC_IPC: '1'
+        run: |
+          set -euo pipefail
+          python -m unittest discover -p 'test_pine*.py' -v
+          python -m unittest -v replay_lab.test_full_context_ipc runtime_probe.test_forever_synthetic_stage35 runtime_probe.test_native runtime_probe.test_preview34_full_replay_host_gate runtime_probe.test_preview34_host_preflight
+      - name: Verify Preview Flutter journey and isolated IPC before packaging
+        working-directory: flutter_app
+        run: |
+          set -euo pipefail
+          flutter pub get
+          state="$(mktemp -d)"
+          trap 'rm -rf -- "$state"' EXIT
+          export TRADELAB_PINE_TEST_PYTHON="$(command -v python)"
+          export TRADELAB_PY_HOME="$(python -c 'import sys; print(sys.base_prefix)')"
+          export TRADELAB_PINE_MODULES="$(realpath ../quant_lab)"
+          export TRADELAB_PINE_BRIDGE="$RUNNER_TEMP/libtradelab_pine_preview34_journey.so"
+          include="$(python -c 'import sysconfig; print(sysconfig.get_path("include"))')"
+          libdir="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
+          library="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LDLIBRARY"))')"
+          cc -std=c11 -fPIC -shared -fvisibility=hidden -pthread -DTL_ENABLE_EMBEDDED_REPLAY=1 \
+            -Wall -Wextra -Werror -Wl,-z,defs -I"$include" -Wl,-rpath,"$libdir" \
+            ../quant_lab/runtime_probe/native.c "$libdir/$library" -o "$TRADELAB_PINE_BRIDGE"
+          flutter test --concurrency=1 --reporter expanded \
+            test/preview34_chart_journey_test.dart test/preview34_strategy_results_test.dart \
+            test/preview34_market_snapshot_test.dart test/preview34_glyph_test.dart \
+            test/pine_stage34_drawing_scale_test.dart test/pine_gesture_inertia_lifecycle_test.dart \
+            test/pine_source_transfer_stage34_test.dart test/pine_preview_diagnostics_test.dart \
+            test/pine_strategy_editor_stage34_test.dart test/pine_local_completion_test.dart
+          flutter test --reporter expanded \
+            --dart-define="TRADELAB_SYNTH_REPLAY_STATE=$state" \
+            --dart-define="TRADELAB_SYNTH_REPLAY_PYTHON=$(command -v python)" \
+            --dart-define="TRADELAB_SYNTH_REPLAY_QUANT_ROOT=$(realpath ../quant_lab)" \
+            test/preview34_full_replay_ipc_test.dart test/pine_preview_native_scope_test.dart
+  arm64-profile:
+    needs: scoped-tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Prepare pinned Android SDK, NDK and official CPython
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/tl34-sdk"
+          mkdir -p "$sdk/cmdline-tools" "$RUNNER_TEMP/tl34-sdk-extract" "$RUNNER_TEMP/tl34-python"
+          curl --proto '=https' -fsSL --retry 2 --max-time 240 \
+            https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip \
+            -o "$RUNNER_TEMP/tl34-sdk-tools.zip"
+          echo "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583  $RUNNER_TEMP/tl34-sdk-tools.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/tl34-sdk-tools.zip" -d "$RUNNER_TEMP/tl34-sdk-extract"
+          mv "$RUNNER_TEMP/tl34-sdk-extract/cmdline-tools" "$sdk/cmdline-tools/latest"
+          tool="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$tool"
+          "$tool" --version
+          set +o pipefail
+          yes | "$tool" --sdk_root="$sdk" --licenses >/dev/null
+          set -o pipefail
+          "$tool" --sdk_root="$sdk" 'platform-tools' 'platforms;android-36' 'ndk;27.3.13750724' 'build-tools;35.0.0'
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          curl --proto '=https' -fsSL --retry 2 --max-time 180 \
+            https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz \
+            -o "$RUNNER_TEMP/tl34-python.tar.gz"
+          echo "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4  $RUNNER_TEMP/tl34-python.tar.gz" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/tl34-python.tar.gz" -C "$RUNNER_TEMP/tl34-python"
+          bash flutter_app/tool/engineering_preview/compile_native.sh "$sdk/ndk/27.3.13750724" \
+            "$RUNNER_TEMP/tl34-python/prefix" "$RUNNER_TEMP/tl34-native" --full-replay
+      - name: Generate and verify the independent Preview 34 host
+        run: |
+          set -euo pipefail
+          (cd flutter_app && flutter create --platforms android --project-name tradelab_flutter . --no-pub)
+          python flutter_app/tool/engineering_preview/prepare.py --repo "$PWD" \
+            --prefix "$RUNNER_TEMP/tl34-python/prefix" --products "$RUNNER_TEMP/tl34-native" --full-replay
+          mkdir -m 700 "$RUNNER_TEMP/TradeLab-Preview34"
+          PYTHONPATH=quant_lab python -m runtime_probe.preview34_host_preflight flutter_app/android/app \
+            | tee "$RUNNER_TEMP/TradeLab-Preview34/host-preflight.json"
+      - name: Build only the approved Android ARM64 profile APK
+        working-directory: flutter_app
+        run: |
+          set -euo pipefail
+          flutter build apk --profile --target-platform android-arm64 --split-per-abi \
+            --target lib/engineering_preview/main_preview34.dart \
+            --dart-define=TRADELAB_SYNTH_REPLAY_ANDROID=true \
+            --build-name 0.34.0 --build-number "$GITHUB_RUN_NUMBER"
+      - name: Verify APK signature, identity, Android 13 API support and runtime
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/TradeLab-Preview34"
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          name=TradeLab-Engineering-Preview-34-arm64.apk
+          cp "flutter_app/build/app/outputs/flutter-apk/app-arm64-v8a-profile.apk" "$out/$name"
+          cd "$out"
+          "$sdk/apksigner" verify --verbose --print-certs --min-sdk-version 33 "$name" | tee signing.txt
+          "$sdk/aapt" dump badging "$name" | tee badging.txt
+          grep -F "package: name='com.tradelab.engineeringpreview34' versionCode='$GITHUB_RUN_NUMBER' versionName='0.34.0'" badging.txt
+          grep -Fx "application-label:'TradeLab Engineering Preview 34'" badging.txt
+          grep -Fx "sdkVersion:'24'" badging.txt
+          grep -Ex "native-code: 'arm64-v8a'[[:space:]]*" badging.txt
+          "$sdk/aapt" dump xmltree "$name" AndroidManifest.xml > manifest.txt
+          grep -F 'PreviewFullReplayService' manifest.txt
+          grep -F ':full_replay' manifest.txt
+          unzip -t "$name" >/dev/null
+          python - "$name" <<'PY'
+          import hashlib
+          import json
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          report = json.loads(Path("host-preflight.json").read_text())
+          required = set(report["arm64_library_sha256"]) | {"libflutter.so", "libapp.so"}
+          with ZipFile(sys.argv[1]) as package:
+              names = package.namelist()
+              assert len(names) == len(set(names)), "Duplicate APK members"
+              native = {n.removeprefix("lib/arm64-v8a/"): n for n in names if n.startswith("lib/") and n.endswith(".so")}
+              assert required <= native.keys() and all(
+                  n.count("/") == 2 and n.startswith("lib/arm64-v8a/") for n in native.values()
+              ), "Missing or mixed ABI native libraries"
+              assert not any(n.lower().endswith(".pine") or "/holdout/" in n.lower() for n in names)
+              hashes = {}
+              for lib, member in sorted(native.items()):
+                  payload = package.read(member)
+                  with tempfile.NamedTemporaryFile() as file:
+                      file.write(payload)
+                      file.flush()
+                      header = subprocess.check_output(["readelf", "-h", file.name], text=True)
+                      assert "AArch64" in header and "DYN" in header, f"Invalid ELF: {lib}"
+                  hashes[lib] = hashlib.sha256(payload).hexdigest()
+              raw = package.read("assets/tl_runtime.zip")
+              digest = hashlib.sha256(raw).hexdigest()
+              assert digest == report["runtime_sha256"] == package.read(
+                  "assets/tl_runtime.sha256").decode("ascii").strip()
+          Path("apk-native-sha256.json").write_text(json.dumps(hashes, indent=2, sort_keys=True) + "\n")
+          PY
+          sha256sum "$name" | tee "$name.sha256"
+          {
+            printf 'commit=%s\nsource_commit=%s\nversion=0.34.0\nbuild=%s\nrun=%s\napplication_id=com.tradelab.engineeringpreview34\nabi=arm64-v8a\nmode=profile\nandroid_device_launched=false\n' \
+              "$GITHUB_SHA" "$(head -n 1 "$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview/build-request-34.txt")" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ID"
+            flutter --version
+          } | tee build.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TradeLab-Engineering-Preview-34-ARM64
+          path: ${{ runner.temp }}/TradeLab-Preview34
+          if-no-files-found: error
+          retention-days: 14
