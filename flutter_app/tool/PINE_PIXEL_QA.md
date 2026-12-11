@@ -362,3 +362,33 @@ positions per theme fell from 2 to at most 1 pixel of lower-wick error;
 wicks worsened. The former default and snapped PNGs reproduced byte-for-byte.
 The B default path still had lower median lower-wick error. This witness
 does not generalize to another viewport/DPR or enable the option in the app.
+
+## Stage 32 full isolated chart viewport and host gesture witness
+
+Compile `pine_full_viewport_stage32.dart` with the same Flutter Linux/test
+engine method as Stage 31. It reads the private `render-input.json` and
+timestamped Data Window rows (same exact displayed OHLC hash). It captures
+a 977×942 raster for each original zoom/theme and the actual isolated Flutter
+chart pane with its price and UTC rulers. Both modes have the same calibrated
+display scale, timestamps and opt-in candle renderer. The calendar mode
+adds dotted gridlines behind the transparent plot and selects time ticks on
+UTC boundaries and 1/2/2.5/5/10 absolute price spacing. No optional mode is
+wired into the production chart. Theme transitions are disabled in this
+private harness to avoid capturing interpolation frames across cases.
+
+Run `python tool/viewport_native_diff_stage32.py <private-folder>` against
+the originals and generated PNGs. This produces exact unresized RGB
+difference masks by original image dimension and region-separated receipt.
+Native charts retain the original latest-market legend, volume, labels and
+branding; the host uses its own axes text and does not imitate or replace
+those layers. Absolute RGB comparison is diagnostic, not whole-chart pixel
+parity. Independently scan the neutral grid pixels for tick positioning and
+bound the comparison to the central visible field. There is no raw native
+volume/Native Logs evidence here, only displayed OHLC.
+
+The harness uses actual Flutter pointer event dispatch and its
+GestureDetector/Listener chain. It verifies an x-only pan, anchored pinch,
+near-vertical touch, and a crosshair whose capture is compared with an
+immediately preceding same-transform frame (no changed ruler pixels).
+Inputs are deterministic logical host coordinates; this is not a Flutter
+on Android, human touch, TradingView gesture or FPS measurement.

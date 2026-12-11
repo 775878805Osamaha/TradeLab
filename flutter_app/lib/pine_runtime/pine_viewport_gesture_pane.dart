@@ -16,6 +16,25 @@ enum _GestureKind { plot, price, time, gutter }
 
 enum _PlotDrag { horizontal, vertical }
 
+/// Optional reference calibration for the isolated viewport only. Ratios and
+/// tick geometry are logical pixels. No app route or runtime default uses it.
+@immutable
+final class PineViewportWitnessStyle {
+  const PineViewportWitnessStyle({
+    required this.initialPrice,
+    this.priceWidth = 64,
+    this.timeHeight = 22,
+    this.calendarGrid = false,
+  });
+
+  final ChartPriceScale initialPrice;
+  final double priceWidth;
+  final double timeHeight;
+
+  /// Paint below plot content; the opt-in plot must remain transparent.
+  final bool calendarGrid;
+}
+
 /// Opt-in workspace-only navigation. No market data is mutated or requested.
 /// All children, gestures, and the rulers receive the same plot dimensions.
 final class PineViewportGesturePane extends StatefulWidget {
@@ -26,6 +45,7 @@ final class PineViewportGesturePane extends StatefulWidget {
     this.revealedOpenUtcMs = const [],
     this.drawingWitness = false,
     this.initialViewport = const ChartViewport(rightMarginBars: 2),
+    this.witnessStyle,
   });
 
   final List<TradeCandle> candles;
@@ -35,6 +55,7 @@ final class PineViewportGesturePane extends StatefulWidget {
   /// Timestamps from the already revealed candle prefix, never an external clock.
   final List<int> revealedOpenUtcMs;
   final ChartViewport initialViewport;
+  final PineViewportWitnessStyle? witnessStyle;
   static const priceWidth = 64.0;
   static const timeHeight = 22.0;
 
@@ -46,7 +67,7 @@ final class PineViewportGesturePane extends StatefulWidget {
 final class _PineViewportGesturePaneState
     extends State<PineViewportGesturePane> {
   late ChartViewport _viewport = widget.initialViewport;
-  ChartPriceScale? _manualPrice;
+  late ChartPriceScale? _manualPrice = widget.witnessStyle?.initialPrice;
   ChartTouchGesture? _plotGesture;
   final _horizontalScale = PineWitnessHorizontalScale();
   _GestureKind? _kind;
@@ -85,6 +106,7 @@ final class _PineViewportGesturePaneState
   @override
   void didUpdateWidget(covariant PineViewportGesturePane oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.witnessStyle != widget.witnessStyle) _reset();
     if (oldWidget.drawingWitness && !widget.drawingWitness) {
       _drawing = false;
       _pending = null;
@@ -113,7 +135,7 @@ final class _PineViewportGesturePaneState
 
   void _reset() {
     _viewport = widget.initialViewport;
-    _manualPrice = null;
+    _manualPrice = widget.witnessStyle?.initialPrice;
     _inspection.value = null;
     _pending = null;
     _endGesture();
@@ -211,9 +233,22 @@ final class _PineViewportGesturePaneState
 
   Widget _buildPane(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
+      final witness = widget.witnessStyle;
+      final priceWidth =
+          witness?.priceWidth ?? PineViewportGesturePane.priceWidth;
+      final timeHeight =
+          witness?.timeHeight ?? PineViewportGesturePane.timeHeight;
+      if (!priceWidth.isFinite ||
+          priceWidth < 30 ||
+          priceWidth > 160 ||
+          !timeHeight.isFinite ||
+          timeHeight < 16 ||
+          timeHeight > 60) {
+        return const SizedBox.shrink();
+      }
       final plotSize = Size(
-        box.maxWidth - PineViewportGesturePane.priceWidth,
-        box.maxHeight - PineViewportGesturePane.timeHeight,
+        box.maxWidth - priceWidth,
+        box.maxHeight - timeHeight,
       );
       if (!plotSize.isFinite ||
           plotSize.width < 16 ||
@@ -367,6 +402,28 @@ final class _PineViewportGesturePaneState
           child: Stack(
             fit: StackFit.expand,
             children: [
+              if (witness?.calendarGrid == true)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  width: plotSize.width,
+                  height: plotSize.height,
+                  child: IgnorePointer(
+                    child: ClipRect(
+                      child: CustomPaint(
+                        painter: _CalendarGrid(
+                          PineWitnessCalendarGrid.price(scale, plotSize.height),
+                          PineWitnessCalendarGrid.time(
+                            _viewport,
+                            plotSize.width,
+                            _axisTimes,
+                          ),
+                          Theme.of(context).colorScheme.outlineVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               Positioned(
                 left: 0,
                 top: 0,
@@ -402,6 +459,7 @@ final class _PineViewportGesturePaneState
                     Theme.of(context).colorScheme,
                     _axisTimes,
                     Theme.of(context).textTheme.labelSmall,
+                    calendarGrid: witness?.calendarGrid ?? false,
                   ),
                 ),
               ),
@@ -601,6 +659,133 @@ abstract final class PineWitnessTicks {
   }
 }
 
+/// Select a predictable wall-clock UTC lattice on observed candle opens.
+abstract final class PineWitnessCalendarGrid {
+  static List<({int index, double x})> time(
+    ChartViewport viewport,
+    double width,
+    List<int> times,
+  ) {
+    if (times.length < 2 ||
+        width <= 48 ||
+        !width.isFinite ||
+        !viewport.barWidth.isFinite ||
+        viewport.barWidth <= 0)
+      return const [];
+    final cadence = times[1] - times.first;
+    if (cadence <= 0) return const [];
+    final minMs = (64 / viewport.barWidth) * cadence;
+    const units = [
+      1,
+      2,
+      5,
+      10,
+      15,
+      30,
+      60,
+      120,
+      240,
+      360,
+      720,
+      1440,
+      2880,
+      10080,
+    ];
+    final step = units.firstWhere(
+      (minute) => minute * 60000 >= minMs && (minute * 60000) % cadence == 0,
+      orElse: () => 0,
+    );
+    if (step == 0) return PineWitnessTicks.time(viewport, width, times.length);
+    final period = step * 60000;
+    final (first, end) = viewport.visibleIndices(
+      plotWidth: width,
+      candleCount: times.length,
+      overdraw: 0,
+    );
+    return [
+      for (var i = first; i < end; i++)
+        if (times[i] % period == 0)
+          if (viewport.chartX(
+                index: i,
+                plotWidth: width,
+                candleCount: times.length,
+              )
+              case final x when x >= 23 && x <= width - 23)
+            (index: i, x: x),
+    ];
+  }
+
+  static List<({double price, double y, int digits})> price(
+    ChartPriceScale scale,
+    double height,
+  ) {
+    final span = scale.maximum - scale.minimum;
+    if (!height.isFinite ||
+        height < 30 ||
+        !span.isFinite ||
+        span <= 0 ||
+        scale.usesLogarithmic ||
+        scale.usesRelativeScale)
+      return const [];
+    final raw = span * 30 / height;
+    final decade = math.pow(10, (math.log(raw) / math.ln10).floor());
+    if (!decade.isFinite || decade <= 0) return const [];
+    final step =
+        [
+          1.0,
+          2.0,
+          2.5,
+          5.0,
+          10.0,
+        ].firstWhere((unit) => unit * decade >= raw, orElse: () => 10) *
+        decade;
+    final ratio = scale.minimum / step;
+    if (!ratio.isFinite || ratio.abs() > 1e14) return const [];
+    final head = ratio.ceil();
+    final digits = (-(math.log(step) / math.ln10 + 1e-10).floor()).clamp(2, 12);
+    return [
+      for (var i = head; i < head + 64; i++)
+        if (i * step case final price when price <= scale.maximum)
+          if (scale.y(price) case final y when y >= 7 && y <= height - 7)
+            (price: price.toDouble(), y: y, digits: digits),
+    ];
+  }
+}
+
+final class _CalendarGrid extends CustomPainter {
+  const _CalendarGrid(this.horizontal, this.vertical, this.color);
+  final List<({double price, double y, int digits})> horizontal;
+  final List<({int index, double x})> vertical;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size plot) {
+    {
+      final grid = Paint()
+        ..color = color
+        ..isAntiAlias = false;
+      for (final tick in horizontal) {
+        final y = tick.y.roundToDouble();
+        for (var x = 0.0; x < plot.width; x += 4) {
+          canvas.drawRect(Rect.fromLTWH(x, y, 1, 1), grid);
+        }
+      }
+      for (final tick in vertical) {
+        final x = tick.x.roundToDouble();
+        for (var y = 0.0; y < plot.height; y += 4) {
+          canvas.drawRect(Rect.fromLTWH(x, y, 1, 1), grid);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CalendarGrid old) =>
+      color != old.color ||
+      !listEquals(horizontal, old.horizontal) ||
+      !listEquals(vertical, old.vertical);
+}
+
 final class _Rulers extends CustomPainter {
   const _Rulers(
     this.plot,
@@ -609,8 +794,9 @@ final class _Rulers extends CustomPainter {
     this.count,
     this.colors,
     this.axisTimes,
-    this.labelStyle,
-  );
+    this.labelStyle, {
+    this.calendarGrid = false,
+  });
   final Size plot;
   final ChartViewport viewport;
   final ChartPriceScale scale;
@@ -618,6 +804,7 @@ final class _Rulers extends CustomPainter {
   final ColorScheme colors;
   final List<int> axisTimes;
   final TextStyle? labelStyle;
+  final bool calendarGrid;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -625,6 +812,12 @@ final class _Rulers extends CustomPainter {
     final line = Paint()
       ..color = colors.outlineVariant
       ..strokeWidth = 1;
+    final horizontal = calendarGrid
+        ? PineWitnessCalendarGrid.price(scale, plot.height)
+        : PineWitnessTicks.price(scale, plot.height);
+    final vertical = calendarGrid
+        ? PineWitnessCalendarGrid.time(viewport, plot.width, axisTimes)
+        : PineWitnessTicks.time(viewport, plot.width, count);
     canvas.drawRect(
       Rect.fromLTRB(plot.width, 0, size.width, plot.height),
       fill,
@@ -665,7 +858,7 @@ final class _Rulers extends CustomPainter {
       painter.dispose();
     }
 
-    for (final tick in PineWitnessTicks.price(scale, plot.height)) {
+    for (final tick in horizontal) {
       canvas.drawLine(
         Offset(plot.width, tick.y),
         Offset(plot.width + 3, tick.y),
@@ -674,10 +867,10 @@ final class _Rulers extends CustomPainter {
       label(
         scale.axisLabel(tick.price, tick.digits),
         Offset(plot.width + 4, tick.y - 6),
-        PineViewportGesturePane.priceWidth - 6,
+        size.width - plot.width - 6,
       );
     }
-    for (final tick in PineWitnessTicks.time(viewport, plot.width, count)) {
+    for (final tick in vertical) {
       canvas.drawLine(
         Offset(tick.x, plot.height),
         Offset(tick.x, plot.height + 3),
@@ -694,7 +887,7 @@ final class _Rulers extends CustomPainter {
       label(
         'UTC',
         Offset(plot.width + 4, plot.height + 4),
-        PineViewportGesturePane.priceWidth - 6,
+        size.width - plot.width - 6,
       );
     }
   }
@@ -707,6 +900,7 @@ final class _Rulers extends CustomPainter {
       count != old.count ||
       colors != old.colors ||
       labelStyle != old.labelStyle ||
+      calendarGrid != old.calendarGrid ||
       !identical(axisTimes, old.axisTimes);
 }
 

@@ -322,14 +322,25 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
 
     def put(self, provenance, cursor, graph, *, cancelled=None):
         _valid_id(provenance, cursor)
-        fname = self._name(provenance, cursor)
-        bucket = self._bucket(cursor)
         check_cancelled(cancelled)
         # json.dumps is C-accelerated, but an entire call is one cancellation
         # interval. The graph encoder and authenticated I/O remain cancellable
         # at their own finer-grained bounds, and only runtime-owned graphs are supplied.
         raw = (encode_binary(graph, self.max_raw_bytes, cancelled=cancelled) if self.binary_payload else
                json.dumps(graph, ensure_ascii=True, separators=(",", ":"), allow_nan=False).encode("ascii"))
+        return self._put_wire(provenance, cursor, raw, cancelled=cancelled)
+
+    def _put_binary_tape(self, provenance, cursor, raw, *, cancelled=None):
+        """Synchronous lab-owned encoder only; never use an external tape here."""
+        if not self.binary_payload or type(raw) is not bytes or not raw.startswith(b"TLRBN002"):
+            raise CheckpointError("binary checkpoint build requires the canonical local tape")
+        return self._put_wire(provenance, cursor, raw, cancelled=cancelled)
+
+    def _put_wire(self, provenance, cursor, raw, *, cancelled):
+        _valid_id(provenance, cursor)
+        fname = self._name(provenance, cursor)
+        bucket = self._bucket(cursor)
+        check_cancelled(cancelled)
         if not raw or len(raw) > self.max_raw_bytes:
             raise CheckpointError("packed checkpoint raw payload exceeds bound")
         full = compress(raw, cancelled)

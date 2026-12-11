@@ -325,7 +325,7 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                          runner=run_curl, pause=asyncio.sleep, deadline_policy="legacy",
                          recover_once=False, repair_gap_once=False, repair_rest_once=False,
                          repair_coverage_once=False, fast_first_rest=False, paired_snapshot=False,
-                         immediate_confirmed_close=False):
+                         immediate_confirmed_close=False, repair_overflow_once=False):
     if immediate_confirmed_close and not recover_once:
         raise ValueError("immediate confirmed close requires the one-ticket recovery mode")
     if paired_snapshot and fast_first_rest:
@@ -383,12 +383,14 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                     raise
 
             options = {"catch_up": True} if recover_once else {}
-            if repair_gap_once or repair_rest_once or repair_coverage_once:
+            if repair_gap_once or repair_rest_once or repair_coverage_once or repair_overflow_once:
                 options["take_symbol_repair"] = take_symbol_repair
             if repair_rest_once:
                 options["repair_rest"] = True
             if repair_coverage_once:
                 options["repair_coverage"] = True
+            if repair_overflow_once:
+                options["repair_overflow"] = True
             batch = None
             if paired_snapshot and len(symbols) == 2:
                 async def pair(joined):
@@ -480,6 +482,7 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             "first_rest_setup_probe": "7s_setup_same_route" if fast_first_rest else "disabled",
             "paired_rest_probe": "bounded_first_attempt" if paired_snapshot else "disabled",
             "immediate_confirmed_close_probe": immediate_confirmed_close,
+            "subscription_overflow_repair_probe": repair_overflow_once,
             **({"recovery_policy": "private_catchup_and_one_same_route_reacquisition",
                 "reacquisitions_attempted": sum("recovery_attempt" in r for r in reports),
                 "all_wire_attempts_passed": (not recovered and
@@ -487,11 +490,13 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                     all(g["all_sessions_passed"] for g in gates_ok.values()))}
                if recover_once else {}),
             **({"symbol_repair_policy": (
+                "one_shared_same_wire_repair_ticket_including_isolated_queue_overflow"
+                if repair_overflow_once else
                 "one_gap_or_opted_in_snapshot_repair_per_experiment_on_existing_wire"
                 if repair_coverage_once else
                 "one_gap_or_transient_rest_repair_per_experiment_on_existing_wire" if repair_rest_once
                 else "one_gap_repair_per_experiment_on_existing_wire"),
-                "same_wire_symbol_repairs_started": int(symbol_repair_taken)} if repair_gap_once or repair_rest_once or repair_coverage_once else {}),
+                "same_wire_symbol_repairs_started": int(symbol_repair_taken)} if repair_gap_once or repair_rest_once or repair_coverage_once or repair_overflow_once else {}),
             "all_sessions_passed": all(g["all_sessions_passed"] for g in gates_ok.values())}
 
 
@@ -514,6 +519,8 @@ def main():
                         help="opt-in shared repair ticket after safe snapshot coverage fencing")
     parser.add_argument("--fast-first-rest", action="store_true",
                         help="experiment: 7s setup on the first per-symbol attempt only")
+    parser.add_argument("--repair-subscription-overflow-once", action="store_true",
+                        help="experiment: isolate one overloaded symbol and REST-rebootstrap once on the same wire")
     parser.add_argument("--immediate-confirmed-close", action="store_true",
                         help="experiment: skip the one-second pause only after a fenced, previously live close")
     parser.add_argument("--paired-rest-probe", action="store_true",
@@ -529,7 +536,8 @@ def main():
                                             repair_coverage_once=a.repair_snapshot_coverage_once,
                                             fast_first_rest=a.fast_first_rest,
                                             paired_snapshot=a.paired_rest_probe,
-                                            immediate_confirmed_close=a.immediate_confirmed_close))
+                                            immediate_confirmed_close=a.immediate_confirmed_close,
+                                            repair_overflow_once=a.repair_subscription_overflow_once))
     except ValueError as exc:
         parser.error(str(exc))
     data = json.dumps(result, indent=2)

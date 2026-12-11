@@ -162,7 +162,7 @@ def _capture_calculated(runtime, *, cancelled=None):
     return result
 
 
-def capture(cursor, engines, rows, *, cancelled=None):
+def capture(cursor, engines, rows, *, cancelled=None, binary_encoder=None):
     if not engines or not rows or len(engines) != len(rows):
         raise CheckpointError("Replay does not have a published closed position")
     state = []
@@ -170,7 +170,12 @@ def capture(cursor, engines, rows, *, cancelled=None):
         if cursor != runtime.count:
             raise CheckpointError("cannot persist a partially executed Replay position")
         state.append((key, _snapshot_dynamic(runtime), _capture_calculated(runtime, cancelled=cancelled)))
-    return encode_graph((cursor, tuple(state), rows), cancelled=cancelled)
+    root = (cursor, tuple(state), rows)
+    if binary_encoder is not None:
+        # Only the synchronous, host-only build lab passes a checked local
+        # encoder. Live Replay and the authenticated reader are unchanged.
+        return binary_encoder(root, cancelled=cancelled)
+    return encode_graph(root, cancelled=cancelled)
 
 
 def _apply(runtime, state, *, cursor, last_close, viewport=None, route=None):

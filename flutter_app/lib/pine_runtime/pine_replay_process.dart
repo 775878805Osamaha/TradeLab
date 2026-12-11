@@ -9,29 +9,46 @@ import 'src/replay_decode.dart';
 const _replayFrameBytes = 16 * 1024 * 1024;
 const _replayInlineJsonBytes = 64 * 1024;
 
-Stream<Uint8List> _boundedFrames(Stream<List<int>> source) async* {
-  final pending = BytesBuilder(copy: false);
+typedef _ReplayWireFrame = ({List<Uint8List> chunks, int bytes});
+
+Uint8List _inlineBuffer(_ReplayWireFrame line) {
+  if (line.chunks.length == 1) return line.chunks.single;
+  final builder = BytesBuilder(copy: false);
+  for (final chunk in line.chunks) {
+    builder.add(chunk);
+  }
+  return builder.takeBytes();
+}
+
+Stream<_ReplayWireFrame> _boundedFrames(Stream<List<int>> source) async* {
+  var pending = <Uint8List>[];
+  var bytes = 0;
   await for (final chunk in source) {
     var from = 0;
     while (from < chunk.length) {
       final end = chunk.indexOf(10, from);
       final length = (end == -1 ? chunk.length : end) - from;
-      if (pending.length + length > _replayFrameBytes) {
+      if (bytes + length > _replayFrameBytes) {
         throw const FormatException('Replay response exceeds transport limit');
       }
       if (length != 0) {
         pending.add(
           chunk is Uint8List
               ? Uint8List.sublistView(chunk, from, from + length)
-              : chunk.sublist(from, from + length),
+              : Uint8List.fromList(chunk.sublist(from, from + length)),
         );
+        bytes += length;
       }
       if (end == -1) break;
-      yield pending.takeBytes();
+      // Do not flatten a whole response on the UI isolate before transferring.
+      final frame = (chunks: pending, bytes: bytes);
+      pending = <Uint8List>[];
+      bytes = 0;
+      yield frame;
       from = end + 1;
     }
   }
-  if (pending.isNotEmpty) {
+  if (bytes != 0) {
     throw const FormatException('Unterminated Replay response');
   }
 }
@@ -69,7 +86,7 @@ final class PineReplayProcess
 
   final Process _process;
   final Duration commandTimeout;
-  late final StreamIterator<Uint8List> _responses;
+  late final StreamIterator<_ReplayWireFrame> _responses;
   Future<void> _tail = Future<void>.value();
   Future<void>? _shutdown;
   ReplayDecodeOperation? _decoder;
@@ -205,10 +222,20 @@ final class PineReplayProcess
           // Progress and small control messages stay on the same event loop.
           // A large state frame may take multiple UI frames to parse. Do not
           // let this isolated preview parse it synchronously on Flutter's isolate.
-          if (line.length <= _replayInlineJsonBytes) {
-            raw = jsonDecode(utf8.decode(line));
+          if (line.bytes <= _replayInlineJsonBytes) {
+            try {
+              raw = jsonDecode(utf8.decode(_inlineBuffer(line)));
+            } finally {
+              line.chunks.clear();
+            }
           } else {
-            final decoder = ReplayDecodeOperation(line, target: frameTarget);
+            final decoder = ReplayDecodeOperation.fromChunks(
+              line.chunks,
+              target: frameTarget,
+            );
+            // The transfer synchronously owns its one contiguous copy. Do
+            // not keep raw bytes pinned by StreamIterator.current while idle.
+            line.chunks.clear();
             _decoder = decoder;
             final decoded = await decoder.result.timeout(commandTimeout);
             await decoder.terminated.timeout(commandTimeout);

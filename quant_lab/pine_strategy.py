@@ -794,11 +794,14 @@ class PineBroker:
         self._oca_orders = pending
         return last
 
-    def close(self, id, qty=None, *, immediately=False):
+    def close(self, id, qty=None, *, immediately=False, qty_percent=None):
         self._require_eval()
         name = _order_id(id)
+        rate = None
         if qty is not None:
             qty = _number(qty, "close qty")
+        elif qty_percent is not None:
+            rate = self._exit_percentage(qty_percent, "close qty_percent")
         if type(immediately) is not bool:
             raise PineBrokerError("immediately must be bool")
         p = self._position
@@ -808,7 +811,11 @@ class PineBroker:
                 if self.config.pyramiding > 1 else p.quantity if p.id == name else D(0))
         if not linked:
             return False
-        quantity=linked if qty is None else min(qty,linked)
+        # A market close sizes against the currently open linked lots. The
+        # price-exit command has separate initial-entry sizing semantics.
+        quantity = linked if qty is None else min(qty, linked)
+        if rate is not None:
+            quantity = _number(linked * rate / D(100), "resolved close qty_percent")
         # ANY scopes the fill to this ID. Do not infer native attribution
         # between multiple same-ID lots for an ambiguous partial close.
         if (self.config.close_entries_rule=="ANY" and quantity<linked
@@ -942,10 +949,15 @@ class PineBroker:
             self._bracket = ExitBracket(name,source,side,q,self._index,s,l,raw_stop,raw_limit)
         return True
 
-    def _percentage_exit_quantity(self, source, value):
-        rate = _number(value, "exit qty_percent")
+    @staticmethod
+    def _exit_percentage(value, argument):
+        rate = _number(value, argument)
         if rate > 100:
-            raise PineBrokerError("exit qty_percent must not exceed 100")
+            raise PineBrokerError(f"{argument} must not exceed 100")
+        return rate
+
+    def _percentage_exit_quantity(self, source, value):
+        rate = self._exit_percentage(value, "exit qty_percent")
         if self.config.margin is not None or self.config.diagnostic_equity_sizing is not None:
             raise PineBrokerError("percent exits require a fixed-quantity profile without margin")
         position = self._position

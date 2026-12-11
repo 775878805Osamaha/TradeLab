@@ -1,0 +1,22 @@
+//@version=6
+// Run separately with v5/v6 and FIFO/ANY on standard BINANCE:BTCUSDT 5m UTC.
+// Historical only; no alerts or external order routing.
+strategy("Stage 32 - market percent close", overlay=true, initial_capital=1000000,
+  pyramiding=2, close_entries_rule="FIFO", process_orders_on_close=true,
+  margin_long=0, margin_short=0, calc_on_order_fills=false, calc_on_every_tick=false,
+  commission_type=strategy.commission.percent, commission_value=0.1, slippage=0)
+int start = timestamp("07 Dec 2026 00:00 +0000")
+int lane = int((time - start) / 300000)
+if time >= start and lane <= 7 and barstate.isconfirmed
+    if lane == 0
+        strategy.entry("older", strategy.long, qty=2)
+    if lane == 1
+        strategy.entry("linked", strategy.long, qty=6)
+    if lane == 2 or lane == 3
+        strategy.close("linked", qty_percent=50)
+    if lane == 5
+        strategy.close("linked", qty=0.5, qty_percent=100)
+    log.info("S32CLOSE|BAR|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}|{8}|{9}", syminfo.tickerid, timeframe.period, time, open, high, low, close, volume, strategy.position_size, strategy.closedtrades)
+    if strategy.closedtrades > nz(strategy.closedtrades[1])
+        for i = nz(strategy.closedtrades[1]) to strategy.closedtrades - 1
+            log.info("S32CLOSE|FILL|{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}", strategy.closedtrades.entry_id(i), strategy.closedtrades.exit_id(i), strategy.closedtrades.entry_time(i), strategy.closedtrades.exit_time(i), strategy.closedtrades.entry_price(i), strategy.closedtrades.exit_price(i), strategy.closedtrades.size(i), strategy.closedtrades.commission(i))

@@ -89,6 +89,7 @@ def build(args):
         start, cpu = perf_counter(), process_time()
         results = []
         phases = Counter()
+        direct_capture = getattr(args, "binary_capture", None)
         for cursor in expected:
             seek_wall, seek_cpu = perf_counter(), process_time()
             frame = p.seek(cursor)
@@ -98,11 +99,16 @@ def build(args):
                 raise ValueError("test index did not originate from contiguous causal execution")
             before, before_cpu = perf_counter(), process_time()
             try:
-                graph = capture(cursor, p._engine, p._rows)
+                writer = (None if direct_capture is None else
+                          lambda root, **kw: direct_capture(root, index.max_raw_bytes, **kw))
+                graph = capture(cursor, p._engine, p._rows, binary_encoder=writer)
                 copy_wall, copy_cpu = perf_counter(), process_time()
                 phases["capture_wall_seconds"] += copy_wall - before
                 phases["capture_cpu_seconds"] += copy_cpu - before_cpu
-                index.put(route, cursor, graph)
+                if writer is None:
+                    index.put(route, cursor, graph)
+                else:
+                    index._put_binary_tape(route, cursor, graph)
                 phases["pack_write_wall_seconds"] += perf_counter() - copy_wall
                 phases["pack_write_cpu_seconds"] += process_time() - copy_cpu
                 receipt = index.last_put | {
@@ -367,7 +373,8 @@ def _build_with_diagnostics(args):
         return wrapped
 
     with ExitStack() as stack:
-        if args.native_encode:
+        direct = getattr(args, "native_capture", False)
+        if args.native_encode or direct:
             from replay_lab.termux_native_tape import _compile
             source = Path(__file__).with_name("replay_lab") / "native_tape.c"
             destination = Path(stack.enter_context(tempfile.TemporaryDirectory()))
@@ -375,7 +382,22 @@ def _build_with_diagnostics(args):
             def encode(graph, limit, *, cancelled=None):
                 return native.encode(graph, limit, CheckpointError,
                                      None if cancelled is None else lambda: check_cancelled(cancelled))
-            stack.enter_context(patch.object(segments, "encode_binary", encode))
+            if direct:
+                from pine_replay_checkpoint_codec import _BY_CLASS, _decimal, ref_type
+                from pine_ta_window import TAScalarWindow
+                from collections import deque
+                from decimal import Decimal
+                from types import MappingProxyType
+                local_types = (MappingProxyType, deque, TAScalarWindow, Decimal)
+                def take(root, limit, *, cancelled=None):
+                    return native.capture_binary(
+                        root, limit, CheckpointError,
+                        None if cancelled is None else lambda: check_cancelled(cancelled),
+                        _BY_CLASS, local_types, _decimal, ref_type)
+                args.binary_capture = take
+                stack.callback(delattr, args, "binary_capture")
+            else:
+                stack.enter_context(patch.object(segments, "encode_binary", encode))
         if args.profile_pack:
             for name in ("encode_binary", "compress", "_index_base_chunks", "_delta_against_chunks"):
                 stack.enter_context(patch.object(segments, name, timed(name, getattr(segments, name))))
@@ -383,7 +405,7 @@ def _build_with_diagnostics(args):
             for name in ("_write_atomic", "_known_packs", "_manifest", "_read_at"):
                 stack.enter_context(patch.object(owner, name, timed(name, getattr(owner, name))))
         result = build(args)
-    return result | {"encoder": "native_lab" if args.native_encode else "python",
+    return result | {"encoder": "native_capture_lab" if direct else "native_lab" if args.native_encode else "python",
                      "pack_profile_cumulative": {
                          name: dict(calls=n, wall_seconds=wall, thread_cpu_seconds=cpu)
                          for name, (n, wall, cpu) in samples.items()}}
@@ -404,8 +426,11 @@ if __name__ == "__main__":
             command.add_argument("--seed", type=int, default=1910284519)
         if action == "build":
             command.add_argument("--stride", choices=SPACINGS, type=int, required=True)
-            command.add_argument("--native-encode", action="store_true",
-                                 help="compile the local lab-only C encoder; binary layouts only")
+            encoding = command.add_mutually_exclusive_group()
+            encoding.add_argument("--native-encode", action="store_true",
+                                  help="encode the Python graph in C; binary layouts only")
+            encoding.add_argument("--native-capture", action="store_true",
+                                  help="capture directly to the existing binary tape in C; lab only")
             command.add_argument("--profile-pack", action="store_true",
                                  help="add cumulative CPU and wall measurements by pack operation")
         elif action == "seek":
@@ -421,6 +446,6 @@ if __name__ == "__main__":
             command.add_argument("--layout", action="append", required=True,
                                  choices=[f"{spacing}:{kind}" for spacing in SPACINGS for kind in ("delta", "full", "binary-delta", "binary-full", "binary-dense")])
     args = parser.parse_args()
-    if args.command == "build" and args.native_encode and not args.mode.startswith("binary-"):
-        parser.error("--native-encode requires a binary layout")
+    if args.command == "build" and (args.native_encode or args.native_capture) and not args.mode.startswith("binary-"):
+        parser.error("native build accelerators require a binary layout")
     print(json.dumps({"build": _build_with_diagnostics, "oracle": oracle, "seek": seek, "sweep": sweep}[args.command](args), sort_keys=True))

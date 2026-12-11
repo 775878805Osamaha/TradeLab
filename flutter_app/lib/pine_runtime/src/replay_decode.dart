@@ -14,10 +14,16 @@ typedef ReplayDecodeResult = ({
 /// One bounded frame, one disposable isolate. The caller must await termination
 /// before replacing a retired process. A cancelled decoder cannot publish.
 final class ReplayDecodeOperation {
-  ReplayDecodeOperation(Uint8List bytes, {ReplayFrameTarget? target}) {
+  ReplayDecodeOperation(Uint8List bytes, {ReplayFrameTarget? target})
+    : this.fromChunks([bytes], target: target);
+
+  ReplayDecodeOperation.fromChunks(
+    List<Uint8List> chunks, {
+    ReplayFrameTarget? target,
+  }) {
     _port.handler = _receive;
     try {
-      unawaited(_spawn(TransferableTypedData.fromList([bytes]), target));
+      unawaited(_spawn(TransferableTypedData.fromList(chunks), target));
     } on Object {
       _finish();
     }

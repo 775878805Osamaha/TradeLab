@@ -408,3 +408,22 @@ and remaining conditions. No production approval is inferred from host tests.
 | Pixel parity and motion | Four original archived PNGs and 61 original TradingView displayed OHLC rows with checked UTC timeframe; four actual matching-input Flutter geometric comparisons and optional wick raster correction. | Independently matched source and app test, full screen coverage and real Android gesture/timing measurements; rendered volume display is not exact strategy input. |
 | Flutter | Large reply decode/seal moved off caller isolate; real host cancellation, FFI and causal generation fencing. | App-owned Android process lifecycle, UI/FPS/thermals with approved device APK, separate permission. |
 | Data delivery | Binance adds isolated recovery phase telemetry and confirmed-close candidate. | Representative network recovery <5 s, natural outage evidence and authorized cTrader read-only verification. |
+
+## Stage 32 release candidate gates
+
+[Engineering witness](PINE_STAGE32_EVIDENCE.md). Candidate lab flags remain
+separate from defaults. Passing tests are not a release authorization.
+
+| Scope | Stage 32 evidence / status | Before adoption |
+| --- | --- | --- |
+| Built Replay index, Linux | Direct native capture: initial controlled-input full run 124.388 s; 638 authenticated canonical anchors under the same storage bound. | Full build A/B/B/A; exactly matched 638 tapes; cancellation and recovery. ARM64 is independent. |
+| Native Replay, Android ARM64 | Physical Stage 29/30 evidence preserved; device arbitrary p99 557.047 ms still not accepted. | Independent 4,170/4,170 with absolute p99 <500 ms, zero ≥1 s, no silent output, actual GC/CPU/wait/RSS, identical checkpoint count and cap. |
+| Cold Pine, 6,000 confirmed bars | Dedicated numerical/transaction experiments; not admitted without improvement. | Paired ABBA <10 s, identical state/trade/diagnostic hashes and causal semantics. |
+| Forever app admission | Logical bound remains 100,000 and FVG alone exceeds it. No deletion by age or logical discount for narrower storage. | Demonstrate a semantic-preserving design with 180/157 exact under approved policy and Android resource limits; if needed, separate user approval. |
+| Pine v5/v6 broker | Scoped named market percentages implemented; ambiguous interactions fail closed. | Native references for the new scope and remaining advanced orders, intrabar/magnifier, realtime and MTF. Verify market and price exits separately. |
+| Pine indicator/strategy parity | Frozen AHV10/Fractal/Forever references remain an invariant, not a language-wide claim. | Exact native positives/negatives by dialect, including collections/aliases/rollback, multiple contexts and indicator lifecycle. |
+| Visual full chart and interactions | Linux isolated painter and real Flutter event witness scope only; direct TradingView host data kept separate from cropped pixels, volume precision and production UI. | Match native plot/rulers/volume/drawings/indicators per viewport/theme/DPR and measure real Android crosshair/pan/pinch/momentum/touch/frame timings with large workloads. |
+| Flutter functional/ABI | Off-caller decode, less raw copying, cancellation/stale fences; distinct Linux C/CPython + Dart witness. | Device install/FFI/editor→chart→Replay→strategy, thermal and lifecycle traces; separate approval for test APK. |
+| Binance freshness | Isolated backpressure-recovery experiment; official path still slow and no natural overflow acceptance. | Natural and scheduled public-route recovery <5 s under stated conditions, zero stale/sequence errors, healthy peer uninterrupted. |
+| cTrader | No authorized session used. | Authorized read-only approved route and independent stale/continuity validation; no replacement feed. |
+| Release governance | No new private inputs, real trading, resource/risk changes, or production activation; no release build. | Explicit permission where required; all essential gates and rollback evidence. |

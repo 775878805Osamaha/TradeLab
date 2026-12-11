@@ -9,11 +9,13 @@ from pathlib import Path
 from urllib.error import HTTPError
 
 from binance_live_smoke import MAX_BYTES, issue, ms_now, rest_public
-from binance_stability import WireDepth, _provider_restriction, probe_parameters, session, summarize
+from binance_stability import (WireDepth, _bounded_sequence, _provider_restriction,
+                               probe_parameters, session, summarize)
 from spot_feed import SpotDepthGate, validate_symbol
 
 _QUEUE_CAP = 32
 _QUEUE_BYTES = 2*1024*1024
+_SYMBOL_OVERFLOW = object()
 
 
 class CombinedProtocolError(ValueError):
@@ -83,6 +85,8 @@ class _Subscription:
         self.bytes_pending = 0
         self.high_water_bytes = 0
         self.retired_frames = self.retired_bytes = 0
+        self.overflow_fence = None
+        self.highest_received_sequence = None
 
     def enqueue(self, frame, timestamp):
         if self.bytes_pending + frame.size_bytes > _QUEUE_BYTES:
@@ -96,16 +100,20 @@ class _Subscription:
         self.high_water_bytes = max(self.high_water_bytes, self.bytes_pending)
 
     async def recv_timestamped(self):
-        frame, timestamp = await self.pending.get()
+        item = await self.pending.get()
         self.pending.task_done()  # this queue owns delivery, not downstream processing
+        if item is _SYMBOL_OVERFLOW:
+            raise CombinedBackpressure("combined symbol isolated after overflow")
+        frame, timestamp = item
         self.bytes_pending -= frame.size_bytes
         return frame, timestamp
 
     def discard_pending(self):
-        frames, size = self.pending.qsize(), self.bytes_pending
+        frames, size = 0, self.bytes_pending
         while not self.pending.empty():
-            self.pending.get_nowait()
+            item = self.pending.get_nowait()
             self.pending.task_done()
+            frames += item is not _SYMBOL_OVERFLOW
         self.bytes_pending = 0
         return frames, size
 
@@ -116,6 +124,37 @@ class _Subscription:
         frames, size = self.discard_pending()
         self.retired_frames += frames
         self.retired_bytes += size
+
+    def observe_sequence(self, data):
+        # Cover even the events already buffered by a canceled REST task.
+        # Do not assume the last received interval is the highest one.
+        first, last = _bounded_sequence(data.get("U")), _bounded_sequence(data.get("u"))
+        if first > last:
+            raise CombinedProtocolError("invalid depth interval in overflow repair")
+        previous = self.highest_received_sequence
+        self.highest_received_sequence = last if previous is None else max(previous, last)
+
+    def fenced_drop(self, data):
+        # A skipped event cannot safely be patched onto a live book.
+        self.observe_sequence(data)
+        self.overflow_fence["snapshot_floor"] = self.highest_received_sequence
+        self.overflow_fence["discarded_wire_diffs"] += 1
+
+    def isolate_overflow(self, *, offset_ms):
+        self.overflow_fence = {
+            "offset_ms": offset_ms, "snapshot_floor": self.highest_received_sequence,
+            "discarded_wire_diffs": self.pending.qsize() + 1,
+        }
+        self.retire()
+        # Wake a pending REST buffer reader or live consumer immediately.
+        # An old REST completion still cannot apply to the revoked generation.
+        self.pending.put_nowait(_SYMBOL_OVERFLOW)
+
+    def take_overflow_fence(self):
+        fence, self.overflow_fence = self.overflow_fence, None
+        if fence is not None:
+            self.discard_pending()
+        return fence
 
     @asynccontextmanager
     async def connect(self):
@@ -136,7 +175,8 @@ def _rest_repair_trigger(result):
 
 
 async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_now, catch_up=False,
-                        take_symbol_repair=None, repair_rest=False, repair_coverage=False):
+                        take_symbol_repair=None, repair_rest=False, repair_coverage=False,
+                        repair_overflow=False):
     """Each symbol has its own REST bootstrap/book/sequence gate over one wire.
 
     A sequence gap revokes that symbol. Opt-in repair can bootstrap a new
@@ -152,6 +192,7 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
     started = asyncio.get_running_loop().time()
     opened = None
     wire_failure_fence = None
+    overflow_receipts = {s: [] for s in gates}
     initial_watermarks = {s: g.last_published_sequence for s, g in gates.items()}
 
     def revoke_all():
@@ -167,9 +208,26 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
             seen[symbol] += 1
             pipe = pipes[symbol]
             if not pipe.active:
+                if pipe.overflow_fence is not None:
+                    pipe.fenced_drop(data)
+                # An ignored-symbol burst must not starve healthy consumers.
+                await asyncio.sleep(0)
                 continue
             size = len(raw.encode("utf-8")) if type(raw) is str else len(raw)
-            pipe.enqueue(WireDepth(data, size), got)
+            if repair_overflow:
+                pipe.observe_sequence(data)
+            try:
+                pipe.enqueue(WireDepth(data, size), got)
+            except CombinedBackpressure:
+                if not repair_overflow or not any(
+                        p.active for s, p in pipes.items() if s != symbol):
+                    raise
+                gate = gates[symbol]
+                # The shared reader is still valid. Fence only this symbol
+                # synchronously, before yielding to any old snapshot/diff.
+                gate.disconnect("symbol_queue_overflow")
+                pipe.isolate_overflow(offset_ms=round(
+                    (asyncio.get_running_loop().time() - started) * 1000, 3))
             # recv() may have an already-buffered frame and not suspend. Keep
             # the consumer scheduling fair even during a burst.
             await asyncio.sleep(0)
@@ -215,12 +273,17 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
             results[symbol] = result
             if result.get("provider_restriction_observed"):
                 blocked.set()
+            overflow = pipe.take_overflow_fence()
+            if overflow is not None:
+                overflow_receipts[symbol].append(overflow | {"rebootstrap_started": False})
             gap = result["status"] == "sequence_gap"
             rest_repair = (repair_rest and _rest_repair_trigger(result)
                            and any(p.active for s, p in pipes.items() if s != symbol))
             coverage = (repair_coverage and result["status"] == "invalid_or_exhausted_book"
                         and result.get("gate_detail") == "outside_snapshot_coverage")
-            if (take_symbol_repair is not None and (gap or rest_repair or coverage)
+            if (take_symbol_repair is not None
+                    and (gap or rest_repair or coverage or (overflow is not None
+                         and result["status"] != "verified_hold"))
                     and wire_failure_fence is None and not blocked.is_set()
                     and not result["quote_safety_violations"]
                     and not result["nonmonotonic_accepted_sequence"]
@@ -234,16 +297,31 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
                 # With no await, the pump cannot race this queue generation.
                 if rest_repair:
                     pipe.discard_pending()
-                repaired = await consume(catch_up=True, repair_floor=result.get("failed_diff_sequence"))
+                floor = result.get("failed_diff_sequence")
+                if overflow is not None:
+                    floor = overflow["snapshot_floor"] if floor is None else max(
+                        floor, overflow["snapshot_floor"])
+                    overflow_receipts[symbol][-1]["rebootstrap_started"] = True
+                    pipe.active = True
+                repair_started = asyncio.get_running_loop().time()
+                repaired = await consume(catch_up=True, repair_floor=floor)
+                if overflow is not None and repaired.get("bootstrap_ms") is not None:
+                    overflow_receipts[symbol][-1]["fence_to_fresh_quote_ms"] = round(
+                        (repair_started-started)*1000 - overflow["offset_ms"]
+                        + repaired["bootstrap_ms"], 3)
                 results[symbol] = repaired | {"same_wire_repair": {
                     "first": result, "elapsed_ms": round(repaired["elapsed_seconds"] * 1000, 3),
                     "no_quote_before_repair": True,
                     **({"trigger": "exhausted_transient_rest_bootstrap"} if rest_repair else {}),
                     **({"trigger": "outside_snapshot_coverage"} if coverage else {}),
+                    **({"trigger": "isolated_subscription_overflow"} if overflow is not None else {}),
                 }}
                 if repaired.get("provider_restriction_observed"):
                     blocked.set()
         finally:
+            overflow = pipe.take_overflow_fence()
+            if overflow is not None:
+                overflow_receipts[symbol].append(overflow | {"rebootstrap_started": False})
             pipe.retire()
 
     try:
@@ -298,6 +376,8 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
         "no_quotes_after_disconnect": {s: g.quote(now_ms=clock()) is None for s, g in gates.items()},
         "symbols": results,
     }
+    if repair_overflow:
+        receipt["isolated_subscription_overflow"] = overflow_receipts
     if failure is not None:
         receipt["error"] = failure
     if wire_failure_fence is not None:
