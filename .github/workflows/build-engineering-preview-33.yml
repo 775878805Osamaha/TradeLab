@@ -3,8 +3,9 @@ name: TradeLab Engineering Preview 33 ARM64
 # Explicitly approved, independent install only. No trigger on main or on
 # ordinary integration updates, no deploy, no app-store or signing secrets.
 on:
-  push:
-    branches: [integration/ai-quant-lab]
+  pull_request:
+    branches: [main]
+    types: [synchronize]
     paths: [flutter_app/tool/engineering_preview/build-request-33.txt]
   workflow_dispatch:
 
@@ -13,23 +14,48 @@ permissions:
 
 jobs:
   preview:
-    if: github.ref == 'refs/heads/integration/ai-quant-lab'
+    if: >-
+      github.ref == 'refs/heads/integration/ai-quant-lab' ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       github.head_ref == 'integration/ai-quant-lab')
     runs-on: ubuntu-latest
     timeout-minutes: 38
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 2
+      - name: Require an explicit preview request in the head commit
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          commit="$(git rev-parse HEAD)"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT" = workflow_dispatch ] ||
+            git diff-tree --no-commit-id --name-only -r "$commit" |
+            grep -Fxq 'flutter_app/tool/engineering_preview/build-request-33.txt'; then
+              echo "selected=true" >> "$GITHUB_OUTPUT"
+          else
+              echo "No approved build-request change in this head commit."
+          fi
       - uses: actions/setup-java@v4
+        if: steps.scope.outputs.selected == 'true'
         with:
           distribution: temurin
           java-version: '17'
       - uses: actions/setup-python@v5
+        if: steps.scope.outputs.selected == 'true'
         with:
           python-version: '3.12'
       - uses: subosito/flutter-action@v2
+        if: steps.scope.outputs.selected == 'true'
         with:
           channel: stable
           cache: true
       - name: Verify scoped Python and embedded runtime before packaging
+        if: steps.scope.outputs.selected == 'true'
         run: |
           set -euo pipefail
           export PYTHONPATH="$PWD/quant_lab" PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
@@ -37,6 +63,7 @@ jobs:
           python -m unittest discover -s quant_lab/replay_lab -p 'test_termux_*.py' -v
           python -m unittest runtime_probe.test_android_preview_replay_stage33 runtime_probe.test_native runtime_probe.test_stage33_embedded_replay runtime_probe.test_offline_analysis_stage33 -v
       - name: Verify Flutter preview and scoped chart and Replay tests
+        if: steps.scope.outputs.selected == 'true'
         working-directory: flutter_app
         run: |
           set -euo pipefail
@@ -45,6 +72,7 @@ jobs:
           find test -maxdepth 1 -name 'pine_*_test.dart' ! -name '*native*' -print0 | sort -z | xargs -0 -r flutter test --reporter expanded
           flutter test --reporter expanded test/chart_viewport_test.dart test/chart_axis_ticks_test.dart test/chart_navigation_test.dart
       - name: Load approved official Android tools and CPython
+        if: steps.scope.outputs.selected == 'true'
         run: |
           set -euo pipefail
           sdkmanager 'ndk;27.3.13750724' 'build-tools;35.0.0'
@@ -54,6 +82,7 @@ jobs:
           tar xzf "$RUNNER_TEMP/tl33-python.tar.gz" -C "$RUNNER_TEMP/tl33-python"
           bash flutter_app/tool/engineering_preview/compile_native.sh "$ANDROID_HOME/ndk/27.3.13750724" "$RUNNER_TEMP/tl33-python/prefix" "$RUNNER_TEMP/tl33-native"
       - name: Generate independent Android host
+        if: steps.scope.outputs.selected == 'true'
         run: |
           set -euo pipefail
           (cd flutter_app && flutter create --platforms android --project-name tradelab_flutter . --no-pub)
@@ -75,11 +104,13 @@ jobs:
               out.write('\ntasks.matching { it.name == "lintVitalAnalyzeRelease" }.configureEach { enabled = false }\n')
           PY
       - name: Build the approved standalone ARM64 APK
+        if: steps.scope.outputs.selected == 'true'
         working-directory: flutter_app
         run: |
           flutter build apk --release --target-platform android-arm64 \
             --target lib/engineering_preview/main_preview33.dart --build-name 0.33.0 --build-number "$GITHUB_RUN_NUMBER"
       - name: Validate version, signature, ABI, embedded payload, and hash
+        if: steps.scope.outputs.selected == 'true'
         run: |
           set -euo pipefail
           mkdir -m 700 "$RUNNER_TEMP/TradeLab-Preview33"
@@ -102,9 +133,10 @@ jobs:
           asset_hash="$(sha256sum "$RUNNER_TEMP/preview-asset.zip" | cut -d' ' -f1)"
           test "$asset_hash" = "$(unzip -p "$name" assets/tl_runtime.sha256 | tr -d '\r\n')"
           sha256sum "$name" > "$name.sha256"
-          printf 'commit=%s\nbuild=%s\nrun=%s\nabi=arm64-v8a\nandroid_device_launched=false\n' "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ID" > build.txt
+          printf 'commit=%s\nbuild=%s\nrun=%s\nabi=arm64-v8a\nandroid_device_launched=false\n' "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ID" > build.txt
           cat "$name.sha256" build.txt
       - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.selected == 'true'
         with:
           name: TradeLab-Engineering-Preview-33-ARM64
           path: ${{ runner.temp }}/TradeLab-Preview33
