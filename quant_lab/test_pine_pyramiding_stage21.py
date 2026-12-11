@@ -92,7 +92,7 @@ class MarketPyramidingTests(unittest.TestCase):
         self.assertEqual([x.entry_id for x in b.closed_trades],["E0","E1","E2"])
         self.assertEqual(b.netprofit,D(22))
 
-    def test_market_only_guards_and_cancel_same_eval(self):
+    def test_pyramid_guards_and_cancel_same_eval(self):
         b=PineBroker(StrategyConfig(pyramiding=2,process_orders_on_close=True))
         simple_tick(b,0,100)
         self.assertTrue(b.entry("first","long"))
@@ -104,7 +104,7 @@ class MarketPyramidingTests(unittest.TestCase):
         simple_tick(b,1,101)
         for f,msg in [(lambda:b.entry("S","short"),"reversal"),
                       (lambda:b.entry("L","long",limit=90),"market entries"),
-                      (lambda:b.exit("TX","actually",limit=110),"linked price exits"),
+                      (lambda:b.exit("TX","actually",profit=110),"absolute stop/limit"),
                       (lambda:b.order("X","short",limit=115),"isolated")]:
             with self.subTest(msg=msg),self.assertRaisesRegex(PineBrokerError,msg):
                 f()

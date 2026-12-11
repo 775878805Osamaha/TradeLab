@@ -2,9 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 import '../chart/chart_viewport.dart';
 import '../data/tradelab_data.dart';
+import 'pine_viewport_witness_chrome.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -21,18 +23,23 @@ enum _PlotDrag { horizontal, vertical }
 @immutable
 final class PineViewportWitnessStyle {
   const PineViewportWitnessStyle({
-    required this.initialPrice,
+    this.initialPrice,
     this.priceWidth = 64,
     this.timeHeight = 22,
     this.calendarGrid = false,
+    this.chrome,
+    this.fling = false,
+    this.editDrawings = false,
   });
 
-  final ChartPriceScale initialPrice;
+  final ChartPriceScale? initialPrice;
   final double priceWidth;
   final double timeHeight;
 
   /// Paint below plot content; the opt-in plot must remain transparent.
   final bool calendarGrid;
+  final PineViewportWitnessChrome? chrome;
+  final bool fling, editDrawings;
 }
 
 /// Opt-in workspace-only navigation. No market data is mutated or requested.
@@ -46,6 +53,7 @@ final class PineViewportGesturePane extends StatefulWidget {
     this.drawingWitness = false,
     this.initialViewport = const ChartViewport(rightMarginBars: 2),
     this.witnessStyle,
+    this.seriesIdentity,
   });
 
   final List<TradeCandle> candles;
@@ -56,6 +64,7 @@ final class PineViewportGesturePane extends StatefulWidget {
   final List<int> revealedOpenUtcMs;
   final ChartViewport initialViewport;
   final PineViewportWitnessStyle? witnessStyle;
+  final Object? seriesIdentity;
   static const priceWidth = 64.0;
   static const timeHeight = 22.0;
 
@@ -64,8 +73,8 @@ final class PineViewportGesturePane extends StatefulWidget {
       _PineViewportGesturePaneState();
 }
 
-final class _PineViewportGesturePaneState
-    extends State<PineViewportGesturePane> {
+final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
+    with SingleTickerProviderStateMixin {
   late ChartViewport _viewport = widget.initialViewport;
   late ChartPriceScale? _manualPrice = widget.witnessStyle?.initialPrice;
   ChartTouchGesture? _plotGesture;
@@ -93,12 +102,53 @@ final class _PineViewportGesturePaneState
   }
 
   bool _drawing = false;
+  int? _selectedDrawing;
+  int? _editingEndpoint;
   PineWitnessAnchor? _pending;
   List<PineWitnessTrend> _drawings = const [];
+  ChartViewport? _flingStart;
+  int _flingCount = 0;
+  double _flingWidth = 0;
+  bool _multitouch = false;
+  bool _cancelled = false;
+  bool _movedHorizontally = false;
+  late final _fling = AnimationController.unbounded(vsync: this)
+    ..addListener(_updateFling);
+
+  void _updateFling() {
+    final start = _flingStart;
+    if (start == null) return;
+    final next = start.pan(
+      deltaX: _fling.value,
+      plotWidth: _flingWidth,
+      candleCount: _flingCount,
+    );
+    if (next != _viewport) setState(() => _viewport = next);
+  }
+
+  void _stopFling() {
+    if (_flingStart == null) return;
+    _flingStart = null;
+    _fling.stop();
+  }
+
+  void _startFling(double velocity, Size size, int count) {
+    if (!velocity.isFinite || velocity.abs() < 120 || count <= 1) return;
+    _flingStart = _viewport;
+    _flingWidth = size.width;
+    _flingCount = count;
+    _fling
+        .animateWith(
+          FrictionSimulation(.075, 0, velocity.clamp(-4000.0, 4000.0)),
+        )
+        .whenCompleteOrCancel(() => _flingStart = null);
+  }
+
   final _inspection = ValueNotifier<({int index, double price})?>(null);
 
   @override
   void dispose() {
+    _fling.dispose();
     _inspection.dispose();
     super.dispose();
   }
@@ -106,11 +156,29 @@ final class _PineViewportGesturePaneState
   @override
   void didUpdateWidget(covariant PineViewportGesturePane oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.witnessStyle != widget.witnessStyle) _reset();
+    if (oldWidget.seriesIdentity != widget.seriesIdentity) {
+      _drawings = const [];
+      _drawing = false;
+      _reset();
+    }
+    final oldStyle = oldWidget.witnessStyle;
+    final style = widget.witnessStyle;
+    // Chrome may be rebuilt for theme/metadata updates; it is not navigation
+    // calibration and must not throw away a user pan or selection.
+    if (oldStyle?.initialPrice != style?.initialPrice ||
+        oldStyle?.priceWidth != style?.priceWidth ||
+        oldStyle?.timeHeight != style?.timeHeight ||
+        oldStyle?.calendarGrid != style?.calendarGrid ||
+        oldStyle?.fling != style?.fling ||
+        oldStyle?.editDrawings != style?.editDrawings) {
+      _reset();
+    }
     if (oldWidget.drawingWitness && !widget.drawingWitness) {
       _drawing = false;
       _pending = null;
       _drawings = const [];
+      _selectedDrawing = null;
+      _editingEndpoint = null;
     }
     if (!listEquals(oldWidget.revealedOpenUtcMs, widget.revealedOpenUtcMs) ||
         oldWidget.candles.length != widget.candles.length) {
@@ -134,6 +202,8 @@ final class _PineViewportGesturePaneState
   }
 
   void _reset() {
+    _selectedDrawing = null;
+    _stopFling();
     _viewport = widget.initialViewport;
     _manualPrice = widget.witnessStyle?.initialPrice;
     _inspection.value = null;
@@ -149,6 +219,8 @@ final class _PineViewportGesturePaneState
     _lastPointer = null;
     _axisAnchor = null;
     _horizontalScale.rebase();
+    _movedHorizontally = false;
+    _editingEndpoint = null;
   }
 
   void _inspect(Offset point, Size plotSize, ChartPriceScale scale) {
@@ -186,6 +258,53 @@ final class _PineViewportGesturePaneState
     }
   }
 
+  int? _drawingAt(
+    Offset point,
+    Size plot,
+    ChartPriceScale scale, {
+    bool endpoint = false,
+  }) {
+    if (!(Offset.zero & plot).contains(point)) return null;
+    if (endpoint) {
+      final i = _selectedDrawing;
+      if (i == null) return null;
+      final points = _drawings[i].endpoints(_axisTimes, _viewport, scale, plot);
+      if (points == null) return null;
+      if ((points.$1 - point).distance <= 12) return 0;
+      if ((points.$2 - point).distance <= 12) return 1;
+      return null;
+    }
+    for (var i = _drawings.length - 1; i >= 0; i--) {
+      final points = _drawings[i].endpoints(_axisTimes, _viewport, scale, plot);
+      if (points != null &&
+          PineWitnessTrend.distanceToSegment(point, points.$1, points.$2) <=
+              10) {
+        return i;
+      }
+    }
+    return null;
+  }
+
+  void _moveEndpoint(Offset point, Size plot, ChartPriceScale scale) {
+    final index = _selectedDrawing;
+    final endpoint = _editingEndpoint;
+    if (index == null || endpoint == null) return;
+    final next = PineWitnessTrend.pick(
+      point,
+      _axisTimes,
+      _viewport,
+      scale,
+      plot,
+    );
+    if (next == null) return;
+    final old = _drawings[index];
+    if (next == old.first || next == old.last) return;
+    final updated = endpoint == 0
+        ? PineWitnessTrend(next, old.last)
+        : PineWitnessTrend(old.first, next);
+    setState(() => _drawings = [..._drawings]..[index] = updated);
+  }
+
   @override
   Widget build(BuildContext context) {
     final pane = _buildPane(context);
@@ -204,6 +323,7 @@ final class _PineViewportGesturePaneState
                     ? null
                     : () => setState(() {
                         _drawing = !_drawing;
+                        _selectedDrawing = null;
                         _pending = null;
                       }),
               ),
@@ -216,6 +336,7 @@ final class _PineViewportGesturePaneState
                         if (_pending != null) {
                           _pending = null;
                         } else {
+                          _selectedDrawing = null;
                           _drawings = _drawings.sublist(
                             0,
                             _drawings.length - 1,
@@ -223,6 +344,19 @@ final class _PineViewportGesturePaneState
                         }
                       }),
               ),
+              if (widget.witnessStyle?.editDrawings == true)
+                IconButton(
+                  tooltip: 'Delete selected drawing',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: _selectedDrawing == null
+                      ? null
+                      : () => setState(() {
+                          final index = _selectedDrawing!;
+                          _selectedDrawing = null;
+                          _editingEndpoint = null;
+                          _drawings = [..._drawings]..removeAt(index);
+                        }),
+                ),
             ],
           ),
         ),
@@ -256,6 +390,18 @@ final class _PineViewportGesturePaneState
           widget.candles.isEmpty)
         return const SizedBox.shrink();
       final count = widget.candles.length;
+      final chrome = witness?.chrome;
+      final edit = widget.drawingWitness && witness?.editDrawings == true;
+      final volumes = chrome?.volumesFor(count);
+      final colors = Theme.of(context).colorScheme;
+      final volumePainter = volumes == null
+          ? null
+          : PineWitnessVolumePainter(
+              widget.candles,
+              volumes,
+              _viewport,
+              MediaQuery.devicePixelRatioOf(context),
+            );
       final manual = _manualPrice;
       if (manual != null && manual.height != plotSize.height) {
         // Match the pane height once, not on every overlay-only update.
@@ -276,6 +422,15 @@ final class _PineViewportGesturePaneState
           if (_drawing) {
             setState(() => _tap(details.localPosition, plotSize, scale));
           } else {
+            if (edit) {
+              final next = _drawingAt(details.localPosition, plotSize, scale);
+              if (next != _selectedDrawing)
+                setState(() => _selectedDrawing = next);
+              if (next != null) {
+                _inspection.value = null;
+                return;
+              }
+            }
             _inspect(details.localPosition, plotSize, scale);
           }
         },
@@ -297,6 +452,7 @@ final class _PineViewportGesturePaneState
           _lastPointer = p;
           _axisAnchor = p;
           _plotGesture = ChartTouchGesture();
+          _multitouch |= details.pointerCount > 1;
           final origin = _plotDown;
           if (_kind == _GestureKind.plot &&
               details.pointerCount == 1 &&
@@ -323,6 +479,12 @@ final class _PineViewportGesturePaneState
           if (kind == _GestureKind.plot) {
             final delta = previous == null ? Offset.zero : p - previous;
             final multi = details.pointerCount > 1;
+            _multitouch |= multi;
+            if (multi) _editingEndpoint = null;
+            if (_editingEndpoint != null) {
+              _moveEndpoint(p, plotSize, scale);
+              return;
+            }
             if (multi) {
               _plotDrag = null;
             } else if (delta != Offset.zero && _plotDrag == null) {
@@ -345,7 +507,10 @@ final class _PineViewportGesturePaneState
               candleCount: count,
             );
             if (gesture.ignoredPointerTransition && !multi) _plotDrag = null;
-            if (next != _viewport) setState(() => _viewport = next);
+            if (next != _viewport) {
+              _movedHorizontally |= !vertical && !multi && delta.dx != 0;
+              setState(() => _viewport = next);
+            }
             if (vertical &&
                 !gesture.ignoredPointerTransition &&
                 details.pointerCount == 1 &&
@@ -386,10 +551,37 @@ final class _PineViewportGesturePaneState
             _endGesture();
           }
         },
-        onScaleEnd: (_) => _endGesture(),
+        onScaleEnd: (details) {
+          final canFling =
+              witness?.fling == true &&
+              _kind == _GestureKind.plot &&
+              _plotDrag == _PlotDrag.horizontal &&
+              _movedHorizontally &&
+              !_drawing &&
+              !_cancelled &&
+              !_multitouch &&
+              details.pointerCount == 0;
+          _endGesture();
+          if (canFling) {
+            _startFling(details.velocity.pixelsPerSecond.dx, plotSize, count);
+          }
+        },
         child: Listener(
           behavior: HitTestBehavior.opaque,
           onPointerDown: (event) {
+            _stopFling();
+            if (_horizontalScale._positions.isEmpty) {
+              _cancelled = false;
+              _multitouch = false;
+              if (edit && !_drawing) {
+                _editingEndpoint = _drawingAt(
+                  event.localPosition,
+                  plotSize,
+                  scale,
+                  endpoint: true,
+                );
+              }
+            }
             _plotDown = _horizontalScale._positions.isEmpty
                 ? event.localPosition
                 : null;
@@ -398,7 +590,11 @@ final class _PineViewportGesturePaneState
           onPointerMove: (event) =>
               _horizontalScale.track(event.pointer, event.localPosition.dx),
           onPointerUp: (event) => _horizontalScale.release(event.pointer),
-          onPointerCancel: (event) => _horizontalScale.release(event.pointer),
+          onPointerCancel: (event) {
+            _cancelled = true;
+            _stopFling();
+            _horizontalScale.release(event.pointer);
+          },
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -424,6 +620,16 @@ final class _PineViewportGesturePaneState
                     ),
                   ),
                 ),
+              if (volumePainter != null)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  width: plotSize.width,
+                  height: plotSize.height,
+                  child: IgnorePointer(
+                    child: CustomPaint(painter: volumePainter),
+                  ),
+                ),
               Positioned(
                 left: 0,
                 top: 0,
@@ -431,6 +637,24 @@ final class _PineViewportGesturePaneState
                 height: plotSize.height,
                 child: ClipRect(child: _plot(scale, plotSize)),
               ),
+              if (chrome != null)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  width: plotSize.width,
+                  height: plotSize.height,
+                  child: IgnorePointer(
+                    child: CustomPaint(
+                      painter: PineWitnessLegendPainter(
+                        chrome,
+                        widget.candles.last,
+                        scale,
+                        volumes?.last,
+                        colors,
+                      ),
+                    ),
+                  ),
+                ),
               if (widget.drawingWitness &&
                   (_drawings.isNotEmpty || _pending != null))
                 Positioned.fill(
@@ -444,6 +668,7 @@ final class _PineViewportGesturePaneState
                         scale,
                         plotSize,
                         Theme.of(context).colorScheme.tertiary,
+                        selected: _selectedDrawing,
                       ),
                     ),
                   ),
@@ -460,6 +685,9 @@ final class _PineViewportGesturePaneState
                     _axisTimes,
                     Theme.of(context).textTheme.labelSmall,
                     calendarGrid: witness?.calendarGrid ?? false,
+                    chrome: chrome,
+                    last: widget.candles.last,
+                    volumePainter: volumePainter,
                   ),
                 ),
               ),
@@ -476,7 +704,10 @@ final class _PineViewportGesturePaneState
                         _viewport,
                         scale,
                         count,
-                        Theme.of(context).colorScheme.primary,
+                        colors.primary,
+                        chrome: chrome,
+                        colors: colors,
+                        axisTimes: _axisTimes,
                       ),
                     ),
                   ),
@@ -664,8 +895,9 @@ abstract final class PineWitnessCalendarGrid {
   static List<({int index, double x})> time(
     ChartViewport viewport,
     double width,
-    List<int> times,
-  ) {
+    List<int> times, {
+    bool edgeLabels = false,
+  }) {
     if (times.length < 2 ||
         width <= 48 ||
         !width.isFinite ||
@@ -710,7 +942,9 @@ abstract final class PineWitnessCalendarGrid {
                 plotWidth: width,
                 candleCount: times.length,
               )
-              case final x when x >= 23 && x <= width - 23)
+              case final x
+              when x >= (edgeLabels ? 0 : 23) &&
+                  x <= width - (edgeLabels ? 0 : 23))
             (index: i, x: x),
     ];
   }
@@ -796,6 +1030,9 @@ final class _Rulers extends CustomPainter {
     this.axisTimes,
     this.labelStyle, {
     this.calendarGrid = false,
+    this.chrome,
+    required this.last,
+    this.volumePainter,
   });
   final Size plot;
   final ChartViewport viewport;
@@ -805,6 +1042,9 @@ final class _Rulers extends CustomPainter {
   final List<int> axisTimes;
   final TextStyle? labelStyle;
   final bool calendarGrid;
+  final PineViewportWitnessChrome? chrome;
+  final TradeCandle last;
+  final PineWitnessVolumePainter? volumePainter;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -816,7 +1056,12 @@ final class _Rulers extends CustomPainter {
         ? PineWitnessCalendarGrid.price(scale, plot.height)
         : PineWitnessTicks.price(scale, plot.height);
     final vertical = calendarGrid
-        ? PineWitnessCalendarGrid.time(viewport, plot.width, axisTimes)
+        ? PineWitnessCalendarGrid.time(
+            viewport,
+            plot.width,
+            axisTimes,
+            edgeLabels: chrome != null,
+          )
         : PineWitnessTicks.time(viewport, plot.width, count);
     canvas.drawRect(
       Rect.fromLTRB(plot.width, 0, size.width, plot.height),
@@ -826,68 +1071,128 @@ final class _Rulers extends CustomPainter {
       Rect.fromLTRB(0, plot.height, size.width, size.height),
       fill,
     );
-    canvas.drawLine(
-      Offset(plot.width, 0),
-      Offset(plot.width, plot.height),
-      line,
-    );
-    canvas.drawLine(
-      Offset(0, plot.height),
-      Offset(plot.width, plot.height),
-      line,
-    );
+    if (chrome == null) {
+      canvas.drawLine(
+        Offset(plot.width, 0),
+        Offset(plot.width, plot.height),
+        line,
+      );
+      canvas.drawLine(
+        Offset(0, plot.height),
+        Offset(plot.width, plot.height),
+        line,
+      );
+    }
     void label(
       String text,
       Offset p,
       double maxWidth, {
       bool centered = false,
+      bool strong = false,
     }) {
-      final painter = TextPainter(
-        text: TextSpan(
-          text: text,
-          style: (labelStyle ?? const TextStyle()).copyWith(
-            color: colors.onSurface,
-            fontSize: 10,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-        ellipsis: '…',
-      )..layout(maxWidth: maxWidth);
+      final painter =
+          chrome?.text(
+            text,
+            colors.onSurface,
+            strong: strong,
+            width: maxWidth,
+          ) ??
+          (TextPainter(
+            text: TextSpan(
+              text: text,
+              style: (labelStyle ?? const TextStyle()).copyWith(
+                color: colors.onSurface,
+                fontSize: 10,
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+            ellipsis: '…',
+          )..layout(maxWidth: maxWidth));
       painter.paint(canvas, centered ? p.translate(-painter.width / 2, 0) : p);
       painter.dispose();
     }
 
+    final major = horizontal.length < 2
+        ? 0.0
+        : (horizontal[1].price - horizontal[0].price) * 2;
     for (final tick in horizontal) {
-      canvas.drawLine(
-        Offset(plot.width, tick.y),
-        Offset(plot.width + 3, tick.y),
-        line,
-      );
+      if (chrome == null)
+        canvas.drawLine(
+          Offset(plot.width, tick.y),
+          Offset(plot.width + 3, tick.y),
+          line,
+        );
       label(
-        scale.axisLabel(tick.price, tick.digits),
-        Offset(plot.width + 4, tick.y - 6),
-        size.width - plot.width - 6,
+        scale.axisLabel(tick.price, chrome?.digits ?? tick.digits),
+        chrome == null
+            ? Offset(plot.width + 4, tick.y - 6)
+            : Offset(plot.width + 7, tick.y - 9),
+        size.width - plot.width - (chrome == null ? 6 : 8),
+        strong:
+            chrome != null &&
+            major > 0 &&
+            (tick.price / major - (tick.price / major).round()).abs() < 1e-8,
       );
     }
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(0, plot.height, plot.width, size.height));
     for (final tick in vertical) {
-      canvas.drawLine(
-        Offset(tick.x, plot.height),
-        Offset(tick.x, plot.height + 3),
-        line,
-      );
+      if (chrome == null)
+        canvas.drawLine(
+          Offset(tick.x, plot.height),
+          Offset(tick.x, plot.height + 3),
+          line,
+        );
       label(
         PineWitnessTimeAxis.label(axisTimes, tick.index),
-        Offset(tick.x, plot.height + 4),
+        Offset(tick.x, plot.height + (chrome == null ? 4 : 6)),
         46,
         centered: true,
+        strong: chrome != null && axisTimes[tick.index] % 3600000 == 0,
       );
     }
-    if (axisTimes.isNotEmpty) {
+    canvas.restore();
+    if (axisTimes.isNotEmpty && chrome == null) {
       label(
         'UTC',
         Offset(plot.width + 4, plot.height + 4),
         size.width - plot.width - 6,
+      );
+    }
+    final style = chrome;
+    if (style == null) return;
+    final y = scale.y(last.close);
+    final x = plot.width - 1;
+    if (y.isFinite && y >= 9 && y <= plot.height - 9) {
+      final ink = last.close >= last.open
+          ? PineViewportWitnessChrome.up
+          : PineViewportWitnessChrome.down;
+      style.chip(
+        canvas,
+        Rect.fromLTWH(x, y.roundToDouble() - 8, size.width - x - 4, 16),
+        scale.axisLabel(last.close, style.digits),
+        ink,
+        colors.surfaceContainer,
+      );
+    }
+    final volume = volumePainter;
+    if (volume != null && volume.volumes.last > 0) {
+      final height = PineWitnessVolumePainter.physicalHeight(
+        volume.volumes.last,
+        volume.maxVolume(plot),
+        plot.height * volume.dpr,
+      );
+      final volumeY = plot.height - height / volume.dpr;
+      final ink = last.close >= last.open
+          ? PineViewportWitnessChrome.up
+          : PineViewportWitnessChrome.down;
+      style.chip(
+        canvas,
+        Rect.fromLTWH(x, volumeY - 8, size.width - x - 4, 16),
+        volume.volumes.last.toStringAsFixed(0),
+        ink,
+        colors.surfaceContainer,
       );
     }
   }
@@ -901,6 +1206,12 @@ final class _Rulers extends CustomPainter {
       colors != old.colors ||
       labelStyle != old.labelStyle ||
       calendarGrid != old.calendarGrid ||
+      chrome != old.chrome ||
+      !identical(last, old.last) ||
+      (volumePainter == null) != (old.volumePainter == null) ||
+      (volumePainter != null &&
+          old.volumePainter != null &&
+          volumePainter!.shouldRepaint(old.volumePainter!)) ||
       !identical(axisTimes, old.axisTimes);
 }
 
@@ -911,8 +1222,11 @@ final class _Crosshair extends CustomPainter {
     this.viewport,
     this.scale,
     this.count,
-    this.color,
-  ) : super(repaint: inspection);
+    this.color, {
+    this.chrome,
+    required this.colors,
+    required this.axisTimes,
+  }) : super(repaint: inspection);
 
   final ValueListenable<({int index, double price})?> inspection;
   final Size plot;
@@ -920,6 +1234,9 @@ final class _Crosshair extends CustomPainter {
   final ChartPriceScale scale;
   final int count;
   final Color color;
+  final ColorScheme colors;
+  final PineViewportWitnessChrome? chrome;
+  final List<int> axisTimes;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -941,6 +1258,40 @@ final class _Crosshair extends CustomPainter {
     canvas.drawLine(Offset(x, 0), Offset(x, plot.height), focus);
     canvas.drawLine(Offset(0, y), Offset(plot.width, y), focus);
     canvas.restore();
+    final style = chrome;
+    if (style != null) {
+      final px = plot.width - 1;
+      style.chip(
+        canvas,
+        Rect.fromLTWH(
+          px,
+          y.clamp(8, plot.height - 8) - 8,
+          size.width - px - 4,
+          16,
+        ),
+        scale.axisLabel(target.price, style.digits),
+        colors.onSurface,
+        colors.surface,
+        outline: false,
+      );
+      if (target.index < axisTimes.length) {
+        final half = math.min(plot.width / 2, 25.0);
+        final center = x.clamp(half, plot.width - half);
+        style.chip(
+          canvas,
+          Rect.fromCenter(
+            center: Offset(center, plot.height + 14),
+            width: math.min(plot.width, 50),
+            height: 18,
+          ),
+          PineWitnessTimeAxis.label(axisTimes, target.index),
+          colors.onSurface,
+          colors.surface,
+          outline: false,
+          centered: true,
+        );
+      }
+    }
   }
 
   @override
@@ -950,6 +1301,9 @@ final class _Crosshair extends CustomPainter {
       scale != old.scale ||
       count != old.count ||
       color != old.color ||
+      chrome != old.chrome ||
+      colors != old.colors ||
+      !identical(axisTimes, old.axisTimes) ||
       !identical(inspection, old.inspection);
 }
 
@@ -959,6 +1313,15 @@ typedef PineWitnessAnchor = ({int openUtcMs, double price});
 final class PineWitnessTrend {
   const PineWitnessTrend(this.first, this.last);
   final PineWitnessAnchor first, last;
+
+  static double distanceToSegment(Offset p, Offset a, Offset b) {
+    final d = b - a;
+    final q = p - a;
+    final norm = d.distanceSquared;
+    if (norm == 0) return q.distance;
+    final t = ((q.dx * d.dx + q.dy * d.dy) / norm).clamp(0.0, 1.0);
+    return (p - (a + d * t)).distance;
+  }
 
   static PineWitnessAnchor? pick(
     Offset point,
@@ -1032,8 +1395,9 @@ final class _TrendPainter extends CustomPainter {
     this.viewport,
     this.scale,
     this.plot,
-    this.color,
-  );
+    this.color, {
+    this.selected,
+  });
   final List<PineWitnessTrend> lines;
   final PineWitnessAnchor? pending;
   final List<int> times;
@@ -1041,6 +1405,7 @@ final class _TrendPainter extends CustomPainter {
   final ChartPriceScale scale;
   final Size plot;
   final Color color;
+  final int? selected;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1049,12 +1414,16 @@ final class _TrendPainter extends CustomPainter {
     final ink = Paint()
       ..color = color
       ..strokeWidth = 2;
-    for (final line in lines) {
-      if (line.endpoints(times, viewport, scale, plot) case (
+    for (var i = 0; i < lines.length; i++) {
+      if (lines[i].endpoints(times, viewport, scale, plot) case (
         final a,
         final b,
       )) {
         canvas.drawLine(a, b, ink);
+        if (selected == i) {
+          canvas.drawCircle(a, 4, ink);
+          canvas.drawCircle(b, 4, ink);
+        }
       }
     }
     if (pending case final anchor?) {
@@ -1068,6 +1437,7 @@ final class _TrendPainter extends CustomPainter {
   bool shouldRepaint(covariant _TrendPainter old) =>
       !identical(lines, old.lines) ||
       pending != old.pending ||
+      selected != old.selected ||
       !identical(times, old.times) ||
       viewport != old.viewport ||
       scale != old.scale ||

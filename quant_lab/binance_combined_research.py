@@ -328,6 +328,8 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
         async with connect() as wire:
             opened = asyncio.get_running_loop().time()
             phase = "stream_processing"
+            if blocked.is_set():
+                raise RuntimeError("shared route restricted before WebSocket consumers")
             receiver = asyncio.create_task(pump(wire))
             restriction = asyncio.create_task(blocked.wait())
             consumers = asyncio.gather(*(one(symbol) for symbol in gates))

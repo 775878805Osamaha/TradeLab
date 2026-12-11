@@ -33,11 +33,11 @@ class WorkerReceipt:
     result: dict | None
 
 
-def _resident_and_cpu(pid):
+def _resident_and_cpu(pid, marker=b"runtime_probe.worker"):
     # comm is parenthesized and may contain spaces or closing parentheses.
     root = Path(f"/proc/{pid}")
     # Do not charge the parent's fork image to the newly exec'd Pine worker.
-    if b"runtime_probe.worker" not in (root / "cmdline").read_bytes().split(b"\0"):
+    if marker not in (root / "cmdline").read_bytes().split(b"\0"):
         return 0, 0
     stat = (root / "stat").read_text()
     f = stat[stat.rindex(")") + 2:].split()

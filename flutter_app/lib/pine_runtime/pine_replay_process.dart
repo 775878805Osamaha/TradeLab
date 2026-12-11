@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'pine_replay_playback.dart';
 import 'src/replay_decode.dart';
+import 'src/replay_open_prepare.dart';
 
 const _replayFrameBytes = 16 * 1024 * 1024;
 const _replayInlineJsonBytes = 64 * 1024;
@@ -90,6 +91,7 @@ final class PineReplayProcess
   Future<void> _tail = Future<void>.value();
   Future<void>? _shutdown;
   ReplayDecodeOperation? _decoder;
+  ReplayOpenPreparation? _openPreparation;
   int _generation = 0;
   bool _closed = false;
   int _queued = 0;
@@ -105,6 +107,12 @@ final class PineReplayProcess
     'stride': stride,
     'checkpoints': checkpoints,
   });
+
+  /// Opens a private, atomically published, single-line UTF-8 JSON snapshot
+  /// whose root has only series, scripts, stride and checkpoints. The host must keep it stable
+  /// until this call completes; the child still validates the normal envelope.
+  Future<Map<String, Object?>> openPrepared(File snapshot) =>
+      _command('open', const {}, null, null, null, null, null, snapshot);
 
   @override
   Future<Map<String, Object?>> seek(int cursor) =>
@@ -191,19 +199,39 @@ final class PineReplayProcess
     void Function(int, int, int)? onAuditProgress,
     ReplayFrameTarget? frameTarget,
     void Function(PineReplayPlaybackFrame?)? onPreparedFrame,
+    File? openSnapshot,
   ]) {
     if (_closed || _queued >= 32) {
       return Future.error(StateError('Replay process closed or queue full'));
     }
     // Copy input at submission. Generation cannot be captured until dispatch.
-    final payload = jsonEncode(fields);
+    final payload = openSnapshot == null ? jsonEncode(fields) : null;
     _queued++;
     final result = _tail.then((_) async {
       if (_closed) throw StateError('Replay process is closed');
-      final frame =
-          '{"version":1,"command":"$command",'
-          '"generation":$_generation${payload.length > 2 ? ',${payload.substring(1)}' : '}'}\n';
-      final bytes = utf8.encode(frame);
+      final List<int> bytes;
+      if (openSnapshot != null) {
+        final preparation = ReplayOpenPreparation(
+          openSnapshot,
+          _generation,
+          _replayFrameBytes,
+        );
+        _openPreparation = preparation;
+        try {
+          bytes = await preparation.bytes.timeout(commandTimeout);
+          await preparation.terminated.timeout(commandTimeout);
+        } finally {
+          preparation.cancel();
+          await preparation.terminated.timeout(commandTimeout);
+          _openPreparation = null;
+        }
+      } else {
+        final frame =
+            '{"version":1,"command":"$command",'
+            '"generation":$_generation${payload!.length > 2 ? ',${payload.substring(1)}' : '}'}\n';
+        bytes = utf8.encode(frame);
+      }
+      if (_closed) throw StateError('Replay process is closed');
       if (bytes.length > _replayFrameBytes + 1) {
         throw ArgumentError('Replay frame exceeds transport limit');
       }
@@ -382,6 +410,9 @@ final class PineReplayProcess
     final decoder = _decoder;
     _decoder = null;
     decoder?.cancel();
+    final preparation = _openPreparation;
+    _openPreparation = null;
+    preparation?.cancel();
     _process.kill();
     // A child can ignore SIGTERM and keep its stdout open. The read-side
     // cancellation must not block the escalation deadline.
@@ -390,6 +421,7 @@ final class PineReplayProcess
       drain,
       _awaitExit(),
       if (decoder != null) decoder.terminated,
+      if (preparation != null) preparation.terminated,
     ], eagerError: false).timeout(const Duration(seconds: 5));
   }
 

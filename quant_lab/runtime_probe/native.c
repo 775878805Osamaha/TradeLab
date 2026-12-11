@@ -119,8 +119,38 @@ static PyObject *check_cancel(PyObject *capsule, PyObject *unused) {
 }
 static PyMethodDef cancel_def = {"cancelled", check_cancel, METH_NOARGS, NULL};
 
-int tl_job_run(struct tl_job *job, const uint8_t *request, size_t size,
-               const uint8_t **output, size_t *output_size) {
+struct tl_replay {
+    PyObject *protocol;
+    pthread_mutex_t lock;
+};
+
+#ifdef TL_ENABLE_EMBEDDED_REPLAY
+struct tl_replay *tl_replay_new(void) {
+    if (!atomic_load(&native_ready)) return NULL;
+    struct tl_replay *replay = calloc(1, sizeof *replay);
+    if (replay && pthread_mutex_init(&replay->lock, NULL)) {
+        free(replay);
+        return NULL;
+    }
+    return replay;
+}
+
+void tl_replay_free(struct tl_replay *replay) {
+    if (!replay) return;
+    pthread_mutex_lock(&replay->lock);
+    PyGILState_STATE state = PyGILState_Ensure();
+    Py_XDECREF(replay->protocol);
+    PyGILState_Release(state);
+    pthread_mutex_unlock(&replay->lock);
+    pthread_mutex_destroy(&replay->lock);
+    free(replay);
+}
+
+#endif
+
+static int job_run(struct tl_replay *replay, struct tl_job *job,
+                   const uint8_t *request, size_t size,
+                   const uint8_t **output, size_t *output_size) {
     if (!output || !output_size) return TL_INVALID;
     *output = NULL;
     *output_size = 0;
@@ -135,11 +165,19 @@ int tl_job_run(struct tl_job *job, const uint8_t *request, size_t size,
     Py_ssize_t count = 0;
     PyGILState_STATE state = PyGILState_Ensure();
     PyObject *module = PyImport_ImportModule("runtime_probe.native_wire");
-    PyObject *run = module ? PyObject_GetAttrString(module, "handle") : NULL;
+    if (module && replay && !replay->protocol) {
+        PyObject *create = PyObject_GetAttrString(module, "new_replay");
+        replay->protocol = create ? PyObject_CallNoArgs(create) : NULL;
+        Py_XDECREF(create);
+    }
+    PyObject *run = module && (!replay || replay->protocol)
+        ? PyObject_GetAttrString(module, replay ? "handle_replay" : "handle") : NULL;
     PyObject *data = run ? PyBytes_FromStringAndSize((const char *)request, (Py_ssize_t)size) : NULL;
     PyObject *capsule = data ? PyCapsule_New(job, "tradelab.pine.job", NULL) : NULL;
     PyObject *poll = capsule ? PyCFunction_New(&cancel_def, capsule) : NULL;
-    PyObject *reply = poll ? PyObject_CallFunctionObjArgs(run, data, poll, NULL) : NULL;
+    PyObject *reply = poll ? (replay
+        ? PyObject_CallFunctionObjArgs(run, replay->protocol, data, poll, NULL)
+        : PyObject_CallFunctionObjArgs(run, data, poll, NULL)) : NULL;
     char *bytes = NULL;
     if (reply && !PyBytes_AsStringAndSize(reply, &bytes, &count) && count > 0 && count <= TL_MAX_FRAME) {
         buffer = malloc((size_t)count);
@@ -174,6 +212,26 @@ int tl_job_run(struct tl_job *job, const uint8_t *request, size_t size,
     *output_size = (size_t)count;
     return TL_OK;
 }
+
+int tl_job_run(struct tl_job *job, const uint8_t *request, size_t size,
+               const uint8_t **output, size_t *output_size) {
+    return job_run(NULL, job, request, size, output, output_size);
+}
+
+#ifdef TL_ENABLE_EMBEDDED_REPLAY
+int tl_replay_run(struct tl_replay *replay, struct tl_job *job,
+                  const uint8_t *request, size_t size,
+                  const uint8_t **output, size_t *output_size) {
+    if (!output || !output_size) return TL_INVALID;
+    *output = NULL;
+    *output_size = 0;
+    if (!replay || pthread_mutex_trylock(&replay->lock)) return TL_INVALID;
+    int result = job_run(replay, job, request, size, output, output_size);
+    pthread_mutex_unlock(&replay->lock);
+    return result;
+}
+
+#endif
 
 void tl_job_free(struct tl_job *job) {
     if (job) {

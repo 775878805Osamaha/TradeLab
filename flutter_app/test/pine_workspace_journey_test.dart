@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -55,6 +56,7 @@ void main() {
     await tester.runAsync(() async {
       store = PineWorkspaceStore(File('${directory.path}/workspace.json'));
       service = await PineRuntimeService.start(
+        directJsonWire: true,
         bridgePath: env[keys[0]]!,
         pythonHome: env[keys[1]]!,
         modulesPath: env[keys[2]]!,
@@ -89,6 +91,36 @@ void main() {
       expect(chmod!.exitCode, 0);
     }
 
+    final preparedSnapshot = File('${directory.path}/playback-input.json');
+    await tester.runAsync(
+      () => preparedSnapshot.writeAsString(
+        jsonEncode({
+          'series': {
+            'symbol': 'TEST:PAIR',
+            'timeframe': '1',
+            'rows': [for (final bar in candles) bar.toPineBar().wire()],
+          },
+          'scripts': [
+            {
+              'key': 'paper',
+              'source': _strategy,
+              'inputs': <String, Object?>{},
+              'statement_budget': 10000,
+            },
+            {
+              'key': 'test',
+              'source': _indicator,
+              'inputs': {'Factor': 3},
+              'statement_budget': 10000,
+            },
+          ],
+          'stride': 8,
+          'checkpoints': 0,
+        }),
+        flush: true,
+      ),
+    );
+
     Future<PineReplayProcess> openWorker({bool witness = false}) async {
       final worker = await PineReplayProcess.start(
         executable: env[keys[3]]!,
@@ -112,29 +144,7 @@ void main() {
         },
       );
       try {
-        final opened = await worker.open(
-          series: {
-            'symbol': 'TEST:PAIR',
-            'timeframe': '1',
-            'rows': [for (final bar in candles) bar.toPineBar().wire()],
-          },
-          scripts: [
-            {
-              'key': 'paper',
-              'source': _strategy,
-              'inputs': <String, Object?>{},
-              'statement_budget': 10000,
-            },
-            {
-              'key': 'test',
-              'source': _indicator,
-              'inputs': {'Factor': 3},
-              'statement_budget': 10000,
-            },
-          ],
-          stride: 8,
-          checkpoints: 0,
-        );
+        final opened = await worker.openPrepared(preparedSnapshot);
         if (opened['ok'] != true) {
           throw StateError('Worker did not open: $opened');
         }
@@ -185,6 +195,7 @@ void main() {
           cursorExclusive: cursor,
           navigationWitness: true,
           drawingWitness: true,
+          fullChartWitness: true,
           onReplayFrame: (value) => observed = value,
         ),
       ),
@@ -281,6 +292,7 @@ void main() {
       expect(witness, contains('"memo_tokens": false'));
     }
     expect(find.byTooltip('Trend line'), findsOneWidget);
+    expect(find.byTooltip('Delete selected drawing'), findsOneWidget);
     expect(
       tester
           .widget<IconButton>(

@@ -9,6 +9,7 @@ import 'pine_chart_overlay.dart';
 import 'pine_replay_playback.dart';
 import 'pine_workspace.dart';
 import 'pine_viewport_gesture_pane.dart';
+import 'pine_viewport_witness_chrome.dart';
 
 /// Diagnostic chart for the isolated editor. This is not the production chart
 /// and does not register a route or provider. Navigation is explicit QA opt-in.
@@ -18,6 +19,7 @@ final class PineWorkspaceChart extends StatelessWidget {
     required this.lanes,
     this.navigationWitness = false,
     this.drawingWitness = false,
+    this.fullWitnessLabel,
   }) : playback = null,
        supplied = const [];
   const PineWorkspaceChart.replay({
@@ -26,10 +28,14 @@ final class PineWorkspaceChart extends StatelessWidget {
     required this.supplied,
     this.navigationWitness = false,
     this.drawingWitness = false,
+    this.fullWitnessLabel,
   }) : lanes = const [];
 
   final bool navigationWitness;
   final bool drawingWitness;
+
+  /// Explicit preview chrome only. No symbol lookup or source substitution.
+  final String? fullWitnessLabel;
   final List<PineWorkspaceLane> lanes;
   final PineReplayPlaybackFrame? playback;
   final List<PineChartCandle> supplied;
@@ -82,7 +88,33 @@ final class PineWorkspaceChart extends StatelessWidget {
       revealed.map((row) => row.candle),
     );
     final colors = Theme.of(context).colorScheme;
-    const height = 168.0;
+    final enhanced = navigationWitness && fullWitnessLabel != null;
+    final height = enhanced ? 300.0 : 168.0;
+    final volumes =
+        enhanced &&
+            candles.every(
+              (candle) =>
+                  candle.sourceVolume != null &&
+                  candle.sourceVolume!.isFinite &&
+                  candle.sourceVolume! >= 0,
+            )
+        ? candles.map((candle) => candle.sourceVolume!).toList(growable: false)
+        : null;
+    final style = enhanced
+        ? PineViewportWitnessStyle(
+            calendarGrid: true,
+            fling: true,
+            editDrawings: drawingWitness,
+            chrome: PineViewportWitnessChrome(
+              title: fullWitnessLabel!,
+              volumeUnit: '',
+              revealedVolumes: volumes,
+              // The runtime does not claim quote precision for imported matches.
+              // Let Android's installed system font perform Latin/Arabic fallback.
+              axisFontFamily: 'sans-serif',
+            ),
+          )
+        : null;
     return Semantics(
       label:
           'شارت Pine التجريبي، ${candles.length} شمعة و${replay == null ? runs.length : scriptKeys.length} مسار',
@@ -110,25 +142,31 @@ final class PineWorkspaceChart extends StatelessWidget {
               Size plotSize,
             ) {
               try {
+                final paintedCandles = CustomPaint(
+                  painter: PineWorkspaceCandlePainter(
+                    candles,
+                    viewport,
+                    scale,
+                    enhanced
+                        ? PineViewportWitnessChrome.up
+                        : const Color(0xff00897b),
+                    enhanced
+                        ? PineViewportWitnessChrome.down
+                        : const Color(0xffe53935),
+                    nativeRaster: navigationWitness,
+                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+                  ),
+                );
                 return Stack(
                   fit: StackFit.expand,
                   children: [
-                    ColoredBox(
-                      color: colors.surfaceContainerLowest,
-                      child: CustomPaint(
-                        painter: PineWorkspaceCandlePainter(
-                          candles,
-                          viewport,
-                          scale,
-                          const Color(0xff00897b),
-                          const Color(0xffe53935),
-                          nativeRaster: navigationWitness,
-                          devicePixelRatio: MediaQuery.devicePixelRatioOf(
-                            context,
-                          ),
-                        ),
+                    if (enhanced)
+                      paintedCandles
+                    else
+                      ColoredBox(
+                        color: colors.surfaceContainerLowest,
+                        child: paintedCandles,
                       ),
-                    ),
                     for (final run in runs)
                       PineChartOverlay(
                         frame: run.project(viewport, scale, plotSize.width),
@@ -153,7 +191,9 @@ final class PineWorkspaceChart extends StatelessWidget {
             }
 
             if (navigationWitness) {
-              return PineViewportGesturePane(
+              final pane = PineViewportGesturePane(
+                witnessStyle: style,
+                seriesIdentity: enhanced ? fullWitnessLabel : null,
                 candles: candles,
                 drawingWitness: drawingWitness,
                 revealedOpenUtcMs: List<int>.unmodifiable(
@@ -161,6 +201,12 @@ final class PineWorkspaceChart extends StatelessWidget {
                 ),
                 plot: plot,
               );
+              return enhanced
+                  ? ColoredBox(
+                      color: colors.surfaceContainerLowest,
+                      child: pane,
+                    )
+                  : pane;
             }
             return plot(viewport, scale, Size(width, height));
           },

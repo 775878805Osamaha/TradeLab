@@ -17,6 +17,7 @@ void check(bool value, String name) {
 Future<void> main(List<String> args) async {
   final fixture = jsonDecode(stdin.readLineSync()!) as Map<String, Object?>;
   final service = await PineRuntimeService.start(
+    directJsonWire: true,
     bridgePath: args[0],
     pythonHome: args[1],
     modulesPath: args[2],

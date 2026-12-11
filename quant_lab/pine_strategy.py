@@ -1,9 +1,10 @@
 """Offline Pine strategy broker, fixed-quantity historical order subset.
 
-One open entry at a time (pyramiding=1); deliberately accepts at most one
+The default profile opens one entry at a time and accepts at most one
 uncancelled market order per script evaluation. Bar-close evaluations only.
 One flat price entry may be pending in the no-margin profile. A standalone
 limit can be modified without reusing earlier price movement.
+A historical pyramid can place one resting bracket on a unique filled lot.
 An independent resting-order profile supports bounded OCA groups.
 No routing or intrabar script recalculation. Margin is an opt-in research profile.
 Semantics: https://www.tradingview.com/pine-script-docs/concepts/strategies/
@@ -96,12 +97,12 @@ class StrategyConfig:
         if type(self.close_entries_rule) is not str or self.close_entries_rule not in ("FIFO","ANY"):
             raise PineBrokerError('close_entries_rule must be "FIFO" or "ANY"')
         if self.close_entries_rule == "ANY" and self.pyramiding <= 1:
-            raise PineBrokerError("ANY requires the historical market-only pyramid profile")
+            raise PineBrokerError("ANY requires the historical pyramid profile")
         if self.pyramiding > 1 and (
                 self.margin is not None or self.diagnostic_equity_sizing is not None or
                 self.limit_verification_ticks or self.verified_protective_stop_grid or
                 self.verified_bracket_limit_float_noise):
-            raise PineBrokerError("pyramiding requires the separate market-only fixed-quantity profile")
+            raise PineBrokerError("pyramiding requires the historical fixed-quantity profile")
         if self.commission_percent > 100:
             raise PineBrokerError("commission_percent above 100% is unsupported")
 
@@ -440,7 +441,7 @@ class PineBroker:
             raise PineBrokerError("a trailing exit requires closed OHLC data")
         rollback=(self._index,self._active,self._mark,self._pending,self._bracket,self._secondary_bracket,self._price_entry,
                   copy(self._position),len(self._fills),len(self._closed),self._paid_fees,self._net,
-                  self._bar_margin_events,self._oca_orders,self._trailing) if (bracket is not None or use_margin or price_entry is not None or self._oca_orders or trailing is not None) else None
+                  self._bar_margin_events,self._oca_orders,self._trailing,self._lots) if (bracket is not None or use_margin or price_entry is not None or self._oca_orders or trailing is not None) else None
         try:
             self._bar_margin_events=()
             fill = self._execute_pending(index, price, "open")
@@ -461,7 +462,7 @@ class PineBroker:
         except PineBrokerError:
             if rollback is not None:
                 (self._index,self._active,self._mark,self._pending,self._bracket,self._secondary_bracket,self._price_entry,self._position,
-                 fills,closed,self._paid_fees,self._net,self._bar_margin_events,self._oca_orders,self._trailing)=rollback
+                 fills,closed,self._paid_fees,self._net,self._bar_margin_events,self._oca_orders,self._trailing,self._lots)=rollback
                 del self._fills[fills:]
                 del self._closed[closed:]
             raise
@@ -503,6 +504,8 @@ class PineBroker:
     def _stage(self, order):
         self._require_no_oca()
         self._require_no_trailing()
+        if self.config.pyramiding > 1 and self._bracket is not None:
+            raise PineBrokerError("cancel the pyramid price exit before staging a market order")
         if self._secondary_bracket is not None:
             raise PineBrokerError("cancel both limit reservations before staging a market order")
         if self._pending is not None:
@@ -844,9 +847,11 @@ class PineBroker:
 
         self._require_eval()
         self._require_no_oca()
-        if self.config.pyramiding > 1:
-            raise PineBrokerError("linked price exits with pyramid lots are unsupported")
         name,source=_order_id(id),_order_id(from_entry)
+        if self.config.pyramiding > 1:
+            if any(value is not None for value in (trail_price,trail_points,trail_offset,profit,loss)):
+                raise PineBrokerError("pyramid price exits require absolute stop/limit")
+            return self._pyramid_exit(name, source, qty, qty_percent, stop, limit)
         if qty is None and qty_percent is not None:
             qty=self._percentage_exit_quantity(source,qty_percent)
         if pine_version == 5:
@@ -949,6 +954,42 @@ class PineBroker:
             self._bracket = ExitBracket(name,source,side,q,self._index,s,l,raw_stop,raw_limit)
         return True
 
+    def _pyramid_exit(self, name, source, qty, qty_percent, stop, limit):
+        """Bounded absolute bracket for one distinct, already-filled lot ID.
+
+        Without native evidence for FIFO reassignment, the named lot must
+        be oldest under FIFO. ANY can address a different unique lot.
+        """
+        if self._pending is not None or self._price_entry is not None or self._trailing is not None:
+            raise PineBrokerError("pyramid price exits require an isolated filled lot")
+        if self._bracket is not None and (name, source) != (self._bracket.id, self._bracket.from_entry):
+            raise PineBrokerError("competing pyramid exit reservations are unsupported")
+        amount = None if qty is None else _number(qty, "exit qty")
+        rate = (self._exit_percentage(qty_percent, "exit qty_percent")
+                if amount is None and qty_percent is not None else None)
+        linked = [lot for lot in self._lots if lot.id == source]
+        if not linked:
+            return False
+        if len(linked) != 1:
+            raise PineBrokerError("pyramid price exit requires a unique live entry ID")
+        lot = linked[0]
+        if self.config.close_entries_rule == "FIFO" and lot is not self._lots[0]:
+            raise PineBrokerError("pyramid price exit under FIFO requires the oldest lot")
+        if rate is not None:
+            amount = _number(self._initial_exit_quantity(lot) * rate / D(100),
+                             "resolved exit qty_percent")
+        quantity = min(amount, lot.quantity) if amount is not None else lot.quantity
+        s = self._price(stop) if stop is not None else None
+        l = self._price(limit) if limit is not None else None
+        if s is None and l is None:
+            raise PineBrokerError("strategy.exit requires an absolute stop or limit")
+        if ((s is not None and (self._mark - s) * lot.direction <= 0)
+                or (l is not None and (l - self._mark) * lot.direction <= 0)):
+            raise PineBrokerError("pyramid price exit requires resting prices")
+        self._bracket = ExitBracket(name, source, "sell" if lot.direction > 0 else "buy",
+                                    quantity, self._index, s, l, s, l)
+        return True
+
     @staticmethod
     def _exit_percentage(value, argument):
         rate = _number(value, argument)
@@ -968,10 +1009,12 @@ class PineBroker:
             return None  # The ordinary exit path handles the absent entry.
         if position.id != source:
             return None
+        return self._initial_exit_quantity(position) * rate / D(100)
+
+    def _initial_exit_quantity(self, position):
         initial = position.quantity
-        # Single-entry profile: a filled entry can only have partial closes
-        # appended after its own open. Reuse that authenticated ledger rather
-        # than adding another mutable field to the durable checkpoint.
+        # Recover the size using authenticated entry-bar and entry-ID ledger
+        # keys. The bounded pyramid admits at most one entry per bar.
         for closed in reversed(self._closed):
             if closed.exit_bar < position.bar:
                 break
@@ -981,7 +1024,7 @@ class PineBroker:
                 # Historical same-bar identity is not explicit in this ledger.
                 raise PineBrokerError("percent exit after a same-bar close of its entry is unsupported")
             initial += closed.quantity
-        return initial * rate / D(100)
+        return initial
 
     def _relative_exit_level(self, position, absolute, ticks, *, target, version):
         """Resolve unambiguous resting alternatives without consulting future bars."""
@@ -1157,7 +1200,9 @@ class PineBroker:
     def _match_bracket(self,index,opening,high,low,closing):
         from pine_price_orders import HistoricalBar, PricePolicy, PriceOrder, PriceOrderError, match_price_order
         b=self._bracket
-        p=self._position
+        pyramid = self.config.pyramiding > 1
+        p = (next((lot for lot in self._lots if lot.id == b.from_entry), None)
+             if pyramid else self._position)
         if p is None or p.id!=b.from_entry:
             self._bracket=None
             return None
@@ -1194,6 +1239,8 @@ class PineBroker:
         kind,event=matched[0]
         order=MarketOrder(b.id,"exit_"+kind,-p.direction,event.quantity,b.submitted_bar)
         self._bracket=None
+        if pyramid:
+            return self._apply_lot_fill(order,index,event.price,event.phase,target_id=b.from_entry)
         return self._apply_fill(order,index,event.price,event.phase)
 
     def cancel(self, id):
@@ -1264,7 +1311,7 @@ class PineBroker:
             self._bracket=None
         return result
 
-    def _apply_lot_fill(self,order,index,price,phase):
+    def _apply_lot_fill(self,order,index,price,phase,*,target_id=None):
         lots,closed=list(self._lots),[]
         fee_per_unit=price*self.config.point_value*self.config.commission_percent/D(100)
         fee=order.quantity*fee_per_unit
@@ -1273,9 +1320,11 @@ class PineBroker:
                     lots and order.direction != lots[0].direction):
                 raise PineBrokerError("invalid pyramid admission at fill")
             lots.append(_Position(order.id,order.direction,order.quantity,price,index,fee))
-        elif order.action in ("close","close_all"):
+        elif order.action in ("close","close_all") or (target_id is not None and
+                                                         order.action in ("exit_stop","exit_limit")):
             remaining=order.quantity
-            only_id=(order.id if self.config.close_entries_rule=="ANY" and order.action=="close"
+            only_id=(target_id if target_id is not None else
+                     order.id if self.config.close_entries_rule=="ANY" and order.action=="close"
                      else None)
             available=sum(lot.quantity for lot in lots if only_id is None or lot.id==only_id)
             if not lots or order.direction==lots[0].direction or remaining>available:

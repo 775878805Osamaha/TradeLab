@@ -10,6 +10,8 @@ const tlCancelled = 2;
 
 final class Job extends Opaque {}
 
+final class ReplaySession extends Opaque {}
+
 final class Native {
   Native(String path) : bridge = DynamicLibrary.open(path);
   final DynamicLibrary bridge;
@@ -69,6 +71,37 @@ final class Native {
         )
       >('tl_job_run');
 
+  // Lazily loaded so older bridges still work in the original workspace.
+  late final replayCreate = bridge
+      .lookupFunction<
+        Pointer<ReplaySession> Function(),
+        Pointer<ReplaySession> Function()
+      >('tl_replay_new');
+  late final replayRelease = bridge
+      .lookupFunction<
+        Void Function(Pointer<ReplaySession>),
+        void Function(Pointer<ReplaySession>)
+      >('tl_replay_free');
+  late final replayRun = bridge
+      .lookupFunction<
+        Int Function(
+          Pointer<ReplaySession>,
+          Pointer<Job>,
+          Pointer<Uint8>,
+          UintPtr,
+          Pointer<Pointer<Uint8>>,
+          Pointer<UintPtr>,
+        ),
+        int Function(
+          Pointer<ReplaySession>,
+          Pointer<Job>,
+          Pointer<Uint8>,
+          int,
+          Pointer<Pointer<Uint8>>,
+          Pointer<UintPtr>,
+        )
+      >('tl_replay_run');
+
   Pointer<Void> allocate(int count) {
     final p = _alloc(count);
     if (p == nullptr) throw StateError('native allocation failed');
@@ -105,10 +138,35 @@ final class Native {
   }
 }
 
-typedef Work = ({String bridge, int jobAddress, Uint8List input});
+typedef Work = ({String bridge, int jobAddress, List<int> input});
 typedef Result = ({int status, Uint8List? output});
 
-Result runInWorker(Work work, {Native? cached}) {
+Result runInWorker(Work work, {Native? cached}) =>
+    _consumeOutput(work, Uint8List.fromList, cached: cached);
+
+/// Parses directly from the bounded native view while the worker owns the
+/// job. [jsonDecode] creates regular Dart values, not a native byte view. The
+/// owner may release the native job after its worker reply as before.
+({int status, Object? output}) runJsonInWorker(Work work, {Native? cached}) =>
+    _consumeOutput(
+      work,
+      (bytes) => jsonDecode(utf8.decode(bytes)),
+      cached: cached,
+    );
+
+({int status, Object? output}) runReplayJson(int address, Work work) =>
+    _consumeOutput(
+      work,
+      (bytes) => jsonDecode(utf8.decode(bytes)),
+      replayAddress: address,
+    );
+
+({int status, T? output}) _consumeOutput<T>(
+  Work work,
+  T Function(Uint8List bytes) materialize, {
+  Native? cached,
+  int? replayAddress,
+}) {
   final lib = cached ?? Native(work.bridge);
   final input = lib.allocate(work.input.length).cast<Uint8>();
   Pointer<Pointer<Uint8>> out = nullptr;
@@ -117,13 +175,17 @@ Result runInWorker(Work work, {Native? cached}) {
     out = lib.allocate(sizeOf<Pointer<Uint8>>()).cast<Pointer<Uint8>>();
     count = lib.allocate(sizeOf<UintPtr>()).cast<UintPtr>();
     input.asTypedList(work.input.length).setAll(0, work.input);
-    final code = lib.run(
-      Pointer<Job>.fromAddress(work.jobAddress),
-      input,
-      work.input.length,
-      out,
-      count,
-    );
+    final job = Pointer<Job>.fromAddress(work.jobAddress);
+    final code = replayAddress == null
+        ? lib.run(job, input, work.input.length, out, count)
+        : lib.replayRun(
+            Pointer<ReplaySession>.fromAddress(replayAddress),
+            job,
+            input,
+            work.input.length,
+            out,
+            count,
+          );
     final n = count.value;
     if (code != tlOk) {
       if (out.value != nullptr || n != 0) {
@@ -134,8 +196,8 @@ Result runInWorker(Work work, {Native? cached}) {
     if (out.value == nullptr || n <= 0 || n > maxFrame) {
       throw StateError('invalid native response');
     }
-    // Must copy before returning. The caller frees the job after worker completion.
-    return (status: code, output: Uint8List.fromList(out.value.asTypedList(n)));
+    // No backing native memory escapes this synchronous consumption.
+    return (status: code, output: materialize(out.value.asTypedList(n)));
   } finally {
     if (count != nullptr) lib.free(count.cast<Void>());
     if (out != nullptr) lib.free(out.cast<Void>());

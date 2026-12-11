@@ -9,12 +9,13 @@ import 'dart:typed_data';
 import 'pine_models.dart';
 import 'src/native_ffi.dart';
 
-typedef _Boot = ({SendPort reply, String bridge});
+typedef _Boot = ({SendPort reply, String bridge, bool directJsonWire});
 typedef _Task = ({SendPort reply, int address, PineRequest request});
 typedef _Reply = ({PineResult? result, Object? error});
 
 void _worker(_Boot setup) {
   final binding = Native(setup.bridge);
+  final encoder = JsonUtf8Encoder();
   final inbox = ReceivePort();
   setup.reply.send(inbox.sendPort);
   inbox.listen((Object? message) {
@@ -24,27 +25,31 @@ void _worker(_Boot setup) {
     }
     final task = message as _Task;
     try {
-      final payload = Uint8List.fromList(
-        utf8.encode(jsonEncode(task.request.wire())),
-      );
+      final payload = setup.directJsonWire
+          ? encoder.convert(task.request.wire())
+          : Uint8List.fromList(utf8.encode(jsonEncode(task.request.wire())));
       if (payload.isEmpty || payload.length > maxFrame) {
         throw const PineDiagnostic(
           'validation',
           'Wire frame exceeds size limit',
         );
       }
-      final raw = runInWorker((
+      final work = (
         bridge: setup.bridge,
         jobAddress: task.address,
         input: payload,
-      ), cached: binding);
+      );
+      final raw = setup.directJsonWire
+          ? runJsonInWorker(work, cached: binding)
+          : runInWorker(work, cached: binding);
       if (raw.status == tlCancelled) throw const PineCancelled();
       if (raw.status != tlOk || raw.output == null) {
         throw PineDiagnostic('transport', 'Native status ${raw.status}');
       }
-      final decoded = jsonDecode(utf8.decode(raw.output!));
       final result = PineResult.fromWire(
-        decoded,
+        setup.directJsonWire
+            ? raw.output
+            : jsonDecode(utf8.decode(raw.output! as Uint8List)),
         expectedMode: task.request.mode,
         expectedVersion: task.request.wireVersion,
       );
@@ -70,14 +75,14 @@ final class _Worker {
   bool busy = false;
   bool alive = true;
 
-  static Future<_Worker> start(String bridge) async {
+  static Future<_Worker> start(String bridge, bool directJsonWire) async {
     final ready = ReceivePort();
     final exit = ReceivePort();
     final exited = exit.first.then<void>((_) {});
     try {
       await Isolate.spawn(
         _worker,
-        (reply: ready.sendPort, bridge: bridge),
+        (reply: ready.sendPort, bridge: bridge, directJsonWire: directJsonWire),
         onExit: exit.sendPort,
         debugName: 'tradelab-offline-pine',
       );
@@ -147,6 +152,7 @@ final class PineRuntimeService {
     required String modulesPath,
     int workerCount = 2,
     int maxQueued = 4,
+    bool directJsonWire = false,
   }) async {
     if (workerCount < 1 || workerCount > 4 || maxQueued < 0 || maxQueued > 8) {
       throw ArgumentError('Work pool limits exceeded');
@@ -161,7 +167,7 @@ final class PineRuntimeService {
     final workers = <_Worker>[];
     try {
       for (var i = 0; i < workerCount; i++) {
-        workers.add(await _Worker.start(bridgePath));
+        workers.add(await _Worker.start(bridgePath, directJsonWire));
       }
       return PineRuntimeService._(native, workers, maxQueued);
     } catch (_) {

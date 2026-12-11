@@ -32,6 +32,7 @@ class PineWorkspacePreview extends StatefulWidget {
     this.onReplayFrame,
     this.navigationWitness = false,
     this.drawingWitness = false,
+    this.fullChartWitness = false,
   });
 
   final PineRuntimeService service;
@@ -46,6 +47,7 @@ class PineWorkspacePreview extends StatefulWidget {
   final ValueChanged<PineReplayPlaybackFrame?>? onReplayFrame;
   final bool navigationWitness;
   final bool drawingWitness;
+  final bool fullChartWitness;
 
   @override
   State<PineWorkspacePreview> createState() => _WorkspacePreviewState();
@@ -276,6 +278,9 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
               supplied: widget.candles,
               navigationWitness: widget.navigationWitness,
               drawingWitness: widget.drawingWitness,
+              fullWitnessLabel: widget.fullChartWitness
+                  ? '${widget.symbol} · ${widget.timeframe}'
+                  : null,
             ),
         ],
         if (widget.mode == PineMode.replay)
@@ -414,6 +419,9 @@ class _WorkspacePreviewState extends State<PineWorkspacePreview> {
               lanes: _lanes,
               navigationWitness: widget.navigationWitness,
               drawingWitness: widget.drawingWitness,
+              fullWitnessLabel: widget.fullChartWitness
+                  ? '${widget.symbol} · ${widget.timeframe}'
+                  : null,
             ),
           for (final lane in _lanes) ...[
             Text(lane.script.title),

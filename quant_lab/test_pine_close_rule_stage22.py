@@ -87,10 +87,10 @@ class CloseEntryRuleTests(unittest.TestCase):
         with self.assertRaisesRegex(PineError,"ANY requires"):
             PineRuntime(source().replace("pyramiding=2", "pyramiding=1"))
         r=PineRuntime(source().replace('strategy.close("linked", qty=1.5)',
-                                       'strategy.exit("market-only", "linked", stop=98)'))
+                                       'strategy.exit("relative", "linked", loss=98)'))
         for bar in bars()[:3]:
             r.step(bar)
-        with self.assertRaisesRegex(PineError,"linked price exits"):
+        with self.assertRaisesRegex(PineError,"absolute stop/limit"):
             r.step(bars()[3])
         self.assertFalse(r.broker.closed_trades)
 

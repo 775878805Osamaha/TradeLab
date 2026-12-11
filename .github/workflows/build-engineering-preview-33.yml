@@ -1,0 +1,112 @@
+name: TradeLab Engineering Preview 33 ARM64
+
+# Explicitly approved, independent install only. No trigger on main or on
+# ordinary integration updates, no deploy, no app-store or signing secrets.
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths: [flutter_app/tool/engineering_preview/build-request-33.txt]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/integration/ai-quant-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Verify scoped Python and embedded runtime before packaging
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/quant_lab" PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+          python -m unittest discover -s quant_lab -p 'test_pine*.py' -v
+          python -m unittest discover -s quant_lab/replay_lab -p 'test_termux_*.py' -v
+          python -m unittest runtime_probe.test_android_preview_replay_stage33 runtime_probe.test_native runtime_probe.test_stage33_embedded_replay runtime_probe.test_offline_analysis_stage33 -v
+      - name: Verify Flutter preview and scoped chart and Replay tests
+        working-directory: flutter_app
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings lib/engineering_preview lib/pine_runtime
+          find test -maxdepth 1 -name 'pine_*_test.dart' ! -name '*native*' -print0 | sort -z | xargs -0 -r flutter test --reporter expanded
+          flutter test --reporter expanded test/chart_viewport_test.dart test/chart_axis_ticks_test.dart test/chart_navigation_test.dart
+      - name: Load approved official Android tools and CPython
+        run: |
+          set -euo pipefail
+          sdkmanager 'ndk;27.3.13750724' 'build-tools;35.0.0'
+          mkdir -p "$RUNNER_TEMP/tl33-python"
+          curl -fsSL --retry 2 --max-time 180 https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz -o "$RUNNER_TEMP/tl33-python.tar.gz"
+          echo "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4  $RUNNER_TEMP/tl33-python.tar.gz" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/tl33-python.tar.gz" -C "$RUNNER_TEMP/tl33-python"
+          bash flutter_app/tool/engineering_preview/compile_native.sh "$ANDROID_HOME/ndk/27.3.13750724" "$RUNNER_TEMP/tl33-python/prefix" "$RUNNER_TEMP/tl33-native"
+      - name: Generate independent Android host
+        run: |
+          set -euo pipefail
+          (cd flutter_app && flutter create --platforms android --project-name tradelab_flutter . --no-pub)
+          python flutter_app/tool/engineering_preview/prepare.py --repo "$PWD" --prefix "$RUNNER_TEMP/tl33-python/prefix" --products "$RUNNER_TEMP/tl33-native"
+          # Same upstream analyzer-specific workaround as the existing preview workflow.
+          # Only the dependency's crashing release lint task is excluded, not our app.
+          (cd flutter_app && flutter pub get)
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          deps = json.loads(Path('flutter_app/.flutter-plugins-dependencies').read_text())
+          paths = [Path(p['path']) / 'android' for p in deps['plugins']['android'] if p['name'] == 'url_launcher_android']
+          if len(paths) != 1:
+              raise SystemExit('Expected installed url_launcher_android')
+          candidates = [paths[0] / x for x in ('build.gradle', 'build.gradle.kts') if (paths[0] / x).is_file()]
+          if len(candidates) != 1:
+              raise SystemExit('Expected a single Android plugin script')
+          with candidates[0].open('a', encoding='utf-8') as out:
+              out.write('\ntasks.matching { it.name == "lintVitalAnalyzeRelease" }.configureEach { enabled = false }\n')
+          PY
+      - name: Build the approved standalone ARM64 APK
+        working-directory: flutter_app
+        run: |
+          flutter build apk --release --target-platform android-arm64 \
+            --target lib/engineering_preview/main_preview33.dart --build-name 0.33.0 --build-number "$GITHUB_RUN_NUMBER"
+      - name: Validate version, signature, ABI, embedded payload, and hash
+        run: |
+          set -euo pipefail
+          mkdir -m 700 "$RUNNER_TEMP/TradeLab-Preview33"
+          cd "$RUNNER_TEMP/TradeLab-Preview33"
+          name=TradeLab-Engineering-Preview-33-arm64.apk
+          cp "$GITHUB_WORKSPACE/flutter_app/build/app/outputs/flutter-apk/app-release.apk" "$name"
+          sdk="$ANDROID_HOME/build-tools/35.0.0"
+          "$sdk/apksigner" verify --verbose "$name"
+          "$sdk/aapt" dump badging "$name" > badging.txt
+          grep -F "package: name='com.tradelab.engineeringpreview33'" badging.txt
+          grep -F "application-label:'TradeLab Engineering Preview 33'" badging.txt
+          grep -F "sdkVersion:'24'" badging.txt
+          grep -Fx "native-code: 'arm64-v8a'" badging.txt
+          unzip -t "$name" >/dev/null
+          for lib in libtradelab_pine.so libpython3.14.so libcrypto_python.so libssl_python.so libtl_replay_tape.so libtl_checkpoint_bind.so libflutter.so libapp.so; do
+            unzip -p "$name" "lib/arm64-v8a/$lib" > "$RUNNER_TEMP/preview-check.so"
+            readelf -h "$RUNNER_TEMP/preview-check.so" | grep -F AArch64
+          done
+          unzip -p "$name" assets/tl_runtime.zip > "$RUNNER_TEMP/preview-asset.zip"
+          asset_hash="$(sha256sum "$RUNNER_TEMP/preview-asset.zip" | cut -d' ' -f1)"
+          test "$asset_hash" = "$(unzip -p "$name" assets/tl_runtime.sha256 | tr -d '\r\n')"
+          sha256sum "$name" > "$name.sha256"
+          printf 'commit=%s\nbuild=%s\nrun=%s\nabi=arm64-v8a\nandroid_device_launched=false\n' "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ID" > build.txt
+          cat "$name.sha256" build.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TradeLab-Engineering-Preview-33-ARM64
+          path: ${{ runner.temp }}/TradeLab-Preview33
+          if-no-files-found: error
+          retention-days: 14

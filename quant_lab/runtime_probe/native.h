@@ -14,6 +14,7 @@ extern "C" {
 #endif
 
 struct tl_job;
+struct tl_replay;
 
 enum tl_status {
     TL_OK = 0,         /* Check the wire response's own "ok" before using it. */
@@ -41,6 +42,16 @@ TL_API int tl_job_cancel(struct tl_job *job);
 TL_API int tl_job_run(struct tl_job *job, const uint8_t *request, size_t size,
                       const uint8_t **output, size_t *output_size);
 TL_API void tl_job_free(struct tl_job *job);
+
+#ifdef TL_ENABLE_EMBEDDED_REPLAY
+/* Optional preview-only, in-process Replay state. No network, disk store or
+ * path can be enabled by requests. Join all calls before free. */
+TL_API struct tl_replay *tl_replay_new(void);
+TL_API int tl_replay_run(struct tl_replay *replay, struct tl_job *job,
+                         const uint8_t *request, size_t size,
+                         const uint8_t **output, size_t *output_size);
+TL_API void tl_replay_free(struct tl_replay *replay);
+#endif
 
 #ifdef __cplusplus
 }

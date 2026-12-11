@@ -325,11 +325,14 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                          runner=run_curl, pause=asyncio.sleep, deadline_policy="legacy",
                          recover_once=False, repair_gap_once=False, repair_rest_once=False,
                          repair_coverage_once=False, fast_first_rest=False, paired_snapshot=False,
-                         immediate_confirmed_close=False, repair_overflow_once=False):
+                         immediate_confirmed_close=False, repair_overflow_once=False,
+                         overlap_snapshot_setup=False):
     if immediate_confirmed_close and not recover_once:
         raise ValueError("immediate confirmed close requires the one-ticket recovery mode")
     if paired_snapshot and fast_first_rest:
         raise ValueError("paired snapshots require the unchanged REST setup cap")
+    if overlap_snapshot_setup and (paired_snapshot or fast_first_rest):
+        raise ValueError("overlapped setup requires separate REST requests and the unchanged setup cap")
     # Preserve Stage19 thresholds. Accept up to four independent holds in
     # this opt-in experiment only; no baseline default or source changes.
     rest_deadline(deadline_policy)
@@ -369,7 +372,7 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             first_budget_used = set()
             connection = connect if connect is not None else lambda: witnessed_websocket(symbols, wire)
 
-            async def snapshot(symbol):
+            async def fetch_snapshot(symbol):
                 if blocked.is_set():
                     raise RuntimeError("shared route restricted")
                 try:
@@ -380,7 +383,29 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                 except HTTPError as e:
                     if _provider_restriction(e):
                         blocked.set()
+                        if overlap_snapshot_setup:
+                            # A response can arrive before either consumer starts.
+                            # Fence all generations synchronously at observation.
+                            for gate in gates.values():
+                                gate.disconnect()
                     raise
+
+            # Race only setup on the same official endpoints, never plaintext or
+            # alternate routing. A captured result goes through the ordinary first
+            # sequence floor and live bridge; a stale response uses the existing
+            # second-attempt allowance rather than an extra request.
+            eager = ({s: asyncio.create_task(fetch_snapshot(s)) for s in gates}
+                     if overlap_snapshot_setup else {})
+            all_eager = tuple(eager.values())
+            overlap_started = clock()
+            claimed = {}
+
+            async def snapshot(symbol):
+                task = eager.pop(symbol, None)
+                if task is None:
+                    return await fetch_snapshot(symbol)
+                claimed[symbol] = round((clock() - overlap_started) * 1000, 3)
+                return await task
 
             options = {"catch_up": True} if recover_once else {}
             if repair_gap_once or repair_rest_once or repair_coverage_once or repair_overflow_once:
@@ -417,13 +442,22 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             finally:
                 if batch:
                     await batch.close()
+                for task in all_eager:
+                    if not task.done():
+                        task.cancel()
+                if all_eager:
+                    await asyncio.gather(*all_eager, return_exceptions=True)
             boundary = last_websocket_boundary(wire)
             if boundary == "websocket_redirect_refused":
                 blocked.set()
             return hold | {"actual_rest_transports": sorted(audit, key=lambda a: a["started_utc_ms"]),
                            "actual_websocket_milestones": wire,
                            "actual_websocket_last_boundary": boundary,
-                           "requested_hold_seconds": seconds}
+                           "requested_hold_seconds": seconds,
+                           **({"overlapped_snapshot_setup": {
+                               "claim_after_wire_start_ms": claimed,
+                               "unclaimed_symbols": len(eager),
+                           }} if overlap_snapshot_setup else {})}
 
         attempt_started = clock()
         hold = await one_attempt()
@@ -478,6 +512,7 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             "started_utc": started.isoformat(), "finished_utc": datetime.now(timezone.utc).isoformat(),
             "ordered_holds": reports, "forced_blackouts": blackouts, "symbols": gates_ok,
             "provider_or_proxy_restricted": blocked.is_set(), "live_trading": False,
+            **({"overlapped_snapshot_setup_probe": True} if overlap_snapshot_setup else {}),
             "rest_deadline_policy": deadline_policy,
             "first_rest_setup_probe": "7s_setup_same_route" if fast_first_rest else "disabled",
             "paired_rest_probe": "bounded_first_attempt" if paired_snapshot else "disabled",
@@ -525,6 +560,8 @@ def main():
                         help="experiment: skip the one-second pause only after a fenced, previously live close")
     parser.add_argument("--paired-rest-probe", action="store_true",
                         help="opt-in curl multi bootstrap after both first Spot events")
+    parser.add_argument("--overlap-snapshot-setup", action="store_true",
+                        help="opt-in start the first bounded official REST snapshot alongside WSS setup")
     a = parser.parse_args()
     if a.receipt.exists():
         parser.error("receipt must not already exist")
@@ -537,7 +574,8 @@ def main():
                                             fast_first_rest=a.fast_first_rest,
                                             paired_snapshot=a.paired_rest_probe,
                                             immediate_confirmed_close=a.immediate_confirmed_close,
-                                            repair_overflow_once=a.repair_subscription_overflow_once))
+                                            repair_overflow_once=a.repair_subscription_overflow_once,
+                                            overlap_snapshot_setup=a.overlap_snapshot_setup))
     except ValueError as exc:
         parser.error(str(exc))
     data = json.dumps(result, indent=2)
