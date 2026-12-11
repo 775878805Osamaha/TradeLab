@@ -52,7 +52,11 @@ void main() {
         title: 'Example',
         kind: PineLaneKind.indicator,
         source: script,
-        inputs: const {'4:6': false, 'Unrelated override': 'untouched'},
+        inputs: const {
+          '4:6': false,
+          'Toggle': true,
+          'Unrelated override': 'untouched',
+        },
       );
       final workspace = PineWorkspaceSnapshot([item]);
       PineWorkspaceScript? saved;
@@ -81,7 +85,7 @@ void main() {
       expect(
         find.text('Toggle'),
         findsNothing,
-      ); // Existing location override wins.
+      ); // Legacy title controls are manual.
       await tester.tap(find.byKey(edit));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(input), '2.5');
@@ -115,7 +119,7 @@ void main() {
         '4:6': false,
         'Unrelated override': 'untouched',
       });
-      expect(item.inputs.containsKey('Period'), isFalse);
+      expect(item.inputs.containsKey('3:7'), isFalse);
     },
   );
 }

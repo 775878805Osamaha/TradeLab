@@ -73,6 +73,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   late PineLaneKind _kind = widget.initial?.kind ?? PineLaneKind.indicator;
   late bool _enabled = widget.initial?.enabled ?? true;
   late Map<String, Object> _inputs = widget.initial?.inputs ?? {};
+  final _editedInputSites = <String, PineLiteralInput>{};
   late PineDiagnostic? _diagnostic = widget.diagnostic;
   String? _error;
   bool _transferringSource = false;
@@ -91,9 +92,14 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
 
   Future<void> _editInputs() async {
     final source = _source.text;
+    // A title override can affect another declaration with a computed title.
+    // Keep legacy title overrides in the manual editor; guided edits target
+    // precisely the site's compiler key.
     final definitions = discoverPineLiteralInputs(source)
-        .where((input) => !_inputs.containsKey(input.site) &&
-          (!_inputs.containsKey(input.title) || input.accepts(_inputs[input.title])))
+        .where((input) =>
+            !_inputs.containsKey(input.title) &&
+            (!_inputs.containsKey(input.site) ||
+                input.accepts(_inputs[input.site])))
         .toList(growable: false);
     final result = await showPreviewPanel<_PineInputsResult>(
       context,
@@ -108,6 +114,10 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
       setState(() {
         _enabled = result.enabled;
         _inputs = result.inputs;
+        for (final input in definitions) {
+          if (_inputs.containsKey(input.site))
+            _editedInputSites[input.site] = input;
+        }
       });
     }
   }
@@ -209,6 +219,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
       }
       setState(() {
         _inputs = {};
+        _editedInputSites.clear();
         _diagnostic = null;
         _error = null;
         _source.value = TextEditingValue(
@@ -310,6 +321,30 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     if (title == null || title.isEmpty || _source.text.trim().isEmpty) {
       setState(() => _error = 'أدخل اسم السكربت والكود قبل الحفظ.');
       return;
+    }
+    // Never silently retarget a positional override when source edits move
+    // a previously recognized declaration. Explicit manual removal repairs it.
+    final oldSites = {
+      for (final input
+          in discoverPineLiteralInputs(widget.initial?.source ?? ''))
+        input.site: input,
+      ..._editedInputSites,
+    };
+    final newSites = {
+      for (final input in discoverPineLiteralInputs(_source.text))
+        input.site: input,
+    };
+    for (final entry in oldSites.entries) {
+      if (!_inputs.containsKey(entry.key)) continue;
+      final replacement = newSites[entry.key];
+      if (replacement?.title != entry.value.title ||
+          replacement?.kind != entry.value.kind) {
+        _transferError(
+          'تغيّر موضع مدخل مخصّص. راجع تجاوزه اليدوي قبل الحفظ.',
+          'A customized input moved. Review its manual override before saving.',
+        );
+        return;
+      }
     }
     try {
       final result = PineWorkspaceScript(
@@ -514,7 +549,7 @@ class _PineGuidedOptionsState extends State<_PineGuidedOptions> {
     for (final input in widget.definitions)
       if (input.kind != PineLiteralInputKind.flag)
         input.title: TextEditingController(
-          text: (_inputs[input.title] ?? input.defaultValue).toString(),
+          text: (_inputs[input.site] ?? input.defaultValue).toString(),
         ),
   };
   String? _invalidTitle;
@@ -522,7 +557,7 @@ class _PineGuidedOptionsState extends State<_PineGuidedOptions> {
   void _finish() {
     final result = Map<String, Object>.of(_inputs);
     for (final input in widget.definitions) {
-      if (!result.containsKey(input.title) ||
+      if (!result.containsKey(input.site) ||
           input.kind == PineLiteralInputKind.flag) {
         continue;
       }
@@ -532,7 +567,7 @@ class _PineGuidedOptionsState extends State<_PineGuidedOptions> {
         setState(() => _invalidTitle = input.title);
         return;
       }
-      result[input.title] = parsed;
+      result[input.site] = parsed;
     }
     Navigator.pop(context, (inputs: result, enabled: _enabled));
   }
@@ -541,13 +576,13 @@ class _PineGuidedOptionsState extends State<_PineGuidedOptions> {
     final edited = Map<String, Object>.of(_inputs);
     for (final input in widget.definitions) {
       final field = _controllers[input.title];
-      if (edited.containsKey(input.title) && field != null) {
+      if (edited.containsKey(input.site) && field != null) {
         final parsed = input.parseField(field.text);
         if (parsed == null) {
           setState(() => _invalidTitle = input.title);
           return;
         }
-        edited[input.title] = parsed;
+        edited[input.site] = parsed;
       }
     }
     final result = await showDialog<_PineInputsResult>(
@@ -612,7 +647,7 @@ class _PineGuidedOptionsState extends State<_PineGuidedOptions> {
 
   Widget _input(PineLiteralInput input) {
     String l(String ar, String en) => previewLabel(context, ar, en);
-    final active = _inputs.containsKey(input.title);
+    final active = _inputs.containsKey(input.site);
     final flag = input.kind == PineLiteralInputKind.flag;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -630,15 +665,15 @@ class _PineGuidedOptionsState extends State<_PineGuidedOptions> {
             showLabel: true,
             onPressed: active || _inputs.length < 128
                 ? () => setState(() {
-                    _invalidTitle = null;
-                    if (active) {
-                      _inputs.remove(input.title);
-                      _controllers[input.title]?.text = input.defaultValue
-                          .toString();
-                    } else {
-                      _inputs[input.title] = input.defaultValue;
-                    }
-                  })
+                      _invalidTitle = null;
+                      if (active) {
+                        _inputs.remove(input.site);
+                        _controllers[input.title]?.text =
+                            input.defaultValue.toString();
+                      } else {
+                        _inputs[input.site] = input.defaultValue;
+                      }
+                    })
                 : null,
           ),
         ),
@@ -647,13 +682,13 @@ class _PineGuidedOptionsState extends State<_PineGuidedOptions> {
             alignment: AlignmentDirectional.centerStart,
             child: PreviewAction(
               key: ValueKey(('pine-input-value', input.title)),
-              label: _inputs[input.title] == true
+              label: _inputs[input.site] == true
                   ? l('صح', 'True')
                   : l('خطأ', 'False'),
               showLabel: true,
-              selected: _inputs[input.title] == true,
+              selected: _inputs[input.site] == true,
               onPressed: () => setState(
-                () => _inputs[input.title] = _inputs[input.title] != true,
+                () => _inputs[input.site] = _inputs[input.site] != true,
               ),
             ),
           ),
