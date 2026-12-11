@@ -65,44 +65,52 @@ void main() {
     },
   );
 
-  testWidgets('market chart fills bounded height without a Pine result', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Center(
-          child: SizedBox(
-            width: 320,
-            height: 400,
-            child: PineWorkspaceChart(
-              lanes: [],
-              historicalCandles: _rows,
-              fillAvailableSpace: true,
-              navigationWitness: true,
-              fullWitnessLabel: 'SYNTH:QA · 1m',
+  for (final volume in <double?>[null, 12]) {
+    testWidgets('bounded market chart protects OHLC, volume=$volume', (
+      tester,
+    ) async {
+      final candles = [
+        PineChartCandle(
+          TradeCandle(105, 120, 100, 115, sourceVolume: volume),
+          0,
+          60000,
+        ),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 320,
+              height: 400,
+              child: PineWorkspaceChart(
+                lanes: const [],
+                historicalCandles: candles,
+                fillAvailableSpace: true,
+                navigationWitness: true,
+                fullWitnessLabel: 'SYNTH:QA · 1m',
+              ),
             ),
           ),
         ),
-      ),
-    );
-    expect(tester.takeException(), isNull);
-    final paints = tester.widgetList<CustomPaint>(find.byType(CustomPaint));
-    final painter = paints
-        .map((p) => p.painter)
-        .whereType<PineWorkspaceCandlePainter>()
-        .single;
-    final y = painter.scale.prepareYForFrame();
-    expect(
-      y(120),
-      greaterThan(66),
-      reason: 'top wick clears reserved OHLC band',
-    );
-    expect(y(100), lessThan(painter.scale.height));
-    expect(
-      tester.getSize(find.byType(PineWorkspaceChart)),
-      const Size(320, 400),
-    );
-  });
+      );
+      expect(tester.takeException(), isNull);
+      final paints = tester.widgetList<CustomPaint>(find.byType(CustomPaint));
+      final painter = paints
+          .map((p) => p.painter)
+          .whereType<PineWorkspaceCandlePainter>()
+          .single;
+      final y = painter.scale.prepareYForFrame();
+      // Compact OHLC has a 51px band before the optional volume row. Both
+      // layouts must leave at least 4px of extra breathing space above wicks.
+      final bandPlusGap = volume == null ? 55.0 : 70.0;
+      expect(y(120), greaterThanOrEqualTo(bandPlusGap - 1e-9));
+      expect(y(100), lessThan(painter.scale.height));
+      expect(
+        tester.getSize(find.byType(PineWorkspaceChart)),
+        const Size(320, 400),
+      );
+    });
+  }
 }
 
 List<Object?> _plotVisual(String title, int value, Object? color) => [
