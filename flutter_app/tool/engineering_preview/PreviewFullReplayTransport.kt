@@ -28,21 +28,35 @@ internal class PreviewFullReplayTransport(private val context: Context,
     private val reader = Executors.newSingleThreadExecutor()
     private var current: Lease? = null
     private var closed = false
+    private var installing = false
+    private var unconfirmedWorker: IBinder? = null
 
     private inner class Lease(val launchReply: MethodChannel.Result) {
         val generation: String = UUID.randomUUID().toString()
         val inbound = ParcelFileDescriptor.createPipe()
-        val outbound = ParcelFileDescriptor.createPipe()
+        val outbound = try {
+            ParcelFileDescriptor.createPipe()
+        } catch (e: Exception) {
+            inbound.forEach { runCatching { it.close() } }
+            throw e
+        }
         val input = ParcelFileDescriptor.AutoCloseInputStream(outbound[0]).buffered()
         val output = ParcelFileDescriptor.AutoCloseOutputStream(inbound[1])
         var attached = false
         var ready = false
-        var reading = false
-        var writing = false
-        val timeout = Runnable { failed(this) }
+        var retiring = false
+        var pendingRead: MethodChannel.Result? = null
+        var pendingWrite: MethodChannel.Result? = null
+        var closeReply: MethodChannel.Result? = null
+        var worker: IBinder? = null
+        val death = IBinder.DeathRecipient { main.post { workerDied(this) }; Unit }
+        val timeout = Runnable { retire(this) }
+        val closeDeadline = Runnable { finishRetirement(this, confirmed = false) }
         val acknowledgement = Messenger(Handler(Looper.getMainLooper()) { reply ->
-            if (current !== this || reply.what != PreviewFullReplayService.START_ACK ||
-                reply.sendingUid != android.os.Process.myUid() || ready) {
+            if (current !== this || retiring || reply.what != PreviewFullReplayService.START_ACK ||
+                reply.sendingUid != android.os.Process.myUid() || ready ||
+                runCatching { reply.data.getString(PreviewFullReplayService.GENERATION) }
+                    .getOrNull() != generation) {
                 false
             } else {
                 if (reply.arg1 == 1) {
@@ -50,37 +64,48 @@ internal class PreviewFullReplayTransport(private val context: Context,
                     main.removeCallbacks(timeout)
                     launchReply.success(generation)
                 } else {
-                    failed(this)
+                    retire(this)
                 }
                 true
             }
         })
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, remote: IBinder) {
-                if (current !== this@Lease) return
+                if (current !== this@Lease || retiring || worker != null) return
                 try {
+                    remote.linkToDeath(death, 0)
+                    worker = remote
                     Messenger(remote).send(Message.obtain(null, PreviewFullReplayService.START).apply {
                         replyTo = acknowledgement
                         data = Bundle().apply {
+                            putString(PreviewFullReplayService.GENERATION, generation)
                             putParcelable("in", inbound[0])
                             putParcelable("out", outbound[1])
                         }
                     })
                     inbound[0].close()
                     outbound[1].close()
-                } catch (_: Exception) { failed(this@Lease) }
+                } catch (_: Exception) { retire(this@Lease) }
             }
-            override fun onServiceDisconnected(name: ComponentName) { failed(this@Lease) }
-            override fun onNullBinding(name: ComponentName) { failed(this@Lease) }
-            override fun onBindingDied(name: ComponentName) { failed(this@Lease) }
+            override fun onServiceDisconnected(name: ComponentName) { workerDied(this@Lease) }
+            override fun onNullBinding(name: ComponentName) { workerDied(this@Lease) }
+            override fun onBindingDied(name: ComponentName) { workerDied(this@Lease) }
         }
 
-        fun closeQuietly() {
-            main.removeCallbacks(timeout)
+        fun dropPipes() {
             // Close the file descriptors rather than the buffered stream. A
             // blocked read holds the buffered stream monitor.
             inbound.forEach { runCatching { it.close() } }
             outbound.forEach { runCatching { it.close() } }
+        }
+
+        fun releaseDeathWatch() {
+            worker?.let { runCatching { it.unlinkToDeath(death, 0) } }
+            worker = null
+        }
+
+        fun unbind(keepDeathWatch: Boolean) {
+            if (!keepDeathWatch) releaseDeathWatch()
             if (attached) {
                 attached = false
                 runCatching { context.unbindService(connection) }
@@ -91,11 +116,57 @@ internal class PreviewFullReplayTransport(private val context: Context,
     private fun denied(reply: MethodChannel.Result) {
         reply.error("PREVIEW_FULL_REPLAY_UNAVAILABLE", null, null)
     }
-    private fun failed(lease: Lease) {
+    private fun workerDied(lease: Lease) {
+        if (unconfirmedWorker != null && unconfirmedWorker === lease.worker) {
+            unconfirmedWorker = null
+            lease.releaseDeathWatch()
+        }
+        retire(lease, alreadyDead = true)
+    }
+
+    private fun retire(lease: Lease, alreadyDead: Boolean = false) {
+        if (current !== lease) return
+        if (lease.retiring) {
+            if (alreadyDead) finishRetirement(lease, confirmed = true)
+            return
+        }
+        lease.retiring = true
+        main.removeCallbacks(lease.timeout)
+        val read = lease.pendingRead
+        val write = lease.pendingWrite
+        lease.pendingRead = null
+        lease.pendingWrite = null
+        lease.dropPipes()
+        read?.success(null)
+        if (write != null) denied(write)
+        if (!lease.ready) denied(lease.launchReply)
+        val worker = lease.worker
+        if (alreadyDead || worker == null || !worker.isBinderAlive) {
+            finishRetirement(lease, confirmed = true)
+            return
+        }
+        runCatching {
+            Messenger(worker).send(Message.obtain(null, PreviewFullReplayService.STOP).apply {
+                replyTo = lease.acknowledgement
+                data.putString(PreviewFullReplayService.GENERATION, lease.generation)
+            })
+        }
+        // Do not acknowledge a reusable service before death is observed.
+        // Bound this method independently of the Dart close fallback.
+        main.postDelayed(lease.closeDeadline, 1500)
+    }
+
+    private fun finishRetirement(lease: Lease, confirmed: Boolean) {
         if (current !== lease) return
         current = null
-        lease.closeQuietly()
-        if (!lease.ready) denied(lease.launchReply)
+        if (!confirmed) unconfirmedWorker = lease.worker
+        main.removeCallbacks(lease.closeDeadline)
+        lease.unbind(keepDeathWatch = !confirmed)
+        val reply = lease.closeReply
+        lease.closeReply = null
+        if (reply != null) {
+            if (confirmed) reply.success(null) else denied(reply)
+        }
     }
 
     fun handle(call: MethodCall, reply: MethodChannel.Result) {
@@ -106,8 +177,14 @@ internal class PreviewFullReplayTransport(private val context: Context,
             "send" -> send(call, reply)
             "close" -> {
                 val lease = current
-                if (lease != null && call.arguments == lease.generation) failed(lease)
-                reply.success(null)
+                if (lease == null || call.arguments != lease.generation) {
+                    reply.success(null)
+                } else if (lease.closeReply != null) {
+                    denied(reply)
+                } else {
+                    lease.closeReply = reply
+                    retire(lease)
+                }
             }
             else -> reply.notImplemented()
         }
@@ -125,23 +202,27 @@ internal class PreviewFullReplayTransport(private val context: Context,
         }.getOrDefault(false)
 
     private fun launch(call: MethodCall, reply: MethodChannel.Result) {
-        if (current != null || call.arguments != null || !supported()) return denied(reply)
+        if (current != null || installing || unconfirmedWorker?.isBinderAlive == true ||
+            call.arguments != null || !supported()) return denied(reply)
+        unconfirmedWorker = null
         val lease = try { Lease(reply) } catch (_: Exception) { return denied(reply) }
         current = lease
         main.postDelayed(lease.timeout, 15000)
+        installing = true
         writer.execute {
             val installed = try {
                 installRuntime()
                 true
             } catch (_: Exception) { false } catch (_: LinkageError) { false }
             main.post {
-                if (current !== lease) return@post
-                if (!installed) { failed(lease); return@post }
+                installing = false
+                if (current !== lease || lease.retiring) return@post
+                if (!installed) { retire(lease); return@post }
                 lease.attached = try {
                     context.bindService(Intent(context, PreviewFullReplayService::class.java),
                         lease.connection, Context.BIND_AUTO_CREATE)
                 } catch (_: Exception) { false }
-                if (!lease.attached) failed(lease)
+                if (!lease.attached) retire(lease)
             }
         }
     }
@@ -149,8 +230,8 @@ internal class PreviewFullReplayTransport(private val context: Context,
     private fun receive(call: MethodCall, reply: MethodChannel.Result) {
         val lease = current
         if (lease == null || call.arguments != lease.generation ||
-            !lease.ready || lease.reading) return denied(reply)
-        lease.reading = true
+            !lease.ready || lease.retiring || lease.pendingRead != null) return denied(reply)
+        lease.pendingRead = reply
         reader.execute {
             val line = try {
                 val out = ByteArrayOutputStream()
@@ -164,9 +245,10 @@ internal class PreviewFullReplayTransport(private val context: Context,
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(out.toByteArray())).toString()
             } catch (_: Exception) { null }
             main.post {
-                lease.reading = false
-                reply.success(if (current === lease) line else null)
-                if (line == null) failed(lease)
+                if (current !== lease || lease.retiring || lease.pendingRead !== reply) return@post
+                lease.pendingRead = null
+                reply.success(line)
+                if (line == null) retire(lease)
             }
         }
     }
@@ -176,11 +258,11 @@ internal class PreviewFullReplayTransport(private val context: Context,
         val args = call.arguments as? Map<*, *> ?: return denied(reply)
         val line = args["line"] as? String ?: return denied(reply)
         if (lease == null || args.keys != setOf("generation", "line") ||
-            args["generation"] != lease.generation || !lease.ready || lease.writing ||
+            args["generation"] != lease.generation || !lease.ready || lease.retiring || lease.pendingWrite != null ||
             line.length > 1023 || line.contains('\r') || line.contains('\n')) return denied(reply)
         val bytes = (line + "\n").toByteArray(Charsets.UTF_8)
         if (bytes.size > 1024) return denied(reply)
-        lease.writing = true
+        lease.pendingWrite = reply
         writer.execute {
             val success = try {
                 lease.output.write(bytes)
@@ -188,16 +270,17 @@ internal class PreviewFullReplayTransport(private val context: Context,
                 true
             } catch (_: Exception) { false }
             main.post {
-                lease.writing = false
-                if (success && current === lease) reply.success(null)
-                else { denied(reply); failed(lease) }
+                if (current !== lease || lease.retiring || lease.pendingWrite !== reply) return@post
+                lease.pendingWrite = null
+                if (success) reply.success(null)
+                else { denied(reply); retire(lease) }
             }
         }
     }
 
     override fun close() {
         closed = true
-        current?.let { failed(it) }
+        current?.let { retire(it) }
         reader.shutdown()
         writer.shutdown()
     }

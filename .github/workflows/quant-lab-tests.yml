@@ -36,7 +36,7 @@ jobs:
         working-directory: quant_lab
         env:
           TRADELAB_TEST_FULL_SYNTHETIC_IPC: '1'
-        run: python -m unittest -v replay_lab.test_full_context_ipc runtime_probe.test_forever_synthetic_stage35 runtime_probe.test_preview34_full_replay_host_gate
+        run: python -m unittest -v replay_lab.test_full_context_ipc runtime_probe.test_forever_synthetic_stage35 runtime_probe.test_preview34_full_replay_host_gate runtime_probe.test_preview34_host_preflight
       - name: Verify opt-in tape and the Termux source package on the Linux host
         run: |
           set -euo pipefail

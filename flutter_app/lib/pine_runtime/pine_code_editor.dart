@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../engineering_preview/preview34_ui.dart';
 import 'pine_models.dart';
 
 enum _TokenKind {
@@ -17,8 +18,8 @@ enum _TokenKind {
 
 typedef _Token = ({int start, int end, _TokenKind kind});
 
-/// Lexical presentation and local, curated completion only. The worker
-/// remains the authority for syntax, overloads, and version compatibility.
+/// Lexical presentation and conservative, local completion. The worker
+/// remains the authority for syntax, scopes, overloads, and versions.
 class PineSourceController extends TextEditingController {
   PineSourceController({super.text});
 
@@ -117,6 +118,18 @@ class PineSourceController extends TextEditingController {
   String? _cached;
   List<_Token> _tokens = const [];
   List<int> _lineStarts = const [0];
+  List<({String name, int visibleAt})>? _declarations;
+
+  // Only a narrow, unindented, single-line declaration. Omitting ambiguous
+  // declarations is intentional: these hints are not compiler symbol data.
+  static final _globalAssignment = RegExp(
+    r'^(?:(?:var|varip|const|simple|series) +)*(?:(?:int|float|bool|string|color) +)?'
+    r'([A-Za-z_][A-Za-z0-9_]*)[ \t]*=(?!=|>)[ \t]*(?!//)[^ \t\r\n]',
+  );
+
+  static final _continues = RegExp(
+    r'(?:[-+*/%=:?,&|<>.^!~]|(?:^|\W)(?:and|or|not))$',
+  );
 
   static bool _identifier(int ch) =>
       (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) || ch == 95;
@@ -130,6 +143,7 @@ class PineSourceController extends TextEditingController {
     _cached = source;
     _lineStarts = [0];
     _tokens = [];
+    _declarations = null;
     bool newline(int ch) => ch == 10 || ch == 13;
 
     for (var i = 0; i < source.length;) {
@@ -191,6 +205,64 @@ class PineSourceController extends TextEditingController {
     }
   }
 
+  List<({String name, int visibleAt})> _discoverDeclarations() {
+    final source = text;
+    final declarations = <({String name, int visibleAt})>[];
+    final expectedClosers = <int>[];
+    var tokenIndex = 0;
+    var balanced = true;
+    for (var line = 0; line + 1 < _lineStarts.length; line++) {
+      final start = _lineStarts[line];
+      final next = _lineStarts[line + 1];
+      final topLevel = balanced && expectedClosers.isEmpty;
+      var codeEnd = next;
+      var quoteClosed = true;
+      for (var pos = start; pos < next;) {
+        while (tokenIndex < _tokens.length && _tokens[tokenIndex].end <= pos) {
+          tokenIndex++;
+        }
+        if (tokenIndex < _tokens.length && _tokens[tokenIndex].start == pos) {
+          // Strings, comments, and identifier text cannot change grouping.
+          final token = _tokens[tokenIndex];
+          if (token.kind == _TokenKind.comment ||
+              token.kind == _TokenKind.directive)
+            codeEnd = token.start;
+          if (token.kind == _TokenKind.string &&
+              (token.end - token.start < 2 ||
+                  source.codeUnitAt(token.start) !=
+                      source.codeUnitAt(token.end - 1))) {
+            quoteClosed = false;
+          }
+          pos = token.end;
+          continue;
+        }
+        switch (source.codeUnitAt(pos++)) {
+          case 40: // (
+            expectedClosers.add(41);
+          case 91: // [
+            expectedClosers.add(93);
+          case 41:
+          case 93:
+            if (expectedClosers.isEmpty ||
+                expectedClosers.removeLast() != source.codeUnitAt(pos - 1)) {
+              balanced = false;
+            }
+        }
+      }
+      if (topLevel && balanced && quoteClosed && expectedClosers.isEmpty) {
+        final content = source.substring(start, codeEnd).trimRight();
+        final match = _continues.hasMatch(content)
+            ? null
+            : _globalAssignment.firstMatch(content);
+        final name = match?.group(1);
+        if (name != null && !_keywords.contains(name)) {
+          declarations.add((name: name, visibleAt: next));
+        }
+      }
+    }
+    return declarations;
+  }
+
   int get lineCount {
     _lex();
     return _lineStarts.length;
@@ -250,14 +322,27 @@ class PineSourceController extends TextEditingController {
   List<String> get suggestions {
     final target = _completionTarget();
     if (target == null) return const [];
-    return _builtins
-        .where(
-          (entry) =>
-              entry.startsWith(target.prefix) &&
-              entry != text.substring(target.start, target.end),
-        )
-        .take(maxSuggestions)
-        .toList(growable: false);
+    final existing = text.substring(target.start, target.end);
+    final suggestions = <String>{};
+    bool add(String item) {
+      if (item != existing && item.startsWith(target.prefix)) {
+        suggestions.add(item);
+      }
+      return suggestions.length == maxSuggestions;
+    }
+
+    if (!target.prefix.contains('.')) {
+      final declarations = _declarations ??= _discoverDeclarations();
+      for (final declaration in declarations.reversed) {
+        if (declaration.visibleAt <= target.start && add(declaration.name)) {
+          return suggestions.toList(growable: false);
+        }
+      }
+    }
+    for (final builtin in _builtins) {
+      if (add(builtin)) break;
+    }
+    return suggestions.toList(growable: false);
   }
 
   /// Replaces just the token at the caret, including a partial suffix. No
@@ -824,9 +909,10 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                     for (final item in suggestions)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: ActionChip(
+                        child: PreviewAction(
                           key: ValueKey('pine-completion-' + item),
-                          label: Text(item, textDirection: TextDirection.ltr),
+                          label: item,
+                          showLabel: true,
                           onPressed: () {
                             widget.controller.applySuggestion(item);
                             _focus.requestFocus();

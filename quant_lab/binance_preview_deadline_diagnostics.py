@@ -144,6 +144,7 @@ def probe(symbols, *, runner=subprocess.run):
             row = project_curl(result.returncode, result.stdout, result.stderr)
         except (FileNotFoundError, subprocess.TimeoutExpired):
             return {"symbols": symbols, "started_utc": started.isoformat(),
+                    "finished_utc": datetime.now(timezone.utc).isoformat(),
                     "outcome": "curl_not_completed", "transport": None}
         ended = datetime.now(timezone.utc)
         outcome, ages = "unverified_transport", {}

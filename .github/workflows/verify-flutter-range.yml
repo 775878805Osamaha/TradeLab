@@ -78,7 +78,8 @@ jobs:
             --dart-define="TRADELAB_SYNTH_REPLAY_PYTHON=$(command -v python)" \
             --dart-define="TRADELAB_SYNTH_REPLAY_QUANT_ROOT=$(realpath ../quant_lab)" \
             test/preview34_full_replay_ipc_test.dart test/pine_preview_native_scope_test.dart \
-            test/pine_chart_surface_ownership_test.dart test/pine_guided_inputs_test.dart
+            test/pine_chart_surface_ownership_test.dart test/pine_guided_inputs_test.dart \
+            test/pine_gesture_inertia_lifecycle_test.dart test/pine_local_completion_test.dart test/preview34_market_snapshot_test.dart
       - name: Verify isolated Pine overlay pixels and gesture pass-through
         env:
           TRADELAB_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/pine-visual-evidence

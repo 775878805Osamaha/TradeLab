@@ -55,8 +55,8 @@ final class PreviewSpotStats {
     http.Client? client,
     DateTime Function()? clock,
     this.timeout = const Duration(seconds: 8),
-  })  : _client = client ?? http.Client(),
-        _clock = clock ?? DateTime.now;
+  }) : _client = client ?? http.Client(),
+       _clock = clock ?? DateTime.now;
   final http.Client _client;
   final DateTime Function() _clock;
   final Duration timeout;
@@ -71,16 +71,17 @@ final class PreviewSpotStats {
     }
     final abort = Completer<void>();
     _inFlight.add(abort);
-    final request = http.AbortableRequest(
-      'GET',
-      Uri.https('data-api.binance.vision', '/api/v3/ticker/24hr', {
-        'symbol': symbol,
-      }),
-      abortTrigger: abort.future,
-    )
-      ..followRedirects = false
-      ..headers['accept'] = 'application/json'
-      ..headers['cache-control'] = 'no-cache';
+    final request =
+        http.AbortableRequest(
+            'GET',
+            Uri.https('data-api.binance.vision', '/api/v3/ticker/24hr', {
+              'symbol': symbol,
+            }),
+            abortTrigger: abort.future,
+          )
+          ..followRedirects = false
+          ..headers['accept'] = 'application/json'
+          ..headers['cache-control'] = 'no-cache';
     try {
       return await _read(request, symbol).timeout(timeout);
     } finally {
@@ -123,6 +124,59 @@ final class PreviewSpotStats {
   }
 }
 
+enum PreviewMarketSort { listed, symbol, price, change }
+
+/// The clock and symbol identity are checked exactly once per rendered table.
+/// Sort comparisons never depend on a live clock or retry a quote read.
+List<({TradeSymbol symbol, PreviewMarketStat? stat})> previewMarketSnapshot(
+  Iterable<TradeSymbol> symbols,
+  Map<String, PreviewMarketStat> quotes,
+  int sampledAt, {
+  required PreviewMarketSort sort,
+  required bool descending,
+}) {
+  final rows = symbols.map((symbol) {
+    final quote = quotes[symbol.code];
+    final stat =
+        symbol.source == TradeSource.binance &&
+            quote != null &&
+            quote.symbol == symbol.code &&
+            quote.closeTime > 0 &&
+            quote.last.isFinite &&
+            quote.last > 0 &&
+            quote.changePercent.isFinite &&
+            quote.changePercent >= -100 &&
+            quote.freshAt(sampledAt)
+        ? quote
+        : null;
+    return (symbol: symbol, stat: stat);
+  }).toList();
+  if (sort != PreviewMarketSort.listed) {
+    rows.sort((a, b) {
+      final ac = a.symbol.code, bc = b.symbol.code;
+      final x = a.stat, y = b.stat;
+      if (sort != PreviewMarketSort.symbol && (x == null || y == null)) {
+        if (x == null && y == null) return ac.compareTo(bc);
+        return x == null ? 1 : -1;
+      }
+      final order = switch (sort) {
+        PreviewMarketSort.symbol => ac.compareTo(bc),
+        PreviewMarketSort.price => x!.last.compareTo(y!.last),
+        PreviewMarketSort.change => x!.changePercent.compareTo(
+          y!.changePercent,
+        ),
+        PreviewMarketSort.listed => 0,
+      };
+      return order == 0
+          ? ac.compareTo(bc)
+          : descending
+          ? -order
+          : order;
+    });
+  }
+  return List.unmodifiable(rows);
+}
+
 const _english = {
   'XAUUSD': 'Gold / US Dollar',
   'EURUSD': 'Euro / US Dollar',
@@ -152,31 +206,37 @@ bool previewMatches(TradeSymbol symbol, String query) {
     symbol.code,
     symbol.title,
     _english[symbol.code] ?? '',
-    previewVenue(symbol)
+    previewVenue(symbol),
   ].any((x) => x.toLowerCase().contains(needle));
 }
 
 class PreviewMarketFilters extends StatelessWidget {
-  const PreviewMarketFilters(
-      {super.key, required this.selected, required this.onSelect});
+  const PreviewMarketFilters({
+    super.key,
+    required this.selected,
+    required this.onSelect,
+  });
   final InstrumentKind? selected;
   final ValueChanged<InstrumentKind?> onSelect;
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [
-          for (final kind in <InstrumentKind?>[
-            null,
-            InstrumentKind.crypto,
-            InstrumentKind.forex,
-            InstrumentKind.gold
-          ])
-            PreviewAction(
-                key: ValueKey('market-filter-${kind?.name ?? 'all'}'),
-                label: previewKind(context, kind),
-                showLabel: true,
-                selected: selected == kind,
-                onPressed: () => onSelect(kind)),
-        ]),
-      );
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      children: [
+        for (final kind in <InstrumentKind?>[
+          null,
+          InstrumentKind.crypto,
+          InstrumentKind.forex,
+          InstrumentKind.gold,
+        ])
+          PreviewAction(
+            key: ValueKey('market-filter-${kind?.name ?? 'all'}'),
+            label: previewKind(context, kind),
+            showLabel: true,
+            selected: selected == kind,
+            onPressed: () => onSelect(kind),
+          ),
+      ],
+    ),
+  );
 }

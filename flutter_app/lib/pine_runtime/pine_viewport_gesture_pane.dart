@@ -79,7 +79,7 @@ final class PineViewportGesturePane extends StatefulWidget {
 }
 
 final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late ChartViewport _viewport = widget.initialViewport;
   late ChartPriceScale? _manualPrice = widget.witnessStyle?.initialPrice;
   ChartTouchGesture? _plotGesture;
@@ -199,6 +199,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   ChartViewport? _flingStart;
   int _flingCount = 0;
   double _flingWidth = 0;
+  // A muted ticker still accumulates elapsed simulation time. Stop its
+  // simulation so returning to this pane cannot jump the viewport.
+  bool _tickerVisible = true;
+  int _flingEpoch = 0;
   bool _multitouch = false;
   bool _cancelled = false;
   bool _movedHorizontally = false;
@@ -218,15 +222,20 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
   void _stopFling() {
     if (_flingStart == null) return;
+    _flingEpoch++;
     _flingStart = null;
     _fling.stop();
   }
 
   void _startFling(double velocity, Size size, int count) {
-    if ((MediaQuery.maybeOf(context)?.disableAnimations ?? false) ||
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (!_tickerVisible ||
+        (lifecycle != null && lifecycle != AppLifecycleState.resumed) ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false) ||
         !velocity.isFinite ||
         velocity.abs() < 120 ||
         count <= 1) return;
+    final epoch = ++_flingEpoch;
     _flingStart = _viewport;
     _flingWidth = size.width;
     _flingCount = count;
@@ -234,13 +243,40 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         .animateWith(
           FrictionSimulation(.075, 0, velocity.clamp(-4000.0, 4000.0)),
         )
-        .whenCompleteOrCancel(() => _flingStart = null);
+        .whenCompleteOrCancel(() {
+      if (epoch == _flingEpoch) _flingStart = null;
+    });
   }
 
   final _inspection = ValueNotifier<({int index, double price})?>(null);
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickerVisible = TickerMode.of(context);
+    if (!_tickerVisible) _stopFling();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _stopFling();
+  }
+
+  @override
+  void deactivate() {
+    _stopFling();
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _fling.dispose();
     _inspection.dispose();
     super.dispose();
