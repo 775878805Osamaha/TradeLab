@@ -91,6 +91,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 150)));
+    // Settle the bounded worker-reap grace period on the widget fake clock.
+    // Giving process I/O wall time alone does not advance this timer.
+    await tester.pump(const Duration(seconds: 3));
     expect(find.byKey(const Key('preview34-full-context-pane')), findsNothing);
     expect(find.byType(PineWorkspaceChart), findsNothing);
   });
