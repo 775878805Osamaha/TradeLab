@@ -143,7 +143,9 @@ jobs:
           cd "$out"
           "$sdk/apksigner" verify --verbose --print-certs --min-sdk-version 33 "$name" | tee signing.txt
           "$sdk/aapt" dump badging "$name" | tee badging.txt
-          grep -F "package: name='com.tradelab.engineeringpreview34' versionCode='$GITHUB_RUN_NUMBER' versionName='0.34.0'" badging.txt
+          # Flutter's split-per-ABI output adds 2 * 1000 for arm64-v8a.
+          version_code=$((2000 + GITHUB_RUN_NUMBER))
+          grep -F "package: name='com.tradelab.engineeringpreview34' versionCode='$version_code' versionName='0.34.0'" badging.txt
           grep -Fx "application-label:'TradeLab Engineering Preview 34'" badging.txt
           grep -Fx "sdkVersion:'24'" badging.txt
           grep -Ex "native-code: 'arm64-v8a'[[:space:]]*" badging.txt
@@ -187,8 +189,8 @@ jobs:
           PY
           sha256sum "$name" | tee "$name.sha256"
           {
-            printf 'commit=%s\nsource_commit=%s\nversion=0.34.0\nbuild=%s\nrun=%s\napplication_id=com.tradelab.engineeringpreview34\nabi=arm64-v8a\nmode=profile\nandroid_device_launched=false\n' \
-              "$GITHUB_SHA" "$(head -n 1 "$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview/build-request-34.txt")" "$GITHUB_RUN_NUMBER" "$GITHUB_RUN_ID"
+            printf 'commit=%s\nsource_commit=%s\nversion=0.34.0\nbuild=%s\nandroid_version_code=%s\nrun=%s\napplication_id=com.tradelab.engineeringpreview34\nabi=arm64-v8a\nmode=profile\nandroid_device_launched=false\n' \
+              "$GITHUB_SHA" "$(head -n 1 "$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview/build-request-34.txt")" "$GITHUB_RUN_NUMBER" "$version_code" "$GITHUB_RUN_ID"
             flutter --version
           } | tee build.txt
       - uses: actions/upload-artifact@v4
