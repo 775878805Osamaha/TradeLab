@@ -87,6 +87,11 @@ void main() {
         containsAll(['touch_to_present_us', 'display_presented_fps']),
       );
       expect(report['memory']['worker_rss_bytes'], isNull);
+      expect(report['presentation'], {
+        'display_presented_fps': null,
+        'dropped_frames': null,
+        'touch_to_present_us': null,
+      });
       expect(
         report.keys,
         unorderedEquals([
@@ -97,6 +102,7 @@ void main() {
           'window_us',
           'engine_frames',
           'memory',
+          'presentation',
           'unavailable',
         ]),
       );
