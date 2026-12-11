@@ -87,7 +87,8 @@ class PriceOrder:
                 raise PriceOrderError("same-tick marketable stop-limit inspection is unsupported")
         if self.activated_bar is not None:
             _index(self.activated_bar)
-            if self.kind != "stop_limit" or self.activated_bar < self.submitted_bar:
+            if ((self.kind == "stop" and self.activated_bar != self.submitted_bar)
+                    or self.kind == "limit" or self.activated_bar < self.submitted_bar):
                 raise PriceOrderError("invalid stop-limit activation state")
 
 
@@ -148,6 +149,15 @@ def _standalone_limit_threshold(order, policy):
                      "limit verification threshold")
 
 
+def triggered_stop_fill_price(order, tick_price, policy):
+    """Apply adverse tick slippage to a standalone stop's actual fill tick."""
+    sign = 1 if order.side == "buy" else -1
+    price = tick_price + sign * policy.stop_slippage_ticks * policy.tick_size
+    if price <= 0:
+        raise PriceOrderError("slippage produced nonpositive stop fill")
+    return price
+
+
 def _model_path(order, bar, extremes, policy, verification_threshold):
     pending = order
     events = []
@@ -169,10 +179,7 @@ def _model_path(order, bar, extremes, policy, verification_threshold):
                 # during the rest of this monotonic move through the stop.
             else:
                 if not is_limit:
-                    sign = 1 if order.side == "buy" else -1
-                    crossed += sign * policy.stop_slippage_ticks * policy.tick_size
-                    if crossed <= 0:
-                        raise PriceOrderError("slippage produced nonpositive stop fill")
+                    crossed = triggered_stop_fill_price(order, crossed, policy)
                 events.append(PriceEvent(order.id, bar.index, "fill", phase, order.side,
                                          crossed, order.quantity))
                 return PriceMatch(None, tuple(events))
@@ -197,6 +204,12 @@ def match_price_order(order, bar, policy=PricePolicy()):
     if order.activated_bar is not None and bar.index <= order.activated_bar:
         raise PriceOrderError("cannot replay already-simulated trigger bar")
     _check_ticks(policy, bar.open, bar.high, bar.low, bar.close, order.stop, order.limit)
+    if order.kind == "stop" and order.activated_bar is not None:
+        # Already triggered at the confirmed submission close. The order is
+        # a market instruction now, even if the next open gaps back.
+        price = triggered_stop_fill_price(order, bar.open, policy)
+        return PriceMatch(None, (PriceEvent(order.id, bar.index, "fill", "open",
+                                            order.side, price, order.quantity),))
     threshold = _standalone_limit_threshold(order, policy)
     if threshold is not None and _eligible(order.side, "limit", bar.open, threshold):
         # The intrabar rule is documented; opening prints already through the

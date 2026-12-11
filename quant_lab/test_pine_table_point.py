@@ -75,6 +75,23 @@ class TableTests(unittest.TestCase):
             self.call("get_cell", table, 1, 1)
         self.assertEqual([e["action"] for e in self.store.events], ["new"])
 
+    def test_keyword_error_precedence_and_table_state_remain_stable(self):
+        table = self.new()
+        self.call("cell", table, 0, 0, text="committed")
+        before, events = self.store.inspect(table), self.store.events
+        for args, kwargs, error in (
+            ((table, 0), {}, "missing argument: row"),
+            ((table, 0), {"column": 1}, "unknown or duplicate argument: column"),
+            ((table, 0, 0, "text"), {"width": float("inf")}, "width must be a finite Pine number"),
+            ((table, 0, 0, "text"), {"text_size": 0}, "invalid integer text_size"),
+            ((table, 0, 0, "text"), {"text_size": True}, "invalid text_size"),
+        ):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaisesRegex(PineTablePointError, error):
+                    self.call("cell", *args, **kwargs)
+                self.assertEqual(self.store.inspect(table), before)
+                self.assertEqual(self.store.events, events)
+
     def test_snapshot_clone_event_json_and_stale_ids_after_rollback(self):
         first = self.new()
         self.call("cell", first, 0, 0, "Committed")

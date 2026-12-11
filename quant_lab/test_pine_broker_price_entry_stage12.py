@@ -113,7 +113,7 @@ class PriceEntryTests(unittest.TestCase):
 
     def test_fail_closed_profile_and_no_bracket_attachment_before_fill(self):
         b = self.broker_at_submission()
-        for args, pattern in [({"stop": 99}, "marketable stop"),
+        for args, pattern in [({"stop": 100}, "marketable stop"),
                               ({"limit": 101}, "marketable limit"),
                               ({"stop": 108, "limit": 108}, "marketable stop-limit"),
                               ({"limit": "99.995"}, "instrument ticks")]:

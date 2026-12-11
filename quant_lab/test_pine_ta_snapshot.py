@@ -33,6 +33,16 @@ class TransactionalTASnapshot(TestCase):
         cloned.other["mutable"].append(20)
         self.assertEqual(call.other, {"mutable": [17]})
 
+    def test_unknown_cycles_resolve_to_the_new_call_and_preserve_order(self):
+        source = DynamicExtremaCall("lowest")
+        source.other = {"owner": source, "samples": source.values}
+        snapshot = snapshot_ta(source)
+        self.assertEqual(tuple(vars(snapshot)), tuple(vars(source)))
+        self.assertIs(snapshot.other["owner"], snapshot)
+        self.assertIs(snapshot.other["samples"], snapshot.values)
+        self.assertIsNot(snapshot.other, source.other)
+        self.assertIsNot(snapshot.values, source.values)
+
     def test_nested_smoothers_and_macd(self):
         scenarios = (
             (TAStatisticsCall("dmi"), lambda v: (v+1, v-1, v, 14, 14)),

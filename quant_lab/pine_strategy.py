@@ -18,7 +18,7 @@ from math import ulp
 
 from pine_equity_sizing import EquityPercentSizing
 from pine_margin import MarginError, MarginEvent, MarginPolicy, MarginState, liquidation, state
-from pine_price_orders import HistoricalBar, PriceOrder, PriceOrderError, PricePolicy, match_price_order
+from pine_price_orders import HistoricalBar, PriceOrder, PriceOrderError, PricePolicy, match_price_order, triggered_stop_fill_price
 
 D = Decimal
 
@@ -484,11 +484,15 @@ class PineBroker:
             fill = self._execute_pending(index, price, "close")
         if self._price_entry is not None:
             entry = self._price_entry
-            just_activated = (entry.kind == "stop_limit" and entry.submitted_bar == index
-                              and entry.activated_bar is None
-                              and self._activate_passive_limit(entry, index, price))
-            if self.config.process_orders_on_close and not just_activated:
-                fill = self._match_close_price_entry(index, price) or fill
+            if (entry.kind == "stop" and entry.submitted_bar == index
+                    and (self._mark - entry.stop) * (1 if entry.side == "buy" else -1) > 0):
+                fill = self._activate_standalone_stop(entry, index, price) or fill
+            else:
+                just_activated = (entry.kind == "stop_limit" and entry.submitted_bar == index
+                                  and entry.activated_bar is None
+                                  and self._activate_passive_limit(entry, index, price))
+                if self.config.process_orders_on_close and not just_activated:
+                    fill = self._match_close_price_entry(index, price) or fill
         self._mark, self._active = price, False
         return fill
 
@@ -558,9 +562,9 @@ class PineBroker:
         s = self._price(stop) if stop is not None else None
         l = self._price(limit) if limit is not None else None
         if s is not None and (self._mark-s)*sign >= 0:
-            if (l is None or previous is not None or (self._mark-s)*sign == 0
-                    or (self._mark-l)*sign <= 0):
-                raise PineBrokerError("marketable stop at submission is unsupported except a new stop-limit with a strictly passive limit")
+            if (previous is not None or (self._mark-s)*sign == 0
+                    or (l is not None and (self._mark-l)*sign <= 0)):
+                raise PineBrokerError("marketable stop requires a new strictly better stop and, when supplied, a passive limit")
         if s is None and not self.config.process_orders_on_close and (l >= self._mark if sign > 0 else l <= self._mark):
             raise PineBrokerError("marketable limit at submission is unsupported")
         kind = "stop_limit" if s is not None and l is not None else "stop" if s is not None else "limit"
@@ -581,6 +585,24 @@ class PineBroker:
             raise PineBrokerError(str(err)) from err
         self._price_entry = order
         return True
+
+    def _activate_standalone_stop(self, order, index, price):
+        """Once triggered, a standalone stop cannot revert to a resting stop."""
+        if price != self._mark:
+            raise PineBrokerError("marketable stop on the close tick needs the confirmed close mark")
+        if not self.config.process_orders_on_close:
+            self._price_entry = replace(order, activated_bar=index)
+            return None
+        try:
+            adjusted = triggered_stop_fill_price(order, price, PricePolicy(
+                self.config.tick_size, self.config.slippage_ticks))
+        except PriceOrderError as err:
+            raise PineBrokerError(str(err)) from err
+        sign = 1 if order.side == "buy" else -1
+        fill = self._apply_fill(MarketOrder(order.id, "entry", sign, order.quantity, order.submitted_bar),
+                                index, adjusted, "close")
+        self._price_entry = None
+        return fill
 
     def _activate_passive_limit(self, order, index, price):
         """A better-priced stop activates its passive limit at evaluation close."""

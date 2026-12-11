@@ -14,6 +14,7 @@ from binance_live_smoke import MAX_BYTES, ms_now
 from binance_network_diagnostics import classify, observed_phase_durations, redact_phase_trace
 from binance_stability import SnapshotProxyRefusal, _provider_restriction, probe_parameters, summarize
 from spot_feed import SpotDepthGate
+from binance_snapshot_batch import SnapshotBatch, paired_depth
 
 
 # Both options retain the same 11 s DNS/TCP/tunnel/TLS cap. The
@@ -103,6 +104,42 @@ def project_curl(code, out, trace):
     }
 
 
+def parse_depth_response(row, body, symbol, depth, connect_seconds, total_seconds):
+    """Same restriction, byte, and JSON gate for isolated and paired curl."""
+    url = f"https://data-api.binance.vision/api/v3/depth?symbol={symbol}&limit={depth}"
+    code = row["curl_exit"]
+    row["deadline_evidence"] = deadline_evidence(row, connect_seconds, total_seconds)
+    http, tunnel = row["http_status"], row["connect_status"]
+    retry_after = {"Retry-After": "observed"} if row["retry_after_observed"] else {}
+    if tunnel and not 200 <= tunnel < 300:
+        # Treat any explicit proxy refusal as a restriction. Use
+        # the original tunnel status for reporting, never reroute.
+        raise SnapshotProxyRefusal(url, tunnel, "proxy refused", retry_after, None)
+    if http and (not 200 <= http < 300 or retry_after):
+        raise HTTPError(url, http, "snapshot response refused", retry_after, None)
+    if code == 28:
+        raise TimeoutError("official snapshot deadline")
+    if code != 0 or http != 200 or row["phase"] != "https_response_ok":
+        raise ValueError("official snapshot transport failed")
+    with body.open("rb") as data:
+        payload = data.read(MAX_BYTES+1)
+    if len(payload) > MAX_BYTES:
+        raise ValueError("official snapshot exceeded body limit")
+    decode_started = monotonic()
+    try:
+        snapshot = json.loads(payload, object_pairs_hook=_strict_keys)
+        if type(snapshot) is not dict:
+            raise ValueError("invalid snapshot envelope")
+    except (ValueError, RecursionError) as exc:
+        row["snapshot_body"] = "invalid_json_object"
+        raise ValueError("invalid official snapshot JSON object") from exc
+    row["snapshot_body"] = "unique_json_object"
+    row["json_decode_wall_ms"] = round((monotonic()-decode_started)*1000, 3)
+    # The quote synchronizer, not this transport, validates the
+    # depth schema, book coverage, sequence continuity and staleness.
+    return snapshot
+
+
 async def attributed_snapshot(symbol, depth, audit, *, runner=run_curl, deadline_policy="legacy",
                               fast_first=False):
     """Observe the exact official request used by the live order-book gate."""
@@ -129,36 +166,7 @@ async def attributed_snapshot(symbol, depth, audit, *, runner=run_curl, deadline
             code, out, trace = await runner(args)
             row["subprocess_wall_ms"] = round((monotonic()-process_started)*1000, 3)
             row |= project_curl(code, out, trace)
-            row["deadline_evidence"] = deadline_evidence(row, connect_seconds, total_seconds)
-            http, tunnel = row["http_status"], row["connect_status"]
-            retry_after = {"Retry-After": "observed"} if row["retry_after_observed"] else {}
-            if tunnel and not 200 <= tunnel < 300:
-                # Treat any explicit proxy refusal as a restriction. Use
-                # the original tunnel status for reporting, never reroute.
-                raise SnapshotProxyRefusal(url, tunnel, "proxy refused", retry_after, None)
-            if http and (not 200 <= http < 300 or retry_after):
-                raise HTTPError(url, http, "snapshot response refused", retry_after, None)
-            if code == 28:
-                raise TimeoutError("official snapshot deadline")
-            if code != 0 or http != 200 or row["phase"] != "https_response_ok":
-                raise ValueError("official snapshot transport failed")
-            with body.open("rb") as data:
-                payload = data.read(MAX_BYTES+1)
-            if len(payload) > MAX_BYTES:
-                raise ValueError("official snapshot exceeded body limit")
-            decode_started = monotonic()
-            try:
-                snapshot = json.loads(payload, object_pairs_hook=_strict_keys)
-                if type(snapshot) is not dict:
-                    raise ValueError("invalid snapshot envelope")
-            except (ValueError, RecursionError) as exc:
-                row["snapshot_body"] = "invalid_json_object"
-                raise ValueError("invalid official snapshot JSON object") from exc
-            row["snapshot_body"] = "unique_json_object"
-            row["json_decode_wall_ms"] = round((monotonic()-decode_started)*1000, 3)
-            # The quote synchronizer, not this transport, validates the
-            # depth schema, book coverage, sequence continuity and staleness.
-            return snapshot
+            return parse_depth_response(row, body, symbol, depth, connect_seconds, total_seconds)
     except asyncio.CancelledError:
         row["cancelled"] = True
         raise
@@ -274,7 +282,9 @@ def _recoverable_shared_hold(hold, count):
 async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                          runner=run_curl, pause=asyncio.sleep, deadline_policy="legacy",
                          recover_once=False, repair_gap_once=False, repair_rest_once=False,
-                         repair_coverage_once=False, fast_first_rest=False):
+                         repair_coverage_once=False, fast_first_rest=False, paired_snapshot=False):
+    if paired_snapshot and fast_first_rest:
+        raise ValueError("paired snapshots require the unchanged REST setup cap")
     # Preserve Stage19 thresholds. Accept up to four independent holds in
     # this opt-in experiment only; no baseline default or source changes.
     rest_deadline(deadline_policy)
@@ -333,8 +343,32 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                 options["repair_rest"] = True
             if repair_coverage_once:
                 options["repair_coverage"] = True
-            hold = await combined_hold(gates, seconds, connect=connection, snapshot=snapshot,
-                                       blocked=blocked, **options)
+            batch = None
+            if paired_snapshot and len(symbols) == 2:
+                async def pair(joined):
+                    if blocked.is_set():
+                        raise RuntimeError("shared route restricted")
+                    limits = rest_deadline(deadline_policy)
+                    outcomes = await paired_depth(joined, depth, audit, runner=runner,
+                                                   project=project_curl, parse=parse_depth_response,
+                                                   validate=subscription_names, ms_now=ms_now,
+                                                   max_bytes=MAX_BYTES, connect_seconds=limits[0],
+                                                   total_seconds=limits[1], policy=deadline_policy)
+                    for outcome in outcomes.values():
+                        if isinstance(outcome, Exception) and _provider_restriction(outcome):
+                            blocked.set()
+                            # One observed refusal fences the entire batch,
+                            # including a successful peer result.
+                            return dict.fromkeys(joined, outcome)
+                    return outcomes
+                batch = SnapshotBatch(symbols, snapshot, pair)
+            try:
+                hold = await combined_hold(gates, seconds, connect=connection,
+                                           snapshot=batch.get if batch else snapshot,
+                                           blocked=blocked, **options)
+            finally:
+                if batch:
+                    await batch.close()
             boundary = last_websocket_boundary(wire)
             if boundary == "websocket_redirect_refused":
                 blocked.set()
@@ -391,6 +425,7 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             "provider_or_proxy_restricted": blocked.is_set(), "live_trading": False,
             "rest_deadline_policy": deadline_policy,
             "first_rest_setup_probe": "7s_setup_same_route" if fast_first_rest else "disabled",
+            "paired_rest_probe": "bounded_first_attempt" if paired_snapshot else "disabled",
             **({"recovery_policy": "private_catchup_and_one_same_route_reacquisition",
                 "reacquisitions_attempted": sum("recovery_attempt" in r for r in reports),
                 "all_wire_attempts_passed": (not recovered and
@@ -425,6 +460,8 @@ def main():
                         help="opt-in shared repair ticket after safe snapshot coverage fencing")
     parser.add_argument("--fast-first-rest", action="store_true",
                         help="experiment: 7s setup on the first per-symbol attempt only")
+    parser.add_argument("--paired-rest-probe", action="store_true",
+                        help="opt-in curl multi bootstrap after both first Spot events")
     a = parser.parse_args()
     if a.receipt.exists():
         parser.error("receipt must not already exist")
@@ -434,7 +471,8 @@ def main():
                                             recover_once=a.recover_once, repair_gap_once=a.repair_gap_once,
                                             repair_rest_once=a.repair_transient_rest_once,
                                             repair_coverage_once=a.repair_snapshot_coverage_once,
-                                            fast_first_rest=a.fast_first_rest))
+                                            fast_first_rest=a.fast_first_rest,
+                                            paired_snapshot=a.paired_rest_probe))
     except ValueError as exc:
         parser.error(str(exc))
     data = json.dumps(result, indent=2)

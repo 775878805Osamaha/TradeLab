@@ -54,7 +54,11 @@ def snapshot_ta(call):
             window = kind in (SeriesCall, DynamicExtremaCall) and "values" in v.__dict__
             if window:
                 own(v.__dict__["values"], scalar_window=True)
-            result.__dict__.update((name, own(value)) for name, value in v.__dict__.items())
+            data = v.__dict__.copy()
+            for name, value in data.items():
+                if type(value) not in _ATOMIC:
+                    data[name] = own(value)
+            result.__dict__ = data
             return result
         return deepcopy(v, memo)
 

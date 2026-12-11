@@ -112,10 +112,15 @@ def _bind(args, kwargs, names, required=(), defaults=None):
         if key in supplied or key not in names:
             raise PineTablePointError(f"unknown or duplicate argument: {key}")
         supplied[key] = value
-    missing = [key for key in required if key not in supplied]
-    if missing:
-        raise PineTablePointError(f"missing argument: {missing[0]}")
-    return {**(defaults or {}), **supplied}
+    # Report the first missing required field without building a list.
+    for key in required:
+        if key not in supplied:
+            raise PineTablePointError(f"missing argument: {key}")
+    if not defaults:
+        return supplied
+    data = defaults.copy()
+    data.update(supplied)
+    return data
 
 
 def _point_value(key, value):
@@ -252,20 +257,28 @@ _ENUMS = {
 }
 
 
+_VALIDATION_KIND = {
+    "width": 1, "height": 1, "frame_width": 2, "border_width": 2,
+    "text": 3, "tooltip": 3, "bgcolor": 4, "text_color": 4,
+    "frame_color": 4, "border_color": 4, "force_overlay": 6,
+    **dict.fromkeys(_ENUMS, 5),
+}
+
 def _validate(values):
     for key, value in values.items():
-        if key in {"width", "height"}:
+        kind = _VALIDATION_KIND.get(key)
+        if kind == 1:
             _number(value, key)
             if not 0 <= value <= 100:
                 raise PineTablePointError(f"{key} must be in 0..100")
-        elif key in {"frame_width", "border_width"}:
+        elif kind == 2:
             _integer(value, key)
             if not 0 <= value <= 1000:
                 raise PineTablePointError(f"{key} must be in 0..1000")
-        elif key in {"text", "tooltip"}:
+        elif kind == 3:
             if type(value) is not str or len(value) > 8192:
                 raise PineTablePointError(f"{key} must be a string of at most 8192 characters")
-        elif key in {"bgcolor", "text_color", "frame_color", "border_color"}:
+        elif kind == 4:
             if value is not None and not (
                 type(value) is int and 0 <= value <= 0xFFFFFFFF
                 or type(value) is str and _COLOR.fullmatch(value)
@@ -274,10 +287,10 @@ def _validate(values):
         elif key == "text_size" and type(value) is int:
             if not 1 <= value <= 1000:
                 raise PineTablePointError("invalid integer text_size")
-        elif key in _ENUMS:
+        elif kind == 5:
             if type(value) is not str or value not in _ENUMS[key]:
                 raise PineTablePointError(f"invalid {key}")
-        elif key == "force_overlay" and type(value) is not bool:
+        elif kind == 6 and type(value) is not bool:
             raise PineTablePointError("force_overlay must be bool")
 
 

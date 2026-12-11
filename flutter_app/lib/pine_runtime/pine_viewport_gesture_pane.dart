@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 
 import '../chart/chart_viewport.dart';
@@ -74,8 +74,13 @@ final class _PineViewportGesturePaneState
   bool _drawing = false;
   PineWitnessAnchor? _pending;
   List<PineWitnessTrend> _drawings = const [];
-  int? _inspectionIndex;
-  double? _inspectionPrice;
+  final _inspection = ValueNotifier<({int index, double price})?>(null);
+
+  @override
+  void dispose() {
+    _inspection.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant PineViewportGesturePane oldWidget) {
@@ -109,8 +114,7 @@ final class _PineViewportGesturePaneState
   void _reset() {
     _viewport = widget.initialViewport;
     _manualPrice = null;
-    _inspectionIndex = null;
-    _inspectionPrice = null;
+    _inspection.value = null;
     _pending = null;
     _endGesture();
   }
@@ -133,15 +137,14 @@ final class _PineViewportGesturePaneState
       plotWidth: plotSize.width,
       candleCount: widget.candles.length,
     );
-    _inspectionIndex = pick.index;
-    _inspectionPrice = pick.index != null ? scale.price(point.dy) : null;
+    final index = pick.index;
+    final price = scale.price(point.dy);
+    _inspection.value = index != null && price.isFinite
+        ? (index: index, price: price)
+        : null;
   }
 
   void _tap(Offset point, Size plot, ChartPriceScale scale) {
-    if (!_drawing) {
-      _inspect(point, plot, scale);
-      return;
-    }
     if (!point.isFinite || !(Offset.zero & plot).contains(point)) return;
     final next = PineWitnessTrend.pick(
       point,
@@ -234,18 +237,19 @@ final class _PineViewportGesturePaneState
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onDoubleTap: _drawing ? null : () => setState(_reset),
-        onTapUp: (details) =>
-            setState(() => _tap(details.localPosition, plotSize, scale)),
+        onTapUp: (details) {
+          if (_drawing) {
+            setState(() => _tap(details.localPosition, plotSize, scale));
+          } else {
+            _inspect(details.localPosition, plotSize, scale);
+          }
+        },
         onLongPressStart: !widget.drawingWitness || _drawing
             ? null
-            : (detail) => setState(
-                () => _inspect(detail.localPosition, plotSize, scale),
-              ),
+            : (detail) => _inspect(detail.localPosition, plotSize, scale),
         onLongPressMoveUpdate: !widget.drawingWitness || _drawing
             ? null
-            : (detail) => setState(
-                () => _inspect(detail.localPosition, plotSize, scale),
-              ),
+            : (detail) => _inspect(detail.localPosition, plotSize, scale),
         onScaleStart: (details) {
           final p = details.localFocalPoint;
           _kind = p.dy >= plotSize.height
@@ -389,16 +393,34 @@ final class _PineViewportGesturePaneState
                 ),
               IgnorePointer(
                 child: CustomPaint(
+                  key: const ValueKey('pine-witness-rulers'),
                   painter: _Rulers(
                     plotSize,
                     _viewport,
                     scale,
                     count,
                     Theme.of(context).colorScheme,
-                    _inspectionIndex,
-                    _inspectionPrice,
                     _axisTimes,
                     Theme.of(context).textTheme.labelSmall,
+                  ),
+                ),
+              ),
+              // Inspecting a point must not rebuild widgets or lay out every
+              // ruler label on each pointer sample. Only this overlay repaints.
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: RepaintBoundary(
+                    child: CustomPaint(
+                      key: const ValueKey('pine-witness-crosshair'),
+                      painter: _Crosshair(
+                        _inspection,
+                        plotSize,
+                        _viewport,
+                        scale,
+                        count,
+                        Theme.of(context).colorScheme.primary,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -586,8 +608,6 @@ final class _Rulers extends CustomPainter {
     this.scale,
     this.count,
     this.colors,
-    this.inspectionIndex,
-    this.inspectionPrice,
     this.axisTimes,
     this.labelStyle,
   );
@@ -596,8 +616,6 @@ final class _Rulers extends CustomPainter {
   final ChartPriceScale scale;
   final int count;
   final ColorScheme colors;
-  final int? inspectionIndex;
-  final double? inspectionPrice;
   final List<int> axisTimes;
   final TextStyle? labelStyle;
 
@@ -679,21 +697,6 @@ final class _Rulers extends CustomPainter {
         PineViewportGesturePane.priceWidth - 6,
       );
     }
-    final ix = inspectionIndex;
-    final price = inspectionPrice;
-    if (ix == null || price == null || ix >= count) return;
-    final x = viewport.chartX(
-      index: ix,
-      candleCount: count,
-      plotWidth: plot.width,
-    );
-    final y = scale.y(price);
-    if (!(Offset.zero & plot).contains(Offset(x, y))) return;
-    final focus = Paint()
-      ..color = colors.primary
-      ..strokeWidth = 1;
-    canvas.drawLine(Offset(x, 0), Offset(x, plot.height), focus);
-    canvas.drawLine(Offset(0, y), Offset(plot.width, y), focus);
   }
 
   @override
@@ -704,9 +707,56 @@ final class _Rulers extends CustomPainter {
       count != old.count ||
       colors != old.colors ||
       labelStyle != old.labelStyle ||
-      !identical(axisTimes, old.axisTimes) ||
-      inspectionIndex != old.inspectionIndex ||
-      inspectionPrice != old.inspectionPrice;
+      !identical(axisTimes, old.axisTimes);
+}
+
+final class _Crosshair extends CustomPainter {
+  _Crosshair(
+    this.inspection,
+    this.plot,
+    this.viewport,
+    this.scale,
+    this.count,
+    this.color,
+  ) : super(repaint: inspection);
+
+  final ValueListenable<({int index, double price})?> inspection;
+  final Size plot;
+  final ChartViewport viewport;
+  final ChartPriceScale scale;
+  final int count;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final target = inspection.value;
+    if (target == null || target.index >= count) return;
+    final x = viewport.chartX(
+      index: target.index,
+      candleCount: count,
+      plotWidth: plot.width,
+    );
+    final y = scale.y(target.price);
+    final bounds = Offset.zero & plot;
+    if (!bounds.contains(Offset(x, y))) return;
+    final focus = Paint()
+      ..color = color
+      ..strokeWidth = 1;
+    canvas.save();
+    canvas.clipRect(bounds);
+    canvas.drawLine(Offset(x, 0), Offset(x, plot.height), focus);
+    canvas.drawLine(Offset(0, y), Offset(plot.width, y), focus);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _Crosshair old) =>
+      plot != old.plot ||
+      viewport != old.viewport ||
+      scale != old.scale ||
+      count != old.count ||
+      color != old.color ||
+      !identical(inspection, old.inspection);
 }
 
 /// Session-local annotation, based on the same transform used for candles.
