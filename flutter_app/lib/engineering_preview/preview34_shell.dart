@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../data/market_api.dart';
 import '../data/tradelab_data.dart';
 import '../data/watchlist_controller.dart';
 import 'preview34_chart_screen.dart';
 import 'preview34_ui.dart';
+import 'preview34_market_table.dart';
 
 class Preview34Shell extends StatefulWidget {
   const Preview34Shell({
@@ -16,14 +16,14 @@ class Preview34Shell extends StatefulWidget {
     required this.locale,
     required this.onLocale,
     this.marketLoader,
-    this.quoteLoader,
+    this.statsLoader,
   });
   final bool dark;
   final ValueChanged<bool> onDark;
   final Locale locale;
   final ValueChanged<Locale> onLocale;
   final PreviewMarketLoader? marketLoader;
-  final Future<MarketQuote> Function(String)? quoteLoader;
+  final Future<PreviewMarketStat> Function(String)? statsLoader;
   @override
   State<Preview34Shell> createState() => _Preview34ShellState();
 }
@@ -33,8 +33,8 @@ class _Preview34ShellState extends State<Preview34Shell> {
   final _symbol = ValueNotifier<TradeSymbol?>(null);
   int _tab = 1;
   bool _immersive = false;
-  final _market = MarketApi();
-  final _quotes = <String, MarketQuote>{};
+  final _market = PreviewSpotStats();
+  final _quotes = <String, PreviewMarketStat>{};
   Timer? _quoteExpiry;
   bool _quoting = false;
 
@@ -50,10 +50,10 @@ class _Preview34ShellState extends State<Preview34Shell> {
         symbol,
       ) async {
         try {
-          final quote =
-              await (widget.quoteLoader ?? _market.binanceQuote)(symbol.code)
-                  .timeout(const Duration(seconds: 8));
-          quote.assertFresh(nowMs: DateTime.now().millisecondsSinceEpoch);
+          final quote = await (widget.statsLoader ?? _market.load)(symbol.code)
+              .timeout(const Duration(seconds: 8));
+          if (quote.symbol != symbol.code ||
+              !quote.freshAt(DateTime.now().millisecondsSinceEpoch)) return;
           if (mounted) setState(() => _quotes[symbol.code] = quote);
         } on Object {
           // A failed symbol never suppresses a healthy independent quote.
@@ -177,7 +177,7 @@ class Preview34Markets extends StatefulWidget {
     required this.onSelected,
   });
   final WatchlistController watch;
-  final Map<String, MarketQuote> quotes;
+  final Map<String, PreviewMarketStat> quotes;
   final bool refreshing;
   final VoidCallback onRefresh;
   final ValueChanged<TradeSymbol> onSelected;
@@ -188,103 +188,241 @@ class Preview34Markets extends StatefulWidget {
 class _Preview34MarketsState extends State<Preview34Markets> {
   bool _only = false;
   String _query = '';
+  InstrumentKind? _category;
+  String _sort = 'listed';
+  bool _descending = false;
+
+  void _order(String selected) => setState(() {
+        _descending = selected == _sort ? !_descending : selected != 'symbol';
+        _sort = selected;
+      });
+
+  Future<void> _menu() async {
+    final choice = await showPreviewPanel<String>(
+      context,
+      previewLabel(context, 'ترتيب قائمة المراقبة', 'Watchlist order'),
+      Builder(
+          builder: (panel) => Column(children: [
+                for (final item in [
+                  (
+                    'listed',
+                    previewLabel(panel, 'ترتيب القائمة', 'Listed order')
+                  ),
+                  ('symbol', previewLabel(panel, 'الرمز', 'Symbol')),
+                  ('price', previewLabel(panel, 'آخر سعر', 'Last price')),
+                  (
+                    'change',
+                    previewLabel(panel, 'التغير خلال 24 ساعة', '24h change')
+                  ),
+                ])
+                  PreviewRow(
+                      title: item.$2,
+                      onTap: () => Navigator.pop(panel, item.$1)),
+              ])),
+    );
+    if (mounted && choice != null) _order(choice);
+  }
+
+  PreviewMarketStat? _value(TradeSymbol symbol) {
+    final value = widget.quotes[symbol.code];
+    return value != null && value.freshAt(DateTime.now().millisecondsSinceEpoch)
+        ? value
+        : null;
+  }
+
+  int _compare(TradeSymbol a, TradeSymbol b) {
+    final qa = _value(a), qb = _value(b);
+    if (_sort == 'price' || _sort == 'change') {
+      if (qa == null || qb == null) {
+        return qa == null && qb == null
+            ? a.code.compareTo(b.code)
+            : qa == null
+                ? 1
+                : -1;
+      }
+    }
+    final score = switch (_sort) {
+      'symbol' => a.code.compareTo(b.code),
+      'price' => qa!.last.compareTo(qb!.last),
+      'change' => qa!.changePercent.compareTo(qb!.changePercent),
+      _ => 0,
+    };
+    return score == 0
+        ? a.code.compareTo(b.code)
+        : _descending
+            ? -score
+            : score;
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
-    final l = (String ar, String en) => previewLabel(context, ar, en);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 16),
-                child: Text(
-                  l('قائمة المراقبة', 'Watchlist'),
-                  style: TextStyle(
-                    fontSize: 22,
-                    color: p.ink,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            PreviewAction(
-              label: l('تحديث الأسعار', 'Refresh quotes'),
-              icon: Icons.refresh,
-              onPressed: widget.refreshing ? null : widget.onRefresh,
-            ),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 5),
-          child: PreviewSearch(
-            label: l('ابحث عن رمز', 'Search symbols'),
-            onChanged: (value) => setState(() => _query = value),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Row(
-            children: [
-              PreviewAction(
-                label: l('الكل', 'All'),
-                showLabel: true,
-                selected: !_only,
-                onPressed: () => setState(() => _only = false),
-              ),
-              PreviewAction(
-                label: l('المفضلة', 'Favorites'),
-                showLabel: true,
-                selected: _only,
-                onPressed: () => setState(() => _only = true),
-              ),
-            ],
-          ),
-        ),
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
         Expanded(
+            child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 16),
+                child: Text(l('قائمة المراقبة', 'Watchlist'),
+                    style: TextStyle(
+                        fontSize: 22,
+                        color: p.ink,
+                        fontWeight: FontWeight.w700)))),
+        PreviewAction(
+            label: l('الفرز', 'Sort'),
+            icon: Icons.more_horiz,
+            onPressed: _menu),
+        PreviewAction(
+            label: l('تحديث الأسعار', 'Refresh quotes'),
+            icon: Icons.refresh,
+            onPressed: widget.refreshing ? null : widget.onRefresh),
+      ]),
+      Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: PreviewSearch(
+              label: l('ابحث عن رمز', 'Search symbols'),
+              onChanged: (value) => setState(() => _query = value))),
+      Row(children: [
+        Expanded(
+            child: PreviewMarketFilters(
+                selected: _category,
+                onSelect: (v) => setState(() => _category = v))),
+        PreviewAction(
+            label: l('المفضلة', 'Favorites'),
+            icon: _only ? Icons.star : Icons.star_border,
+            selected: _only,
+            onPressed: () => setState(() => _only = !_only)),
+      ]),
+      DecoratedBox(
+          decoration:
+              BoxDecoration(border: Border(bottom: BorderSide(color: p.line))),
+          child: Row(children: [
+            const SizedBox(width: 40),
+            Expanded(
+                child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _header(l('الرمز', 'Symbol'), 'symbol'))),
+            SizedBox(width: 90, child: _header(l('آخر سعر', 'Last'), 'price')),
+            SizedBox(
+                width: 72, child: _header(l('تغيّر 24س', '24h %'), 'change')),
+          ])),
+      Expanded(
           child: AnimatedBuilder(
-            animation: widget.watch,
-            builder: (context, _) {
-              final visible = widget.watch.visible(
-                query: _query,
-                favoritesOnly: _only,
-              );
-              if (visible.isEmpty)
-                return Center(child: Text(l('لا توجد رموز', 'No symbols')));
-              return ListView.builder(
-                itemCount: visible.length,
-                itemBuilder: (context, index) {
-                  final symbol = visible[index];
-                  // Never show unverified cached prices: this contract checks source
-                  // and freshness; the previous compact watchlist used raw maps.
-                  final quote = widget.quotes[symbol.code];
-                  final price = quote?.bid;
-                  final active = widget.watch.isFavorite(symbol.code);
-                  return PreviewRow(
-                    key: ValueKey('market-${symbol.code}'),
-                    title: symbol.code,
-                    subtitle:
-                        '${symbol.source == TradeSource.binance ? 'Binance' : 'cTrader'} · ${price == null ? l('لا سعر حديث', 'No fresh quote') : 'Bid ${price.toStringAsFixed(2)}'}',
-                    onTap: () => widget.onSelected(symbol),
-                    trailing: PreviewAction(
-                      label: active
-                          ? l('إزالة من المفضلة', 'Remove favorite')
-                          : l('إضافة إلى المفضلة', 'Add favorite'),
-                      icon: active ? Icons.star : Icons.star_border,
-                      selected: active,
-                      onPressed: () => widget.watch.toggleFavorite(symbol.code),
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-        ),
-      ],
-    );
+              animation: widget.watch,
+              builder: (context, _) {
+                final visible = widget.watch
+                    .visible(favoritesOnly: _only, category: _category)
+                    .where((s) => previewMatches(s, _query))
+                    .toList();
+                if (_sort != 'listed') visible.sort(_compare);
+                if (visible.isEmpty)
+                  return Center(child: Text(l('لا توجد رموز', 'No symbols')));
+                return ListView.builder(
+                    itemCount: visible.length,
+                    itemBuilder: (context, index) {
+                      final symbol = visible[index],
+                          stat = _value(visible[index]);
+                      final change = stat?.changePercent;
+                      final favorite = widget.watch.isFavorite(symbol.code);
+                      final changeText = change == null
+                          ? '—'
+                          : '${change > 0 ? '+' : ''}${change.toStringAsFixed(2)}%';
+                      return DecoratedBox(
+                        decoration: BoxDecoration(
+                            border: Border(bottom: BorderSide(color: p.line))),
+                        child: Row(children: [
+                          PreviewAction(
+                              size: 40,
+                              label: favorite
+                                  ? l('إزالة من المفضلة', 'Remove favorite')
+                                  : l('إضافة إلى المفضلة', 'Add favorite'),
+                              icon: favorite ? Icons.star : Icons.star_border,
+                              selected: favorite,
+                              onPressed: () =>
+                                  widget.watch.toggleFavorite(symbol.code)),
+                          Expanded(
+                              child: Semantics(
+                                  button: true,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => widget.onSelected(symbol),
+                                    child: SizedBox(
+                                        height: 48,
+                                        child: Row(children: [
+                                          Expanded(
+                                              child: Column(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment.center,
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                Text(symbol.code,
+                                                    key: ValueKey(
+                                                        'market-${symbol.code}'),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    textDirection:
+                                                        TextDirection.ltr,
+                                                    style: TextStyle(
+                                                        color: p.ink,
+                                                        fontWeight:
+                                                            FontWeight.w700)),
+                                                Text(previewVenue(symbol),
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: TextStyle(
+                                                        color: p.muted,
+                                                        fontSize: 11)),
+                                              ])),
+                                          _metric(
+                                              stat?.last.toStringAsFixed(2) ??
+                                                  '—',
+                                              90,
+                                              p.ink),
+                                          _metric(
+                                              changeText,
+                                              72,
+                                              change == null || change == 0
+                                                  ? p.muted
+                                                  : change > 0
+                                                      ? (Theme.of(context)
+                                                                  .brightness ==
+                                                              Brightness.dark
+                                                          ? const Color(
+                                                              0xff57d1a9)
+                                                          : const Color(
+                                                              0xff00775f))
+                                                      : (Theme.of(context)
+                                                                  .brightness ==
+                                                              Brightness.dark
+                                                          ? const Color(
+                                                              0xffff8e95)
+                                                          : const Color(
+                                                              0xffb72336))),
+                                        ])),
+                                  ))),
+                        ]),
+                      );
+                    });
+              })),
+    ]);
   }
+
+  Widget _header(String label, String id) => PreviewAction(
+      label: id == _sort ? '$label ${_descending ? '↓' : '↑'}' : label,
+      showLabel: true,
+      onPressed: () => _order(id));
+
+  Widget _metric(String value, double width, Color ink) => SizedBox(
+      width: width,
+      child: Center(
+          child: Text(value,
+              textDirection: TextDirection.ltr,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: ink, fontSize: 12))));
 }
 
 class _Preferences extends StatelessWidget {

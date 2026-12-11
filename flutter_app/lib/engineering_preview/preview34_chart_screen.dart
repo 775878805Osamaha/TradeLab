@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../data/market_api.dart';
 import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_models.dart';
+import '../pine_runtime/pine_embedded_index_report.dart';
 import '../pine_runtime/pine_preview_diagnostics.dart';
 import '../pine_runtime/pine_replay_playback.dart';
 import '../pine_runtime/pine_workspace.dart';
@@ -67,6 +68,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   TradeSymbol _symbol = tradeSymbols.firstWhere(
     (item) => item.code == 'BTCUSDT',
   );
+  bool _closeLine = false;
   String _interval = '5m';
   PreviewFixture? _fixture;
   Preview34PineSession? _native;
@@ -472,7 +474,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         workspace == null ||
         session == null ||
         workspace.enabled.isEmpty ||
-        fixture.candles.length > 4096 ||
+        fixture.candles.length > pineEmbeddedMaxRows ||
         fixture.feeds.isNotEmpty) {
       setState(
         () => _status =
@@ -637,7 +639,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         fixture == null ||
         workspace.enabled.isEmpty ||
         fixture.feeds.isNotEmpty ||
-        fixture.candles.length > 4096) {
+        fixture.candles.length > pineEmbeddedMaxRows) {
       setState(
         () =>
             _status = 'الفهرسة تتطلب سكربتًا مفعّلًا وبيانات ضمن نطاق Replay.',
@@ -658,7 +660,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         cancelled: token.future,
       );
       if (_current(stamp) && identical(token, _indexCancel)) {
-        setState(() => _status = 'تم التحقق من الفهرس المحلي: $verified نقطة.');
+        setState(() => _status = previewLabel(
+            context,
+            'فهرس المعاينة المحلي: جُهّزت ${verified.prepared} نقطة ودُققت ${verified.audited}.',
+            'Local preview index: ${verified.prepared} prepared, ${verified.audited} audited.'));
       }
     } on Object {
       if (_current(stamp) && identical(token, _indexCancel)) {
@@ -707,7 +712,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           children: [
             for (final interval in preview34Timeframes.keys)
               PreviewRow(
-                title: interval,
+                title: interval == _interval ? '$interval ✓' : interval,
                 onTap: () => Navigator.pop(panel, interval),
               ),
           ],
@@ -718,6 +723,25 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       return;
     _interval = result;
     await _selectSymbol(_symbol);
+  }
+
+  Future<void> _chartType() async {
+    final line = await showPreviewPanel<bool>(
+        context,
+        previewLabel(context, 'نوع الشارت', 'Chart type'),
+        Builder(
+            builder: (panel) => Column(children: [
+                  PreviewRow(
+                      key: const Key('preview34-type-candles'),
+                      title: previewLabel(panel, 'شموع', 'Candles'),
+                      onTap: () => Navigator.pop(panel, false)),
+                  PreviewRow(
+                      key: const Key('preview34-type-line'),
+                      title: previewLabel(panel, 'خط الإغلاق', 'Close line'),
+                      onTap: () => Navigator.pop(panel, true)),
+                ])));
+    if (mounted && widget.active && line != null)
+      setState(() => _closeLine = line);
   }
 
   Future<void> _chartActions() async {
@@ -734,6 +758,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                   : null,
             ),
             PreviewRow(
+                key: const Key('preview34-chart-type-row'),
+                title: previewLabel(panel, 'نوع الشارت', 'Chart type'),
+                subtitle: _closeLine
+                    ? previewLabel(panel, 'خط الإغلاق', 'Close line')
+                    : previewLabel(panel, 'شموع', 'Candles'),
+                onTap: () => Navigator.pop(panel, 'chart_type')),
+            PreviewRow(
               title: previewLabel(panel, 'تحديث الشموع', 'Reload candles'),
               onTap: () => Navigator.pop(panel, 'refresh'),
             ),
@@ -748,6 +779,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (!mounted || !widget.active) return;
     if (action == 'results')
       await showPreview34StrategyResults(context, _lanes);
+    if (action == 'chart_type') await _chartType();
     if (action == 'refresh') await _selectSymbol(_symbol);
     if (action == 'advanced') await _advanced();
   }
@@ -805,6 +837,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               },
             ),
             PreviewAction(
+              key: const Key('preview34-chart-more'),
               label: label('المزيد', 'More'),
               icon: Icons.more_horiz,
               onPressed: _chartActions,
@@ -856,6 +889,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         navigationWitness: true,
         drawingWitness: true,
         fullWitnessLabel: label,
+        closeLine: _closeLine,
       );
     }
     return PineWorkspaceChart(
@@ -866,6 +900,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       navigationWitness: true,
       drawingWitness: true,
       fullWitnessLabel: label,
+      closeLine: _closeLine,
     );
   }
 

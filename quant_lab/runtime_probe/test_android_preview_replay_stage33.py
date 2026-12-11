@@ -39,6 +39,18 @@ class AndroidPreviewReplayTest(unittest.TestCase):
             self.assertTrue(invoke(new, "open", **scope("SYNTH:SECONDARY"))["ok"])
             self.assertEqual(invoke(new, "verify_index")["index_audit"], {"checked": 0, "rejected": 0})
 
+    def test_local_index_cap_and_explicit_scope(self):
+        with TemporaryDirectory() as d:
+            local = PreviewReplayProtocol(Path(d))
+            self.assertTrue(invoke(local, "open", **scope())["ok"])
+            self.assertFalse(invoke(local, "prepare_index", targets=list(range(1, 18)))["ok"])
+            self.assertFalse(invoke(local, "prepare_index", targets=[22])["ok"])
+            self.assertEqual(invoke(local, "verify_index")["index_audit"], {"checked": 0, "rejected": 0})
+            prepared = invoke(local, "prepare_index", targets=[8, 16, 21])
+            self.assertEqual((prepared["cursor"], prepared["length"], prepared["indexed_targets"]), (0, 21, 3))
+            self.assertEqual(invoke(local, "verify_index")["index_audit"], {"checked": 3, "rejected": 0})
+            self.assertEqual(local.session.cursor, 0)
+
     def test_desktop_cannot_activate_android_host_store(self):
         with self.assertRaises(RuntimeError):
             android_replay()

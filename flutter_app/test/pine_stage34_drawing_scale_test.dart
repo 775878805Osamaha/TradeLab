@@ -5,6 +5,41 @@ import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
+  test('Fibonacci levels use market prices, not log scale pixel averages', () {
+    const fib = PineWitnessTrend(
+      (openUtcMs: 60000, price: 160),
+      (openUtcMs: 0, price: 100),
+      kind: PineWitnessDrawingKind.fibonacci,
+    );
+    const viewport = ChartViewport(barWidth: 12);
+    const scale = ChartPriceScale(
+      90,
+      180,
+      200,
+      logarithmic: true,
+      inverted: true,
+    );
+    const plot = Size(200, 200);
+    final (a, b) = fib.endpoints(const [0, 60000], viewport, scale, plot)!;
+    final levels = fib.fibonacci(a, b, scale).toList();
+    expect(levels.map((r) => r.ratio), PineWitnessTrend.retracementLevels);
+    expect(levels.first.price, 160);
+    expect(levels.last.price, 100);
+    expect(levels[3].price, 130);
+    expect(levels[3].from.dy, closeTo(scale.y(130), 1e-9));
+    expect(levels[3].from.dy, isNot(closeTo((a.dy + b.dy) / 2, .01)));
+    expect(levels[3].from.dx, lessThan(levels[3].to.dx));
+    expect(fib.distanceTo(levels[3].from, a, b, scale: scale), 0);
+    expect(fib.endpoints(const [0], viewport, scale, plot), isNull);
+    expect(
+      PineWitnessTrend.hasArea(PineWitnessDrawingKind.fibonacci, fib.first, (
+        openUtcMs: 120000,
+        price: fib.first.price,
+      )),
+      isFalse,
+    );
+  });
+
   test(
     'rectangle hit test uses four boundaries and Replay fences both anchors',
     () {
@@ -114,9 +149,13 @@ void main() {
       expect(seen.usesLogarithmic, isTrue);
       expect(seen.price(seen.y(120)), closeTo(120, 1e-9));
       expect(
-          PineWitnessCalendarGrid.price(seen, seen.height,
-              includeLogarithmic: true),
-          isNotEmpty);
+        PineWitnessCalendarGrid.price(
+          seen,
+          seen.height,
+          includeLogarithmic: true,
+        ),
+        isNotEmpty,
+      );
       await choose('Price scale', 'Invert price scale');
       expect(seen.inverted, isTrue);
       expect(seen.y(180), greaterThan(seen.y(90)));

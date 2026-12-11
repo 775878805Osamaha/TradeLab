@@ -8,206 +8,422 @@ import '../pine_runtime/pine_workspace.dart';
 Future<void> showPreview34StrategyResults(
   BuildContext context,
   List<PineWorkspaceLane> lanes,
-) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  useSafeArea: true,
-  isScrollControlled: true,
-  builder: (_) => FractionallySizedBox(
-    heightFactor: .84,
-    child: Preview34StrategyResults(lanes: lanes),
-  ),
-);
+) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: .84,
+        child: Preview34StrategyResults(lanes: lanes),
+      ),
+    );
 
-class Preview34StrategyResults extends StatelessWidget {
+class Preview34StrategyResults extends StatefulWidget {
   const Preview34StrategyResults({super.key, required this.lanes});
   final List<PineWorkspaceLane> lanes;
 
   @override
-  Widget build(BuildContext context) {
-    final strategies = lanes.where(
-      (lane) => lane.script.kind == PineLaneKind.strategy,
-    );
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-      children: [
-        Text(
-          'نتائج الاستراتيجية',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const Text('محاكاة محلية عند إغلاق الشموع، لا صفقات حقيقية.'),
-        if (strategies.isEmpty)
-          const ListTile(
-            title: Text('لا توجد استراتيجية مُشغّلة على هذا الشارت.'),
-          ),
-        for (final lane in strategies)
-          _StrategyResult(key: ValueKey(lane.script.id), lane: lane),
-      ],
-    );
-  }
+  State<Preview34StrategyResults> createState() =>
+      _Preview34StrategyResultsState();
 }
 
-class _StrategyResult extends StatelessWidget {
-  const _StrategyResult({super.key, required this.lane});
-  final PineWorkspaceLane lane;
+typedef _CloseMetrics = ({
+  double amount,
+  double? percent,
+  int wins,
+  int losses,
+  int flat
+});
+
+typedef _VerifiedReport = ({PineStrategyReport report, _CloseMetrics metrics});
+
+String _label(BuildContext context, String ar, String en) =>
+    Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
+
+String _display(double value) =>
+    value == 0 ? '0' : value.toStringAsPrecision(8);
+
+Text _sourceText(String value, {TextStyle? style}) =>
+    Text(value, textDirection: TextDirection.ltr, style: style);
+
+class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
+  final _cache = Expando<_VerifiedReport>('validated strategy result');
+  String? _selectedId;
+
+  _VerifiedReport? _verified(PineWorkspaceLane lane) {
+    final run = lane.run;
+    if (run == null || lane.error != null) return null;
+    final stored = _cache[run.result];
+    if (stored != null) return stored;
+    try {
+      final report = PineStrategyReport.fromResult(run.result);
+      if (report == null ||
+          report.equity
+              .any((point) => point.timeUtcMs.abs() > 8640000000000000)) {
+        return null;
+      }
+      return _cache[run.result] =
+          (report: report, metrics: report.closeMetrics);
+    } on FormatException {
+      return null;
+    } on TypeError {
+      // A malformed receipt cannot produce a partial report.
+      return null;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    PineStrategyReport? report;
-    ({double amount, double? percent, int wins, int losses, int flat})? metrics;
-    try {
-      if (lane.run case final run?)
-        report = PineStrategyReport.fromResult(run.result);
-      metrics = report?.closeMetrics;
-    } on Object {
-      // Report rendering must not display a partial or inconsistent ledger.
-    }
-    final verified = report;
-    if (verified == null || metrics == null) {
-      return ListTile(
-        title: Text(lane.script.title),
-        subtitle: const Text('لا توجد بيانات محاكاة مؤكدة للعرض.'),
-      );
-    }
-    final finalPoint = verified.equity.last;
-    final style = Theme.of(context).textTheme;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(lane.script.title, style: style.titleMedium),
-            Text('حقوق الحساب: ${finalPoint.equity}'),
-            Text(
-              'المحقق: ${finalPoint.netProfit} · المفتوح: ${finalPoint.openProfit}',
-            ),
-            Text(
-              'إغلاقات: ${verified.closed.length} · تنفيذات: ${verified.fills.length}',
-            ),
-            Text(
-              'رابحة: ${metrics.wins} · خاسرة: ${metrics.losses} · متعادلة: ${metrics.flat}',
-            ),
-            Text('أقصى تراجع عند الإغلاق: ${_display(metrics.amount)}'),
-            if (metrics.percent case final percent?)
-              Text('أقصى نسبة تراجع عند الإغلاق: ${_display(percent)}%'),
-            const Text(
-              'التراجع محسوب من أول إغلاق مرصود إلى موضع العرض، لا من الأسعار داخل الشمعة.',
-            ),
-            Semantics(
-              label: 'منحنى حقوق الحساب عند إغلاق الشمعة',
-              child: SizedBox(
-                width: double.infinity,
-                height: 100,
-                child: CustomPaint(
-                  painter: _EquityTrace(
-                    verified.equity,
-                    Theme.of(context).colorScheme.primary,
+    final lanes = widget.lanes
+        .where((lane) => lane.script.kind == PineLaneKind.strategy)
+        .toList(growable: false);
+    final selected =
+        lanes.where((lane) => lane.script.id == _selectedId).firstOrNull ??
+            lanes.firstOrNull;
+    final verified = selected == null ? null : _verified(selected);
+    String tr(String ar, String en) => _label(context, ar, en);
+    final theme = Theme.of(context);
+    return DefaultTabController(
+      length: 3,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr('مختبر الاستراتيجية', 'Strategy Tester'),
+                    style: theme.textTheme.titleLarge),
+                Text(
+                    tr(
+                      'محاكاة محلية عند إغلاق الشموع، لا صفقات حقيقية.',
+                      'Local candle-close simulation. No live trades.',
+                    ),
+                    style: theme.textTheme.bodySmall),
+                if (lanes.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: DropdownButtonFormField<String>(
+                      key: ValueKey(selected!.script.id),
+                      initialValue: selected.script.id,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: tr('الاستراتيجية', 'Strategy'),
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                      items: [
+                        for (final lane in lanes)
+                          DropdownMenuItem(
+                            value: lane.script.id,
+                            child: Text(lane.script.title,
+                                overflow: TextOverflow.ellipsis),
+                          ),
+                      ],
+                      onChanged: (value) => setState(() => _selectedId = value),
+                    ),
+                  )
+                else if (selected != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(selected.script.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium),
                   ),
-                ),
+              ],
+            ),
+          ),
+          if (verified == null)
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.insights_outlined),
+                    title: Text(selected == null
+                        ? tr('لا توجد استراتيجية مُشغّلة على هذا الشارت.',
+                            'No strategy is running on this chart.')
+                        : tr('لا توجد بيانات محاكاة مؤكدة للعرض.',
+                            'No confirmed simulation results to show.')),
+                  ),
+                ],
+              ),
+            )
+          else ...[
+            TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              tabs: [
+                Tab(text: tr('نظرة عامة', 'Overview')),
+                Tab(text: tr('حقوق الحساب', 'Equity')),
+                Tab(text: tr('الصفقات والتنفيذات', 'Trades & fills')),
+              ],
+            ),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _Summary(verified),
+                  _Equity(verified.report.equity),
+                  _LedgerPane(
+                    // A replaced or rewound report gets fresh pagination.
+                    key: ObjectKey(verified.report),
+                    report: verified.report,
+                  ),
+                ],
               ),
             ),
-            _Ledger(
-              key: ValueKey((lane.script.id, 'closed')),
-              title: 'الصفقات المغلقة',
-              emptyLabel: 'لا توجد صفقات مغلقة في هذا النطاق.',
-              rows: verified.closed,
-              closed: true,
-            ),
-            _Ledger(
-              key: ValueKey((lane.script.id, 'fills')),
-              title: 'تنفيذات الأوامر',
-              emptyLabel: 'لا توجد تنفيذات في هذا النطاق.',
-              rows: verified.fills,
-              closed: false,
-            ),
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
-String _display(double value) => value.toStringAsPrecision(8);
-
-class _Ledger extends StatefulWidget {
-  const _Ledger({
-    super.key,
-    required this.title,
-    required this.emptyLabel,
-    required this.rows,
-    required this.closed,
-  });
-
-  final String title;
-  final String emptyLabel;
-  final List<Map<String, Object?>> rows;
-  final bool closed;
-
-  @override
-  State<_Ledger> createState() => _LedgerState();
-}
-
-class _LedgerState extends State<_Ledger> {
-  static const pageSize = 20;
-  var page = 0;
+class _Summary extends StatelessWidget {
+  const _Summary(this.verified);
+  final _VerifiedReport verified;
 
   @override
   Widget build(BuildContext context) {
-    final count = widget.rows.length;
-    if (count == 0) return ListTile(title: Text(widget.emptyLabel));
-    final maxPage = (count - 1) ~/ pageSize;
-    final current = math.min(maxPage, page);
-    final start = current * pageSize;
-    final end = math.min(count, start + pageSize);
-    return ExpansionTile(
-      title: Text('${widget.title} (${widget.rows.length})'),
+    String tr(String ar, String en) => _label(context, ar, en);
+    final report = verified.report;
+    final metrics = verified.metrics;
+    final finalPoint = report.equity.last;
+    final fields = [
+      (tr('حقوق الحساب', 'Equity'), finalPoint.equity),
+      (tr('صافي الربح المحقق', 'Realized net profit'), finalPoint.netProfit),
+      (tr('ربح المراكز المفتوحة', 'Open profit'), finalPoint.openProfit),
+      (tr('الصفقات المغلقة', 'Closed trades'), '${report.closed.length}'),
+      (tr('تنفيذات الأوامر', 'Order fills'), '${report.fills.length}'),
+      (
+        tr('رابحة / خاسرة / متعادلة', 'Won / lost / flat'),
+        '${metrics.wins} / ${metrics.losses} / ${metrics.flat}'
+      ),
+      (
+        tr('أقصى تراجع عند الإغلاق', 'Maximum close drawdown'),
+        _display(metrics.amount)
+      ),
+      if (metrics.percent case final percent?)
+        (
+          tr('أقصى نسبة تراجع عند الإغلاق', 'Maximum close drawdown %'),
+          '${_display(percent)}%'
+        ),
+    ];
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.all(16),
       children: [
-        for (var i = start; i < end; i++)
-          _row(widget.rows[count - i - 1], count - i),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            TextButton(
-              onPressed: current == 0
-                  ? null
-                  : () => setState(() => page = current - 1),
-              child: const Text('الأحدث'),
+        LayoutBuilder(builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final columns = width >= 740
+              ? 3
+              : width >= 300
+                  ? 2
+                  : 1;
+          final tile = (width - 8 * (columns - 1)) / columns;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final (label, value) in fields)
+                SizedBox(
+                  width: tile,
+                  child: Card(
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(label, style: theme.textTheme.bodySmall),
+                          const SizedBox(height: 4),
+                          _sourceText(value,
+                              style: theme.textTheme.titleMedium),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        }),
+        const SizedBox(height: 12),
+        Text(
+            tr(
+              'التراجع محسوب من أول إغلاق مرصود حتى موضع العرض، ولا يمثل تراجعًا داخل الشمعة.',
+              'Drawdown starts at the first observed close in this view. It does not measure intrabar drawdown.',
             ),
-            Text('${start + 1}–$end / $count'),
-            TextButton(
-              onPressed: current == maxPage
-                  ? null
-                  : () => setState(() => page = current + 1),
-              child: const Text('الأقدم'),
+            style: theme.textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+class _Equity extends StatelessWidget {
+  const _Equity(this.points);
+  final List<PineEquityPoint> points;
+
+  String _utc(int ms) {
+    final value = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
+    return value
+        .toIso8601String()
+        .replaceFirst('T', ' ')
+        .replaceFirst('Z', ' UTC');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String ar, String en) => _label(context, ar, en);
+    final theme = Theme.of(context);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(tr('منحنى حقوق الحساب عند الإغلاق', 'Equity at candle close'),
+            style: theme.textTheme.titleMedium),
+        Text(tr('نقاط الإغلاق المؤكدة: ${points.length}',
+            'Confirmed closes: ${points.length}')),
+        const SizedBox(height: 8),
+        Semantics(
+          label: tr('منحنى حقوق الحساب عند إغلاق الشمعة',
+              'Confirmed candle-close equity curve'),
+          child: SizedBox(
+            key: const ValueKey('strategy-equity-trace'),
+            width: double.infinity,
+            height: 178,
+            child: CustomPaint(
+              painter: _EquityTrace(points, theme.colorScheme.primary),
             ),
-          ],
+          ),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('أول إغلاق مرصود', 'First observed close')),
+          subtitle: _sourceText(_utc(points.first.timeUtcMs)),
+          trailing: _sourceText(points.first.equity),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(tr('آخر إغلاق مرصود', 'Latest observed close')),
+          subtitle: _sourceText(_utc(points.last.timeUtcMs)),
+          trailing: _sourceText(points.last.equity),
         ),
       ],
     );
   }
+}
 
-  Widget _row(Map<String, Object?> row, int index) {
+class _LedgerPane extends StatefulWidget {
+  const _LedgerPane({super.key, required this.report});
+  final PineStrategyReport report;
+
+  @override
+  State<_LedgerPane> createState() => _LedgerPaneState();
+}
+
+class _LedgerPaneState extends State<_LedgerPane> {
+  static const pageSize = 20;
+  bool _closed = true;
+  int _page = 0;
+
+  void _select(bool closed) => setState(() {
+        _closed = closed;
+        _page = 0;
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String ar, String en) => _label(context, ar, en);
+    final rows = _closed ? widget.report.closed : widget.report.fills;
+    final count = rows.length;
+    final start = _page * pageSize;
+    final end = math.min(count, start + pageSize);
+    return ListView(
+      key: ValueKey(('strategy-ledger', _closed, _page)),
+      padding: const EdgeInsets.all(16),
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              label: Text(tr('الصفقات المغلقة', 'Closed trades')),
+              selected: _closed,
+              onSelected: (value) {
+                if (value) _select(true);
+              },
+            ),
+            ChoiceChip(
+              label: Text(tr('تنفيذات الأوامر', 'Order fills')),
+              selected: !_closed,
+              onSelected: (value) {
+                if (value) _select(false);
+              },
+            ),
+          ],
+        ),
+        if (count == 0)
+          ListTile(
+            title: Text(_closed
+                ? tr('لا توجد صفقات مغلقة في هذا النطاق.',
+                    'No closed trades in this range.')
+                : tr('لا توجد تنفيذات في هذا النطاق.',
+                    'No order fills in this range.')),
+          )
+        else ...[
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton(
+                onPressed: _page == 0 ? null : () => setState(() => _page--),
+                child: Text(tr('الأحدث', 'Newer')),
+              ),
+              _sourceText('${start + 1}–$end / $count'),
+              TextButton(
+                onPressed: end == count ? null : () => setState(() => _page++),
+                child: Text(tr('الأقدم', 'Older')),
+              ),
+            ],
+          ),
+          for (var i = start; i < end; i++)
+            _row(context, rows[count - i - 1], count - i),
+        ],
+      ],
+    );
+  }
+
+  Widget _row(BuildContext context, Map<String, Object?> row, int index) {
+    String tr(String ar, String en) => _label(context, ar, en);
     String field(String key) => switch (row[key]) {
-      String value when value.isNotEmpty => value,
-      int value => value.toString(),
-      _ => '—',
-    };
-    if (widget.closed) {
+          String value when value.isNotEmpty => value,
+          int value => value.toString(),
+          _ => '—',
+        };
+    String val(String v) => '\u2066$v\u2069';
+    if (_closed) {
       return ListTile(
-        title: Text('#$index · ${field('entry_id')} → ${field('exit_id')}'),
+        title:
+            _sourceText('#$index  ${field('entry_id')} → ${field('exit_id')}'),
         subtitle: Text(
-          '${field('direction')} · الكمية: ${field('quantity')}\n'
-          'دخول: ${field('entry_price')} · خروج: ${field('exit_price')}\n'
-          'صافي الربح: ${field('net_profit')} · شمعة الخروج: ${field('exit_bar')}',
+          '${val(field('direction'))} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))}\n'
+          '${tr('دخول', 'Entry')}: ${val(field('entry_price'))} · '
+          '${tr('خروج', 'Exit')}: ${val(field('exit_price'))}\n'
+          '${tr('صافي الربح', 'Net profit')}: ${val(field('net_profit'))} · '
+          '${tr('شمعة الخروج', 'Exit bar')}: ${val(field('exit_bar'))}',
         ),
       );
     }
     return ListTile(
-      title: Text('#$index · ${field('order_id')} · ${field('action')}'),
+      title: _sourceText('#$index  ${field('order_id')} · ${field('action')}'),
       subtitle: Text(
-        '${field('side')} · الكمية: ${field('quantity')} · السعر: ${field('price')}\n'
-        'العمولة: ${field('fee')} · شمعة التنفيذ: ${field('filled_bar')}',
+        '${val(field('side'))} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))} · '
+        '${tr('السعر', 'Price')}: ${val(field('price'))}\n'
+        '${tr('العمولة', 'Fee')}: ${val(field('fee'))} · '
+        '${tr('شمعة التنفيذ', 'Fill bar')}: ${val(field('filled_bar'))}',
       ),
     );
   }
@@ -220,15 +436,16 @@ class _EquityTrace extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 16 || size.height <= 16 || points.isEmpty) return;
-    final values = points
-        .map((point) => double.tryParse(point.equity))
-        .toList();
+    final values =
+        points.map((point) => double.tryParse(point.equity)).toList();
     if (values.any((v) => v == null || !v.isFinite)) return;
     final numeric = values.cast<double>();
     final lo = numeric.reduce(math.min), hi = numeric.reduce(math.max);
     final start = points.first.timeUtcMs;
     final spanTime = points.last.timeUtcMs - start;
-    final range = hi - lo;
+    // Scale extreme opposite-signed finite receipts before subtraction.
+    final divisor = (hi - lo).isFinite ? 1.0 : 2.0;
+    final range = hi / divisor - lo / divisor;
     final path = Path();
     for (var i = 0; i < points.length; i++) {
       final x = spanTime == 0
@@ -236,7 +453,10 @@ class _EquityTrace extends CustomPainter {
           : 8 + (points[i].timeUtcMs - start) / spanTime * (size.width - 16);
       final y = range == 0
           ? size.height / 2
-          : 8 + (hi - numeric[i]) / range * (size.height - 16);
+          : 8 +
+              (hi / divisor - numeric[i] / divisor) /
+                  range *
+                  (size.height - 16);
       if (i == 0) {
         path.moveTo(x, y);
       } else {

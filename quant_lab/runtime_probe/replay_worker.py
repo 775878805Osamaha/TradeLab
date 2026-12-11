@@ -69,6 +69,10 @@ class ReplayProtocol:
         self.session = candidate
         self.generation += 1
 
+    def _index_targets(self, targets):
+        require(type(targets) is list, "invalid Replay index targets")
+        return targets
+
     def handle(self, request, *, cancelled=None, progress=None):
         try:
             require(type(request) is dict and type(request.get("version")) is int
@@ -137,9 +141,8 @@ class ReplayProtocol:
                         index_audit = verify_index(session, authorized_through=authorized_through,
                                                   cancelled=cancelled, progress=audit_progress)
                     else:
-                        require(type(request["targets"]) is list, "invalid Replay index targets")
                         result = session.prepare_index(
-                            request["targets"], authorized_through=authorized_through,
+                            self._index_targets(request["targets"]), authorized_through=authorized_through,
                             cancelled=cancelled, progress=report, resume=True)
                         index_total = result.saved
                 elif cmd == "seek":

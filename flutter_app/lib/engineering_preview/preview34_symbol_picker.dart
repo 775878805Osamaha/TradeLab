@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/tradelab_data.dart';
 import 'preview34_ui.dart';
+import 'preview34_market_table.dart';
 
 class Preview34SymbolPicker extends StatefulWidget {
   const Preview34SymbolPicker({super.key});
@@ -11,16 +12,13 @@ class Preview34SymbolPicker extends StatefulWidget {
 
 class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
   String _query = '';
+  InstrumentKind? _category;
   @override
   Widget build(BuildContext context) {
-    final needle = _query.trim().toLowerCase();
     final choices = tradeSymbols
-        .where(
-          (s) =>
-              s.code.toLowerCase().contains(needle) ||
-              s.title.contains(needle) ||
-              s.source.name.contains(needle),
-        )
+        .where((symbol) =>
+            (_category == null || symbol.kind == _category) &&
+            previewMatches(symbol, _query))
         .toList();
     return Column(
       children: [
@@ -31,6 +29,9 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
             onChanged: (value) => setState(() => _query = value),
           ),
         ),
+        PreviewMarketFilters(
+            selected: _category,
+            onSelect: (kind) => setState(() => _category = kind)),
         if (choices.isEmpty)
           PreviewRow(
             title: previewLabel(context, 'لا توجد نتائج', 'No results'),
@@ -38,9 +39,12 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
         for (final symbol in choices)
           PreviewRow(
             title: symbol.code,
-            subtitle: symbol.source == TradeSource.binance
-                ? 'Binance'
-                : 'cTrader',
+            subtitle:
+                '${previewInstrumentTitle(context, symbol)} · ${previewVenue(symbol)}',
+            trailing: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 12),
+                child: Text(previewKind(context, symbol.kind),
+                    style: Theme.of(context).textTheme.labelSmall)),
             onTap: () => Navigator.of(context).pop(symbol),
           ),
       ],

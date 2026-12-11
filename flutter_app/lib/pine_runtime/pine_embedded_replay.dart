@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:isolate';
 
+import 'pine_embedded_index_report.dart';
 import 'pine_replay_playback.dart';
 import 'src/native_ffi.dart';
 import 'src/replay_decode.dart';
@@ -26,9 +27,8 @@ int _startWorker((String, String, String) paths) {
   return replay.address;
 }
 
-void _closeWorker((String, int) session) =>
-    Native(session.$1)
-        .replayRelease(Pointer<ReplaySession>.fromAddress(session.$2));
+void _closeWorker((String, int) session) => Native(session.$1)
+    .replayRelease(Pointer<ReplaySession>.fromAddress(session.$2));
 
 ReplayDecodeResult _execute(_ReplayRequest request) {
   final payload = JsonUtf8Encoder().convert({
@@ -73,7 +73,7 @@ Future<ReplayDecodeResult> _runWorker(_ReplayRequest request) =>
 final class PineEmbeddedReplay
     implements PineReplayPlaybackWorker, PineReplayPreparedFrameWorker {
   PineEmbeddedReplay._(this._bridge, this._replay, this.commandTimeout)
-    : _native = Native(_bridge);
+      : _native = Native(_bridge);
 
   static Future<PineEmbeddedReplay> start({
     required String bridgePath,
@@ -111,7 +111,7 @@ final class PineEmbeddedReplay
   }) async {
     final rows = series['rows'];
     // Preview only: independent from (and never expands) the engine limits.
-    if (rows is! List || rows.isEmpty || rows.length > 4096) {
+    if (rows is! List || rows.isEmpty || rows.length > pineEmbeddedMaxRows) {
       throw const FormatException(
         'Embedded Preview supports 1–4096 chart rows',
       );
@@ -121,17 +121,19 @@ final class PineEmbeddedReplay
       'scripts': scripts,
       'stride': stride,
       'checkpoints': checkpoints,
-    })).reply;
+    }))
+        .reply;
   }
 
   /// Requires an explicitly authorized checkpoint store in the signed host.
   Future<Map<String, Object?>> prepareIndex(List<int> targets) async {
-    if (targets.isEmpty || targets.length > 16) {
+    if (targets.isEmpty || targets.length > pineEmbeddedMaxIndexTargets) {
       throw ArgumentError('Preview index selection is outside the lab bound');
     }
     return (await _submit('prepare_index', {
       'targets': List<int>.of(targets),
-    })).reply;
+    }))
+        .reply;
   }
 
   Future<Map<String, Object?>> verifyIndex() async =>
@@ -154,7 +156,7 @@ final class PineEmbeddedReplay
   }
 
   Future<({Map<String, Object?> reply, PineReplayPlaybackFrame? frame})>
-  _submit(
+      _submit(
     String command,
     Map<String, Object?> fields, {
     ReplayFrameTarget? target,

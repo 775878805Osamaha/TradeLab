@@ -22,6 +22,7 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.navigationWitness = false,
     this.drawingWitness = false,
     this.fullWitnessLabel,
+    this.closeLine = false,
   })  : playback = null,
         supplied = const [];
   const PineWorkspaceChart.replay({
@@ -32,6 +33,7 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.navigationWitness = false,
     this.drawingWitness = false,
     this.fullWitnessLabel,
+    this.closeLine = false,
   })  : lanes = const [],
         historicalCandles = const [];
 
@@ -43,6 +45,7 @@ final class PineWorkspaceChart extends StatelessWidget {
   final List<PineChartCandle> historicalCandles;
   final bool navigationWitness;
   final bool drawingWitness;
+  final bool closeLine;
 
   /// Explicit preview chrome only. No symbol lookup or source substitution.
   final String? fullWitnessLabel;
@@ -162,19 +165,22 @@ final class PineWorkspaceChart extends StatelessWidget {
           ) {
             try {
               final paintedCandles = CustomPaint(
-                painter: PineWorkspaceCandlePainter(
-                  candles,
-                  viewport,
-                  scale,
-                  enhanced
-                      ? PineViewportWitnessChrome.up
-                      : const Color(0xff00897b),
-                  enhanced
-                      ? PineViewportWitnessChrome.down
-                      : const Color(0xffe53935),
-                  nativeRaster: navigationWitness,
-                  devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-                ),
+                painter: closeLine
+                    ? _CloseLine(candles, viewport, scale, colors.primary)
+                    : PineWorkspaceCandlePainter(
+                        candles,
+                        viewport,
+                        scale,
+                        enhanced
+                            ? PineViewportWitnessChrome.up
+                            : const Color(0xff00897b),
+                        enhanced
+                            ? PineViewportWitnessChrome.down
+                            : const Color(0xffe53935),
+                        nativeRaster: navigationWitness,
+                        devicePixelRatio:
+                            MediaQuery.devicePixelRatioOf(context),
+                      ),
               );
               return Stack(
                 fit: StackFit.expand,
@@ -242,6 +248,55 @@ final class PineWorkspaceChart extends StatelessWidget {
 }
 
 /// Candle-only painter shared by the opt-in workspace and native raster QA.
+/// A presentation-only series. Its inputs are the same already revealed,
+/// verified bars consumed by the candle and Pine overlay painters.
+final class _CloseLine extends CustomPainter {
+  const _CloseLine(this.bars, this.viewport, this.scale, this.ink);
+  final List<TradeCandle> bars;
+  final ChartViewport viewport;
+  final ChartPriceScale scale;
+  final Color ink;
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || bars.isEmpty) return;
+    final (first, end) = viewport.visibleIndices(
+        plotWidth: size.width, candleCount: bars.length, overdraw: 1);
+    final path = Path();
+    var started = false;
+    for (var i = first; i < end; i++) {
+      final x = viewport.chartX(
+          index: i, plotWidth: size.width, candleCount: bars.length);
+      final y = scale.y(bars[i].close);
+      if (!x.isFinite || !y.isFinite) {
+        started = false;
+        continue;
+      }
+      if (started) {
+        path.lineTo(x, y);
+      } else {
+        path.moveTo(x, y);
+        started = true;
+      }
+    }
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawPath(
+        path,
+        Paint()
+          ..color = ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _CloseLine old) =>
+      old.bars != bars ||
+      old.viewport != viewport ||
+      old.scale != scale ||
+      old.ink != ink;
+}
+
 final class PineWorkspaceCandlePainter extends CustomPainter {
   const PineWorkspaceCandlePainter(
     this.candles,

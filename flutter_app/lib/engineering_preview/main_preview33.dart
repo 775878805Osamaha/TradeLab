@@ -11,6 +11,7 @@ import '../data/market_controller.dart';
 import '../main.dart' show TradeLabShell;
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_models.dart';
+import '../pine_runtime/pine_embedded_index_report.dart';
 import '../pine_runtime/pine_embedded_replay.dart';
 import '../pine_runtime/pine_replay_playback.dart';
 import '../pine_runtime/pine_replay_playback_preview.dart';
@@ -42,29 +43,30 @@ class _EngineeringPreview33State extends State<EngineeringPreview33> {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: previewTitle,
-    debugShowCheckedModeBanner: false,
-    theme: TradeTheme.light(),
-    darkTheme: TradeTheme.dark(),
-    themeMode: _dark ? ThemeMode.dark : ThemeMode.light,
-    locale: const Locale('ar'),
-    supportedLocales: const [Locale('ar'), Locale('en')],
-    localizationsDelegates: const [
-      GlobalMaterialLocalizations.delegate,
-      GlobalWidgetsLocalizations.delegate,
-      GlobalCupertinoLocalizations.delegate,
-    ],
-    home: _PreviewHome(
-      dark: _dark,
-      setDark: (value) => setState(() => _dark = value),
-    ),
-  );
+        title: previewTitle,
+        debugShowCheckedModeBanner: false,
+        theme: TradeTheme.light(),
+        darkTheme: TradeTheme.dark(),
+        themeMode: _dark ? ThemeMode.dark : ThemeMode.light,
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: _PreviewHome(
+          dark: _dark,
+          setDark: (value) => setState(() => _dark = value),
+        ),
+      );
 }
 
 final class _PreviewMarket extends MarketController {
   @override
   Future<void> connectCTrader() async {
-    error = 'ربط cTrader غير متاح بهذه النسخة. مسار التفويض المعزول يحتاج اعتمادًا مستقلًا.';
+    error =
+        'ربط cTrader غير متاح بهذه النسخة. مسار التفويض المعزول يحتاج اعتمادًا مستقلًا.';
     notifyListeners();
   }
 }
@@ -89,47 +91,46 @@ class _PreviewHomeState extends State<_PreviewHome> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text(previewTitle)),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        const Text(
-          'نسخة هندسية مستقلة. لا تستبدل التطبيق الحالي ولا ترسل أوامر تداول حقيقية.',
-        ),
-        SwitchListTile(
-          title: const Text('الوضع الداكن'),
-          value: widget.dark,
-          onChanged: widget.setDark,
-        ),
-        ListTile(
-          leading: const Icon(Icons.show_chart),
-          title: const Text('واجهات التطبيق والشارت'),
-          subtitle: const Text(
-            'Binance متاح للعملات الرقمية؛ تفويض cTrader غير متاح في المعاينة.',
-          ),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => _PreviewShell(
-                market: _market,
-                dark: widget.dark,
-                setDark: widget.setDark,
+        appBar: AppBar(title: const Text(previewTitle)),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text(
+              'نسخة هندسية مستقلة. لا تستبدل التطبيق الحالي ولا ترسل أوامر تداول حقيقية.',
+            ),
+            SwitchListTile(
+              title: const Text('الوضع الداكن'),
+              value: widget.dark,
+              onChanged: widget.setDark,
+            ),
+            ListTile(
+              leading: const Icon(Icons.show_chart),
+              title: const Text('واجهات التطبيق والشارت'),
+              subtitle: const Text(
+                'Binance متاح للعملات الرقمية؛ تفويض cTrader غير متاح في المعاينة.',
+              ),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => _PreviewShell(
+                    market: _market,
+                    dark: widget.dark,
+                    setDark: widget.setDark,
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-        ListTile(
-          leading: const Icon(Icons.science_outlined),
-          title: const Text('مختبر Pine والشارت المحسّن'),
-          subtitle: const Text(
-            'محرك محلي حقيقي؛ استورد ملفاتك الخاصة أو اختر شموع Binance المغلقة.',
-          ),
-          onTap: () =>
-              Navigator.of(context)
+            ListTile(
+              leading: const Icon(Icons.science_outlined),
+              title: const Text('مختبر Pine والشارت المحسّن'),
+              subtitle: const Text(
+                'محرك محلي حقيقي؛ استورد ملفاتك الخاصة أو اختر شموع Binance المغلقة.',
+              ),
+              onTap: () => Navigator.of(context)
                   .push(MaterialPageRoute<void>(builder: (_) => const _Lab())),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 }
 
 class _PreviewShell extends StatefulWidget {
@@ -151,13 +152,13 @@ class _PreviewShellState extends State<_PreviewShell> {
 
   @override
   Widget build(BuildContext context) => TradeLabShell(
-    controller: widget.market,
-    darkMode: _dark,
-    onDarkModeChanged: (value) {
-      setState(() => _dark = value);
-      widget.setDark(value);
-    },
-  );
+        controller: widget.market,
+        darkMode: _dark,
+        onDarkModeChanged: (value) {
+          setState(() => _dark = value);
+          widget.setDark(value);
+        },
+      );
 }
 
 class _Lab extends StatefulWidget {
@@ -210,28 +211,30 @@ class _LabState extends State<_Lab> {
       if (!mounted) return;
       await action();
     } catch (_) {
-      if (mounted) _status = 'تعذر إكمال العملية. تحقق من توافق الحزمة أو اتصال Binance أو تنسيق الملف المحلي.';
+      if (mounted)
+        _status =
+            'تعذر إكمال العملية. تحقق من توافق الحزمة أو اتصال Binance أو تنسيق الملف المحلي.';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _choose() => _act(() async {
-    final selected = await _host.invokeMethod<String>('localFixture');
-    if (selected == null) return;
-    final fixture = await Isolate.run(() async {
-      final file = File(selected);
-      try {
-        return PreviewFixture.decode(await file.readAsString());
-      } finally {
-        await file.delete();
-      }
-    });
-    final workspace = await _workspace!.load();
-    final script = fixture.script!;
-    await _workspace!.save(workspace.upsert(script));
-    if (mounted) _fixture = fixture;
-  });
+        final selected = await _host.invokeMethod<String>('localFixture');
+        if (selected == null) return;
+        final fixture = await Isolate.run(() async {
+          final file = File(selected);
+          try {
+            return PreviewFixture.decode(await file.readAsString());
+          } finally {
+            await file.delete();
+          }
+        });
+        final workspace = await _workspace!.load();
+        final script = fixture.script!;
+        await _workspace!.save(workspace.upsert(script));
+        if (mounted) _fixture = fixture;
+      });
 
   Future<void> _loadBinance(String symbol, String interval, int minutes) =>
       _act(() async {
@@ -273,68 +276,69 @@ class _LabState extends State<_Lab> {
       });
 
   Future<void> _summary(PreviewFixture fixture) => _act(() async {
-    final script = fixture.script;
-    if (script == null) return;
-    final watch = Stopwatch()..start();
-    final request = await Isolate.run(() {
-      final edge = fixture.candles.last.closeUtcMs;
-      return PineRequest(
-        script: script.source,
-        symbol: fixture.symbol,
-        timeframe: fixture.timeframe,
-        bars: fixture.candles.map((x) => x.toPineBar()),
-        response: PineResponseMode.summary,
-        inputs: script.inputs,
-        feeds: fixture.feeds
-            .map(
-              (feed) => (
-                feed: feed,
-                rows: feed.bars.where((x) => x.closeUtcMs <= edge).toList(),
-              ),
-            )
-            .where((x) => x.rows.isNotEmpty)
-            .map(
-              (x) => PineFeed(
-                symbol: x.feed.symbol,
-                timeframe: x.feed.timeframe,
-                bars: x.rows,
-              ),
-            ),
-      );
-    });
-    if (!mounted) return;
-    final job = _service!.submit(request);
-    setState(() => _summaryJob = job);
-    try {
-      final result = await _metrics.measure(
-        'strategy_summary',
-        () => job.result,
-      );
-      if (mounted) {
-        _status =
-            'اكتمل ملخص المحرك المحلي: ${fixture.candles.length} شمعة، '
-            '${watch.elapsedMilliseconds} ms. بصمة المخرجات: ${result.outputSha256}';
-      }
-    } on PineCancelled {
-      if (mounted) _status = 'أُلغي التنفيذ. لم تُعرض نتائج جزئية.';
-    } on PineDiagnostic catch (error) {
-      if (mounted)
-        _status =
-            'رفض المحرك هذا التنفيذ: ${error.phase}. لم تتغير الحدود المعتمدة.';
-    } finally {
-      _summaryJob = null;
-    }
-  });
+        final script = fixture.script;
+        if (script == null) return;
+        final watch = Stopwatch()..start();
+        final request = await Isolate.run(() {
+          final edge = fixture.candles.last.closeUtcMs;
+          return PineRequest(
+            script: script.source,
+            symbol: fixture.symbol,
+            timeframe: fixture.timeframe,
+            bars: fixture.candles.map((x) => x.toPineBar()),
+            response: PineResponseMode.summary,
+            inputs: script.inputs,
+            feeds: fixture.feeds
+                .map(
+                  (feed) => (
+                    feed: feed,
+                    rows: feed.bars.where((x) => x.closeUtcMs <= edge).toList(),
+                  ),
+                )
+                .where((x) => x.rows.isNotEmpty)
+                .map(
+                  (x) => PineFeed(
+                    symbol: x.feed.symbol,
+                    timeframe: x.feed.timeframe,
+                    bars: x.rows,
+                  ),
+                ),
+          );
+        });
+        if (!mounted) return;
+        final job = _service!.submit(request);
+        setState(() => _summaryJob = job);
+        try {
+          final result = await _metrics.measure(
+            'strategy_summary',
+            () => job.result,
+          );
+          if (mounted) {
+            _status =
+                'اكتمل ملخص المحرك المحلي: ${fixture.candles.length} شمعة، '
+                '${watch.elapsedMilliseconds} ms. بصمة المخرجات: ${result.outputSha256}';
+          }
+        } on PineCancelled {
+          if (mounted) _status = 'أُلغي التنفيذ. لم تُعرض نتائج جزئية.';
+        } on PineDiagnostic catch (error) {
+          if (mounted)
+            _status =
+                'رفض المحرك هذا التنفيذ: ${error.phase}. لم تتغير الحدود المعتمدة.';
+        } finally {
+          _summaryJob = null;
+        }
+      });
 
   Future<void> _replay(PreviewFixture fixture) async {
     final paths = _paths!;
     final workspace = await _workspace!.load();
     if (!mounted) return;
-    if (fixture.candles.length > 4096 ||
+    if (fixture.candles.length > pineEmbeddedMaxRows ||
         workspace.enabled.isEmpty ||
         fixture.feeds.isNotEmpty) {
       setState(
-        () => _status = 'Replay التجريبي: حتى 4096 شمعة مع سكربت مفعّل، دون تغذيات تكميلية في هذه الواجهة.',
+        () => _status =
+            'Replay التجريبي: حتى 4096 شمعة مع سكربت مفعّل، دون تغذيات تكميلية في هذه الواجهة.',
       );
       return;
     }
@@ -474,9 +478,8 @@ class _LabState extends State<_Lab> {
               children: [
                 if (fixture.script != null)
                   TextButton(
-                    onPressed: _busy
-                        ? null
-                        : () => unawaited(_summary(fixture)),
+                    onPressed:
+                        _busy ? null : () => unawaited(_summary(fixture)),
                     child: const Text('ملخص كامل للملف'),
                   ),
                 if (_summaryJob != null)
@@ -553,27 +556,30 @@ class _PreviewReplayState extends State<_PreviewReplay> {
       }
       _index = index;
       final length = widget.candles.length;
+      final targets = pineEmbeddedIndexTargets(length);
       final reply = await widget.metrics.measure(
         'replay_index_build',
-        () => index.prepareIndex([
-          for (int i = 256; i < length; i += 256) i,
-          length,
-        ]),
+        () => index.prepareIndex(targets),
       );
-      if (reply['ok'] != true) throw StateError('Index preparation rejected');
+      if (reply['ok'] != true)
+        throw StateError('Embedded Replay index rejected');
       final audit = await widget.metrics.measure(
         'replay_index_audit',
         index.verifyIndex,
       );
-      final counters = audit['index_audit'];
-      if (audit['ok'] != true ||
-          counters is! Map ||
-          counters['rejected'] != 0) {
-        throw StateError('Replay integrity check failed');
-      }
-      if (mounted)
+      final verified = validatePineEmbeddedIndexReport(
+        length: length,
+        expected: targets.length,
+        prepare: reply,
+        audit: audit,
+      );
+      if (_cancelIndex) throw StateError('Local index operation cancelled');
+      if (mounted) {
         _result =
-            'تحقق من الفهرس: ${counters['checked']} نقطة، ${watch.elapsedMilliseconds} ms.';
+            'فهرس جلسة المعاينة: ${verified.prepared} نقطة في هذه العملية؛ '
+            'تم تدقيق ${verified.audited} على $length شمعة. '
+            '${watch.elapsedMilliseconds} ms.';
+      }
     } catch (_) {
       if (mounted)
         _result = _cancelIndex
@@ -595,58 +601,58 @@ class _PreviewReplayState extends State<_PreviewReplay> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Replay محلي تجريبي'),
-      actions: [
-        IconButton(
-          tooltip: 'تشخيص اختياري',
-          icon: const Icon(Icons.monitor_heart),
-          onPressed: () => setState(() => _diagnostics = !_diagnostics),
-        ),
-      ],
-    ),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        if (_diagnostics)
-          PinePreviewDiagnosticsPanel(
-            onRecording: widget.metrics.setRecording,
-            operationReport: widget.metrics.snapshot,
-          ),
-        Wrap(
-          children: [
-            TextButton(
-              onPressed: _working ? null : _prepare,
-              child: const Text('بناء فهرس خاص والتحقق منه'),
+        appBar: AppBar(
+          title: const Text('Replay محلي تجريبي'),
+          actions: [
+            IconButton(
+              tooltip: 'تشخيص اختياري',
+              icon: const Icon(Icons.monitor_heart),
+              onPressed: () => setState(() => _diagnostics = !_diagnostics),
             ),
-            if (_working)
-              TextButton(
-                onPressed: () {
-                  _cancelIndex = true;
-                  if (_index case final index?) unawaited(index.dispose());
-                },
-                child: const Text('إلغاء بناء الفهرس'),
+          ],
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (_diagnostics)
+              PinePreviewDiagnosticsPanel(
+                onRecording: widget.metrics.setRecording,
+                operationReport: widget.metrics.snapshot,
+              ),
+            Wrap(
+              children: [
+                TextButton(
+                  onPressed: _working ? null : _prepare,
+                  child: const Text('بناء فهرس خاص والتحقق منه'),
+                ),
+                if (_working)
+                  TextButton(
+                    onPressed: () {
+                      _cancelIndex = true;
+                      if (_index case final index?) unawaited(index.dispose());
+                    },
+                    child: const Text('إلغاء بناء الفهرس'),
+                  ),
+              ],
+            ),
+            if (_working) const LinearProgressIndicator(),
+            if (_result case final result?) Text(result),
+            PineReplayPlaybackPreview(
+              binding: widget.binding,
+              onFrame: (value) {
+                if (mounted) setState(() => frame = value);
+              },
+            ),
+            if (frame case final value? when value.cursor > 0)
+              PineWorkspaceChart.replay(
+                playback: value,
+                supplied: widget.candles,
+                navigationWitness: true,
+                drawingWitness: true,
+                fullWitnessLabel:
+                    "${widget.binding.symbol} · ${widget.binding.timeframe}",
               ),
           ],
         ),
-        if (_working) const LinearProgressIndicator(),
-        if (_result case final result?) Text(result),
-        PineReplayPlaybackPreview(
-          binding: widget.binding,
-          onFrame: (value) {
-            if (mounted) setState(() => frame = value);
-          },
-        ),
-        if (frame case final value? when value.cursor > 0)
-          PineWorkspaceChart.replay(
-            playback: value,
-            supplied: widget.candles,
-            navigationWitness: true,
-            drawingWitness: true,
-            fullWitnessLabel:
-                "${widget.binding.symbol} · ${widget.binding.timeframe}",
-          ),
-      ],
-    ),
-  );
+      );
 }

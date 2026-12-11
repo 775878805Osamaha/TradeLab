@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'pine_code_editor.dart';
 import '../engineering_preview/preview34_ui.dart';
@@ -44,6 +46,8 @@ String allocateLocalPineScriptId(Iterable<String> occupied) {
   throw StateError('Local Pine identity allocation failed');
 }
 
+enum _PineSourceTransfer { paste, copy }
+
 class _PineStrategyEditorPage extends StatefulWidget {
   const _PineStrategyEditorPage({
     required this.workspace,
@@ -68,6 +72,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   late Map<String, Object> _inputs = widget.initial?.inputs ?? {};
   late PineDiagnostic? _diagnostic = widget.diagnostic;
   String? _error;
+  bool _transferringSource = false;
 
   @override
   void initState() {
@@ -93,6 +98,119 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
         _inputs = result.inputs;
       });
     }
+  }
+
+  // The existing workspace stores sources by UTF-8 bytes, not graphemes.
+  // Avoid allocating UTF-8 output for an already oversized clipboard value.
+  bool _validTransferSource(String text) =>
+      text.length <= PineSourceController.maxSourceLength &&
+      !text.contains('\u0000') &&
+      text.trim().isNotEmpty &&
+      utf8.encode(text).length <= PineSourceController.maxSourceLength;
+
+  Future<void> _transferSource(_PineSourceTransfer action) async {
+    if (_transferringSource) return;
+    final current = _source.text;
+    final isPaste = action == _PineSourceTransfer.paste;
+    setState(() => _transferringSource = true);
+    try {
+      if (!isPaste) {
+        if (!_validTransferSource(current)) {
+          if (mounted) {
+            _transferError(
+              'لا يوجد كود صالح للنسخ.',
+              'There is no valid source to copy.',
+            );
+          }
+          return;
+        }
+        await Clipboard.setData(ClipboardData(text: current));
+        if (mounted) {
+          setState(() => _error = null);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                previewLabel(
+                  context,
+                  'نُسخ الكود فقط إلى حافظة النظام.',
+                  'Only the source was copied to the system clipboard.',
+                ),
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
+      if (!mounted || _source.text != current) return;
+      if (text == null || !_validTransferSource(text)) {
+        _transferError(
+          'الحافظة فارغة أو الكود يتجاوز 64 KiB أو ليس نصًا صالحًا.',
+          'The clipboard is empty, is not valid text, or exceeds 64 KiB.',
+        );
+        return;
+      }
+      if (text == current) return;
+      if (current.isNotEmpty || _inputs.isNotEmpty) {
+        final approved = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text(
+              previewLabel(dialog, 'استبدال الكود؟', 'Replace source?'),
+            ),
+            content: Text(
+              previewLabel(
+                dialog,
+                'سيُستبدل نص المسودة وتُمسح تجاوزات المدخلات. لن يُحفظ شيء حتى تضغط حفظ.',
+                'This replaces the draft source and clears input overrides. Nothing is saved until you press Save.',
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialog).pop(false),
+                child: Text(previewLabel(dialog, 'إلغاء', 'Cancel')),
+              ),
+              FilledButton(
+                key: const ValueKey('pine-source-replace-confirm'),
+                onPressed: () => Navigator.of(dialog).pop(true),
+                child: Text(previewLabel(dialog, 'استبدال', 'Replace')),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || approved != true || _source.text != current) return;
+      }
+      setState(() {
+        _inputs = {};
+        _diagnostic = null;
+        _error = null;
+        _source.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+        if (_declaration() case final declaration?) _kind = declaration.$1;
+      });
+    } on PlatformException {
+      if (mounted) {
+        _transferError(
+          'تعذّر الوصول إلى حافظة النظام.',
+          'Could not access the system clipboard.',
+        );
+      }
+    } on MissingPluginException {
+      if (mounted) {
+        _transferError(
+          'حافظة النظام غير متاحة.',
+          'The system clipboard is unavailable.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _transferringSource = false);
+    }
+  }
+
+  void _transferError(String ar, String en) {
+    setState(() => _error = previewLabel(context, ar, en));
   }
 
   // Suggest metadata only for an unmistakable, first top-level declaration.
@@ -161,16 +279,50 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
         scrolledUnderElevation: 0,
         backgroundColor: palette.surfaceContainerLow,
         actions: [
+          PopupMenuButton<_PineSourceTransfer>(
+            key: const ValueKey('pine-source-transfer'),
+            enabled: !_transferringSource,
+            tooltip: previewLabel(
+              context,
+              'نقل كود Pine',
+              'Transfer Pine source',
+            ),
+            onSelected: _transferSource,
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                key: const ValueKey('pine-source-paste'),
+                value: _PineSourceTransfer.paste,
+                child: Text(
+                  previewLabel(
+                    context,
+                    'استيراد من الحافظة',
+                    'Import from clipboard',
+                  ),
+                ),
+              ),
+              PopupMenuItem(
+                key: const ValueKey('pine-source-copy'),
+                value: _PineSourceTransfer.copy,
+                child: Text(
+                  previewLabel(
+                    context,
+                    'تصدير إلى الحافظة',
+                    'Export to clipboard',
+                  ),
+                ),
+              ),
+            ],
+          ),
           IconButton(
             tooltip: previewLabel(context, 'مدخلات السكربت', 'Script inputs'),
-            onPressed: _editInputs,
+            onPressed: _transferringSource ? null : _editInputs,
             icon: const Icon(Icons.tune),
           ),
           Padding(
             padding: const EdgeInsetsDirectional.only(end: 8),
             child: FilledButton(
               key: const ValueKey('pine-editor-apply'),
-              onPressed: _apply,
+              onPressed: _transferringSource ? null : _apply,
               child: const Text('حفظ'),
             ),
           ),

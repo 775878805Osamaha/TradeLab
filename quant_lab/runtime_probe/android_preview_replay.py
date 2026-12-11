@@ -25,6 +25,13 @@ class PreviewReplayProtocol(ReplayProtocol):
         route = self.session._provenance_digest(None)
         self._index_authorization = (route, self.session.length)
 
+    def _index_targets(self, targets):
+        targets = super()._index_targets(targets)
+        # Mirror the local UI bound at the signed host boundary.
+        if not 1 <= len(targets) <= 16:
+            raise ValueError("Android Preview index accepts 1–16 targets")
+        return targets
+
     def __del__(self):
         if self._preview_store is not None:
             self._preview_store.close()

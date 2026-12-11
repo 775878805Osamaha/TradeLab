@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_shell.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_market_table.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
@@ -57,6 +58,11 @@ Future<void> main() async {
           key: boundary,
           child: MaterialApp(
             navigatorKey: nav,
+            builder: (context, child) => Banner(
+              message: 'HOST TEST / SAMPLE',
+              location: BannerLocation.topEnd,
+              child: child,
+            ),
             debugShowCheckedModeBanner: false,
             themeAnimationDuration: Duration.zero,
             locale: locale.value,
@@ -81,7 +87,20 @@ Future<void> main() async {
                   bars,
                   const [],
                   null),
-              quoteLoader: (_) async => throw StateError('Witness is offline'),
+              statsLoader: (symbol) async {
+                final now = DateTime.now().millisecondsSinceEpoch;
+                // Synthetic numbers are marked in every witnessed screen.
+                return PreviewMarketStat.decode(
+                    symbol,
+                    {
+                      'symbol': symbol,
+                      'lastPrice': symbol == 'BTCUSDT' ? '47397.44' : '3251.11',
+                      'priceChangePercent':
+                          symbol == 'BTCUSDT' ? '1.25' : '-0.90',
+                      'closeTime': now,
+                    },
+                    now);
+              },
             ),
           ))));
   await host.endOfFrame;
@@ -127,7 +146,16 @@ Future<void> main() async {
     await settled();
   }
 
+  Future<void> selectType(bool line) async {
+    await tap(const Key('preview34-chart-more'));
+    await tap(const Key('preview34-chart-type-row'));
+    await tap(Key(line ? 'preview34-type-line' : 'preview34-type-candles'));
+  }
+
   await picture('TradeLab-chart-light');
+  await selectType(true);
+  await picture('TradeLab-close-line-light');
+  await selectType(false);
   await tap(const Key('preview34-symbol'));
   await picture('TradeLab-symbol-search-light');
   nav.currentState!.pop();
@@ -153,6 +181,9 @@ Future<void> main() async {
   await settled();
   await tap(const ValueKey('preview34-tab-1'));
   await picture('TradeLab-chart-dark-rtl');
+  await selectType(true);
+  await picture('TradeLab-close-line-dark-rtl');
+  await selectType(false);
   await tap(const Key('preview34-symbol'));
   await picture('TradeLab-symbol-search-dark-rtl');
   nav.currentState!.pop();
@@ -167,6 +198,6 @@ Future<void> main() async {
   await tap(const Key('preview34-fullscreen'));
   await picture('TradeLab-fullscreen-dark-rtl');
   stdout.writeln(
-      'PASS: thirteen images captured from mounted preview shell, original historical rows, offline market watchlist, no Android assertion.');
+      'PASS: fifteen images from mounted preview shell, original historical chart rows and clearly labeled synthetic watchlist samples; no Android assertion.');
   exit(0);
 }

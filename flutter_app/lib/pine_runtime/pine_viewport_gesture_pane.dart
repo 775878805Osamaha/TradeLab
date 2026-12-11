@@ -308,7 +308,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     for (var i = _drawings.length - 1; i >= 0; i--) {
       final points = _drawings[i].endpoints(_axisTimes, _viewport, scale, plot);
       if (points != null &&
-          _drawings[i].distanceTo(point, points.$1, points.$2) <= 10) {
+          _drawings[i].distanceTo(point, points.$1, points.$2, scale: scale) <=
+              10) {
         return i;
       }
     }
@@ -376,6 +377,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   icon: Icon(switch (_drawing ? _drawingKind : null) {
                     PineWitnessDrawingKind.horizontal => Icons.horizontal_rule,
                     PineWitnessDrawingKind.rectangle => Icons.crop_landscape,
+                    PineWitnessDrawingKind.fibonacci =>
+                      Icons.stacked_line_chart,
+                    PineWitnessDrawingKind.measure => Icons.square_foot,
                     _ => Icons.draw_outlined,
                   }),
                   onSelected: (kind) => setState(() => _armDrawing(kind)),
@@ -387,6 +391,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     PopupMenuItem(
                       value: PineWitnessDrawingKind.rectangle,
                       child: Text('Rectangle'),
+                    ),
+                    PopupMenuItem(
+                      value: PineWitnessDrawingKind.fibonacci,
+                      child: Text('Fibonacci retracement'),
+                    ),
+                    PopupMenuItem(
+                      value: PineWitnessDrawingKind.measure,
+                      child: Text('Measure price and time'),
                     ),
                   ],
                 ),
@@ -1556,7 +1568,7 @@ typedef PineWitnessAnchor = ({int openUtcMs, double price});
 
 enum _PreviewScaleAction { auto, regular, log, invert }
 
-enum PineWitnessDrawingKind { trend, horizontal, rectangle }
+enum PineWitnessDrawingKind { trend, horizontal, rectangle, fibonacci, measure }
 
 final class PineWitnessTrend {
   const PineWitnessTrend(
@@ -1574,14 +1586,52 @@ final class PineWitnessTrend {
   ) =>
       switch (kind) {
         PineWitnessDrawingKind.horizontal => true,
-        PineWitnessDrawingKind.rectangle =>
+        PineWitnessDrawingKind.rectangle ||
+        PineWitnessDrawingKind.fibonacci =>
           first.openUtcMs != last.openUtcMs && first.price != last.price,
-        PineWitnessDrawingKind.trend => first != last,
+        PineWitnessDrawingKind.trend ||
+        PineWitnessDrawingKind.measure =>
+          first != last,
       };
 
-  double distanceTo(Offset p, Offset a, Offset b) {
-    if (kind != PineWitnessDrawingKind.rectangle)
+  static const retracementLevels = <double>[0, .236, .382, .5, .618, .786, 1];
+
+  // Compute in market-price space, then apply the actual scale transform.
+  // Interpolating screen heights would silently change levels on a log axis.
+  Iterable<({double ratio, double price, Offset from, Offset to})> fibonacci(
+    Offset a,
+    Offset b,
+    ChartPriceScale scale,
+  ) sync* {
+    for (final ratio in retracementLevels) {
+      final price = ratio == 0
+          ? first.price
+          : ratio == 1
+              ? last.price
+              : first.price * (1 - ratio) + last.price * ratio;
+      final y = scale.y(price);
+      if (y.isFinite) {
+        yield (
+          ratio: ratio,
+          price: price,
+          from: Offset(math.min(a.dx, b.dx), y),
+          to: Offset(math.max(a.dx, b.dx), y),
+        );
+      }
+    }
+  }
+
+  double distanceTo(Offset p, Offset a, Offset b, {ChartPriceScale? scale}) {
+    if (kind == PineWitnessDrawingKind.fibonacci && scale != null) {
+      return fibonacci(a, b, scale).fold(
+        double.infinity,
+        (distance, level) =>
+            math.min(distance, distanceToSegment(p, level.from, level.to)),
+      );
+    }
+    if (kind != PineWitnessDrawingKind.rectangle) {
       return distanceToSegment(p, a, b);
+    }
     final r = Rect.fromPoints(a, b);
     return [
       distanceToSegment(p, r.topLeft, r.topRight),
@@ -1686,6 +1736,38 @@ final class _TrendPainter extends CustomPainter {
   final Color color;
   final int? selected;
 
+  void _label(Canvas canvas, String text, Offset place) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(color: color, fontSize: 10),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout(maxWidth: plot.width);
+    try {
+      final x = place.dx.clamp(0.0, math.max(0.0, plot.width - painter.width));
+      final y = place.dy.clamp(
+        0.0,
+        math.max(0.0, plot.height - painter.height),
+      );
+      final origin = Offset(x.toDouble(), y.toDouble());
+      canvas.drawRect(
+        (origin & painter.size).inflate(1),
+        Paint()
+          ..color = Color.alphaBlend(
+            color.withAlpha(20),
+            color.computeLuminance() > .32
+                ? const Color(0xff141821)
+                : const Color(0xfffafafa),
+          ),
+      );
+      painter.paint(canvas, origin);
+    } finally {
+      painter.dispose();
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
@@ -1709,8 +1791,49 @@ final class _TrendPainter extends CustomPainter {
               ..strokeWidth = 2
               ..style = PaintingStyle.stroke,
           );
+        } else if (lines[i].kind == PineWitnessDrawingKind.fibonacci) {
+          final levels =
+              lines[i].fibonacci(a, b, scale).toList(growable: false);
+          for (var j = 1; j < levels.length; j++) {
+            final previous = levels[j - 1];
+            final level = levels[j];
+            canvas.drawRect(
+              Rect.fromPoints(previous.from, level.to),
+              Paint()..color = color.withAlpha(j.isOdd ? 18 : 30),
+            );
+          }
+          for (final level in levels) {
+            canvas.drawLine(level.from, level.to, ink);
+            if (level.from.dy >= 0 && level.from.dy < plot.height) {
+              _label(
+                canvas,
+                '${(level.ratio * 100).toStringAsFixed(1)}%',
+                level.from.translate(3, -12),
+              );
+            }
+          }
         } else {
           canvas.drawLine(a, b, ink);
+          if (lines[i].kind == PineWitnessDrawingKind.measure) {
+            final line = lines[i];
+            final delta = line.last.price - line.first.price;
+            final percent = line.first.price == 0
+                ? null
+                : delta / line.first.price.abs() * 100;
+            final minutes =
+                (line.last.openUtcMs - line.first.openUtcMs) / 60000;
+            if (delta.isFinite && minutes.isFinite) {
+              final value = delta.toStringAsPrecision(6);
+              final pct = percent != null && percent.isFinite
+                  ? ' (${percent.toStringAsFixed(2)}%)'
+                  : '';
+              _label(
+                canvas,
+                '$value$pct · ${minutes.toStringAsFixed(1)} min',
+                Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2).translate(5, -14),
+              );
+            }
+          }
         }
         if (selected == i) {
           if (lines[i].kind == PineWitnessDrawingKind.horizontal) {

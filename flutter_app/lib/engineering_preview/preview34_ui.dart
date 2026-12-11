@@ -266,6 +266,16 @@ Future<T?> showPreviewPanel<T>(
                 controller: scroll,
                 slivers: [
                   SliverToBoxAdapter(
+                      child: Center(
+                          child: Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 4),
+                    child: DecoratedBox(
+                        decoration: BoxDecoration(
+                            color: p.line,
+                            borderRadius: BorderRadius.circular(4)),
+                        child: const SizedBox(width: 32, height: 4)),
+                  ))),
+                  SliverToBoxAdapter(
                     child: Row(
                       children: [
                         Expanded(

@@ -9,6 +9,7 @@ import '../data/market_api.dart';
 import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_embedded_replay.dart';
+import '../pine_runtime/pine_embedded_index_report.dart';
 import '../pine_runtime/pine_replay_playback.dart';
 import '../pine_runtime/pine_runtime_service.dart';
 import '../pine_runtime/pine_workspace.dart';
@@ -18,9 +19,13 @@ import 'preview_strategy_intake.dart';
 
 const preview34Timeframes = <String, int>{
   '1m': 1,
+  '3m': 3,
   '5m': 5,
   '15m': 15,
+  '30m': 30,
   '1h': 60,
+  '4h': 240,
+  '1D': 1440,
 };
 
 class Preview34LoadError implements Exception {
@@ -57,7 +62,7 @@ Future<PreviewFixture> preview34LoadMarket(
   return PreviewFixture(
     'Binance · شموع مغلقة',
     'BINANCE:${symbol.code}',
-    '$minutes',
+    interval == '1D' ? '1D' : '$minutes',
     candles,
     const [],
     null,
@@ -81,7 +86,7 @@ abstract interface class Preview34PineSession {
 
 class NativePreview34PineSession implements Preview34PineSession {
   NativePreview34PineSession._(this._paths, this._service, this._store)
-    : _manager = PineWorkspaceManager(_service);
+      : _manager = PineWorkspaceManager(_service);
 
   static Future<NativePreview34PineSession> start() async {
     final paths = await _platform.invokeMapMethod<String, String>('install');
@@ -138,25 +143,27 @@ class NativePreview34PineSession implements Preview34PineSession {
   Future<List<PineWorkspaceLane>> evaluate(
     PreviewFixture fixture,
     PineWorkspaceSnapshot value,
-  ) => _manager.evaluate(
-    workspace: value,
-    symbol: fixture.symbol,
-    timeframe: fixture.timeframe,
-    candles: fixture.previewCandles,
-    feeds: fixture.previewFeeds,
-  );
+  ) =>
+      _manager.evaluate(
+        workspace: value,
+        symbol: fixture.symbol,
+        timeframe: fixture.timeframe,
+        candles: fixture.previewCandles,
+        feeds: fixture.previewFeeds,
+      );
 
   @override
   Future<PineReplayPlaybackWorker> openReplay(
     PreviewFixture fixture,
     PineWorkspaceSnapshot value,
-  ) => _open(fixture, value);
+  ) =>
+      _open(fixture, value);
 
   Future<PineEmbeddedReplay> _open(
     PreviewFixture fixture,
     PineWorkspaceSnapshot value,
   ) async {
-    if (fixture.candles.length > 4096 ||
+    if (fixture.candles.length > pineEmbeddedMaxRows ||
         fixture.feeds.isNotEmpty ||
         value.enabled.isEmpty) {
       throw StateError('Replay input outside verified preview scope');
@@ -194,7 +201,7 @@ class NativePreview34PineSession implements Preview34PineSession {
     }
   }
 
-  Future<int> preparePreviewIndex(
+  Future<PineEmbeddedIndexReport> preparePreviewIndex(
     PreviewFixture fixture,
     PineWorkspaceSnapshot value,
     PreviewOperationMetrics metrics, {
@@ -203,39 +210,30 @@ class NativePreview34PineSession implements Preview34PineSession {
     final worker = await _open(fixture, value);
     var wasCancelled = false;
     unawaited(
-      cancelled
-              ?.then((_) async {
-                wasCancelled = true;
-                await worker.dispose();
-              })
-              .catchError((Object _, StackTrace __) {}) ??
+      cancelled?.then((_) async {
+            wasCancelled = true;
+            await worker.dispose();
+          }).catchError((Object _, StackTrace __) {}) ??
           Future<void>.value(),
     );
     try {
       final count = fixture.candles.length;
+      final targets = pineEmbeddedIndexTargets(count);
       final built = await metrics.measure(
         'replay_index_build',
-        () => worker.prepareIndex([
-          for (int point = 256; point < count; point += 256) point,
-          count,
-        ]),
+        () => worker.prepareIndex(targets),
       );
-      if (wasCancelled || built['ok'] != true)
+      if (wasCancelled || built['ok'] != true) {
         throw StateError('Local index not ready');
-      final audit = await metrics.measure(
-        'replay_index_audit',
-        worker.verifyIndex,
-      );
-      final record = audit['index_audit'];
-      if (wasCancelled ||
-          audit['ok'] != true ||
-          record is! Map ||
-          record['rejected'] != 0 ||
-          record['checked'] is! int ||
-          (record['checked'] as int) <= 0) {
-        throw StateError('Authenticated index verification failed');
       }
-      return record['checked'] as int;
+      final audit =
+          await metrics.measure('replay_index_audit', worker.verifyIndex);
+      if (wasCancelled) throw StateError('Local audit cancelled');
+      return validatePineEmbeddedIndexReport(
+          length: count,
+          expected: targets.length,
+          prepare: built,
+          audit: audit);
     } finally {
       await worker.dispose();
     }
