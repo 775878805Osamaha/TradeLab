@@ -213,13 +213,12 @@ class _Preview34MarketsState extends State<Preview34Markets> {
   bool _descending = false;
 
   void _order(PreviewMarketSort selected) => setState(() {
-    _descending =
-        selected != PreviewMarketSort.listed &&
-        (selected == _sort
-            ? !_descending
-            : selected != PreviewMarketSort.symbol);
-    _sort = selected;
-  });
+        _descending = selected != PreviewMarketSort.listed &&
+            (selected == _sort
+                ? !_descending
+                : selected != PreviewMarketSort.symbol);
+        _sort = selected;
+      });
 
   Future<void> _menu() async {
     final choice = await showPreviewPanel<PreviewMarketSort>(
@@ -352,7 +351,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
               SizedBox(
                 width: 72,
                 child: _header(
-                  l('تغيّر 24س', '24h %'),
+                  l('24س %', '24h %'),
                   PreviewMarketSort.change,
                 ),
               ),
@@ -455,14 +454,14 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                       change == null || change == 0
                                           ? p.muted
                                           : change > 0
-                                          ? (Theme.of(context).brightness ==
-                                                    Brightness.dark
-                                                ? const Color(0xff57d1a9)
-                                                : const Color(0xff00775f))
-                                          : (Theme.of(context).brightness ==
-                                                    Brightness.dark
-                                                ? const Color(0xffff8e95)
-                                                : const Color(0xffb72336)),
+                                              ? (Theme.of(context).brightness ==
+                                                      Brightness.dark
+                                                  ? const Color(0xff57d1a9)
+                                                  : const Color(0xff00775f))
+                                              : (Theme.of(context).brightness ==
+                                                      Brightness.dark
+                                                  ? const Color(0xffff8e95)
+                                                  : const Color(0xffb72336)),
                                     ),
                                   ],
                                 ),
@@ -482,26 +481,37 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     );
   }
 
-  Widget _header(String label, PreviewMarketSort id) => PreviewAction(
-    key: ValueKey('preview34-market-column-${id.name}'),
-    selected: id == _sort,
-    label: id == _sort ? '$label ${_descending ? '↓' : '↑'}' : label,
-    showLabel: true,
-    onPressed: () => _order(id),
-  );
+  Widget _header(String label, PreviewMarketSort id) {
+    final active = id == _sort;
+    final direction = _descending
+        ? previewLabel(context, 'تنازلي', 'Descending')
+        : previewLabel(context, 'تصاعدي', 'Ascending');
+    return PreviewAction(
+      key: ValueKey('preview34-market-column-${id.name}'),
+      selected: active,
+      label: active ? '$label · $direction' : label,
+      visibleLabel: label,
+      horizontalPadding: 5,
+      icon: active
+          ? (_descending ? Icons.arrow_downward : Icons.arrow_upward)
+          : null,
+      showLabel: true,
+      onPressed: () => _order(id),
+    );
+  }
 
   Widget _metric(String value, double width, Color ink) => SizedBox(
-    width: width,
-    child: Center(
-      child: Text(
-        value,
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: ink, fontSize: 12),
-      ),
-    ),
-  );
+        width: width,
+        child: Center(
+          child: Text(
+            value,
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: ink, fontSize: 12),
+          ),
+        ),
+      );
 }
 
 class _Preferences extends StatelessWidget {
@@ -581,8 +591,7 @@ class _Preferences extends StatelessWidget {
     );
     if (context.mounted &&
         selection != null &&
-        selection != locale.languageCode)
-      onLocale(Locale(selection));
+        selection != locale.languageCode) onLocale(Locale(selection));
   }
 
   @override
@@ -638,8 +647,9 @@ class _Preferences extends StatelessWidget {
 }
 
 Future<void> _account(BuildContext context) => Navigator.of(
-  context,
-).push<void>(MaterialPageRoute(builder: (context) => const _PreviewAccount()));
+      context,
+    ).push<void>(
+        MaterialPageRoute(builder: (context) => const _PreviewAccount()));
 
 class _PreviewAccount extends StatelessWidget {
   const _PreviewAccount();

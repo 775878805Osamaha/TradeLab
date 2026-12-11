@@ -70,6 +70,8 @@ class PreviewAction extends StatefulWidget {
   const PreviewAction({
     super.key,
     required this.label,
+    this.visibleLabel,
+    this.horizontalPadding = 10,
     this.icon,
     this.showLabel = false,
     this.selected,
@@ -78,6 +80,8 @@ class PreviewAction extends StatefulWidget {
     this.stacked = false,
   });
   final String label;
+  final String? visibleLabel;
+  final double horizontalPadding;
   final IconData? icon;
   final bool showLabel;
   final bool stacked;
@@ -105,7 +109,7 @@ class _PreviewActionState extends State<PreviewAction> {
         widget.icon == null ? null : PreviewGlyph(widget.icon!, color: ink);
     final caption = widget.showLabel
         ? Text(
-            widget.label,
+            widget.visibleLabel ?? widget.label,
             maxLines: widget.stacked ? 2 : 1,
             overflow: TextOverflow.ellipsis,
             textAlign: widget.stacked ? TextAlign.center : TextAlign.start,
@@ -148,7 +152,7 @@ class _PreviewActionState extends State<PreviewAction> {
                   minHeight: widget.size,
                 ),
                 padding: EdgeInsets.symmetric(
-                  horizontal: widget.showLabel ? 10 : 0,
+                  horizontal: widget.showLabel ? widget.horizontalPadding : 0,
                 ),
                 decoration: BoxDecoration(
                   color: (_down || active) && enabled ? colors.layer : null,
@@ -174,7 +178,7 @@ class _PreviewActionState extends State<PreviewAction> {
                           if (symbol != null) symbol,
                           if (symbol != null && caption != null)
                             const SizedBox(width: 5),
-                          if (caption != null) caption,
+                          if (caption != null) Flexible(child: caption),
                         ]),
                 ),
               ),
