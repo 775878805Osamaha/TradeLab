@@ -1,0 +1,4 @@
+Approved isolated Engineering Preview 33 ARM64 only.
+Application ID: com.tradelab.engineeringpreview33
+No main merge, no private inputs, no release promotion.
+Host regressions and package checks must pass before delivery.
