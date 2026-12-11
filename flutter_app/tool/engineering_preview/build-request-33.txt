@@ -1,4 +1,4 @@
-Approved isolated Engineering Preview 33 ARM64 only.
+Approved standalone Engineering Preview 33 ARM64.
 Application ID: com.tradelab.engineeringpreview33
-Request revision 3: use the established no-APK verification workflow as the dispatcher only for this approved head.
-Host regressions and signature/ABI checks gate this preview. No main. No private fixtures.
+Request revision 4: pinned official Android SDK command tools, after the runner reported sdkmanager missing.
+Host regressions and package checks gate build. No main, no private fixtures.
