@@ -178,3 +178,12 @@ jobs:
             test/paper_ledger_test.dart \
             test/paper_journal_controller_test.dart \
             test/paper_trade_service_test.dart
+
+  preview33-only-on-explicit-request:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'integration/ai-quant-lab'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-engineering-preview-33.yml

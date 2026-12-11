@@ -1,5 +1,4 @@
 Approved isolated Engineering Preview 33 ARM64 only.
 Application ID: com.tradelab.engineeringpreview33
-Request revision 2: evaluate the same approved head via existing draft PR CI.
-No main merge, no private inputs, no release promotion.
-Host regressions and package checks must pass before delivery.
+Request revision 3: use the established no-APK verification workflow as the dispatcher only for this approved head.
+Host regressions and signature/ABI checks gate this preview. No main. No private fixtures.

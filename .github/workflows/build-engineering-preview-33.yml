@@ -3,11 +3,7 @@ name: TradeLab Engineering Preview 33 ARM64
 # Explicitly approved, independent install only. No trigger on main or on
 # ordinary integration updates, no deploy, no app-store or signing secrets.
 on:
-  pull_request:
-    branches: [main]
-    types: [synchronize]
-    paths: [flutter_app/tool/engineering_preview/build-request-33.txt]
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
