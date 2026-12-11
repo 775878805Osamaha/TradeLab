@@ -118,7 +118,38 @@ Future<void> main(List<String> args) async {
           (lanes[2].error as PineDiagnostic).phase == 'compile',
       'fault isolated to one script',
     );
-    final report = PineStrategyReport.fromResult(lanes[1].run!.result)!;
+    final brokerResult = lanes[1].run!.result;
+    final report = PineStrategyReport.fromResult(brokerResult)!;
+    final observed = PineStrategyReport.fromResult(
+      PineResult.fromWire({
+        'version': 1,
+        'ok': true,
+        'cursor': {'mode': 'historical'},
+        'timing': <String, Object?>{},
+        'output_sha256': brokerResult.outputSha256,
+        'source_sha256': brokerResult.sourceSha256,
+        'events': [
+          for (final (i, equity) in ['100', '120', '90', '105'].indexed)
+            {
+              'strategy': {
+                'time_close': i + 1,
+                'post_fill': {
+                  'equity': equity,
+                  'netprofit': '0',
+                  'openprofit': '0',
+                  'fills': [],
+                  'new_closed': [],
+                  'closed_count': 0,
+                },
+              },
+            },
+        ],
+      }, expectedMode: PineMode.historical),
+    )!.closeMetrics;
+    check(
+      observed.amount == 30 && observed.percent == 25,
+      'close-only drawdown follows historical peak, not ending equity',
+    );
     check(report.equity.length == 4, 'four confirmed equity points');
     check(report.equity.last.equity == '100010.00', 'exact final equity text');
     check(
@@ -126,6 +157,15 @@ Future<void> main(List<String> args) async {
       'receipt contains one close and exactly two fills',
     );
     check(report.closed.single['net_profit'] == '10.00', 'exact closed P&L');
+    final metrics = report.closeMetrics;
+    check(
+      metrics.wins == 1 &&
+          metrics.losses == 0 &&
+          metrics.flat == 0 &&
+          metrics.amount == 0 &&
+          metrics.percent == 0,
+      'strategy tester metrics derive from the exact confirmed C/CPython ledger',
+    );
     check(
       PineStrategyReport.fromResult(lanes.first.run!.result) == null,
       'indicator does not fabricate a paper report',

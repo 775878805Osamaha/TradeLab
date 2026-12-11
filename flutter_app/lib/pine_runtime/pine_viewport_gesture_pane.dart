@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
+import '../chart/chart_price_text_formatter.dart';
 import '../chart/chart_viewport.dart';
 import '../data/tradelab_data.dart';
 import 'pine_viewport_witness_chrome.dart';
@@ -27,6 +28,7 @@ final class PineViewportWitnessStyle {
     this.priceWidth = 64,
     this.timeHeight = 22,
     this.calendarGrid = false,
+    this.fitPriceLabels = false,
     this.chrome,
     this.fling = false,
     this.editDrawings = false,
@@ -38,7 +40,7 @@ final class PineViewportWitnessStyle {
   final double timeHeight;
 
   /// Paint below plot content; the opt-in plot must remain transparent.
-  final bool calendarGrid;
+  final bool calendarGrid, fitPriceLabels;
   final PineViewportWitnessChrome? chrome;
   final bool fling, editDrawings, reserveCompactLegend;
 }
@@ -103,6 +105,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   bool _drawing = false;
+  PineWitnessDrawingKind _drawingKind = PineWitnessDrawingKind.trend;
+  bool _logarithmic = false;
+  bool _inverted = false;
   int? _selectedDrawing;
   int? _editingEndpoint;
   PineWitnessAnchor? _pending;
@@ -160,6 +165,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (oldWidget.seriesIdentity != widget.seriesIdentity) {
       _drawings = const [];
       _drawing = false;
+      _drawingKind = PineWitnessDrawingKind.trend;
+      _logarithmic = false;
+      _inverted = false;
       _reset();
     }
     final oldStyle = oldWidget.witnessStyle;
@@ -234,9 +242,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     );
     final index = pick.index;
     final price = scale.price(point.dy);
-    _inspection.value = index != null && price.isFinite
-        ? (index: index, price: price)
-        : null;
+    _inspection.value =
+        index != null && price.isFinite ? (index: index, price: price) : null;
+  }
+
+  void _armDrawing(PineWitnessDrawingKind kind) {
+    _drawing = !_drawing || _drawingKind != kind;
+    _drawingKind = kind;
+    _selectedDrawing = null;
+    _inspection.value = null;
+    _pending = null;
   }
 
   void _tap(Offset point, Size plot, ChartPriceScale scale) {
@@ -249,13 +264,25 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       plot,
     );
     if (next == null) return;
+    if (_drawingKind == PineWitnessDrawingKind.horizontal) {
+      _drawings = [
+        ..._drawings,
+        PineWitnessTrend(next, next, kind: _drawingKind),
+      ];
+      _drawing = false;
+      return;
+    }
     final first = _pending;
     if (first == null) {
       _pending = next;
-    } else if (first != next) {
-      _drawings = [..._drawings, PineWitnessTrend(first, next)];
+    } else if (PineWitnessTrend.hasArea(_drawingKind, first, next)) {
+      _drawings = [
+        ..._drawings,
+        PineWitnessTrend(first, next, kind: _drawingKind),
+      ];
       _pending = null;
-      _drawing = _drawings.length < 64;
+      _drawing =
+          _drawingKind == PineWitnessDrawingKind.trend && _drawings.length < 64;
     }
   }
 
@@ -271,6 +298,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       if (i == null) return null;
       final points = _drawings[i].endpoints(_axisTimes, _viewport, scale, plot);
       if (points == null) return null;
+      if (_drawings[i].kind == PineWitnessDrawingKind.horizontal) {
+        return (points.$1.dy - point.dy).abs() <= 12 ? 0 : null;
+      }
       if ((points.$1 - point).distance <= 12) return 0;
       if ((points.$2 - point).distance <= 12) return 1;
       return null;
@@ -278,8 +308,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     for (var i = _drawings.length - 1; i >= 0; i--) {
       final points = _drawings[i].endpoints(_axisTimes, _viewport, scale, plot);
       if (points != null &&
-          PineWitnessTrend.distanceToSegment(point, points.$1, points.$2) <=
-              10) {
+          _drawings[i].distanceTo(point, points.$1, points.$2) <= 10) {
         return i;
       }
     }
@@ -290,19 +319,30 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final index = _selectedDrawing;
     final endpoint = _editingEndpoint;
     if (index == null || endpoint == null) return;
-    final next = PineWitnessTrend.pick(
-      point,
-      _axisTimes,
-      _viewport,
-      scale,
-      plot,
-    );
-    if (next == null) return;
     final old = _drawings[index];
-    if (next == old.first || next == old.last) return;
-    final updated = endpoint == 0
-        ? PineWitnessTrend(next, old.last)
-        : PineWitnessTrend(old.first, next);
+    final horizontal = old.kind == PineWitnessDrawingKind.horizontal;
+    final price = scale.price(point.dy);
+    final next = horizontal
+        ? (point.isFinite &&
+                (Offset.zero & plot).contains(point) &&
+                price.isFinite
+            ? (openUtcMs: old.first.openUtcMs, price: price)
+            : null)
+        : PineWitnessTrend.pick(point, _axisTimes, _viewport, scale, plot);
+    if (next == null) return;
+    final first = old.kind == PineWitnessDrawingKind.horizontal
+        ? (openUtcMs: old.first.openUtcMs, price: next.price)
+        : endpoint == 0
+            ? next
+            : old.first;
+    final last = old.kind == PineWitnessDrawingKind.horizontal
+        ? first
+        : endpoint == 1
+            ? next
+            : old.last;
+    if (!PineWitnessTrend.hasArea(old.kind, first, last) ||
+        first == old.first && last == old.last) return;
+    final updated = PineWitnessTrend(first, last, kind: old.kind);
     setState(() => _drawings = [..._drawings]..[index] = updated);
   }
 
@@ -318,32 +358,95 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             children: [
               IconButton(
                 tooltip: 'Trend line',
-                isSelected: _drawing,
+                isSelected:
+                    _drawing && _drawingKind == PineWitnessDrawingKind.trend,
                 icon: const Icon(Icons.show_chart),
                 onPressed: _axisTimes.isEmpty || _drawings.length >= 64
                     ? null
-                    : () => setState(() {
-                        _drawing = !_drawing;
-                        _selectedDrawing = null;
-                        _pending = null;
-                      }),
+                    : () => setState(
+                          () => _armDrawing(PineWitnessDrawingKind.trend),
+                        ),
               ),
+              if (widget.witnessStyle?.reserveCompactLegend == true &&
+                  widget.witnessStyle?.editDrawings == true)
+                PopupMenuButton<PineWitnessDrawingKind>(
+                  tooltip: 'Drawing tools',
+                  enabled: _axisTimes.isNotEmpty && _drawings.length < 64,
+                  initialValue: _drawing ? _drawingKind : null,
+                  icon: Icon(switch (_drawing ? _drawingKind : null) {
+                    PineWitnessDrawingKind.horizontal => Icons.horizontal_rule,
+                    PineWitnessDrawingKind.rectangle => Icons.crop_landscape,
+                    _ => Icons.draw_outlined,
+                  }),
+                  onSelected: (kind) => setState(() => _armDrawing(kind)),
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: PineWitnessDrawingKind.horizontal,
+                      child: Text('Horizontal line'),
+                    ),
+                    PopupMenuItem(
+                      value: PineWitnessDrawingKind.rectangle,
+                      child: Text('Rectangle'),
+                    ),
+                  ],
+                ),
+              if (widget.witnessStyle?.reserveCompactLegend == true)
+                PopupMenuButton<_PreviewScaleAction>(
+                  tooltip: 'Price scale',
+                  icon: const Icon(Icons.straighten),
+                  onSelected: (action) => setState(() {
+                    switch (action) {
+                      case _PreviewScaleAction.auto:
+                        break;
+                      case _PreviewScaleAction.regular:
+                        _logarithmic = false;
+                      case _PreviewScaleAction.log:
+                        _logarithmic = true;
+                      case _PreviewScaleAction.invert:
+                        _inverted = !_inverted;
+                    }
+                    _manualPrice = null;
+                    _inspection.value = null;
+                    _stopFling();
+                  }),
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(
+                      value: _PreviewScaleAction.auto,
+                      child: Text('Fit price to view'),
+                    ),
+                    CheckedPopupMenuItem(
+                      value: _PreviewScaleAction.regular,
+                      checked: !_logarithmic,
+                      child: const Text('Regular'),
+                    ),
+                    CheckedPopupMenuItem(
+                      value: _PreviewScaleAction.log,
+                      checked: _logarithmic,
+                      child: const Text('Logarithmic'),
+                    ),
+                    CheckedPopupMenuItem(
+                      value: _PreviewScaleAction.invert,
+                      checked: _inverted,
+                      child: const Text('Invert price scale'),
+                    ),
+                  ],
+                ),
               IconButton(
                 tooltip: 'Undo last drawing',
                 icon: const Icon(Icons.undo),
                 onPressed: _drawings.isEmpty && _pending == null
                     ? null
                     : () => setState(() {
-                        if (_pending != null) {
-                          _pending = null;
-                        } else {
-                          _selectedDrawing = null;
-                          _drawings = _drawings.sublist(
-                            0,
-                            _drawings.length - 1,
-                          );
-                        }
-                      }),
+                          if (_pending != null) {
+                            _pending = null;
+                          } else {
+                            _selectedDrawing = null;
+                            _drawings = _drawings.sublist(
+                              0,
+                              _drawings.length - 1,
+                            );
+                          }
+                        }),
               ),
               if (widget.witnessStyle?.editDrawings == true)
                 IconButton(
@@ -352,11 +455,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   onPressed: _selectedDrawing == null
                       ? null
                       : () => setState(() {
-                          final index = _selectedDrawing!;
-                          _selectedDrawing = null;
-                          _editingEndpoint = null;
-                          _drawings = [..._drawings]..removeAt(index);
-                        }),
+                            final index = _selectedDrawing!;
+                            _selectedDrawing = null;
+                            _editingEndpoint = null;
+                            _drawings = [..._drawings]..removeAt(index);
+                          }),
                 ),
             ],
           ),
@@ -367,372 +470,402 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   Widget _buildPane(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final witness = widget.witnessStyle;
-      final priceWidth =
-          witness?.priceWidth ?? PineViewportGesturePane.priceWidth;
-      final timeHeight =
-          witness?.timeHeight ?? PineViewportGesturePane.timeHeight;
-      if (!priceWidth.isFinite ||
-          priceWidth < 30 ||
-          priceWidth > 160 ||
-          !timeHeight.isFinite ||
-          timeHeight < 16 ||
-          timeHeight > 60) {
-        return const SizedBox.shrink();
-      }
-      final plotSize = Size(
-        box.maxWidth - priceWidth,
-        box.maxHeight - timeHeight,
-      );
-      if (!plotSize.isFinite ||
-          plotSize.width < 16 ||
-          plotSize.height < 16 ||
-          widget.candles.isEmpty)
-        return const SizedBox.shrink();
-      final count = widget.candles.length;
-      final chrome = witness?.chrome;
-      final edit = widget.drawingWitness && witness?.editDrawings == true;
-      final volumes = chrome?.volumesFor(count);
-      final colors = Theme.of(context).colorScheme;
-      final volumePainter = volumes == null
-          ? null
-          : PineWitnessVolumePainter(
-              widget.candles,
-              volumes,
-              _viewport,
-              MediaQuery.devicePixelRatioOf(context),
-            );
-      final compact = chrome != null && witness?.reserveCompactLegend == true;
-      final legendBand = compact
-          ? PineWitnessLegendPainter.compactBandHeight(
-              plotSize.height,
-              volumes != null,
-            )
-          : 0.0;
-      final insetPercent = legendBand == 0
-          ? 8
-          : math.max(8, ((legendBand + 4) / plotSize.height * 100).ceil());
-
-      final manual = _manualPrice;
-      if (manual != null && manual.height != plotSize.height) {
-        // Match the pane height once, not on every overlay-only update.
-        _manualPrice = manual.withHeight(plotSize.height);
-      }
-      final scale =
-          _manualPrice ??
-          _scaleMemo.valuesFor(
-            widget.candles,
-            _viewport,
-            plotSize.width,
-            plotSize.height,
-            topMarginPercent: insetPercent,
-          );
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onDoubleTap: _drawing ? null : () => setState(_reset),
-        onTapUp: (details) {
-          if (_drawing) {
-            setState(() => _tap(details.localPosition, plotSize, scale));
+        builder: (context, box) {
+          final witness = widget.witnessStyle;
+          final baseWidth =
+              witness?.priceWidth ?? PineViewportGesturePane.priceWidth;
+          final chrome = witness?.chrome;
+          // Use an already revealed price to size for this market. Never take
+          // the length from future bars in a Replay feed.
+          final double priceWidth;
+          if (witness?.fitPriceLabels == true &&
+              chrome != null &&
+              widget.candles.isNotEmpty) {
+            final last = widget.candles.last;
+            final formatted = [last.high, last.low, last.close]
+                .map((value) =>
+                    ChartPriceTextFormatter.price(value, chrome.digits))
+                .reduce((a, b) => a.length >= b.length ? a : b);
+            // Tabular or proportional numerals must all fit, including signage.
+            final probe = chrome.text(
+                formatted.replaceAll(RegExp(r'[0-9]'), '8'),
+                const Color(0xff000000),
+                strong: true);
+            priceWidth = math.max(
+                baseWidth,
+                math.min(math.min(160, box.maxWidth * .37),
+                    (probe.width + 17).ceilToDouble()));
+            probe.dispose();
           } else {
-            if (edit) {
-              final next = _drawingAt(details.localPosition, plotSize, scale);
-              if (next != _selectedDrawing)
-                setState(() => _selectedDrawing = next);
-              if (next != null) {
-                _inspection.value = null;
+            priceWidth = baseWidth;
+          }
+          final timeHeight =
+              witness?.timeHeight ?? PineViewportGesturePane.timeHeight;
+          if (!priceWidth.isFinite ||
+              priceWidth < 30 ||
+              priceWidth > 160 ||
+              !timeHeight.isFinite ||
+              timeHeight < 16 ||
+              timeHeight > 60) {
+            return const SizedBox.shrink();
+          }
+          final plotSize = Size(
+            box.maxWidth - priceWidth,
+            box.maxHeight - timeHeight,
+          );
+          if (!plotSize.isFinite ||
+              plotSize.width < 16 ||
+              plotSize.height < 16 ||
+              widget.candles.isEmpty) return const SizedBox.shrink();
+          final count = widget.candles.length;
+          final edit = widget.drawingWitness && witness?.editDrawings == true;
+          final volumes = chrome?.volumesFor(count);
+          final colors = Theme.of(context).colorScheme;
+          final volumePainter = volumes == null
+              ? null
+              : PineWitnessVolumePainter(
+                  widget.candles,
+                  volumes,
+                  _viewport,
+                  MediaQuery.devicePixelRatioOf(context),
+                );
+          final compact =
+              chrome != null && witness?.reserveCompactLegend == true;
+          final legendBand = compact
+              ? PineWitnessLegendPainter.compactBandHeight(
+                  plotSize.height,
+                  volumes != null,
+                )
+              : 0.0;
+          final insetPercent = legendBand == 0
+              ? 8
+              : math.max(8, ((legendBand + 4) / plotSize.height * 100).ceil());
+
+          final manual = _manualPrice;
+          if (manual != null && manual.height != plotSize.height) {
+            // Match the pane height once, not on every overlay-only update.
+            _manualPrice = manual.withHeight(plotSize.height);
+          }
+          final scale = _manualPrice ??
+              _scaleMemo.valuesFor(
+                widget.candles,
+                _viewport,
+                plotSize.width,
+                plotSize.height,
+                topMarginPercent: insetPercent,
+                logarithmic: _logarithmic,
+                inverted: _inverted,
+              );
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onDoubleTap: _drawing ? null : () => setState(_reset),
+            onTapUp: (details) {
+              if (_drawing) {
+                setState(() => _tap(details.localPosition, plotSize, scale));
+              } else {
+                if (edit) {
+                  final next =
+                      _drawingAt(details.localPosition, plotSize, scale);
+                  if (next != _selectedDrawing)
+                    setState(() => _selectedDrawing = next);
+                  if (next != null) {
+                    _inspection.value = null;
+                    return;
+                  }
+                }
+                _inspect(details.localPosition, plotSize, scale);
+              }
+            },
+            onLongPressStart: !widget.drawingWitness || _drawing
+                ? null
+                : (detail) => _inspect(detail.localPosition, plotSize, scale),
+            onLongPressMoveUpdate: !widget.drawingWitness || _drawing
+                ? null
+                : (detail) => _inspect(detail.localPosition, plotSize, scale),
+            onScaleStart: (details) {
+              final p = details.localFocalPoint;
+              _kind = p.dy >= plotSize.height
+                  ? (p.dx >= plotSize.width
+                      ? _GestureKind.gutter
+                      : _GestureKind.time)
+                  : (p.dx >= plotSize.width
+                      ? _GestureKind.price
+                      : _GestureKind.plot);
+              _lastPointer = p;
+              _axisAnchor = p;
+              _plotGesture = ChartTouchGesture();
+              _multitouch |= details.pointerCount > 1;
+              final origin = _plotDown;
+              if (_kind == _GestureKind.plot &&
+                  details.pointerCount == 1 &&
+                  origin != null &&
+                  p != origin) {
+                // The recognizer consumes touch slop before ScaleStart. Use the
+                // physical contact to choose an axis, but never replay that slop.
+                final direction = p - origin;
+                _plotDrag = direction.dy.abs() > direction.dx.abs()
+                    ? _PlotDrag.vertical
+                    : _PlotDrag.horizontal;
+              }
+            },
+            onScaleUpdate: (details) {
+              final kind = _kind;
+              if (kind == null || kind == _GestureKind.gutter) return;
+              final p = details.localFocalPoint;
+              if (!p.isFinite) {
+                _lastPointer = null;
                 return;
               }
-            }
-            _inspect(details.localPosition, plotSize, scale);
-          }
-        },
-        onLongPressStart: !widget.drawingWitness || _drawing
-            ? null
-            : (detail) => _inspect(detail.localPosition, plotSize, scale),
-        onLongPressMoveUpdate: !widget.drawingWitness || _drawing
-            ? null
-            : (detail) => _inspect(detail.localPosition, plotSize, scale),
-        onScaleStart: (details) {
-          final p = details.localFocalPoint;
-          _kind = p.dy >= plotSize.height
-              ? (p.dx >= plotSize.width
-                    ? _GestureKind.gutter
-                    : _GestureKind.time)
-              : (p.dx >= plotSize.width
-                    ? _GestureKind.price
-                    : _GestureKind.plot);
-          _lastPointer = p;
-          _axisAnchor = p;
-          _plotGesture = ChartTouchGesture();
-          _multitouch |= details.pointerCount > 1;
-          final origin = _plotDown;
-          if (_kind == _GestureKind.plot &&
-              details.pointerCount == 1 &&
-              origin != null &&
-              p != origin) {
-            // The recognizer consumes touch slop before ScaleStart. Use the
-            // physical contact to choose an axis, but never replay that slop.
-            final direction = p - origin;
-            _plotDrag = direction.dy.abs() > direction.dx.abs()
-                ? _PlotDrag.vertical
-                : _PlotDrag.horizontal;
-          }
-        },
-        onScaleUpdate: (details) {
-          final kind = _kind;
-          if (kind == null || kind == _GestureKind.gutter) return;
-          final p = details.localFocalPoint;
-          if (!p.isFinite) {
-            _lastPointer = null;
-            return;
-          }
-          final previous = _lastPointer;
-          _lastPointer = p;
-          if (kind == _GestureKind.plot) {
-            final delta = previous == null ? Offset.zero : p - previous;
-            final multi = details.pointerCount > 1;
-            _multitouch |= multi;
-            if (multi) _editingEndpoint = null;
-            if (_editingEndpoint != null) {
-              _moveEndpoint(p, plotSize, scale);
-              return;
-            }
-            if (multi) {
-              _plotDrag = null;
-            } else if (delta != Offset.zero && _plotDrag == null) {
-              _plotDrag = delta.dy.abs() > delta.dx.abs()
-                  ? _PlotDrag.vertical
-                  : _PlotDrag.horizontal;
-            }
-            final vertical = !multi && _plotDrag == _PlotDrag.vertical;
-            final gesture = _plotGesture!;
-            final next = gesture.update(
-              viewport: _viewport,
-              pointerCount: details.pointerCount,
-              focalX: p.dx,
-              scale: _horizontalScale.update(
-                details.pointerCount,
-                trackpadScale: details.horizontalScale,
-              ),
-              deltaX: vertical ? 0 : delta.dx,
-              plotWidth: plotSize.width,
-              candleCount: count,
-            );
-            if (gesture.ignoredPointerTransition && !multi) _plotDrag = null;
-            if (next != _viewport) {
-              _movedHorizontally |= !vertical && !multi && delta.dx != 0;
-              setState(() => _viewport = next);
-            }
-            if (vertical &&
-                !gesture.ignoredPointerTransition &&
-                details.pointerCount == 1 &&
-                delta.dy != 0) {
-              final shifted = PineWitnessTicks.panPrice(
-                _manualPrice ?? scale,
-                delta.dy,
-              );
-              if (shifted != (_manualPrice ?? scale)) {
-                setState(() => _manualPrice = shifted);
-              }
-            }
-          } else if (details.pointerCount == 1 &&
-              previous != null &&
-              _axisAnchor != null) {
-            // A change in pointer count ends ruler gestures; a recentered
-            // centroid is not a user's ruler drag.
-            if (kind == _GestureKind.price) {
-              setState(
-                () => _manualPrice = (_manualPrice ?? scale)
-                    .withHeight(plotSize.height)
-                    .dragPriceAxis(
-                      deltaY: p.dy - previous.dy,
-                      focalY: _axisAnchor!.dy,
-                    ),
-              );
-            } else {
-              setState(
-                () => _viewport = _viewport.dragTimeAxis(
-                  deltaX: p.dx - previous.dx,
-                  anchorX: _axisAnchor!.dx,
+              final previous = _lastPointer;
+              _lastPointer = p;
+              if (kind == _GestureKind.plot) {
+                final delta = previous == null ? Offset.zero : p - previous;
+                final multi = details.pointerCount > 1;
+                _multitouch |= multi;
+                if (multi) _editingEndpoint = null;
+                if (_editingEndpoint != null) {
+                  _moveEndpoint(p, plotSize, scale);
+                  return;
+                }
+                if (multi) {
+                  _plotDrag = null;
+                } else if (delta != Offset.zero && _plotDrag == null) {
+                  _plotDrag = delta.dy.abs() > delta.dx.abs()
+                      ? _PlotDrag.vertical
+                      : _PlotDrag.horizontal;
+                }
+                final vertical = !multi && _plotDrag == _PlotDrag.vertical;
+                final gesture = _plotGesture!;
+                final next = gesture.update(
+                  viewport: _viewport,
+                  pointerCount: details.pointerCount,
+                  focalX: p.dx,
+                  scale: _horizontalScale.update(
+                    details.pointerCount,
+                    trackpadScale: details.horizontalScale,
+                  ),
+                  deltaX: vertical ? 0 : delta.dx,
                   plotWidth: plotSize.width,
                   candleCount: count,
-                ),
-              );
-            }
-          } else if (details.pointerCount != 1) {
-            _endGesture();
-          }
-        },
-        onScaleEnd: (details) {
-          final canFling =
-              witness?.fling == true &&
-              _kind == _GestureKind.plot &&
-              _plotDrag == _PlotDrag.horizontal &&
-              _movedHorizontally &&
-              !_drawing &&
-              !_cancelled &&
-              !_multitouch &&
-              details.pointerCount == 0;
-          _endGesture();
-          if (canFling) {
-            _startFling(details.velocity.pixelsPerSecond.dx, plotSize, count);
-          }
-        },
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          onPointerDown: (event) {
-            _stopFling();
-            if (_horizontalScale._positions.isEmpty) {
-              _cancelled = false;
-              _multitouch = false;
-              if (edit && !_drawing) {
-                _editingEndpoint = _drawingAt(
-                  event.localPosition,
-                  plotSize,
-                  scale,
-                  endpoint: true,
                 );
+                if (gesture.ignoredPointerTransition && !multi)
+                  _plotDrag = null;
+                if (next != _viewport) {
+                  _movedHorizontally |= !vertical && !multi && delta.dx != 0;
+                  setState(() => _viewport = next);
+                }
+                if (vertical &&
+                    !gesture.ignoredPointerTransition &&
+                    details.pointerCount == 1 &&
+                    delta.dy != 0) {
+                  final shifted = PineWitnessTicks.panPrice(
+                    _manualPrice ?? scale,
+                    delta.dy,
+                  );
+                  if (shifted != (_manualPrice ?? scale)) {
+                    setState(() => _manualPrice = shifted);
+                  }
+                }
+              } else if (details.pointerCount == 1 &&
+                  previous != null &&
+                  _axisAnchor != null) {
+                // A change in pointer count ends ruler gestures; a recentered
+                // centroid is not a user's ruler drag.
+                if (kind == _GestureKind.price) {
+                  setState(
+                    () => _manualPrice = (_manualPrice ?? scale)
+                        .withHeight(plotSize.height)
+                        .dragPriceAxis(
+                          deltaY: p.dy - previous.dy,
+                          focalY: _axisAnchor!.dy,
+                        ),
+                  );
+                } else {
+                  setState(
+                    () => _viewport = _viewport.dragTimeAxis(
+                      deltaX: p.dx - previous.dx,
+                      anchorX: _axisAnchor!.dx,
+                      plotWidth: plotSize.width,
+                      candleCount: count,
+                    ),
+                  );
+                }
+              } else if (details.pointerCount != 1) {
+                _endGesture();
               }
-            }
-            _plotDown = _horizontalScale._positions.isEmpty
-                ? event.localPosition
-                : null;
-            _horizontalScale.track(event.pointer, event.localPosition.dx);
-          },
-          onPointerMove: (event) =>
-              _horizontalScale.track(event.pointer, event.localPosition.dx),
-          onPointerUp: (event) => _horizontalScale.release(event.pointer),
-          onPointerCancel: (event) {
-            _cancelled = true;
-            _stopFling();
-            _horizontalScale.release(event.pointer);
-          },
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              if (witness?.calendarGrid == true)
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  width: plotSize.width,
-                  height: plotSize.height,
-                  child: IgnorePointer(
-                    child: ClipRect(
-                      child: CustomPaint(
-                        painter: _CalendarGrid(
-                          PineWitnessCalendarGrid.price(scale, plotSize.height),
-                          PineWitnessCalendarGrid.time(
-                            _viewport,
-                            plotSize.width,
-                            _axisTimes,
+            },
+            onScaleEnd: (details) {
+              final canFling = witness?.fling == true &&
+                  _kind == _GestureKind.plot &&
+                  _plotDrag == _PlotDrag.horizontal &&
+                  _movedHorizontally &&
+                  !_drawing &&
+                  !_cancelled &&
+                  !_multitouch &&
+                  details.pointerCount == 0;
+              _endGesture();
+              if (canFling) {
+                _startFling(
+                    details.velocity.pixelsPerSecond.dx, plotSize, count);
+              }
+            },
+            child: Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (event) {
+                _stopFling();
+                if (_horizontalScale._positions.isEmpty) {
+                  _cancelled = false;
+                  _multitouch = false;
+                  if (edit && !_drawing) {
+                    _editingEndpoint = _drawingAt(
+                      event.localPosition,
+                      plotSize,
+                      scale,
+                      endpoint: true,
+                    );
+                  }
+                }
+                _plotDown = _horizontalScale._positions.isEmpty
+                    ? event.localPosition
+                    : null;
+                _horizontalScale.track(event.pointer, event.localPosition.dx);
+              },
+              onPointerMove: (event) =>
+                  _horizontalScale.track(event.pointer, event.localPosition.dx),
+              onPointerUp: (event) => _horizontalScale.release(event.pointer),
+              onPointerCancel: (event) {
+                _cancelled = true;
+                _stopFling();
+                _horizontalScale.release(event.pointer);
+              },
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (witness?.calendarGrid == true)
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      width: plotSize.width,
+                      height: plotSize.height,
+                      child: IgnorePointer(
+                        child: ClipRect(
+                          child: CustomPaint(
+                            painter: _CalendarGrid(
+                              PineWitnessCalendarGrid.price(
+                                  scale, plotSize.height),
+                              PineWitnessCalendarGrid.time(
+                                _viewport,
+                                plotSize.width,
+                                _axisTimes,
+                              ),
+                              Theme.of(context).colorScheme.outlineVariant,
+                            ),
                           ),
-                          Theme.of(context).colorScheme.outlineVariant,
                         ),
                       ),
                     ),
-                  ),
-                ),
-              if (volumePainter != null)
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  width: plotSize.width,
-                  height: plotSize.height,
-                  child: IgnorePointer(
-                    child: CustomPaint(painter: volumePainter),
-                  ),
-                ),
-              Positioned(
-                left: 0,
-                top: 0,
-                width: plotSize.width,
-                height: plotSize.height,
-                child: ClipRect(child: _plot(scale, plotSize)),
-              ),
-              if (chrome != null)
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  width: plotSize.width,
-                  height: plotSize.height,
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: PineWitnessLegendPainter(
-                        chrome,
-                        widget.candles.last,
-                        scale,
-                        volumes?.last,
-                        colors,
-                        compact: compact,
+                  if (volumePainter != null)
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      width: plotSize.width,
+                      height: plotSize.height,
+                      child: IgnorePointer(
+                        child: CustomPaint(painter: volumePainter),
                       ),
                     ),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    width: plotSize.width,
+                    height: plotSize.height,
+                    child: ClipRect(child: _plot(scale, plotSize)),
                   ),
-                ),
-              if (widget.drawingWitness &&
-                  (_drawings.isNotEmpty || _pending != null))
-                Positioned.fill(
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _TrendPainter(
-                        _drawings,
-                        _pending,
-                        _axisTimes,
-                        _viewport,
-                        scale,
-                        plotSize,
-                        Theme.of(context).colorScheme.tertiary,
-                        selected: _selectedDrawing,
+                  if (chrome != null)
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      width: plotSize.width,
+                      height: plotSize.height,
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: PineWitnessLegendPainter(
+                            chrome,
+                            widget.candles.last,
+                            scale,
+                            volumes?.last,
+                            colors,
+                            compact: compact,
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              IgnorePointer(
-                child: CustomPaint(
-                  key: const ValueKey('pine-witness-rulers'),
-                  painter: _Rulers(
-                    plotSize,
-                    _viewport,
-                    scale,
-                    count,
-                    Theme.of(context).colorScheme,
-                    _axisTimes,
-                    Theme.of(context).textTheme.labelSmall,
-                    calendarGrid: witness?.calendarGrid ?? false,
-                    chrome: chrome,
-                    last: widget.candles.last,
-                    volumePainter: volumePainter,
-                  ),
-                ),
-              ),
-              // Inspecting a point must not rebuild widgets or lay out every
-              // ruler label on each pointer sample. Only this overlay repaints.
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: RepaintBoundary(
+                  if (widget.drawingWitness &&
+                      (_drawings.isNotEmpty || _pending != null))
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: CustomPaint(
+                          painter: _TrendPainter(
+                            _drawings,
+                            _pending,
+                            _axisTimes,
+                            _viewport,
+                            scale,
+                            plotSize,
+                            Theme.of(context).colorScheme.tertiary,
+                            selected: _selectedDrawing,
+                          ),
+                        ),
+                      ),
+                    ),
+                  IgnorePointer(
                     child: CustomPaint(
-                      key: const ValueKey('pine-witness-crosshair'),
-                      painter: _Crosshair(
-                        _inspection,
+                      key: const ValueKey('pine-witness-rulers'),
+                      painter: _Rulers(
                         plotSize,
                         _viewport,
                         scale,
                         count,
-                        colors.primary,
+                        Theme.of(context).colorScheme,
+                        _axisTimes,
+                        Theme.of(context).textTheme.labelSmall,
+                        calendarGrid: witness?.calendarGrid ?? false,
+                        avoidPriceLabelOverlap:
+                            witness?.fitPriceLabels ?? false,
                         chrome: chrome,
-                        colors: colors,
-                        axisTimes: _axisTimes,
+                        last: widget.candles.last,
+                        volumePainter: volumePainter,
                       ),
                     ),
                   ),
-                ),
+                  // Inspecting a point must not rebuild widgets or lay out every
+                  // ruler label on each pointer sample. Only this overlay repaints.
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          key: const ValueKey('pine-witness-crosshair'),
+                          painter: _Crosshair(
+                            _inspection,
+                            plotSize,
+                            _viewport,
+                            scale,
+                            count,
+                            colors.primary,
+                            chrome: chrome,
+                            colors: colors,
+                            axisTimes: _axisTimes,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       );
-    },
-  );
 }
 
 /// Tracks real horizontal separation (not Euclidean pinch scale). When the
@@ -764,8 +897,7 @@ final class PineWitnessHorizontalScale {
     if (_positions.isEmpty &&
         pointerCount > 1 &&
         trackpadScale.isFinite &&
-        trackpadScale > 0)
-      return trackpadScale;
+        trackpadScale > 0) return trackpadScale;
     if (pointerCount < 2 ||
         _positions.length != pointerCount ||
         _positions.values.any((x) => !x.isFinite)) {
@@ -887,10 +1019,10 @@ abstract final class PineWitnessTicks {
     final mult = unit <= 1
         ? 1
         : unit <= 2
-        ? 2
-        : unit <= 5
-        ? 5
-        : 10;
+            ? 2
+            : unit <= 5
+                ? 5
+                : 10;
     final step = math.max(.000000000001, decade * mult).toDouble();
     if (!step.isFinite) return const [];
     final digits = (-(math.log(step) / math.ln10 + 1e-10).floor()).clamp(2, 12);
@@ -916,8 +1048,7 @@ abstract final class PineWitnessCalendarGrid {
         width <= 48 ||
         !width.isFinite ||
         !viewport.barWidth.isFinite ||
-        viewport.barWidth <= 0)
-      return const [];
+        viewport.barWidth <= 0) return const [];
     final cadence = times[1] - times.first;
     if (cadence <= 0) return const [];
     final minMs = (64 / viewport.barWidth) * cadence;
@@ -952,10 +1083,10 @@ abstract final class PineWitnessCalendarGrid {
       for (var i = first; i < end; i++)
         if (times[i] % period == 0)
           if (viewport.chartX(
-                index: i,
-                plotWidth: width,
-                candleCount: times.length,
-              )
+            index: i,
+            plotWidth: width,
+            candleCount: times.length,
+          )
               case final x
               when x >= (edgeLabels ? 0 : 23) &&
                   x <= width - (edgeLabels ? 0 : 23))
@@ -972,14 +1103,32 @@ abstract final class PineWitnessCalendarGrid {
         height < 30 ||
         !span.isFinite ||
         span <= 0 ||
-        scale.usesLogarithmic ||
-        scale.usesRelativeScale)
-      return const [];
+        scale.usesRelativeScale) return const [];
+    if (scale.usesLogarithmic) {
+      final low = (math.log(scale.minimum) / math.ln10).floor();
+      final high = (math.log(scale.maximum) / math.ln10).ceil();
+      final stride = math.max(1, ((high - low) * 30 / height).ceil());
+      final candidates = <({double price, double y, int digits})>[];
+      for (var exp = low; exp <= high; exp += stride) {
+        for (final mult in stride == 1 ? [1, 2, 5] : [1]) {
+          final price = mult * math.pow(10, exp).toDouble();
+          final y = scale.y(price);
+          if (price.isFinite &&
+              y >= 7 &&
+              y <= height - 7 &&
+              (candidates.isEmpty || (y - candidates.last.y).abs() >= 24)) {
+            candidates.add((price: price, y: y, digits: (-exp).clamp(2, 12)));
+          }
+        }
+      }
+      if (candidates.length >= 2) return candidates;
+      // A tight log window may contain no decade multiples; use the same
+      // bounded nice market values as regular mode while preserving log Y.
+    }
     final raw = span * 30 / height;
     final decade = math.pow(10, (math.log(raw) / math.ln10).floor());
     if (!decade.isFinite || decade <= 0) return const [];
-    final step =
-        [
+    final step = [
           1.0,
           2.0,
           2.5,
@@ -1044,6 +1193,7 @@ final class _Rulers extends CustomPainter {
     this.axisTimes,
     this.labelStyle, {
     this.calendarGrid = false,
+    this.avoidPriceLabelOverlap = false,
     this.chrome,
     required this.last,
     this.volumePainter,
@@ -1055,7 +1205,7 @@ final class _Rulers extends CustomPainter {
   final ColorScheme colors;
   final List<int> axisTimes;
   final TextStyle? labelStyle;
-  final bool calendarGrid;
+  final bool calendarGrid, avoidPriceLabelOverlap;
   final PineViewportWitnessChrome? chrome;
   final TradeCandle last;
   final PineWitnessVolumePainter? volumePainter;
@@ -1103,9 +1253,9 @@ final class _Rulers extends CustomPainter {
       double maxWidth, {
       bool centered = false,
       bool strong = false,
+      bool keepInPlot = false,
     }) {
-      final painter =
-          chrome?.text(
+      final painter = chrome?.text(
             text,
             colors.onSurface,
             strong: strong,
@@ -1123,14 +1273,25 @@ final class _Rulers extends CustomPainter {
             maxLines: 1,
             ellipsis: '…',
           )..layout(maxWidth: maxWidth));
-      painter.paint(canvas, centered ? p.translate(-painter.width / 2, 0) : p);
+      var left = centered ? p.dx - painter.width / 2 : p.dx;
+      if (keepInPlot && plot.width > painter.width) {
+        left = left.clamp(0.0, plot.width - painter.width).toDouble();
+      }
+      painter.paint(canvas, Offset(left, p.dy));
       painter.dispose();
     }
 
     final major = horizontal.length < 2
         ? 0.0
         : (horizontal[1].price - horizontal[0].price) * 2;
+    final currentY = scale.y(last.close);
     for (final tick in horizontal) {
+      if (avoidPriceLabelOverlap &&
+          chrome != null &&
+          currentY.isFinite &&
+          currentY >= 9 &&
+          currentY <= plot.height - 9 &&
+          (tick.y - currentY).abs() < 18) continue;
       if (chrome == null)
         canvas.drawLine(
           Offset(plot.width, tick.y),
@@ -1143,8 +1304,7 @@ final class _Rulers extends CustomPainter {
             ? Offset(plot.width + 4, tick.y - 6)
             : Offset(plot.width + 7, tick.y - 9),
         size.width - plot.width - (chrome == null ? 6 : 8),
-        strong:
-            chrome != null &&
+        strong: chrome != null &&
             major > 0 &&
             (tick.price / major - (tick.price / major).round()).abs() < 1e-8,
       );
@@ -1163,6 +1323,7 @@ final class _Rulers extends CustomPainter {
         Offset(tick.x, plot.height + (chrome == null ? 4 : 6)),
         46,
         centered: true,
+        keepInPlot: avoidPriceLabelOverlap,
         strong: chrome != null && axisTimes[tick.index] % 3600000 == 0,
       );
     }
@@ -1220,6 +1381,7 @@ final class _Rulers extends CustomPainter {
       colors != old.colors ||
       labelStyle != old.labelStyle ||
       calendarGrid != old.calendarGrid ||
+      avoidPriceLabelOverlap != old.avoidPriceLabelOverlap ||
       chrome != old.chrome ||
       !identical(last, old.last) ||
       (volumePainter == null) != (old.volumePainter == null) ||
@@ -1324,9 +1486,42 @@ final class _Crosshair extends CustomPainter {
 /// Session-local annotation, based on the same transform used for candles.
 typedef PineWitnessAnchor = ({int openUtcMs, double price});
 
+enum _PreviewScaleAction { auto, regular, log, invert }
+
+enum PineWitnessDrawingKind { trend, horizontal, rectangle }
+
 final class PineWitnessTrend {
-  const PineWitnessTrend(this.first, this.last);
+  const PineWitnessTrend(
+    this.first,
+    this.last, {
+    this.kind = PineWitnessDrawingKind.trend,
+  });
   final PineWitnessAnchor first, last;
+  final PineWitnessDrawingKind kind;
+
+  static bool hasArea(
+    PineWitnessDrawingKind kind,
+    PineWitnessAnchor first,
+    PineWitnessAnchor last,
+  ) =>
+      switch (kind) {
+        PineWitnessDrawingKind.horizontal => true,
+        PineWitnessDrawingKind.rectangle =>
+          first.openUtcMs != last.openUtcMs && first.price != last.price,
+        PineWitnessDrawingKind.trend => first != last,
+      };
+
+  double distanceTo(Offset p, Offset a, Offset b) {
+    if (kind != PineWitnessDrawingKind.rectangle)
+      return distanceToSegment(p, a, b);
+    final r = Rect.fromPoints(a, b);
+    return [
+      distanceToSegment(p, r.topLeft, r.topRight),
+      distanceToSegment(p, r.topRight, r.bottomRight),
+      distanceToSegment(p, r.bottomRight, r.bottomLeft),
+      distanceToSegment(p, r.bottomLeft, r.topLeft),
+    ].reduce(math.min);
+  }
 
   static double distanceToSegment(Offset p, Offset a, Offset b) {
     final d = b - a;
@@ -1346,8 +1541,7 @@ final class PineWitnessTrend {
   ) {
     if (times.isEmpty ||
         !point.isFinite ||
-        !(Offset.zero & plot).contains(point))
-      return null;
+        !(Offset.zero & plot).contains(point)) return null;
     final index = viewport.indexAt(
       x: point.dx,
       plotWidth: plot.width,
@@ -1397,7 +1591,10 @@ final class PineWitnessTrend {
     final b = project(last, times, viewport, scale, plot);
     // Hide the whole annotation if either endpoint is not in the revealed
     // history. Never substitute the last bar or extrapolate a future endpoint.
-    return a == null || b == null ? null : (a, b);
+    if (a == null || b == null) return null;
+    return kind == PineWitnessDrawingKind.horizontal
+        ? (Offset(0, a.dy), Offset(plot.width, a.dy))
+        : (a, b);
   }
 }
 
@@ -1429,14 +1626,31 @@ final class _TrendPainter extends CustomPainter {
       ..color = color
       ..strokeWidth = 2;
     for (var i = 0; i < lines.length; i++) {
-      if (lines[i].endpoints(times, viewport, scale, plot) case (
-        final a,
-        final b,
-      )) {
-        canvas.drawLine(a, b, ink);
+      if (lines[i].endpoints(times, viewport, scale, plot)
+          case (
+            final a,
+            final b,
+          )) {
+        if (lines[i].kind == PineWitnessDrawingKind.rectangle) {
+          final rect = Rect.fromPoints(a, b);
+          canvas.drawRect(rect, Paint()..color = color.withAlpha(40));
+          canvas.drawRect(
+            rect,
+            Paint()
+              ..color = color
+              ..strokeWidth = 2
+              ..style = PaintingStyle.stroke,
+          );
+        } else {
+          canvas.drawLine(a, b, ink);
+        }
         if (selected == i) {
-          canvas.drawCircle(a, 4, ink);
-          canvas.drawCircle(b, 4, ink);
+          if (lines[i].kind == PineWitnessDrawingKind.horizontal) {
+            canvas.drawCircle(Offset(plot.width / 2, a.dy), 4, ink);
+          } else {
+            canvas.drawCircle(a, 4, ink);
+            canvas.drawCircle(b, 4, ink);
+          }
         }
       }
     }

@@ -11,11 +11,13 @@ import '../pine_runtime/pine_replay_playback.dart';
 import '../pine_runtime/pine_workspace.dart';
 import '../pine_runtime/pine_workspace_chart.dart';
 import '../pine_runtime/pine_strategy_editor.dart';
-import 'main_preview33.dart' show PreviewFixture;
+import 'preview_fixture.dart';
 import 'preview34_session.dart';
 import 'preview34_strategy_results.dart';
 import 'preview_operation_metrics.dart';
 import 'preview_strategy_library.dart';
+import 'preview34_ui.dart';
+import 'preview34_symbol_picker.dart';
 
 typedef PreviewMarketLoader = Future<PreviewFixture> Function(
   TradeSymbol,
@@ -58,7 +60,8 @@ class Preview34ChartScreen extends StatefulWidget {
   State<Preview34ChartScreen> createState() => _Preview34ChartState();
 }
 
-class _Preview34ChartState extends State<Preview34ChartScreen> {
+class _Preview34ChartState extends State<Preview34ChartScreen>
+    with WidgetsBindingObserver {
   final _api = MarketApi();
   final _metrics = PreviewOperationMetrics();
   TradeSymbol _symbol = tradeSymbols.firstWhere(
@@ -80,12 +83,16 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
   bool _immersive = false;
   bool _advancedRecording = false;
   double? _scrub;
+  Timer? _playTimer;
+  int _playSpeed = 1;
+  bool _playing = false;
   String? _status;
   String? _marketError;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.symbols.addListener(_chooseFromMarkets);
     if (widget.active) unawaited(_market());
   }
@@ -142,6 +149,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
   }
 
   void _discardReplay() {
+    _stopPlaying();
     _replay?.dispose();
     _replay = null;
     _scrub = null;
@@ -237,8 +245,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
         workspace == null ||
         fixture == null ||
         workspace.enabled.isEmpty ||
-        _replay != null)
-      return;
+        _replay != null) return;
     final stamp = _context;
     final run = ++_calculation;
     setState(() => _calculating = true);
@@ -302,19 +309,18 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
     if (workspace == null || !mounted || _saving) return;
     final diagnostic = script == null ? null : _errorFor(script);
     try {
-      final edited =
-          await (widget.editScript?.call(
-                context,
-                workspace,
-                script,
-                diagnostic,
-              ) ??
-              showPineStrategyEditor(
-                context,
-                workspace: workspace,
-                script: script,
-                diagnostic: diagnostic,
-              ));
+      final edited = await (widget.editScript?.call(
+            context,
+            workspace,
+            script,
+            diagnostic,
+          ) ??
+          showPineStrategyEditor(
+            context,
+            workspace: workspace,
+            script: script,
+            diagnostic: diagnostic,
+          ));
       if (!mounted || edited == null) return;
       await _store(_workspace!.upsert(edited));
     } on Object {
@@ -343,56 +349,61 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
     setState(() => _saving = false);
     unawaited(_evaluate());
     final workspace = _workspace!;
-    final action = await showModalBottomSheet<Object>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (sheet) => FractionallySizedBox(
-        heightFactor: .70,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+    final action = await showPreviewPanel<Object>(
+      context,
+      previewLabel(
+        context,
+        'المؤشرات والاستراتيجيات',
+        'Indicators & strategies',
+      ),
+      Builder(
+        builder: (sheet) => Column(
           children: [
-            Text(
-              'Pine · المؤشرات والاستراتيجيات',
-              style: Theme.of(sheet).textTheme.titleLarge,
-            ),
-            ListTile(
+            PreviewRow(
               key: const Key('preview34-add-pine'),
-              leading: const Icon(Icons.add),
-              title: const Text('سكربت جديد'),
+              title: previewLabel(sheet, 'سكربت جديد', 'New script'),
               onTap: () => Navigator.pop(sheet, 'new'),
             ),
-            ListTile(
-              leading: const Icon(Icons.folder_open_outlined),
-              title: const Text('الاستراتيجيات والمؤشرات الخاصة'),
+            PreviewRow(
+              title: previewLabel(
+                sheet,
+                'مكتبة الملفات الخاصة',
+                'Private script library',
+              ),
               onTap: () => Navigator.pop(sheet, 'private'),
             ),
             if (_fixture?.script != null)
-              const ListTile(
-                title: Text('معاينة الملف الخاص لا تعدّل مكتبة السكربتات.'),
+              PreviewRow(
+                title: previewLabel(
+                  sheet,
+                  'المصدر المحلي للعرض فقط',
+                  'Local source is display-only',
+                ),
               ),
             for (final script in workspace.scripts)
-              ListTile(
-                leading: Icon(
-                  script.kind == PineLaneKind.indicator
-                      ? Icons.insights
-                      : Icons.timeline,
-                ),
-                title: Text(
-                  script.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: _errorFor(script) == null
-                    ? null
-                    : const Text('خطأ في السكربت، اضغط لعرض موضعه'),
-                trailing: Switch(
-                  value: script.enabled,
-                  onChanged: (enabled) =>
-                      Navigator.pop(sheet, (script, enabled)),
-                ),
+              PreviewRow(
+                title: script.title,
+                subtitle: _errorFor(script) != null
+                    ? previewLabel(
+                        sheet,
+                        'اضغط لعرض الخطأ',
+                        'Open to view script error',
+                      )
+                    : script.kind == PineLaneKind.indicator
+                        ? previewLabel(sheet, 'مؤشر', 'Indicator')
+                        : previewLabel(sheet, 'استراتيجية', 'Strategy'),
                 onTap: () => Navigator.pop(sheet, script),
+                trailing: PreviewAction(
+                  label: script.enabled
+                      ? previewLabel(sheet, 'إخفاء السكربت', 'Hide script')
+                      : previewLabel(sheet, 'تشغيل السكربت', 'Enable script'),
+                  icon: script.enabled
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  selected: script.enabled,
+                  onPressed: () =>
+                      Navigator.pop(sheet, (script, !script.enabled)),
+                ),
               ),
           ],
         ),
@@ -431,9 +442,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
     if (!mounted || selected == null || !widget.active) return;
     final stamp = _context;
     try {
-      final fixture =
-          await (widget.importLocal?.call(selected) ??
-              NativePreview34PineSession.importLocal(selected));
+      final fixture = await (widget.importLocal?.call(selected) ??
+          NativePreview34PineSession.importLocal(selected));
       if (!_current(stamp) || fixture == null || fixture.script == null) return;
       // Keep this tested source/inputs separate from the local Pine library.
       // Entering or leaving a private fixture must not switch library lanes.
@@ -465,7 +475,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
         fixture.candles.length > 4096 ||
         fixture.feeds.isNotEmpty) {
       setState(
-        () => _status = 'فعّل سكربتًا على شارت صالح لـ Replay؛ التغذيات التكميلية غير مدعومة هنا.',
+        () => _status =
+            'فعّل سكربتًا على شارت صالح لـ Replay؛ التغذيات التكميلية غير مدعومة هنا.',
       );
       return;
     }
@@ -491,6 +502,95 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
       ),
     );
     lane.seek(math.min(60, fixture.candles.length));
+  }
+
+  void _stopPlaying() {
+    _playTimer?.cancel();
+    _playTimer = null;
+    _playing = false;
+  }
+
+  void _play(PineReplayPlayback lane, int length) {
+    if (_playing) {
+      setState(_stopPlaying);
+      return;
+    }
+    setState(() => _playing = true);
+    _playTimer = Timer.periodic(Duration(milliseconds: 1000 ~/ _playSpeed), (
+      _,
+    ) {
+      if (!mounted || !identical(lane, _replay)) {
+        _stopPlaying();
+        return;
+      }
+      final cursor = lane.frame?.cursor;
+      if (lane.failed || (cursor != null && cursor >= length)) {
+        setState(_stopPlaying);
+      } else if (!lane.busy && cursor != null && _scrub == null) {
+        lane.seek(cursor + 1);
+      }
+    });
+  }
+
+  Future<void> _chooseReplayTime(
+    PineReplayPlayback lane,
+    PreviewFixture fixture,
+  ) async {
+    setState(_stopPlaying);
+    var input = '';
+    final picked = await showPreviewPanel<int>(
+      context,
+      previewLabel(context, 'بداية Replay بتوقيت UTC', 'Replay start in UTC'),
+      StatefulBuilder(
+        builder: (panel, update) {
+          final date = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(input)
+              ? DateTime.tryParse('${input}T00:00:00Z')
+              : null;
+          final validDate =
+              date != null && date.toIso8601String().startsWith(input);
+          var position = -1;
+          if (validDate) {
+            position = fixture.candles.indexWhere(
+              (bar) =>
+                  bar.openUtcMs >= date.millisecondsSinceEpoch &&
+                  bar.openUtcMs <
+                      date.add(const Duration(days: 1)).millisecondsSinceEpoch,
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                TextField(
+                  keyboardType: TextInputType.datetime,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(labelText: 'YYYY-MM-DD'),
+                  onChanged: (value) => update(() => input = value),
+                ),
+                PreviewRow(
+                  title: previewLabel(
+                    panel,
+                    'الانتقال إلى أول شمعة في هذا اليوم',
+                    'Go to first candle on this date',
+                  ),
+                  subtitle: position < 0
+                      ? previewLabel(
+                          panel,
+                          'اختر تاريخًا ضمن البيانات المحمّلة.',
+                          'Choose a date in the loaded range.',
+                        )
+                      : null,
+                  onTap: position < 0
+                      ? null
+                      : () => Navigator.pop(panel, position + 1),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (picked != null && identical(_replay, lane)) lane.seek(picked);
   }
 
   void _exitReplay() {
@@ -572,7 +672,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && _playing && mounted) {
+      setState(_stopPlaying);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.symbols.removeListener(_chooseFromMarkets);
     _context++;
     _invalidate();
@@ -581,89 +689,131 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
     super.dispose();
   }
 
-  Widget _toolbar() => Row(
-    children: [
-      PopupMenuButton<TradeSymbol>(
-        key: const Key('preview34-symbol'),
-        tooltip: 'اختيار الرمز',
-        onSelected: (symbol) => unawaited(_selectSymbol(symbol)),
-        itemBuilder: (_) => [
-          for (final symbol in tradeSymbols)
-            PopupMenuItem(value: symbol, child: Text(symbol.code)),
-        ],
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 92),
-            child: Text(
-              _fixture?.symbol.split(':').last ?? _symbol.code,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+  Future<void> _symbols() async {
+    final result = await showPreviewPanel<TradeSymbol>(
+      context,
+      previewLabel(context, 'البحث عن رمز', 'Symbol search'),
+      const Preview34SymbolPicker(),
+    );
+    if (mounted && widget.active && result != null) await _selectSymbol(result);
+  }
+
+  Future<void> _timeframe() async {
+    final result = await showPreviewPanel<String>(
+      context,
+      previewLabel(context, 'الإطار الزمني', 'Time interval'),
+      Builder(
+        builder: (panel) => Column(
+          children: [
+            for (final interval in preview34Timeframes.keys)
+              PreviewRow(
+                title: interval,
+                onTap: () => Navigator.pop(panel, interval),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || !widget.active || result == null || result == _interval)
+      return;
+    _interval = result;
+    await _selectSymbol(_symbol);
+  }
+
+  Future<void> _chartActions() async {
+    final action = await showPreviewPanel<String>(
+      context,
+      previewLabel(context, 'أدوات الشارت', 'Chart actions'),
+      Builder(
+        builder: (panel) => Column(
+          children: [
+            PreviewRow(
+              title: previewLabel(panel, 'نتائج المحاكاة', 'Strategy results'),
+              onTap: _replay == null
+                  ? () => Navigator.pop(panel, 'results')
+                  : null,
             ),
-          ),
+            PreviewRow(
+              title: previewLabel(panel, 'تحديث الشموع', 'Reload candles'),
+              onTap: () => Navigator.pop(panel, 'refresh'),
+            ),
+            PreviewRow(
+              title: previewLabel(panel, 'متقدم', 'Advanced'),
+              onTap: () => Navigator.pop(panel, 'advanced'),
+            ),
+          ],
         ),
       ),
-      PopupMenuButton<String>(
-        key: const Key('preview34-interval'),
-        tooltip: 'الإطار الزمني',
-        onSelected: (value) {
-          _interval = value;
-          unawaited(_selectSymbol(_symbol));
-        },
-        itemBuilder: (_) => [
-          for (final label in preview34Timeframes.keys)
-            PopupMenuItem(value: label, child: Text(label)),
-        ],
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          child: Text(
-            _fixture?.script != null ? _fixture!.timeframe : _interval,
-          ),
+    );
+    if (!mounted || !widget.active) return;
+    if (action == 'results')
+      await showPreview34StrategyResults(context, _lanes);
+    if (action == 'refresh') await _selectSymbol(_symbol);
+    if (action == 'advanced') await _advanced();
+  }
+
+  Widget _toolbar() {
+    final p = PreviewPalette.of(context);
+    String label(String ar, String en) => previewLabel(context, ar, en);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.surface,
+        border: Border(top: BorderSide(color: p.line)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            PreviewAction(
+              key: const Key('preview34-symbol'),
+              label: _fixture?.symbol.split(':').last ?? _symbol.code,
+              icon: Icons.search,
+              showLabel: true,
+              onPressed: _symbols,
+            ),
+            PreviewAction(
+              key: const Key('preview34-interval'),
+              label: _fixture?.script != null ? _fixture!.timeframe : _interval,
+              showLabel: true,
+              onPressed: _timeframe,
+            ),
+            PreviewAction(
+              key: const Key('preview34-pine'),
+              label: label('محرر Pine', 'Pine editor'),
+              icon: Icons.code,
+              onPressed: _saving ? null : _openScripts,
+            ),
+            PreviewAction(
+              key: const Key('preview34-replay'),
+              label: _replay == null
+                  ? label('فتح Replay', 'Open Replay')
+                  : label('إغلاق Replay', 'Exit Replay'),
+              icon: _replay == null ? Icons.history : Icons.close,
+              selected: _replay != null,
+              onPressed: _replay == null ? _enterReplay : _exitReplay,
+            ),
+            PreviewAction(
+              key: const Key('preview34-fullscreen'),
+              label: _immersive
+                  ? label('إظهار شريط التنقل', 'Show navigation')
+                  : label('ملء الشاشة', 'Full screen'),
+              icon: _immersive ? Icons.fullscreen_exit : Icons.fullscreen,
+              selected: _immersive,
+              onPressed: () {
+                setState(() => _immersive = !_immersive);
+                widget.onImmersive(_immersive);
+              },
+            ),
+            PreviewAction(
+              label: label('المزيد', 'More'),
+              icon: Icons.more_horiz,
+              onPressed: _chartActions,
+            ),
+          ],
         ),
       ),
-      const Spacer(),
-      IconButton(
-        key: const Key('preview34-pine'),
-        tooltip: 'محرر Pine',
-        icon: const Icon(Icons.functions),
-        onPressed: _saving ? null : _openScripts,
-      ),
-      IconButton(
-        key: const Key('preview34-replay'),
-        tooltip: _replay == null ? 'فتح Replay' : 'إغلاق Replay',
-        icon: Icon(_replay == null ? Icons.history : Icons.close),
-        onPressed: _replay == null ? _enterReplay : _exitReplay,
-      ),
-      IconButton(
-        key: const Key('preview34-fullscreen'),
-        tooltip: _immersive ? 'إظهار شريط التنقل' : 'ملء الشاشة',
-        icon: Icon(_immersive ? Icons.fullscreen_exit : Icons.fullscreen),
-        onPressed: () {
-          setState(() => _immersive = !_immersive);
-          widget.onImmersive(_immersive);
-        },
-      ),
-      PopupMenuButton<String>(
-        tooltip: 'المزيد',
-        onSelected: (choice) {
-          if (choice == 'advanced') unawaited(_advanced());
-          if (choice == 'results')
-            unawaited(showPreview34StrategyResults(context, _lanes));
-          if (choice == 'refresh') unawaited(_selectSymbol(_symbol));
-        },
-        itemBuilder: (_) => [
-          const PopupMenuItem(value: 'refresh', child: Text('تحديث الشموع')),
-          const PopupMenuItem(value: 'advanced', child: Text('متقدم')),
-          PopupMenuItem(
-            value: 'results',
-            enabled: _replay == null,
-            child: const Text('نتائج المحاكاة'),
-          ),
-        ],
-      ),
-    ],
-  );
+    );
+  }
 
   Widget _plot() {
     final fixture = _fixture;
@@ -719,40 +869,101 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
     );
   }
 
-  Widget _replayBar(PineReplayPlayback lane, int length) {
+  Widget _replayBar(PineReplayPlayback lane, PreviewFixture fixture) {
+    final length = fixture.candles.length;
     final cursor = lane.frame?.cursor ?? 0;
-    return Row(
+    final l = (String ar, String en) => previewLabel(context, ar, en);
+    return Column(
       children: [
-        IconButton(
-          tooltip: 'الشمعة السابقة',
-          icon: const Icon(Icons.skip_previous),
-          onPressed: cursor == 0 ? null : () => lane.seek(cursor - 1),
+        Row(
+          children: [
+            Expanded(
+              child: Slider(
+                key: const Key('preview34-replay-slider'),
+                min: 0,
+                max: length.toDouble(),
+                value: _scrub ?? cursor.toDouble(),
+                onChangeStart: (_) => setState(_stopPlaying),
+                onChanged: (value) => setState(() => _scrub = value),
+                onChangeEnd: (value) {
+                  setState(() => _scrub = null);
+                  lane.seek(value.round());
+                },
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Text('$cursor/$length', textDirection: TextDirection.ltr),
+            ),
+          ],
         ),
-        Expanded(
-          child: Slider(
-            key: const Key('preview34-replay-slider'),
-            min: 0,
-            max: length.toDouble(),
-            value: _scrub ?? cursor.toDouble(),
-            onChanged: (value) => setState(() => _scrub = value),
-            onChangeEnd: (value) {
-              setState(() => _scrub = null);
-              lane.seek(value.round());
-            },
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              PreviewAction(
+                label: l('التاريخ', 'Date'),
+                icon: Icons.calendar_today_outlined,
+                onPressed: () => _chooseReplayTime(lane, fixture),
+              ),
+              PreviewAction(
+                label: l('الشمعة السابقة', 'Previous candle'),
+                icon: Icons.skip_previous,
+                onPressed: cursor == 0
+                    ? null
+                    : () {
+                        setState(_stopPlaying);
+                        lane.seek(cursor - 1);
+                      },
+              ),
+              PreviewAction(
+                label: _playing ? l('إيقاف مؤقت', 'Pause') : l('تشغيل', 'Play'),
+                icon: _playing ? Icons.pause : Icons.play_arrow,
+                selected: _playing,
+                onPressed: cursor > 0 && cursor < length
+                    ? () => _play(lane, length)
+                    : null,
+              ),
+              PreviewAction(
+                label: l('الشمعة التالية', 'Next candle'),
+                icon: Icons.skip_next,
+                onPressed: cursor >= length
+                    ? null
+                    : () {
+                        setState(_stopPlaying);
+                        lane.seek(cursor + 1);
+                      },
+              ),
+              PreviewAction(
+                label: '${_playSpeed}×',
+                showLabel: true,
+                onPressed: () {
+                  final wasPlaying = _playing;
+                  setState(() {
+                    _stopPlaying();
+                    _playSpeed = _playSpeed == 4 ? 1 : _playSpeed * 2;
+                  });
+                  if (wasPlaying) _play(lane, length);
+                },
+              ),
+              if (lane.busy || lane.failed)
+                PreviewAction(
+                  label: lane.busy
+                      ? l('إلغاء الانتقال', 'Cancel seek')
+                      : l('إعادة المحاولة', 'Retry'),
+                  icon: lane.busy ? Icons.stop_circle_outlined : Icons.refresh,
+                  onPressed: () {
+                    setState(_stopPlaying);
+                    if (lane.busy) {
+                      lane.cancel();
+                    } else {
+                      lane.seek(cursor);
+                    }
+                  },
+                ),
+            ],
           ),
         ),
-        Text('$cursor/$length'),
-        IconButton(
-          tooltip: 'الشمعة التالية',
-          icon: const Icon(Icons.skip_next),
-          onPressed: cursor >= length ? null : () => lane.seek(cursor + 1),
-        ),
-        if (lane.busy || lane.failed)
-          IconButton(
-            tooltip: lane.busy ? 'إلغاء الانتقال' : 'إعادة المحاولة',
-            icon: Icon(lane.busy ? Icons.stop_circle_outlined : Icons.refresh),
-            onPressed: lane.busy ? lane.cancel : () => lane.seek(cursor),
-          ),
       ],
     );
   }
@@ -764,7 +975,6 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
       color: Theme.of(context).colorScheme.surface,
       child: Column(
         children: [
-          _toolbar(),
           if (_loading ||
               _calculating ||
               lane?.busy == true ||
@@ -786,8 +996,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen> {
               ),
             ),
           Expanded(key: const Key('preview34-canvas-area'), child: _plot()),
-          if (lane != null && _fixture != null)
-            _replayBar(lane, _fixture!.candles.length),
+          _toolbar(),
+          if (lane != null && _fixture != null) _replayBar(lane, _fixture!),
           if (lane?.failed == true)
             const Text('تعذّر الانتقال؛ لم تُعرض بيانات مستقبلية.'),
           if (_status case final status?)

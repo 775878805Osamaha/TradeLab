@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import '../data/market_controller.dart';
-import '../main.dart' show TradeLabShell;
-import '../theme/tradelab_theme.dart';
-import 'preview34_chart_screen.dart';
+import 'preview34_shell.dart';
+import 'preview34_ui.dart';
 
 /// Deliberately separate entrypoint. The default and the delivered Build 1340
 /// are not switched to it, and no package builder is triggered.
@@ -17,49 +15,29 @@ class EngineeringPreview34 extends StatefulWidget {
   State<EngineeringPreview34> createState() => _EngineeringPreview34State();
 }
 
-class _PlanningReadOnlyMarket extends MarketController {
-  @override
-  Future<void> connectCTrader() async {
-    error = 'ربط cTrader في المعاينة ينتظر اعتماد رابط مستقل للقراءة فقط.';
-    notifyListeners();
-  }
-}
-
 class _EngineeringPreview34State extends State<EngineeringPreview34> {
-  final _market = _PlanningReadOnlyMarket();
   bool _dark = false;
-
-  @override
-  void dispose() {
-    _market.dispose();
-    super.dispose();
-  }
+  Locale _locale = const Locale('ar');
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'TradeLab Engineering Preview 34',
-    debugShowCheckedModeBanner: false,
-    theme: TradeTheme.light(),
-    darkTheme: TradeTheme.dark(),
-    themeMode: _dark ? ThemeMode.dark : ThemeMode.light,
-    locale: const Locale('ar'),
-    supportedLocales: const [Locale('ar'), Locale('en')],
-    localizationsDelegates: const [
-      GlobalMaterialLocalizations.delegate,
-      GlobalWidgetsLocalizations.delegate,
-      GlobalCupertinoLocalizations.delegate,
-    ],
-    home: TradeLabShell(
-      controller: _market,
-      darkMode: _dark,
-      onDarkModeChanged: (enabled) => setState(() => _dark = enabled),
-      chartSlot: (context, active, symbols, openAccount, immersive) =>
-          Preview34ChartScreen(
-            active: active,
-            symbols: symbols,
-            onAccount: openAccount,
-            onImmersive: immersive,
-          ),
-    ),
-  );
+        title: 'TradeLab Engineering Preview 34',
+        debugShowCheckedModeBanner: false,
+        theme: preview34Theme(Brightness.light),
+        darkTheme: preview34Theme(Brightness.dark),
+        themeMode: _dark ? ThemeMode.dark : ThemeMode.light,
+        locale: _locale,
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        home: Preview34Shell(
+          dark: _dark,
+          onDark: (enabled) => setState(() => _dark = enabled),
+          locale: _locale,
+          onLocale: (locale) => setState(() => _locale = locale),
+        ),
+      );
 }

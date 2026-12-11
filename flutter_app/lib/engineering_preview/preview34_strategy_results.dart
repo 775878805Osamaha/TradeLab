@@ -14,7 +14,7 @@ Future<void> showPreview34StrategyResults(
   useSafeArea: true,
   isScrollControlled: true,
   builder: (_) => FractionallySizedBox(
-    heightFactor: .68,
+    heightFactor: .84,
     child: Preview34StrategyResults(lanes: lanes),
   ),
 );
@@ -40,27 +40,30 @@ class Preview34StrategyResults extends StatelessWidget {
           const ListTile(
             title: Text('لا توجد استراتيجية مُشغّلة على هذا الشارت.'),
           ),
-        for (final lane in strategies) _StrategyResult(lane: lane),
+        for (final lane in strategies)
+          _StrategyResult(key: ValueKey(lane.script.id), lane: lane),
       ],
     );
   }
 }
 
 class _StrategyResult extends StatelessWidget {
-  const _StrategyResult({required this.lane});
+  const _StrategyResult({super.key, required this.lane});
   final PineWorkspaceLane lane;
 
   @override
   Widget build(BuildContext context) {
     PineStrategyReport? report;
+    ({double amount, double? percent, int wins, int losses, int flat})? metrics;
     try {
       if (lane.run case final run?)
         report = PineStrategyReport.fromResult(run.result);
+      metrics = report?.closeMetrics;
     } on Object {
       // Report rendering must not display a partial or inconsistent ledger.
     }
     final verified = report;
-    if (verified == null) {
+    if (verified == null || metrics == null) {
       return ListTile(
         title: Text(lane.script.title),
         subtitle: const Text('لا توجد بيانات محاكاة مؤكدة للعرض.'),
@@ -82,6 +85,15 @@ class _StrategyResult extends StatelessWidget {
             Text(
               'إغلاقات: ${verified.closed.length} · تنفيذات: ${verified.fills.length}',
             ),
+            Text(
+              'رابحة: ${metrics.wins} · خاسرة: ${metrics.losses} · متعادلة: ${metrics.flat}',
+            ),
+            Text('أقصى تراجع عند الإغلاق: ${_display(metrics.amount)}'),
+            if (metrics.percent case final percent?)
+              Text('أقصى نسبة تراجع عند الإغلاق: ${_display(percent)}%'),
+            const Text(
+              'التراجع محسوب من أول إغلاق مرصود إلى موضع العرض، لا من الأسعار داخل الشمعة.',
+            ),
             Semantics(
               label: 'منحنى حقوق الحساب عند إغلاق الشمعة',
               child: SizedBox(
@@ -95,8 +107,107 @@ class _StrategyResult extends StatelessWidget {
                 ),
               ),
             ),
+            _Ledger(
+              key: ValueKey((lane.script.id, 'closed')),
+              title: 'الصفقات المغلقة',
+              emptyLabel: 'لا توجد صفقات مغلقة في هذا النطاق.',
+              rows: verified.closed,
+              closed: true,
+            ),
+            _Ledger(
+              key: ValueKey((lane.script.id, 'fills')),
+              title: 'تنفيذات الأوامر',
+              emptyLabel: 'لا توجد تنفيذات في هذا النطاق.',
+              rows: verified.fills,
+              closed: false,
+            ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+String _display(double value) => value.toStringAsPrecision(8);
+
+class _Ledger extends StatefulWidget {
+  const _Ledger({
+    super.key,
+    required this.title,
+    required this.emptyLabel,
+    required this.rows,
+    required this.closed,
+  });
+
+  final String title;
+  final String emptyLabel;
+  final List<Map<String, Object?>> rows;
+  final bool closed;
+
+  @override
+  State<_Ledger> createState() => _LedgerState();
+}
+
+class _LedgerState extends State<_Ledger> {
+  static const pageSize = 20;
+  var page = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.rows.length;
+    if (count == 0) return ListTile(title: Text(widget.emptyLabel));
+    final maxPage = (count - 1) ~/ pageSize;
+    final current = math.min(maxPage, page);
+    final start = current * pageSize;
+    final end = math.min(count, start + pageSize);
+    return ExpansionTile(
+      title: Text('${widget.title} (${widget.rows.length})'),
+      children: [
+        for (var i = start; i < end; i++)
+          _row(widget.rows[count - i - 1], count - i),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: current == 0
+                  ? null
+                  : () => setState(() => page = current - 1),
+              child: const Text('الأحدث'),
+            ),
+            Text('${start + 1}–$end / $count'),
+            TextButton(
+              onPressed: current == maxPage
+                  ? null
+                  : () => setState(() => page = current + 1),
+              child: const Text('الأقدم'),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _row(Map<String, Object?> row, int index) {
+    String field(String key) => switch (row[key]) {
+      String value when value.isNotEmpty => value,
+      int value => value.toString(),
+      _ => '—',
+    };
+    if (widget.closed) {
+      return ListTile(
+        title: Text('#$index · ${field('entry_id')} → ${field('exit_id')}'),
+        subtitle: Text(
+          '${field('direction')} · الكمية: ${field('quantity')}\n'
+          'دخول: ${field('entry_price')} · خروج: ${field('exit_price')}\n'
+          'صافي الربح: ${field('net_profit')} · شمعة الخروج: ${field('exit_bar')}',
+        ),
+      );
+    }
+    return ListTile(
+      title: Text('#$index · ${field('order_id')} · ${field('action')}'),
+      subtitle: Text(
+        '${field('side')} · الكمية: ${field('quantity')} · السعر: ${field('price')}\n'
+        'العمولة: ${field('fee')} · شمعة التنفيذ: ${field('filled_bar')}',
       ),
     );
   }

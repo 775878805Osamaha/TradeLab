@@ -22,8 +22,8 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.navigationWitness = false,
     this.drawingWitness = false,
     this.fullWitnessLabel,
-  }) : playback = null,
-       supplied = const [];
+  })  : playback = null,
+        supplied = const [];
   const PineWorkspaceChart.replay({
     super.key,
     required this.playback,
@@ -32,8 +32,8 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.navigationWitness = false,
     this.drawingWitness = false,
     this.fullWitnessLabel,
-  }) : lanes = const [],
-       historicalCandles = const [];
+  })  : lanes = const [],
+        historicalCandles = const [];
 
   /// Use the parent's bounded height in the integrated isolated experience.
   /// Legacy list/form witnesses retain their fixed height.
@@ -107,8 +107,7 @@ final class PineWorkspaceChart extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final enhanced = navigationWitness && fullWitnessLabel != null;
     final fixedHeight = enhanced ? 300.0 : 168.0;
-    final volumes =
-        enhanced &&
+    final volumes = enhanced &&
             candles.every(
               (candle) =>
                   candle.sourceVolume != null &&
@@ -123,6 +122,7 @@ final class PineWorkspaceChart extends StatelessWidget {
             fling: true,
             editDrawings: drawingWitness,
             reserveCompactLegend: fillAvailableSpace,
+            fitPriceLabels: fillAvailableSpace,
             chrome: PineViewportWitnessChrome(
               title: fullWitnessLabel!,
               volumeUnit: '',
@@ -307,18 +307,19 @@ final class PineWorkspaceCandlePainter extends CustomPainter {
           ),
         );
         final left = column - ((pixels - 1) / 2).floorToDouble();
-        final high = (highY * dpr).roundToDouble();
+        final wickTop = math.min(highY, lowY);
+        final wickBottom = math.max(highY, lowY);
+        final high = (wickTop * dpr).roundToDouble();
         // The fit is in physical pixel edges. Keep an optional conservative
         // bottom row for the isolated witness, without changing the body,
         // top wick, viewport, or the production rendering path.
         final low = nativeLowerWickFloor
-            ? (lowY * dpr).floorToDouble()
-            : (lowY * dpr).roundToDouble();
+            ? (wickBottom * dpr).floorToDouble()
+            : (wickBottom * dpr).roundToDouble();
         final bodyTop = (top * dpr).roundToDouble();
         final bodyEnd = (math.max(open, close) * dpr).roundToDouble();
-        paint.color = rising
-            ? const Color(0xff089981)
-            : const Color(0xfff23645);
+        paint.color =
+            rising ? const Color(0xff089981) : const Color(0xfff23645);
         canvas.drawRect(
           Rect.fromLTRB(
             column / dpr,

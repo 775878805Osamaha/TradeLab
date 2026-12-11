@@ -1,9 +1,9 @@
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 
 import 'pine_code_editor.dart';
+import '../engineering_preview/preview34_ui.dart';
 import 'pine_models.dart';
 import 'pine_workspace.dart';
 
@@ -15,16 +15,17 @@ Future<PineWorkspaceScript?> showPineStrategyEditor(
   required PineWorkspaceSnapshot workspace,
   PineWorkspaceScript? script,
   PineDiagnostic? diagnostic,
-}) => Navigator.of(context).push<PineWorkspaceScript>(
-  MaterialPageRoute<PineWorkspaceScript>(
-    fullscreenDialog: true,
-    builder: (_) => _PineStrategyEditorPage(
-      workspace: workspace,
-      initial: script,
-      diagnostic: diagnostic,
-    ),
-  ),
-);
+}) =>
+    Navigator.of(context).push<PineWorkspaceScript>(
+      MaterialPageRoute<PineWorkspaceScript>(
+        fullscreenDialog: true,
+        builder: (_) => _PineStrategyEditorPage(
+          workspace: workspace,
+          initial: script,
+          diagnostic: diagnostic,
+        ),
+      ),
+    );
 
 /// A new local identity is opaque, valid for the existing store, and does not
 /// include the strategy's name, code, instrument or a device identifier.
@@ -32,8 +33,7 @@ String allocateLocalPineScriptId(Iterable<String> occupied) {
   final existing = occupied.toSet();
   final random = Random.secure();
   for (var attempt = 0; attempt < 16; attempt++) {
-    final candidate =
-        'pine_' +
+    final candidate = 'pine_' +
         List.generate(
           16,
           (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
@@ -81,13 +81,12 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     }
   }
 
-  Future<void> _advanced() async {
+  Future<void> _editInputs() async {
     final result =
         await showDialog<({Map<String, Object> inputs, bool enabled})>(
-          context: context,
-          builder: (_) =>
-              _PineAdvancedOptions(inputs: _inputs, enabled: _enabled),
-        );
+      context: context,
+      builder: (_) => _PineAdvancedOptions(inputs: _inputs, enabled: _enabled),
+    );
     if (result != null && mounted) {
       setState(() {
         _enabled = result.enabled;
@@ -96,20 +95,40 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     }
   }
 
+  // Suggest metadata only for an unmistakable, first top-level declaration.
+  // The compiler still owns Pine syntax and validates the actual source.
+  (PineLaneKind, String)? _declaration() {
+    for (final line in _source.text.split('\n').take(128)) {
+      final text = line.trim();
+      if (text.isEmpty || text.startsWith('//')) continue;
+      final match = RegExp(
+              r"""^(indicator|strategy)\s*\(\s*(?:title\s*=\s*)?(?:"([^"\\]{1,120})"|'([^'\\]{1,120})')\s*[,)]""")
+          .firstMatch(text);
+      if (match == null) return null;
+      return (
+        match[1] == 'strategy' ? PineLaneKind.strategy : PineLaneKind.indicator,
+        (match[2] ?? match[3]!).trim()
+      );
+    }
+    return null;
+  }
+
   void _apply() {
-    if (_title.text.trim().isEmpty || _source.text.trim().isEmpty) {
+    final declaration = _declaration();
+    final title =
+        _title.text.trim().isNotEmpty ? _title.text.trim() : declaration?.$2;
+    if (title == null || title.isEmpty || _source.text.trim().isEmpty) {
       setState(() => _error = 'أدخل اسم السكربت والكود قبل الحفظ.');
       return;
     }
     try {
       final result = PineWorkspaceScript(
-        id:
-            widget.initial?.id ??
+        id: widget.initial?.id ??
             allocateLocalPineScriptId(
               widget.workspace.scripts.map((item) => item.id),
             ),
-        title: _title.text.trim(),
-        kind: _kind,
+        title: title,
+        kind: declaration?.$1 ?? _kind,
         source: _source.text,
         inputs: _inputs,
         enabled: _enabled,
@@ -130,11 +149,21 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     final palette = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('محرر Pine'),
+        title: ValueListenableBuilder(
+          valueListenable: _title,
+          builder: (context, value, _) => Text(
+            value.text.trim().isEmpty ? 'محرر Pine' : value.text.trim(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        centerTitle: false,
+        scrolledUnderElevation: 0,
+        backgroundColor: palette.surfaceContainerLow,
         actions: [
           IconButton(
-            tooltip: 'الإعدادات المتقدمة',
-            onPressed: _advanced,
+            tooltip: previewLabel(context, 'مدخلات السكربت', 'Script inputs'),
+            onPressed: _editInputs,
             icon: const Icon(Icons.tune),
           ),
           Padding(
@@ -219,78 +248,174 @@ class _PineAdvancedOptions extends StatefulWidget {
   State<_PineAdvancedOptions> createState() => _PineAdvancedOptionsState();
 }
 
+enum _OverrideKind { number, text, flag }
+
+class _OverrideRow {
+  _OverrideRow(String key, Object value)
+      : name = TextEditingController(text: key),
+        value =
+            TextEditingController(text: value is bool ? '' : value.toString()),
+        kind = value is bool
+            ? _OverrideKind.flag
+            : value is num
+                ? _OverrideKind.number
+                : _OverrideKind.text,
+        flag = value == true;
+
+  final TextEditingController name, value;
+  _OverrideKind kind;
+  bool flag;
+
+  void dispose() {
+    name.dispose();
+    value.dispose();
+  }
+}
+
 class _PineAdvancedOptionsState extends State<_PineAdvancedOptions> {
-  late final _inputs = TextEditingController(
-    text: const JsonEncoder.withIndent('  ').convert(widget.inputs),
-  );
+  late final _rows = [
+    for (final entry in widget.inputs.entries)
+      _OverrideRow(entry.key, entry.value)
+  ];
   late bool _enabled = widget.enabled;
   String? _error;
 
   void _apply() {
-    try {
-      final decoded = jsonDecode(_inputs.text);
-      if (decoded is! Map<String, Object?> ||
-          decoded.length > 128 ||
-          decoded.entries.any((e) {
-            final value = e.value;
-            return e.key.isEmpty ||
-                e.key.length > 256 ||
-                !(value is bool ||
-                    value is num && value.isFinite ||
-                    value is String && utf8.encode(value).length <= 4096);
-          }))
-        throw const FormatException('Invalid Pine inputs');
-      Navigator.of(context)
-          .pop((inputs: Map<String, Object>.from(decoded), enabled: _enabled));
-    } on FormatException {
-      setState(
-        () => _error =
-            'المدخلات غير صالحة. استخدم قيمًا رقمية أو نصية أو منطقية.',
-      );
+    final result = <String, Object>{};
+    for (final row in _rows) {
+      final key = row.name.text;
+      final Object? value = switch (row.kind) {
+        _OverrideKind.flag => row.flag,
+        _OverrideKind.number => num.tryParse(row.value.text.trim()),
+        _OverrideKind.text => row.value.text,
+      };
+      if (key.trim().isEmpty ||
+          result.containsKey(key) ||
+          value == null ||
+          (value is num && !value.isFinite)) {
+        setState(() => _error = previewLabel(
+            context,
+            'أدخل أسماء فريدة وقيمًا صالحة.',
+            'Enter unique names and valid values.'));
+        return;
+      }
+      result[key] = value;
     }
+    // Save-time validation in PineWorkspaceScript is unchanged. The engine
+    // validates the declared name, value type, options and ranges when run.
+    Navigator.of(context).pop((inputs: result, enabled: _enabled));
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('خيارات متقدمة'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('إظهار السكربت على الشارت'),
-            value: _enabled,
-            onChanged: (value) => setState(() => _enabled = value),
-          ),
-          TextField(
-            controller: _inputs,
-            maxLines: 8,
-            minLines: 3,
-            maxLength: PineSourceController.maxSourceLength,
-            textDirection: TextDirection.ltr,
-            enableIMEPersonalizedLearning: false,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: 'المدخلات (JSON)',
-              errorText: _error,
-            ),
-          ),
-        ],
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('إلغاء'),
-      ),
-      TextButton(onPressed: _apply, child: const Text('تم')),
-    ],
-  );
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return AlertDialog(
+      title: Text(l('مدخلات السكربت', 'Script inputs')),
+      content: SizedBox(
+          width: 500,
+          child: SingleChildScrollView(
+              child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              PreviewRow(
+                  title: l('إظهار على الشارت', 'Show on chart'),
+                  trailing: PreviewAction(
+                      label:
+                          _enabled ? l('مفعّل', 'On') : l('غير مفعّل', 'Off'),
+                      showLabel: true,
+                      selected: _enabled,
+                      onPressed: () => setState(() => _enabled = !_enabled))),
+              const SizedBox(height: 12),
+              Text(l(
+                  'استخدم اسم المدخل كما أُعلن في الكود. حذف المدخل يعيد القيمة الافتراضية.',
+                  'Use the input name as declared in source. Removing an entry restores its default.')),
+              for (final row in _rows)
+                Padding(
+                    key: ObjectKey(row),
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Column(children: [
+                      Row(children: [
+                        Expanded(
+                            child: TextField(
+                                controller: row.name,
+                                autocorrect: false,
+                                decoration: InputDecoration(
+                                    labelText: l('اسم المدخل', 'Input name')))),
+                        PreviewAction(
+                            label: l('حذف المدخل', 'Remove override'),
+                            icon: Icons.close,
+                            onPressed: () {
+                              setState(() => _rows.remove(row));
+                              WidgetsBinding.instance
+                                  .addPostFrameCallback((_) => row.dispose());
+                            }),
+                      ]),
+                      DropdownButton<_OverrideKind>(
+                          value: row.kind,
+                          isExpanded: true,
+                          items: [
+                            DropdownMenuItem(
+                                value: _OverrideKind.number,
+                                child: Text(l('رقم', 'Number'))),
+                            DropdownMenuItem(
+                                value: _OverrideKind.text,
+                                child: Text(l('نص', 'Text'))),
+                            DropdownMenuItem(
+                                value: _OverrideKind.flag,
+                                child: Text(l('صح / خطأ', 'Boolean'))),
+                          ],
+                          onChanged: (kind) {
+                            if (kind != null) setState(() => row.kind = kind);
+                          }),
+                      if (row.kind == _OverrideKind.flag)
+                        PreviewAction(
+                            label:
+                                row.flag ? l('صح', 'True') : l('خطأ', 'False'),
+                            showLabel: true,
+                            selected: row.flag,
+                            onPressed: () =>
+                                setState(() => row.flag = !row.flag))
+                      else
+                        TextField(
+                            controller: row.value,
+                            autocorrect: false,
+                            keyboardType: row.kind == _OverrideKind.number
+                                ? const TextInputType.numberWithOptions(
+                                    decimal: true, signed: true)
+                                : TextInputType.text,
+                            decoration: InputDecoration(
+                                labelText: l('القيمة', 'Value'))),
+                    ])),
+              PreviewAction(
+                  label: l('إضافة مدخل', 'Add override'),
+                  icon: Icons.add,
+                  showLabel: true,
+                  onPressed: _rows.length < 128
+                      ? () => setState(() => _rows.add(_OverrideRow('', 0)))
+                      : null),
+              if (_error != null)
+                Text(_error!,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error)),
+            ],
+          ))),
+      actions: [
+        PreviewAction(
+            label: l('إلغاء', 'Cancel'),
+            showLabel: true,
+            onPressed: () => Navigator.pop(context)),
+        PreviewAction(
+            label: l('تم', 'Apply'), showLabel: true, onPressed: _apply),
+      ],
+    );
+  }
 
   @override
   void dispose() {
-    _inputs.dispose();
+    for (final row in _rows) {
+      row.dispose();
+    }
     super.dispose();
   }
 }

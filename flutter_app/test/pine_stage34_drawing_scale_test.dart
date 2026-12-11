@@ -1,0 +1,123 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/chart/chart_viewport.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
+
+void main() {
+  test(
+    'rectangle hit test uses four boundaries and Replay fences both anchors',
+    () {
+      const shape = PineWitnessTrend(
+        (openUtcMs: 0, price: 150),
+        (openUtcMs: 60000, price: 100),
+        kind: PineWitnessDrawingKind.rectangle,
+      );
+      expect(
+        shape.distanceTo(
+          const Offset(19, 0),
+          Offset.zero,
+          const Offset(20, 30),
+        ),
+        0,
+      );
+      expect(
+        shape.distanceTo(
+          const Offset(10, 15),
+          Offset.zero,
+          const Offset(20, 30),
+        ),
+        10,
+      );
+      expect(
+        shape.endpoints(
+          const [0],
+          const ChartViewport(barWidth: 12),
+          const ChartPriceScale(90, 160, 100),
+          const Size(100, 100),
+        ),
+        isNull,
+      );
+      const horizontal = PineWitnessTrend(
+        (openUtcMs: 60000, price: 150),
+        (openUtcMs: 60000, price: 150),
+        kind: PineWitnessDrawingKind.horizontal,
+      );
+      const scale = ChartPriceScale(100, 200, 100);
+      const viewport = ChartViewport(barWidth: 12);
+      const plot = Size(100, 100);
+      expect(horizontal.endpoints(const [0], viewport, scale, plot), isNull);
+      expect(horizontal.endpoints(const [0, 60000], viewport, scale, plot), (
+        const Offset(0, 50),
+        const Offset(100, 50),
+      ));
+    },
+  );
+
+  testWidgets(
+    'compact tool drawing selection and shared logarithmic/inverted transform',
+    (tester) async {
+      late ChartPriceScale seen;
+      final candles = List.generate(
+        60,
+        (_) => const TradeCandle(100, 180, 90, 120),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 400,
+                height: 450,
+                child: PineViewportGesturePane(
+                  candles: candles,
+                  drawingWitness: true,
+                  witnessStyle: const PineViewportWitnessStyle(
+                    reserveCompactLegend: true,
+                    calendarGrid: true,
+                    editDrawings: true,
+                  ),
+                  revealedOpenUtcMs: List.generate(60, (i) => i * 60000),
+                  plot: (_, scale, _) {
+                    seen = scale;
+                    return const SizedBox.expand();
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      Future<void> choose(String menu, String label) async {
+        await tester.tap(find.byTooltip(menu));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await choose('Drawing tools', 'Horizontal line');
+      await tester.tapAt(const Offset(150, 165));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(240, 165));
+      await tester.pumpAndSettle();
+      final delete = find.widgetWithIcon(IconButton, Icons.delete_outline);
+      expect(tester.widget<IconButton>(delete).onPressed, isNotNull);
+      await tester.dragFrom(const Offset(240, 165), const Offset(0, 44));
+      await tester.pumpAndSettle();
+      await tester.tap(delete);
+      await tester.pumpAndSettle();
+      expect(tester.widget<IconButton>(delete).onPressed, isNull);
+
+      await choose('Price scale', 'Logarithmic');
+      expect(seen.usesLogarithmic, isTrue);
+      expect(seen.price(seen.y(120)), closeTo(120, 1e-9));
+      expect(PineWitnessCalendarGrid.price(seen, seen.height), isNotEmpty);
+      await choose('Price scale', 'Invert price scale');
+      expect(seen.inverted, isTrue);
+      expect(seen.y(180), greaterThan(seen.y(90)));
+      expect(seen.price(seen.y(120)), closeTo(120, 1e-9));
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

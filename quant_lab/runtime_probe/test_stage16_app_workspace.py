@@ -65,4 +65,4 @@ class Stage16AppWorkspace(unittest.TestCase):
                 "PATH": os.defpath, "HOME": str(root), "DART_SUPPRESS_ANALYTICS": "true",
             }, capture_output=True, text=True, timeout=60)
             self.assertEqual(output.returncode, 0, output.stdout + output.stderr)
-            self.assertEqual(json.loads(output.stdout), {"assertions": 27, "ok": True})
+            self.assertEqual(json.loads(output.stdout), {"assertions": 29, "ok": True})

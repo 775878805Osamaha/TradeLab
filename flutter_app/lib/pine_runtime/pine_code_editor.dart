@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'pine_models.dart';
 
@@ -352,6 +353,92 @@ class PineSourceController extends TextEditingController {
   }
 }
 
+/// Literal search with nonoverlapping matches in Flutter UTF-16 coordinates.
+List<TextRange> pineLiteralMatches(String source, String query) {
+  if (query.isEmpty) return const [];
+  final matches = <TextRange>[];
+  var cursor = 0;
+  while (cursor < source.length) {
+    final start = source.indexOf(query, cursor);
+    if (start < 0) break;
+    cursor = start + query.length;
+    matches.add(TextRange(start: start, end: cursor));
+  }
+  return matches;
+}
+
+/// Interactive typing assistance only; paste, selected text and IME
+/// composition are never rewritten. Does not treat Pine as brace-delimited.
+class PineTypingFormatter extends TextInputFormatter {
+  const PineTypingFormatter();
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue old,
+    TextEditingValue next,
+  ) {
+    final cursor = old.selection.baseOffset;
+    if (!old.selection.isValid ||
+        !old.selection.isCollapsed ||
+        !next.selection.isCollapsed ||
+        !old.composing.isCollapsed ||
+        !next.composing.isCollapsed ||
+        next.text.length != old.text.length + 1 ||
+        next.selection.baseOffset != cursor + 1 ||
+        cursor > old.text.length) {
+      return next;
+    }
+    final typed = next.text[cursor];
+    if (next.text.replaceRange(cursor, cursor + 1, '') != old.text) return next;
+    final previousNewline = cursor == 0
+        ? -1
+        : old.text.lastIndexOf('\n', cursor - 1);
+    final prefix = old.text.substring(previousNewline + 1, cursor);
+
+    TextEditingValue insert(String suffix, {required bool advance}) {
+      if (next.text.length + suffix.length >
+          PineSourceController.maxSourceLength) {
+        return next;
+      }
+      return next.copyWith(
+        text: next.text.replaceRange(cursor + 1, cursor + 1, suffix),
+        selection: TextSelection.collapsed(
+          offset: cursor + 1 + (advance ? suffix.length : 0),
+        ),
+      );
+    }
+
+    if (typed == '\n') {
+      final indent = RegExp(r'^[ \t]*').stringMatch(prefix) ?? '';
+      return insert(indent, advance: true);
+    }
+    // Only pair structural delimiters in code, never in strings/comments.
+    final closes = const {'(': ')', '[': ']'};
+    final closer = closes[typed];
+    if (closer == null) return next;
+    String? quote;
+    for (var i = 0; i < prefix.length; i++) {
+      final char = prefix[i];
+      if (quote != null) {
+        if (char == r'\') {
+          i++;
+        } else if (char == quote) {
+          quote = null;
+        }
+      } else if (char == '"' || char == "'") {
+        quote = char;
+      } else if (char == '/' && i + 1 < prefix.length && prefix[i + 1] == '/') {
+        return next;
+      }
+    }
+    if (quote != null) return next;
+    if (cursor < old.text.length && !' \t\r\n,'.contains(old.text[cursor])) {
+      return next;
+    }
+    return insert(closer, advance: false);
+  }
+}
+
 /// Local Pine v5/v6 editor surface. No execution or persistence side effects.
 class PineCodeEditor extends StatefulWidget {
   const PineCodeEditor({
@@ -373,6 +460,92 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
   final _vertical = ScrollController();
   final _horizontal = ScrollController();
   final _focus = FocusNode();
+  final _undo = UndoHistoryController();
+  final _find = TextEditingController();
+  final _replacement = TextEditingController();
+  final _findFocus = FocusNode();
+  bool _searchOpen = false;
+
+  void _showSearch() {
+    setState(() => _searchOpen = !_searchOpen);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_searchOpen) {
+        _findFocus.requestFocus();
+      } else if (widget.enabled) {
+        _focus.requestFocus();
+      }
+    });
+  }
+
+  void _reveal(TextRange match, double height) {
+    if (widget.enabled) _focus.requestFocus();
+    widget.controller.selection = TextSelection(
+      baseOffset: match.start,
+      extentOffset: match.end,
+    );
+    final line = '\n'
+        .allMatches(widget.controller.text.substring(0, match.start))
+        .length;
+    if (_vertical.hasClients) {
+      final pos = _vertical.position;
+      _vertical.jumpTo(
+        (line * height - pos.viewportDimension / 3)
+            .clamp(0.0, pos.maxScrollExtent)
+            .toDouble(),
+      );
+    }
+  }
+
+  int _matchIndex(List<TextRange> matches) {
+    final selection = widget.controller.selection;
+    return matches.indexWhere(
+      (m) => m.start == selection.start && m.end == selection.end,
+    );
+  }
+
+  void _moveMatch(List<TextRange> matches, int delta, double height) {
+    if (matches.isEmpty) return;
+    final active = _matchIndex(matches);
+    final next = active < 0
+        ? (delta > 0 ? 0 : matches.length - 1)
+        : (active + delta) % matches.length;
+    _reveal(matches[next], height);
+  }
+
+  void _replace(List<TextRange> matches, {required bool all}) {
+    if (!widget.enabled || matches.isEmpty) return;
+    final current = widget.controller.value;
+    if (!current.composing.isCollapsed) return;
+    final index = _matchIndex(matches);
+    final selected = all ? matches : [matches[index < 0 ? 0 : index]];
+    final replacement = _replacement.text;
+    final projected =
+        current.text.length +
+        selected.length * (replacement.length - _find.text.length);
+    if (projected > PineSourceController.maxSourceLength) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الاستبدال يتجاوز حد طول السكربت.')),
+      );
+      return;
+    }
+    final result = StringBuffer();
+    var cursor = 0;
+    for (final match in selected) {
+      result
+        ..write(current.text.substring(cursor, match.start))
+        ..write(replacement);
+      cursor = match.end;
+    }
+    result.write(current.text.substring(cursor));
+    widget.controller.value = TextEditingValue(
+      text: result.toString(),
+      selection: TextSelection.collapsed(
+        offset: selected.first.start + replacement.length,
+      ),
+    );
+  }
+
   (String, TextStyle, TextScaler)? _measureKey;
   Size _measured = Size.zero;
 
@@ -427,7 +600,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     );
     final scaler = MediaQuery.textScalerOf(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.controller, _focus]),
+      listenable: Listenable.merge([widget.controller, _focus, _undo, _find]),
       builder: (context, _) {
         final measured = _measure(style, strut, scaler);
         final diagnostic = widget.diagnostic;
@@ -438,9 +611,124 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
             ? widget.controller.suggestions
             : const <String>[];
         final gutterWidth = math.max(38.0, scaler.scale(13) * 4.2);
+        final matches = _searchOpen
+            ? pineLiteralMatches(widget.controller.text, _find.text)
+            : const <TextRange>[];
+        final matchIndex = _matchIndex(matches);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            Container(
+              color: palette.surfaceContainerHigh,
+              height: 42,
+              child: Row(
+                children: [
+                  const SizedBox(width: 8),
+                  const _PineToolIcon(_PineTool.code),
+                  const SizedBox(width: 6),
+                  const Expanded(
+                    child: Text('Pine Script', overflow: TextOverflow.ellipsis),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'بحث واستبدال',
+                    icon: const _PineToolIcon(_PineTool.search),
+                    onPressed: _showSearch,
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'تراجع',
+                    icon: const _PineToolIcon(_PineTool.undo),
+                    onPressed: widget.enabled && _undo.value.canUndo
+                        ? _undo.undo
+                        : null,
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'إعادة',
+                    icon: const _PineToolIcon(_PineTool.redo),
+                    onPressed: widget.enabled && _undo.value.canRedo
+                        ? _undo.redo
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+            if (_searchOpen)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const ValueKey('pine-find'),
+                            controller: _find,
+                            focusNode: _findFocus,
+                            textDirection: TextDirection.ltr,
+                            enableIMEPersonalizedLearning: false,
+                            decoration: const InputDecoration(
+                              labelText: 'بحث حرفي',
+                              isDense: true,
+                            ),
+                            onSubmitted: (_) =>
+                                _moveMatch(matches, 1, measured.height),
+                          ),
+                        ),
+                        Text(
+                          matchIndex < 0
+                              ? '${matches.length}'
+                              : '${matchIndex + 1}/${matches.length}',
+                        ),
+                        IconButton(
+                          tooltip: 'السابق',
+                          icon: const _PineToolIcon(_PineTool.up),
+                          onPressed: matches.isEmpty
+                              ? null
+                              : () => _moveMatch(matches, -1, measured.height),
+                        ),
+                        IconButton(
+                          tooltip: 'التالي',
+                          icon: const _PineToolIcon(_PineTool.down),
+                          onPressed: matches.isEmpty
+                              ? null
+                              : () => _moveMatch(matches, 1, measured.height),
+                        ),
+                      ],
+                    ),
+                    if (widget.enabled)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              key: const ValueKey('pine-replacement'),
+                              controller: _replacement,
+                              textDirection: TextDirection.ltr,
+                              enableIMEPersonalizedLearning: false,
+                              decoration: const InputDecoration(
+                                labelText: 'استبدال بـ',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: matches.isEmpty
+                                ? null
+                                : () => _replace(matches, all: false),
+                            child: const Text('استبدال'),
+                          ),
+                          TextButton(
+                            onPressed: matches.isEmpty
+                                ? null
+                                : () => _replace(matches, all: true),
+                            child: const Text('الكل'),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
             Expanded(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -487,6 +775,10 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                     key: const ValueKey('pine-code-field'),
                                     controller: widget.controller,
                                     focusNode: _focus,
+                                    undoController: _undo,
+                                    inputFormatters: const [
+                                      PineTypingFormatter(),
+                                    ],
                                     scrollController: _vertical,
                                     enabled: widget.enabled,
                                     textDirection: TextDirection.ltr,
@@ -574,8 +866,87 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     _vertical.dispose();
     _horizontal.dispose();
     _focus.dispose();
+    _find.dispose();
+    _replacement.dispose();
+    _findFocus.dispose();
+    _undo.dispose();
     super.dispose();
   }
+}
+
+enum _PineTool { code, search, undo, redo, up, down }
+
+class _PineToolIcon extends StatelessWidget {
+  const _PineToolIcon(this.tool);
+  final _PineTool tool;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size.square(20),
+    painter: _PineToolGlyph(
+      tool,
+      IconTheme.of(context).color ?? Theme.of(context).colorScheme.onSurface,
+    ),
+  );
+}
+
+class _PineToolGlyph extends CustomPainter {
+  const _PineToolGlyph(this.tool, this.color);
+  final _PineTool tool;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    void draw(double x, double y, double ax, double ay, double bx, double by) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(x, y)
+          ..lineTo(ax, ay)
+          ..lineTo(bx, by),
+        stroke,
+      );
+    }
+
+    switch (tool) {
+      case _PineTool.code:
+        draw(7, 6, 3, 10, 7, 14);
+        draw(13, 6, 17, 10, 13, 14);
+        canvas.drawLine(const Offset(11, 5), const Offset(9, 15), stroke);
+      case _PineTool.search:
+        canvas.drawCircle(const Offset(8.5, 8.5), 4.5, stroke);
+        canvas.drawLine(const Offset(12, 12), const Offset(16.5, 16.5), stroke);
+      case _PineTool.undo:
+      case _PineTool.redo:
+        if (tool == _PineTool.redo) {
+          canvas.save();
+          canvas.translate(size.width, 0);
+          canvas.scale(-1, 1);
+        }
+        draw(7, 5, 3.5, 8.5, 7, 12);
+        canvas.drawPath(
+          Path()
+            ..moveTo(4, 8.5)
+            ..lineTo(11.75, 8.5)
+            ..quadraticBezierTo(16.5, 8.5, 16.5, 14.5),
+          stroke,
+        );
+        if (tool == _PineTool.redo) canvas.restore();
+      case _PineTool.up:
+        draw(5, 12.5, 10, 7.5, 15, 12.5);
+      case _PineTool.down:
+        draw(5, 7.5, 10, 12.5, 15, 7.5);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PineToolGlyph oldDelegate) =>
+      tool != oldDelegate.tool || color != oldDelegate.color;
 }
 
 class _PineLineGutter extends CustomPainter {

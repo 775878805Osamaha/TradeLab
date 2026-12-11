@@ -12,7 +12,7 @@ import '../pine_runtime/pine_embedded_replay.dart';
 import '../pine_runtime/pine_replay_playback.dart';
 import '../pine_runtime/pine_runtime_service.dart';
 import '../pine_runtime/pine_workspace.dart';
-import 'main_preview33.dart' show PreviewFixture;
+import 'preview_fixture.dart';
 import 'preview_operation_metrics.dart';
 import 'preview_strategy_intake.dart';
 
