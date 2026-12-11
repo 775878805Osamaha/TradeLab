@@ -115,8 +115,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(saved?.source, script);
       expect(saved?.inputs, {
-        'Period': 21,
+        '3:7': 21,
         '4:6': false,
+        'Toggle': true,
         'Unrelated override': 'untouched',
       });
       expect(item.inputs.containsKey('3:7'), isFalse);
