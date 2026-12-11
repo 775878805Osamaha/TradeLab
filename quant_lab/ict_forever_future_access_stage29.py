@@ -11,10 +11,10 @@ _CHECKPOINTS = (7275, 10831)
 _DIAGNOSTIC_CELL_BUDGET = 250_000
 
 
-def run(market, native):
+def run(market, native, *, track_arrays=False):
     original = historical.PineRuntime
     witnesses = []
-    with observe_future_reads() as capture:
+    with observe_future_reads(track_arrays=track_arrays) as capture:
         class ObservedRuntime(original):
             def step(self, *args, **kwargs):
                 if kwargs.get("mode") != "historical" or not kwargs.get("confirmed", True):
@@ -44,8 +44,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("market", type=Path)
     parser.add_argument("native", type=Path)
+    parser.add_argument("--track-arrays", action="store_true",
+                        help="track original array slots through script reads and mutations")
     args = parser.parse_args()
-    print(json.dumps(run(args.market.read_bytes(), args.native.read_bytes()),
+    print(json.dumps(run(args.market.read_bytes(), args.native.read_bytes(),
+                         track_arrays=args.track_arrays),
                      indent=2, sort_keys=True))
 
 
