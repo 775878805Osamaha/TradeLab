@@ -66,6 +66,7 @@ void main() {
     const seek = Key('preview34-full-context-seek');
     await until(() => find.byKey(seek).evaluate().isNotEmpty);
     final slider = find.byKey(const Key('preview34-full-context-position'));
+    await until(() => tester.widget<Slider>(slider).onChanged != null);
     tester.widget<Slider>(slider).onChanged!(129);
     await tester.pump();
     await tester.tap(find.byKey(seek));
@@ -75,6 +76,9 @@ void main() {
         tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
     expect(chart.historicalCandles.length, 128);
     expect(chart.historicalCandles.last.closeUtcMs, 129 * 60000);
+    // A frame paints while its bookmark fsync is still completing. The slider
+    // is not enabled until the acknowledgement, even though candles exist.
+    await until(() => tester.widget<Slider>(slider).onChanged != null);
     tester.widget<Slider>(slider).onChanged!(1);
     await tester.pump();
     expect(find.byType(PineWorkspaceChart), findsNothing);
