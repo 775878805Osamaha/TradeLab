@@ -4,7 +4,7 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 28](PINE_STAGE28_EVIDENCE.md). Prior evidence: [Stage 27](PINE_STAGE27_EVIDENCE.md); [Stage 26](PINE_STAGE26_EVIDENCE.md); [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 29](PINE_STAGE29_EVIDENCE.md). Prior evidence: [Stage 28](PINE_STAGE28_EVIDENCE.md); [Stage 27](PINE_STAGE27_EVIDENCE.md); [Stage 26](PINE_STAGE26_EVIDENCE.md); [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
@@ -12,7 +12,24 @@ existing chart**. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
 
-## Stage 28: release decision
+## Stage 29: current release decision
+
+**Not ready for production.** None of these experiments authorizes turning on
+the isolated chart or engine, increasing quotas, opening the holdout, changing
+risk or market sources, building an APK, or merging into the main branch.
+
+| Gate | Status and verified scope | Open release requirement |
+| --- | --- | --- |
+| Physical Android ARM64 Replay | **Exact parity verified, performance failed.** 638 retained anchors; 4,170/4,170 ordered states, 3,602 plain C disk restores. Arbitrary indexed p99 856.738 ms, max 1.093 s, peak RSS 131,504 KiB. | Run the bounded optional stage diagnostic on the existing original index. Identify CPU/phase bottlenecks, improve them, then requalify under 500 ms and zero moves ≥1 s only on an improved candidate. |
+| Replay Linux tail | **Host numeric target passed in two complete conditions.** 4,170/4,170 each; 638 anchors; no injected load p99 407.178 ms, same-core ~25% load p99 450.821 ms, zero ≥1 s in both. Original eight outliers retained. Old traces do not prove a GC cause. | Repeat on physical Android and confirm production-route integration before adoption. |
+| Cold Pine | **Measured improvement on original AHV10 scope.** Exact same 6,000-bar states; ABBA median 27.878→24.867 s elapsed, 27.350→24.637 CPU. New IR and table COW not adopted. | Under 10 seconds for the same unindexed input with differential coverage. |
+| Forever logical limit | **No policy change or unproven removal.** Audited reachable vs observed future field accesses; exact source functions refute age/tail pruning. Integrated 180/180 historical and 157/157 archived. | Prove semantic equivalence for any real reduction; admission still limited to 100,000 cells. |
+| Pine broker & native parity | **Scoped native v6 reference only.** New standalone better-priced stop-market; gap-back/historical variants tested locally. | Native v5 and discriminating native variants; wider orders, intrabar/Bar Magnifier, margin, realtime and MTF remain open. |
+| AHV10 and Fractal | **Scoped deterministic preservation.** Four AHV10 receipts equal previous locked results. Fresh 183,696/183,696 historical values and 11,481/11,481 capital values; separate frozen/fresh inputs. Fractal independent 78/78 and 576/576. | Native intrabar state and fresh styling/market breadth require new evidence. |
+| Isolated chart/motion and Flutter integration | **Local isolated paint work only.** Crosshair updates independent of axes/plot, not a visual score. Native PNG/phone motion not verified. | Matched official references across themes/DPR/zoom, independent touch-to-present/frame data, and full physical Flutter cycle; APK requires explicit approval. |
+| Binance/cTrader | **Binance paired REST experiment rejected.** 4/4 each, zero stale/sequence violations, first-fresh median 35.460→49.039 s; both experimental policies disabled. | Faster genuine full-path recovery with integrity preserved and current authorized cTrader read-only session. |
+
+## Stage 28: release decision (archived)
 
 **Not ready for production.** Owner-only Android raw market data,
 checkpoint keys and contents are not part of the branch. Host repeat
