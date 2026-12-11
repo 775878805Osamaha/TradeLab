@@ -46,7 +46,10 @@ void main() {
     await tester.tap(find.byKey(const Key('preview34-chart-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('preview34-full-context-option')));
-    await tester.pumpAndSettle();
+    // The connecting spinner cannot settle before real process output.
+    // Pump only the route transition; drain asynchronously below.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
 
     Future<void> until(bool Function() done) async {
       for (var i = 0; i < 1500; i++) {

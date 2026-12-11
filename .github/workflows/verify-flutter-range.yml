@@ -73,7 +73,7 @@ jobs:
         run: |
           flutter test --dart-define="TRADELAB_SYNTH_REPLAY_PYTHON=$(command -v python)" \
             --dart-define="TRADELAB_SYNTH_REPLAY_QUANT_ROOT=$(realpath ../quant_lab)" \
-            test/preview34_full_replay_ipc_test.dart
+            test/preview34_full_replay_ipc_test.dart test/pine_preview_native_scope_test.dart
       - name: Verify isolated Pine overlay pixels and gesture pass-through
         env:
           TRADELAB_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/pine-visual-evidence
