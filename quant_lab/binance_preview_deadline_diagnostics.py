@@ -96,6 +96,37 @@ def deadline_budget(row):
             "marked_timeout_offset_ms": timeout}
 
 
+def recovery_target_evidence(outcome, row, budget):
+    """Score the public ticker request only, never app publication/feed recovery."""
+    target = 5000
+
+    def valid(value):
+        return type(value) in (int, float) and 0 <= value <= 86_400_000
+
+    result = {"target_ms": target, "score": "unverified",
+              "fresh_public_ticker_under_target": False,
+              "connect_consumed_target": False}
+    if outcome == "restriction_observed_stop":
+        result["score"] = "restriction_stop"
+        return result
+    if row is None:
+        return result
+    measured = row.get("phase_durations_ms", {}).get("proxy_connect_request_to_reply_ms")
+    wait = (budget or {}).get("right_censored_wait") or {}
+    lower = wait.get("observed_wait_lower_bound_ms")
+    consumed = ((valid(measured) and measured >= target)
+                or (wait.get("phase") == "connect_reply" and valid(lower) and lower >= target))
+    result["connect_consumed_target"] = consumed
+    elapsed = row.get("timing_ms", {}).get("time_total")
+    if outcome == "verified_fresh" and valid(elapsed) and elapsed > 0 and not (
+            (valid(measured) and measured > elapsed) or (consumed and elapsed < target)):
+        result["fresh_public_ticker_under_target"] = elapsed < target
+        result["score"] = "fresh_under_target" if elapsed < target else "fresh_over_target"
+    elif consumed:
+        result["score"] = "connect_consumed_target"
+    return result
+
+
 def probe(symbols, *, runner=subprocess.run):
     """Retain only known milestone labels, timing, statuses and validated ages."""
     url = _url(symbols)
@@ -125,10 +156,12 @@ def probe(symbols, *, runner=subprocess.run):
                                              int(ended.timestamp() * 1000))
             except OSError:
                 outcome = "body_unavailable"
+        budget = deadline_budget(row)
         return {"symbols": symbols, "started_utc": started.isoformat(),
                 "finished_utc": ended.isoformat(), "outcome": outcome,
                 "snapshot_age_ms": ages, "transport": row,
-                "deadline_budget": deadline_budget(row)}
+                "deadline_budget": budget,
+                "recovery_target_evidence": recovery_target_evidence(outcome, row, budget)}
 
 
 def trial(*, batch=False, request=probe):

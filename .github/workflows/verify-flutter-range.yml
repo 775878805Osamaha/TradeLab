@@ -71,9 +71,14 @@ jobs:
             test/pine_replay_process_stage27_test.dart test/pine_replay_decode_stage31_test.dart test/pine_replay_streaming_stage32_test.dart test/pine_calendar_grid_stage32_test.dart test/pine_horizontal_pinch_stage27_test.dart test/pine_vertical_pan_stage28_test.dart test/pine_crosshair_stage29_test.dart test/pine_replay_projection_prefix_test.dart
       - name: Exercise opt-in synthetic Replay from the chart through real IPC
         run: |
-          flutter test --dart-define="TRADELAB_SYNTH_REPLAY_PYTHON=$(command -v python)" \
+          set -euo pipefail
+          state="$(mktemp -d)"
+          trap 'rm -rf -- "$state"' EXIT
+          flutter test --dart-define="TRADELAB_SYNTH_REPLAY_STATE=$state" \
+            --dart-define="TRADELAB_SYNTH_REPLAY_PYTHON=$(command -v python)" \
             --dart-define="TRADELAB_SYNTH_REPLAY_QUANT_ROOT=$(realpath ../quant_lab)" \
-            test/preview34_full_replay_ipc_test.dart test/pine_preview_native_scope_test.dart
+            test/preview34_full_replay_ipc_test.dart test/pine_preview_native_scope_test.dart \
+            test/pine_chart_surface_ownership_test.dart test/pine_guided_inputs_test.dart
       - name: Verify isolated Pine overlay pixels and gesture pass-through
         env:
           TRADELAB_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/pine-visual-evidence

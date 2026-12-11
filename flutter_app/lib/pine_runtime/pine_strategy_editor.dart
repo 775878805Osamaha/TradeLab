@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'pine_code_editor.dart';
 import '../engineering_preview/preview34_ui.dart';
+import 'pine_literal_inputs.dart';
 import 'pine_models.dart';
 import 'pine_source_files.dart';
 import 'pine_workspace.dart';
@@ -89,12 +90,21 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   }
 
   Future<void> _editInputs() async {
-    final result =
-        await showDialog<({Map<String, Object> inputs, bool enabled})>(
-      context: context,
-      builder: (_) => _PineAdvancedOptions(inputs: _inputs, enabled: _enabled),
+    final source = _source.text;
+    final definitions = discoverPineLiteralInputs(source)
+        .where((input) => !_inputs.containsKey(input.site) &&
+          (!_inputs.containsKey(input.title) || input.accepts(_inputs[input.title])))
+        .toList(growable: false);
+    final result = await showPreviewPanel<_PineInputsResult>(
+      context,
+      previewLabel(context, 'مدخلات السكربت', 'Script inputs'),
+      _PineGuidedOptions(
+        inputs: _inputs,
+        definitions: definitions,
+        enabled: _enabled,
+      ),
     );
-    if (result != null && mounted) {
+    if (result != null && mounted && _source.text == source) {
       setState(() {
         _enabled = result.enabled;
         _inputs = result.inputs;
@@ -414,6 +424,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                     onPressed:
                         _transferringSource ? null : _sourceTransferMenu),
                 PreviewAction(
+                    key: const ValueKey('pine-inputs-open'),
                     label: l('مدخلات السكربت', 'Script inputs'),
                     icon: Icons.tune,
                     onPressed: _transferringSource ? null : _editInputs),
@@ -475,6 +486,213 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     _source.removeListener(_clearStaleDiagnostic);
     _source.dispose();
     _title.dispose();
+    super.dispose();
+  }
+}
+
+typedef _PineInputsResult = ({Map<String, Object> inputs, bool enabled});
+
+class _PineGuidedOptions extends StatefulWidget {
+  const _PineGuidedOptions({
+    required this.inputs,
+    required this.definitions,
+    required this.enabled,
+  });
+
+  final Map<String, Object> inputs;
+  final List<PineLiteralInput> definitions;
+  final bool enabled;
+
+  @override
+  State<_PineGuidedOptions> createState() => _PineGuidedOptionsState();
+}
+
+class _PineGuidedOptionsState extends State<_PineGuidedOptions> {
+  late Map<String, Object> _inputs = Map.of(widget.inputs);
+  late bool _enabled = widget.enabled;
+  late final _controllers = {
+    for (final input in widget.definitions)
+      if (input.kind != PineLiteralInputKind.flag)
+        input.title: TextEditingController(
+          text: (_inputs[input.title] ?? input.defaultValue).toString(),
+        ),
+  };
+  String? _invalidTitle;
+
+  void _finish() {
+    final result = Map<String, Object>.of(_inputs);
+    for (final input in widget.definitions) {
+      if (!result.containsKey(input.title) ||
+          input.kind == PineLiteralInputKind.flag) {
+        continue;
+      }
+      final parsed = input.parseField(_controllers[input.title]!.text);
+      if (parsed == null ||
+          (parsed is String && utf8.encode(parsed).length > 4096)) {
+        setState(() => _invalidTitle = input.title);
+        return;
+      }
+      result[input.title] = parsed;
+    }
+    Navigator.pop(context, (inputs: result, enabled: _enabled));
+  }
+
+  Future<void> _advanced() async {
+    final edited = Map<String, Object>.of(_inputs);
+    for (final input in widget.definitions) {
+      final field = _controllers[input.title];
+      if (edited.containsKey(input.title) && field != null) {
+        final parsed = input.parseField(field.text);
+        if (parsed == null) {
+          setState(() => _invalidTitle = input.title);
+          return;
+        }
+        edited[input.title] = parsed;
+      }
+    }
+    final result = await showDialog<_PineInputsResult>(
+      context: context,
+      builder: (_) => _PineAdvancedOptions(inputs: edited, enabled: _enabled),
+    );
+    if (!mounted || result == null) return;
+    // The advanced route already validated its explicit edits. Return these
+    // directly, including site keys; never rebind them to newly guessed names.
+    Navigator.pop(context, result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PreviewRow(
+            title: l('إظهار على الشارت', 'Show on chart'),
+            trailing: PreviewAction(
+              label: _enabled ? l('مفعّل', 'On') : l('غير مفعّل', 'Off'),
+              showLabel: true,
+              selected: _enabled,
+              onPressed: () => setState(() => _enabled = !_enabled),
+            ),
+          ),
+          for (final input in widget.definitions) _input(input),
+          if (widget.definitions.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                l(
+                  'لا توجد مدخلات حرفية بسيطة قابلة للتحرير هنا.',
+                  'No simple literal inputs were recognized here.',
+                ),
+              ),
+            ),
+          PreviewRow(
+            title: l('تحرير يدوي متقدم', 'Advanced manual overrides'),
+            subtitle: l(
+              'للعبارات المركبة والمدخلات الأخرى',
+              'For complex declarations and other inputs',
+            ),
+            onTap: _advanced,
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: PreviewAction(
+              key: const ValueKey('pine-guided-inputs-apply'),
+              label: l('تم', 'Apply'),
+              showLabel: true,
+              onPressed: _finish,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _input(PineLiteralInput input) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final active = _inputs.containsKey(input.title);
+    final flag = input.kind == PineLiteralInputKind.flag;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PreviewRow(
+          title: input.title,
+          subtitle: active
+              ? l('قيمة مخصّصة', 'Override')
+              : l('القيمة الافتراضية', 'Default: ${input.defaultValue}'),
+          trailing: PreviewAction(
+            key: ValueKey(('pine-input-override', input.title)),
+            label: active
+                ? l('استخدام الافتراضي', 'Use default')
+                : l('تعديل', 'Edit'),
+            showLabel: true,
+            onPressed: active || _inputs.length < 128
+                ? () => setState(() {
+                    _invalidTitle = null;
+                    if (active) {
+                      _inputs.remove(input.title);
+                      _controllers[input.title]?.text = input.defaultValue
+                          .toString();
+                    } else {
+                      _inputs[input.title] = input.defaultValue;
+                    }
+                  })
+                : null,
+          ),
+        ),
+        if (active && flag)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PreviewAction(
+              key: ValueKey(('pine-input-value', input.title)),
+              label: _inputs[input.title] == true
+                  ? l('صح', 'True')
+                  : l('خطأ', 'False'),
+              showLabel: true,
+              selected: _inputs[input.title] == true,
+              onPressed: () => setState(
+                () => _inputs[input.title] = _inputs[input.title] != true,
+              ),
+            ),
+          ),
+        if (active && !flag)
+          TextField(
+            key: ValueKey(('pine-input-value', input.title)),
+            controller: _controllers[input.title],
+            keyboardType: input.kind == PineLiteralInputKind.text
+                ? TextInputType.text
+                : TextInputType.numberWithOptions(
+                    signed: true,
+                    decimal: input.kind == PineLiteralInputKind.decimal,
+                  ),
+            maxLength: input.kind == PineLiteralInputKind.text ? 4096 : 80,
+            autocorrect: false,
+            decoration: InputDecoration(
+              counterText: '',
+              labelText: input.title,
+              errorText: _invalidTitle == input.title
+                  ? l(
+                      'أدخل قيمة صالحة من النوع المُعلن.',
+                      'Enter a valid value of the declared type.',
+                    )
+                  : null,
+            ),
+            onChanged: (_) {
+              if (_invalidTitle == input.title)
+                setState(() => _invalidTitle = null);
+            },
+          ),
+      ],
+    );
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 }

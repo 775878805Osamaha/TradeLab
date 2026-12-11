@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_full_replay_ipc.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 
 void main() {
@@ -87,6 +88,35 @@ void main() {
             .single
             .closeUtcMs,
         60000);
+    if (const String.fromEnvironment('TRADELAB_SYNTH_REPLAY_STATE')
+        .isNotEmpty) {
+      final restart = find.byKey(const Key('preview34-full-context-restart'));
+      await until(() =>
+          restart.evaluate().isNotEmpty &&
+          tester.widget<PreviewAction>(restart).onPressed != null);
+      await tester.ensureVisible(restart);
+      await tester.tap(restart);
+      await tester.pump();
+      expect(find.byType(PineWorkspaceChart), findsNothing);
+      final resume = find.byKey(const Key('preview34-full-context-resume'));
+      await until(() =>
+          resume.evaluate().isNotEmpty &&
+          tester.widget<PreviewAction>(resume).onPressed != null);
+      expect(find.byType(PineWorkspaceChart), findsNothing);
+      expect(tester.widget<PreviewAction>(resume).label, 'Resume at 1');
+      await tester.tap(resume);
+      await tester.pump();
+      await until(() => find.byType(PineWorkspaceChart).evaluate().isNotEmpty);
+      expect(
+          tester
+              .widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+              .historicalCandles
+              .single
+              .closeUtcMs,
+          60000);
+      await until(
+          () => tester.widget<PreviewAction>(restart).onPressed != null);
+    }
     await tester.tap(find.byKey(const Key('preview34-full-context-exit')));
     await tester.pumpAndSettle();
     await tester.runAsync(

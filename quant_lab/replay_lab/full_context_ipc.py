@@ -25,7 +25,7 @@ MAX_REQUEST = 1024
 _FIELDS = {
     "open": set(), "prepare": {"session"}, "audit": {"session"},
     "seek": {"session", "cursor"}, "close": {"session"},
-    "cancel": {"session", "target"},
+    "cancel": {"session", "target"}, "remember": {"session", "cursor"},
 }
 
 
@@ -81,19 +81,73 @@ def _workspace(home):
                 key = file.read(33)
                 if len(key) != 32:
                     raise ValueError("invalid key length")
-        yield key
+        yield key, fd
     finally:
         os.close(fd)
 
 
+class _Bookmark:
+    """Only a cursor, never a serialized projection or a reusable lease."""
+    name = ".synthetic-bookmark-v1"
+    _domain = b"tradelab-synthetic-resume-v1\0"
+
+    def __init__(self, fd, key, approval, ceiling):
+        self.fd, self.key, self.approval, self.ceiling = fd, key, approval, ceiling
+
+    def _tag(self, encoded):
+        return hmac.digest(self.key, self._domain + self.approval + encoded, "sha256")
+
+    def read(self):
+        try:
+            fd = os.open(self.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=self.fd)
+        except FileNotFoundError:
+            return {"status": "empty", "cursor": None}
+        except OSError:
+            return {"status": "rejected", "cursor": None}
+        with os.fdopen(fd, "rb") as saved:
+            try:
+                meta = os.fstat(saved.fileno())
+                if (not stat.S_ISREG(meta.st_mode) or meta.st_uid != os.geteuid()
+                        or stat.S_IMODE(meta.st_mode) != 0o600 or meta.st_nlink != 1
+                        or meta.st_size != 36):
+                    raise ValueError("invalid bookmark file")
+                raw = saved.read(37)
+                encoded = raw[:4]
+                cursor = int.from_bytes(encoded, "big")
+                if len(raw) != 36 or cursor > self.ceiling or not hmac.compare_digest(raw[4:], self._tag(encoded)):
+                    raise ValueError("invalid bookmark context")
+                return {"status": "available", "cursor": cursor}
+            except (OSError, ValueError):
+                return {"status": "rejected", "cursor": None}
+
+    def write(self, cursor):
+        encoded = cursor.to_bytes(4, "big")
+        staged = f".synthetic-bookmark-{secrets.token_hex(16)}.tmp"
+        fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                     0o600, dir_fd=self.fd)
+        try:
+            with os.fdopen(fd, "wb") as file:
+                file.write(encoded + self._tag(encoded))
+                file.flush()
+                os.fsync(file.fileno())
+            os.replace(staged, self.name, src_dir_fd=self.fd, dst_dir_fd=self.fd)
+            os.fsync(self.fd)
+        finally:
+            try:
+                os.unlink(staged, dir_fd=self.fd)
+            except FileNotFoundError:
+                pass
+
+
 class _Bridge:
-    def __init__(self, host, scope, approval, incoming, outgoing):
+    def __init__(self, host, scope, approval, incoming, outgoing, bookmark=None):
         self.host, self.scope, self.approval = host, scope, approval
         self.incoming, self.outgoing = incoming, outgoing
         self.guard = Lock()
         self.output = Lock()
         self.last_id = 0
         self.token = self.lease = self.active = None
+        self.bookmark, self.last_frame = bookmark, None
 
     def _send(self, reply):
         line = json.dumps(reply, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
@@ -128,6 +182,8 @@ class _Bridge:
             error = "worker_failure"
         with self.guard:
             self.active = None
+            if req["op"] == "seek" and error is None and not stop.is_set():
+                self.last_frame = (rid, result["cursor"])
             self._reply(rid, result=result, error="cancelled" if stop.is_set() else error)
 
     def _dispatch(self, req):
@@ -152,8 +208,11 @@ class _Bridge:
                     self._reply(rid, error="cache_rejected")
                     return
                 self.token = secrets.token_hex(24)
+                self.last_frame = None
                 self._reply(rid, result={"session": self.token, "rows": self.scope.rows,
-                                         "anchors": len(self.scope.targets)})
+                                         "anchors": len(self.scope.targets),
+                                         "bookmark": self.bookmark.read() if self.bookmark else
+                                         {"status": "disabled", "cursor": None}})
                 return
             token = req["session"]
             if (self.token is None or type(token) is not str or len(token) != 48
@@ -175,13 +234,29 @@ class _Bridge:
                 return
             if op == "close":
                 self.host.close(self.lease)
-                self.lease = self.token = None
+                self.lease = self.token = self.last_frame = None
                 self._reply(rid, result={})
                 return
-            if op == "seek" and (type(req["cursor"]) is not int or
-                                 not 0 <= req["cursor"] <= self.scope.authorized_through):
+            if op in {"seek", "remember"} and (type(req["cursor"]) is not int or
+                    not 0 <= req["cursor"] <= self.scope.authorized_through):
                 self._reply(rid, error="invalid_request")
                 return
+            if op == "remember":
+                # No commit from a guess, an old operation, or a previous lease.
+                if self.bookmark is None:
+                    self._reply(rid, error="bookmark_disabled")
+                elif self.last_frame != (rid - 1, req["cursor"]):
+                    self._reply(rid, error="unpublished_cursor")
+                else:
+                    try:
+                        self.bookmark.write(req["cursor"])
+                    except OSError:
+                        self._reply(rid, error="bookmark_unavailable")
+                    else:
+                        self._reply(rid, result={"cursor": req["cursor"]})
+                return
+            if op == "seek":
+                self.last_frame = None
             stop = Event()
             thread = Thread(target=self._job, args=(rid, req, stop))
             self.active = (rid, stop, thread)
@@ -212,6 +287,16 @@ class _Bridge:
                 self.host.close(self.lease)
 
 
+def serve_fixed_synthetic(home, incoming, outgoing, *, persistent):
+    """Shared trusted launcher entry. Caller supplies only local inherited pipes."""
+    with _workspace(home) as (key, fd):
+        scope = SyntheticScope(MAX_ROWS)
+        host = SyntheticFullReplayHost(home=home / "packs", scope=scope, key=key)
+        approval = operator_approval(scope, key)
+        bookmark = _Bookmark(fd, key, approval, scope.authorized_through) if persistent else None
+        _Bridge(host, scope, approval, incoming, outgoing, bookmark).run()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--state-dir", type=Path, help="trusted, existing owner-only directory")
@@ -222,11 +307,8 @@ def main():
     try:
         with home_context as name:
             home = Path(name)
-            with _workspace(home) as key:
-                scope = SyntheticScope(MAX_ROWS)
-                host = SyntheticFullReplayHost(home=home / "packs", scope=scope, key=key)
-                _Bridge(host, scope, operator_approval(scope, key),
-                        sys.stdin.buffer, sys.stdout.buffer).run()
+            serve_fixed_synthetic(home, sys.stdin.buffer, sys.stdout.buffer,
+                                  persistent=args.state_dir is not None)
     except (OSError, ValueError):
         print("synthetic replay worker stopped", file=sys.stderr)
         return 2

@@ -19,5 +19,9 @@ flags=(-std=c11 -O2 -Wall -Wextra -Werror -fvisibility=hidden -Wl,-z,defs -Wl,-z
    quant_lab/replay_lab/native_tape.c "$py" -o "$out/libtl_replay_tape.so"
 "$cc" "${flags[@]}" -shared -fPIC -Wl,-soname,libtl_checkpoint_bind.so \
    quant_lab/replay_lab/native_graph_bind.c "$py" -o "$out/libtl_checkpoint_bind.so"
+if [[ "${4:-}" == --full-replay ]]; then
+    "$cc" "${flags[@]}" -shared -fPIC -Wl,-soname,libtl_full_replay_jni.so \
+       quant_lab/runtime_probe/full_replay_jni.c "$py" -o "$out/libtl_full_replay_jni.so"
+fi
 "$readelf" --dyn-syms --wide "$out/libtradelab_pine.so" | awk '/GLOBAL.*DEFAULT.*tl_/ {print $NF}' | sort > "$out/exports.txt"
 diff -u <(printf '%s\n' tl_job_cancel tl_job_free tl_job_is_running tl_job_new tl_job_run tl_replay_free tl_replay_new tl_replay_run tl_runtime_abi tl_runtime_init) "$out/exports.txt"

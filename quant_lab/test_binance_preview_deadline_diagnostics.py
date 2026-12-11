@@ -96,6 +96,22 @@ class PreviewDeadlineTests(unittest.TestCase):
         })
         self.assertIsNone(deadline_budget(project_curl(28, b"{}", _TRACE)))
 
+    def test_five_second_target_does_not_mistake_missing_body_for_recovery(self):
+        from binance_preview_deadline_diagnostics import recovery_target_evidence
+        for total, score in ((4999, "fresh_under_target"), (5000, "fresh_over_target"),
+                             (float("nan"), "unverified"), (False, "unverified")):
+            receipt = recovery_target_evidence("verified_fresh",
+                {"timing_ms": {"time_total": total}}, None)
+            self.assertEqual(receipt["score"], score)
+        row = {"phase_durations_ms": {"proxy_connect_request_to_reply_ms": 7758.123}}
+        self.assertEqual(recovery_target_evidence("unverified_transport", row, None)["score"],
+                         "connect_consumed_target")
+        for phase, score in (("target_headers", "unverified"), ("connect_reply", "connect_consumed_target")):
+            budget = {"right_censored_wait": {"phase": phase, "observed_wait_lower_bound_ms": 6000}}
+            self.assertEqual(recovery_target_evidence("unverified_transport", {}, budget)["score"], score)
+        self.assertEqual(recovery_target_evidence("restriction_observed_stop", row, None)["score"],
+                         "restriction_stop")
+
     def test_price_authority_and_limits_reject_bad_values(self):
         now = 1760000000000
         rows = [fixture(s, now) for s in SYMBOLS]

@@ -926,18 +926,21 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 : (detail) => _inspect(detail.localPosition, plotSize, scale),
             onScaleStart: (details) {
               final p = details.localFocalPoint;
-              _kind = p.dy >= plotSize.height
-                  ? (p.dx >= plotSize.width
+              // Use the physical contact, not the post-slop centroid, to
+              // retain single-finger ownership of the touched surface.
+              final origin = details.pointerCount == 1 ? _plotDown : null;
+              final start = origin ?? p;
+              _kind = start.dy >= plotSize.height
+                  ? (start.dx >= plotSize.width
                       ? _GestureKind.gutter
                       : _GestureKind.time)
-                  : (p.dx >= plotSize.width
+                  : (start.dx >= plotSize.width
                       ? _GestureKind.price
                       : _GestureKind.plot);
               _lastPointer = p;
-              _axisAnchor = p;
+              _axisAnchor = start;
               _plotGesture = ChartTouchGesture();
               _multitouch |= details.pointerCount > 1;
-              final origin = _plotDown;
               if (_kind == _GestureKind.plot &&
                   details.pointerCount == 1 &&
                   origin != null &&
@@ -1021,23 +1024,23 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 // A change in pointer count ends ruler gestures; a recentered
                 // centroid is not a user's ruler drag.
                 if (kind == _GestureKind.price) {
-                  setState(
-                    () => _manualPrice = (_manualPrice ?? scale)
-                        .withHeight(plotSize.height)
-                        .dragPriceAxis(
-                          deltaY: p.dy - previous.dy,
-                          focalY: _axisAnchor!.dy,
-                        ),
+                  final current = _manualPrice ?? scale;
+                  final adjusted = current.height == plotSize.height
+                      ? current
+                      : current.withHeight(plotSize.height);
+                  final next = adjusted.dragPriceAxis(
+                    deltaY: p.dy - previous.dy,
+                    focalY: _axisAnchor!.dy,
                   );
+                  if (next != current) setState(() => _manualPrice = next);
                 } else {
-                  setState(
-                    () => _viewport = _viewport.dragTimeAxis(
-                      deltaX: p.dx - previous.dx,
-                      anchorX: _axisAnchor!.dx,
-                      plotWidth: plotSize.width,
-                      candleCount: count,
-                    ),
+                  final next = _viewport.dragTimeAxis(
+                    deltaX: p.dx - previous.dx,
+                    anchorX: _axisAnchor!.dx,
+                    plotWidth: plotSize.width,
+                    candleCount: count,
                   );
+                  if (next != _viewport) setState(() => _viewport = next);
                 }
               } else if (details.pointerCount != 1) {
                 _endGesture();

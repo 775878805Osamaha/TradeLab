@@ -1,4 +1,4 @@
-"""Generate only the standalone Engineering Preview 33 host and verified C payload."""
+"""Generate an independently identified Engineering Preview host and verified payload."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -11,11 +11,13 @@ import zipfile
 
 ID = "com.tradelab.engineeringpreview33"
 LABEL = "TradeLab Engineering Preview 33"
+FULL_REPLAY_ID = "com.tradelab.engineeringpreview34"
+FULL_REPLAY_LABEL = "TradeLab Engineering Preview 34"
 ALLOWED_NATIVE = ("libpython3.14.so", "libcrypto_python.so", "libssl_python.so")
 OFFICIAL = "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4"
 
 
-def host(app):
+def host(app, *, full_replay=False):
     android = app / "android/app"
     manifest = android / "src/main/AndroidManifest.xml"
     tag = "{http://schemas.android.com/apk/res/android}"
@@ -25,15 +27,21 @@ def host(app):
     permission = ET.Element("uses-permission", {tag + "name": "android.permission.INTERNET"})
     root.insert(0, permission)
     application = root.find("application")
-    application.attrib.update({tag + "label": LABEL, tag + "allowBackup": "false",
+    label = FULL_REPLAY_LABEL if full_replay else LABEL
+    app_id = FULL_REPLAY_ID if full_replay else ID
+    application.attrib.update({tag + "label": label, tag + "allowBackup": "false",
                                tag + "usesCleartextTraffic": "false", tag + "extractNativeLibs": "true"})
     for intent in application.findall(".//intent-filter"):
         if intent.find("data") is not None:
             raise ValueError("preview must not claim an existing OAuth scheme")
+    if full_replay:
+        ET.SubElement(application, "service", {tag + "name":
+            "com.example.tradelab_flutter.PreviewFullReplayService",
+            tag + "exported": "false", tag + "process": ":full_replay"})
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
     target = android / "build.gradle.kts"
     data = target.read_text()
-    data, n = re.subn(r'applicationId\s*=\s*"com\.example\.tradelab_flutter"', f'applicationId = "{ID}"', data)
+    data, n = re.subn(r'applicationId\s*=\s*"com\.example\.tradelab_flutter"', f'applicationId = "{app_id}"', data)
     data, m = re.subn(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', data)
     if n != 1 or m != 1 or data.count("android {") != 1:
         raise ValueError("unexpected generated Flutter Gradle template")
@@ -43,9 +51,11 @@ def host(app):
     if not kt.is_file():
         raise ValueError("unexpected generated Flutter namespace")
     shutil.copyfile(Path(__file__).with_name("MainActivity.kt"), kt)
+    for name in ("PreviewFullReplayService.kt", "PreviewFullReplayTransport.kt"):
+        shutil.copyfile(Path(__file__).with_name(name), kt.with_name(name))
 
 
-def binary(prefix, products, android, repo):
+def binary(prefix, products, android, repo, *, full_replay=False):
     sys.path.insert(0, str(repo / "quant_lab"))
     from runtime_probe.android_stage12_bundle import local_sources, elf_abi
     from runtime_probe.android_stage15_package import inspect
@@ -55,6 +65,8 @@ def binary(prefix, products, android, repo):
     assets.mkdir(exist_ok=True)
     paths = {name: prefix / "lib" / name for name in ALLOWED_NATIVE}
     paths["libtradelab_pine.so"] = products / "libtradelab_pine.so"
+    if full_replay:
+        paths["libtl_full_replay_jni.so"] = products / "libtl_full_replay_jni.so"
     # Extra engine-specific C is allowed only from the NDK build, never from owner data.
     for name in ("libtl_replay_tape.so", "libtl_checkpoint_bind.so"):
         if (products / name).is_file():
@@ -92,6 +104,12 @@ def binary(prefix, products, android, repo):
         file = q / "runtime_probe" / module
         if file.is_file():
             mapping["modules/runtime_probe/" + module] = file.read_bytes()
+    if full_replay:
+        mapping["modules/full_replay_runtime/ahv10_state_receipt.py"] = (
+            Path(__file__).with_name("full_replay_runtime_fingerprint.py").read_bytes()
+        )
+        for module in ("full_context_ipc.py", "full_context_android.py", "full_context_synthetic.py"):
+            mapping["modules/replay_lab/" + module] = (q / "replay_lab" / module).read_bytes()
     for path in sorted(q.glob("pine_*.py")):
         if not any(label in path.name for label in ("acceptance", "native_sources")) and path.is_file():
             mapping["modules/" + path.name] = path.read_bytes()
@@ -123,10 +141,12 @@ def main():
     p.add_argument("--repo", required=True, type=Path)
     p.add_argument("--prefix", required=True, type=Path)
     p.add_argument("--products", required=True, type=Path)
+    p.add_argument("--full-replay", action="store_true", help="synthetic Preview route only")
     args = p.parse_args()
     app = args.repo.resolve() / "flutter_app"
-    host(app)
-    binary(args.prefix.resolve(), args.products.resolve(), app / "android/app", args.repo.resolve())
+    host(app, full_replay=args.full_replay)
+    binary(args.prefix.resolve(), args.products.resolve(), app / "android/app", args.repo.resolve(),
+        full_replay=args.full_replay)
 
 
 if __name__ == "__main__":

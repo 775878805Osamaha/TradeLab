@@ -22,6 +22,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   int? _request;
   int _saved = 0, _generation = 0, _cursor = 0;
   bool _busy = false, _failed = false, _cancelled = false, _verified = false;
+  bool _lost = false, _saveFailed = false;
 
   @override
   void initState() {
@@ -43,7 +44,17 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
         await client.dispose();
         return;
       }
+      if (client.isClosed) throw StateError('Replay worker exited');
       _client = client;
+      unawaited(client.closed.then((_) {
+        if (!mounted || !identical(_client, client)) return;
+        setState(() {
+          _generation++;
+          _clearConnection();
+          _lost = true;
+        });
+        unawaited(client.dispose());
+      }));
     } on Object {
       await client.dispose();
       rethrow;
@@ -57,6 +68,8 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
       _busy = true;
       _failed = false;
       _cancelled = false;
+      _lost = false;
+      _saveFailed = false;
     });
     try {
       await operation(id);
@@ -89,16 +102,50 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     if (_current(generation) && !_cancelled) setState(() => _verified = true);
   }
 
-  Future<void> _seek(int generation) async {
-    final target = _cursor;
-    // Do not keep a later frame visible while rewinding or after cancellation.
-    final job = _client!.seek(target);
+  void _clearConnection() {
+    _client = null;
+    _frame = null;
+    _request = null;
+    _saved = 0;
+    _cursor = 0;
+    _verified = false;
+    _busy = false;
+  }
+
+  Future<void> _restart(int generation) async {
+    final old = _client;
     setState(() {
+      _clearConnection();
+      _busy = true;
+    });
+    await old?.dispose();
+    if (_current(generation)) await _connect(generation);
+  }
+
+  Future<void> _seek(int generation) => _seekTo(generation, _cursor);
+
+  Future<void> _seekTo(int generation, int target) async {
+    final client = _client!;
+    final job = client.seek(target);
+    // A restart or rewind cannot preserve a previous frame on screen.
+    setState(() {
+      _cursor = target;
       _frame = null;
       _request = job.$1;
     });
     final frame = await job.$2;
-    if (_current(generation) && !_cancelled) setState(() => _frame = frame);
+    if (!_current(generation) || _cancelled) return;
+    setState(() {
+      _request = null;
+      _frame = frame;
+    });
+    if (client.canBookmark) {
+      try {
+        await client.remember(frame.cursor);
+      } on Object {
+        if (_current(generation)) setState(() => _saveFailed = true);
+      }
+    }
   }
 
   Future<void> _cancel() async {
@@ -126,6 +173,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final frame = _frame;
+    final bookmark = _client?.bookmarkedCursor;
     return Column(
       key: const Key('preview34-full-context-pane'),
       children: [
@@ -174,6 +222,15 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
           Text(l('تعذّرت العملية دون نشر بيانات غير موثّقة',
               'Operation failed without publishing unverified data')),
         if (_cancelled) Text(l('أُلغي الطلب', 'Request cancelled')),
+        if (_lost)
+          Text(l('توقف العامل. أعد الاتصال لاستعادة موضع موثّق.',
+              'Worker stopped. Reconnect to restore a verified position.')),
+        if (_client?.rejectedBookmark == true)
+          Text(l('تعذّر التحقق من موضع الجلسة السابق.',
+              'The previous position did not pass verification.')),
+        if (_saveFailed)
+          Text(l('الموضع صالح للعرض، لكن تعذر حفظه.',
+              'Position is valid but was not saved.')),
         if (_client != null)
           Row(children: [
             Expanded(
@@ -193,6 +250,16 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
             )),
             Text(' $_cursor / 11481 '),
           ]),
+        if (bookmark != null && frame == null)
+          PreviewAction(
+            key: const Key('preview34-full-context-resume'),
+            label: l('استئناف من $bookmark', 'Resume at $bookmark'),
+            showLabel: true,
+            onPressed: _busy
+                ? null
+                : () => unawaited(
+                    _run((generation) => _seekTo(generation, bookmark))),
+          ),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(children: [
@@ -213,6 +280,13 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
                   label: l('انتقال', 'Seek'),
                   showLabel: true,
                   onPressed: _busy ? null : () => unawaited(_run(_seek))),
+            if (_client?.canBookmark == true)
+              PreviewAction(
+                key: const Key('preview34-full-context-restart'),
+                label: l('إعادة تشغيل العامل', 'Restart worker'),
+                showLabel: true,
+                onPressed: _busy ? null : () => unawaited(_run(_restart)),
+              ),
             if (_request != null)
               PreviewAction(
                   label: l('إلغاء', 'Cancel'),

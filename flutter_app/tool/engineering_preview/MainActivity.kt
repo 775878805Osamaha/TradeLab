@@ -55,6 +55,8 @@ class MainActivity : FlutterActivity() {
     private val pineFileMaxBytes = 65536
     private var pineFileAwaitingPicker = false
 
+    private val fullReplay by lazy { PreviewFullReplayTransport(applicationContext) { install(); Unit } }
+
     private val channelName = "tradelab.engineering33"
     private val mainHandler = Handler(Looper.getMainLooper())
     private var nativeDiagnostics: WindowDiagnostics? = null
@@ -67,6 +69,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, "tradelab.preview.fullReplay")
+            .setMethodCallHandler { call, reply -> fullReplay.handle(call, reply) }
         MethodChannel(engine.dartExecutor.binaryMessenger, pineFileChannel)
             .setMethodCallHandler { call, reply ->
                 when (call.method) {
@@ -254,6 +258,7 @@ class MainActivity : FlutterActivity() {
         pineFile = null
         pineFileAwaitingPicker = false
         pendingPine?.result?.error("PINE_PICKER_UNAVAILABLE", null, null)
+        fullReplay.close()
         super.onDestroy()
     }
 
@@ -597,6 +602,7 @@ class MainActivity : FlutterActivity() {
         return file
     }
 
+    @Synchronized
     private fun install(): Map<String, String> {
         val expected = assets.open("tl_runtime.sha256").bufferedReader().use { it.readText().trim() }
         require(expected.matches(Regex("[0-9a-f]{64}")))

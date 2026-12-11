@@ -2,12 +2,14 @@
 import json
 import os
 from pathlib import Path
+from math import ceil
 from queue import Queue
 from random import Random
 from subprocess import PIPE, Popen, TimeoutExpired
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from time import perf_counter_ns
 import unittest
 
 _CWD = Path(__file__).resolve().parent.parent
@@ -79,7 +81,7 @@ class FullContextIpcTests(unittest.TestCase):
 
     def opened(self, child):
         reply = self.okay(child.call("open"))
-        self.assertEqual(set(reply), {"session", "rows", "anchors"})
+        self.assertEqual(set(reply), {"session", "rows", "anchors", "bookmark"})
         self.assertEqual((reply["rows"], reply["anchors"]), (11481, 638))
         return reply["session"]
 
@@ -146,6 +148,54 @@ class FullContextIpcTests(unittest.TestCase):
         self.assertEqual(recovered["restore_tier"], "disk")
         self.frame(recovered, 18)
 
+    def test_authenticated_bookmark_survives_kill_without_auto_reveal(self):
+        child = self.child()
+        token = self.opened(child)
+        self.assertEqual(child.call("remember", session=token, cursor=8000)["error"],
+                         "unpublished_cursor")
+        frame = self.okay(child.call("seek", session=token, cursor=206))
+        self.frame(frame, 206)
+        self.assertEqual(child.call("remember", session=token, cursor=207)["error"],
+                         "unpublished_cursor")
+        self.frame(self.okay(child.call("seek", session=token, cursor=206)), 206)
+        self.assertEqual(self.okay(child.call("remember", session=token, cursor=206)),
+                         {"cursor": 206})
+        path = self.home / ".synthetic-bookmark-v1"
+        clean = path.read_bytes()
+        self.assertEqual(len(clean), 36)
+        child.process.kill()
+        child.process.wait(timeout=5)
+        restarted = self.child()
+        fresh = self.okay(restarted.call("open"))
+        self.assertEqual(fresh["bookmark"], {"status": "available", "cursor": 206})
+        self.assertNotIn("rows", fresh["bookmark"])
+        self.assertEqual(restarted.call("seek", session=token, cursor=8000)["error"], "stale_session")
+        self.assertEqual(restarted.call("remember", session=fresh["session"], cursor=206)["error"],
+                         "unpublished_cursor")
+        recovered = self.okay(restarted.call("seek", session=fresh["session"], cursor=206))
+        self.frame(recovered, 206)
+        restarted.process.kill()
+        restarted.process.wait(timeout=5)
+        path.write_bytes((207).to_bytes(4, "big") + clean[4:])
+        corrupt = self.child()
+        self.assertEqual(self.okay(corrupt.call("open"))["bookmark"],
+                         {"status": "rejected", "cursor": None})
+        self.assertEqual(path.read_bytes()[4:], clean[4:])
+
+    def test_identical_bookmark_bytes_cannot_cross_storage_keys(self):
+        worker = self.child()
+        token = self.opened(worker)
+        self.frame(self.okay(worker.call("seek", session=token, cursor=1)), 1)
+        self.okay(worker.call("remember", session=token, cursor=1))
+        other = Path(self.enterContext(TemporaryDirectory())).resolve()
+        path = other / ".synthetic-bookmark-v1"
+        path.write_bytes((self.home / path.name).read_bytes())
+        path.chmod(0o600)
+        other_worker = Child(other)
+        self.addCleanup(other_worker.stop)
+        self.assertEqual(self.okay(other_worker.call("open"))["bookmark"],
+                         {"status": "rejected", "cursor": None})
+
     def test_reject_exposed_storage(self):
         self.home.chmod(0o755)
         child = self.child()
@@ -157,6 +207,9 @@ class FullContextIpcTests(unittest.TestCase):
     def test_full_index_4170_projections_corruption_and_repair(self):
         child = self.child()
         token = self.opened(child)
+        start = perf_counter_ns()
+        self.frame(self.okay(child.call("seek", session=token, cursor=6000)), 6000)
+        cold_ns = perf_counter_ns() - start
         self.assertEqual(self.okay(child.call("prepare", session=token)),
                          {"saved": 638, "requested": 638})
         good = {"checked": 638, "rejected": 0, "complete": True}
@@ -166,8 +219,18 @@ class FullContextIpcTests(unittest.TestCase):
         self.assertEqual(len(sizes), 24)
         self.assertLessEqual(sum(sizes), 64 << 20)
         self.assertLessEqual(max(sizes), 8 << 20)
+        timings = []
         for cursor in Random(34).sample(range(1, 11482), 4170):
-            self.frame(self.okay(child.call("seek", session=token, cursor=cursor)), cursor)
+            start = perf_counter_ns()
+            frame = self.okay(child.call("seek", session=token, cursor=cursor))
+            timings.append(perf_counter_ns() - start)
+            self.frame(frame, cursor)
+        timings.sort()
+        print(json.dumps({"scope": "fixed synthetic process IPC on host",
+            "cold_unindexed_6000_ms": round(cold_ns / 1e6, 3),
+            "indexed_request_count": len(timings),
+            "p99_indexed_ipc_ms": round(timings[ceil(.99 * len(timings))-1] / 1e6, 3),
+            "max_indexed_ipc_ms": round(timings[-1] / 1e6, 3)}), flush=True)
         child.process.kill()
         child.process.wait(timeout=5)
         path = packs[-1]

@@ -170,6 +170,35 @@ Future<void> main() async {
         if (i == 39) rethrow;
       }
     }
+    const resume = Key('preview34-full-context-resume');
+    bool mountedWidget(bool Function(Widget) predicate) {
+      try {
+        find(predicate);
+        return true;
+      } on StateError {
+        return false;
+      }
+    }
+
+    if (Platform.environment['TRADELAB_WITNESS_REOPEN'] == '1') {
+      await settled();
+      if (!mountedWidget((w) => w.key == resume) ||
+          mountedWidget((w) => w is PineWorkspaceChart)) {
+        throw StateError(
+            'Restart must offer resume without revealing any candle');
+      }
+      await picture('TradeLab-replay-reopen-fenced-light');
+      await tap(resume);
+      find((w) =>
+          w is PineWorkspaceChart &&
+          w.historicalCandles.length == 128 &&
+          w.historicalCandles.last.closeUtcMs < 120000000);
+      await picture('TradeLab-replay-reopen-resumed-light');
+      await tap(const Key('preview34-full-context-exit'));
+      stdout.writeln(
+          'PASS: separate Flutter host process reopened the owned session without a frame, then restored exactly the requested prefix.');
+      exit(0);
+    }
     await picture('TradeLab-replay-isolated-empty-light');
     await tap(const Key('preview34-full-context-prepare'));
     for (var i = 0; i < 240; i++) {
@@ -196,6 +225,28 @@ Future<void> main() async {
         w.historicalCandles.length == 128 &&
         w.historicalCandles.last.closeUtcMs < 120000000);
     await picture('TradeLab-replay-isolated-rewind-light');
+    const restart = Key('preview34-full-context-restart');
+    if (mountedWidget((w) => w.key == restart)) {
+      await tap(restart);
+      for (var i = 0; i < 40; i++) {
+        await settled();
+        if (mountedWidget((w) => w.key == resume)) break;
+        if (i == 39)
+          throw StateError('No authenticated bookmark after worker restart');
+      }
+      if (mountedWidget((w) => w is PineWorkspaceChart)) {
+        throw StateError('New worker published a frame before resume');
+      }
+      await picture('TradeLab-replay-worker-restarted-light');
+      await tap(resume);
+      find((w) =>
+          w is PineWorkspaceChart &&
+          w.historicalCandles.length == 128 &&
+          w.historicalCandles.last.closeUtcMs < 120000000);
+      await picture('TradeLab-replay-worker-resumed-light');
+      stdout.writeln(
+          'PASS: worker restarted and accepted explicit resume using its authenticated bookmark.');
+    }
     await tap(const Key('preview34-full-context-exit'));
     stdout.writeln(
         'PASS: Flutter chart control reached a real worker, built and audited 638 checkpoints, sought and rewound.');
