@@ -907,6 +907,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 onPressed: () => _chooseReplayTime(lane, fixture),
               ),
               PreviewAction(
+                key: const Key('preview34-replay-previous'),
                 label: l('الشمعة السابقة', 'Previous candle'),
                 icon: Icons.skip_previous,
                 onPressed: cursor == 0
@@ -925,6 +926,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                     : null,
               ),
               PreviewAction(
+                key: const Key('preview34-replay-next'),
                 label: l('الشمعة التالية', 'Next candle'),
                 icon: Icons.skip_next,
                 onPressed: cursor >= length

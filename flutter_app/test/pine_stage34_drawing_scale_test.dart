@@ -98,7 +98,8 @@ void main() {
 
       await choose('Drawing tools', 'Horizontal line');
       await tester.tapAt(const Offset(150, 165));
-      await tester.pumpAndSettle();
+      // Let the real double-tap recognition window expire before selecting.
+      await tester.pumpAndSettle(const Duration(milliseconds: 360));
       await tester.tapAt(const Offset(240, 165));
       await tester.pumpAndSettle();
       final delete = find.widgetWithIcon(IconButton, Icons.delete_outline);
@@ -112,7 +113,10 @@ void main() {
       await choose('Price scale', 'Logarithmic');
       expect(seen.usesLogarithmic, isTrue);
       expect(seen.price(seen.y(120)), closeTo(120, 1e-9));
-      expect(PineWitnessCalendarGrid.price(seen, seen.height), isNotEmpty);
+      expect(
+          PineWitnessCalendarGrid.price(seen, seen.height,
+              includeLogarithmic: true),
+          isNotEmpty);
       await choose('Price scale', 'Invert price scale');
       expect(seen.inverted, isTrue);
       expect(seen.y(180), greaterThan(seen.y(90)));

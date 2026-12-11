@@ -84,9 +84,7 @@ plot(ta.ema(close, 20), color=color.orange)
     await tester.pumpAndSettle();
     await tester.tap(byId('pine-editor-apply'));
     await waitFor(() {
-      return tester
-          .widgetList<PineWorkspaceChart>(chart)
-          .any(
+      return tester.widgetList<PineWorkspaceChart>(chart).any(
             (widget) => widget.lanes.any(
               (lane) => lane.script.title == title && lane.run != null,
             ),
@@ -104,12 +102,12 @@ plot(ta.ema(close, 20), color=color.orange)
       'Native Replay must produce a non-empty causal frame.',
     );
     final initial = cursor();
-    await tester.tap(find.byTooltip('الشمعة السابقة'));
+    await tester.tap(find.byKey(const Key('preview34-replay-previous')));
     await waitFor(
       () => cursor() == initial - 1,
       'Native backstep must update the frame.',
     );
-    await tester.tap(find.byTooltip('الشمعة التالية'));
+    await tester.tap(find.byKey(const Key('preview34-replay-next')));
     await waitFor(
       () => cursor() == initial,
       'Native forward step must restore the cursor.',

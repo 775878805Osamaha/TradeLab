@@ -3,9 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_code_editor.dart';
 
 TextEditingValue value(String text, int caret) => TextEditingValue(
-  text: text,
-  selection: TextSelection.collapsed(offset: caret),
-);
+      text: text,
+      selection: TextSelection.collapsed(offset: caret),
+    );
 
 void main() {
   test('search is literal, case-sensitive, non-overlapping and UTF-16', () {
@@ -67,7 +67,9 @@ void main() {
     await tester.tap(find.byTooltip('بحث واستبدال'));
     await tester.pump();
     await tester.enterText(find.byKey(const ValueKey('pine-find')), 'close');
+    await tester.pump();
     await tester.tap(find.byTooltip('التالي'));
+    await tester.pump();
     expect(
       source.selection,
       const TextSelection(baseOffset: 5, extentOffset: 10),

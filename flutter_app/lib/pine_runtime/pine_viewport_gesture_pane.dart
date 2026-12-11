@@ -752,7 +752,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           child: CustomPaint(
                             painter: _CalendarGrid(
                               PineWitnessCalendarGrid.price(
-                                  scale, plotSize.height),
+                                  scale, plotSize.height,
+                                  includeLogarithmic: true),
                               PineWitnessCalendarGrid.time(
                                 _viewport,
                                 plotSize.width,
@@ -1096,14 +1097,16 @@ abstract final class PineWitnessCalendarGrid {
 
   static List<({double price, double y, int digits})> price(
     ChartPriceScale scale,
-    double height,
-  ) {
+    double height, {
+    bool includeLogarithmic = false,
+  }) {
     final span = scale.maximum - scale.minimum;
     if (!height.isFinite ||
         height < 30 ||
         !span.isFinite ||
         span <= 0 ||
-        scale.usesRelativeScale) return const [];
+        scale.usesRelativeScale ||
+        (scale.usesLogarithmic && !includeLogarithmic)) return const [];
     if (scale.usesLogarithmic) {
       final low = (math.log(scale.minimum) / math.ln10).floor();
       final high = (math.log(scale.maximum) / math.ln10).ceil();
@@ -1217,7 +1220,8 @@ final class _Rulers extends CustomPainter {
       ..color = colors.outlineVariant
       ..strokeWidth = 1;
     final horizontal = calendarGrid
-        ? PineWitnessCalendarGrid.price(scale, plot.height)
+        ? PineWitnessCalendarGrid.price(scale, plot.height,
+            includeLogarithmic: true)
         : PineWitnessTicks.price(scale, plot.height);
     final vertical = calendarGrid
         ? PineWitnessCalendarGrid.time(

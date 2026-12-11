@@ -114,11 +114,11 @@ void main() {
         _host,
         (call) async => switch (call.method) {
           'install' => <String, String>{
-            'bridge': env['TRADELAB_PINE_BRIDGE']!,
-            'python': env['TRADELAB_PY_HOME']!,
-            'modules': env['TRADELAB_PINE_MODULES']!,
-            'work': workspace.path,
-          },
+              'bridge': env['TRADELAB_PINE_BRIDGE']!,
+              'python': env['TRADELAB_PY_HOME']!,
+              'modules': env['TRADELAB_PINE_MODULES']!,
+              'work': workspace.path,
+            },
           _ => null,
         },
       );
@@ -144,10 +144,10 @@ void main() {
                   _fixture(symbol, interval),
               editScript: (context, snapshot, prior, diagnostic) async =>
                   PineWorkspaceScript(
-                    id: 'paper-journey',
-                    title: 'Journey strategy',
-                    kind: PineLaneKind.strategy,
-                    source: '''
+                id: 'paper-journey',
+                title: 'Journey strategy',
+                kind: PineLaneKind.strategy,
+                source: '''
 //@version=6
 strategy("Journey", process_orders_on_close=true)
 if bar_index==0
@@ -156,7 +156,7 @@ if bar_index==2
     strategy.close("L")
 plot(ta.ema(close,20), "Trend", color=color.red)
 ''',
-                  ),
+              ),
             ),
           ),
         ),
@@ -200,7 +200,7 @@ plot(ta.ema(close,20), "Trend", color=color.red)
       );
       expect(replay.playback!.cursor, 60);
       expect(replay.fillAvailableSpace, isTrue);
-      await tester.tap(find.byTooltip('الشمعة السابقة'));
+      await tester.tap(find.byKey(const Key('preview34-replay-previous')));
       await _waitFor(tester, () => find.text('59/80').evaluate().isNotEmpty);
       await tester.tap(find.byKey(const Key('preview34-replay')));
       await _waitFor(tester, () => find.text('59/80').evaluate().isEmpty);
