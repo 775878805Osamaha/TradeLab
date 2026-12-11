@@ -165,6 +165,17 @@ def encode_graph(root, *, cancelled=None):
     return [root_ref, nodes]
 
 
+_native_bind_prevalidated = None
+
+
+def _bind_validate_trace_event(event):
+    if type(event.column_pattern) is not str or type(event.values) is not tuple:
+        raise CheckpointError("invalid Replay journal columns")
+    columns = _event_columns(event.column_pattern)
+    if len(columns) != len(event.values) or "" in columns:
+        raise CheckpointError("invalid Replay journal column count")
+
+
 def decode_graph(document, *, cancelled=None):
     if type(document) is not list or len(document) != 2:
         raise CheckpointError("invalid Replay checkpoint graph")
@@ -213,6 +224,11 @@ def decode_graph(document, *, cancelled=None):
         else:
             raise CheckpointError("unsupported Replay checkpoint tag")
 
+    if _native_bind_prevalidated is not None and cancelled is None:
+        return _native_bind_prevalidated(root, nodes, objects, absent, backings, _RECORDS,
+                                         ref_type, None, CheckpointError, CheckpointCancelled,
+                                         _bind_validate_trace_event, _MAX_EDGES, _MAX_STRING,
+                                         _MAX_IMMUTABLE_CHAIN)
     resolving = set()
     n_nodes = len(nodes)
 

@@ -82,6 +82,7 @@ class _Subscription:
         self.high_water = 0
         self.bytes_pending = 0
         self.high_water_bytes = 0
+        self.retired_frames = self.retired_bytes = 0
 
     def enqueue(self, frame, timestamp):
         if self.bytes_pending + frame.size_bytes > _QUEUE_BYTES:
@@ -96,8 +97,25 @@ class _Subscription:
 
     async def recv_timestamped(self):
         frame, timestamp = await self.pending.get()
+        self.pending.task_done()  # this queue owns delivery, not downstream processing
         self.bytes_pending -= frame.size_bytes
         return frame, timestamp
+
+    def discard_pending(self):
+        frames, size = self.pending.qsize(), self.bytes_pending
+        while not self.pending.empty():
+            self.pending.get_nowait()
+            self.pending.task_done()
+        self.bytes_pending = 0
+        return frames, size
+
+    def retire(self):
+        # Called without an await by the sole consumer. The pump observes
+        # inactive before its next enqueue; a healthy peer is unaffected.
+        self.active = False
+        frames, size = self.discard_pending()
+        self.retired_frames += frames
+        self.retired_bytes += size
 
     @asynccontextmanager
     async def connect(self):
@@ -203,9 +221,7 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
                 # later live frame as the official snapshot/bridge floor.
                 # With no await, the pump cannot race this queue generation.
                 if rest_repair:
-                    while not pipe.pending.empty():
-                        pipe.pending.get_nowait()
-                    pipe.bytes_pending = 0
+                    pipe.discard_pending()
                 repaired = await consume(catch_up=True, repair_floor=result.get("failed_diff_sequence"))
                 results[symbol] = repaired | {"same_wire_repair": {
                     "first": result, "elapsed_ms": round(repaired["elapsed_seconds"] * 1000, 3),
@@ -216,7 +232,7 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
                 if repaired.get("provider_restriction_observed"):
                     blocked.set()
         finally:
-            pipe.active = False
+            pipe.retire()
 
     try:
         async with connect() as wire:
@@ -265,6 +281,8 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
         "websocket_open_ms": open_ms,
         "wire_diffs": seen, "queue_high_water": {s: p.high_water for s, p in pipes.items()},
         "queue_high_water_bytes": {s: p.high_water_bytes for s, p in pipes.items()},
+        "retired_queue": {s: {"frames": p.retired_frames, "bytes": p.retired_bytes}
+                          for s, p in pipes.items()},
         "no_quotes_after_disconnect": {s: g.quote(now_ms=clock()) is None for s, g in gates.items()},
         "symbols": results,
     }

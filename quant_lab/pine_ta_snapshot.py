@@ -62,4 +62,9 @@ def snapshot_ta(call):
             return result
         return deepcopy(v, memo)
 
-    return own(call)
+    try:
+        return own(call)
+    finally:
+        # The recursive callback holds the per-call alias memo. Break the
+        # cycle immediately so obsolete windows do not wait for cyclic GC.
+        own = None

@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import '../chart/chart_viewport.dart';
 import '../data/tradelab_data.dart';
 import 'pine_models.dart';
@@ -47,6 +49,39 @@ final class PineChartCandle {
       volume: volume,
       confirmed: confirmed,
     );
+  }
+}
+
+/// Immutable, validated prefix for multiple projections of one Replay frame.
+final class PineChartPrefix extends IterableBase<PineChartCandle> {
+  PineChartPrefix._(this._bars, this._indexByTime);
+
+  factory PineChartPrefix.freeze(Iterable<PineChartCandle> revealed) {
+    if (revealed is PineChartPrefix) return revealed;
+    final bars = List<PineChartCandle>.unmodifiable(revealed);
+    return PineChartPrefix._(bars, _index(bars));
+  }
+
+  final List<PineChartCandle> _bars;
+  // This map is never exposed and is never mutated after creation.
+  final Map<int, int> _indexByTime;
+
+  @override
+  Iterator<PineChartCandle> get iterator => _bars.iterator;
+
+  static Map<int, int> _index(List<PineChartCandle> bars) {
+    final index = <int, int>{};
+    for (var i = 0; i < bars.length; i++) {
+      final bar = bars[i];
+      if (i > 0 &&
+              (bars[i - 1].closeUtcMs > bar.openUtcMs ||
+                  !bars[i - 1].confirmed) ||
+          bar.closeUtcMs <= bar.openUtcMs) {
+        throw const FormatException('Chart prefix is out of sequence');
+      }
+      index[bar.openUtcMs] = i;
+    }
+    return index;
   }
 }
 
@@ -197,7 +232,8 @@ final class PineChartFrame {
     required ChartPriceScale priceScale,
     required double plotWidth,
   }) {
-    final candles = List<PineChartCandle>.of(revealed);
+    final prepared = revealed is PineChartPrefix ? revealed : null;
+    final candles = prepared?._bars ?? List<PineChartCandle>.of(revealed);
     if (cursor != candles.length ||
         candles.isEmpty ||
         !candles.last.confirmed ||
@@ -234,6 +270,7 @@ final class PineChartFrame {
         },
       ],
       currentOnly: true,
+      preparedIndex: prepared?._indexByTime,
     );
   }
 
@@ -265,6 +302,7 @@ final class PineChartFrame {
     List<Map<String, Object?>> trace,
     List<Map<String, Object?>> events, {
     bool currentOnly = false,
+    Map<int, int>? preparedIndex,
   }) {
     if (candles.isEmpty ||
         !plotWidth.isFinite ||
@@ -280,17 +318,7 @@ final class PineChartFrame {
         priceScale.maximum <= priceScale.minimum) {
       throw const FormatException('Invalid Pine chart projection bounds');
     }
-    final indexByTime = <int, int>{};
-    for (var i = 0; i < candles.length; i++) {
-      final c = candles[i];
-      if (i > 0 &&
-              (candles[i - 1].closeUtcMs > c.openUtcMs ||
-                  !candles[i - 1].confirmed) ||
-          c.closeUtcMs <= c.openUtcMs) {
-        throw const FormatException('Chart prefix is out of sequence');
-      }
-      indexByTime[c.openUtcMs] = i;
-    }
+    final indexByTime = preparedIndex ?? PineChartPrefix._index(candles);
     // Same-bar realtime updates all map to one revealed candle slot.
     final lastBar = candles.length - 1;
     double x(int i) => viewport.chartX(

@@ -19,7 +19,7 @@ def _load(path):
     return json.loads(raw), sha256(raw).hexdigest()
 
 
-def verify(build, seek, manifest, tree, *, linux=False):
+def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=False):
     if not re.fullmatch(r"[0-9a-f]{64}", manifest) or not re.fullmatch(r"[0-9a-f]{40}", tree):
         raise ValueError("expected pinned manifest and source tree")
     a, build_sha = _load(build)
@@ -54,6 +54,14 @@ def verify(build, seek, manifest, tree, *, linux=False):
         or type(y["plain_c_decoder_calls"]) is not int or not 0 < y["plain_c_decoder_calls"] <= ACTIONS
     ):
         raise ValueError("full plain C replay parity differs")
+    graph_calls = y.get("native_graph_bind_calls", 0)
+    graph_backend = y.get("graph_binding", "reference_python")
+    if (type(graph_calls) is not int or
+            (graph_backend == "reference_python" and graph_calls != 0) or
+            (graph_backend == "opt_in_c" and graph_calls != y["plain_c_decoder_calls"]) or
+            graph_backend not in ("reference_python", "opt_in_c") or
+            (require_native_graph and (graph_backend != "opt_in_c" or graph_calls != 3602))):
+        raise ValueError("unexpected graph binding coverage")
     if any(type(y[k]) not in (float, int) or not math.isfinite(y[k]) or y[k] < 0
            for k in ("max_seconds", "wall_seconds", "cpu_seconds", "peak_rss_kib")):
         raise ValueError("invalid replay metrics")
@@ -93,7 +101,8 @@ def verify(build, seek, manifest, tree, *, linux=False):
             "build_receipt_sha256": build_sha, "seek_receipt_sha256": seek_sha,
             "actions_matched": ACTIONS, "anchors": len(EXPECTED), "plain_c_calls": y["plain_c_decoder_calls"],
             "seek_projection_sha256": SEEK_DIGEST, "platform": a["platform"],
-            "parity_passed": True, "latency": latency_summary}
+            "parity_passed": True, "latency": latency_summary,
+            "graph_binding": graph_backend, "native_graph_bind_calls": graph_calls}
 
 
 def main():
@@ -103,8 +112,10 @@ def main():
     p.add_argument("--manifest-sha256", required=True)
     p.add_argument("--tree", required=True)
     p.add_argument("--linux-reference", action="store_true")
+    p.add_argument("--require-native-graph", action="store_true")
     a = p.parse_args()
-    print(json.dumps(verify(a.build_receipt, a.seek_receipt, a.manifest_sha256, a.tree, linux=a.linux_reference),
+    print(json.dumps(verify(a.build_receipt, a.seek_receipt, a.manifest_sha256, a.tree, linux=a.linux_reference,
+                            require_native_graph=a.require_native_graph),
                      indent=2, sort_keys=True))
 
 

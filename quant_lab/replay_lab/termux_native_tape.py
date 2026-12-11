@@ -114,7 +114,9 @@ def _android_info(host_smoke):
             "android_api": api, "abi": ABI, "page_bytes": page}
 
 
-def _compile(source, dest, *, host_smoke):
+def _compile(source, dest, *, host_smoke, module_name=NATIVE_MODULE):
+    if module_name not in (NATIVE_MODULE, "_tl_checkpoint_bind"):
+        raise ValueError("unsupported local extension")
     suffix = sysconfig.get_config_var("EXT_SUFFIX")
     include = Path(sysconfig.get_path("include") or "")
     library = Path(sysconfig.get_config_var("LIBDIR") or "")
@@ -125,7 +127,7 @@ def _compile(source, dest, *, host_smoke):
     compiler = shutil.which("cc" if host_smoke else "clang")
     if not compiler:
         raise ValueError("Termux clang missing; optionally install it with pkg install clang")
-    output = dest / (NATIVE_MODULE + suffix)
+    output = dest / (module_name + suffix)
     libs = []
     if not host_smoke:
         name = sysconfig.get_config_var("LDLIBRARY")
@@ -139,7 +141,7 @@ def _compile(source, dest, *, host_smoke):
     output.chmod(0o500)
     # Exact private build-path load. No PATH lookup, auto-format registration or
     # checkpoint-selected code. Android still enforces its normal linker policy.
-    spec = importlib.util.spec_from_file_location(NATIVE_MODULE, output)
+    spec = importlib.util.spec_from_file_location(module_name, output)
     native = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(native)
     return native

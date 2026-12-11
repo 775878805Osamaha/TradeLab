@@ -443,9 +443,14 @@ class PineRuntime:
                 if s.mode not in {"function","method"}:
                     scan(s.body)
                 scan(s.alternative)
-        scan(self.program.statements)
-        if _probe is not None:
-            collect(_probe)
+        try:
+            scan(self.program.statements)
+            if _probe is not None:
+                collect(_probe)
+        finally:
+            # Each traversal callback is self-recursive; collect also holds
+            # the runtime. Construction must not leave this ownership cycle.
+            scan = collect = None
 
     def step(self, bar, *, mode="historical", confirmed=True, dataset_last=None, last_confirmed_history=None,
              request_context=None, request_observation=None):
@@ -2039,7 +2044,7 @@ class PineRuntime:
             # AST callbacks recurse through these cells. No callback is
             # published in the state or outputs. Retire the per-step closure
             # state promptly rather than waiting for cyclic GC.
-            evaluate = block = None
+            evaluate = block = inferred_expression = None
         if journal is not None:
             if measured is not None:
                 measured["journal_written_containers"]=len(journal)

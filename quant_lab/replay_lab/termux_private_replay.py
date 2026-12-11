@@ -55,6 +55,7 @@ def _relative_allowed(rel):
     return rel in PRIVATE or rel in {
         "engine/_tz/America/New_York", "engine/_tz/Etc/UTC", "engine/_tz/UTC",
         "engine/ahv10_native_extension.pine", "engine/replay_lab/native_tape.c",
+        "engine/replay_lab/native_graph_bind.c",
         "engine/runtime_probe/__init__.py", "engine/runtime_probe/contract.py",
     } or re.fullmatch(r"engine/(?:pine|ahv10|ict)_[a-z0-9_]+\.py", rel)
 
@@ -215,7 +216,26 @@ def _budget(store, result):
         raise ValueError("REPLAY_STORAGE_BUDGET_MISMATCH")
 
 
-def _seek(settings, directory, pin, context):
+def _install_graph_binding(directory, *, host_smoke):
+    """Private caller opt-in, only after staging hash-pinned sources."""
+    from pine_replay_checkpoint_codec import _native_bind_prevalidated
+    import pine_replay_checkpoint_codec as codec
+
+    if _native_bind_prevalidated is not None:
+        raise ValueError("GRAPH_BINDING_ALREADY_ACTIVE")
+    native = _compile(directory / "engine" / "replay_lab" / "native_graph_bind.c", directory,
+                      host_smoke=host_smoke, module_name="_tl_checkpoint_bind")
+    calls = [0]
+
+    def bound(*args):
+        calls[0] += 1
+        return native.bind(*args)
+
+    codec._native_bind_prevalidated = bound
+    return codec, calls
+
+
+def _seek(settings, directory, pin, context, *, native_graph=False):
     from pine_replay_segment_acceptance import _layout, seek
     from pine_replay_checkpoint_codec import CheckpointError, check_cancelled
     import pine_replay_checkpoint_segments as segments
@@ -240,12 +260,20 @@ def _seek(settings, directory, pin, context):
         return native.decode(raw if type(raw) is bytes else bytes(raw), CheckpointError,
                              None if cancelled is None else lambda: check_cancelled(cancelled))
 
+    codec, graph_calls = (None, [0])
+    if native_graph:
+        codec, graph_calls = _install_graph_binding(
+            directory, host_smoke=context["execution"] == "linux_host_smoke_not_android")
     old = segments.decode_binary
     segments.decode_binary = decode
     try:
         result = seek(settings)
     finally:
         segments.decode_binary = old
+        if codec is not None:
+            codec._native_bind_prevalidated = None
+    if native_graph and graph_calls[0] != calls:
+        raise ValueError("GRAPH_BINDING_COVERAGE_MISMATCH")
     if ((result["actions"], result["matched"], result["output_sha256"], result["provenance"],
          result["index_anchors"], result["source_sha"]) !=
         (ACTIONS, ACTIONS, SEEK_DIGEST, meta["route"], len(EXPECTED), PINE_DIGEST)
@@ -253,7 +281,11 @@ def _seek(settings, directory, pin, context):
         raise ValueError("FULL_SEEK_PARITY_FAILED")
     fields = ("actions", "matched", "output_sha256", "index_anchors", "max_seconds",
               "reevaluated_bars", "latency", "groups", "tiers", "wall_seconds", "cpu_seconds", "peak_rss_kib")
-    return {k: result[k] for k in fields} | {"plain_c_decoder_calls": calls}
+    return {k: result[k] for k in fields} | {
+        "plain_c_decoder_calls": calls,
+        "native_graph_bind_calls": graph_calls[0],
+        "graph_binding": "opt_in_c" if native_graph else "reference_python",
+    }
 
 
 def main():
@@ -261,8 +293,11 @@ def main():
     ap.add_argument("case", choices=("build", "seek", "host-check"))
     ap.add_argument("--pin", required=True)
     ap.add_argument("--work", type=Path, required=True)
+    ap.add_argument("--native-graph", action="store_true", help="explicit lab-only native graph binding")
     ap.add_argument("--linux-reference", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
+    if args.native_graph and args.case == "build":
+        ap.error("--native-graph only applies to seek or host-check")
     start, cpu = perf_counter(), process_time()
     os.umask(0o077)
     try:
@@ -303,11 +338,20 @@ def main():
                         if len(bars) != ROWS or pin != PINE_DIGEST or len(script.options["inputs"]) != 87:
                             raise ValueError("HOST_DATASET_MISMATCH")
                         _compile(tmp / "engine" / "replay_lab" / "native_tape.c", tmp, host_smoke=True)
+                        if args.native_graph:
+                            codec, _calls = _install_graph_binding(tmp, host_smoke=True)
+                            try:
+                                assert codec.decode_graph([0, []]) == 0
+                                if _calls != [1]:
+                                    raise ValueError("GRAPH_BINDING_HOST_CHECK_FAILED")
+                            finally:
+                                codec._native_bind_prevalidated = None
                         result = oracle | {"loaded_bars": len(bars), "detached_inputs": len(script.options["inputs"]),
-                                           "compiled_plain_c": True, "full_index_or_seek_executed": False}
+                                           "compiled_plain_c": True, "compiled_native_graph": args.native_graph,
+                                           "full_index_or_seek_executed": False}
                     else:
                         result = (_build(settings, work, args.pin) if args.case == "build"
-                                  else _seek(settings, tmp, args.pin, context))
+                                  else _seek(settings, tmp, args.pin, context, native_graph=args.native_graph))
                 finally:
                     sys.path.pop(0)
             receipt = {"schema": 1, "case": args.case, "platform": context, "git_tree": meta["git_tree"],

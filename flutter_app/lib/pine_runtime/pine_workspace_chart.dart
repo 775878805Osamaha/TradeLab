@@ -41,15 +41,22 @@ final class PineWorkspaceChart extends StatelessWidget {
         if (lane.run != null) lane.run!,
     ];
     final replay = playback;
-    final List<PineChartCandle> revealed;
+    final Iterable<PineChartCandle> revealed;
     final List<String> scriptKeys;
     if (replay != null) {
       if (replay.cursor <= 0 || replay.cursor > supplied.length) {
         return const SizedBox.shrink();
       }
-      revealed = supplied.take(replay.cursor).toList(growable: false);
-      if (revealed.last.closeUtcMs != replay.frame['time_close'] ||
-          revealed.any((bar) => !bar.confirmed)) {
+      if (supplied[replay.cursor - 1].closeUtcMs !=
+              replay.frame['time_close'] ||
+          !supplied[replay.cursor - 1].confirmed) {
+        return const Text('لا يطابق موضع Replay بيانات الشارت');
+      }
+      // Each overlay and gesture sees exactly the same validated prefix.
+      // Construct a new snapshot when Replay presents a different cursor.
+      try {
+        revealed = PineChartPrefix.freeze(supplied.take(replay.cursor));
+      } on FormatException {
         return const Text('لا يطابق موضع Replay بيانات الشارت');
       }
       scriptKeys = replay.drawings.keys.toList(growable: false);
