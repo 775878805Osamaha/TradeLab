@@ -36,3 +36,24 @@ On a separately approved build, repeat the paired gestures with light/dark
 references and small/large presets. Capture frame presentation, touch
 response, thermal status, and worker/main memory as distinct fields.
 Stage 34 has no authorized Android build or physical result at this point.
+
+## Offline compositor measurement (receipt v2)
+
+The analyzer now matches each non-dropped app frame's display token to exactly
+one real SurfaceFlinger slice from the same trace; the compositor slice's end,
+not the app slice's end, is the presentation timestamp. A missing, ambiguous,
+non-presented or chronologically impossible match rejects the receipt. Two
+valid app updates sharing one compositor frame count once. A frame presenting
+at or after the end of the half-open window is reported separately and never
+counted as displayed in the window, even when the app finished in time.
+Durations between distinct presentations come from those compositor timestamps.
+
+`charted_presentations_per_window_second` counts this exact chart-layer cohort
+only, not screen refresh rate. A frame starting before the gesture window is
+outside the cohort, even if it presents in the window. `dropped_surface_frames`
+counts explicitly classified chart-surface drops, not missed display refreshes
+or lost HWUI callbacks. The trace must cover the full gesture and the intended
+chart layer: analyze locally, keep raw traces private, and treat missing
+SurfaceView or touch-to-present causal coverage as unavailable. Older v1
+receipts remain historical evidence for app timing, but must not be mixed with
+v2 compositor comparisons.

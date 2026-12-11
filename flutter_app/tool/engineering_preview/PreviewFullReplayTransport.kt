@@ -29,7 +29,7 @@ internal class PreviewFullReplayTransport(private val context: Context,
     private var current: Lease? = null
     private var closed = false
     private var installing = false
-    private var unconfirmedWorker: IBinder? = null
+    private var quarantined: Lease? = null
 
     private inner class Lease(val launchReply: MethodChannel.Result) {
         val generation: String = UUID.randomUUID().toString()
@@ -87,9 +87,13 @@ internal class PreviewFullReplayTransport(private val context: Context,
                     outbound[1].close()
                 } catch (_: Exception) { retire(this@Lease) }
             }
-            override fun onServiceDisconnected(name: ComponentName) { workerDied(this@Lease) }
-            override fun onNullBinding(name: ComponentName) { workerDied(this@Lease) }
-            override fun onBindingDied(name: ComponentName) { workerDied(this@Lease) }
+            // Binding lifecycle callbacks do not prove that this exact remote
+            // process stopped. onBindingDied can follow a package replacement
+            // or a framework invalidation. Only Binder death/liveness permits
+            // a second claimant to open the authenticated index.
+            override fun onServiceDisconnected(name: ComponentName) { retire(this@Lease) }
+            override fun onNullBinding(name: ComponentName) { retire(this@Lease) }
+            override fun onBindingDied(name: ComponentName) { retire(this@Lease) }
         }
 
         fun dropPipes() {
@@ -117,8 +121,8 @@ internal class PreviewFullReplayTransport(private val context: Context,
         reply.error("PREVIEW_FULL_REPLAY_UNAVAILABLE", null, null)
     }
     private fun workerDied(lease: Lease) {
-        if (unconfirmedWorker != null && unconfirmedWorker === lease.worker) {
-            unconfirmedWorker = null
+        if (quarantined === lease) {
+            quarantined = null
             lease.releaseDeathWatch()
         }
         retire(lease, alreadyDead = true)
@@ -127,7 +131,9 @@ internal class PreviewFullReplayTransport(private val context: Context,
     private fun retire(lease: Lease, alreadyDead: Boolean = false) {
         if (current !== lease) return
         if (lease.retiring) {
-            if (alreadyDead) finishRetirement(lease, confirmed = true)
+            if (alreadyDead || lease.worker?.isBinderAlive != true) {
+                finishRetirement(lease, confirmed = true)
+            }
             return
         }
         lease.retiring = true
@@ -159,7 +165,7 @@ internal class PreviewFullReplayTransport(private val context: Context,
     private fun finishRetirement(lease: Lease, confirmed: Boolean) {
         if (current !== lease) return
         current = null
-        if (!confirmed) unconfirmedWorker = lease.worker
+        if (!confirmed) quarantined = lease
         main.removeCallbacks(lease.closeDeadline)
         lease.unbind(keepDeathWatch = !confirmed)
         val reply = lease.closeReply
@@ -178,7 +184,11 @@ internal class PreviewFullReplayTransport(private val context: Context,
             "close" -> {
                 val lease = current
                 if (lease == null || call.arguments != lease.generation) {
-                    reply.success(null)
+                    // The same failed close may be retried. Never report success
+                    // for a generation whose worker can still own the store.
+                    val pending = liveQuarantine()
+                    if (pending != null && call.arguments == pending.generation) denied(reply)
+                    else reply.success(null)
                 } else if (lease.closeReply != null) {
                     denied(reply)
                 } else {
@@ -201,10 +211,17 @@ internal class PreviewFullReplayTransport(private val context: Context,
             !info.exported && info.processName == context.packageName + ":full_replay"
         }.getOrDefault(false)
 
+    private fun liveQuarantine(): Lease? {
+        val lease = quarantined ?: return null
+        if (lease.worker?.isBinderAlive == true) return lease
+        quarantined = null
+        lease.releaseDeathWatch()
+        return null
+    }
+
     private fun launch(call: MethodCall, reply: MethodChannel.Result) {
-        if (current != null || installing || unconfirmedWorker?.isBinderAlive == true ||
+        if (current != null || installing || liveQuarantine() != null ||
             call.arguments != null || !supported()) return denied(reply)
-        unconfirmedWorker = null
         val lease = try { Lease(reply) } catch (_: Exception) { return denied(reply) }
         current = lease
         main.postDelayed(lease.timeout, 15000)

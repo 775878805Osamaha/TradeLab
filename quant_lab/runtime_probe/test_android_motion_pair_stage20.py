@@ -10,7 +10,7 @@ def receipt(package, pin, count=200):
     return {
         "protocol": PROTOCOL, "package": package, "trace_sha256": pin*64,
         "frames_csv_sha256": "a"*64, "window_duration_ms": 1000,
-        "sampled_app_frames": count, "display_tokens_per_second": 60,
+        "sampled_app_frames": count, "charted_presentations_per_window_second": 60,
         "median_app_duration_ms": 5, "p95_app_duration_ms": 8 if count >= 20 else None,
         "p99_app_duration_ms": 16 if count >= 100 else None,
         "late_surface_frames": 2, "dropped_surface_frames": 1,

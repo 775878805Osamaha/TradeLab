@@ -14,8 +14,11 @@ import subprocess
 
 from .android_gesture_frames import PACKAGE, SHA256, TRACE_LIMIT, checked_settings
 
-COLUMNS = ("ts", "dur", "app", "display", "jank", "present", "process", "layer", "loss_rows")
-PROTOCOL = "android12-frametimeline-v1"
+COLUMNS = (
+    "ts", "dur", "app", "display", "jank", "present", "process", "layer",
+    "compositor_matches", "compositor_present_ns", "loss_rows",
+)
+PROTOCOL = "android12-frametimeline-v2"
 VIDEO_STATES = {"Early Present", "On-time Present", "Late Present"}
 
 
@@ -60,15 +63,30 @@ def capture_settings(raw: dict) -> dict:
 def query(settings: dict) -> str:
     raw = capture_settings(settings)
     process, layer = ("'" + raw[key].replace("'", "''") + "'" for key in ("package", "layer"))
-    return f"""SELECT a.ts AS ts, a.dur AS dur, a.surface_frame_token AS app,
+    return f"""WITH compositor AS (
+  SELECT f.display_frame_token AS display, COUNT(*) AS matches,
+         MAX(CASE WHEN f.dur > 0 AND f.present_type IN
+             ('Early Present', 'On-time Present', 'Late Present')
+             THEN f.ts + f.dur ELSE NULL END) AS present_ns
+  FROM actual_frame_timeline_slice f
+  JOIN process compositor_process ON f.upid = compositor_process.upid
+  WHERE compositor_process.name = '/system/bin/surfaceflinger'
+    AND COALESCE(f.surface_frame_token, 0) = 0 AND f.layer_name IS NULL
+    AND f.display_frame_token > 0
+  GROUP BY f.display_frame_token
+)
+SELECT a.ts AS ts, a.dur AS dur, a.surface_frame_token AS app,
   a.display_frame_token AS display, a.jank_type AS jank, a.present_type AS present,
   p.name AS process, a.layer_name AS layer,
+  COALESCE(c.matches, 0) AS compositor_matches,
+  COALESCE(c.present_ns, 0) AS compositor_present_ns,
   (SELECT COUNT(*) FROM stats
    WHERE value != 0 AND (severity IN ('data_loss', 'error') OR name IN
        ('traced_buf_chunks_overwritten', 'traced_buf_chunks_discarded',
         'ftrace_cpu_overrun_end'))) AS loss_rows
 FROM actual_frame_timeline_slice a
 JOIN process p ON a.upid = p.upid
+LEFT JOIN compositor c ON a.display_frame_token = c.display
 WHERE p.name = {process} AND a.layer_name = {layer}
   AND a.ts >= {raw["start_ns"]} AND a.ts < {raw["end_ns"]}
 ORDER BY a.ts, a.surface_frame_token, a.display_frame_token;
@@ -82,9 +100,9 @@ def summarize(frames_csv: bytes, raw: dict) -> dict:
     csv_reader = csv.DictReader(io.StringIO(frames_csv.decode("utf8"), newline=""))
     if tuple(csv_reader.fieldnames or []) != COLUMNS:
         raise ValueError("unexpected Perfetto columns")
-    samples, seen_apps, presented_ids, histogram = [], set(), set(), {}
+    samples, seen_apps, presented_ids, histogram = [], set(), {}, {}
     start, end = info["start_ns"], info["end_ns"]
-    drops = early = late = crossing = 0
+    drops = early = late = crossing = display_crossing = 0
     last = start
     for row in csv_reader:
         if (set(row) != set(COLUMNS) or row["process"] != info["package"]
@@ -100,17 +118,24 @@ def summarize(frames_csv: bytes, raw: dict) -> dict:
         seen_apps.add(app)
         if row["present"] not in VIDEO_STATES | {"Dropped Frame"} or not row["jank"]:
             raise ValueError("unknown presentation or jank classification")
+        matches = _number(row["compositor_matches"], "compositor matches", zero=True)
+        present_ns = _number(row["compositor_present_ns"], "compositor presentation", zero=True)
+        dropped = row["present"] == "Dropped Frame"
+        if not dropped:
+            if not display or matches != 1 or present_ns < ts + dur:
+                raise ValueError("presentation not uniquely proven by a valid SurfaceFlinger slice")
+            if present_ns >= end:
+                display_crossing += 1
+            elif presented_ids.setdefault(display, present_ns) != present_ns:
+                raise ValueError("conflicting presentation timestamp for a display token")
         if ts + dur > end:
             crossing += 1
             continue
         histogram[row["jank"]] = histogram.get(row["jank"], 0) + 1
         samples.append(dur)
-        if row["present"] == "Dropped Frame":
+        if dropped:
             drops += 1
         else:
-            if not display:
-                raise ValueError("presented frame missing compositor display token")
-            presented_ids.add(display)
             early += row["present"] == "Early Present"
             late += row["present"] == "Late Present"
     if not samples or not presented_ids:
@@ -118,16 +143,26 @@ def summarize(frames_csv: bytes, raw: dict) -> dict:
     samples.sort()
     duration = end - start
     refresh = info["settings"]["refresh_millihz"]
+    presented_times = sorted(presented_ids.values())
+    intervals = sorted(b - a for a, b in zip(presented_times, presented_times[1:]))
+    if intervals and intervals[0] <= 0:
+        raise ValueError("ambiguous simultaneous compositor presentations")
     # FrameTimeline duration is actual app-frame duration, not unique display vblank period.
     return {
-        "protocol": PROTOCOL, "scope": "app FrameTimeline / distinct visible display-frame tokens",
+        "protocol": PROTOCOL, "scope": "pinned chart app frames correlated to actual SurfaceFlinger presentations",
         "device_and_workload": info["settings"], "package": info["package"], "layer": info["layer"],
         "trace_sha256": info["trace_sha256"], "frames_csv_sha256": hashlib.sha256(frames_csv).hexdigest(),
         "window_duration_ms": duration / 1e6, "sampled_app_frames": len(samples),
         "crossing_end_excluded": crossing, "dropped_surface_frames": drops,
         "early_surface_frames": early, "late_surface_frames": late,
         "unique_display_tokens": len(presented_ids),
-        "display_tokens_per_second": len(presented_ids) * 1e9 / duration,
+        "display_presentations_crossing_end_excluded": display_crossing,
+        # A bounded app-start cohort is not device refresh rate. A chart update
+        # started before the measured window is not counted, even if it presents in it.
+        "charted_presentations_per_window_second": len(presented_ids) * 1e9 / duration,
+        "median_presentation_interval_ms": statistics.median(intervals) / 1e6 if intervals else None,
+        "p95_presentation_interval_ms": intervals[math.ceil(.95 * len(intervals)) - 1] / 1e6
+        if len(intervals) >= 20 else None,
         "median_app_duration_ms": statistics.median(samples) / 1e6,
         "p95_app_duration_ms": samples[math.ceil(.95 * len(samples)) - 1] / 1e6 if len(samples) >= 20 else None,
         "p99_app_duration_ms": samples[math.ceil(.99 * len(samples)) - 1] / 1e6 if len(samples) >= 100 else None,

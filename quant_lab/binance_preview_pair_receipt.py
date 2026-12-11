@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timedelta, timezone
 import json
+from math import isfinite
 from pathlib import Path
 
 from binance_preview_deadline_diagnostics import (
@@ -14,6 +15,92 @@ _BASE = "independent_preview_requests"
 _PAIR = "fixed_pair_control"
 _CLASSES = {"fresh_under_target", "fresh_over_target", "connect_consumed_target",
             "unverified", "restriction_stop"}
+
+
+# This is a diagnostic for reviewing existing observations, not proof of
+# where along the proxy/upstream path the request spent its time.
+_TIMERS = ("time_namelookup", "time_connect", "time_appconnect", "time_starttransfer", "time_total")
+_STEPS = frozenset({
+    "resolver_reported", "tcp_attempt_reported", "socket_connected_reported",
+    "proxy_connect_request", "proxy_connect_response", "tls_client_hello_reported",
+    "tls_negotiated_reported", "target_get_request", "target_http_headers", "curl_deadline_reported",
+})
+_HTTP_STEPS = {"proxy_connect_response": "connect_status", "target_http_headers": "http_status"}
+_LIMIT_MS = DEADLINE_SECS * 1000 + 1000
+_CLOCK_TOLERANCE_MS = 100
+
+
+def _milliseconds(value, cap):
+    return type(value) in (int, float) and 0 <= value <= cap and isfinite(value)
+
+
+def _transport(wire, wall_ms):
+    """Recompute milestone durations; don't trust the receipt's derived values."""
+    if (type(wire.get("curl_exit")) is not int or not 0 <= wire["curl_exit"] <= 255
+            or type(wire.get("retry_after_observed")) is not bool):
+        raise ValueError("invalid receipt transport status")
+    for field in _HTTP_STEPS.values():
+        value = wire.get(field)
+        if type(value) is not int or not (value == 0 or 100 <= value <= 599):
+            raise ValueError("invalid receipt HTTP status")
+    timers = wire.get("timing_ms", {})
+    events = wire.get("phase_events")
+    if type(timers) is not dict or type(events) is not list or len(events) > len(_STEPS):
+        raise ValueError("invalid receipt timing")
+    cap = min(wall_ms + _CLOCK_TOLERANCE_MS, _LIMIT_MS)
+    if any(not _milliseconds(timers[k], cap) for k in _TIMERS if k in timers):
+        raise ValueError("invalid receipt timing")
+    observed = [timers[k] for k in _TIMERS if timers.get(k, 0) > 0]
+    if any(b < a for a, b in zip(observed, observed[1:])):
+        raise ValueError("invalid receipt timer chronology")
+    marks, last = {}, 0
+    for item in events:
+        if type(item) is not dict:
+            raise ValueError("invalid receipt milestone")
+        label, offset = item.get("step"), item.get("offset_ms")
+        if (type(label) is not str or label not in _STEPS or label in marks
+                or not _milliseconds(offset, cap) or offset < last
+                or offset > timers.get("time_total", cap) + _CLOCK_TOLERANCE_MS):
+            raise ValueError("invalid receipt milestone chronology")
+        if label in _HTTP_STEPS:
+            status = item.get("status")
+            if type(status) is not int or status != wire[_HTTP_STEPS[label]] or not status:
+                raise ValueError("inconsistent receipt HTTP milestone")
+        marks[label], last = offset, offset
+    if "curl_deadline_reported" in marks and (
+            wire["curl_exit"] != 28 or events[-1]["step"] != "curl_deadline_reported"):
+        raise ValueError("inconsistent receipt deadline milestone")
+    spans = {}
+    for name, begin, end in (
+            ("connect_reply", "proxy_connect_request", "proxy_connect_response"),
+            ("tls_negotiation", "tls_client_hello_reported", "tls_negotiated_reported"),
+            ("target_headers", "target_get_request", "target_http_headers")):
+        if begin not in marks or end not in marks:
+            spans[name] = None
+            continue
+        if marks[end] < marks[begin]:
+            raise ValueError("inconsistent receipt phase boundaries")
+        spans[name] = round(marks[end] - marks[begin], 3)
+    tunnel = marks.get("proxy_connect_response")
+    if (tunnel is not None and "tls_client_hello_reported" in marks
+            and marks["tls_client_hello_reported"] < tunnel):
+        # An HTTPS proxy can negotiate its own TLS before CONNECT. The
+        # redacted trace retains only first milestones, so it cannot attribute
+        # this TLS span to the origin or prove that only one handshake ran.
+        spans["tls_negotiation"] = None
+    if (tunnel is not None and "target_get_request" in marks
+            and marks["target_get_request"] < tunnel):
+        raise ValueError("inconsistent receipt phase boundaries")
+    wire_events = events
+    if ("proxy_connect_request" in marks and "tls_client_hello_reported" in marks
+            and (tunnel is None or marks["tls_client_hello_reported"] < tunnel)):
+        wire_events = [event for event in events if event["step"] not in
+                       ("tls_client_hello_reported", "tls_negotiated_reported")]
+    scored_wire = wire | {
+        "phase_events": wire_events,
+        "phase_durations_ms": {"proxy_connect_request_to_reply_ms": spans["connect_reply"]},
+    }
+    return scored_wire, spans
 
 
 def _utc(value):
@@ -35,7 +122,7 @@ def _read_arm(receipt, mode):
     rows = receipt.get("rows")
     if type(rows) is not list or len(rows) != (2 if mode == _BASE else 1):
         raise ValueError("incomplete comparison arm")
-    groups, starts, ends, scores = set(), [], [], {}
+    groups, starts, ends, scores, phases = set(), [], [], {}, {}
     for row in rows:
         if type(row) is not dict or not isinstance(row.get("symbols"), (list, tuple)):
             raise ValueError("invalid receipt row")
@@ -65,6 +152,8 @@ def _read_arm(receipt, mode):
         try:
             if wire is not None and _restricted(wire) != (outcome == "restriction_observed_stop"):
                 raise ValueError("inconsistent restriction evidence")
+            wire, spans = (None, None) if wire is None else _transport(
+                wire, (end - start).total_seconds() * 1000)
             budget = None if wire is None else deadline_budget(wire)
             score = recovery_target_evidence(outcome, wire, budget)["score"]
         except (KeyError, TypeError, AttributeError):
@@ -72,13 +161,17 @@ def _read_arm(receipt, mode):
         if score not in _CLASSES:
             raise ValueError("invalid receipt score")
         scores.update({s: score for s in symbols})
-    return min(starts), max(ends), scores
+        phases.update({s: {
+            "completed_spans_ms": spans,
+            "right_censored_wait": None if budget is None else budget["right_censored_wait"],
+        } for s in symbols})
+    return min(starts), max(ends), scores, phases
 
 
 def compare(independent, pair):
     """Classify two serial arms without treating a network repeat as a guarantee."""
-    a0, a1, a = _read_arm(independent, _BASE)
-    b0, b1, b = _read_arm(pair, _PAIR)
+    a0, a1, a, a_phase = _read_arm(independent, _BASE)
+    b0, b1, b, b_phase = _read_arm(pair, _PAIR)
     if min(a1, b1) > max(a0, b0) or max(a1, b1) - min(a0, b0) > _MAX_SEPARATION:
         raise ValueError("arms overlap or exceed the comparison window")
     stop = "restriction_stop" in (*a.values(), *b.values())
@@ -88,6 +181,8 @@ def compare(independent, pair):
         "status": "restriction_observed_stop" if stop else
         "both_arms_observed_under_target" if both_fast else "target_unproved",
         "independent": a, "fixed_pair": b,
+        "phase_observations": {"independent": a_phase, "fixed_pair": b_phase},
+        "origin_fault_proved": False,
         "app_feed_recovery_proved": False, "same_network_route_proved": False,
     }
 

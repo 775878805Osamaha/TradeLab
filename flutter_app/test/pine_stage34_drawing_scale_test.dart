@@ -299,6 +299,19 @@ void main() {
       final delete = find.byWidgetPredicate(
           (w) => w is IconButton && w.tooltip == 'Delete selected drawing');
       expect(tester.widget<IconButton>(delete).onPressed, isNotNull);
+      final interrupted = await tester.startGesture(const Offset(240, 165));
+      await interrupted.moveBy(const Offset(0, 28));
+      await interrupted.moveBy(const Offset(0, 44));
+      await tester.pump();
+      await interrupted.cancel();
+      await tester.pumpAndSettle(const Duration(milliseconds: 360));
+      await tester.tapAt(const Offset(40, 345)); // deselect
+      await tester.pumpAndSettle(const Duration(milliseconds: 360));
+      expect(tester.widget<IconButton>(delete).onPressed, isNull);
+      await tester.tapAt(const Offset(240, 165)); // original geometry
+      await tester.pumpAndSettle(const Duration(milliseconds: 360));
+      expect(tester.widget<IconButton>(delete).onPressed, isNotNull);
+
       await tester.dragFrom(const Offset(240, 165), const Offset(0, 44));
       await tester.pumpAndSettle();
       await tester.tap(delete);

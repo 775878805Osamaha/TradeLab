@@ -12,6 +12,7 @@ void main() {
       Icons.bookmark_border,
       Icons.settings_outlined,
       Icons.ssid_chart,
+      Icons.swap_vert,
       Icons.delete_outline
     ];
     expect(sample.every(PreviewGlyph.supported.contains), isTrue);

@@ -117,11 +117,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   List<PineWitnessTrend> _drawings = const [];
   final _undoDrawings = <List<PineWitnessTrend>>[];
   final _redoDrawings = <List<PineWitnessTrend>>[];
-  bool _endpointRecorded = false;
+  List<PineWitnessTrend>? _drawingEditStart;
 
-  void _recordDrawingChange() {
+  void _recordDrawingChange([List<PineWitnessTrend>? before]) {
     if (_undoDrawings.length == 32) _undoDrawings.removeAt(0);
-    _undoDrawings.add(_drawings);
+    _undoDrawings.add(before ?? _drawings);
     _redoDrawings.clear();
   }
 
@@ -131,6 +131,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _pendingSecond = null;
       return;
     }
+    _finishDrawingEdit(commit: false);
     final source = redo ? _redoDrawings : _undoDrawings;
     final destination = redo ? _undoDrawings : _redoDrawings;
     if (source.isEmpty) return;
@@ -145,7 +146,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   void _clearDrawingHistory() {
     _undoDrawings.clear();
     _redoDrawings.clear();
-    _endpointRecorded = false;
+    _drawingEditStart = null;
   }
 
   void _applyDrawingStyle(PineWitnessTrend observed, int option) {
@@ -241,8 +242,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     _flingCount = count;
     _fling
         .animateWith(
-          FrictionSimulation(.075, 0, velocity.clamp(-4000.0, 4000.0)),
-        )
+      FrictionSimulation(.075, 0, velocity.clamp(-4000.0, 4000.0)),
+    )
         .whenCompleteOrCancel(() {
       if (epoch == _flingEpoch) _flingStart = null;
     });
@@ -260,12 +261,20 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _tickerVisible = TickerMode.of(context);
-    if (!_tickerVisible) _stopFling();
+    if (!_tickerVisible) {
+      _stopFling();
+      _endGesture();
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _stopFling();
+    if (state != AppLifecycleState.resumed) {
+      _stopFling();
+      if (_drawingEditStart != null) {
+        setState(_endGesture);
+      }
+    }
   }
 
   @override
@@ -347,7 +356,21 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     _endGesture();
   }
 
+  // Drag updates are reversible previews until the owning pointer is lifted.
+  // Cancelling a drag must not clear an existing redo stack.
+  void _finishDrawingEdit({required bool commit}) {
+    final start = _drawingEditStart;
+    _drawingEditStart = null;
+    if (start == null) return;
+    if (commit) {
+      _recordDrawingChange(start);
+    } else {
+      _drawings = start;
+    }
+  }
+
   void _endGesture() {
+    _finishDrawingEdit(commit: false);
     _kind = null;
     _plotDrag = null;
     _plotDown = null;
@@ -358,7 +381,6 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     _movedHorizontally = false;
     _editingHandle = null;
     _translationStart = null;
-    _endpointRecorded = false;
   }
 
   void _inspect(Offset point, Size plotSize, ChartPriceScale scale) {
@@ -376,6 +398,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   void _armDrawing(PineWitnessDrawingKind kind) {
+    _endGesture();
     _drawing = !_drawing || _drawingKind != kind;
     _drawingKind = kind;
     _selectedDrawing = null;
@@ -512,10 +535,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         updated.channelProjection(_axisTimes, _viewport, scale, plot) == null)
       return;
     setState(() {
-      if (!_endpointRecorded) {
-        _recordDrawingChange();
-        _endpointRecorded = true;
-      }
+      _drawingEditStart ??= _drawings;
       _drawings = [..._drawings]..[index] = updated;
     });
   }
@@ -543,10 +563,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       return;
     }
     setState(() {
-      if (!_endpointRecorded) {
-        _recordDrawingChange();
-        _endpointRecorded = true;
-      }
+      _drawingEditStart ??= _drawings;
       _drawings = [..._drawings]..[index] = updated;
     });
   }
@@ -1004,6 +1021,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 final multi = details.pointerCount > 1;
                 _multitouch |= multi;
                 if (multi) {
+                  if (_drawingEditStart != null) {
+                    setState(() => _finishDrawingEdit(commit: false));
+                  }
                   _editingHandle = null;
                   _translationStart = null;
                 }
@@ -1091,6 +1111,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   !_cancelled &&
                   !_multitouch &&
                   details.pointerCount == 0;
+              if (_drawingEditStart != null) {
+                setState(() => _finishDrawingEdit(
+                      commit: !_cancelled &&
+                          !_multitouch &&
+                          details.pointerCount == 0,
+                    ));
+              }
               _endGesture();
               if (canFling) {
                 _startFling(
@@ -1131,6 +1158,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 _cancelled = true;
                 _stopFling();
                 _horizontalScale.release(event.pointer);
+                if (_drawingEditStart != null) {
+                  setState(() => _finishDrawingEdit(commit: false));
+                }
               },
               child: Stack(
                 fit: StackFit.expand,

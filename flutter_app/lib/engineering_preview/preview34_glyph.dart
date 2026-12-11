@@ -35,6 +35,7 @@ class PreviewGlyph extends StatelessWidget {
     Icons.arrow_back,
     Icons.arrow_upward,
     Icons.arrow_downward,
+    Icons.swap_vert,
     Icons.visibility_outlined,
     Icons.visibility_off_outlined,
     Icons.search,
@@ -156,6 +157,11 @@ class _GlyphPainter extends CustomPainter {
       case Icons.arrow_back:
         p([10.5, 5.5, 4, 12, 10.5, 18.5]);
         p([4, 12, 20, 12]);
+      case Icons.swap_vert:
+        p([8, 19, 8, 5, 4, 9]);
+        p([8, 5, 12, 9]);
+        p([16, 5, 16, 19, 12, 15]);
+        p([16, 19, 20, 15]);
       case Icons.arrow_upward:
         p([6, 11, 12, 5, 18, 11]);
         p([12, 5, 12, 19]);

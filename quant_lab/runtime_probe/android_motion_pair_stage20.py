@@ -16,7 +16,7 @@ from .android_gesture_frames import PACKAGE, SHA256, checked_settings
 
 _LIMIT = 262144
 _FIELDS = (
-    "display_tokens_per_second", "median_app_duration_ms", "p95_app_duration_ms",
+    "charted_presentations_per_window_second", "median_app_duration_ms", "p95_app_duration_ms",
     "p99_app_duration_ms", "late_surface_frames", "dropped_surface_frames",
     "janky_app_frames", "app_duration_over_budget",
 )
@@ -80,12 +80,12 @@ def compare(reference, candidate):
             key += "_percent"
         delta[key] = dict(reference=left, candidate=right,
                           candidate_minus_reference=None if left is None or right is None else right-left)
-    return dict(protocol="tradelab-motion-pair-v1", settings=ref, metrics=delta,
+    return dict(protocol="tradelab-motion-pair-v2", settings=ref, metrics=delta,
                 reference_trace_sha256=reference["trace_sha256"],
                 candidate_trace_sha256=candidate["trace_sha256"],
                 touch_to_present=None, ui_raster_load=None,
                 estimated_one_frame_budget_ms=1e6/ref["refresh_millihz"],
-                scope="paired measured FrameTimeline app durations and display-token rate; no parity verdict")
+                scope="paired measured FrameTimeline app durations and verified chart-presentation rate; no parity verdict")
 
 
 def main():

@@ -15,7 +15,7 @@ from .android_frame_timeline import summarize
 from .android_gesture_frames import SHA256, TRACE_LIMIT
 
 MAX_META = 64 * 1024
-SCHEMA = "android12-frametimeline-offline-audit-v1"
+SCHEMA = "android12-frametimeline-offline-audit-v2"
 TIMEBASE = "perfetto-trace-clock-ns"
 
 
@@ -72,7 +72,9 @@ def audit(export: bytes, envelope: bytes, receipt: bytes, envelope_sha256: str) 
     measurable = (
         "window_duration_ms", "sampled_app_frames", "crossing_end_excluded",
         "dropped_surface_frames", "early_surface_frames", "late_surface_frames",
-        "unique_display_tokens", "display_tokens_per_second", "median_app_duration_ms",
+        "unique_display_tokens", "charted_presentations_per_window_second",
+        "display_presentations_crossing_end_excluded", "median_presentation_interval_ms",
+        "p95_presentation_interval_ms", "median_app_duration_ms",
         "p95_app_duration_ms", "p99_app_duration_ms", "one_refresh_budget_ms",
         "app_duration_over_budget", "janky_app_frames",
     )

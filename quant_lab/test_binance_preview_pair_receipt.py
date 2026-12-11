@@ -46,6 +46,12 @@ class PreviewPairReceiptTests(unittest.TestCase):
         got = compare(*self.arms(pair_outcome="unverified_transport"))
         self.assertEqual(got["status"], "target_unproved")
         self.assertEqual(set(got["fixed_pair"].values()), {"connect_consumed_target"})
+        phases = got["phase_observations"]["fixed_pair"][SYMBOLS[0]]
+        self.assertIsNone(phases["completed_spans_ms"]["connect_reply"])
+        self.assertEqual(phases["right_censored_wait"], {
+            "phase": "connect_reply", "observed_wait_lower_bound_ms": 7990,
+        })
+        self.assertFalse(got["origin_fault_proved"])
 
     def test_restrictions_always_stop_comparison(self):
         got = compare(*self.arms(pair_outcome="restriction_observed_stop"))
@@ -77,6 +83,68 @@ class PreviewPairReceiptTests(unittest.TestCase):
         got = compare(a, b)
         self.assertEqual(got["status"], "target_unproved")
         self.assertEqual(set(got["fixed_pair"].values()), {"unverified"})
+
+
+    def test_completed_connect_and_censored_target_headers_can_coexist(self):
+        a, b = self.arms(pair_outcome="unverified_transport")
+        wire = b["rows"][0]["transport"]
+        wire["connect_status"] = 200
+        wire["phase_events"][1:1] = [
+            {"step": "proxy_connect_response", "offset_ms": 7100, "status": 200},
+            {"step": "tls_client_hello_reported", "offset_ms": 7120},
+            {"step": "tls_negotiated_reported", "offset_ms": 7130},
+            {"step": "target_get_request", "offset_ms": 7140, "ignored": "not emitted"},
+        ]
+        wire["phase_durations_ms"] = {"proxy_connect_request_to_reply_ms": 10}
+        got = compare(a, b)
+        self.assertEqual(set(got["fixed_pair"].values()), {"connect_consumed_target"})
+        phase = got["phase_observations"]["fixed_pair"][SYMBOLS[0]]
+        self.assertEqual(phase["completed_spans_ms"], {
+            "connect_reply": 7090, "tls_negotiation": 10, "target_headers": None,
+        })
+        self.assertEqual(phase["right_censored_wait"], {
+            "phase": "target_headers", "observed_wait_lower_bound_ms": 860,
+        })
+        self.assertNotIn("not emitted", str(got))
+
+    def test_forged_derived_duration_does_not_change_score(self):
+        a, b = self.arms(pair_outcome="unverified_transport")
+        wire = b["rows"][0]["transport"]
+        wire["phase_events"] = []
+        wire["phase_durations_ms"] = {"proxy_connect_request_to_reply_ms": 7990}
+        got = compare(a, b)
+        self.assertEqual(set(got["fixed_pair"].values()), {"unverified"})
+
+    def test_https_proxy_tls_is_not_attributed_to_origin(self):
+        a, b = self.arms(pair_outcome="unverified_transport")
+        wire = b["rows"][0]["transport"]
+        wire["connect_status"] = 200
+        wire["phase_events"] = [
+            {"step": "tls_client_hello_reported", "offset_ms": 2},
+            {"step": "tls_negotiated_reported", "offset_ms": 5},
+            {"step": "proxy_connect_request", "offset_ms": 10},
+            {"step": "proxy_connect_response", "offset_ms": 7100, "status": 200},
+            {"step": "curl_deadline_reported", "offset_ms": 8000},
+        ]
+        phase = compare(a, b)["phase_observations"]["fixed_pair"][SYMBOLS[0]]
+        self.assertEqual(phase["completed_spans_ms"]["connect_reply"], 7090)
+        self.assertIsNone(phase["completed_spans_ms"]["tls_negotiation"])
+        self.assertIsNone(phase["right_censored_wait"])
+
+    def test_false_fast_receipt_has_no_usable_timeline(self):
+        for change in (
+            {"timing_ms": {"time_total": float("nan")}},
+            {"timing_ms": {"time_connect": 6000, "time_total": 3000}},
+            {"timing_ms": {"time_total": 90_000}},
+            {"phase_events": [{"step": "target_get_request", "offset_ms": 7000}]},
+            {"phase_events": [{"step": "target_http_headers", "offset_ms": 1, "status": 503}]},
+            {"phase_events": [{"step": "resolver_reported", "offset_ms": 1}] * 2},
+        ):
+            with self.subTest(change=change):
+                a, b = self.arms()
+                b["rows"][0]["transport"].update(change)
+                with self.assertRaises(ValueError):
+                    compare(a, b)
 
 
 if __name__ == "__main__":
