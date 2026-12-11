@@ -56,3 +56,54 @@ all four states match the frozen causal oracle; median wall 24.912 →
   anchored drawings. A standalone host projection ABBA tests that workload;
   it is not production Flutter, physical device motion/FPS or visual parity
   with matched TradingView references.
+
+## Controlled host result and device candidate
+
+The C binder parses no file: it binds references after authenticated tape
+decode and the original preallocation checks. It uses registered record
+classes, preserves aliases and distinct mutable identities, and remains
+disabled outside the explicit lab route. Requests supplying a cancellation
+callback still use the checked reference Python binder. The graph ABBA on
+29 authenticated anchors (116/116 exact canonical graph projections) reduced
+median thread CPU from 76.515 to 24.954 ms; no separate reduction of GC is
+claimed for the binder. An instrumented 17-position end-to-end ABBA, with
+the lifetime patch held constant, gave disk-seek wall medians of 221.342,
+129.333, 154.366 and 194.754 ms in A/B/B/A order. This is a paired sample,
+not a tail estimate.
+
+One continuous optimized Linux process matched all 4,170 state hashes,
+ran the native binder on all 3,602 disk restorations, and retained every
+one of the 638 signed anchors (61,753,566 bytes, existing limits of 64 MiB,
+24 packs and 8 MiB per pack) without eviction/rejection. Arbitrary indexed
+seek p50/p95/p99 were 165.406/250.556/298.829 ms; overall maximum was
+760.688 ms, zero movements at or above one second, worker peak RSS
+94,284 KiB. No movement was excluded. This is **one Linux qualification,
+not a controlled cold A/B or new ARM64 performance result**.
+
+The new private Termux ZIP passed a Linux preflight for the packaged engine,
+both native extensions, 11,481 candles and all 4,170 ordered oracle entries.
+It uses the code tree `dc0973072488171a7baf2e54a76a5c33881c5fe9` and the
+owner's frozen inputs. A new authenticated index must be built in a new work
+directory because the engine fingerprint changed. The prior index and
+receipts are kept. Android physical acceptance remains open until two new
+receipts prove the full parity and performance requirements.
+
+An isolated host sample split explicit output work: in 16 indexed AHV10
+moves, table operations took mean CPU 4.620 ms, table snapshots 0.083 ms,
+concrete TickOutput allocation 0.051 ms and the final frame copy 0.536 ms.
+There were no line/box drawing operations in that sample. Inline plot
+evaluation remains in the measured interpreter step; these are not general
+rendering costs or ARM measurements.
+
+Regression: 526 integrated Pine tests and 17 Termux lab tests passed. AHV10
+observer retained the exact 2,673 native values and 238/461/15 ledger.
+Fractal retained 78/78 and 576/576 geometry; Forever retained 180/180 history
+and 157/157 archived in the lifetime candidate, with the same logical bound
+failure in the standard profile. No new matched TradingView PNGs or physical
+Flutter proof. The paired Binance connection experiment remains disabled.
+
+[Code](https://github.com/775878805Osamaha/TradeLab/commit/6980c7eaa940a06332cafbe530071fb45a4d5e00)
+passed [Python CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/48776087962)
+and [Flutter CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/48776088092)
+(6 successful jobs). Flutter CI explicitly exercised the new projection and
+rewind probes. Nothing built an APK.

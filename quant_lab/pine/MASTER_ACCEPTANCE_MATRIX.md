@@ -4,7 +4,7 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 29](PINE_STAGE29_EVIDENCE.md). Prior evidence: [Stage 28](PINE_STAGE28_EVIDENCE.md); [Stage 27](PINE_STAGE27_EVIDENCE.md); [Stage 26](PINE_STAGE26_EVIDENCE.md); [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 29 ARM64 follow-up](PINE_STAGE29_ARM64_FOLLOWUP.md) and [Stage 29](PINE_STAGE29_EVIDENCE.md). Prior evidence: [Stage 28](PINE_STAGE28_EVIDENCE.md); [Stage 27](PINE_STAGE27_EVIDENCE.md); [Stage 26](PINE_STAGE26_EVIDENCE.md); [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
@@ -12,7 +12,17 @@ existing chart**. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
 
-## Stage 29: current release decision
+## Stage 29 ARM64 follow-up: current gates
+
+| Gate | Verified result | Open |
+| --- | --- | --- |
+| Physical diagnosis | **68/68, 638 untouched.** Object reconstruction/binding 229.880 ms (42.443%); bar execution/output 182.870 ms (33.763%). This is a diagnostic sample. | Optimized physical package measurements and full acceptance. |
+| Native binder, isolated Linux | **Exact opt-in.** Graph ABBA 76.515→24.954 ms CPU; complete run 4,170/4,170, p99 298.829 ms, max 760.688 ms, zero ≥1 s. Plain tape decoding, signed coverage and limits unchanged. | Repeat complete optimized workload on ARM64. Cancellation callback uses reference Python. |
+| Pine / Forever | **Preserved within tested scopes.** Lifetime ABBA exact, 24.912→23.147 s cold; AHV observer plus 238/461/15; Fractal 78/576 and Forever 180/157. | Cold <10s, no semantic proof warranting any Forever deletion or limit change. |
+| Flutter / TradingView | **Isolated CI pass.** Shared revealed-prefix index preserves geometry and fences rewind. | Matched native visuals and physical touch/frame qualification. No production change. |
+| Sources | **Local queue retirement pass.** 45 targeted tests; no stale-price or timer policy relaxation. | Actual recovery latency not requalified; authorized cTrader read session unavailable. |
+
+## Stage 29: base release decision
 
 **Not ready for production.** None of these experiments authorizes turning on
 the isolated chart or engine, increasing quotas, opening the holdout, changing
