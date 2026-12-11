@@ -30,7 +30,7 @@ void main() {
           body: TweenAnimationBuilder<double>(
             tween: Tween(begin: 0, end: 1),
             duration: const Duration(seconds: 3),
-            builder: (_, x, _) => SizedBox(width: 40 + x * 90, height: 60),
+            builder: (context, x, child) => SizedBox(width: 40 + x * 90, height: 60),
           ),
         ),
       ),
