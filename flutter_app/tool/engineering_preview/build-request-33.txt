@@ -1,4 +1,4 @@
 Approved standalone Engineering Preview 33 ARM64.
 Application ID: com.tradelab.engineeringpreview33
-Request revision 4: pinned official Android SDK command tools, after the runner reported sdkmanager missing.
-Host regressions and package checks gate build. No main, no private fixtures.
+Request revision 5: require Flutter per-ABI output, strict AAPT/ZIP verification, and emit observed native-code before assertions.
+No main, no private fixtures, no promotion.
