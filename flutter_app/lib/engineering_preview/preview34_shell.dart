@@ -120,7 +120,7 @@ class _Preview34ShellState extends State<Preview34Shell> {
               active: _tab == 1,
               symbols: _symbol,
               loadMarket: widget.marketLoader,
-              onAccount: () => _select(2),
+              onAccount: () => unawaited(_account(context)),
               onImmersive: (expanded) {
                 if (mounted && expanded != _immersive)
                   setState(() => _immersive = expanded);
@@ -327,15 +327,14 @@ class _Preferences extends StatelessWidget {
               onLocale(Locale(locale.languageCode == 'ar' ? 'en' : 'ar')),
         ),
         PreviewRow(
-          title: 'Binance',
-          subtitle: l('العملات الرقمية', 'Digital assets'),
-        ),
-        PreviewRow(
-          title: 'cTrader',
-          subtitle: l(
-            'الربط للقراءة فقط غير مفعّل في هذه المعاينة.',
-            'Read-only connection is not enabled in this preview.',
-          ),
+          key: const ValueKey('preview34-account'),
+          title: l('الحساب ومصادر السوق', 'Account & market sources'),
+          subtitle: l('محلي · المحاكاة فقط', 'Local · Simulation only'),
+          onTap: () => unawaited(_account(context)),
+          trailing: PreviewAction(
+              label: l('فتح الحساب', 'Open account'),
+              icon: Icons.chevron_right,
+              onPressed: () => unawaited(_account(context))),
         ),
         PreviewRow(
           title: 'TradeLab',
@@ -346,5 +345,55 @@ class _Preferences extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+Future<void> _account(BuildContext context) => Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (context) => const _PreviewAccount()),
+    );
+
+class _PreviewAccount extends StatelessWidget {
+  const _PreviewAccount();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return Scaffold(
+        backgroundColor: p.surface,
+        body: SafeArea(
+            child: Column(children: [
+          DecoratedBox(
+              decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: p.line))),
+              child: Row(children: [
+                PreviewAction(
+                    label: l('رجوع', 'Back'),
+                    icon: Icons.arrow_back,
+                    onPressed: () => Navigator.of(context).pop()),
+                Expanded(
+                    child: Text(
+                        l('الحساب ومصادر السوق', 'Account & market sources'),
+                        style: TextStyle(
+                            color: p.ink,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 18))),
+              ])),
+          Expanded(
+              child: ListView(children: [
+            PreviewRow(
+                title: l('جلسة محلية', 'Local session'),
+                subtitle: l('محاكاة فقط. لا تُرسل أي أوامر تداول.',
+                    'Simulation only. No broker orders are submitted.')),
+            PreviewRow(
+                title: 'Binance',
+                subtitle: l('أسعار وشموع العملات الرقمية، دون تسجيل دخول.',
+                    'Public digital-asset quotes and candles. No sign-in.')),
+            PreviewRow(
+                title: 'cTrader',
+                subtitle: l('غير متصل. تفعيل القراءة فقط يتطلب موافقة منفصلة.',
+                    'Disconnected. Read-only access requires separate approval.')),
+          ])),
+        ])));
   }
 }

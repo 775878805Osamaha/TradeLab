@@ -488,13 +488,17 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 .reduce((a, b) => a.length >= b.length ? a : b);
             // Tabular or proportional numerals must all fit, including signage.
             final probe = chrome.text(
-                formatted.replaceAll(RegExp(r'[0-9]'), '8'),
-                const Color(0xff000000),
-                strong: true);
+              formatted.replaceAll(RegExp(r'[0-9]'), '8'),
+              const Color(0xff000000),
+              strong: true,
+            );
             priceWidth = math.max(
-                baseWidth,
-                math.min(math.min(160, box.maxWidth * .37),
-                    (probe.width + 17).ceilToDouble()));
+              baseWidth,
+              math.min(
+                math.min(160, box.maxWidth * .37),
+                (probe.width + 17).ceilToDouble(),
+              ),
+            );
             probe.dispose();
           } else {
             priceWidth = baseWidth;
@@ -752,8 +756,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           child: CustomPaint(
                             painter: _CalendarGrid(
                               PineWitnessCalendarGrid.price(
-                                  scale, plotSize.height,
-                                  includeLogarithmic: true),
+                                scale,
+                                plotSize.height,
+                                includeLogarithmic: true,
+                              ),
                               PineWitnessCalendarGrid.time(
                                 _viewport,
                                 plotSize.width,
@@ -1186,6 +1192,46 @@ final class _CalendarGrid extends CustomPainter {
       !listEquals(vertical, old.vertical);
 }
 
+/// Arbitration for the preview's two badge layers. Major grid lines are
+/// painted separately and do not depend on the retained text labels.
+abstract final class PineWitnessAxisBadges {
+  static const chipHeight = 16.0;
+  static const _clearance = 18.0;
+
+  static bool hasPriceChip(double y, double plotHeight) =>
+      y.isFinite && y >= 9 && y <= plotHeight - 9;
+
+  static bool obscuresTick(double chipY, double tickY) =>
+      (chipY - tickY).abs() < _clearance;
+
+  /// Returns the original volume y when clear; otherwise leaves the price
+  /// axis intact and uses the bottom-right gutter, outside the clipped dates.
+  /// A deliberately tiny gutter has no safe slot; the plot/legend still show
+  /// the volume, and the badge is not drawn on top of another label.
+  static ({double y, bool inGutter})? volumeSlot({
+    required double volumeY,
+    required double priceY,
+    required double plotHeight,
+    required double chartHeight,
+    required Iterable<double> tickYs,
+  }) {
+    final hasPrice = hasPriceChip(priceY, plotHeight);
+    if (hasPriceChip(volumeY, plotHeight) &&
+        (!hasPrice || !obscuresTick(priceY.roundToDouble(), volumeY)) &&
+        !tickYs.any(
+          (tickY) =>
+              (!hasPrice || !obscuresTick(priceY.roundToDouble(), tickY)) &&
+              obscuresTick(volumeY, tickY),
+        )) {
+      return (y: volumeY, inGutter: false);
+    }
+    final gutter = chartHeight - plotHeight;
+    return gutter >= chipHeight + 2
+        ? (y: plotHeight + gutter / 2, inGutter: true)
+        : null;
+  }
+}
+
 final class _Rulers extends CustomPainter {
   const _Rulers(
     this.plot,
@@ -1220,8 +1266,11 @@ final class _Rulers extends CustomPainter {
       ..color = colors.outlineVariant
       ..strokeWidth = 1;
     final horizontal = calendarGrid
-        ? PineWitnessCalendarGrid.price(scale, plot.height,
-            includeLogarithmic: true)
+        ? PineWitnessCalendarGrid.price(
+            scale,
+            plot.height,
+            includeLogarithmic: true,
+          )
         : PineWitnessTicks.price(scale, plot.height);
     final vertical = calendarGrid
         ? PineWitnessCalendarGrid.time(
@@ -1292,10 +1341,13 @@ final class _Rulers extends CustomPainter {
     for (final tick in horizontal) {
       if (avoidPriceLabelOverlap &&
           chrome != null &&
-          currentY.isFinite &&
-          currentY >= 9 &&
-          currentY <= plot.height - 9 &&
-          (tick.y - currentY).abs() < 18) continue;
+          PineWitnessAxisBadges.hasPriceChip(currentY, plot.height) &&
+          PineWitnessAxisBadges.obscuresTick(
+            currentY.roundToDouble(),
+            tick.y,
+          )) {
+        continue;
+      }
       if (chrome == null)
         canvas.drawLine(
           Offset(plot.width, tick.y),
@@ -1343,7 +1395,7 @@ final class _Rulers extends CustomPainter {
     if (style == null) return;
     final y = scale.y(last.close);
     final x = plot.width - 1;
-    if (y.isFinite && y >= 9 && y <= plot.height - 9) {
+    if (PineWitnessAxisBadges.hasPriceChip(y, plot.height)) {
       final ink = last.close >= last.open
           ? PineViewportWitnessChrome.up
           : PineViewportWitnessChrome.down;
@@ -1366,13 +1418,25 @@ final class _Rulers extends CustomPainter {
       final ink = last.close >= last.open
           ? PineViewportWitnessChrome.up
           : PineViewportWitnessChrome.down;
-      style.chip(
-        canvas,
-        Rect.fromLTWH(x, volumeY - 8, size.width - x - 4, 16),
-        volume.volumes.last.toStringAsFixed(0),
-        ink,
-        colors.surfaceContainer,
-      );
+      final slot = avoidPriceLabelOverlap
+          ? PineWitnessAxisBadges.volumeSlot(
+              volumeY: volumeY,
+              priceY: y,
+              plotHeight: plot.height,
+              chartHeight: size.height,
+              tickYs: horizontal.map((tick) => tick.y),
+            )
+          : (y: volumeY, inGutter: false);
+      if (slot != null) {
+        final left = slot.inGutter ? plot.width + 1 : x;
+        style.chip(
+          canvas,
+          Rect.fromLTWH(left, slot.y - 8, size.width - left - 4, 16),
+          '${slot.inGutter ? 'V ' : ''}${volume.volumes.last.toStringAsFixed(0)}',
+          ink,
+          colors.surfaceContainer,
+        );
+      }
     }
   }
 
