@@ -101,7 +101,7 @@ void main() {
       // Let the real double-tap recognition window expire before selecting.
       await tester.pumpAndSettle(const Duration(milliseconds: 360));
       await tester.tapAt(const Offset(240, 165));
-      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(const Duration(milliseconds: 360));
       final delete = find.widgetWithIcon(IconButton, Icons.delete_outline);
       expect(tester.widget<IconButton>(delete).onPressed, isNotNull);
       await tester.dragFrom(const Offset(240, 165), const Offset(0, 44));
