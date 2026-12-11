@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -8,7 +11,11 @@ import 'preview34_ui.dart';
 /// Display-only Binance Spot rolling statistics, not execution quotes.
 final class PreviewMarketStat {
   const PreviewMarketStat(
-      this.symbol, this.last, this.changePercent, this.closeTime);
+    this.symbol,
+    this.last,
+    this.changePercent,
+    this.closeTime,
+  );
   final String symbol;
   final double last, changePercent;
   final int closeTime;
@@ -38,26 +45,82 @@ final class PreviewMarketStat {
   }
 
   bool freshAt(int now) => now - closeTime <= 90000 && closeTime - now <= 5000;
+
+  int previewExpiryAt(int acceptedAt) =>
+      math.min(closeTime + 90001, acceptedAt + 10000);
 }
 
 final class PreviewSpotStats {
-  PreviewSpotStats({http.Client? client}) : _client = client ?? http.Client();
+  PreviewSpotStats({
+    http.Client? client,
+    DateTime Function()? clock,
+    this.timeout = const Duration(seconds: 8),
+  })  : _client = client ?? http.Client(),
+        _clock = clock ?? DateTime.now;
   final http.Client _client;
+  final DateTime Function() _clock;
+  final Duration timeout;
+  final _inFlight = <Completer<void>>{};
+  bool _closed = false;
+  static const _byteLimit = 16384;
+
   Future<PreviewMarketStat> load(String symbol) async {
+    if (_closed) throw StateError('Preview ticker is closed');
     if (!const {'BTCUSDT', 'ETHUSDT'}.contains(symbol)) {
       throw const FormatException('Ticker outside preview allowlist');
     }
-    final response = await _client.get(
-        Uri.https('api.binance.com', '/api/v3/ticker/24hr', {'symbol': symbol}),
-        headers: const {'accept': 'application/json'});
-    if (response.statusCode != 200 || response.bodyBytes.length > 16384) {
-      throw const FormatException('Ticker unavailable');
+    final abort = Completer<void>();
+    _inFlight.add(abort);
+    final request = http.AbortableRequest(
+      'GET',
+      Uri.https('data-api.binance.vision', '/api/v3/ticker/24hr', {
+        'symbol': symbol,
+      }),
+      abortTrigger: abort.future,
+    )
+      ..followRedirects = false
+      ..headers['accept'] = 'application/json'
+      ..headers['cache-control'] = 'no-cache';
+    try {
+      return await _read(request, symbol).timeout(timeout);
+    } finally {
+      _inFlight.remove(abort);
+      if (!abort.isCompleted) abort.complete();
     }
-    return PreviewMarketStat.decode(symbol, jsonDecode(response.body),
-        DateTime.now().millisecondsSinceEpoch);
   }
 
-  void close() => _client.close();
+  Future<PreviewMarketStat> _read(
+    http.AbortableRequest request,
+    String symbol,
+  ) async {
+    final response = await _client.send(request);
+    // No alternate host, retry or redirect after any provider response.
+    if (response.statusCode != 200 ||
+        (response.contentLength ?? 0) > _byteLimit) {
+      throw const FormatException('Ticker unavailable');
+    }
+    final bytes = <int>[];
+    await for (final chunk in response.stream) {
+      if (bytes.length + chunk.length > _byteLimit) {
+        throw const FormatException('Ticker unavailable');
+      }
+      bytes.addAll(chunk);
+    }
+    if (_closed) throw StateError('Preview ticker is closed');
+    return PreviewMarketStat.decode(
+      symbol,
+      jsonDecode(utf8.decode(bytes)),
+      _clock().millisecondsSinceEpoch,
+    );
+  }
+
+  void close() {
+    _closed = true;
+    for (final abort in _inFlight) {
+      if (!abort.isCompleted) abort.complete();
+    }
+    _client.close();
+  }
 }
 
 const _english = {

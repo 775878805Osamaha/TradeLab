@@ -20,8 +20,12 @@ PineEmbeddedIndexReport validatePineEmbeddedIndexReport({
   required Map<String, Object?> prepare,
   required Map<String, Object?> audit,
 }) {
+  final generation = prepare['generation'];
   bool matchesDetachedWorker(Map<String, Object?> message) =>
       message['ok'] == true &&
+      message['generation'] is int &&
+      message['generation'] == generation &&
+      message['running'] == false &&
       message['cursor'] is int &&
       message['cursor'] == 0 &&
       message['length'] is int &&
@@ -34,6 +38,8 @@ PineEmbeddedIndexReport validatePineEmbeddedIndexReport({
       expected < 1 ||
       expected > pineEmbeddedMaxIndexTargets ||
       expected > length ||
+      generation is! int ||
+      generation < 1 ||
       !matchesDetachedWorker(prepare) ||
       !matchesDetachedWorker(audit) ||
       prepared is! int ||
@@ -46,7 +52,8 @@ PineEmbeddedIndexReport validatePineEmbeddedIndexReport({
   final checked = counters['checked'];
   if (checked is! int || checked < prepared || checked > length) {
     throw const FormatException(
-        'Local Replay audit count is outside its route');
+      'Local Replay audit count is outside its route',
+    );
   }
   return (prepared: prepared, audited: checked);
 }

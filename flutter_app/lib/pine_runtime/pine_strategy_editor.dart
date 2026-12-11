@@ -1,12 +1,14 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'pine_code_editor.dart';
 import '../engineering_preview/preview34_ui.dart';
 import 'pine_models.dart';
+import 'pine_source_files.dart';
 import 'pine_workspace.dart';
 
 /// Opens the editor only from its opt-in owner. The caller persists and
@@ -46,7 +48,7 @@ String allocateLocalPineScriptId(Iterable<String> occupied) {
   throw StateError('Local Pine identity allocation failed');
 }
 
-enum _PineSourceTransfer { paste, copy }
+enum _PineSourceTransfer { paste, copy, openFile, createFile }
 
 class _PineStrategyEditorPage extends StatefulWidget {
   const _PineStrategyEditorPage({
@@ -111,10 +113,13 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   Future<void> _transferSource(_PineSourceTransfer action) async {
     if (_transferringSource) return;
     final current = _source.text;
-    final isPaste = action == _PineSourceTransfer.paste;
+    final clipboard = action == _PineSourceTransfer.paste ||
+        action == _PineSourceTransfer.copy;
+    final importing = action == _PineSourceTransfer.paste ||
+        action == _PineSourceTransfer.openFile;
     setState(() => _transferringSource = true);
     try {
-      if (!isPaste) {
+      if (!importing) {
         if (!_validTransferSource(current)) {
           if (mounted) {
             _transferError(
@@ -124,7 +129,11 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
           }
           return;
         }
-        await Clipboard.setData(ClipboardData(text: current));
+        if (clipboard) {
+          await Clipboard.setData(ClipboardData(text: current));
+        } else if (!await const PineSourceFiles().create(current)) {
+          return;
+        }
         if (mounted) {
           setState(() => _error = null);
           ScaffoldMessenger.of(context).showSnackBar(
@@ -132,8 +141,12 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
               content: Text(
                 previewLabel(
                   context,
-                  'نُسخ الكود فقط إلى حافظة النظام.',
-                  'Only the source was copied to the system clipboard.',
+                  clipboard
+                      ? 'نُسخ الكود فقط إلى حافظة النظام.'
+                      : 'حُفظ الكود فقط في ملف Pine جديد.',
+                  clipboard
+                      ? 'Only the source was copied to the system clipboard.'
+                      : 'Only the source was saved to a new Pine file.',
                 ),
               ),
             ),
@@ -141,8 +154,12 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
         }
         return;
       }
-      final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-      if (!mounted || _source.text != current) return;
+      final text = clipboard
+          ? (await Clipboard.getData(Clipboard.kTextPlain))?.text
+          : await const PineSourceFiles().open();
+      if (!mounted || _source.text != current || (!clipboard && text == null)) {
+        return;
+      }
       if (text == null || !_validTransferSource(text)) {
         _transferError(
           'الحافظة فارغة أو الكود يتجاوز 64 KiB أو ليس نصًا صالحًا.',
@@ -190,18 +207,51 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
         );
         if (_declaration() case final declaration?) _kind = declaration.$1;
       });
-    } on PlatformException {
+    } on PlatformException catch (error) {
       if (mounted) {
-        _transferError(
-          'تعذّر الوصول إلى حافظة النظام.',
-          'Could not access the system clipboard.',
-        );
+        if (clipboard) {
+          _transferError('تعذّر الوصول إلى حافظة النظام.',
+              'Could not access the system clipboard.');
+        } else {
+          final message = switch (error.code) {
+            'PINE_TOO_LARGE' => (
+                'يتجاوز كود Pine حد 64 KiB.',
+                'Pine source exceeds 64 KiB.'
+              ),
+            'PINE_FILE_TYPE' => (
+                'اختر اسم ملف ينتهي بـ .pine.',
+                'Choose a file name ending in .pine.'
+              ),
+            'PINE_INVALID_SOURCE' => (
+                'الملف ليس نص Pine صالحًا بترميز UTF-8.',
+                'The file is not valid UTF-8 Pine text.'
+              ),
+            'PINE_PICKER_BUSY' => (
+                'أغلق نافذة اختيار الملف الحالية أولًا.',
+                'Close the current file picker first.'
+              ),
+            _ => (
+                'تعذّر الوصول إلى ملف Pine المحدد.',
+                'Could not access the selected Pine file.'
+              ),
+          };
+          _transferError(message.$1, message.$2);
+        }
+      }
+    } on FormatException {
+      if (mounted) {
+        _transferError('الملف ليس نص Pine صالحًا بترميز UTF-8.',
+            'The file is not valid UTF-8 Pine text.');
       }
     } on MissingPluginException {
       if (mounted) {
         _transferError(
-          'حافظة النظام غير متاحة.',
-          'The system clipboard is unavailable.',
+          clipboard
+              ? 'حافظة النظام غير متاحة.'
+              : 'منتقي ملفات Android غير متاح هنا.',
+          clipboard
+              ? 'The system clipboard is unavailable.'
+              : 'The Android file picker is unavailable here.',
         );
       }
     } finally {
@@ -289,6 +339,21 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
             ),
             onSelected: _transferSource,
             itemBuilder: (context) => [
+              if (!kIsWeb &&
+                  defaultTargetPlatform == TargetPlatform.android) ...[
+                PopupMenuItem(
+                  key: const ValueKey('pine-source-open-file'),
+                  value: _PineSourceTransfer.openFile,
+                  child: Text(previewLabel(
+                      context, 'استيراد ملف .pine', 'Import .pine file')),
+                ),
+                PopupMenuItem(
+                  key: const ValueKey('pine-source-create-file'),
+                  value: _PineSourceTransfer.createFile,
+                  child: Text(previewLabel(context, 'حفظ كملف .pine جديد',
+                      'Save as new .pine file')),
+                ),
+              ],
               PopupMenuItem(
                 key: const ValueKey('pine-source-paste'),
                 value: _PineSourceTransfer.paste,

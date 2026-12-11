@@ -2,6 +2,8 @@ package com.example.tradelab_flutter
 
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.system.Os
 import android.os.Build
 import android.os.Debug
@@ -11,11 +13,16 @@ import android.os.Looper
 import android.os.PowerManager
 import android.view.FrameMetrics
 import android.view.Window
+import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.zip.ZipInputStream
@@ -24,6 +31,16 @@ import java.util.zip.ZipInputStream
 class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var picker: MethodChannel.Result? = null
+    private data class PineFileRequest(
+        val result: MethodChannel.Result,
+        val bytes: ByteArray?, // null means open; otherwise create a new document.
+    )
+    @Volatile private var pineFile: PineFileRequest? = null
+    private val pineFileChannel = "tradelab.preview.pineSourceFiles"
+    private val pineFileRequestCode = 734
+    private val pineFileMaxBytes = 65536
+    private var pineFileAwaitingPicker = false
+
     private val channelName = "tradelab.engineering33"
     private val mainHandler = Handler(Looper.getMainLooper())
     private var nativeDiagnostics: WindowDiagnostics? = null
@@ -33,6 +50,28 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        MethodChannel(engine.dartExecutor.binaryMessenger, pineFileChannel)
+            .setMethodCallHandler { call, reply ->
+                when (call.method) {
+                    "open" -> if (call.arguments == null) {
+                        openPineChooser(reply, null)
+                    } else reply.error("PINE_INVALID_SOURCE", null, null)
+                    "create" -> {
+                        val bytes = call.arguments as? ByteArray
+                        if (bytes == null) {
+                            reply.error("PINE_INVALID_SOURCE", null, null)
+                        } else {
+                            try {
+                                verifyPineSource(bytes)
+                                openPineChooser(reply, bytes)
+                            } catch (error: PineFileFailure) {
+                                reply.error(error.code, null, null)
+                            }
+                        }
+                    }
+                    else -> reply.notImplemented()
+                }
+            }
         MethodChannel(engine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, reply ->
             when (call.method) {
                 "install" -> worker.execute {
@@ -46,7 +85,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "localFixture" -> {
-                    if (picker != null) {
+                    if (picker != null || pineFile != null) {
                         reply.error("PREVIEW_PICKER_BUSY", null, null)
                     } else {
                         picker = reply
@@ -142,6 +181,10 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         freezeNativeDiagnostics("activity_destroyed")
         nativeDiagnostics = null
+        val pendingPine = pineFile
+        pineFile = null
+        pineFileAwaitingPicker = false
+        pendingPine?.result?.error("PINE_PICKER_UNAVAILABLE", null, null)
         super.onDestroy()
     }
 
@@ -235,8 +278,122 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private class PineFileFailure(val code: String) : Exception()
+
+    /** Both sides validate independently; sending a typed byte array preserves UTF-8 exactly. */
+    private fun verifyPineSource(bytes: ByteArray) {
+        if (bytes.size > pineFileMaxBytes) throw PineFileFailure("PINE_TOO_LARGE")
+        val source = try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (_: CharacterCodingException) {
+            throw PineFileFailure("PINE_INVALID_SOURCE")
+        }
+        if (source.isBlank() || source.any { it < ' ' && it != '\r' && it != '\n' && it != '\t' }) {
+            throw PineFileFailure("PINE_INVALID_SOURCE")
+        }
+    }
+
+    private fun openPineChooser(reply: MethodChannel.Result, bytes: ByteArray?) {
+        if (picker != null || pineFile != null) {
+            reply.error("PINE_PICKER_BUSY", null, null)
+            return
+        }
+        pineFile = PineFileRequest(reply, bytes)
+        pineFileAwaitingPicker = true
+        try {
+            startActivityForResult(Intent(
+                if (bytes == null) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT
+            ).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                // Providers may report .pine as plain text or generic octet-stream.
+                // Verify the actual display-name suffix and UTF-8 stream before accepting.
+                type = if (bytes == null) "*/*" else
+                    MimeTypeMap.getSingleton().getMimeTypeFromExtension("pine") ?: "application/octet-stream"
+                if (bytes != null) putExtra(Intent.EXTRA_TITLE, "script.pine")
+            }, pineFileRequestCode)
+        } catch (_: Exception) {
+            finishPineFile(pineFile ?: return, error = "PINE_PICKER_UNAVAILABLE")
+        }
+    }
+
+    private fun finishPineFile(request: PineFileRequest, value: Any? = null, error: String? = null) {
+        if (pineFile !== request) return
+        pineFile = null
+        pineFileAwaitingPicker = false
+        if (error == null) request.result.success(value)
+        else request.result.error(error, null, null)
+    }
+
+    private fun finishPineChooser(resultCode: Int, uri: Uri?) {
+        val pending = pineFile ?: return
+        if (!pineFileAwaitingPicker) return
+        pineFileAwaitingPicker = false
+        if (resultCode != Activity.RESULT_OK) {
+            finishPineFile(pending) // User cancelled; do not mutate the draft.
+            return
+        }
+        if (uri == null || uri.scheme != "content") {
+            finishPineFile(pending, error = "PINE_FILE_UNAVAILABLE")
+            return
+        }
+        worker.execute {
+            try {
+                if (pineFile !== pending) return@execute
+                val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME),
+                    null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null
+                }
+                if (name?.endsWith(".pine", ignoreCase = true) != true) {
+                    throw PineFileFailure("PINE_FILE_TYPE")
+                }
+                val value: Any = if (pending.bytes == null) {
+                    val bytes = contentResolver.openInputStream(uri)?.use { input ->
+                        ByteArrayOutputStream().use { output ->
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                // Read at most one byte past the bound; do not trust metadata sizes.
+                                val count = input.read(buffer, 0,
+                                    minOf(buffer.size, pineFileMaxBytes + 1 - output.size()))
+                                if (count < 0) break
+                                if (count == 0) throw PineFileFailure("PINE_FILE_UNAVAILABLE")
+                                if (output.size() + count > pineFileMaxBytes) {
+                                    throw PineFileFailure("PINE_TOO_LARGE")
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                    } ?: throw PineFileFailure("PINE_FILE_UNAVAILABLE")
+                    verifyPineSource(bytes)
+                    bytes
+                } else {
+                    // ACTION_CREATE_DOCUMENT never opens an existing target for overwrite.
+                    // The OS/provider handles collisions and the user chooses the destination.
+                    contentResolver.openOutputStream(uri, "w")?.use { output ->
+                        output.write(pending.bytes)
+                        output.flush()
+                    } ?: throw PineFileFailure("PINE_FILE_UNAVAILABLE")
+                    true
+                }
+                runOnUiThread { finishPineFile(pending, value) }
+            } catch (error: PineFileFailure) {
+                runOnUiThread { finishPineFile(pending, error = error.code) }
+            } catch (_: Exception) {
+                runOnUiThread { finishPineFile(pending, error = "PINE_FILE_UNAVAILABLE") }
+            }
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == pineFileRequestCode) {
+            finishPineChooser(resultCode, data?.data)
+            return
+        }
         if (requestCode != 733) return
         val pending = picker ?: return
         picker = null

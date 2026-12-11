@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'preview34_glyph.dart';
 
 /// Private-preview controls. Colors are TradeLab tokens, not copied brand art.
 String previewLabel(BuildContext context, String ar, String en) =>
@@ -74,10 +75,12 @@ class PreviewAction extends StatefulWidget {
     this.selected,
     this.onPressed,
     this.size = 44,
+    this.stacked = false,
   });
   final String label;
   final IconData? icon;
   final bool showLabel;
+  final bool stacked;
   final bool? selected;
   final VoidCallback? onPressed;
   final double size;
@@ -98,6 +101,20 @@ class _PreviewActionState extends State<PreviewAction> {
         : active
             ? colors.accent
             : colors.ink;
+    final symbol =
+        widget.icon == null ? null : PreviewGlyph(widget.icon!, color: ink);
+    final caption = widget.showLabel
+        ? Text(
+            widget.label,
+            maxLines: widget.stacked ? 2 : 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: widget.stacked ? TextAlign.center : TextAlign.start,
+            style: TextStyle(
+                color: ink,
+                fontWeight: FontWeight.w600,
+                fontSize: widget.stacked ? 11 : 13),
+          )
+        : null;
     return Semantics(
       button: true,
       enabled: enabled,
@@ -142,25 +159,23 @@ class _PreviewActionState extends State<PreviewAction> {
                 ),
                 child: Center(
                   heightFactor: 1,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (widget.icon case final icon?)
-                        Icon(icon, size: 20, color: ink),
-                      if (widget.showLabel && widget.icon != null)
-                        const SizedBox(width: 5),
-                      if (widget.showLabel)
-                        Text(
-                          widget.label,
-                          maxLines: 1,
-                          style: TextStyle(
-                            color: ink,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                    ],
-                  ),
+                  child: widget.stacked
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                            if (symbol != null) symbol,
+                            if (symbol != null && caption != null)
+                              const SizedBox(height: 2),
+                            if (caption != null) caption,
+                          ]),
+                        )
+                      : Row(mainAxisSize: MainAxisSize.min, children: [
+                          if (symbol != null) symbol,
+                          if (symbol != null && caption != null)
+                            const SizedBox(width: 5),
+                          if (caption != null) caption,
+                        ]),
                 ),
               ),
             ),
@@ -336,7 +351,10 @@ class PreviewSearch extends StatelessWidget {
           errorBorder: InputBorder.none,
           disabledBorder: InputBorder.none,
           filled: false,
-          prefixIcon: Icon(Icons.search, color: p.muted, size: 20),
+          prefixIcon: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: PreviewGlyph(Icons.search, color: p.muted)),
           contentPadding: const EdgeInsets.symmetric(
             vertical: 11,
             horizontal: 12,

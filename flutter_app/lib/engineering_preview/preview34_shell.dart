@@ -35,12 +35,27 @@ class _Preview34ShellState extends State<Preview34Shell> {
   bool _immersive = false;
   final _market = PreviewSpotStats();
   final _quotes = <String, PreviewMarketStat>{};
-  Timer? _quoteExpiry;
+  final _quoteExpiry = <String, Timer>{};
   bool _quoting = false;
+
+  void _cancelQuoteExpiry() {
+    for (final timer in _quoteExpiry.values) {
+      timer.cancel();
+    }
+    _quoteExpiry.clear();
+  }
+
+  void _expireQuote(String code, Duration delay) {
+    _quoteExpiry.remove(code)?.cancel();
+    _quoteExpiry[code] = Timer(delay, () {
+      _quoteExpiry.remove(code);
+      if (mounted) setState(() => _quotes.remove(code));
+    });
+  }
 
   Future<void> _refresh() async {
     if (_quoting) return;
-    _quoteExpiry?.cancel();
+    _cancelQuoteExpiry();
     setState(() {
       _quoting = true;
       _quotes.clear();
@@ -52,21 +67,18 @@ class _Preview34ShellState extends State<Preview34Shell> {
         try {
           final quote = await (widget.statsLoader ?? _market.load)(symbol.code)
               .timeout(const Duration(seconds: 8));
-          if (quote.symbol != symbol.code ||
-              !quote.freshAt(DateTime.now().millisecondsSinceEpoch)) return;
-          if (mounted) setState(() => _quotes[symbol.code] = quote);
+          final now = DateTime.now().millisecondsSinceEpoch;
+          if (!mounted || quote.symbol != symbol.code || !quote.freshAt(now))
+            return;
+          setState(() => _quotes[symbol.code] = quote);
+          _expireQuote(symbol.code,
+              Duration(milliseconds: quote.previewExpiryAt(now) - now));
         } on Object {
           // A failed symbol never suppresses a healthy independent quote.
         }
       }),
     );
-    if (!mounted) return;
-    setState(() => _quoting = false);
-    // The batch has an eight-second deadline, so no quote stays visible
-    // more than eighteen seconds after receipt.
-    _quoteExpiry = Timer(const Duration(seconds: 10), () {
-      if (mounted) setState(_quotes.clear);
-    });
+    if (mounted) setState(() => _quoting = false);
   }
 
   @override
@@ -77,7 +89,7 @@ class _Preview34ShellState extends State<Preview34Shell> {
 
   @override
   void dispose() {
-    _quoteExpiry?.cancel();
+    _cancelQuoteExpiry();
     _market.close();
     _watch.dispose();
     _symbol.dispose();
@@ -152,6 +164,7 @@ class _Preview34ShellState extends State<Preview34Shell> {
                           child: PreviewAction(
                             key: ValueKey('preview34-tab-$i'),
                             label: tabs[i].$1,
+                            stacked: true,
                             icon: tabs[i].$2,
                             showLabel: true,
                             selected: _tab == i,

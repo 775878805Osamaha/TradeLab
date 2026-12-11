@@ -124,7 +124,7 @@ void main() {
       await tester.tapAt(const Offset(218, 172)); // select line
       await tester.pump(const Duration(milliseconds: 400));
       final button = find.ancestor(
-        of: find.byIcon(Icons.delete_outline),
+        of: find.byTooltip('Delete selected drawing'),
         matching: find.byType(IconButton),
       );
       expect(tester.widget<IconButton>(button).onPressed, isNotNull);

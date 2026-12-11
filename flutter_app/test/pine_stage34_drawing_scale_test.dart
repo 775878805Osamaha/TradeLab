@@ -5,6 +5,33 @@ import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
+  test('three-point channel projects both rails and fences the third anchor',
+      () {
+    const drawing = PineWitnessTrend(
+      (openUtcMs: 0, price: 120),
+      (openUtcMs: 60000, price: 145),
+      kind: PineWitnessDrawingKind.channel,
+      channelAnchor: (openUtcMs: 120000, price: 95),
+    );
+    const view = ChartViewport(barWidth: 12);
+    const box = Size(300, 210);
+    const times = [0, 60000, 120000];
+    for (final scale in [
+      const ChartPriceScale(80, 220, 210),
+      const ChartPriceScale(80, 220, 210, logarithmic: true, inverted: true),
+    ]) {
+      expect(
+          drawing.endpoints(times.take(2).toList(), view, scale, box), isNull);
+      final main = drawing.endpoints(times, view, scale, box)!;
+      final parallel = drawing.channelProjection(times, view, scale, box)!;
+      expect((parallel.to - parallel.from).dx,
+          closeTo((main.$2 - main.$1).dx, 1e-10));
+      expect((parallel.to - parallel.from).dy,
+          closeTo((main.$2 - main.$1).dy, 1e-10));
+      expect(parallel.control.dy, closeTo(scale.y(95), 1e-10));
+    }
+  });
+
   test('Fibonacci levels use market prices, not log scale pixel averages', () {
     const fib = PineWitnessTrend(
       (openUtcMs: 60000, price: 160),
@@ -31,6 +58,14 @@ void main() {
     expect(levels[3].from.dx, lessThan(levels[3].to.dx));
     expect(fib.distanceTo(levels[3].from, a, b, scale: scale), 0);
     expect(fib.endpoints(const [0], viewport, scale, plot), isNull);
+    final styled = fib.copyWith(strokeWidth: 3, levelMask: 1 << 3);
+    expect(styled.fibonacci(a, b, scale).single.ratio, .5);
+    expect(styled.strokeWidth, 3);
+    expect(fib.fibonacci(a, b, scale).length, 7);
+    final moved = styled.copyWith(last: (openUtcMs: 0, price: 90));
+    expect(moved.strokeWidth, 3);
+    expect(moved.levelMask, 1 << 3);
+
     expect(
       PineWitnessTrend.hasArea(PineWitnessDrawingKind.fibonacci, fib.first, (
         openUtcMs: 120000,
@@ -137,7 +172,8 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 360));
       await tester.tapAt(const Offset(240, 165));
       await tester.pumpAndSettle(const Duration(milliseconds: 360));
-      final delete = find.widgetWithIcon(IconButton, Icons.delete_outline);
+      final delete = find.byWidgetPredicate(
+          (w) => w is IconButton && w.tooltip == 'Delete selected drawing');
       expect(tester.widget<IconButton>(delete).onPressed, isNotNull);
       await tester.dragFrom(const Offset(240, 165), const Offset(0, 44));
       await tester.pumpAndSettle();

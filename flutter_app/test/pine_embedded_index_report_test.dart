@@ -16,7 +16,13 @@ void main() {
 
   test('reports requested targets separately from all audited local anchors',
       () {
-    final common = <String, Object?>{'ok': true, 'cursor': 0, 'length': 4096};
+    final common = <String, Object?>{
+      'ok': true,
+      'cursor': 0,
+      'length': 4096,
+      'generation': 1,
+      'running': false,
+    };
     final prepare = {...common, 'indexed_targets': 16};
     final audit = {
       ...common,
@@ -59,6 +65,9 @@ void main() {
         'index_audit': {'checked': 4097, 'rejected': 0}
       },
       {...audit, 'cursor': 1},
+      {...audit, 'generation': 2},
+      {...audit, 'generation': 1.0},
+      {...audit, 'running': true},
       {...audit, 'length': 11481},
     ]) {
       expect(
