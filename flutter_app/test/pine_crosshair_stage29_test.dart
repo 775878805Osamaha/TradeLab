@@ -25,7 +25,7 @@ void main() {
             candles: bars.take(length).toList(),
             revealedOpenUtcMs: List.generate(length, (i) => 1000 + i * 60000),
             drawingWitness: true,
-            plot: (_, _, _) => const ColoredBox(color: Colors.black),
+            plot: (viewport, span, scale) => const ColoredBox(color: Colors.black),
           ),
         ),
       ),

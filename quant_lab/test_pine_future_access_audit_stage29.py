@@ -13,6 +13,13 @@ from pine_runtime import PineRuntime
 
 
 class FutureAccessAuditTests(unittest.TestCase):
+    def frozen_source(self):
+        frozen = (Path(pine_runtime.__file__).with_name("pine")
+                  / "forever_model_capture.pine").read_bytes()
+        self.assertEqual(sha256(frozen).hexdigest(),
+                         "0b6994007d46d7c76bda86bd88efd715aad5afeef9a0ba2c77581958d4373e33")
+        return frozen.decode()
+
     def test_original_reads_copies_and_writes_on_committed_future(self):
         code = script("""type Rec
     int a
@@ -59,11 +66,7 @@ plot(seen)
         # Exercise the unmodified function extracted from the pinned capture.
         # Reading only the suffix now does not imply prefix death: removal of
         # the middle pivot can eventually bring arbitrarily old slots back.
-        frozen = (Path(pine_runtime.__file__).with_name("pine")
-                  / "forever_model_capture.pine").read_bytes()
-        self.assertEqual(sha256(frozen).hexdigest(),
-                         "0b6994007d46d7c76bda86bd88efd715aad5afeef9a0ba2c77581958d4373e33")
-        original = frozen.decode()
+        original = self.frozen_source()
         start = original.index("f_promoteSwingLevel(SwingPivot[]")
         end = original.index("\nf_promoteAnc(", start)
         promoter = original[start:end]
@@ -91,6 +94,36 @@ plot(dst.size() == 0 ? 0 : dst.last().barTime)
                          {"cells": 34, "original_value_directly_read": 32,
                           "copied_without_direct_read": 0,
                           "overwritten_without_observed_use": 0, "not_observed": 2})
+
+    def test_frozen_anchor_promoter_uses_old_price_timestamp_and_flag(self):
+        source = self.frozen_source()
+        start = source.index("f_promoteAnc(AnchorPivot[]")
+        end = source.index("\nf_ictSwing(", start)
+        code = script(f"""type AnchorPivot
+    float price
+    int barTime
+    bool swept
+{source[start:end]}
+var array<AnchorPivot> src = array.new<AnchorPivot>(0)
+var array<AnchorPivot> dst = array.new<AnchorPivot>(0)
+if bar_index == 0
+    for i = 1 to 32
+        src.push(AnchorPivot.new(10.0 + float(i), i, false))
+if bar_index == 1
+    f_promoteAnc(src, dst, 1)
+plot(dst.size() == 0 ? 0 : dst.last().price)
+""")
+        runtime = PineRuntime(code, object_mutation_journal=True, compact_object_storage=True)
+        runtime.step(bar())
+        with observe_future_reads() as capture:
+            cohort = capture(runtime.persistent, committed_bar=1, cell_budget=100000)
+            self.assertEqual(runtime.step(bar(1)).plots, (("Plot", 11.0),))
+        data = cohort.snapshot(2)
+        self.assertEqual(data["untracked_cells_by_kind"], {"array:AnchorPivot": 32})
+        self.assertEqual(data["udt_cells_by_original_value_access"]["udt:AnchorPivot"],
+                         {"cells": 96, "original_value_directly_read": 34,
+                          "copied_without_direct_read": 0,
+                          "overwritten_without_observed_use": 0, "not_observed": 62})
 
     def test_restores_hooks_even_after_nested_or_failed_invocation(self):
         original = CompactFields.__getitem__, CompactFields.__setitem__, CompactFields.copy
