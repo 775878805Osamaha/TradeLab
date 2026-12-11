@@ -88,3 +88,64 @@ plot pixels and no ruler pixels. These injected Linux events establish
 behavior, not mobile frame rate or touch latency. Native volume precision,
 annotations/indicator legend, full chart text, drawing controls, inertia,
 multiple DPRs, and Android are not certified. Off by default.
+
+## Terminal host validation
+
+The full build ABBA used one frozen tree, one CPU affinity, the same pins,
+ordinary output and four sequential independent stores. A used the prior C
+encoder on Python's intermediate graph; B captured directly to the native
+wire.
+
+| Build | A1 | B1 | B2 | A2 |
+| --- | ---: | ---: | ---: | ---: |
+| Wall (s) | 262.861 | 103.264 | 100.980 | 245.780 |
+| CPU (s) | 262.637 | 103.221 | 100.881 | 245.557 |
+| Capture wall (s) | 147.365 | 14.592 | 14.619 | 139.185 |
+| Peak RSS (KiB) | 102,832 | 84,772 | 84,752 | 102,960 |
+
+Wall median **254.320 → 102.122 s**, about 60% lower. Each run stored
+61,753,566 bytes and independently matched all 638 authenticated tapes to
+the Stage 31 raw-tape digest. Note that B capture already includes binary
+encoding, which A counts under pack publication. A separate integrated
+run built in 109.842 s and independently produced the same 638 raw tapes.
+This clears the **Linux build** target; the faster lab path is not an
+ARM64 or production default.
+
+A separate ordinary-output Replay on the integrated route matched
+**4,170/4,170** transitions and eight ordered fields per transition, with
+638 checkpoints, 31,037 replayed bars and 3,602 regular C tape decodes and
+native graph binds. All-move p50/p95/p99 **211.338/359.853/420.355 ms**;
+indirect indexed p99 **430.362 ms**, max **608.038 ms**, and zero moves
+at or above one second. Ordered output SHA-256
+`23d83b6d5177c21683f0f86ddebc98326d80fe7a2185bd59f6053f480168f3ba`.
+Compared with the archived Stage 30 witness, the four prior slow ordinals
+were 271.180, 232.132, 321.400 and 231.999 ms, respectively; this
+cross-stage comparison is not latency ABBA. The ARM64 goal remains open.
+
+The guarded TA delta candidate stays separate. It avoids copying whole owned
+numeric windows on an eligible bar transaction. Exact 6,000-bar Linux ABBA
+median CPU 35.741→33.980 s; isolated execution CPU median 150.582→138.553 ms
+over the 96 scoped A/B transitions. Neither result clears the <10 s cold
+gate or qualifies Android. No runtime toggle was enabled in the integrated
+run.
+
+The isolated slotted-UDT trial retained the exact Forever 180 historical
+and 157 archived events. The synthetic capacity witness measured 7.18%
+less retained allocation at the same 185,017 cells / 53,502 references;
+actual archived CPU did not materially improve. In the real diagnostic FVG
+alone still held 100,017 cells at bar 7,275. No deletion, cap change, or
+policy adoption. Linux frozen-witness checks retained AHV10 238 closes/461
+fills and Fractal 78/78 events, 576/576 snapshots.
+
+The code commit `d43e8e6fdc74a26b7d3abab03746b30d5f9ee6d7` passed
+[Python CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/48818844141)
+and [Flutter range CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/48818844296).
+
+The separate guarded TA delta prototype also completed a fresh-index
+qualification. Its 638 authenticated tapes independently matched the same
+ordered raw digest, using a newly built route with no provenance override.
+All 4,170 moves and ordered fields matched: indirect indexed p99
+359.790 ms, overall max 577.389 ms and zero ≥1 s. This was a separate
+full execution on a different pinned host core, not timing ABBA against
+the integrated 430.362 ms witness. The prototype stays opt-in/outside the
+integrated default, and the short cold improvement remains above 10 s.
