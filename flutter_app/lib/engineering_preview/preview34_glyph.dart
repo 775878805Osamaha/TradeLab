@@ -60,6 +60,7 @@ class PreviewGlyph extends StatelessWidget {
     Icons.redo,
     Icons.delete_outline,
     Icons.insights_outlined,
+    Icons.check,
   });
 }
 
@@ -249,6 +250,8 @@ class _GlyphPainter extends CustomPainter {
         p([8, 7, 9, 20, 17, 20, 18, 7]);
         p([12, 10, 12, 17]);
         p([14, 10, 14, 17]);
+      case Icons.check:
+        p([5, 12, 10, 17, 19, 8]);
       case Icons.insights_outlined:
         p([4, 19, 20, 19]);
         p([7, 16, 7, 12]);

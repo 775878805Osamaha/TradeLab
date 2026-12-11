@@ -32,6 +32,11 @@ jobs:
       - run: python -m pip install -c quant_lab/constraints-infrastructure-linux-py312.txt -r quant_lab/requirements-infrastructure.txt
       - run: python -m pip check
       - run: python -m unittest discover -s quant_lab -v
+      - name: Verify synthetic full-context IPC, authenticated repair and resource worker
+        working-directory: quant_lab
+        env:
+          TRADELAB_TEST_FULL_SYNTHETIC_IPC: '1'
+        run: python -m unittest -v replay_lab.test_full_context_ipc runtime_probe.test_forever_synthetic_stage35
       - name: Verify opt-in tape and the Termux source package on the Linux host
         run: |
           set -euo pipefail

@@ -163,7 +163,7 @@ class PinePreviewNativeDiagnostics {
         return unavailable;
       }
       const windows = ['sampled', 'partial', 'no_window_frame_samples'];
-      const reasons = ['requested', 'native_time_limit'];
+      const reasons = ['requested', 'native_time_limit', 'window_focus_lost'];
       if (!windows.contains(window['status']) ||
           !reasons.contains(window['stop_reason']))
         return unavailable;
@@ -172,6 +172,20 @@ class PinePreviewNativeDiagnostics {
       final totals = window['total_us'];
       final thermalStart = measure(thermal['start_status_code']);
       final thermalEnd = measure(thermal['end_status_code']);
+      final thermalRawCounts = thermal['periodic_status_counts'];
+      final thermalCount = measure(thermal['periodic_status_sample_count']);
+      final thermalBins =
+          thermalRawCounts is List && thermalRawCounts.length == 7
+          ? thermalRawCounts.map(measure).toList(growable: false)
+          : null;
+      final thermalValidated =
+          thermalBins != null &&
+              thermalBins.every((n) => n != null && n <= 63) &&
+              thermalCount != null &&
+              thermalCount <= 63 &&
+              thermalBins.fold<int>(0, (sum, n) => sum + n!) == thermalCount
+          ? thermalBins.cast<int>()
+          : null;
       const counts = [
         'window_us',
         'sample_count',
@@ -193,6 +207,12 @@ class PinePreviewNativeDiagnostics {
               key: measure(totals is Map ? totals[key] : null),
           },
         },
+        'android_main_process_pss': _scopedPss(
+          report['android_main_process_pss'],
+        ),
+        'android_touch_arrival': _scopedTouchArrival(
+          report['android_touch_arrival'],
+        ),
         'thermal': {
           'scope': 'android_thermal_status_not_temperature',
           'status':
@@ -208,6 +228,13 @@ class PinePreviewNativeDiagnostics {
           'end_status_code': thermalEnd != null && thermalEnd <= 6
               ? thermalEnd
               : null,
+          if (thermalValidated != null) ...{
+            'periodic_status_sample_count': thermalCount,
+            'periodic_status_counts': thermalValidated,
+            'periodic_peak_status_code': thermalCount == 0
+                ? null
+                : thermalValidated.lastIndexWhere((n) => n > 0),
+          },
         },
       };
     } on PlatformException {
@@ -218,6 +245,105 @@ class PinePreviewNativeDiagnostics {
       unawaited(cancel(started));
       return unavailable;
     }
+  }
+
+  static Map<String, Object?> _scopedPss(Object? raw) {
+    const scope = 'android_main_process_pss_sampling';
+    const missing = {'scope': scope, 'status': 'unavailable'};
+    if (raw is! Map ||
+        raw['scope'] != scope ||
+        raw['nominal_interval_ms'] != 2000) {
+      return missing;
+    }
+    final attempts = raw['attempt_count'];
+    final samples = raw['sample_count'];
+    final peak = raw['sampled_peak_bytes'];
+    final last = raw['last_sample_bytes'];
+    if (attempts is! int ||
+        attempts < 0 ||
+        attempts > 63 ||
+        samples is! int ||
+        samples < 0 ||
+        samples > attempts ||
+        (samples == 0
+            ? peak != null || last != null
+            : peak is! int ||
+                  last is! int ||
+                  last <= 0 ||
+                  last > peak ||
+                  peak % 1024 != 0 ||
+                  last % 1024 != 0)) {
+      return missing;
+    }
+    return {
+      'scope': scope,
+      'status': samples == 0
+          ? 'unavailable'
+          : samples == attempts
+          ? 'sampled'
+          : 'partial',
+      'attempt_count': attempts,
+      'sample_count': samples,
+      'nominal_interval_ms': 2000,
+      'sampled_peak_bytes': peak,
+      'last_sample_bytes': last,
+    };
+  }
+
+  static Map<String, Object?> _scopedTouchArrival(Object? raw) {
+    const scope = 'android_finger_down_to_activity_dispatch_not_present';
+    const missing = {'scope': scope, 'status': 'unavailable'};
+    if (raw is! Map || raw['scope'] != scope) return missing;
+    final count = raw['sample_count'];
+    final invalid = raw['invalid_clock_samples'];
+    final omitted = raw['omitted_after_sample_cap'];
+    if (count is! int ||
+        count < 0 ||
+        count > 2048 ||
+        invalid is! int ||
+        invalid < 0 ||
+        omitted is! int ||
+        omitted < 0) {
+      return missing;
+    }
+    final complete = count > 0 && invalid == 0 && omitted == 0;
+    final source = raw['latency_ms'];
+    int? latency(String key, int minimum) {
+      final value = source is Map ? source[key] : null;
+      return complete &&
+              count >= minimum &&
+              value is int &&
+              value >= 0 &&
+              value <= 125000
+          ? value
+          : null;
+    }
+
+    final p50 = latency('p50', 1);
+    final p95 = latency('p95', 20);
+    final p99 = latency('p99', 100);
+    final max = latency('max', 1);
+    if (complete &&
+        (p50 == null ||
+            max == null ||
+            p50 > max ||
+            (count >= 20 && (p95 == null || p95 < p50 || p95 > max)) ||
+            (count >= 100 &&
+                (p99 == null || p95 == null || p99 < p95 || p99 > max)))) {
+      return missing;
+    }
+    return {
+      'scope': scope,
+      'status': complete
+          ? 'sampled'
+          : count > 0
+          ? 'partial'
+          : 'unavailable',
+      'sample_count': count,
+      'invalid_clock_samples': invalid,
+      'omitted_after_sample_cap': omitted,
+      'latency_ms': {'p50': p50, 'p95': p95, 'p99': p99, 'max': max},
+    };
   }
 
   Future<void> cancel(Future<String?>? started) async {
@@ -238,6 +364,8 @@ class PinePreviewNativeDiagnostics {
 
   static const unavailable = <String, Object?>{
     'android_window_frames': {'status': 'unavailable'},
+    'android_main_process_pss': {'status': 'unavailable'},
+    'android_touch_arrival': {'status': 'unavailable'},
     'thermal': {'status': 'unavailable'},
   };
 }
@@ -350,7 +478,9 @@ class _PinePreviewDiagnosticsPanelState
       _nativeSession = null;
       final thermal = androidReport?['thermal'];
       final hasThermal =
-          thermal is Map && thermal['status'] == 'sampled_endpoints';
+          thermal is Map &&
+          (thermal['status'] == 'sampled_endpoints' ||
+              (thermal['periodic_status_sample_count'] as int? ?? 0) > 0);
       setState(() {
         _report = {
           'schema': 'tradelab.preview.diagnostics.v1',

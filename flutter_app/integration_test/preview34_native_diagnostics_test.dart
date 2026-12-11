@@ -30,7 +30,8 @@ void main() {
           body: TweenAnimationBuilder<double>(
             tween: Tween(begin: 0, end: 1),
             duration: const Duration(seconds: 3),
-            builder: (context, x, child) => SizedBox(width: 40 + x * 90, height: 60),
+            builder: (context, x, child) =>
+                SizedBox(width: 40 + x * 90, height: 60),
           ),
         ),
       ),
@@ -57,6 +58,15 @@ void main() {
         expect(
           (result['thermal']! as Map)['scope'],
           'android_thermal_status_not_temperature',
+        );
+
+        expect(
+          (result['android_main_process_pss']! as Map)['scope'],
+          'android_main_process_pss_sampling',
+        );
+        expect(
+          (result['android_touch_arrival']! as Map)['scope'],
+          'android_finger_down_to_activity_dispatch_not_present',
         );
 
         final next = native.start();

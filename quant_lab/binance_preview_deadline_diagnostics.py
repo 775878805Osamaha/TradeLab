@@ -67,8 +67,33 @@ def _status(body, symbols, now_ms):
 
 
 def _restricted(row):
-    return (row["retry_after_observed"]
-            or any(400 <= row[field] < 500 for field in ("http_status", "connect_status")))
+    tunnel = row["connect_status"]
+    return (row["retry_after_observed"] or 400 <= row["http_status"] < 500
+            or bool(tunnel and not 200 <= tunnel < 300))
+
+
+def deadline_budget(row):
+    """Separate actual phase completion from waits cut short by curl."""
+    marks = {item["step"]: item["offset_ms"] for item in row["phase_events"]}
+    timeout = marks.get("curl_deadline_reported")
+    start = marks.get("proxy_connect_request")
+    end = marks.get("proxy_connect_response")
+    if row["curl_exit"] != 28 or timeout is None:
+        return None
+    candidates = (
+        ("target_headers", "target_get_request", "target_http_headers"),
+        ("tls_negotiation", "tls_client_hello_reported", "tls_negotiated_reported"),
+        ("connect_reply", "proxy_connect_request", "proxy_connect_response"),
+    )
+    waiting = next((
+        {"phase": name, "observed_wait_lower_bound_ms": round(timeout - marks[begin], 3)}
+        for name, begin, done in candidates
+        if begin in marks and done not in marks and marks[begin] <= timeout
+    ), None)
+    return {"right_censored_wait": waiting,
+            "connect_reply_over_5s_observed": bool(
+                end is not None and start is not None and end - start >= 5000),
+            "marked_timeout_offset_ms": timeout}
 
 
 def probe(symbols, *, runner=subprocess.run):
@@ -102,7 +127,8 @@ def probe(symbols, *, runner=subprocess.run):
                 outcome = "body_unavailable"
         return {"symbols": symbols, "started_utc": started.isoformat(),
                 "finished_utc": ended.isoformat(), "outcome": outcome,
-                "snapshot_age_ms": ages, "transport": row}
+                "snapshot_age_ms": ages, "transport": row,
+                "deadline_budget": deadline_budget(row)}
 
 
 def trial(*, batch=False, request=probe):

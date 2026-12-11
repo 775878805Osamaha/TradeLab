@@ -8,10 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_shell.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_full_replay_ipc.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_market_table.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_strategy_editor.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 
 class _Host extends WidgetsFlutterBinding {
   @override
@@ -35,6 +39,7 @@ Future<void> main() async {
   await _font('MaterialIcons', 'icons.otf');
   await _font('WitnessLatin', 'latin.ttf');
   await _font('WitnessArabic', 'arabic.ttf');
+  if (File('mono.ttf').existsSync()) await _font('monospace', 'mono.ttf');
   final boundary = GlobalKey();
   final nav = GlobalKey<NavigatorState>();
   final locale = ValueNotifier<Locale>(const Locale('en'));
@@ -138,9 +143,10 @@ Future<void> main() async {
   }
 
   var pointer = 20;
-  Future<void> tap(Key key) async {
+  Future<void> tap(Key key, {double fraction = 0.5}) async {
     final box = find((w) => w.key == key);
-    final pos = box.localToGlobal(box.size.center(Offset.zero));
+    final pos = box
+        .localToGlobal(Offset(box.size.width * fraction, box.size.height / 2));
     host.handlePointerEvent(PointerDownEvent(position: pos, pointer: pointer));
     host.handlePointerEvent(PointerUpEvent(position: pos, pointer: pointer++));
     await settled();
@@ -152,6 +158,73 @@ Future<void> main() async {
     await tap(Key(line ? 'preview34-type-line' : 'preview34-type-candles'));
   }
 
+  if (PreviewFullReplayClient.enabled) {
+    await tap(const Key('preview34-chart-more'));
+    await tap(const Key('preview34-full-context-option'));
+    for (var i = 0; i < 40; i++) {
+      await settled();
+      try {
+        find((w) => w.key == const Key('preview34-full-context-prepare'));
+        break;
+      } on StateError {
+        if (i == 39) rethrow;
+      }
+    }
+    await picture('TradeLab-replay-isolated-empty-light');
+    await tap(const Key('preview34-full-context-prepare'));
+    for (var i = 0; i < 240; i++) {
+      await settled();
+      try {
+        find((w) => w is Text && w.data == 'Verified index: 638 / 638');
+        break;
+      } on StateError {
+        if (i == 239) rethrow;
+      }
+    }
+    await tap(const Key('preview34-full-context-position'), fraction: 0.96);
+    await tap(const Key('preview34-full-context-seek'));
+    final first = find((w) =>
+        w is PineWorkspaceChart &&
+        w.historicalCandles.length == 128 &&
+        w.historicalCandles.last.closeUtcMs > 600000000);
+    if (!first.hasSize) throw StateError('Late position did not render');
+    await picture('TradeLab-replay-isolated-seek-light');
+    await tap(const Key('preview34-full-context-position'), fraction: 0.13);
+    await tap(const Key('preview34-full-context-seek'));
+    find((w) =>
+        w is PineWorkspaceChart &&
+        w.historicalCandles.length == 128 &&
+        w.historicalCandles.last.closeUtcMs < 120000000);
+    await picture('TradeLab-replay-isolated-rewind-light');
+    await tap(const Key('preview34-full-context-exit'));
+    stdout.writeln(
+        'PASS: Flutter chart control reached a real worker, built and audited 638 checkpoints, sought and rewound.');
+  }
+
+  Future<void> editor(String suffix) async {
+    final future = showPineStrategyEditor(
+      nav.currentState!.overlay!.context,
+      workspace: PineWorkspaceSnapshot([]),
+      script: PineWorkspaceScript(
+          id: 'witness',
+          title: 'EMA 20',
+          kind: PineLaneKind.indicator,
+          enabled: true,
+          inputs: const {},
+          source:
+              '//@version=6\nindicator("EMA 20")\nplot(ta.ema(close, 20), color=color.blue)'),
+    );
+    await picture('TradeLab-pine-editor-$suffix');
+    await tap(const ValueKey('pine-source-transfer'));
+    await picture('TradeLab-pine-transfer-$suffix');
+    nav.currentState!.pop();
+    await settled();
+    nav.currentState!.pop();
+    await future;
+    await settled();
+  }
+
+  await editor('light');
   await picture('TradeLab-chart-light');
   await selectType(true);
   await picture('TradeLab-close-line-light');
@@ -195,6 +268,7 @@ Future<void> main() async {
   await settled();
   await tap(const ValueKey('preview34-tab-1'));
   await picture('TradeLab-chart-dark-rtl');
+  await editor('dark-rtl');
   await selectType(true);
   await picture('TradeLab-close-line-dark-rtl');
   await selectType(false);
@@ -212,6 +286,6 @@ Future<void> main() async {
   await tap(const Key('preview34-fullscreen'));
   await picture('TradeLab-fullscreen-dark-rtl');
   stdout.writeln(
-      'PASS: nineteen images from mounted preview shell, original historical chart rows and clearly labeled synthetic watchlist samples; no Android assertion.');
+      'PASS: gallery images from mounted preview shell, original historical chart rows and clearly labeled synthetic watchlist samples; no Android assertion.');
   exit(0);
 }

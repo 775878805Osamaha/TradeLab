@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
@@ -112,7 +111,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   bool _logarithmic = false;
   bool _inverted = false;
   int? _selectedDrawing;
-  int? _editingEndpoint;
+  ({int index, Offset position})? _editingHandle;
   PineWitnessTrend? _translationStart;
   PineWitnessAnchor? _pending, _pendingSecond;
   List<PineWitnessTrend> _drawings = const [];
@@ -278,7 +277,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _drawings = const [];
       _clearDrawingHistory();
       _selectedDrawing = null;
-      _editingEndpoint = null;
+      _editingHandle = null;
     }
     if (!listEquals(oldWidget.revealedOpenUtcMs, widget.revealedOpenUtcMs) ||
         oldWidget.candles.length != widget.candles.length) {
@@ -321,7 +320,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     _axisAnchor = null;
     _horizontalScale.rebase();
     _movedHorizontally = false;
-    _editingEndpoint = null;
+    _editingHandle = null;
+    _translationStart = null;
     _endpointRecorded = false;
   }
 
@@ -400,53 +400,53 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     }
   }
 
-  int? _drawingAt(
+  ({int index, Offset position})? _drawingHandleAt(
     Offset point,
     Size plot,
-    ChartPriceScale scale, {
-    bool endpoint = false,
-  }) {
+    ChartPriceScale scale,
+  ) {
+    final i = _selectedDrawing;
+    if (i == null) return null;
+    final drawing = _drawings[i];
+    final points = drawing.endpoints(_axisTimes, _viewport, scale, plot);
+    if (points == null) return null;
+    final parallel =
+        drawing.channelProjection(_axisTimes, _viewport, scale, plot);
+    return PineWitnessTrend.nearestVisibleHandle(
+      point,
+      plot,
+      drawing.controlPoints(points.$1, points.$2, plot, parallel?.control),
+    );
+  }
+
+  int? _drawingAt(Offset point, Size plot, ChartPriceScale scale) {
     if (!(Offset.zero & plot).contains(point)) return null;
-    if (endpoint) {
-      final i = _selectedDrawing;
-      if (i == null) return null;
-      final points = _drawings[i].endpoints(_axisTimes, _viewport, scale, plot);
-      if (points == null) return null;
-      if (_drawings[i].kind == PineWitnessDrawingKind.horizontal) {
-        return (Offset(plot.width / 2, points.$1.dy) - point).distance <= 12
-            ? 0
-            : null;
-      }
-      if ((points.$1 - point).distance <= 12) return 0;
-      if ((points.$2 - point).distance <= 12) return 1;
-      final parallel =
-          _drawings[i].channelProjection(_axisTimes, _viewport, scale, plot);
-      if (parallel != null && (parallel.control - point).distance <= 12)
-        return 2;
-      return null;
-    }
     for (var i = _drawings.length - 1; i >= 0; i--) {
-      final points = _drawings[i].endpoints(_axisTimes, _viewport, scale, plot);
+      final drawing = _drawings[i];
+      final points = drawing.endpoints(_axisTimes, _viewport, scale, plot);
       if (points == null) continue;
       final parallel =
-          _drawings[i].channelProjection(_axisTimes, _viewport, scale, plot);
-      final distance =
-          _drawings[i].distanceTo(point, points.$1, points.$2, scale: scale);
-      if (distance <= 10 ||
-          parallel != null &&
-              PineWitnessTrend.distanceToSegment(
-                      point, parallel.from, parallel.to) <=
-                  10) return i;
+          drawing.channelProjection(_axisTimes, _viewport, scale, plot);
+      if (drawing.hitBody(point, points.$1, points.$2, scale,
+          parallel: parallel)) {
+        return i;
+      }
     }
     return null;
   }
 
-  void _moveEndpoint(Offset point, Size plot, ChartPriceScale scale) {
+  void _moveEndpoint(Offset focal, Size plot, ChartPriceScale scale) {
     final index = _selectedDrawing;
-    final endpoint = _editingEndpoint;
-    if (index == null || endpoint == null) return;
+    final handle = _editingHandle;
+    final origin = _plotDown;
+    if (index == null || handle == null || origin == null) return;
+    final endpoint = handle.index;
     final old = _drawings[index];
     final horizontal = old.kind == PineWitnessDrawingKind.horizontal;
+    // Preserve the grab offset. Touching the edge of a handle must not jump
+    // the drawing to the pointer before the pointer has actually moved.
+    final point =
+        PineWitnessTrend.draggedHandle(handle.position, origin, focal);
     final price = scale.price(point.dy);
     final next = horizontal
         ? (point.isFinite &&
@@ -515,6 +515,192 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     });
   }
 
+  Widget? _menuCheck(BuildContext context, bool value) => value
+      ? Padding(
+          padding: const EdgeInsetsDirectional.only(end: 16),
+          child: PreviewGlyph(Icons.check,
+              color: PreviewPalette.of(context).accent),
+        )
+      : null;
+
+  Future<void> _chooseDrawing() async {
+    final series = widget.seriesIdentity;
+    final times = _axisTimes;
+    final choice = await showPreviewPanel<PineWitnessDrawingKind>(
+      context,
+      previewLabel(context, 'أدوات الرسم', 'Drawing tools'),
+      Builder(
+        builder: (panel) => Column(children: [
+          for (final (kind, ar, en) in const [
+            (PineWitnessDrawingKind.horizontal, 'خط أفقي', 'Horizontal line'),
+            (PineWitnessDrawingKind.rectangle, 'مستطيل', 'Rectangle'),
+            (
+              PineWitnessDrawingKind.fibonacci,
+              'تصحيح فيبوناتشي',
+              'Fibonacci retracement'
+            ),
+            (
+              PineWitnessDrawingKind.measure,
+              'قياس السعر والوقت',
+              'Measure price and time'
+            ),
+            (
+              PineWitnessDrawingKind.channel,
+              'قناة متوازية',
+              'Parallel channel'
+            ),
+          ])
+            PreviewRow(
+              title: previewLabel(panel, ar, en),
+              trailing: _menuCheck(panel, _drawing && _drawingKind == kind),
+              onTap: () => Navigator.pop(panel, kind),
+            ),
+        ]),
+      ),
+    );
+    if (!mounted ||
+        choice == null ||
+        widget.seriesIdentity != series ||
+        !identical(_axisTimes, times) ||
+        !widget.drawingWitness ||
+        widget.witnessStyle?.editDrawings != true ||
+        _drawings.length >= 64) {
+      return;
+    }
+    setState(() => _armDrawing(choice));
+  }
+
+  Future<void> _choosePriceScale() async {
+    final series = widget.seriesIdentity;
+    final scaleMode = (_logarithmic, _inverted);
+    final action = await showPreviewPanel<_PreviewScaleAction>(
+      context,
+      previewLabel(context, 'مقياس السعر', 'Price scale'),
+      Builder(
+        builder: (panel) => Column(children: [
+          for (final (choice, ar, en, checked) in [
+            (
+              _PreviewScaleAction.auto,
+              'ملاءمة السعر للعرض',
+              'Fit price to view',
+              false
+            ),
+            (_PreviewScaleAction.regular, 'عادي', 'Regular', !scaleMode.$1),
+            (_PreviewScaleAction.log, 'لوغاريتمي', 'Logarithmic', scaleMode.$1),
+            (
+              _PreviewScaleAction.invert,
+              'عكس مقياس السعر',
+              'Invert price scale',
+              scaleMode.$2
+            ),
+          ])
+            PreviewRow(
+              title: previewLabel(panel, ar, en),
+              trailing: _menuCheck(panel, checked),
+              onTap: () => Navigator.pop(panel, choice),
+            ),
+        ]),
+      ),
+    );
+    if (!mounted ||
+        action == null ||
+        widget.seriesIdentity != series ||
+        widget.witnessStyle?.reserveCompactLegend != true) return;
+    setState(() {
+      switch (action) {
+        case _PreviewScaleAction.auto:
+          break;
+        case _PreviewScaleAction.regular:
+          _logarithmic = false;
+        case _PreviewScaleAction.log:
+          _logarithmic = true;
+        case _PreviewScaleAction.invert:
+          _inverted = !_inverted;
+      }
+      _manualPrice = null;
+      _inspection.value = null;
+      _stopFling();
+      _endGesture();
+    });
+  }
+
+  Future<void> _chooseDrawingStyle(PineWitnessTrend observed) async {
+    final option = await showPreviewPanel<int>(
+      context,
+      previewLabel(context, 'تنسيق الرسم', 'Drawing style'),
+      Builder(
+        builder: (panel) => Column(children: [
+          for (final (value, ar, en, checked, enabled) in [
+            for (var i = 1; i <= 3; i++)
+              (
+                i - 1,
+                'سماكة الخط: $i',
+                'Stroke width: $i',
+                observed.strokeWidth == i,
+                true
+              ),
+            for (final (i, names) in const [
+              ('السمة', 'Theme'),
+              ('أزرق', 'Blue'),
+              ('أخضر', 'Green'),
+              ('كهرماني', 'Amber'),
+            ].indexed)
+              (
+                20 + i,
+                'اللون: ${names.$1}',
+                'Color: ${names.$2}',
+                observed.palette == i,
+                true
+              ),
+            for (final (pattern, ar, en) in const [
+              (PineWitnessLinePattern.solid, 'متصل', 'solid'),
+              (PineWitnessLinePattern.dashed, 'متقطع', 'dashed'),
+              (PineWitnessLinePattern.dotted, 'منقّط', 'dotted'),
+            ])
+              (
+                30 + pattern.index,
+                'الخط: $ar',
+                'Line: $en',
+                observed.pattern == pattern,
+                true
+              ),
+            if (observed.kind == PineWitnessDrawingKind.fibonacci) ...[
+              (
+                60,
+                'تعديل المستويات والأسماء',
+                'Edit levels and labels',
+                false,
+                true
+              ),
+              for (final (i, ratio) in observed.levels.ratios.indexed)
+                (
+                  i + 3,
+                  'المستوى ${(ratio * 100).toStringAsFixed(1)}%',
+                  '${(ratio * 100).toStringAsFixed(1)}% level',
+                  observed.hasLevel(i),
+                  observed.levelMask != (1 << i)
+                ),
+            ],
+          ])
+            PreviewRow(
+              title: previewLabel(panel, ar, en),
+              trailing: _menuCheck(panel, checked),
+              onTap: enabled ? () => Navigator.pop(panel, value) : null,
+            ),
+        ]),
+      ),
+    );
+    if (!mounted ||
+        option == null ||
+        _selectedDrawing == null ||
+        !identical(_drawings[_selectedDrawing!], observed)) return;
+    if (option == 60) {
+      await _editFib(observed);
+    } else {
+      _applyDrawingStyle(observed, option);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pane = _buildPane(context);
@@ -550,11 +736,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 ),
                 if (widget.witnessStyle?.reserveCompactLegend == true &&
                     widget.witnessStyle?.editDrawings == true)
-                  PopupMenuButton<PineWitnessDrawingKind>(
-                    tooltip: 'Drawing tools',
-                    enabled: _axisTimes.isNotEmpty && _drawings.length < 64,
-                    initialValue: _drawing ? _drawingKind : null,
-                    icon: glyph(switch (_drawing ? _drawingKind : null) {
+                  PreviewAction(
+                    label:
+                        previewLabel(context, 'أدوات الرسم', 'Drawing tools'),
+                    selected: _drawing,
+                    icon: switch (_drawing ? _drawingKind : null) {
                       PineWitnessDrawingKind.horizontal =>
                         Icons.horizontal_rule,
                       PineWitnessDrawingKind.rectangle => Icons.crop_landscape,
@@ -563,70 +749,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       PineWitnessDrawingKind.measure => Icons.square_foot,
                       PineWitnessDrawingKind.channel => Icons.ssid_chart,
                       _ => Icons.draw_outlined,
-                    }),
-                    onSelected: (kind) => setState(() => _armDrawing(kind)),
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(
-                        value: PineWitnessDrawingKind.horizontal,
-                        child: Text('Horizontal line'),
-                      ),
-                      PopupMenuItem(
-                        value: PineWitnessDrawingKind.rectangle,
-                        child: Text('Rectangle'),
-                      ),
-                      PopupMenuItem(
-                        value: PineWitnessDrawingKind.fibonacci,
-                        child: Text('Fibonacci retracement'),
-                      ),
-                      PopupMenuItem(
-                        value: PineWitnessDrawingKind.measure,
-                        child: Text('Measure price and time'),
-                      ),
-                      PopupMenuItem(
-                          value: PineWitnessDrawingKind.channel,
-                          child: Text('Parallel channel')),
-                    ],
+                    },
+                    onPressed: _axisTimes.isNotEmpty && _drawings.length < 64
+                        ? _chooseDrawing
+                        : null,
                   ),
                 if (widget.witnessStyle?.reserveCompactLegend == true)
-                  PopupMenuButton<_PreviewScaleAction>(
-                    tooltip: 'Price scale',
-                    icon: glyph(Icons.straighten),
-                    onSelected: (action) => setState(() {
-                      switch (action) {
-                        case _PreviewScaleAction.auto:
-                          break;
-                        case _PreviewScaleAction.regular:
-                          _logarithmic = false;
-                        case _PreviewScaleAction.log:
-                          _logarithmic = true;
-                        case _PreviewScaleAction.invert:
-                          _inverted = !_inverted;
-                      }
-                      _manualPrice = null;
-                      _inspection.value = null;
-                      _stopFling();
-                    }),
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(
-                        value: _PreviewScaleAction.auto,
-                        child: Text('Fit price to view'),
-                      ),
-                      CheckedPopupMenuItem(
-                        value: _PreviewScaleAction.regular,
-                        checked: !_logarithmic,
-                        child: const Text('Regular'),
-                      ),
-                      CheckedPopupMenuItem(
-                        value: _PreviewScaleAction.log,
-                        checked: _logarithmic,
-                        child: const Text('Logarithmic'),
-                      ),
-                      CheckedPopupMenuItem(
-                        value: _PreviewScaleAction.invert,
-                        checked: _inverted,
-                        child: const Text('Invert price scale'),
-                      ),
-                    ],
+                  PreviewAction(
+                    label: previewLabel(context, 'مقياس السعر', 'Price scale'),
+                    icon: Icons.straighten,
+                    onPressed: _choosePriceScale,
                   ),
                 IconButton(
                   tooltip: 'Undo last drawing',
@@ -646,56 +778,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   ),
                 if (widget.witnessStyle?.editDrawings == true &&
                     selectedTool != null)
-                  PopupMenuButton<int>(
-                    tooltip: 'Drawing style',
-                    icon: glyph(Icons.tune),
-                    onSelected: (option) {
-                      if (option == 60) {
-                        unawaited(_editFib(selectedTool));
-                      } else {
-                        _applyDrawingStyle(selectedTool, option);
-                      }
-                    },
-                    itemBuilder: (_) => [
-                      for (var i = 1; i <= 3; i++)
-                        CheckedPopupMenuItem(
-                          value: i - 1,
-                          checked: selectedTool.strokeWidth == i,
-                          child: Text('Stroke width: $i'),
-                        ),
-                      for (final (index, name)
-                          in ['Theme', 'Blue', 'Green', 'Amber'].indexed)
-                        CheckedPopupMenuItem(
-                            value: 20 + index,
-                            checked: selectedTool.palette == index,
-                            child: Text('Color: $name')),
-                      for (final pattern in PineWitnessLinePattern.values)
-                        CheckedPopupMenuItem(
-                          value: 30 + pattern.index,
-                          checked: selectedTool.pattern == pattern,
-                          child: Text('Line: ${pattern.name}'),
-                        ),
-                      if (selectedTool.kind == PineWitnessDrawingKind.fibonacci)
-                        PopupMenuItem(
-                          value: 60,
-                          child: Text(previewLabel(
-                              context,
-                              'تعديل المستويات والأسماء',
-                              'Edit levels and labels')),
-                        ),
-                      if (selectedTool.kind == PineWitnessDrawingKind.fibonacci)
-                        for (var i = 0;
-                            i < PineWitnessTrend.retracementLevels.length;
-                            i++)
-                          CheckedPopupMenuItem(
-                            value: i + 3,
-                            checked: selectedTool.hasLevel(i),
-                            enabled: selectedTool.levelMask != (1 << i),
-                            child: Text(
-                              '${(selectedTool.levels.ratios[i] * 100).toStringAsFixed(1)}% level',
-                            ),
-                          ),
-                    ],
+                  PreviewAction(
+                    label:
+                        previewLabel(context, 'تنسيق الرسم', 'Drawing style'),
+                    icon: Icons.tune,
+                    onPressed: () => _chooseDrawingStyle(selectedTool),
                   ),
                 if (widget.witnessStyle?.editDrawings == true)
                   IconButton(
@@ -706,7 +793,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                         : () => setState(() {
                               final index = _selectedDrawing!;
                               _selectedDrawing = null;
-                              _editingEndpoint = null;
+                              _editingHandle = null;
                               _recordDrawingChange();
                               _drawings = [..._drawings]..removeAt(index);
                             }),
@@ -878,14 +965,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 final multi = details.pointerCount > 1;
                 _multitouch |= multi;
                 if (multi) {
-                  _editingEndpoint = null;
+                  _editingHandle = null;
                   _translationStart = null;
                 }
                 if (_translationStart != null) {
                   _translateDrawing(p, plotSize, scale);
                   return;
                 }
-                if (_editingEndpoint != null) {
+                if (_editingHandle != null) {
                   _moveEndpoint(p, plotSize, scale);
                   return;
                 }
@@ -979,14 +1066,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   _cancelled = false;
                   _multitouch = false;
                   if (edit && !_drawing) {
-                    _editingEndpoint = _drawingAt(
+                    _editingHandle = _drawingHandleAt(
                       event.localPosition,
                       plotSize,
                       scale,
-                      endpoint: true,
                     );
                     final selected = _selectedDrawing;
-                    _translationStart = _editingEndpoint == null &&
+                    _translationStart = _editingHandle == null &&
                             selected != null &&
                             _drawingAt(event.localPosition, plotSize, scale) ==
                                 selected
@@ -2074,6 +2160,84 @@ final class PineWitnessTrend {
     ].reduce(math.min);
   }
 
+  /// Hit the drawn fill as well as visible edges. Interpolate the channel
+  /// vertically in viewport space: its two projected rails are parallel
+  /// even when the displayed price scale is logarithmic or inverted.
+  bool hitBody(
+    Offset p,
+    Offset a,
+    Offset b,
+    ChartPriceScale scale, {
+    ({Offset from, Offset to, Offset control})? parallel,
+  }) {
+    if (kind == PineWitnessDrawingKind.channel && parallel == null)
+      return false;
+    if (distanceTo(p, a, b, scale: scale) <= 10) return true;
+    if (kind == PineWitnessDrawingKind.rectangle) {
+      final box = Rect.fromPoints(a, b);
+      return p.dx >= box.left &&
+          p.dx <= box.right &&
+          p.dy >= box.top &&
+          p.dy <= box.bottom;
+    }
+    if (parallel != null) {
+      if (distanceToSegment(p, parallel.from, parallel.to) <= 10) return true;
+      final dx = b.dx - a.dx;
+      if (dx == 0) return false;
+      final t = (p.dx - a.dx) / dx;
+      if (t < 0 || t > 1) return false;
+      final firstY = a.dy + t * (b.dy - a.dy);
+      final offsetY = parallel.from.dy - a.dy;
+      return p.dy >= firstY + math.min(0.0, offsetY) &&
+          p.dy <= firstY + math.max(0.0, offsetY);
+    }
+    if (kind == PineWitnessDrawingKind.fibonacci &&
+        p.dx >= math.min(a.dx, b.dx) &&
+        p.dx <= math.max(a.dx, b.dx)) {
+      var low = double.infinity;
+      var high = double.negativeInfinity;
+      for (final level in fibonacci(a, b, scale)) {
+        low = math.min(low, level.from.dy);
+        high = math.max(high, level.from.dy);
+      }
+      return p.dy >= low && p.dy <= high;
+    }
+    return false;
+  }
+
+  List<Offset> controlPoints(Offset a, Offset b, Size plot, Offset? parallel) =>
+      kind == PineWitnessDrawingKind.horizontal
+          ? [Offset(plot.width / 2, a.dy)]
+          : [a, b, if (parallel != null) parallel];
+
+  static ({int index, Offset position})? nearestVisibleHandle(
+    Offset p,
+    Size plot,
+    List<Offset> controls,
+  ) {
+    final bounds = Offset.zero & plot;
+    if (!bounds.contains(p)) return null;
+    ({int index, Offset position})? result;
+    var limit = 12.0 * 12.0;
+    for (var index = 0; index < controls.length; index++) {
+      final handle = controls[index];
+      // Allow handles centered precisely on the painter's clip boundary.
+      if (!handle.isFinite ||
+          handle.dx < 0 ||
+          handle.dy < 0 ||
+          handle.dx > plot.width ||
+          handle.dy > plot.height) continue;
+      final distance = (handle - p).distanceSquared;
+      if (distance > limit || distance == limit && result != null) continue;
+      result = (index: index, position: handle);
+      limit = distance;
+    }
+    return result;
+  }
+
+  static Offset draggedHandle(Offset handle, Offset origin, Offset focal) =>
+      handle + (focal - origin);
+
   static double distanceToSegment(Offset p, Offset a, Offset b) {
     final d = b - a;
     final q = p - a;
@@ -2407,12 +2571,9 @@ final class _TrendPainter extends CustomPainter {
           }
         }
         if (selected == i) {
-          if (lines[i].kind == PineWitnessDrawingKind.horizontal) {
-            canvas.drawCircle(Offset(plot.width / 2, a.dy), 4, ink);
-          } else {
-            canvas.drawCircle(a, 4, ink);
-            canvas.drawCircle(b, 4, ink);
-            if (parallel != null) canvas.drawCircle(parallel.control, 4, ink);
+          for (final handle
+              in lines[i].controlPoints(a, b, plot, parallel?.control)) {
+            canvas.drawCircle(handle, 4, ink);
           }
         }
       }

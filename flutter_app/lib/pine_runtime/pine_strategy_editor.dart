@@ -324,86 +324,106 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     }
   }
 
+  Future<void> _sourceTransferMenu() async {
+    final action = await showPreviewPanel<_PineSourceTransfer>(
+      context,
+      previewLabel(context, 'نقل كود Pine', 'Transfer Pine source'),
+      Builder(builder: (panel) {
+        Widget row(Key key, String ar, String en, _PineSourceTransfer action) =>
+            PreviewRow(
+                key: key,
+                title: previewLabel(panel, ar, en),
+                onTap: () => Navigator.pop(panel, action));
+        return Column(children: [
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) ...[
+            row(
+                const ValueKey('pine-source-open-file'),
+                'استيراد ملف \u2066.pine\u2069',
+                'Import .pine file',
+                _PineSourceTransfer.openFile),
+            row(
+                const ValueKey('pine-source-create-file'),
+                'حفظ كملف \u2066.pine\u2069 جديد',
+                'Save as new .pine file',
+                _PineSourceTransfer.createFile),
+          ],
+          row(const ValueKey('pine-source-paste'), 'استيراد من الحافظة',
+              'Import from clipboard', _PineSourceTransfer.paste),
+          row(const ValueKey('pine-source-copy'), 'تصدير إلى الحافظة',
+              'Export to clipboard', _PineSourceTransfer.copy),
+        ]);
+      }),
+    );
+    if (mounted && action != null) await _transferSource(action);
+  }
+
+  Future<void> _chooseKind() async {
+    final kind = await showPreviewPanel<PineLaneKind>(
+      context,
+      previewLabel(context, 'نوع السكربت', 'Script type'),
+      Builder(
+          builder: (panel) => Column(children: [
+                PreviewRow(
+                    title: previewLabel(panel, 'مؤشر', 'Indicator'),
+                    onTap: () => Navigator.pop(panel, PineLaneKind.indicator)),
+                PreviewRow(
+                    title:
+                        previewLabel(panel, 'محاكاة ورقية', 'Paper strategy'),
+                    onTap: () => Navigator.pop(panel, PineLaneKind.strategy)),
+              ])),
+    );
+    if (mounted && kind != null) setState(() => _kind = kind);
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).colorScheme;
+    String l(String ar, String en) => previewLabel(context, ar, en);
     return Scaffold(
-      appBar: AppBar(
-        title: ValueListenableBuilder(
-          valueListenable: _title,
-          builder: (context, value, _) => Text(
-            value.text.trim().isEmpty ? 'محرر Pine' : value.text.trim(),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        centerTitle: false,
-        scrolledUnderElevation: 0,
-        backgroundColor: palette.surfaceContainerLow,
-        actions: [
-          PopupMenuButton<_PineSourceTransfer>(
-            key: const ValueKey('pine-source-transfer'),
-            enabled: !_transferringSource,
-            tooltip: previewLabel(
-              context,
-              'نقل كود Pine',
-              'Transfer Pine source',
-            ),
-            onSelected: _transferSource,
-            itemBuilder: (context) => [
-              if (!kIsWeb &&
-                  defaultTargetPlatform == TargetPlatform.android) ...[
-                PopupMenuItem(
-                  key: const ValueKey('pine-source-open-file'),
-                  value: _PineSourceTransfer.openFile,
-                  child: Text(previewLabel(
-                      context, 'استيراد ملف \u2066.pine\u2069', 'Import .pine file')),
-                ),
-                PopupMenuItem(
-                  key: const ValueKey('pine-source-create-file'),
-                  value: _PineSourceTransfer.createFile,
-                  child: Text(previewLabel(context, 'حفظ كملف \u2066.pine\u2069 جديد',
-                      'Save as new .pine file')),
-                ),
-              ],
-              PopupMenuItem(
-                key: const ValueKey('pine-source-paste'),
-                value: _PineSourceTransfer.paste,
-                child: Text(
-                  previewLabel(
-                    context,
-                    'استيراد من الحافظة',
-                    'Import from clipboard',
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(52),
+        child: SafeArea(
+            bottom: false,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                  color: palette.surface,
+                  border: Border(
+                      bottom:
+                          BorderSide(color: PreviewPalette.of(context).line))),
+              child: Row(children: [
+                PreviewAction(
+                    label: l('رجوع', 'Back'),
+                    icon: Icons.close,
+                    onPressed: () => Navigator.maybePop(context)),
+                Expanded(
+                    child: ValueListenableBuilder(
+                  valueListenable: _title,
+                  builder: (context, value, _) => Text(
+                    value.text.trim().isEmpty
+                        ? l('محرر Pine', 'Pine editor')
+                        : value.text.trim(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                ),
-              ),
-              PopupMenuItem(
-                key: const ValueKey('pine-source-copy'),
-                value: _PineSourceTransfer.copy,
-                child: Text(
-                  previewLabel(
-                    context,
-                    'تصدير إلى الحافظة',
-                    'Export to clipboard',
-                  ),
-                ),
-              ),
-            ],
-          ),
-          IconButton(
-            tooltip: previewLabel(context, 'مدخلات السكربت', 'Script inputs'),
-            onPressed: _transferringSource ? null : _editInputs,
-            icon: const Icon(Icons.tune),
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: 8),
-            child: FilledButton(
-              key: const ValueKey('pine-editor-apply'),
-              onPressed: _transferringSource ? null : _apply,
-              child: const Text('حفظ'),
-            ),
-          ),
-        ],
+                )),
+                PreviewAction(
+                    key: const ValueKey('pine-source-transfer'),
+                    label: l('نقل كود Pine', 'Transfer Pine source'),
+                    icon: Icons.swap_vert,
+                    onPressed:
+                        _transferringSource ? null : _sourceTransferMenu),
+                PreviewAction(
+                    label: l('مدخلات السكربت', 'Script inputs'),
+                    icon: Icons.tune,
+                    onPressed: _transferringSource ? null : _editInputs),
+                PreviewAction(
+                    key: const ValueKey('pine-editor-apply'),
+                    label: l('حفظ', 'Save'),
+                    showLabel: true,
+                    onPressed: _transferringSource ? null : _apply),
+              ]),
+            )),
       ),
       body: SafeArea(
         child: Padding(
@@ -418,28 +438,19 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                       key: const ValueKey('pine-editor-title'),
                       controller: _title,
                       maxLength: 120,
-                      decoration: const InputDecoration(
-                        labelText: 'اسم السكربت',
+                      decoration: InputDecoration(
+                        labelText: l('اسم السكربت', 'Script name'),
                         counterText: '',
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  DropdownButton<PineLaneKind>(
-                    value: _kind,
-                    items: const [
-                      DropdownMenuItem(
-                        value: PineLaneKind.indicator,
-                        child: Text('مؤشر'),
-                      ),
-                      DropdownMenuItem(
-                        value: PineLaneKind.strategy,
-                        child: Text('محاكاة ورقية'),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => _kind = value);
-                    },
+                  PreviewAction(
+                    label: _kind == PineLaneKind.indicator
+                        ? l('مؤشر', 'Indicator')
+                        : l('محاكاة ورقية', 'Paper strategy'),
+                    showLabel: true,
+                    onPressed: _transferringSource ? null : _chooseKind,
                   ),
                 ],
               ),

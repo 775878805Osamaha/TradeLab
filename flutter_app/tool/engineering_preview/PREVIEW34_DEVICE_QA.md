@@ -91,3 +91,33 @@ For comparison, the owner’s Stage 33 Samsung Android 13 ARM64 session reported
 7.858 ms, max 9.755 ms, and main-process sampled RSS 222.09 MiB. Neither the
 engine cadence nor the app main-process memory reports actual display FPS,
 touch latency or standalone Python memory.
+
+### Scoped resources and finger-arrival receipt
+
+For the separately approved device build, use the advanced diagnostics panel
+only during the stated workload; finish the recording and copy the local JSON.
+Test with the chart in focus and repeat after temporarily taking focus away.
+Focus loss freezes the Android window, memory, thermal and input receipts;
+a later stop exports the frozen data, not an expanded window. The Flutter
+engine timing window is separate. Do not upload a trace, input stream, or PID.
+
+- `android_main_process_pss` samples the preview process's
+  [Android PSS](https://developer.android.com/reference/android/os/Debug#getPss())
+  on a different thread from frame callbacks. Nominal interval 2 seconds,
+  capped at 63 attempts. The largest sample is not a continuous peak, not RSS,
+  and not an estimate of an independent worker. PSS collection itself consumes
+  resources; keep the same diagnostic settings on both sides of a comparison.
+- The thermal histogram contains operating-system
+  [thermal status](https://developer.android.com/reference/android/os/PowerManager#getCurrentThermalStatus())
+  codes, not degrees or real-time peaks. Unsupported/failed samples are absent.
+- `android_touch_arrival` measures **finger-down event time to Activity
+  dispatch** using Android uptime milliseconds. Pointer positions, event
+  timestamps and IDs are discarded. It excludes subsequent Flutter work and
+  compositor/display presentation. No p95 with fewer than 20 events and no
+  p99 with fewer than 100; invalid clocks or a 2,048-sample cap make those
+  aggregate latencies unavailable. Successful input arrival is not evidence
+  of chart response, pan/zoom parity, or touch-to-present.
+- Verify worker RSS from its own authenticated worker process, not the UI
+  process. Display FPS, presented/dropped frames and touch-to-present still
+  require attributable compositor/presentation or synchronized external
+  evidence. Neither Flutter engine timing nor FrameMetrics is that evidence.

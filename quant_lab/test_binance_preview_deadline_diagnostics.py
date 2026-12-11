@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlsplit
 import unittest
 
 from binance_preview_deadline_diagnostics import (
-    BODY_LIMIT, HOST, SYMBOLS, _status, _url, probe, trial,
+    BODY_LIMIT, HOST, SYMBOLS, _status, _url, deadline_budget, probe, trial,
 )
 
 
@@ -76,6 +76,25 @@ class PreviewDeadlineTests(unittest.TestCase):
                 self.assertEqual(r["verified_symbols"], [])
                 self.assertTrue(r["restriction_observed_stop"])
                 self.assertEqual(len(calls), 1)
+
+    def test_timeout_phase_and_redaction(self):
+        from binance_attributed_research import project_curl
+
+        timeout = b"12:00:08.001000 * Operation timed out after 8001 milliseconds PRIVATE_SECRET\n"
+        completed_tunnel = project_curl(28, b"{}", _TRACE + timeout)
+        self.assertNotIn("PRIVATE_SECRET", json.dumps(completed_tunnel))
+        budget = deadline_budget(completed_tunnel)
+        self.assertTrue(budget["connect_reply_over_5s_observed"])
+        self.assertEqual(budget["right_censored_wait"], {
+            "phase": "target_headers", "observed_wait_lower_bound_ms": 891.0,
+        })
+        no_reply = project_curl(28, b"{}", b"\n".join(_TRACE.splitlines()[:3]) + b"\n" + timeout)
+        budget = deadline_budget(no_reply)
+        self.assertFalse(budget["connect_reply_over_5s_observed"])
+        self.assertEqual(budget["right_censored_wait"], {
+            "phase": "connect_reply", "observed_wait_lower_bound_ms": 8000.0,
+        })
+        self.assertIsNone(deadline_budget(project_curl(28, b"{}", _TRACE)))
 
     def test_price_authority_and_limits_reject_bad_values(self):
         now = 1760000000000

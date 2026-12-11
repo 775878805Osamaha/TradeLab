@@ -1,0 +1,226 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../pine_runtime/pine_workspace_chart.dart';
+import 'preview34_full_replay_ipc.dart';
+import 'preview34_ui.dart';
+
+/// Explicit synthetic mode of the same chart tab; the market/Pine workspace
+/// does not enter this route and the application's normal Replay limits stand.
+final class PreviewFullReplayPane extends StatefulWidget {
+  const PreviewFullReplayPane({super.key, required this.onExit});
+  final VoidCallback onExit;
+
+  @override
+  State<PreviewFullReplayPane> createState() => _PreviewFullReplayPaneState();
+}
+
+final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
+  PreviewFullReplayClient? _client;
+  PreviewFullReplayFrame? _frame;
+  int? _request;
+  int _saved = 0, _generation = 0, _cursor = 0;
+  bool _busy = false, _failed = false, _cancelled = false, _verified = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_run(_connect));
+  }
+
+  bool _current(int generation) => mounted && generation == _generation;
+
+  Future<void> _connect(int generation) async {
+    final client = await PreviewFullReplayClient.launch();
+    if (!_current(generation)) {
+      await client.dispose();
+      return;
+    }
+    try {
+      await client.open();
+      if (!_current(generation)) {
+        await client.dispose();
+        return;
+      }
+      _client = client;
+    } on Object {
+      await client.dispose();
+      rethrow;
+    }
+  }
+
+  Future<void> _run(Future<void> Function(int) operation) async {
+    if (_busy) return;
+    final id = ++_generation;
+    setState(() {
+      _busy = true;
+      _failed = false;
+      _cancelled = false;
+    });
+    try {
+      await operation(id);
+    } on Object {
+      if (_current(id) && !_cancelled) setState(() => _failed = true);
+    } finally {
+      if (_current(id)) {
+        setState(() {
+          _busy = false;
+          _request = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _prepare(int generation) async {
+    final client = _client!;
+    _verified = false;
+    final job = client.prepare((saved) {
+      if (_current(generation) && !_cancelled) setState(() => _saved = saved);
+    });
+    setState(() => _request = job.$1);
+    final saved = await job.$2;
+    if (!_current(generation) || _cancelled) return;
+    setState(() {
+      _saved = saved;
+      _request = null;
+    });
+    await client.verify();
+    if (_current(generation) && !_cancelled) setState(() => _verified = true);
+  }
+
+  Future<void> _seek(int generation) async {
+    final target = _cursor;
+    // Do not keep a later frame visible while rewinding or after cancellation.
+    final job = _client!.seek(target);
+    setState(() {
+      _frame = null;
+      _request = job.$1;
+    });
+    final frame = await job.$2;
+    if (_current(generation) && !_cancelled) setState(() => _frame = frame);
+  }
+
+  Future<void> _cancel() async {
+    final request = _request;
+    final client = _client;
+    if (request == null || client == null || _cancelled) return;
+    setState(() => _cancelled = true);
+    try {
+      await client.cancel(request);
+    } on Object {
+      // The normal operation may already have completed. Its stale result
+      // was suppressed as soon as Cancel was requested.
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    final client = _client;
+    if (client != null) unawaited(client.dispose());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final frame = _frame;
+    return Column(
+      key: const Key('preview34-full-context-pane'),
+      children: [
+        PreviewRow(
+          title: l('Replay الكامل · بيانات اصطناعية',
+              'Full Replay · synthetic data'),
+          subtitle: l('لا أسعار سوق أو استراتيجيات خاصة',
+              'No market quotes or private strategies'),
+          onTap: null,
+          trailing: PreviewAction(
+            key: const Key('preview34-full-context-exit'),
+            label: l('خروج', 'Exit'),
+            icon: Icons.close,
+            onPressed: widget.onExit,
+          ),
+        ),
+        if (_busy)
+          LinearProgressIndicator(
+              value: _saved == 0 || _saved == 638 ? null : _saved / 638,
+              minHeight: 2),
+        Expanded(
+          child: frame == null || frame.candles.isEmpty
+              ? Center(
+                  child: Text(l('اختر موضعًا لعرض الشموع المكشوفة فقط',
+                      'Choose a position to see revealed candles only')))
+              : PineWorkspaceChart(
+                  key: ValueKey(('synthetic', frame.cursor)),
+                  lanes: const [],
+                  historicalCandles: frame.candles,
+                  fillAvailableSpace: true,
+                  navigationWitness: true,
+                  fullWitnessLabel: l('اصطناعي · دقيقة', 'Synthetic · 1 min'),
+                ),
+        ),
+        if (frame?.plot case final value?)
+          Text(l('المؤشر الاصطناعي: $value', 'Synthetic indicator: $value')),
+        if (frame != null && frame.rejectedAnchors > 0)
+          Text(l('تم تجاوز نقطة فهرس غير سليمة',
+              'An invalid index anchor was skipped')),
+        if (_client != null)
+          Text(_verified
+              ? l('فهرس موثّق: 638 / 638', 'Verified index: 638 / 638')
+              : l('نقاط محفوظة: $_saved / 638',
+                  'Saved anchors: $_saved / 638')),
+        if (_failed)
+          Text(l('تعذّرت العملية دون نشر بيانات غير موثّقة',
+              'Operation failed without publishing unverified data')),
+        if (_cancelled) Text(l('أُلغي الطلب', 'Request cancelled')),
+        if (_client != null)
+          Row(children: [
+            Expanded(
+                child: Slider(
+              key: const Key('preview34-full-context-position'),
+              min: 0,
+              max: 11481,
+              value: _cursor.toDouble(),
+              label: '$_cursor',
+              divisions: 11481,
+              onChanged: _busy
+                  ? null
+                  : (value) => setState(() {
+                        _cursor = value.round();
+                        if (_frame?.cursor != _cursor) _frame = null;
+                      }),
+            )),
+            Text(' $_cursor / 11481 '),
+          ]),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            if (_client == null && !_busy)
+              PreviewAction(
+                  label: l('إعادة المحاولة', 'Retry'),
+                  showLabel: true,
+                  onPressed: () => unawaited(_run(_connect))),
+            if (_client != null)
+              PreviewAction(
+                  key: const Key('preview34-full-context-prepare'),
+                  label: l('بناء أو استئناف الفهرس', 'Build or resume index'),
+                  showLabel: true,
+                  onPressed: _busy ? null : () => unawaited(_run(_prepare))),
+            if (_client != null)
+              PreviewAction(
+                  key: const Key('preview34-full-context-seek'),
+                  label: l('انتقال', 'Seek'),
+                  showLabel: true,
+                  onPressed: _busy ? null : () => unawaited(_run(_seek))),
+            if (_request != null)
+              PreviewAction(
+                  label: l('إلغاء', 'Cancel'),
+                  showLabel: true,
+                  onPressed: _cancelled ? null : () => unawaited(_cancel())),
+          ]),
+        ),
+      ],
+    );
+  }
+}

@@ -140,10 +140,16 @@ def run(case, fixture_dir, *, admission, publication, generation, observe_pressu
         return Outcome("admission_denied", monotonic() - start, 0, 0, 0)
 
 
-def _run_owned(case, lease, start, publication, observe_pressure, control):
+def _run_owned(case, lease, start, publication, observe_pressure, control, *,
+               launch=None, decode=None, profile=None, entry=None):
+    """Common transport for fixed host-only diagnostics, not a worker wire API."""
+    launch = _launch if launch is None else launch
+    decode = _decode if decode is None else decode
+    profile = _PROFILE if profile is None else profile
+    entry = _ENTRY if entry is None else entry
     with TemporaryFile() as stdout, TemporaryFile() as stderr:
         try:
-            proc = _launch(case, lease, stdout, stderr)
+            proc = launch(case, lease, stdout, stderr)
         except OSError:
             return Outcome("worker_unavailable", monotonic() - start, 0, 0, 0)
         ended = None
@@ -154,11 +160,11 @@ def _run_owned(case, lease, start, publication, observe_pressure, control):
                 status = control()
                 if status is None:
                     try:
-                        rss, cpu = _resident_and_cpu(proc.pid, _ENTRY)
+                        rss, cpu = _resident_and_cpu(proc.pid, entry)
                         observed_peak = max(observed_peak, rss)
-                        if rss > _PROFILE.worker_rss_bytes:
+                        if rss > profile.worker_rss_bytes:
                             status = "rss_budget"
-                        elif cpu >= _PROFILE.cpu_seconds:
+                        elif cpu >= profile.cpu_seconds:
                             status = "cpu_budget"
                     except (FileNotFoundError, ProcessLookupError):
                         pass
@@ -182,17 +188,17 @@ def _run_owned(case, lease, start, publication, observe_pressure, control):
         peak = observed_peak
         status = status or control()
         if status is None:
-            if cpu >= _PROFILE.cpu_seconds or exit_code == -signal.SIGXCPU:
+            if cpu >= profile.cpu_seconds or exit_code == -signal.SIGXCPU:
                 status = "cpu_budget"
             elif exit_code != 0:
                 status = "worker_failed"
             else:
                 stdout.seek(0)
                 try:
-                    result, child_peak = _decode(stdout.read(RESPONSE_BYTES + 1),
+                    result, child_peak = decode(stdout.read(RESPONSE_BYTES + 1),
                                                  case=case, generation=lease[1])
                     peak = max(observed_peak, child_peak)
-                    if peak > _PROFILE.worker_rss_bytes:
+                    if peak > profile.worker_rss_bytes:
                         status = "rss_budget"
                 except (ValueError, RecursionError):
                     status = "invalid_response"

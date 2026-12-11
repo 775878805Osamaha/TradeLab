@@ -218,7 +218,7 @@ class SyntheticFullReplayHost:
                     "complete": (tuple(sorted(found)) == tuple(sorted(after)) == self._scope.targets
                                  and checked == len(self._scope.targets) and not rejected)}
 
-    def seek(self, lease, cursor, *, cancelled=None):
+    def seek(self, lease, cursor, *, cancelled=None, include_volume=False):
         with self._exclusive():
             session = self._require(lease)
             if type(cursor) is not int or not 0 <= cursor <= self._scope.authorized_through:
@@ -227,7 +227,8 @@ class SyntheticFullReplayHost:
             start = max(0, cursor - DISPLAY_WINDOW)
             # The synthetic viewing projection exports only the causally
             # revealed primary rows; no feed, source, picks or index contents.
-            rows = [[bar.time, bar.open, bar.high, bar.low, bar.close]
+            rows = [[bar.time, bar.open, bar.high, bar.low, bar.close,
+                     *([bar.volume] if include_volume else [])]
                     for bar in session._bars[start:cursor]]
             plot = dict(frame.scripts[0][1].plots).get("Plot") if frame.cursor else None
             tier, rejected = session.checkpoint_restore_status

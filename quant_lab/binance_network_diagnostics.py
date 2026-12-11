@@ -108,6 +108,10 @@ def redact_phase_trace(stderr):
             kind = "tls_negotiated_reported"
         elif text.startswith("> GET "):
             kind = "target_get_request"
+        elif text.startswith(("* Operation timed out after ",
+                              "* Connection timed out after ",
+                              "* Proxy CONNECT aborted due to timeout")):
+            kind = "curl_deadline_reported"
         if kind is not None and kind not in events:
             event = {"step":kind, "offset_ms":round(offset/1000,3)}
             if status is not None:

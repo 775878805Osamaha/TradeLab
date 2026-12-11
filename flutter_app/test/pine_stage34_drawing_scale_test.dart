@@ -186,6 +186,68 @@ void main() {
     },
   );
 
+  test('filled rectangle, channel and Fibonacci are draggable from the body',
+      () {
+    const a = Offset(20, 40);
+    const b = Offset(180, 60);
+    const scale =
+        ChartPriceScale(50, 250, 240, logarithmic: true, inverted: true);
+    const first = (openUtcMs: 0, price: 100.0);
+    const last = (openUtcMs: 60000, price: 200.0);
+    const box =
+        PineWitnessTrend(first, last, kind: PineWitnessDrawingKind.rectangle);
+    expect(box.hitBody(const Offset(120, 75), a, const Offset(180, 100), scale),
+        isTrue);
+    expect(box.hitBody(const Offset(199, 75), a, const Offset(180, 100), scale),
+        isFalse);
+    const channel =
+        PineWitnessTrend(first, last, kind: PineWitnessDrawingKind.channel);
+    const rail = (
+      from: Offset(20, 110),
+      to: Offset(180, 130),
+      control: Offset(140, 125),
+    );
+    expect(channel.hitBody(const Offset(130, 85), a, b, scale, parallel: rail),
+        isTrue);
+    expect(channel.hitBody(const Offset(19, 85), a, b, scale, parallel: rail),
+        isFalse);
+    expect(channel.hitBody(const Offset(130, 85), a, b, scale), isFalse);
+    const fib =
+        PineWitnessTrend(first, last, kind: PineWitnessDrawingKind.fibonacci);
+    final y = (scale.y(100) + scale.y(150)) / 2;
+    final masked = fib.copyWith(levelMask: (1 << 0) | (1 << 3));
+    expect(masked.hitBody(Offset(120, y), a, b, scale), isTrue);
+    expect(masked.hitBody(Offset(19, y), a, b, scale), isFalse);
+    final one = fib.copyWith(levelMask: 1 << 0);
+    expect(one.hitBody(Offset(120, y), a, b, scale), isFalse);
+  });
+
+  test('nearest visible handle wins, including the rounded reach at clip edges',
+      () {
+    const plot = Size(100, 100);
+    const point = Offset(20, 20);
+    expect(
+        PineWitnessTrend.nearestVisibleHandle(
+            point, plot, const [Offset(29, 20), Offset(20, 21)])?.index,
+        1);
+    expect(
+        PineWitnessTrend.nearestVisibleHandle(const Offset(97, 50), plot,
+            const [Offset(101, 50), Offset(100, 50)])?.index,
+        1);
+    expect(
+        PineWitnessTrend.nearestVisibleHandle(
+            point, plot, const [Offset(32, 20)])?.index,
+        0);
+    expect(
+        PineWitnessTrend.nearestVisibleHandle(
+            point, plot, const [Offset(32.01, 20)]),
+        isNull);
+    expect(
+        PineWitnessTrend.draggedHandle(
+            const Offset(20, 21), point, const Offset(45, 28)),
+        const Offset(45, 29));
+  });
+
   testWidgets(
     'compact tool drawing selection and shared logarithmic/inverted transform',
     (tester) async {

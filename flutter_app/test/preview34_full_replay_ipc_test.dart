@@ -1,0 +1,94 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_full_replay_ipc.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
+
+void main() {
+  test('bounded projection refuses a mislabeled cursor, NaN and future bars',
+      () {
+    Map<String, dynamic> at(int cursor, int first, {num price = 100}) => {
+          'cursor': cursor,
+          'rows': [
+            [first, price, 101, 99, 100, 1]
+          ],
+          'synthetic_plot': 500.0,
+          'rejected_anchors': 0,
+        };
+    expect(PreviewFullReplayFrame.decode(at(1, 0), 1).candles.single.closeUtcMs,
+        60000);
+    expect(() => PreviewFullReplayFrame.decode(at(1, 60000), 1),
+        throwsFormatException);
+    expect(() => PreviewFullReplayFrame.decode(at(1, 0), 0),
+        throwsFormatException);
+    expect(() => PreviewFullReplayFrame.decode(at(1, 0, price: double.nan), 1),
+        throwsFormatException);
+  });
+
+  testWidgets(
+      'isolated chart enters real stdio Replay and reveals a bounded prefix',
+      (tester) async {
+    if (!PreviewFullReplayClient.enabled) return;
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(symbols.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Preview34ChartScreen(
+      active: true,
+      symbols: symbols,
+      onAccount: () {},
+      onImmersive: (_) {},
+      loadMarket: (_, __) async =>
+          throw StateError('network disabled for test'),
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preview34-chart-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preview34-full-context-option')));
+    await tester.pumpAndSettle();
+
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 1500; i++) {
+        if (done()) return;
+        await tester.runAsync(() => Future<void>.delayed(
+              const Duration(milliseconds: 20),
+            ));
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      fail('Expected Dart/Flutter subprocess state not reached');
+    }
+
+    const seek = Key('preview34-full-context-seek');
+    await until(() => find.byKey(seek).evaluate().isNotEmpty);
+    final slider = find.byKey(const Key('preview34-full-context-position'));
+    tester.widget<Slider>(slider).onChanged!(129);
+    await tester.pump();
+    await tester.tap(find.byKey(seek));
+    await tester.pump();
+    await until(() => find.byType(PineWorkspaceChart).evaluate().isNotEmpty);
+    final chart =
+        tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+    expect(chart.historicalCandles.length, 128);
+    expect(chart.historicalCandles.last.closeUtcMs, 129 * 60000);
+    tester.widget<Slider>(slider).onChanged!(1);
+    await tester.pump();
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    await tester.tap(find.byKey(seek));
+    await tester.pump();
+    await until(() => find.byType(PineWorkspaceChart).evaluate().isNotEmpty);
+    expect(
+        tester
+            .widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+            .historicalCandles
+            .single
+            .closeUtcMs,
+        60000);
+    await tester.tap(find.byKey(const Key('preview34-full-context-exit')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 150)));
+    expect(find.byKey(const Key('preview34-full-context-pane')), findsNothing);
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+  });
+}

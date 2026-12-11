@@ -11,7 +11,10 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.FrameMetrics
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.Window
 import android.webkit.MimeTypeMap
 import io.flutter.embedding.android.FlutterActivity
@@ -56,6 +59,9 @@ class MainActivity : FlutterActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var nativeDiagnostics: WindowDiagnostics? = null
     private var nativeDiagnosticsHandler: HandlerThread? = null
+    private var resourceDiagnosticsThread: HandlerThread? = null
+    private var resourceDiagnosticsHandler: Handler? = null
+    private var resourceDiagnosticsSampler: Runnable? = null
     private var nativeDiagnosticsListener: Window.OnFrameMetricsAvailableListener? = null
     private val diagnosticsTimeLimit = Runnable { freezeNativeDiagnostics("native_time_limit") }
 
@@ -171,12 +177,59 @@ class MainActivity : FlutterActivity() {
             nativeDiagnostics = recording
             nativeDiagnosticsHandler = thread
             nativeDiagnosticsListener = callback
+            startResourceDiagnostics(recording)
             mainHandler.postDelayed(diagnosticsTimeLimit, 125_000L)
             reply.success(recording.token)
         } catch (_: RuntimeException) {
+            // Roll back even if setup failed after adding the listener.
+            freezeNativeDiagnostics("setup_failed")
+            nativeDiagnostics = null
             thread.quitSafely()
             reply.error("WINDOW_METRICS_UNAVAILABLE", null, null)
         }
+    }
+
+    /**
+     * Poll Android's own process PSS separately from FrameMetrics so smaps
+     * collection cannot make the frame callback queue drop its reports.
+     */
+    private fun startResourceDiagnostics(recording: WindowDiagnostics) {
+        val thread = HandlerThread("TradeLabPreviewResources")
+        thread.start()
+        val handler = Handler(thread.looper)
+        val sample = object : Runnable {
+            override fun run() {
+                if (!recording.resourceSamplingAllowed()) return
+                val pssKiB = runCatching { Debug.getPss() }.getOrNull()
+                val thermal = thermalStatus()
+                if (recording.sampleResources(pssKiB, thermal)) {
+                    handler.postDelayed(this, WindowDiagnostics.RESOURCE_INTERVAL_MS)
+                }
+            }
+        }
+        resourceDiagnosticsThread = thread
+        resourceDiagnosticsHandler = handler
+        resourceDiagnosticsSampler = sample
+        handler.post(sample)
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val recording = nativeDiagnostics
+        if (recording != null && nativeDiagnosticsListener != null &&
+            event.actionMasked == MotionEvent.ACTION_DOWN &&
+            event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN) &&
+            event.pointerCount == 1 && event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
+        ) {
+            // Android eventTime and uptimeMillis share a clock. This boundary
+            // is Activity dispatch, not Flutter handling or display presentation.
+            recording.sampleTouchArrival(event.eventTime, SystemClock.uptimeMillis())
+        }
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus) freezeNativeDiagnostics("window_focus_lost")
     }
 
     private fun freezeNativeDiagnostics(reason: String) {
@@ -187,6 +240,11 @@ class MainActivity : FlutterActivity() {
         runCatching { window.removeOnFrameMetricsAvailableListener(listener) }
         nativeDiagnosticsHandler?.quitSafely()
         nativeDiagnosticsHandler = null
+        resourceDiagnosticsSampler?.let { resourceDiagnosticsHandler?.removeCallbacks(it) }
+        resourceDiagnosticsThread?.quitSafely()
+        resourceDiagnosticsThread = null
+        resourceDiagnosticsHandler = null
+        resourceDiagnosticsSampler = null
     }
 
     override fun onDestroy() {
@@ -203,7 +261,12 @@ class MainActivity : FlutterActivity() {
      * Callback receipt window, not a compositor stream. Flutter's SurfaceView
      * can update independently of the Android Window / HWUI callbacks.
      */
-    private class WindowDiagnostics(startThermal: Int?) {
+    internal class WindowDiagnostics(startThermal: Int?) {
+        companion object {
+            const val RESOURCE_INTERVAL_MS = 2_000L
+            private const val RESOURCE_CAP = 63
+            private const val TOUCH_CAP = 2_048
+        }
         val token = java.util.UUID.randomUUID().toString()
         private val data = LongArray(16_000)
         private val started = System.nanoTime()
@@ -218,6 +281,50 @@ class MainActivity : FlutterActivity() {
         private var deadlineNotBelow = 0
         private val thermalStart = startThermal
         private var thermalEnd: Int? = null
+        private val thermalHistogram = IntArray(7)
+        private var resourceAttempts = 0
+        private var pssCount = 0
+        private var peakPssBytes = 0L
+        private var lastPssBytes: Long? = null
+        private val touchMillis = LongArray(TOUCH_CAP)
+        private var touchCount = 0
+        private var touchInvalid = 0L
+        private var touchOmitted = 0L
+
+        @Synchronized
+        fun resourceSamplingAllowed(): Boolean = finished == null && resourceAttempts < RESOURCE_CAP
+
+        @Synchronized
+        fun sampleResources(pssKiB: Long?, thermalCode: Int?): Boolean {
+            if (!resourceSamplingAllowed()) return false
+            resourceAttempts++
+            if (pssKiB != null && pssKiB in 1 .. (Long.MAX_VALUE / 1024)) {
+                val bytes = pssKiB * 1024
+                pssCount++
+                lastPssBytes = bytes
+                peakPssBytes = maxOf(peakPssBytes, bytes)
+            }
+            if (thermalCode != null && thermalCode in thermalHistogram.indices) {
+                thermalHistogram[thermalCode]++
+            }
+            return resourceSamplingAllowed()
+        }
+
+        @Synchronized
+        fun sampleTouchArrival(eventUptimeMs: Long, arrivedUptimeMs: Long) {
+            if (finished != null) return
+            if (eventUptimeMs < 0 || arrivedUptimeMs < eventUptimeMs ||
+                arrivedUptimeMs - eventUptimeMs > 125_000L
+            ) {
+                touchInvalid++
+                return
+            }
+            if (touchCount == touchMillis.size) {
+                touchOmitted++
+                return
+            }
+            touchMillis[touchCount++] = arrivedUptimeMs - eventUptimeMs
+        }
 
         @Synchronized
         fun sample(total: Long, deadline: Long, droppedReports: Int, isFirstDraw: Boolean) {
@@ -257,6 +364,11 @@ class MainActivity : FlutterActivity() {
             fun percentile(p: Int): Long? =
                 if (count == 0) null else totals[(p * count + 99) / 100 - 1] / 1_000L
             val thermalAvailable = thermalStart != null && thermalEnd != null
+            val touches = touchMillis.copyOf(touchCount).also { it.sort() }
+            val thermalSamples = thermalHistogram.sum()
+            fun touchPercentile(p: Int, minimumSamples: Int): Long? =
+                if (touchCount < minimumSamples || touchOmitted > 0 || touchInvalid > 0) null
+                else touches[(p * touchCount + 99) / 100 - 1]
             return mapOf(
                 "android_window_frames" to mapOf(
                     "scope" to "android_hwui_window_callback_receipt",
@@ -279,11 +391,33 @@ class MainActivity : FlutterActivity() {
                     "deadline_sample_count" to deadlineSamples,
                     "duration_not_below_deadline" to if (deadlineSamples > 0) deadlineNotBelow else null
                 ),
+                "android_main_process_pss" to mapOf(
+                    "scope" to "android_main_process_pss_sampling",
+                    "attempt_count" to resourceAttempts,
+                    "sample_count" to pssCount,
+                    "nominal_interval_ms" to RESOURCE_INTERVAL_MS,
+                    "sampled_peak_bytes" to if (pssCount == 0) null else peakPssBytes,
+                    "last_sample_bytes" to lastPssBytes
+                ),
+                "android_touch_arrival" to mapOf(
+                    "scope" to "android_finger_down_to_activity_dispatch_not_present",
+                    "sample_count" to touchCount,
+                    "invalid_clock_samples" to touchInvalid,
+                    "omitted_after_sample_cap" to touchOmitted,
+                    "latency_ms" to mapOf(
+                        "p50" to touchPercentile(50, 1), "p95" to touchPercentile(95, 20),
+                        "p99" to touchPercentile(99, 100), "max" to touchPercentile(100, 1)
+                    )
+                ),
                 "thermal" to mapOf(
                     "status" to if (thermalAvailable) "sampled_endpoints" else "unavailable",
                     "scope" to "android_thermal_status_not_temperature",
                     "start_status_code" to thermalStart,
-                    "end_status_code" to thermalEnd
+                    "end_status_code" to thermalEnd,
+                    "periodic_status_sample_count" to thermalSamples,
+                    "periodic_status_counts" to thermalHistogram.toList(),
+                    "periodic_peak_status_code" to thermalHistogram.indexOfLast { it > 0 }
+                        .takeIf { it >= 0 }
                 )
             )
         }

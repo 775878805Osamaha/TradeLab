@@ -19,6 +19,8 @@ import 'preview_operation_metrics.dart';
 import 'preview_strategy_library.dart';
 import 'preview34_ui.dart';
 import 'preview34_symbol_picker.dart';
+import 'preview34_full_replay_ipc.dart';
+import 'preview34_full_replay_pane.dart';
 
 typedef PreviewMarketLoader = Future<PreviewFixture> Function(
   TradeSymbol,
@@ -79,6 +81,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   Completer<void>? _indexCancel;
   int _context = 0;
   int _calculation = 0;
+  bool _fullSynthetic = false;
   bool _loading = false;
   bool _calculating = false;
   bool _saving = false;
@@ -110,6 +113,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       _context++;
       _invalidate();
       _loading = false;
+      _fullSynthetic = false;
     }
     if (!oldWidget.active && widget.active) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -769,6 +773,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               title: previewLabel(panel, 'تحديث الشموع', 'Reload candles'),
               onTap: () => Navigator.pop(panel, 'refresh'),
             ),
+            if (PreviewFullReplayClient.enabled)
+              PreviewRow(
+                key: const Key('preview34-full-context-option'),
+                title: previewLabel(panel, 'Replay الكامل (اصطناعي)',
+                    'Full Replay (synthetic)'),
+                onTap: () => Navigator.pop(panel, 'synthetic'),
+              ),
             PreviewRow(
               title: previewLabel(panel, 'متقدم', 'Advanced'),
               onTap: () => Navigator.pop(panel, 'advanced'),
@@ -783,6 +794,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (action == 'chart_type') await _chartType();
     if (action == 'refresh') await _selectSymbol(_symbol);
     if (action == 'advanced') await _advanced();
+    if (action == 'synthetic') {
+      setState(() {
+        _context++;
+        _invalidate();
+        _loading = false;
+        _fullSynthetic = true;
+      });
+    }
   }
 
   Widget _toolbar() {
@@ -1008,6 +1027,16 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_fullSynthetic) {
+      return PreviewFullReplayPane(onExit: () {
+        setState(() => _fullSynthetic = false);
+        if (_fixture == null) {
+          unawaited(_market());
+        } else {
+          unawaited(_evaluate());
+        }
+      });
+    }
     final lane = _replay;
     return ColoredBox(
       color: Theme.of(context).colorScheme.surface,
