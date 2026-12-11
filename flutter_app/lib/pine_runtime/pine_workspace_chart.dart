@@ -180,6 +180,7 @@ final class PineWorkspaceCandlePainter extends CustomPainter {
     this.down, {
     this.nativeRaster = false,
     this.devicePixelRatio = 1,
+    this.nativeLowerWickFloor = false,
   });
   final List<TradeCandle> candles;
   final ChartViewport viewport;
@@ -187,6 +188,9 @@ final class PineWorkspaceCandlePainter extends CustomPainter {
   final Color up, down;
   final bool nativeRaster;
   final double devicePixelRatio;
+
+  /// Explicit isolated raster witness; no effect without nativeRaster.
+  final bool nativeLowerWickFloor;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -232,7 +236,12 @@ final class PineWorkspaceCandlePainter extends CustomPainter {
         );
         final left = column - ((pixels - 1) / 2).floorToDouble();
         final high = (highY * dpr).roundToDouble();
-        final low = (lowY * dpr).roundToDouble();
+        // The fit is in physical pixel edges. Keep an optional conservative
+        // bottom row for the isolated witness, without changing the body,
+        // top wick, viewport, or the production rendering path.
+        final low = nativeLowerWickFloor
+            ? (lowY * dpr).floorToDouble()
+            : (lowY * dpr).roundToDouble();
         final bodyTop = (top * dpr).roundToDouble();
         final bodyEnd = (math.max(open, close) * dpr).roundToDouble();
         paint.color = rising
@@ -281,5 +290,6 @@ final class PineWorkspaceCandlePainter extends CustomPainter {
       up != oldDelegate.up ||
       down != oldDelegate.down ||
       nativeRaster != oldDelegate.nativeRaster ||
+      nativeLowerWickFloor != oldDelegate.nativeLowerWickFloor ||
       devicePixelRatio != oldDelegate.devicePixelRatio;
 }

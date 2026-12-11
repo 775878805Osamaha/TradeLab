@@ -325,3 +325,40 @@ match. A matching source receipt is necessary but not sufficient:
 `tradelab_pixel_parity` remains `not_tested` until separate candidate
 PNGs and corresponding fixed viewport/occlusion/layer comparisons exist.
 No fixtures or original PNGs are installed into the production chart.
+
+### Displayed-OHLC diagnostic (not the exact OHLCV gate)
+
+If the public Data Window is the only accessible official source, retain the
+visible, timestamped `utc_time,open,high,low,close,displayed_volume` table and
+its SHA-256. The Stage 31 standalone `pine_native_displayed_ohlc_stage31.dart`
+entry uses those same displayed prices with the original grid calibration to
+rasterize the actual isolated candle painter via the development Linux
+Flutter test engine, both with and without the existing native-raster opt-in.
+It is scoped to the 61-row viewport above; it does not render volume, ruler
+labels, grid, interaction tools, or the full app. Save the private owner
+manifest as `render-input.json` in the engine working directory, supplying
+`source`, `source_sha256` and `captures` with `name` and `calibration`.
+Compile the entry with Flutter's frontend server, Flutter patched SDK and
+the application package config, and run the resulting kernel in
+`flutter_tester --run-forever --enable-software-rendering
+--skia-deterministic-rendering`; no APK or device is involved. If the engine exposes no
+arguments to Dart, the manifest is read only from its working directory.
+
+Then run `python tool/native_displayed_candle_stage31.py <private-folder>`
+to measure each candle once per native/candidate raster using independently
+marked rulers, explicit ownership windows, and color-supported edges. The
+tool reports missing/ambiguous candles instead of silently dropping them,
+and overlays mismatched edges only when a candidate PNG exists. Native
+displayed volume is rounded and is not an input to this test. Even successful
+candle geometry is not full TradingView pixel parity.
+
+The optional isolated `nativeLowerWickFloor` comparison keeps the native
+horizontal/body snap and uses the preceding physical-pixel row for the lower
+wick when it would otherwise round upward. The body still covers its own
+range. It is disabled by default and has no effect without `nativeRaster`.
+In the four Stage 31 host captures, compared with native snap, six Zoom B
+positions per theme fell from 2 to at most 1 pixel of lower-wick error;
+43 observations per theme improved across both zooms and no measured
+wicks worsened. The former default and snapped PNGs reproduced byte-for-byte.
+The B default path still had lower median lower-wick error. This witness
+does not generalize to another viewport/DPR or enable the option in the app.
