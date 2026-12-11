@@ -262,3 +262,66 @@ justification to replace the production renderer. For a new true visual
 gate use a verified lossless native reference, exact viewport/OHLCV-
 matching runner, independently observable bodies and wicks, and a
 separate dark native capture.
+
+## Stage 31 lossless native grid and independent data gate
+
+`native_visual_gate_stage31.py` checks the original PNG hash, dimensions,
+integer plot bounds, and native grid-pixel support for each independently
+labelled time/price mark. It fits the time positions relative to the first
+five-minute candle and refuses labels shifted outside the declared viewport.
+It currently accepts the captured TradingView standard BINANCE:BTCUSDT 5m UTC
+light/dark palettes only. No resampling, screenshot blending, matching to
+candle endpoints, DPI inference, or automatic score based on a candle feed.
+
+A capture descriptor supplies `file`, `reference_sha256`, `image_size`,
+`plot_box`, `symbol`, `timeframe` (string `"5"`), `timezone`, `theme`,
+inclusive `start_open_ms` and `end_open_ms`, plus `price_marks` as pairs
+of decimal price strings and image y and `time_marks` as pairs of integer
+UTC candle-open ms and image x. In the Stage 30 native PNGs (977 × 942),
+the two historical windows are:
+
+- 2026-12-10 18:20–21:00 UTC inclusive, `1796926800000–1796936400000`, 33 slots.
+- 2026-12-10 17:15–22:15 UTC inclusive, `1796922900000–1796940900000`, 61 slots.
+
+An account permitted to run unsaved scripts on the original TradingView
+can add a private log probe on the same symbol, timezone and chart type.
+For example, this covers the larger window; select the narrower inclusive
+bounds for its separate receipt:
+
+```pine
+//@version=6
+indicator("TradeLab native visual witness", overlay=true)
+int startOpen = 1796922900000
+int lastOpen = 1796940900000
+if barstate.isconfirmed and startOpen <= time and time <= lastOpen
+    log.info("TL31|" + str.tostring(time) + "|" + str.tostring(open, format.mintick) + "|" + str.tostring(high, format.mintick) + "|" + str.tostring(low, format.mintick) + "|" + str.tostring(close, format.mintick) + "|" + str.tostring(volume, "#.########"))
+plot(close, display=display.none)
+```
+
+Use Pine Editor → Add to chart → script menu → Pine Logs on that visible
+chart. Export the unedited bounded run from Pine Logs if the UI allows
+it; do not save/publish the script or enter a paid plan for the witness.
+Record native bytes, chart descriptors and PNG digests. The public Data
+Window can corroborate selected values manually but a rounded volume,
+last-market tooltip or unstamped row cannot qualify exact source OHLCV.
+Official Download Chart Data may be plan-gated, and guest Add to chart
+may require sign-in. Neither case permits substituting an exchange
+response as the original TradingView log.
+
+```sh
+python tool/native_visual_gate_stage31.py /private/native-capture-spec.json
+python tool/native_visual_gate_stage31.py /private/native-capture-spec.json \
+  --native-logs /private/unchanged-tradingview.log --native-sha256 PINNED_NATIVE_SHA \
+  --candidate-data /private/actual-renderer-candles.json --candidate-sha256 PINNED_RENDER_INPUT_SHA
+```
+
+Candidate data are the exact sealed Binance-format input rows used by
+the isolated renderer, with integer open and closing ms and raw decimal
+strings. All candle timestamps and all five values must match the
+independent TradingView logs, with explicit mismatch timestamps and
+fields and no float tolerance. Reordered, duplicate, partial and
+unclosed windows fail. Do not treat `exact_source_ohlcv = null` as a
+match. A matching source receipt is necessary but not sufficient:
+`tradelab_pixel_parity` remains `not_tested` until separate candidate
+PNGs and corresponding fixed viewport/occlusion/layer comparisons exist.
+No fixtures or original PNGs are installed into the production chart.

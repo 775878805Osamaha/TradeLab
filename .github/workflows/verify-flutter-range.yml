@@ -67,7 +67,7 @@ jobs:
             ../quant_lab/runtime_probe/native.c "$libdir/$library" \
             -o "$TRADELAB_PINE_BRIDGE"
           flutter test --concurrency=1 test/pine_workspace_journey_test.dart test/pine_workspace_index_fence_test.dart \
-            test/pine_replay_process_stage27_test.dart test/pine_horizontal_pinch_stage27_test.dart test/pine_vertical_pan_stage28_test.dart test/pine_crosshair_stage29_test.dart test/pine_replay_projection_prefix_test.dart
+            test/pine_replay_process_stage27_test.dart test/pine_replay_decode_stage31_test.dart test/pine_horizontal_pinch_stage27_test.dart test/pine_vertical_pan_stage28_test.dart test/pine_crosshair_stage29_test.dart test/pine_replay_projection_prefix_test.dart
       - name: Verify isolated Pine overlay pixels and gesture pass-through
         env:
           TRADELAB_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/pine-visual-evidence

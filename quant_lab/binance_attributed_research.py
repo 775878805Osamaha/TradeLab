@@ -279,10 +279,55 @@ def _recoverable_shared_hold(hold, count):
     return len(symbols) == count and all(hold["no_quotes_after_disconnect"].values())
 
 
+def _immediate_reconnect_eligible(hold):
+    """Do not accelerate a setup failure, access refusal, shutdown notice or bad frame."""
+    fence = hold.get("wire_failure_fence") or {}
+    error = hold.get("error", {}).get("error")
+    close_code = fence.get("remote_close_code")
+    # Explicit policy/overload/protocol close codes are not transport resets.
+    close_is_fast = (error == "ConnectionResetError"
+                     or error == "ConnectionClosedOK" and close_code in (1000, 1001)
+                     or error == "ConnectionClosedError" and close_code is None
+                     and fence.get("local_close_code") in (None, 1006))
+    return (hold.get("phase") == "stream_processing"
+            and close_is_fast
+            and fence.get("all_quotes_revoked") is True
+            and any(fence.get("published_this_wire", {}).values())
+            and all(hold.get("no_quotes_after_disconnect", {}).values()))
+
+
+def _recovery_phases(hold, *, cleanup_ms, backoff_ms):
+    """Decompose only independently witnessed successful-generation boundaries."""
+    rows = {}
+    for symbol, session in hold["symbols"].items():
+        wire_ms = session.get("whole_wire_bootstrap_ms")
+        if wire_ms is None or not session.get("accepted_diffs", 0):
+            continue
+        phases = session.get("local_publication_phases_ms", {})
+        rows[symbol] = {
+            "failure_observed_to_old_wire_exit_ms": round(cleanup_ms, 3)
+                if cleanup_ms is not None else None,
+            "retry_backoff_and_dispatch_ms": round(backoff_ms, 3),
+            "new_websocket_open_ms": hold.get("websocket_open_ms"),
+            "first_depth_frame_wait_ms": phases.get("first_depth_frame_wait"),
+            "first_depth_frame_validation_ms": phases.get("first_depth_frame_validation"),
+            "rest_snapshot_retries_and_buffering_ms": phases.get("snapshot_fetch_retries_and_buffering"),
+            "snapshot_book_validation_ms": phases.get("snapshot_book_validation"),
+            "sequence_bridge_and_private_catchup_ms": phases.get("sequence_bridge_and_private_catchup"),
+            "new_wire_start_to_fresh_ms": wire_ms,
+            "observed_wire_loss_to_fresh_ms": round(cleanup_ms + backoff_ms + wire_ms, 3)
+                if cleanup_ms is not None else None,
+        }
+    return rows
+
+
 async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                          runner=run_curl, pause=asyncio.sleep, deadline_policy="legacy",
                          recover_once=False, repair_gap_once=False, repair_rest_once=False,
-                         repair_coverage_once=False, fast_first_rest=False, paired_snapshot=False):
+                         repair_coverage_once=False, fast_first_rest=False, paired_snapshot=False,
+                         immediate_confirmed_close=False):
+    if immediate_confirmed_close and not recover_once:
+        raise ValueError("immediate confirmed close requires the one-ticket recovery mode")
     if paired_snapshot and fast_first_rest:
         raise ValueError("paired snapshots require the unchanged REST setup cap")
     # Preserve Stage19 thresholds. Accept up to four independent holds in
@@ -307,14 +352,15 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
         symbol_repair_taken = True
         return True
 
+    clock = asyncio.get_running_loop().time
     for i, seconds in enumerate(holds):
         if blocked.is_set():
             break
+        before_blackout = None
         if i:
-            clock = asyncio.get_running_loop().time
-            before = clock()
+            before_blackout = clock()
             await pause(blackout)
-            blackouts.append({"observed_seconds": round(clock()-before, 3),
+            blackouts.append({"origin": "scheduled_local_blackout", "observed_seconds": round(clock()-before_blackout, 3),
                               "requested_seconds": blackout,
                               "pre_reconnect_no_quote": {s:g.quote(now_ms=ms_now()) is None
                                                         for s,g in gates.items()}})
@@ -377,7 +423,13 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
                            "actual_websocket_last_boundary": boundary,
                            "requested_hold_seconds": seconds}
 
+        attempt_started = clock()
         hold = await one_attempt()
+        if before_blackout is not None:
+            # This starts at the scheduled blackout, not at any earlier
+            # remote outage; a retry is accounted for separately below.
+            blackouts[-1]["fresh_quote_first_attempt_phases_ms"] = _recovery_phases(
+                hold, cleanup_ms=None, backoff_ms=(attempt_started-before_blackout)*1000)
         if (recover_once and not recovered and not blocked.is_set()
                 and _recoverable_shared_hold(hold, len(symbols))):
             # One additional wire in the entire experiment, after all
@@ -387,24 +439,25 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             recovery_started = asyncio.get_running_loop().time()
             fence = hold.get("wire_failure_fence") or {}
             observed_loss_ms = fence.get("offset_ms")
-            cleanup_ms = max(0, hold["elapsed_ms"] - observed_loss_ms) if observed_loss_ms is not None else 0
-            await pause(1)
+            cleanup_ms = max(0, hold["elapsed_ms"] - observed_loss_ms) if observed_loss_ms is not None else None
+            immediate = immediate_confirmed_close and _immediate_reconnect_eligible(hold)
+            if not immediate:
+                await pause(1)
             if not blocked.is_set() and all(gate.quote(now_ms=ms_now()) is None for gate in gates.values()):
                 reacquisition_started = asyncio.get_running_loop().time()
                 second = await one_attempt()
                 wait_ms = round((reacquisition_started - recovery_started) * 1000, 3)
-                # A repaired symbol's generation clock can start later than
-                # the wire itself; don't issue ambiguous first-quote timings.
-                fresh_bootstrap = {
-                    s: r["whole_wire_bootstrap_ms"] + wait_ms + cleanup_ms
-                    for s, r in second["symbols"].items()
-                    if r.get("whole_wire_bootstrap_ms") is not None and r.get("accepted_diffs", 0)
-                }
+                phases = _recovery_phases(second, cleanup_ms=cleanup_ms, backoff_ms=wait_ms)
                 hold = second | {"recovery_attempt": {"first": hold,
+                    "origin": ("unplanned_shared_wire_failure" if observed_loss_ms is not None
+                               else "setup_or_synchronization_failure"),
+                    "transport_scope": "official_public" if connect is None else "injected_adapter",
                     "no_quote_before_reacquisition": True, "prior_watermarks": watermarks,
-                    "retry_backoff_ms": wait_ms,
-                    "observed_wire_loss_to_fresh_quote_ms": fresh_bootstrap
-                        if observed_loss_ms is not None else {}}}
+                    "retry_backoff_ms": wait_ms, "used_immediate_confirmed_close": immediate,
+                    "fresh_quote_phase_breakdown_ms": phases,
+                    "observed_wire_loss_to_fresh_quote_ms": {
+                        s: p["observed_wire_loss_to_fresh_ms"] for s, p in phases.items()
+                        if p["observed_wire_loss_to_fresh_ms"] is not None}}}
         reports.append(hold)
     gates_ok = {}
     for symbol in symbols:
@@ -426,6 +479,7 @@ async def attributed_run(symbols, holds, blackout, *, depth=1000, connect=None,
             "rest_deadline_policy": deadline_policy,
             "first_rest_setup_probe": "7s_setup_same_route" if fast_first_rest else "disabled",
             "paired_rest_probe": "bounded_first_attempt" if paired_snapshot else "disabled",
+            "immediate_confirmed_close_probe": immediate_confirmed_close,
             **({"recovery_policy": "private_catchup_and_one_same_route_reacquisition",
                 "reacquisitions_attempted": sum("recovery_attempt" in r for r in reports),
                 "all_wire_attempts_passed": (not recovered and
@@ -460,6 +514,8 @@ def main():
                         help="opt-in shared repair ticket after safe snapshot coverage fencing")
     parser.add_argument("--fast-first-rest", action="store_true",
                         help="experiment: 7s setup on the first per-symbol attempt only")
+    parser.add_argument("--immediate-confirmed-close", action="store_true",
+                        help="experiment: skip the one-second pause only after a fenced, previously live close")
     parser.add_argument("--paired-rest-probe", action="store_true",
                         help="opt-in curl multi bootstrap after both first Spot events")
     a = parser.parse_args()
@@ -472,7 +528,8 @@ def main():
                                             repair_rest_once=a.repair_transient_rest_once,
                                             repair_coverage_once=a.repair_snapshot_coverage_once,
                                             fast_first_rest=a.fast_first_rest,
-                                            paired_snapshot=a.paired_rest_probe))
+                                            paired_snapshot=a.paired_rest_probe,
+                                            immediate_confirmed_close=a.immediate_confirmed_close))
     except ValueError as exc:
         parser.error(str(exc))
     data = json.dumps(result, indent=2)

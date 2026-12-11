@@ -1,22 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'pine_replay_playback.dart';
+import 'src/replay_decode.dart';
 
 const _replayFrameBytes = 16 * 1024 * 1024;
 const _replayInlineJsonBytes = 64 * 1024;
-
-Future<Object?> _decodeLargeFrame(Uint8List frame) {
-  // Only this transferable buffer is captured; do not copy a UTF-16 string
-  // across isolates or decode a large UTF-8 frame on Flutter's event loop.
-  final transfer = TransferableTypedData.fromList([frame]);
-  return Isolate.run<Object?>(
-    () => jsonDecode(utf8.decode(transfer.materialize().asUint8List())),
-  );
-}
 
 Stream<Uint8List> _boundedFrames(Stream<List<int>> source) async* {
   final pending = BytesBuilder(copy: false);
@@ -49,7 +40,8 @@ Stream<Uint8List> _boundedFrames(Stream<List<int>> source) async* {
 ///
 /// Intended for opted-in host/native experiments. Android needs a separately
 /// verified process launcher and packaging; this does not ship either.
-final class PineReplayProcess implements PineReplayPlaybackWorker {
+final class PineReplayProcess
+    implements PineReplayPlaybackWorker, PineReplayPreparedFrameWorker {
   PineReplayProcess._(this._process, this.commandTimeout) {
     _responses = StreamIterator(_boundedFrames(_process.stdout));
     // Drain stderr to prevent a blocked child. Don't forward private diagnostics.
@@ -80,6 +72,7 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
   late final StreamIterator<Uint8List> _responses;
   Future<void> _tail = Future<void>.value();
   Future<void>? _shutdown;
+  ReplayDecodeOperation? _decoder;
   int _generation = 0;
   bool _closed = false;
   int _queued = 0;
@@ -99,6 +92,21 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
   @override
   Future<Map<String, Object?>> seek(int cursor) =>
       _command('seek', {'cursor': cursor});
+
+  @override
+  Future<PineReplayPlaybackFrame> seekFrame(int cursor, int length) async {
+    PineReplayPlaybackFrame? prepared;
+    final reply = await _command(
+      'seek',
+      {'cursor': cursor},
+      null,
+      null,
+      null,
+      (cursor: cursor, length: length),
+      (value) => prepared = value,
+    );
+    return prepared ?? PineReplayPlaybackFrame.fromReply(cursor, length, reply);
+  }
 
   /// Explicitly saves the current closed causal position when a trusted host
   /// configured an owner-only cache directory before launching the child.
@@ -164,6 +172,8 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
     void Function(int, int)? onIndexProgress,
     int? expectedIndexTargets,
     void Function(int, int, int)? onAuditProgress,
+    ReplayFrameTarget? frameTarget,
+    void Function(PineReplayPlaybackFrame?)? onPreparedFrame,
   ]) {
     if (_closed || _queued >= 32) {
       return Future.error(StateError('Replay process closed or queue full'));
@@ -187,6 +197,7 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
         int? auditTotal;
         var rejected = 0;
         Object? raw;
+        PineReplayPlaybackFrame? prepared;
         while (true) {
           final found = await _responses.moveNext().timeout(commandTimeout);
           if (!found) throw StateError('Replay process ended without a reply');
@@ -194,9 +205,17 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
           // Progress and small control messages stay on the same event loop.
           // A large state frame may take multiple UI frames to parse. Do not
           // let this isolated preview parse it synchronously on Flutter's isolate.
-          raw = line.length <= _replayInlineJsonBytes
-              ? jsonDecode(utf8.decode(line))
-              : await _decodeLargeFrame(line).timeout(commandTimeout);
+          if (line.length <= _replayInlineJsonBytes) {
+            raw = jsonDecode(utf8.decode(line));
+          } else {
+            final decoder = ReplayDecodeOperation(line, target: frameTarget);
+            _decoder = decoder;
+            final decoded = await decoder.result.timeout(commandTimeout);
+            await decoder.terminated.timeout(commandTimeout);
+            _decoder = null;
+            raw = decoded.envelope;
+            prepared = decoded.frame;
+          }
           if (_closed) throw StateError('Replay process is closed');
           if (raw is! Map<String, dynamic> || !raw.containsKey('event')) break;
           if (command == 'verify_index') {
@@ -298,7 +317,15 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
         if (generation != _generation + (changed ? 1 : 0)) {
           throw const FormatException('Invalid Replay response generation');
         }
+        if (frameTarget != null && raw['ok'] == true) {
+          prepared ??= PineReplayPlaybackFrame.fromReply(
+            frameTarget.cursor,
+            frameTarget.length,
+            raw,
+          );
+        }
         _generation = generation;
+        onPreparedFrame?.call(prepared);
         return Map<String, Object?>.unmodifiable(raw);
       } on Object {
         // Responses are ordered; after timeout or corrupted framing this
@@ -325,6 +352,9 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
 
   Future<void> _dispose() async {
     _closed = true;
+    final decoder = _decoder;
+    _decoder = null;
+    decoder?.cancel();
     _process.kill();
     // A child can ignore SIGTERM and keep its stdout open. The read-side
     // cancellation must not block the escalation deadline.
@@ -332,6 +362,7 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
     await Future.wait<void>([
       drain,
       _awaitExit(),
+      if (decoder != null) decoder.terminated,
     ], eagerError: false).timeout(const Duration(seconds: 5));
   }
 

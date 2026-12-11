@@ -393,3 +393,18 @@ Stage 10 extends [headless host prototypes](../runtime_probe/README.md) with com
 | Local UI screenshots only | Full-size light/dark witness and off-by-default integration; read-only native TradingView snapshot not calibrated to Flutter inputs. | Align OHLC+symbol+viewport+scale+theme+DPR and get pixel/geometry diffs; gather frame/gesture evidence on-device with no production activation. |
 | Data transport external / unfinished | Scoped sequence/timing safeguards and same-route tracing. | Stable multi-symbol reconnect/REST on representative authorized paths and an authorized cTrader Read Only session. |
 | Research optional | Existing protected roles and research contracts preserved. | Six strategy and 44 paper review backlog remains; keep optional ML engines and holdout off. |
+
+## Stage 31 active qualification and release fences
+
+See [Stage 31 engineering witness](PINE_STAGE31_EVIDENCE.md) for measurements
+and remaining conditions. No production approval is inferred from host tests.
+
+| Gate | Stage 31 change or witness | Required before release |
+| --- | --- | --- |
+| Authenticated Replay / <500 ms indexed p99 on ARM64 | Existing native graph binding retained; build-only native token encoder and profiling introduced without changing the wire/authentication path. | Independent 4,170 moves and 638 identical canonical anchors under unchanged storage cap; repeat device p99 <500 ms and zero ≥1 s. Stage 29 phone baseline remains open; no new phone request. |
+| Cold origin path, 6,000 bars <10 s | Distinct from index construction; evaluate runtime experiments without quiet output and retain the pinned oracle. | Reproducible ABBA improvement on identical host conditions, then measure approved build on ARM64 only when justified. |
+| Forever normal-budget admission | No assumed deletion, no diagnostic or production limit rise. Indexed logical retention and later access are preserved. | Solution or separately approved resource design preserving live identities, 180/157 exact and agreed device envelope. Physical compaction alone cannot close logical quota. |
+| Pine behavior | Scoped named single-entry percentage exits; local differential and restore tests. | Native v5/v6 trailing pair and advanced exit/MTF/lifecycle proofs. Sign-in gates native Pine Logs. |
+| Pixel parity and motion | Four original archived PNGs and 61 original TradingView displayed OHLC rows with checked UTC timeframe; explicit provenance fence. | Independently matched source and app test, full screen coverage and real Android gesture/timing measurements; rendered volume display is not exact strategy input. |
+| Flutter | Large reply decode/seal moved off caller isolate; real host cancellation, FFI and causal generation fencing. | App-owned Android process lifecycle, UI/FPS/thermals with approved device APK, separate permission. |
+| Data delivery | Binance adds isolated recovery phase telemetry and confirmed-close candidate. | Representative network recovery <5 s, natural outage evidence and authorized cTrader read-only verification. |

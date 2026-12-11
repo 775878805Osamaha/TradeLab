@@ -827,7 +827,7 @@ class PineBroker:
 
     def exit(self,id,from_entry,qty=None,*,stop=None,limit=None,
              trail_price=None,trail_points=None,trail_offset=None,
-             profit=None,loss=None,pine_version=6):
+             profit=None,loss=None,qty_percent=None,pine_version=6):
         """Historical price exits with at most two same-entry reservations.
 
         Both reservations must be fixed-size resting exits on one filled
@@ -840,6 +840,8 @@ class PineBroker:
         if self.config.pyramiding > 1:
             raise PineBrokerError("linked price exits with pyramid lots are unsupported")
         name,source=_order_id(id),_order_id(from_entry)
+        if qty is None and qty_percent is not None:
+            qty=self._percentage_exit_quantity(source,qty_percent)
         if pine_version == 5:
             profit = None if limit is not None else profit
             loss = None if stop is not None else loss
@@ -939,6 +941,35 @@ class PineBroker:
         else:
             self._bracket = ExitBracket(name,source,side,q,self._index,s,l,raw_stop,raw_limit)
         return True
+
+    def _percentage_exit_quantity(self, source, value):
+        rate = _number(value, "exit qty_percent")
+        if rate > 100:
+            raise PineBrokerError("exit qty_percent must not exceed 100")
+        if self.config.margin is not None or self.config.diagnostic_equity_sizing is not None:
+            raise PineBrokerError("percent exits require a fixed-quantity profile without margin")
+        position = self._position
+        pending = self._pending
+        if position is None:
+            if pending is not None and pending.action == "entry" and pending.id == source:
+                return pending.quantity * rate / D(100)
+            return None  # The ordinary exit path handles the absent entry.
+        if position.id != source:
+            return None
+        initial = position.quantity
+        # Single-entry profile: a filled entry can only have partial closes
+        # appended after its own open. Reuse that authenticated ledger rather
+        # than adding another mutable field to the durable checkpoint.
+        for closed in reversed(self._closed):
+            if closed.exit_bar < position.bar:
+                break
+            if closed.entry_bar != position.bar or closed.entry_id != position.id:
+                continue
+            if closed.exit_bar == position.bar:
+                # Historical same-bar identity is not explicit in this ledger.
+                raise PineBrokerError("percent exit after a same-bar close of its entry is unsupported")
+            initial += closed.quantity
+        return initial * rate / D(100)
 
     def _relative_exit_level(self, position, absolute, ticks, *, target, version):
         """Resolve unambiguous resting alternatives without consulting future bars."""

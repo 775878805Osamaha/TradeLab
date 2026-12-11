@@ -197,7 +197,186 @@ static PyObject *decode_graph_tape(PyObject *self, PyObject *args) {
     (void)self;
     return decode_impl(args,1);
 }
+/* Trusted graph -> existing TLRBN002 wire. Nothing is read from disk here. */
+typedef struct { unsigned char *p; size_t n, cap; } Lane;
+typedef struct {
+    Cursor control;
+    Lane tokens, floats, ints, text;
+    size_t limit;
+    unsigned edges;
+    PyObject *dict;
+} Encoder;
+
+static int reserve_wire(Encoder *e, Lane *l, size_t count) {
+    const size_t used = HEAD + e->tokens.n + e->floats.n + e->ints.n + e->text.n;
+    if (used > e->limit || count > e->limit - used) {
+        fail(&e->control,"binary checkpoint exceeds bounds"); return -1;
+    }
+    size_t need=l->n+count;
+    if (need>l->cap) {
+        size_t cap = l->cap ? l->cap : 256;
+        while (cap < need) cap *= 2;
+        if (cap > e->limit) cap=e->limit;
+        unsigned char *p=PyMem_Realloc(l->p,cap);
+        if (!p) { PyErr_NoMemory(); return -1; }
+        l->p=p; l->cap=cap;
+    }
+    return 0;
+}
+static void putword(unsigned char *b, uint32_t w) {
+    for (unsigned k=0;k<4;++k) b[k]=(unsigned char)(w>>(8*k));
+}
+static int pushword(Encoder *e,Lane *l,uint32_t w) {
+    if (reserve_wire(e,l,4)<0) return -1;
+    putword(l->p+l->n,w); l->n+=4; return 0;
+}
+static int pushwide(Encoder *e,Lane *l,uint64_t w) {
+    if (reserve_wire(e,l,8)<0) return -1;
+    putword(l->p+l->n,(uint32_t)w); putword(l->p+l->n+4,(uint32_t)(w>>32));
+    l->n+=8; return 0;
+}
+static int pushfloat(Encoder *e,PyObject *x) {
+    double value=PyFloat_AS_DOUBLE(x);
+    if (!isfinite(value)) { fail(&e->control,"nonfinite binary checkpoint float"); return -1; }
+    uint64_t bits; memcpy(&bits,&value,8);
+    return pushwide(e,&e->floats,bits);
+}
+
+static int encode_poll(Encoder *e) {
+    if (PyErr_CheckSignals()<0) return -1;
+    return checkpoint(&e->control);
+}
+
+static int encode_value(Encoder *e,PyObject *v,unsigned depth) {
+    if (++e->edges>MAX_VALUES) goto bounds;
+    if (!(e->edges & 1023U) && encode_poll(e)<0) return -1;
+    uint32_t op=0, arg=0;
+    if (PyList_CheckExact(v)) {
+        Py_ssize_t n=PyList_GET_SIZE(v);
+        if (depth>=MAX_DEPTH || n>MAX_VALUES-e->edges) goto bounds;
+        if (n==1 && PyLong_CheckExact(PyList_GET_ITEM(v,0))) {
+            int overflow;
+            long long w=PyLong_AsLongLongAndOverflow(PyList_GET_ITEM(v,0),&overflow);
+            if (PyErr_Occurred()) return -1;
+            if (!overflow && w>=0 && w<MAX_REF) {
+                ++e->edges;
+                return pushword(e,&e->tokens,((uint32_t)REF<<28)|(uint32_t)w);
+            }
+        }
+        if (n>=16 && PyFloat_CheckExact(PyList_GET_ITEM(v,0))) {
+            Py_ssize_t i=1;
+            while (i<n && PyFloat_CheckExact(PyList_GET_ITEM(v,i))) {
+                if (!(i & 4095) && PyErr_CheckSignals()<0) return -1;
+                ++i;
+            }
+            if (i==n) {
+                if (pushword(e,&e->tokens,((uint32_t)F64S<<28)|(uint32_t)n)<0) return -1;
+                for (i=0;i<n;++i) {
+                    if (!(i & 4095) && encode_poll(e)<0) return -1;
+                    PyObject *x=PyList_GetItem(v,i);
+                    if (!x) return -1;
+                    if (!PyFloat_CheckExact(x)) goto bounds;
+                    if (pushfloat(e,x)<0) return -1;
+                }
+                e->edges+=(unsigned)n;
+                return 0;
+            }
+        }
+        if (pushword(e,&e->tokens,((uint32_t)LIST<<28)|(uint32_t)n)<0) return -1;
+        for (Py_ssize_t i=0;i<n;++i) {
+            PyObject *item=PyList_GetItem(v,i);
+            if (!item) return -1;
+            Py_INCREF(item);
+            int rc=encode_value(e,item,depth+1);
+            Py_DECREF(item);
+            if (rc<0) return -1;
+        }
+        return 0;
+    } else if (PyLong_CheckExact(v)) {
+        int overflow;
+        long long w=PyLong_AsLongLongAndOverflow(v,&overflow);
+        if (PyErr_Occurred()) return -1;
+        if (overflow) goto bounds;
+        uint64_t zigzag=((uint64_t)w<<1) ^ (w<0 ? UINT64_MAX : 0);
+        if (zigzag<=0x0fffffffU) { op=SINT; arg=(uint32_t)zigzag; }
+        else { op=I64; if (pushwide(e,&e->ints,(uint64_t)w)<0) return -1; }
+    } else if (PyFloat_CheckExact(v)) {
+        op=F64;
+        if (pushfloat(e,v)<0) return -1;
+    } else if (PyUnicode_CheckExact(v)) {
+        op=TEXT;
+        if (PyUnicode_GET_LENGTH(v)>MAX_STRING) goto bounds;
+        PyObject *seen=PyDict_GetItemWithError(e->dict,v);
+        if (seen) { arg=(uint32_t)PyLong_AsUnsignedLong(seen); }
+        else {
+            if (PyErr_Occurred()) return -1;
+            arg=(uint32_t)PyDict_Size(e->dict);
+            if (arg>=MAX_DICT) goto bounds;
+            PyObject *index=PyLong_FromUnsignedLong(arg);
+            if (!index) return -1;
+            int rc=PyDict_SetItem(e->dict,v,index); Py_DECREF(index);
+            if (rc<0) return -1;
+            PyObject *utf=PyUnicode_AsEncodedString(v,"utf-8","surrogatepass");
+            if (!utf) return -1;
+            size_t size=(size_t)PyBytes_GET_SIZE(utf);
+            if (reserve_wire(e,&e->text,4+size)<0) { Py_DECREF(utf); return -1; }
+            putword(e->text.p+e->text.n,(uint32_t)size);
+            if (size) memcpy(e->text.p+e->text.n+4,PyBytes_AS_STRING(utf),size);
+            e->text.n+=4+size;
+            Py_DECREF(utf);
+        }
+    } else if (v==Py_None || PyBool_Check(v)) {
+        op=CONST; arg=v==Py_None?0:v==Py_True?1:2;
+    } else goto bounds;
+    return pushword(e,&e->tokens,(op<<28)|arg);
+bounds:
+    fail(&e->control,"invalid graph or binary checkpoint size, depth or value bound");
+    return -1;
+}
+
+static PyObject *encode(PyObject *self,PyObject *args) {
+    (void)self;
+    Encoder e={0};
+    PyObject *graph,*result=NULL;
+    Py_ssize_t limit;
+    if (!PyArg_ParseTuple(args,"OnOO",&graph,&limit,&e.control.error,&e.control.check)) return NULL;
+    if (!PyExceptionClass_Check(e.control.error) ||
+            (e.control.check!=Py_None && !PyCallable_Check(e.control.check)) ||
+            limit<HEAD || limit>64*1024*1024 || sizeof(double)!=8 ||
+            DBL_MANT_DIG!=53 || sizeof(long long)!=8) {
+        PyErr_SetString(PyExc_ValueError,"invalid native checkpoint encoder configuration"); return NULL;
+    }
+    e.limit=(size_t)limit;
+    e.dict=PyDict_New();
+    if (!e.dict) return NULL;
+    if (encode_poll(&e)<0 || encode_value(&e,graph,0)<0 || encode_poll(&e)<0)
+        goto done;
+    const size_t size=HEAD+e.tokens.n+e.floats.n+e.ints.n+e.text.n;
+    result=PyBytes_FromStringAndSize(NULL,(Py_ssize_t)size);
+    if (result) {
+        unsigned char *out=(unsigned char *)PyBytes_AS_STRING(result);
+        memcpy(out,"TLRBN002",8);
+        putword(out+8,(uint32_t)(e.tokens.n/4));
+        putword(out+12,(uint32_t)(e.floats.n/8));
+        putword(out+16,(uint32_t)(e.ints.n/8));
+        putword(out+20,(uint32_t)PyDict_Size(e.dict));
+        putword(out+24,(uint32_t)e.text.n);
+        size_t pos=HEAD;
+        const Lane *lanes[]={&e.tokens,&e.floats,&e.ints,&e.text};
+        for (unsigned i=0;i<4;++i) {
+            if (lanes[i]->n) memcpy(out+pos,lanes[i]->p,lanes[i]->n);
+            pos+=lanes[i]->n;
+        }
+    }
+done:
+    Py_DECREF(e.dict);
+    PyMem_Free(e.tokens.p); PyMem_Free(e.floats.p);
+    PyMem_Free(e.ints.p); PyMem_Free(e.text.p);
+    return result;
+}
+
 static PyMethodDef methods[]={
+    {"encode",encode,METH_VARARGS,"Encode the data-only TLRBN002 token tape."},
     {"decode",decode,METH_VARARGS,NULL},
     {"decode_graph_tape",decode_graph_tape,METH_VARARGS,
        "Decode an authenticated tape for immediate read-only graph restoration."},

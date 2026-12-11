@@ -15,7 +15,7 @@ from pathlib import Path
 from random import Random
 from resource import RUSAGE_SELF, getrusage
 import sys
-from time import perf_counter, process_time
+from time import perf_counter, process_time, thread_time
 
 from pine_replay_acceptance import load_ahv
 from pine_replay_checkpoint import capture
@@ -346,6 +346,49 @@ def seek(args):
             "trace": traces}
 
 
+def _build_with_diagnostics(args):
+    """Build-only lab adapter. Does not change the signed format or its validation."""
+    import tempfile
+    from unittest.mock import patch
+    import pine_replay_checkpoint_segments as segments
+    from pine_replay_checkpoint_codec import check_cancelled
+
+    samples = {}
+    def timed(name, function):
+        metric = samples.setdefault(name, [0, 0.0, 0.0])
+        def wrapped(*positional, **keywords):
+            start, cpu = perf_counter(), thread_time()
+            try:
+                return function(*positional, **keywords)
+            finally:
+                metric[0] += 1
+                metric[1] += perf_counter() - start
+                metric[2] += thread_time() - cpu
+        return wrapped
+
+    with ExitStack() as stack:
+        if args.native_encode:
+            from replay_lab.termux_native_tape import _compile
+            source = Path(__file__).with_name("replay_lab") / "native_tape.c"
+            destination = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+            native = _compile(source, destination, host_smoke=True)
+            def encode(graph, limit, *, cancelled=None):
+                return native.encode(graph, limit, CheckpointError,
+                                     None if cancelled is None else lambda: check_cancelled(cancelled))
+            stack.enter_context(patch.object(segments, "encode_binary", encode))
+        if args.profile_pack:
+            for name in ("encode_binary", "compress", "_index_base_chunks", "_delta_against_chunks"):
+                stack.enter_context(patch.object(segments, name, timed(name, getattr(segments, name))))
+            owner = segments.ReplayCheckpointSegmentStore
+            for name in ("_write_atomic", "_known_packs", "_manifest", "_read_at"):
+                stack.enter_context(patch.object(owner, name, timed(name, getattr(owner, name))))
+        result = build(args)
+    return result | {"encoder": "native_lab" if args.native_encode else "python",
+                     "pack_profile_cumulative": {
+                         name: dict(calls=n, wall_seconds=wall, thread_cpu_seconds=cpu)
+                         for name, (n, wall, cpu) in samples.items()}}
+
+
 if __name__ == "__main__":
     parser = ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -361,6 +404,10 @@ if __name__ == "__main__":
             command.add_argument("--seed", type=int, default=1910284519)
         if action == "build":
             command.add_argument("--stride", choices=SPACINGS, type=int, required=True)
+            command.add_argument("--native-encode", action="store_true",
+                                 help="compile the local lab-only C encoder; binary layouts only")
+            command.add_argument("--profile-pack", action="store_true",
+                                 help="add cumulative CPU and wall measurements by pack operation")
         elif action == "seek":
             command.add_argument("--oracle", type=Path, required=True)
             command.add_argument("--new-oracle", type=Path)
@@ -374,4 +421,6 @@ if __name__ == "__main__":
             command.add_argument("--layout", action="append", required=True,
                                  choices=[f"{spacing}:{kind}" for spacing in SPACINGS for kind in ("delta", "full", "binary-delta", "binary-full", "binary-dense")])
     args = parser.parse_args()
-    print(json.dumps({"build": build, "oracle": oracle, "seek": seek, "sweep": sweep}[args.command](args), sort_keys=True))
+    if args.command == "build" and args.native_encode and not args.mode.startswith("binary-"):
+        parser.error("--native-encode requires a binary layout")
+    print(json.dumps({"build": _build_with_diagnostics, "oracle": oracle, "seek": seek, "sweep": sweep}[args.command](args), sort_keys=True))

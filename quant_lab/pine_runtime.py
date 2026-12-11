@@ -1231,7 +1231,7 @@ class PineRuntime:
                 if broker is None:
                     raise t.error("strategy emulator unavailable")
                 names={"entry":("id","direction","qty","limit","stop"),
-                       "order":("id","direction","qty","limit","stop","oca_name","oca_type"),"exit":("id","from_entry","qty","stop","limit","trail_price","trail_points","trail_offset","profit","loss"),"close":("id","qty","immediately"),
+                       "order":("id","direction","qty","limit","stop","oca_name","oca_type"),"exit":("id","from_entry","qty","stop","limit","trail_price","trail_points","trail_offset","profit","loss","qty_percent"),"close":("id","qty","immediately"),
                        "close_all":("immediately",),"cancel":("id",),"cancel_all":()}[k]
                 required={"entry":2,"order":2,"exit":2,"close":1,"cancel":1,"close_all":0,"cancel_all":0}[k]
                 args,kws=args_values(e.args,t)

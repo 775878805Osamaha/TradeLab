@@ -152,6 +152,7 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
     started = asyncio.get_running_loop().time()
     opened = None
     wire_failure_fence = None
+    initial_watermarks = {s: g.last_published_sequence for s, g in gates.items()}
 
     def revoke_all():
         for gate in gates.values():
@@ -177,14 +178,25 @@ async def combined_hold(gates, seconds, *, connect, snapshot, blocked, clock=ms_
         nonlocal wire_failure_fence
         try:
             await pump_frames(wire)
-        except Exception:
+        except Exception as exc:
             # There may be buffered receives ready in the same event-loop
             # turn. Neither they nor a new repair generation may publish
             # after we observe a terminal shared receive/protocol error.
             revoke_all()
+            # Keep only the close code; reason strings may contain
+            # unrelated/private transport text.
+            def close_code(direction):
+                code = getattr(getattr(exc, direction, None), "code", None)
+                return int(code) if isinstance(code, int) and 1000 <= code <= 4999 else None
             wire_failure_fence = {
+                "remote_close_code": close_code("rcvd"),
+                "local_close_code": close_code("sent"),
                 "offset_ms": round((asyncio.get_running_loop().time() - started) * 1000, 3),
                 "watermarks": {s: g.last_published_sequence for s, g in gates.items()},
+                "published_this_wire": {
+                    s: g.last_published_sequence is not None
+                    and g.last_published_sequence != initial_watermarks[s]
+                    for s, g in gates.items()},
                 "all_quotes_revoked": all(g.quote(now_ms=clock()) is None for g in gates.values()),
             }
             raise

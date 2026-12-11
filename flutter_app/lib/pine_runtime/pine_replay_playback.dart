@@ -1,9 +1,16 @@
 import 'dart:async';
+import 'dart:collection';
 
 /// Minimum interface of an already-opened, private causal replay worker.
 abstract interface class PineReplayPlaybackWorker {
   Future<Map<String, Object?>> seek(int cursor);
   Future<void> dispose();
+}
+
+/// Real transports can prepare the immutable frame off the UI isolate without
+/// changing the small in-memory worker contract or the causal selection fence.
+abstract interface class PineReplayPreparedFrameWorker {
+  Future<PineReplayPlaybackFrame> seekFrame(int cursor, int length);
 }
 
 /// The host owns the immutable feed/inputs for this binding and creates a
@@ -48,6 +55,39 @@ final class PineReplayPlaybackFrame {
     int target,
     int length,
     Map<String, Object?> reply,
+  ) => _checked(target, length, reply, _freezeMap);
+
+  /// Seals decoder-owned JSON in place to avoid a second backing tree. Callers
+  /// must have exclusive ownership of every container, as with fresh JSON.
+  static PineReplayPlaybackFrame fromOwnedJsonReply(
+    int target,
+    int length,
+    Map<String, Object?> reply,
+  ) => _checked(target, length, reply, _sealOwnedMap);
+
+  static Map<String, Object?> _sealOwnedMap(Map<String, Object?> map) {
+    // Value replacement preserves keys and their insertion order. Views and
+    // all descendant views escape; the mutable backing containers do not.
+    map.updateAll((_, value) => _sealOwned(value));
+    return UnmodifiableMapView(map);
+  }
+
+  static Object? _sealOwned(Object? value) {
+    if (value is Map<String, Object?>) return _sealOwnedMap(value);
+    if (value is List<Object?>) {
+      for (var i = 0; i < value.length; i++) {
+        value[i] = _sealOwned(value[i]);
+      }
+      return UnmodifiableListView(value);
+    }
+    return value;
+  }
+
+  static PineReplayPlaybackFrame _checked(
+    int target,
+    int length,
+    Map<String, Object?> reply,
+    Map<String, Object?> Function(Map<String, Object?>) seal,
   ) {
     final frame = reply['frame'];
     final drawings = reply['drawings'];
@@ -59,11 +99,7 @@ final class PineReplayPlaybackFrame {
         drawings is! Map<String, Object?>) {
       throw const FormatException('Unpublishable Replay frame');
     }
-    return PineReplayPlaybackFrame._(
-      target,
-      _freezeMap(frame),
-      _freezeMap(drawings),
-    );
+    return PineReplayPlaybackFrame._(target, seal(frame), seal(drawings));
   }
 }
 
@@ -144,8 +180,10 @@ final class PineReplayPlayback {
     final owned = _worker;
     _worker = null;
     // Start actual shutdown now, then fence any replacement until it returns.
-    final closing = _quietClose(owned);
-    _retired = Future.wait<void>([_retired, closing]).then<void>((_) {});
+    if (owned != null) {
+      final closing = _quietClose(owned);
+      _retired = Future.wait<void>([_retired, closing]).then<void>((_) {});
+    }
   }
 
   Future<void> _work() async {
@@ -169,13 +207,24 @@ final class PineReplayPlayback {
             }
             _worker = candidate;
           }
-          final reply = await _worker!.seek(target);
+          final worker = _worker!;
+          final PineReplayPlaybackFrame frame;
+          if (worker is PineReplayPreparedFrameWorker) {
+            frame = await (worker as PineReplayPreparedFrameWorker).seekFrame(
+              target,
+              binding.length,
+            );
+          } else {
+            final reply = await worker.seek(target);
+            if (_closed || revision != _revision || _pending != null) continue;
+            frame = PineReplayPlaybackFrame.fromReply(
+              target,
+              binding.length,
+              reply,
+            );
+          }
           if (_closed || revision != _revision || _pending != null) continue;
-          _frame = PineReplayPlaybackFrame.fromReply(
-            target,
-            binding.length,
-            reply,
-          );
+          _frame = frame;
           _failed = false;
           _onChanged();
         } on Object {
