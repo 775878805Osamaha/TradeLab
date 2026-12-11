@@ -56,10 +56,7 @@ void main() {
           Offset(169, 140),
           Offset(207, 140),
         ];
-        final gesture = await tester.startGesture(
-          points.first,
-          timeStamp: const Duration(milliseconds: 9),
-        );
+        final gesture = await tester.startGesture(points.first);
         for (var i = 1; i < points.length; i++) {
           await gesture.moveTo(
             points[i],
