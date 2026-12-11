@@ -58,4 +58,30 @@ void main() {
         service.create('ع' * 32769), throwsA(isA<PlatformException>()));
     await expectLater(service.create('one\u0000two'), throwsFormatException);
   });
+  test('rejects an invalid bridge response on both import and export',
+      () async {
+    messenger.setMockMethodCallHandler(channel, (_) async => {'unexpected': 1});
+    final protocol = throwsA(isA<PlatformException>().having(
+      (error) => error.code,
+      'code',
+      'PINE_FILE_PROTOCOL',
+    ));
+    await expectLater(service.open(), protocol);
+    await expectLater(service.create(source), protocol);
+  });
+
+  test('a provider read-back failure never becomes a successful export',
+      () async {
+    messenger.setMockMethodCallHandler(channel, (_) async {
+      throw PlatformException(code: 'PINE_EXPORT_NOT_VERIFIED');
+    });
+    await expectLater(
+      service.create(source),
+      throwsA(isA<PlatformException>().having(
+        (error) => error.code,
+        'code',
+        'PINE_EXPORT_NOT_VERIFIED',
+      )),
+    );
+  });
 }

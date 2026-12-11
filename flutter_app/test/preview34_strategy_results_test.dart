@@ -47,7 +47,7 @@ void main() {
     expect(find.text('مختبر الاستراتيجية'), findsOneWidget);
     expect(find.text('لا توجد استراتيجية مُشغّلة على هذا الشارت.'),
         findsOneWidget);
-    expect(find.byType(TabBar), findsNothing);
+    expect(find.byKey(const ValueKey('strategy-view-0')), findsNothing);
 
     await tester
         .pumpWidget(_subject([PineWorkspaceLane(_paper, error: 'internal')]));
@@ -56,7 +56,7 @@ void main() {
     expect(
         find.text('No confirmed simulation results to show.'), findsOneWidget);
     expect(find.text('internal'), findsNothing);
-    expect(find.byType(TabBar), findsNothing);
+    expect(find.byKey(const ValueKey('strategy-view-0')), findsNothing);
   });
 
   testWidgets('validated native strategy separates report views and rewinds', (
@@ -101,17 +101,19 @@ void main() {
     await tester.pumpWidget(_subject(lanes));
     await tester.pumpAndSettle();
     expect(find.text('Realized net profit'), findsOneWidget);
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.byType(ChoiceChip), findsNothing);
     expect(find.byKey(const ValueKey('strategy-equity-trace')), findsNothing);
 
-    await tester.tap(find.widgetWithText(Tab, 'Equity'));
+    await tester.tap(find.byKey(const ValueKey('strategy-view-1')));
     await tester.pumpAndSettle();
     expect(find.text('Confirmed closes: 4'), findsOneWidget);
     expect(find.byKey(const ValueKey('strategy-equity-trace')), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(Tab, 'Trades & fills'));
+    await tester.tap(find.byKey(const ValueKey('strategy-view-2')));
     await tester.pumpAndSettle();
     expect(find.text('1–1 / 1'), findsOneWidget);
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Order fills'));
+    await tester.tap(find.byKey(const ValueKey('strategy-ledger-kind-1')));
     await tester.pumpAndSettle();
     expect(find.text('1–2 / 2'), findsOneWidget);
 

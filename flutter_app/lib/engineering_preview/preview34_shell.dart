@@ -449,6 +449,63 @@ class _Preferences extends StatelessWidget {
   final ValueChanged<bool> onDark;
   final Locale locale;
   final ValueChanged<Locale> onLocale;
+  Future<void> _selectTheme(BuildContext context) async {
+    final selection = await showPreviewPanel<bool>(
+        context,
+        previewLabel(context, 'المظهر', 'Appearance'),
+        Builder(
+            builder: (panel) => Column(children: [
+                  for (final choice in [false, true])
+                    PreviewRow(
+                      key: ValueKey('preview34-theme-$choice'),
+                      title: choice
+                          ? previewLabel(panel, 'داكن', 'Dark')
+                          : previewLabel(panel, 'فاتح', 'Light'),
+                      trailing: dark == choice
+                          ? Padding(
+                              padding:
+                                  const EdgeInsetsDirectional.only(end: 16),
+                              child: Text(
+                                  previewLabel(panel, 'الحالي', 'Current'),
+                                  style: TextStyle(
+                                      color: PreviewPalette.of(panel).accent,
+                                      fontSize: 11)))
+                          : null,
+                      onTap: () => Navigator.pop(panel, choice),
+                    ),
+                ])));
+    if (context.mounted && selection != null && selection != dark)
+      onDark(selection);
+  }
+
+  Future<void> _selectLanguage(BuildContext context) async {
+    final selection = await showPreviewPanel<String>(
+        context,
+        previewLabel(context, 'لغة العرض', 'Display language'),
+        Builder(
+            builder: (panel) => Column(children: [
+                  for (final option in [('ar', 'العربية'), ('en', 'English')])
+                    PreviewRow(
+                      key: ValueKey('preview34-lang-${option.$1}'),
+                      title: option.$2,
+                      trailing: option.$1 == locale.languageCode
+                          ? Padding(
+                              padding:
+                                  const EdgeInsetsDirectional.only(end: 16),
+                              child: Text(
+                                  previewLabel(panel, 'الحالية', 'Current'),
+                                  style: TextStyle(
+                                      color: PreviewPalette.of(panel).accent,
+                                      fontSize: 11)))
+                          : null,
+                      onTap: () => Navigator.pop(panel, option.$1),
+                    ),
+                ])));
+    if (context.mounted &&
+        selection != null &&
+        selection != locale.languageCode) onLocale(Locale(selection));
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = (String ar, String en) => previewLabel(context, ar, en);
@@ -462,20 +519,20 @@ class _Preferences extends StatelessWidget {
           ),
         ),
         PreviewRow(
+          key: const ValueKey('preview34-theme-choice'),
           title: l('المظهر', 'Appearance'),
           subtitle: dark ? l('داكن', 'Dark') : l('فاتح', 'Light'),
-          onTap: () => onDark(!dark),
+          onTap: () => unawaited(_selectTheme(context)),
           trailing: PreviewAction(
-            label: l('تبديل المظهر', 'Toggle appearance'),
-            icon: dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
-            onPressed: () => onDark(!dark),
-          ),
+              label: l('تغيير المظهر', 'Change appearance'),
+              icon: dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+              onPressed: () => unawaited(_selectTheme(context))),
         ),
         PreviewRow(
-          title: l('اللغة', 'Language'),
+          key: const ValueKey('preview34-language-choice'),
+          title: l('لغة العرض', 'Display language'),
           subtitle: locale.languageCode == 'ar' ? 'العربية' : 'English',
-          onTap: () =>
-              onLocale(Locale(locale.languageCode == 'ar' ? 'en' : 'ar')),
+          onTap: () => unawaited(_selectLanguage(context)),
         ),
         PreviewRow(
           key: const ValueKey('preview34-account'),

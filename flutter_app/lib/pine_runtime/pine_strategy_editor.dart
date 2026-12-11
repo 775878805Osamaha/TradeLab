@@ -218,8 +218,20 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                 'يتجاوز كود Pine حد 64 KiB.',
                 'Pine source exceeds 64 KiB.'
               ),
+            'PINE_FILE_PROTOCOL' => (
+                'لم يرجع منتقي الملفات نتيجة صالحة.',
+                'The file picker returned an invalid result.'
+              ),
+            'PINE_FILE_PERMISSION' => (
+                'لم يسمح مزوّد الملفات بقراءة الملف. اختر ملفًا آخر.',
+                'The document provider denied reading this file. Choose another file.'
+              ),
+            'PINE_EXPORT_NOT_VERIFIED' => (
+                'تعذّر التحقق من الملف بعد الحفظ. قد يوجد ملف ناقص في الموقع المحدد.',
+                'The new file could not be verified. An incomplete file may remain in the selected location.'
+              ),
             'PINE_FILE_TYPE' => (
-                'اختر اسم ملف ينتهي بـ .pine.',
+                'اختر اسم ملف ينتهي بـ \u2066.pine\u2069.',
                 'Choose a file name ending in .pine.'
               ),
             'PINE_INVALID_SOURCE' => (
@@ -345,12 +357,12 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                   key: const ValueKey('pine-source-open-file'),
                   value: _PineSourceTransfer.openFile,
                   child: Text(previewLabel(
-                      context, 'استيراد ملف .pine', 'Import .pine file')),
+                      context, 'استيراد ملف \u2066.pine\u2069', 'Import .pine file')),
                 ),
                 PopupMenuItem(
                   key: const ValueKey('pine-source-create-file'),
                   value: _PineSourceTransfer.createFile,
-                  child: Text(previewLabel(context, 'حفظ كملف .pine جديد',
+                  child: Text(previewLabel(context, 'حفظ كملف \u2066.pine\u2069 جديد',
                       'Save as new .pine file')),
                 ),
               ],

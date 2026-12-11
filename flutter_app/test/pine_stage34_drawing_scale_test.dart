@@ -5,6 +5,68 @@ import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
+  test(
+      'named Fibonacci levels affect market-price projection, not anchor identity',
+      () {
+    final levels = PineWitnessFibLevels(
+      [0, .2, .4, .55, .65, .8, 1.2],
+      ['', '', '', 'Desk', '', '', 'Extension'],
+    );
+    const first = (openUtcMs: 0, price: 100.0);
+    const last = (openUtcMs: 60000, price: 200.0);
+    final drawing = const PineWitnessTrend(first, last,
+            kind: PineWitnessDrawingKind.fibonacci)
+        .copyWith(levels: levels);
+    const scale =
+        ChartPriceScale(50, 250, 260, logarithmic: true, inverted: true);
+    final named = drawing
+        .fibonacci(const Offset(12, 40), const Offset(60, 60), scale)
+        .singleWhere((slot) => slot.name == 'Desk');
+    expect(named.price, closeTo(155, 1e-10));
+    expect(named.from.dy, closeTo(scale.y(155), 1e-10));
+    expect(drawing.first, first);
+    expect(drawing.last, last);
+    expect(
+        () => PineWitnessFibLevels([0, 0, .4, .55, .65, .8, 1], levels.names),
+        throwsFormatException);
+    expect(
+        () => PineWitnessFibLevels(
+            [0, .2, .4, .55, .65, .8, 1.2], ['', '', '', '\u202e', '', '', '']),
+        throwsFormatException);
+  });
+
+  test('whole channel translation is ordinal, atomic and retains style', () {
+    const channel = PineWitnessTrend(
+      (openUtcMs: 0, price: 100),
+      (openUtcMs: 60000, price: 125),
+      channelAnchor: (openUtcMs: 300000, price: 160),
+      kind: PineWitnessDrawingKind.channel,
+      pattern: PineWitnessLinePattern.dotted,
+    );
+    const times = [0, 60000, 300000, 360000];
+    const scale =
+        ChartPriceScale(75, 275, 200, logarithmic: true, inverted: true);
+    final moved =
+        channel.translated(times, scale, barDelta: 1, verticalPixels: 20)!;
+    expect(moved.first.openUtcMs, 60000);
+    expect(moved.last.openUtcMs, 300000);
+    expect(moved.channelAnchor!.openUtcMs, 360000);
+    expect(moved.pattern, PineWitnessLinePattern.dotted);
+    for (final (before, after) in [
+      (channel.first, moved.first),
+      (channel.last, moved.last),
+      (channel.channelAnchor!, moved.channelAnchor!),
+    ]) {
+      expect(scale.y(after.price) - scale.y(before.price), closeTo(20, 1e-9));
+    }
+    expect(channel.translated(times, scale, barDelta: 2, verticalPixels: 20),
+        isNull);
+    expect(
+        channel.translated(times.take(2).toList(), scale,
+            barDelta: 0, verticalPixels: 20),
+        isNull);
+  });
+
   test('three-point channel projects both rails and fences the third anchor',
       () {
     const drawing = PineWitnessTrend(

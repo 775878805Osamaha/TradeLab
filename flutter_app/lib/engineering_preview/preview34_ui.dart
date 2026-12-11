@@ -250,81 +250,159 @@ class PreviewRow extends StatelessWidget {
   }
 }
 
-/// Uses a real route, system back and keyboard insets. No simulated motion.
+/// Owned sheet chrome. Flutter supplies focus, back and accessibility only.
 Future<T?> showPreviewPanel<T>(
   BuildContext context,
   String title,
   Widget child,
-) =>
-    showModalBottomSheet<T>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: PreviewPalette.of(context).surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(12)),
-      ),
-      builder: (context) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: .62,
-        minChildSize: .36,
-        maxChildSize: .94,
-        builder: (context, scroll) {
-          final p = PreviewPalette.of(context);
-          return Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.viewInsetsOf(context).bottom,
-            ),
-            child: SafeArea(
-              top: false,
-              child: CustomScrollView(
-                controller: scroll,
-                slivers: [
-                  SliverToBoxAdapter(
-                      child: Center(
-                          child: Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 4),
-                    child: DecoratedBox(
-                        decoration: BoxDecoration(
-                            color: p.line,
-                            borderRadius: BorderRadius.circular(4)),
-                        child: const SizedBox(width: 32, height: 4)),
-                  ))),
-                  SliverToBoxAdapter(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Padding(
-                            padding:
-                                const EdgeInsetsDirectional.only(start: 16),
-                            child: Text(
-                              title,
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: p.ink,
-                              ),
-                            ),
+) {
+  final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+  final barrier = MaterialLocalizations.of(context).modalBarrierDismissLabel;
+  return Navigator.of(context).push<T>(_PreviewPanelRoute<T>(
+    title: title,
+    child: child,
+    barrier: barrier,
+    reducedMotion: reduced,
+  ));
+}
+
+class _PreviewPanelRoute<T> extends PopupRoute<T> {
+  _PreviewPanelRoute(
+      {required this.title,
+      required this.child,
+      required this.barrier,
+      required this.reducedMotion});
+  final String title, barrier;
+  final Widget child;
+  final bool reducedMotion;
+
+  @override
+  bool get barrierDismissible => true;
+  @override
+  String get barrierLabel => barrier;
+  @override
+  Color get barrierColor => const Color(0x7309152a);
+  @override
+  Duration get transitionDuration =>
+      reducedMotion ? Duration.zero : const Duration(milliseconds: 180);
+  @override
+  Duration get reverseTransitionDuration =>
+      reducedMotion ? Duration.zero : const Duration(milliseconds: 140);
+  @override
+  Widget buildTransitions(BuildContext context, Animation<double> animation,
+          Animation<double> secondaryAnimation, Widget child) =>
+      reducedMotion
+          ? child
+          : SlideTransition(
+              position: animation
+                  .drive(CurveTween(curve: Curves.easeOutCubic))
+                  .drive(Tween<Offset>(
+                      begin: const Offset(0, .8), end: Offset.zero)),
+              child: child,
+            );
+
+  @override
+  Widget buildPage(BuildContext context, Animation<double> animation,
+      Animation<double> secondaryAnimation) {
+    final p = PreviewPalette.of(context);
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 540),
+            child: DraggableScrollableSheet(
+              expand: false,
+              initialChildSize: .62,
+              minChildSize: .36,
+              maxChildSize: .94,
+              snap: !reducedMotion,
+              snapSizes: const [.62],
+              shouldCloseOnMinExtent: false,
+              builder: (panel, scroll) => Semantics(
+                scopesRoute: true,
+                explicitChildNodes: true,
+                namesRoute: true,
+                label: title,
+                child: DecoratedBox(
+                  key: const ValueKey('preview34-panel-frame'),
+                  decoration: BoxDecoration(
+                      color: p.surface,
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(14)),
+                      border: Border(top: BorderSide(color: p.line))),
+                  child: ClipRRect(
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(14)),
+                    child: Material(
+                        type: MaterialType.transparency,
+                        child: SafeArea(
+                          top: false,
+                          child: CustomScrollView(
+                            controller: scroll,
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
+                            slivers: [
+                              SliverToBoxAdapter(
+                                  child: Center(
+                                      child: Padding(
+                                padding:
+                                    const EdgeInsets.only(top: 9, bottom: 3),
+                                child: SizedBox(
+                                    width: 38,
+                                    height: 4,
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                          color: p.muted.withAlpha(117),
+                                          borderRadius:
+                                              BorderRadius.circular(4)),
+                                    )),
+                              ))),
+                              SliverToBoxAdapter(
+                                  child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                    border: Border(
+                                        bottom: BorderSide(color: p.line))),
+                                child: Row(children: [
+                                  Expanded(
+                                      child: Padding(
+                                          padding:
+                                              const EdgeInsetsDirectional.only(
+                                                  start: 16),
+                                          child: Text(title,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                  fontSize: 16,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: p.ink)))),
+                                  PreviewAction(
+                                    label:
+                                        previewLabel(panel, 'إغلاق', 'Close'),
+                                    icon: Icons.close,
+                                    onPressed: () => Navigator.pop(panel),
+                                  ),
+                                ]),
+                              )),
+                              SliverToBoxAdapter(child: this.child),
+                            ],
                           ),
-                        ),
-                        PreviewAction(
-                          label: previewLabel(context, 'إغلاق', 'Close'),
-                          icon: Icons.close,
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                      ],
-                    ),
+                        )),
                   ),
-                  SliverToBoxAdapter(child: child),
-                ],
+                ),
               ),
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
+  }
+}
 
-class PreviewSearch extends StatelessWidget {
+class PreviewSearch extends StatefulWidget {
   const PreviewSearch({
     super.key,
     required this.label,
@@ -332,6 +410,18 @@ class PreviewSearch extends StatelessWidget {
   });
   final String label;
   final ValueChanged<String> onChanged;
+  @override
+  State<PreviewSearch> createState() => _PreviewSearchState();
+}
+
+class _PreviewSearchState extends State<PreviewSearch> {
+  final _text = TextEditingController();
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
@@ -341,9 +431,24 @@ class PreviewSearch extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
       ),
       child: TextField(
-        onChanged: onChanged,
+        controller: _text,
+        textInputAction: TextInputAction.search,
+        onChanged: widget.onChanged,
         decoration: InputDecoration(
-          hintText: label,
+          hintText: widget.label,
+          suffixIcon: ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _text,
+            builder: (context, value, child) => value.text.isEmpty
+                ? const SizedBox.shrink()
+                : PreviewAction(
+                    label: previewLabel(context, 'مسح البحث', 'Clear search'),
+                    icon: Icons.close,
+                    onPressed: () {
+                      _text.clear();
+                      widget.onChanged('');
+                    },
+                  ),
+          ),
           hintStyle: TextStyle(color: p.muted),
           border: InputBorder.none,
           enabledBorder: InputBorder.none,

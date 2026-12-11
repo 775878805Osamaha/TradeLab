@@ -168,13 +168,27 @@ Future<void> main() async {
   await picture('TradeLab-watchlist-light');
   await tap(const ValueKey('preview34-tab-2'));
   await picture('TradeLab-settings-light');
+  await tap(const Key('preview34-theme-choice'));
+  await picture('TradeLab-appearance-panel-light');
+  await tap(const Key('preview34-theme-false'));
+  await tap(const Key('preview34-language-choice'));
+  await picture('TradeLab-language-panel-en');
+  await tap(const Key('preview34-lang-en'));
   await tap(const ValueKey('preview34-account'));
   await picture('TradeLab-account-light');
   nav.currentState!.pop();
   await settled();
-  locale.value = const Locale('ar');
-  dark.value = true;
+  await tap(const Key('preview34-theme-choice'));
+  await tap(const Key('preview34-theme-true'));
+  await tap(const Key('preview34-language-choice'));
+  await tap(const Key('preview34-lang-ar'));
   await picture('TradeLab-settings-dark-rtl');
+  await tap(const Key('preview34-theme-choice'));
+  await picture('TradeLab-appearance-panel-dark-rtl');
+  await tap(const Key('preview34-theme-true'));
+  await tap(const Key('preview34-language-choice'));
+  await picture('TradeLab-language-panel-ar');
+  await tap(const Key('preview34-lang-ar'));
   await tap(const ValueKey('preview34-account'));
   await picture('TradeLab-account-dark-rtl');
   nav.currentState!.pop();
@@ -198,6 +212,6 @@ Future<void> main() async {
   await tap(const Key('preview34-fullscreen'));
   await picture('TradeLab-fullscreen-dark-rtl');
   stdout.writeln(
-      'PASS: fifteen images from mounted preview shell, original historical chart rows and clearly labeled synthetic watchlist samples; no Android assertion.');
+      'PASS: nineteen images from mounted preview shell, original historical chart rows and clearly labeled synthetic watchlist samples; no Android assertion.');
   exit(0);
 }

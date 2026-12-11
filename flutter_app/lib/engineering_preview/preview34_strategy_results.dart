@@ -1,9 +1,11 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../pine_runtime/pine_strategy_report.dart';
 import '../pine_runtime/pine_workspace.dart';
+import 'preview34_ui.dart';
 
 Future<void> showPreview34StrategyResults(
   BuildContext context,
@@ -11,18 +13,25 @@ Future<void> showPreview34StrategyResults(
 ) =>
     showModalBottomSheet<void>(
       context: context,
-      showDragHandle: true,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       useSafeArea: true,
       isScrollControlled: true,
-      builder: (_) => FractionallySizedBox(
-        heightFactor: .84,
-        child: Preview34StrategyResults(lanes: lanes),
+      builder: (sheetContext) => FractionallySizedBox(
+        heightFactor: .88,
+        child: Preview34StrategyResults(
+          lanes: lanes,
+          onDismiss: () => Navigator.of(sheetContext).pop(),
+        ),
       ),
     );
 
 class Preview34StrategyResults extends StatefulWidget {
-  const Preview34StrategyResults({super.key, required this.lanes});
+  const Preview34StrategyResults(
+      {super.key, required this.lanes, this.onDismiss});
   final List<PineWorkspaceLane> lanes;
+  final VoidCallback? onDismiss;
 
   @override
   State<Preview34StrategyResults> createState() =>
@@ -51,6 +60,8 @@ Text _sourceText(String value, {TextStyle? style}) =>
 class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
   final _cache = Expando<_VerifiedReport>('validated strategy result');
   String? _selectedId;
+  int _page = 0;
+  bool _picker = false;
 
   _VerifiedReport? _verified(PineWorkspaceLane lane) {
     final run = lane.run;
@@ -84,101 +95,351 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
             lanes.firstOrNull;
     final verified = selected == null ? null : _verified(selected);
     String tr(String ar, String en) => _label(context, ar, en);
-    final theme = Theme.of(context);
-    return DefaultTabController(
-      length: 3,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final p = PreviewPalette.of(context);
+    final type = Theme.of(context).textTheme;
+    final tabs = [
+      tr('نظرة عامة', 'Overview'),
+      tr('حقوق الحساب', 'Equity'),
+      tr('الصفقات والتنفيذات', 'Trades & fills'),
+    ];
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+      child: ColoredBox(
+        color: p.surface,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.onDismiss != null)
+                Center(
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    width: 30,
+                    height: 3,
+                    decoration: BoxDecoration(
+                      color: p.muted,
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            tr('مختبر الاستراتيجية', 'Strategy Tester'),
+                            style: type.titleLarge?.copyWith(
+                              color: p.ink,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            tr(
+                              'محاكاة محلية عند إغلاق الشموع، لا صفقات حقيقية.',
+                              'Local candle-close simulation. No live trades.',
+                            ),
+                            style: type.bodySmall?.copyWith(color: p.muted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (widget.onDismiss case final dismiss?)
+                      PreviewAction(
+                        label: tr('إغلاق النتائج', 'Close results'),
+                        icon: Icons.close,
+                        onPressed: dismiss,
+                      ),
+                  ],
+                ),
+              ),
+              if (selected != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+                  child: lanes.length > 1
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _ResultControl(
+                              key: const ValueKey('strategy-lane-picker'),
+                              label: selected.script.title,
+                              selected: _picker,
+                              onPressed: () =>
+                                  setState(() => _picker = !_picker),
+                            ),
+                            if (_picker)
+                              ConstrainedBox(
+                                constraints:
+                                    const BoxConstraints(maxHeight: 126),
+                                child: ListView(
+                                  shrinkWrap: true,
+                                  children: [
+                                    for (final lane in lanes)
+                                      _ResultControl(
+                                        label: lane.script.title,
+                                        selected: lane.script.id ==
+                                            selected.script.id,
+                                        onPressed: () => setState(() {
+                                          _selectedId = lane.script.id;
+                                          _picker = false;
+                                          _page = 0;
+                                        }),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        )
+                      : Text(
+                          selected.script.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: type.titleSmall?.copyWith(
+                            color: p.ink,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                ),
+              if (verified != null)
+                _ResultRail(
+                  labels: tabs,
+                  selected: _page,
+                  keyPrefix: 'strategy-view',
+                  onSelected: (index) => setState(() => _page = index),
+                ),
+              Expanded(
+                child: verified == null
+                    ? ListView(
+                        padding: const EdgeInsets.all(16),
+                        children: [
+                          _Notice(selected == null
+                              ? tr('لا توجد استراتيجية مُشغّلة على هذا الشارت.',
+                                  'No strategy is running on this chart.')
+                              : tr('لا توجد بيانات محاكاة مؤكدة للعرض.',
+                                  'No confirmed simulation results to show.')),
+                        ],
+                      )
+                    : IndexedStack(
+                        sizing: StackFit.expand,
+                        index: _page,
+                        children: [
+                          Offstage(
+                              offstage: _page != 0, child: _Summary(verified)),
+                          Offstage(
+                            offstage: _page != 1,
+                            child: _Equity(verified.report.equity),
+                          ),
+                          Offstage(
+                            offstage: _page != 2,
+                            child: _LedgerPane(
+                              key: ObjectKey(verified.report),
+                              report: verified.report,
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Geometry/paint is owned by the preview rather than Material's tab theme.
+class _ResultRail extends StatelessWidget {
+  const _ResultRail({
+    required this.labels,
+    required this.selected,
+    required this.keyPrefix,
+    required this.onSelected,
+  });
+  final List<String> labels;
+  final int selected;
+  final String keyPrefix;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    return DecoratedBox(
+      decoration:
+          BoxDecoration(border: Border(bottom: BorderSide(color: p.line))),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 4),
+        child: Row(
+          children: [
+            for (var i = 0; i < labels.length; i++)
+              _ResultControl(
+                key: ValueKey('$keyPrefix-$i'),
+                label: labels[i],
+                selected: selected == i,
+                onPressed: () => onSelected(i),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ResultControl extends StatefulWidget {
+  const _ResultControl({
+    super.key,
+    required this.label,
+    this.selected,
+    required this.onPressed,
+  });
+  final String label;
+  final bool? selected;
+  final VoidCallback? onPressed;
+
+  @override
+  State<_ResultControl> createState() => _ResultControlState();
+}
+
+class _ResultControlState extends State<_ResultControl> {
+  bool _down = false;
+  bool _focus = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    final enabled = widget.onPressed != null;
+    final active = widget.selected == true;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      selected: widget.selected,
+      label: widget.label,
+      onTap: widget.onPressed,
+      child: ExcludeSemantics(
+        child: FocusableActionDetector(
+          enabled: enabled,
+          onShowFocusHighlight: (value) => setState(() => _focus = value),
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+          },
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
+              widget.onPressed?.call();
+              return null;
+            }),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onPressed,
+            onTapDown: enabled ? (_) => setState(() => _down = true) : null,
+            onTapUp: enabled ? (_) => setState(() => _down = false) : null,
+            onTapCancel: enabled ? () => setState(() => _down = false) : null,
+            child: Container(
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: enabled && (active || _down) ? p.layer : null,
+                borderRadius: BorderRadius.circular(6),
+                border:
+                    Border.all(color: _focus ? p.accent : Colors.transparent),
+              ),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: !enabled
+                        ? p.muted
+                        : active
+                            ? p.accent
+                            : p.ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ResultTile extends StatelessWidget {
+  const _ResultTile({required this.title, required this.body, this.trailing});
+  final Widget title, body;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    final type = Theme.of(context).textTheme;
+    return Container(
+      decoration:
+          BoxDecoration(border: Border(bottom: BorderSide(color: p.line))),
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(tr('مختبر الاستراتيجية', 'Strategy Tester'),
-                    style: theme.textTheme.titleLarge),
-                Text(
-                    tr(
-                      'محاكاة محلية عند إغلاق الشموع، لا صفقات حقيقية.',
-                      'Local candle-close simulation. No live trades.',
-                    ),
-                    style: theme.textTheme.bodySmall),
-                if (lanes.length > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: DropdownButtonFormField<String>(
-                      key: ValueKey(selected!.script.id),
-                      initialValue: selected.script.id,
-                      isExpanded: true,
-                      decoration: InputDecoration(
-                        labelText: tr('الاستراتيجية', 'Strategy'),
-                        border: const OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                      items: [
-                        for (final lane in lanes)
-                          DropdownMenuItem(
-                            value: lane.script.id,
-                            child: Text(lane.script.title,
-                                overflow: TextOverflow.ellipsis),
-                          ),
-                      ],
-                      onChanged: (value) => setState(() => _selectedId = value),
-                    ),
-                  )
-                else if (selected != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(selected.script.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium),
-                  ),
+                DefaultTextStyle.merge(
+                  style: (type.titleSmall ?? const TextStyle())
+                      .copyWith(color: p.ink),
+                  child: title,
+                ),
+                const SizedBox(height: 4),
+                DefaultTextStyle.merge(
+                  style: (type.bodySmall ?? const TextStyle())
+                      .copyWith(color: p.muted),
+                  child: body,
+                ),
               ],
             ),
           ),
-          if (verified == null)
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.insights_outlined),
-                    title: Text(selected == null
-                        ? tr('لا توجد استراتيجية مُشغّلة على هذا الشارت.',
-                            'No strategy is running on this chart.')
-                        : tr('لا توجد بيانات محاكاة مؤكدة للعرض.',
-                            'No confirmed simulation results to show.')),
-                  ),
-                ],
-              ),
-            )
-          else ...[
-            TabBar(
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
-              tabs: [
-                Tab(text: tr('نظرة عامة', 'Overview')),
-                Tab(text: tr('حقوق الحساب', 'Equity')),
-                Tab(text: tr('الصفقات والتنفيذات', 'Trades & fills')),
-              ],
-            ),
-            Expanded(
-              child: TabBarView(
-                children: [
-                  _Summary(verified),
-                  _Equity(verified.report.equity),
-                  _LedgerPane(
-                    // A replaced or rewound report gets fresh pagination.
-                    key: ObjectKey(verified.report),
-                    report: verified.report,
-                  ),
-                ],
+          if (trailing case final value?) ...[
+            const SizedBox(width: 10),
+            Flexible(
+              child: DefaultTextStyle.merge(
+                style: (type.titleSmall ?? const TextStyle())
+                    .copyWith(color: p.ink),
+                child: value,
               ),
             ),
           ],
         ],
       ),
+    );
+  }
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice(this.message);
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: p.layer,
+        border: Border.all(color: p.line),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(message, style: TextStyle(color: p.muted)),
     );
   }
 }
@@ -214,6 +475,7 @@ class _Summary extends StatelessWidget {
         ),
     ];
     final theme = Theme.of(context);
+    final p = PreviewPalette.of(context);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -232,17 +494,24 @@ class _Summary extends StatelessWidget {
               for (final (label, value) in fields)
                 SizedBox(
                   width: tile,
-                  child: Card(
-                    margin: EdgeInsets.zero,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: p.layer,
+                      border: Border.all(color: p.line),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(label, style: theme.textTheme.bodySmall),
+                          Text(label,
+                              style: theme.textTheme.bodySmall
+                                  ?.copyWith(color: p.muted)),
                           const SizedBox(height: 4),
                           _sourceText(value,
-                              style: theme.textTheme.titleMedium),
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                  color: p.ink, fontWeight: FontWeight.w600)),
                         ],
                       ),
                     ),
@@ -279,6 +548,7 @@ class _Equity extends StatelessWidget {
   Widget build(BuildContext context) {
     String tr(String ar, String en) => _label(context, ar, en);
     final theme = Theme.of(context);
+    final p = PreviewPalette.of(context);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -290,25 +560,30 @@ class _Equity extends StatelessWidget {
         Semantics(
           label: tr('منحنى حقوق الحساب عند إغلاق الشمعة',
               'Confirmed candle-close equity curve'),
-          child: SizedBox(
-            key: const ValueKey('strategy-equity-trace'),
-            width: double.infinity,
-            height: 178,
-            child: CustomPaint(
-              painter: _EquityTrace(points, theme.colorScheme.primary),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: p.layer,
+              border: Border.all(color: p.line),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: SizedBox(
+              key: const ValueKey('strategy-equity-trace'),
+              width: double.infinity,
+              height: 178,
+              child: CustomPaint(
+                painter: _EquityTrace(points, p.accent, p.line),
+              ),
             ),
           ),
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
+        _ResultTile(
           title: Text(tr('أول إغلاق مرصود', 'First observed close')),
-          subtitle: _sourceText(_utc(points.first.timeUtcMs)),
+          body: _sourceText(_utc(points.first.timeUtcMs)),
           trailing: _sourceText(points.first.equity),
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
+        _ResultTile(
           title: Text(tr('آخر إغلاق مرصود', 'Latest observed close')),
-          subtitle: _sourceText(_utc(points.last.timeUtcMs)),
+          body: _sourceText(_utc(points.last.timeUtcMs)),
           trailing: _sourceText(points.last.equity),
         ),
       ],
@@ -345,47 +620,35 @@ class _LedgerPaneState extends State<_LedgerPane> {
       key: ValueKey(('strategy-ledger', _closed, _page)),
       padding: const EdgeInsets.all(16),
       children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            ChoiceChip(
-              label: Text(tr('الصفقات المغلقة', 'Closed trades')),
-              selected: _closed,
-              onSelected: (value) {
-                if (value) _select(true);
-              },
-            ),
-            ChoiceChip(
-              label: Text(tr('تنفيذات الأوامر', 'Order fills')),
-              selected: !_closed,
-              onSelected: (value) {
-                if (value) _select(false);
-              },
-            ),
+        _ResultRail(
+          labels: [
+            tr('الصفقات المغلقة', 'Closed trades'),
+            tr('تنفيذات الأوامر', 'Order fills'),
           ],
+          selected: _closed ? 0 : 1,
+          keyPrefix: 'strategy-ledger-kind',
+          onSelected: (i) => _select(i == 0),
         ),
-        if (count == 0)
-          ListTile(
-            title: Text(_closed
-                ? tr('لا توجد صفقات مغلقة في هذا النطاق.',
-                    'No closed trades in this range.')
-                : tr('لا توجد تنفيذات في هذا النطاق.',
-                    'No order fills in this range.')),
-          )
-        else ...[
+        if (count == 0) ...[
+          const SizedBox(height: 12),
+          _Notice(_closed
+              ? tr('لا توجد صفقات مغلقة في هذا النطاق.',
+                  'No closed trades in this range.')
+              : tr('لا توجد تنفيذات في هذا النطاق.',
+                  'No order fills in this range.')),
+        ] else ...[
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              TextButton(
+              _ResultControl(
+                label: tr('الأحدث', 'Newer'),
                 onPressed: _page == 0 ? null : () => setState(() => _page--),
-                child: Text(tr('الأحدث', 'Newer')),
               ),
               _sourceText('${start + 1}–$end / $count'),
-              TextButton(
+              _ResultControl(
+                label: tr('الأقدم', 'Older'),
                 onPressed: end == count ? null : () => setState(() => _page++),
-                child: Text(tr('الأقدم', 'Older')),
               ),
             ],
           ),
@@ -404,12 +667,22 @@ class _LedgerPaneState extends State<_LedgerPane> {
           _ => '—',
         };
     String val(String v) => '\u2066$v\u2069';
+    String label(String key) => switch (field(key)) {
+          'long' => tr('شراء', 'Long'),
+          'short' => tr('بيع', 'Short'),
+          'buy' => tr('شراء', 'Buy'),
+          'sell' => tr('بيع', 'Sell'),
+          'entry' => tr('دخول', 'Entry'),
+          'close' => tr('إغلاق', 'Close'),
+          'exit' => tr('خروج', 'Exit'),
+          final value => val(value),
+        };
     if (_closed) {
-      return ListTile(
+      return _ResultTile(
         title:
-            _sourceText('#$index  ${field('entry_id')} → ${field('exit_id')}'),
-        subtitle: Text(
-          '${val(field('direction'))} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))}\n'
+            _sourceText('#$index  ${field('entry_id')} -> ${field('exit_id')}'),
+        body: Text(
+          '${label('direction')} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))}\n'
           '${tr('دخول', 'Entry')}: ${val(field('entry_price'))} · '
           '${tr('خروج', 'Exit')}: ${val(field('exit_price'))}\n'
           '${tr('صافي الربح', 'Net profit')}: ${val(field('net_profit'))} · '
@@ -417,10 +690,10 @@ class _LedgerPaneState extends State<_LedgerPane> {
         ),
       );
     }
-    return ListTile(
-      title: _sourceText('#$index  ${field('order_id')} · ${field('action')}'),
-      subtitle: Text(
-        '${val(field('side'))} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))} · '
+    return _ResultTile(
+      title: _sourceText('#$index  ${field('order_id')}'),
+      body: Text(
+        '${label('action')} · ${label('side')} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))} · '
         '${tr('السعر', 'Price')}: ${val(field('price'))}\n'
         '${tr('العمولة', 'Fee')}: ${val(field('fee'))} · '
         '${tr('شمعة التنفيذ', 'Fill bar')}: ${val(field('filled_bar'))}',
@@ -430,12 +703,19 @@ class _LedgerPaneState extends State<_LedgerPane> {
 }
 
 class _EquityTrace extends CustomPainter {
-  const _EquityTrace(this.points, this.color);
+  const _EquityTrace(this.points, this.color, this.grid);
   final List<PineEquityPoint> points;
-  final Color color;
+  final Color color, grid;
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 16 || size.height <= 16 || points.isEmpty) return;
+    final guide = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
+    for (var i = 1; i < 4; i++) {
+      final y = size.height * i / 4;
+      canvas.drawLine(Offset(8, y), Offset(size.width - 8, y), guide);
+    }
     final values =
         points.map((point) => double.tryParse(point.equity)).toList();
     if (values.any((v) => v == null || !v.isFinite)) return;
@@ -476,5 +756,5 @@ class _EquityTrace extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _EquityTrace old) =>
-      !identical(old.points, points) || old.color != color;
+      !identical(old.points, points) || old.color != color || old.grid != grid;
 }

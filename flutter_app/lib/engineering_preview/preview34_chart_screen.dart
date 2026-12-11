@@ -601,28 +601,29 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 
   Future<void> _advanced() async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (sheet) => Wrap(
-        children: [
-          const ListTile(title: Text('متقدم')),
-          ListTile(
-            title: Text(
-              _advancedRecording
-                  ? 'إخفاء أدوات التشخيص'
-                  : 'إظهار أدوات التشخيص',
-            ),
-            onTap: () => Navigator.pop(sheet, 'diagnostics'),
-          ),
-          ListTile(
-            title: const Text('بناء فهرس Replay محلي والتحقق منه'),
-            enabled: _replay == null && _indexCancel == null,
-            onTap: () => Navigator.pop(sheet, 'index'),
-          ),
-        ],
-      ),
+    final action = await showPreviewPanel<String>(
+      context,
+      previewLabel(context, 'متقدم', 'Advanced'),
+      Builder(
+          builder: (panel) => Column(children: [
+                PreviewRow(
+                  title: _advancedRecording
+                      ? previewLabel(
+                          panel, 'إخفاء أدوات التشخيص', 'Hide diagnostics')
+                      : previewLabel(
+                          panel, 'إظهار أدوات التشخيص', 'Show diagnostics'),
+                  onTap: () => Navigator.pop(panel, 'diagnostics'),
+                ),
+                PreviewRow(
+                  title: previewLabel(
+                      panel,
+                      'بناء فهرس Replay محلي والتحقق منه',
+                      'Build and audit local Replay index'),
+                  onTap: _replay == null && _indexCancel == null
+                      ? () => Navigator.pop(panel, 'index')
+                      : null,
+                ),
+              ])),
     );
     if (!mounted) return;
     if (action == 'diagnostics')

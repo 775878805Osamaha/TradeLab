@@ -27,6 +27,17 @@ import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.zip.ZipInputStream
 
+/**
+ * Verify the exact bytes through a fresh read. The caller owns bounded IO,
+ * errors and lifecycle, while the transport contract is testable on the JVM.
+ */
+internal fun writeVerifiedPineSource(
+    expected: ByteArray, write: () -> Unit, read: () -> ByteArray
+): Boolean {
+    write()
+    return read().contentEquals(expected)
+}
+
 // Generated ONLY for the separately installed engineering preview.
 class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -328,6 +339,25 @@ class MainActivity : FlutterActivity() {
         else request.result.error(error, null, null)
     }
 
+    private fun readPineFile(uri: Uri): ByteArray =
+        contentResolver.openInputStream(uri)?.use { input ->
+            ByteArrayOutputStream().use { output ->
+                val buffer = ByteArray(8192)
+                while (true) {
+                    // Read at most one byte past the bound; do not trust metadata sizes.
+                    val count = input.read(buffer, 0,
+                        minOf(buffer.size, pineFileMaxBytes + 1 - output.size()))
+                    if (count < 0) break
+                    if (count == 0) throw PineFileFailure("PINE_FILE_UNAVAILABLE")
+                    if (output.size() + count > pineFileMaxBytes) {
+                        throw PineFileFailure("PINE_TOO_LARGE")
+                    }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+        } ?: throw PineFileFailure("PINE_FILE_UNAVAILABLE")
+
     private fun finishPineChooser(resultCode: Int, uri: Uri?) {
         val pending = pineFile ?: return
         if (!pineFileAwaitingPicker) return
@@ -351,37 +381,34 @@ class MainActivity : FlutterActivity() {
                     throw PineFileFailure("PINE_FILE_TYPE")
                 }
                 val value: Any = if (pending.bytes == null) {
-                    val bytes = contentResolver.openInputStream(uri)?.use { input ->
-                        ByteArrayOutputStream().use { output ->
-                            val buffer = ByteArray(8192)
-                            while (true) {
-                                // Read at most one byte past the bound; do not trust metadata sizes.
-                                val count = input.read(buffer, 0,
-                                    minOf(buffer.size, pineFileMaxBytes + 1 - output.size()))
-                                if (count < 0) break
-                                if (count == 0) throw PineFileFailure("PINE_FILE_UNAVAILABLE")
-                                if (output.size() + count > pineFileMaxBytes) {
-                                    throw PineFileFailure("PINE_TOO_LARGE")
-                                }
-                                output.write(buffer, 0, count)
-                            }
-                            output.toByteArray()
-                        }
-                    } ?: throw PineFileFailure("PINE_FILE_UNAVAILABLE")
+                    val bytes = readPineFile(uri)
                     verifyPineSource(bytes)
                     bytes
                 } else {
                     // ACTION_CREATE_DOCUMENT never opens an existing target for overwrite.
                     // The OS/provider handles collisions and the user chooses the destination.
-                    contentResolver.openOutputStream(uri, "w")?.use { output ->
-                        output.write(pending.bytes)
-                        output.flush()
-                    } ?: throw PineFileFailure("PINE_FILE_UNAVAILABLE")
+                    // Only a successful byte-for-byte read-back may show a
+                    // success notification. The provider may have created a
+                    // partial/unreadable document, so do not delete or retry
+                    // through another URI without a new user choice.
+                    try {
+                        val verified = writeVerifiedPineSource(pending.bytes, write = {
+                            contentResolver.openOutputStream(uri, "w")?.use { output ->
+                                output.write(pending.bytes)
+                                output.flush()
+                            } ?: throw PineFileFailure("PINE_EXPORT_NOT_VERIFIED")
+                        }, read = { readPineFile(uri) })
+                        if (!verified) throw PineFileFailure("PINE_EXPORT_NOT_VERIFIED")
+                    } catch (_: Exception) {
+                        throw PineFileFailure("PINE_EXPORT_NOT_VERIFIED")
+                    }
                     true
                 }
                 runOnUiThread { finishPineFile(pending, value) }
             } catch (error: PineFileFailure) {
                 runOnUiThread { finishPineFile(pending, error = error.code) }
+            } catch (_: SecurityException) {
+                runOnUiThread { finishPineFile(pending, error = "PINE_FILE_PERMISSION") }
             } catch (_: Exception) {
                 runOnUiThread { finishPineFile(pending, error = "PINE_FILE_UNAVAILABLE") }
             }

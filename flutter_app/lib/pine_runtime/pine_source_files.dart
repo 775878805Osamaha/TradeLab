@@ -16,8 +16,12 @@ final class PineSourceFiles {
       !text.codeUnits.any((c) => c < 32 && c != 9 && c != 10 && c != 13);
 
   Future<String?> open() async {
-    final data = await _channel.invokeMethod<Uint8List>('open');
-    if (data == null) return null;
+    final value = await _channel.invokeMethod<Object>('open');
+    if (value == null) return null;
+    if (value is! Uint8List) {
+      throw PlatformException(code: 'PINE_FILE_PROTOCOL');
+    }
+    final data = value;
     if (data.lengthInBytes > maxBytes) {
       throw PlatformException(code: 'PINE_TOO_LARGE');
     }
@@ -42,9 +46,11 @@ final class PineSourceFiles {
     if (_decodeExact(data) != text) {
       throw const FormatException('Invalid exact UTF-8 Pine source');
     }
-    return await _channel.invokeMethod<bool>(
-            'create', Uint8List.fromList(data)) ==
-        true;
+    final value =
+        await _channel.invokeMethod<Object>('create', Uint8List.fromList(data));
+    if (value == null || value == false) return false;
+    if (value is! bool) throw PlatformException(code: 'PINE_FILE_PROTOCOL');
+    return value;
   }
 
   static String _decodeExact(List<int> data) {

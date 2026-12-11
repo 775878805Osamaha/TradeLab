@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
@@ -6,6 +7,7 @@ import 'package:flutter/physics.dart';
 
 import '../chart/chart_price_text_formatter.dart';
 import '../engineering_preview/preview34_glyph.dart';
+import '../engineering_preview/preview34_ui.dart';
 import '../chart/chart_viewport.dart';
 import '../data/tradelab_data.dart';
 import 'pine_viewport_witness_chrome.dart';
@@ -111,6 +113,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   bool _inverted = false;
   int? _selectedDrawing;
   int? _editingEndpoint;
+  PineWitnessTrend? _translationStart;
   PineWitnessAnchor? _pending, _pendingSecond;
   List<PineWitnessTrend> _drawings = const [];
   final _undoDrawings = <List<PineWitnessTrend>>[];
@@ -152,7 +155,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     var mask = observed.levelMask;
     var width = observed.strokeWidth;
     var palette = observed.palette;
-    if (option >= 20 && option < 20 + PineWitnessTrend.colors.length) {
+    var pattern = observed.pattern;
+    if (option >= 30 && option < 30 + PineWitnessLinePattern.values.length) {
+      pattern = PineWitnessLinePattern.values[option - 30];
+    } else if (option >= 20 && option < 20 + PineWitnessTrend.colors.length) {
       palette = option - 20;
     } else if (option < 3) {
       width = (option + 1).toDouble();
@@ -162,11 +168,32 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     }
     if (mask == observed.levelMask &&
         width == observed.strokeWidth &&
-        palette == observed.palette) return;
+        palette == observed.palette &&
+        pattern == observed.pattern) return;
     setState(() {
       _recordDrawingChange();
       _drawings = [..._drawings]..[index] = observed.copyWith(
-          strokeWidth: width, levelMask: mask, palette: palette);
+          strokeWidth: width,
+          levelMask: mask,
+          palette: palette,
+          pattern: pattern);
+    });
+  }
+
+  Future<void> _editFib(PineWitnessTrend observed) async {
+    final value = await showPreviewPanel<PineWitnessFibLevels>(
+        context,
+        previewLabel(context, 'مستويات Fibonacci', 'Fibonacci levels'),
+        _FibLevelEditor(initial: observed.levels));
+    if (!mounted || value == null) return;
+    final index = _selectedDrawing;
+    if (index == null ||
+        !identical(_drawings[index], observed) ||
+        listEquals(value.ratios, observed.levels.ratios) &&
+            listEquals(value.names, observed.levels.names)) return;
+    setState(() {
+      _recordDrawingChange();
+      _drawings = [..._drawings]..[index] = observed.copyWith(levels: value);
     });
   }
 
@@ -386,7 +413,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       final points = _drawings[i].endpoints(_axisTimes, _viewport, scale, plot);
       if (points == null) return null;
       if (_drawings[i].kind == PineWitnessDrawingKind.horizontal) {
-        return (points.$1.dy - point.dy).abs() <= 12 ? 0 : null;
+        return (Offset(plot.width / 2, points.$1.dy) - point).distance <= 12
+            ? 0
+            : null;
       }
       if ((points.$1 - point).distance <= 12) return 0;
       if ((points.$2 - point).distance <= 12) return 1;
@@ -446,6 +475,37 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (old.kind == PineWitnessDrawingKind.channel &&
         updated.channelProjection(_axisTimes, _viewport, scale, plot) == null)
       return;
+    setState(() {
+      if (!_endpointRecorded) {
+        _recordDrawingChange();
+        _endpointRecorded = true;
+      }
+      _drawings = [..._drawings]..[index] = updated;
+    });
+  }
+
+  void _translateDrawing(Offset point, Size plot, ChartPriceScale scale) {
+    final index = _selectedDrawing;
+    final start = _translationStart;
+    final origin = _plotDown;
+    if (index == null ||
+        start == null ||
+        origin == null ||
+        !(Offset.zero & plot).contains(point)) return;
+    final a = _viewport.indexAt(
+        x: origin.dx, plotWidth: plot.width, candleCount: _axisTimes.length);
+    final b = _viewport.indexAt(
+        x: point.dx, plotWidth: plot.width, candleCount: _axisTimes.length);
+    if (a == null || b == null) return;
+    final updated = start.translated(_axisTimes, scale,
+        barDelta: b - a, verticalPixels: point.dy - origin.dy);
+    final old = _drawings[index];
+    if (updated == null ||
+        (old.first == updated.first &&
+            old.last == updated.last &&
+            old.channelAnchor == updated.channelAnchor)) {
+      return;
+    }
     setState(() {
       if (!_endpointRecorded) {
         _recordDrawingChange();
@@ -589,8 +649,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   PopupMenuButton<int>(
                     tooltip: 'Drawing style',
                     icon: glyph(Icons.tune),
-                    onSelected: (option) =>
-                        _applyDrawingStyle(selectedTool, option),
+                    onSelected: (option) {
+                      if (option == 60) {
+                        unawaited(_editFib(selectedTool));
+                      } else {
+                        _applyDrawingStyle(selectedTool, option);
+                      }
+                    },
                     itemBuilder: (_) => [
                       for (var i = 1; i <= 3; i++)
                         CheckedPopupMenuItem(
@@ -604,6 +669,20 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             value: 20 + index,
                             checked: selectedTool.palette == index,
                             child: Text('Color: $name')),
+                      for (final pattern in PineWitnessLinePattern.values)
+                        CheckedPopupMenuItem(
+                          value: 30 + pattern.index,
+                          checked: selectedTool.pattern == pattern,
+                          child: Text('Line: ${pattern.name}'),
+                        ),
+                      if (selectedTool.kind == PineWitnessDrawingKind.fibonacci)
+                        PopupMenuItem(
+                          value: 60,
+                          child: Text(previewLabel(
+                              context,
+                              'تعديل المستويات والأسماء',
+                              'Edit levels and labels')),
+                        ),
                       if (selectedTool.kind == PineWitnessDrawingKind.fibonacci)
                         for (var i = 0;
                             i < PineWitnessTrend.retracementLevels.length;
@@ -613,7 +692,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             checked: selectedTool.hasLevel(i),
                             enabled: selectedTool.levelMask != (1 << i),
                             child: Text(
-                              '${(PineWitnessTrend.retracementLevels[i] * 100).toStringAsFixed(1)}% level',
+                              '${(selectedTool.levels.ratios[i] * 100).toStringAsFixed(1)}% level',
                             ),
                           ),
                     ],
@@ -798,7 +877,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 final delta = previous == null ? Offset.zero : p - previous;
                 final multi = details.pointerCount > 1;
                 _multitouch |= multi;
-                if (multi) _editingEndpoint = null;
+                if (multi) {
+                  _editingEndpoint = null;
+                  _translationStart = null;
+                }
+                if (_translationStart != null) {
+                  _translateDrawing(p, plotSize, scale);
+                  return;
+                }
                 if (_editingEndpoint != null) {
                   _moveEndpoint(p, plotSize, scale);
                   return;
@@ -899,6 +985,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       scale,
                       endpoint: true,
                     );
+                    final selected = _selectedDrawing;
+                    _translationStart = _editingEndpoint == null &&
+                            selected != null &&
+                            _drawingAt(event.localPosition, plotSize, scale) ==
+                                selected
+                        ? _drawings[selected]
+                        : null;
                   }
                 }
                 _plotDown = _horizontalScale._positions.isEmpty
@@ -1737,6 +1830,130 @@ enum PineWitnessDrawingKind {
   channel
 }
 
+enum PineWitnessLinePattern { solid, dashed, dotted }
+
+/// Seven bounded slots preserve the per-level mask and the existing defaults.
+final class PineWitnessFibLevels {
+  const PineWitnessFibLevels._(this.ratios, this.names);
+  static const standard = PineWitnessFibLevels._(
+      [0, .236, .382, .5, .618, .786, 1], ['', '', '', '', '', '', '']);
+  final List<double> ratios;
+  final List<String> names;
+
+  factory PineWitnessFibLevels(List<double> ratios, List<String> names) {
+    if (ratios.length != standard.ratios.length ||
+        names.length != ratios.length) {
+      throw const FormatException('Invalid Fibonacci slot count');
+    }
+    for (var i = 0; i < ratios.length; i++) {
+      final ratio = ratios[i];
+      if (!ratio.isFinite ||
+          ratio.abs() > 10 ||
+          i > 0 && ratio <= ratios[i - 1] ||
+          names[i].length > 24 ||
+          names[i].codeUnits.any((unit) =>
+              unit < 32 ||
+              unit == 127 ||
+              (unit >= 0x202a && unit <= 0x202e) ||
+              (unit >= 0x2066 && unit <= 0x2069))) {
+        throw const FormatException('Invalid Fibonacci slot');
+      }
+    }
+    return PineWitnessFibLevels._(
+        List.unmodifiable(ratios), List.unmodifiable(names));
+  }
+}
+
+class _FibLevelEditor extends StatefulWidget {
+  const _FibLevelEditor({required this.initial});
+  final PineWitnessFibLevels initial;
+  @override
+  State<_FibLevelEditor> createState() => _FibLevelEditorState();
+}
+
+class _FibLevelEditorState extends State<_FibLevelEditor> {
+  late final _paths = [
+    for (final value in widget.initial.ratios)
+      TextEditingController(text: (value * 100).toString()),
+  ];
+  late final _names = [
+    for (final value in widget.initial.names)
+      TextEditingController(text: value),
+  ];
+  bool _invalid = false;
+
+  @override
+  void dispose() {
+    for (final controller in [..._paths, ..._names]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void _apply() {
+    try {
+      final value = PineWitnessFibLevels([
+        for (final controller in _paths)
+          double.parse(controller.text.trim().replaceAll(',', '.')) / 100,
+      ], [
+        for (final controller in _names) controller.text.trim()
+      ]);
+      Navigator.pop(context, value);
+    } on FormatException {
+      setState(() => _invalid = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (var i = 0; i < _paths.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(children: [
+                SizedBox(
+                    width: 94,
+                    child: TextField(
+                        key: ValueKey('fib-level-ratio-$i'),
+                        controller: _paths[i],
+                        maxLength: 14,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true, signed: true),
+                        textDirection: TextDirection.ltr,
+                        decoration: InputDecoration(
+                            labelText:
+                                previewLabel(context, 'النسبة %', 'Percent %'),
+                            counterText: '',
+                            isDense: true))),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: TextField(
+                        key: ValueKey('fib-level-name-$i'),
+                        controller: _names[i],
+                        maxLength: 24,
+                        decoration: InputDecoration(
+                            labelText: previewLabel(
+                                context, 'اسم المستوى', 'Level name'),
+                            counterText: '',
+                            isDense: true))),
+              ]),
+            ),
+          if (_invalid)
+            Text(previewLabel(
+                context,
+                'رتّب النسب تصاعديًا من −1000 إلى 1000 بلا تكرار.',
+                'Use distinct ascending percentages between −1000 and 1000.')),
+          PreviewAction(
+              key: const ValueKey('fib-level-apply'),
+              label: previewLabel(context, 'تطبيق المستويات', 'Apply levels'),
+              showLabel: true,
+              onPressed: _apply),
+        ]),
+      );
+}
+
 final class PineWitnessTrend {
   const PineWitnessTrend(
     this.first,
@@ -1744,13 +1961,17 @@ final class PineWitnessTrend {
     this.kind = PineWitnessDrawingKind.trend,
     this.strokeWidth = 2,
     this.levelMask = 127,
+    this.levels = PineWitnessFibLevels.standard,
     this.channelAnchor,
     this.palette = 0,
+    this.pattern = PineWitnessLinePattern.solid,
   });
   final PineWitnessAnchor first, last;
   final PineWitnessDrawingKind kind;
   final double strokeWidth;
   final int levelMask, palette;
+  final PineWitnessLinePattern pattern;
+  final PineWitnessFibLevels levels;
   final PineWitnessAnchor? channelAnchor;
   static const colors = <Color?>[
     null,
@@ -1769,7 +1990,9 @@ final class PineWitnessTrend {
     PineWitnessAnchor? last,
     double? strokeWidth,
     int? levelMask,
+    PineWitnessFibLevels? levels,
     int? palette,
+    PineWitnessLinePattern? pattern,
     PineWitnessAnchor? channelAnchor,
   }) =>
       PineWitnessTrend(
@@ -1778,7 +2001,9 @@ final class PineWitnessTrend {
         kind: kind,
         strokeWidth: strokeWidth ?? this.strokeWidth,
         levelMask: levelMask ?? this.levelMask,
+        levels: levels ?? this.levels,
         palette: palette ?? this.palette,
+        pattern: pattern ?? this.pattern,
         channelAnchor: channelAnchor ?? this.channelAnchor,
       );
 
@@ -1802,14 +2027,15 @@ final class PineWitnessTrend {
 
   // Compute in market-price space, then apply the actual scale transform.
   // Interpolating screen heights would silently change levels on a log axis.
-  Iterable<({double ratio, double price, Offset from, Offset to})> fibonacci(
+  Iterable<({double ratio, double price, String name, Offset from, Offset to})>
+      fibonacci(
     Offset a,
     Offset b,
     ChartPriceScale scale,
   ) sync* {
-    for (var index = 0; index < retracementLevels.length; index++) {
+    for (var index = 0; index < levels.ratios.length; index++) {
       if (!hasLevel(index)) continue;
-      final ratio = retracementLevels[index];
+      final ratio = levels.ratios[index];
       final price = ratio == 0
           ? first.price
           : ratio == 1
@@ -1820,6 +2046,7 @@ final class PineWitnessTrend {
         yield (
           ratio: ratio,
           price: price,
+          name: levels.names[index],
           from: Offset(math.min(a.dx, b.dx), y),
           to: Offset(math.max(a.dx, b.dx), y),
         );
@@ -1877,6 +2104,51 @@ final class PineWitnessTrend {
         : (openUtcMs: times[index], price: price);
   }
 
+  static int? _indexOfTime(List<int> times, int openUtcMs) {
+    int lo = 0, hi = times.length;
+    while (lo < hi) {
+      final m = (lo + hi) ~/ 2;
+      if (times[m] < openUtcMs) {
+        lo = m + 1;
+      } else {
+        hi = m;
+      }
+    }
+    return lo < times.length && times[lo] == openUtcMs ? lo : null;
+  }
+
+  /// Shift every anchor by the same revealed bar count and screen Y delta.
+  /// Using the inverse price scale preserves the shape on a logarithmic axis.
+  PineWitnessTrend? translated(
+    List<int> times,
+    ChartPriceScale scale, {
+    required int barDelta,
+    required double verticalPixels,
+  }) {
+    if (!verticalPixels.isFinite) return null;
+    final shift = kind == PineWitnessDrawingKind.horizontal ? 0 : barDelta;
+    PineWitnessAnchor? move(PineWitnessAnchor anchor) {
+      final i = _indexOfTime(times, anchor.openUtcMs);
+      if (i == null || i + shift < 0 || i + shift >= times.length) return null;
+      final y = scale.y(anchor.price);
+      final price =
+          verticalPixels == 0 ? anchor.price : scale.price(y + verticalPixels);
+      return y.isFinite && price.isFinite
+          ? (openUtcMs: times[i + shift], price: price)
+          : null;
+    }
+
+    final a = move(first);
+    final b = move(last);
+    final original = channelAnchor;
+    final c = original == null ? null : move(original);
+    if (a == null ||
+        b == null ||
+        (original != null && c == null) ||
+        !hasArea(kind, a, b)) return null;
+    return copyWith(first: a, last: b, channelAnchor: c);
+  }
+
   static Offset? project(
     PineWitnessAnchor anchor,
     List<int> times,
@@ -1884,19 +2156,11 @@ final class PineWitnessTrend {
     ChartPriceScale scale,
     Size plot,
   ) {
-    int lo = 0, hi = times.length;
-    while (lo < hi) {
-      final m = (lo + hi) ~/ 2;
-      if (times[m] < anchor.openUtcMs) {
-        lo = m + 1;
-      } else {
-        hi = m;
-      }
-    }
-    if (lo == times.length || times[lo] != anchor.openUtcMs) return null;
+    final index = _indexOfTime(times, anchor.openUtcMs);
+    if (index == null) return null;
     final point = Offset(
       viewport.chartX(
-        index: lo,
+        index: index,
         plotWidth: plot.width,
         candleCount: times.length,
       ),
@@ -2002,6 +2266,53 @@ final class _TrendPainter extends CustomPainter {
     }
   }
 
+  void _stroke(Canvas canvas, Offset a, Offset b, Paint ink,
+      PineWitnessLinePattern pattern) {
+    if (pattern == PineWitnessLinePattern.solid) {
+      canvas.drawLine(a, b, ink);
+      return;
+    }
+    final d = b - a;
+    final length = d.distance;
+    if (!length.isFinite || length == 0) return;
+    final unit = d / length;
+    // Clip the sampling interval, not just the canvas. Long off-screen lines
+    // should cost at most one viewport's worth of dashes.
+    var begin = 0.0, end = length;
+    bool clip(double start, double direction, double limit) {
+      final low = -ink.strokeWidth, high = limit + ink.strokeWidth;
+      if (direction == 0) return start >= low && start <= high;
+      final p = (low - start) / direction;
+      final q = (high - start) / direction;
+      begin = math.max(begin, math.min(p, q));
+      end = math.min(end, math.max(p, q));
+      return begin <= end;
+    }
+
+    if (!clip(a.dx, unit.dx, plot.width) || !clip(a.dy, unit.dy, plot.height))
+      return;
+    final dotted = pattern == PineWitnessLinePattern.dotted;
+    final step = dotted ? 6.0 : 11.0;
+    if (!begin.isFinite || !end.isFinite) return;
+    final start = (begin / step).floorToDouble() * step;
+    // Bounded even if huge offscreen coordinates round adjacent dash positions
+    // to the same floating-point value.
+    final limit =
+        ((plot.longestSide * 2 + ink.strokeWidth * 4) / step).ceil() + 2;
+    for (var i = 0; i < limit; i++) {
+      final at = start + i * step;
+      if (at > end) break;
+      if (dotted) {
+        if (at >= begin) {
+          canvas.drawCircle(a + unit * at, ink.strokeWidth / 2, ink);
+        }
+      } else {
+        final lead = math.max(at, begin), tail = math.min(at + 7, end);
+        if (lead < tail) canvas.drawLine(a + unit * lead, a + unit * tail, ink);
+      }
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
@@ -2024,13 +2335,23 @@ final class _TrendPainter extends CustomPainter {
         if (lines[i].kind == PineWitnessDrawingKind.rectangle) {
           final rect = Rect.fromPoints(a, b);
           canvas.drawRect(rect, Paint()..color = drawingColor.withAlpha(40));
-          canvas.drawRect(
-            rect,
-            Paint()
-              ..color = drawingColor
-              ..strokeWidth = lines[i].strokeWidth
-              ..style = PaintingStyle.stroke,
-          );
+          if (lines[i].pattern == PineWitnessLinePattern.solid) {
+            canvas.drawRect(
+              rect,
+              Paint()
+                ..color = drawingColor
+                ..strokeWidth = lines[i].strokeWidth
+                ..style = PaintingStyle.stroke,
+            );
+          } else {
+            _stroke(canvas, rect.topLeft, rect.topRight, ink, lines[i].pattern);
+            _stroke(
+                canvas, rect.topRight, rect.bottomRight, ink, lines[i].pattern);
+            _stroke(canvas, rect.bottomRight, rect.bottomLeft, ink,
+                lines[i].pattern);
+            _stroke(
+                canvas, rect.bottomLeft, rect.topLeft, ink, lines[i].pattern);
+          }
         } else if (parallel != null) {
           final area = Path()
             ..moveTo(a.dx, a.dy)
@@ -2039,8 +2360,8 @@ final class _TrendPainter extends CustomPainter {
             ..lineTo(parallel.from.dx, parallel.from.dy)
             ..close();
           canvas.drawPath(area, Paint()..color = drawingColor.withAlpha(25));
-          canvas.drawLine(a, b, ink);
-          canvas.drawLine(parallel.from, parallel.to, ink);
+          _stroke(canvas, a, b, ink, lines[i].pattern);
+          _stroke(canvas, parallel.from, parallel.to, ink, lines[i].pattern);
         } else if (lines[i].kind == PineWitnessDrawingKind.fibonacci) {
           final levels =
               lines[i].fibonacci(a, b, scale).toList(growable: false);
@@ -2053,17 +2374,17 @@ final class _TrendPainter extends CustomPainter {
             );
           }
           for (final level in levels) {
-            canvas.drawLine(level.from, level.to, ink);
+            _stroke(canvas, level.from, level.to, ink, lines[i].pattern);
             if (level.from.dy >= 0 && level.from.dy < plot.height) {
               _label(
                 canvas,
-                '${(level.ratio * 100).toStringAsFixed(1)}%',
+                '${(level.ratio * 100).toStringAsFixed(1)}%${level.name.isEmpty ? '' : ' · ${level.name}'}',
                 level.from.translate(3, -12),
               );
             }
           }
         } else {
-          canvas.drawLine(a, b, ink);
+          _stroke(canvas, a, b, ink, lines[i].pattern);
           if (lines[i].kind == PineWitnessDrawingKind.measure) {
             final line = lines[i];
             final delta = line.last.price - line.first.price;
