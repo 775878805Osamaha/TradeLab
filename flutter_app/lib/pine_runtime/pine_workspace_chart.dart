@@ -17,6 +17,8 @@ final class PineWorkspaceChart extends StatelessWidget {
   const PineWorkspaceChart({
     super.key,
     required this.lanes,
+    this.historicalCandles = const [],
+    this.fillAvailableSpace = false,
     this.navigationWitness = false,
     this.drawingWitness = false,
     this.fullWitnessLabel,
@@ -26,11 +28,19 @@ final class PineWorkspaceChart extends StatelessWidget {
     super.key,
     required this.playback,
     required this.supplied,
+    this.fillAvailableSpace = false,
     this.navigationWitness = false,
     this.drawingWitness = false,
     this.fullWitnessLabel,
-  }) : lanes = const [];
+  }) : lanes = const [],
+       historicalCandles = const [];
 
+  /// Use the parent's bounded height in the integrated isolated experience.
+  /// Legacy list/form witnesses retain their fixed height.
+  final bool fillAvailableSpace;
+
+  /// Confirmed provider candle snapshot before a script has been applied.
+  final List<PineChartCandle> historicalCandles;
   final bool navigationWitness;
   final bool drawingWitness;
 
@@ -66,8 +76,15 @@ final class PineWorkspaceChart extends StatelessWidget {
         return const Text('لا يطابق موضع Replay بيانات الشارت');
       }
       scriptKeys = replay.drawings.keys.toList(growable: false);
+    } else if (runs.isEmpty) {
+      if (historicalCandles.isEmpty) return const SizedBox.shrink();
+      try {
+        revealed = PineChartPrefix.freeze(historicalCandles);
+      } on FormatException {
+        return const Text('تعذّر ترتيب بيانات الشارت');
+      }
+      scriptKeys = const [];
     } else {
-      if (runs.isEmpty) return const SizedBox.shrink();
       final first = runs.first;
       for (final run in runs.skip(1)) {
         if (run.symbol != first.symbol ||
@@ -89,7 +106,7 @@ final class PineWorkspaceChart extends StatelessWidget {
     );
     final colors = Theme.of(context).colorScheme;
     final enhanced = navigationWitness && fullWitnessLabel != null;
-    final height = enhanced ? 300.0 : 168.0;
+    final fixedHeight = enhanced ? 300.0 : 168.0;
     final volumes =
         enhanced &&
             candles.every(
@@ -105,6 +122,7 @@ final class PineWorkspaceChart extends StatelessWidget {
             calendarGrid: true,
             fling: true,
             editDrawings: drawingWitness,
+            reserveCompactLegend: fillAvailableSpace,
             chrome: PineViewportWitnessChrome(
               title: fullWitnessLabel!,
               volumeUnit: '',
@@ -118,99 +136,106 @@ final class PineWorkspaceChart extends StatelessWidget {
     return Semantics(
       label:
           'شارت Pine التجريبي، ${candles.length} شمعة و${replay == null ? runs.length : scriptKeys.length} مسار',
-      child: SizedBox(
-        height: height,
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            if (!width.isFinite || width < 16 || candles.isEmpty) {
-              return const SizedBox.shrink();
-            }
-            final viewport = ChartViewport(
-              barWidth: (width / (candles.length + 1)).clamp(6.0, 18.0),
-              rightMarginBars: 0.5,
-            );
-            final scale = ChartPriceScale.visible(
-              candles,
-              viewport,
-              width,
-              height,
-            );
-            Widget plot(
-              ChartViewport viewport,
-              ChartPriceScale scale,
-              Size plotSize,
-            ) {
-              try {
-                final paintedCandles = CustomPaint(
-                  painter: PineWorkspaceCandlePainter(
-                    candles,
-                    viewport,
-                    scale,
-                    enhanced
-                        ? PineViewportWitnessChrome.up
-                        : const Color(0xff00897b),
-                    enhanced
-                        ? PineViewportWitnessChrome.down
-                        : const Color(0xffe53935),
-                    nativeRaster: navigationWitness,
-                    devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-                  ),
-                );
-                return Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (enhanced)
-                      paintedCandles
-                    else
-                      ColoredBox(
-                        color: colors.surfaceContainerLowest,
-                        child: paintedCandles,
-                      ),
-                    for (final run in runs)
-                      PineChartOverlay(
-                        frame: run.project(viewport, scale, plotSize.width),
-                      ),
-                    if (replay != null)
-                      for (final key in scriptKeys)
-                        PineChartOverlay(
-                          frame: PineChartFrame.projectPlayback(
-                            playback: replay,
-                            scriptKey: key,
-                            revealed: revealed,
-                            viewport: viewport,
-                            priceScale: scale,
-                            plotWidth: plotSize.width,
-                          ),
-                        ),
-                  ],
-                );
-              } on FormatException {
-                return const Text('تعذّر عرض نتائج هذا السياق');
-              }
-            }
-
-            if (navigationWitness) {
-              final pane = PineViewportGesturePane(
-                witnessStyle: style,
-                seriesIdentity: enhanced ? fullWitnessLabel : null,
-                candles: candles,
-                drawingWitness: drawingWitness,
-                revealedOpenUtcMs: List<int>.unmodifiable(
-                  revealed.map((row) => row.openUtcMs),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final height = fillAvailableSpace && constraints.hasBoundedHeight
+              ? constraints.maxHeight
+              : fixedHeight;
+          if (!width.isFinite || width < 16 || height < 16 || candles.isEmpty) {
+            return const SizedBox.shrink();
+          }
+          final viewport = ChartViewport(
+            barWidth: (width / (candles.length + 1)).clamp(6.0, 18.0),
+            rightMarginBars: 0.5,
+          );
+          final scale = ChartPriceScale.visible(
+            candles,
+            viewport,
+            width,
+            height,
+          );
+          Widget plot(
+            ChartViewport viewport,
+            ChartPriceScale scale,
+            Size plotSize,
+          ) {
+            try {
+              final paintedCandles = CustomPaint(
+                painter: PineWorkspaceCandlePainter(
+                  candles,
+                  viewport,
+                  scale,
+                  enhanced
+                      ? PineViewportWitnessChrome.up
+                      : const Color(0xff00897b),
+                  enhanced
+                      ? PineViewportWitnessChrome.down
+                      : const Color(0xffe53935),
+                  nativeRaster: navigationWitness,
+                  devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
                 ),
-                plot: plot,
               );
-              return enhanced
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (enhanced)
+                    paintedCandles
+                  else
+                    ColoredBox(
+                      color: colors.surfaceContainerLowest,
+                      child: paintedCandles,
+                    ),
+                  for (final run in runs)
+                    PineChartOverlay(
+                      frame: run.project(viewport, scale, plotSize.width),
+                    ),
+                  if (replay != null)
+                    for (final key in scriptKeys)
+                      PineChartOverlay(
+                        showSingleConfirmedSample: fillAvailableSpace,
+                        frame: PineChartFrame.projectPlayback(
+                          playback: replay,
+                          scriptKey: key,
+                          revealed: revealed,
+                          viewport: viewport,
+                          priceScale: scale,
+                          plotWidth: plotSize.width,
+                        ),
+                      ),
+                ],
+              );
+            } on FormatException {
+              return const Text('تعذّر عرض نتائج هذا السياق');
+            }
+          }
+
+          if (navigationWitness) {
+            final pane = PineViewportGesturePane(
+              witnessStyle: style,
+              seriesIdentity: enhanced ? fullWitnessLabel : null,
+              candles: candles,
+              drawingWitness: drawingWitness,
+              revealedOpenUtcMs: List<int>.unmodifiable(
+                revealed.map((row) => row.openUtcMs),
+              ),
+              plot: plot,
+            );
+            return SizedBox(
+              height: height,
+              child: enhanced
                   ? ColoredBox(
                       color: colors.surfaceContainerLowest,
                       child: pane,
                     )
-                  : pane;
-            }
-            return plot(viewport, scale, Size(width, height));
-          },
-        ),
+                  : pane,
+            );
+          }
+          return SizedBox(
+            height: height,
+            child: plot(viewport, scale, Size(width, height)),
+          );
+        },
       ),
     );
   }
@@ -249,6 +274,7 @@ final class PineWorkspaceCandlePainter extends CustomPainter {
       candleCount: candles.length,
       overdraw: 1,
     );
+    final y = scale.prepareYForFrame();
     for (var index = start; index < end; index++) {
       final candle = candles[index];
       final x = viewport.chartX(
@@ -256,8 +282,8 @@ final class PineWorkspaceCandlePainter extends CustomPainter {
         plotWidth: size.width,
         candleCount: candles.length,
       );
-      final open = scale.y(candle.open), close = scale.y(candle.close);
-      final highY = scale.y(candle.high), lowY = scale.y(candle.low);
+      final open = y(candle.open), close = y(candle.close);
+      final highY = y(candle.high), lowY = y(candle.low);
       if (!x.isFinite ||
           !open.isFinite ||
           !close.isFinite ||

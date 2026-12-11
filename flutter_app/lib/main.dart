@@ -89,15 +89,26 @@ class _TradeLabAppState extends State<TradeLabApp> {
       );
 }
 
+/// Optional in-shell chart substitution; the production entrypoint supplies none.
+typedef TradeLabChartSlot = Widget Function(
+  BuildContext context,
+  bool active,
+  ValueNotifier<TradeSymbol?> symbolRequest,
+  VoidCallback openAccount,
+  ValueChanged<bool> setImmersive,
+);
+
 class TradeLabShell extends StatefulWidget {
   const TradeLabShell({
     this.controller,
     this.journal,
     required this.darkMode,
     required this.onDarkModeChanged,
+    this.chartSlot,
     super.key,
   });
 
+  final TradeLabChartSlot? chartSlot;
   final bool darkMode;
   final MarketController? controller;
   final PaperJournalController? journal;
@@ -112,6 +123,7 @@ class _TradeLabShellState extends State<TradeLabShell> {
   // TradingView community/discovery screens to fill a five-tab reference.
   // Chart opens in ANALYSIS mode, never an implicit Replay session.
   int _selectedIndex = 1;
+  bool _immersiveChart = false;
   final _watchlist = WatchlistController();
   final _symbolRequest = ValueNotifier<TradeSymbol?>(null);
   late final MarketController _market = widget.controller ?? MarketController();
@@ -186,9 +198,16 @@ class _TradeLabShellState extends State<TradeLabShell> {
                       _symbolRequest.value = null;
                       setState(() => _selectedIndex = 1);
                     }),
-                  ChartScreen(controller: _market, journal: _journal, active: _selectedIndex == 1,
-                    watchlist: _watchlist, symbolRequest: _symbolRequest,
-                    onOpenAccount: () => setState(() => _selectedIndex = 3)),
+                  if (widget.chartSlot case final chart?)
+                    chart(context, _selectedIndex == 1, _symbolRequest, () {
+                      setState(() { _selectedIndex = 3; _immersiveChart = false; });
+                    }, (enabled) {
+                      if (_immersiveChart != enabled) setState(() => _immersiveChart = enabled);
+                    })
+                  else
+                    ChartScreen(controller: _market, journal: _journal, active: _selectedIndex == 1,
+                      watchlist: _watchlist, symbolRequest: _symbolRequest,
+                      onOpenAccount: () => setState(() => _selectedIndex = 3)),
                   ResultsScreen(controller: _market, journal: _journal),
                   AccountScreen(
                     controller: _market,
@@ -201,7 +220,7 @@ class _TradeLabShellState extends State<TradeLabShell> {
           ],
         ),
       ),
-      bottomNavigationBar: DecoratedBox(
+      bottomNavigationBar: _selectedIndex == 1 && _immersiveChart ? null : DecoratedBox(
         decoration: BoxDecoration(border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outline))),
         child: NavigationBar(
         selectedIndex: _selectedIndex,

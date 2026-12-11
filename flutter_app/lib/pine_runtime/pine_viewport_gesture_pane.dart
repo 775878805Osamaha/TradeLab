@@ -30,6 +30,7 @@ final class PineViewportWitnessStyle {
     this.chrome,
     this.fling = false,
     this.editDrawings = false,
+    this.reserveCompactLegend = false,
   });
 
   final ChartPriceScale? initialPrice;
@@ -39,7 +40,7 @@ final class PineViewportWitnessStyle {
   /// Paint below plot content; the opt-in plot must remain transparent.
   final bool calendarGrid;
   final PineViewportWitnessChrome? chrome;
-  final bool fling, editDrawings;
+  final bool fling, editDrawings, reserveCompactLegend;
 }
 
 /// Opt-in workspace-only navigation. No market data is mutated or requested.
@@ -402,6 +403,17 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               _viewport,
               MediaQuery.devicePixelRatioOf(context),
             );
+      final compact = chrome != null && witness?.reserveCompactLegend == true;
+      final legendBand = compact
+          ? PineWitnessLegendPainter.compactBandHeight(
+              plotSize.height,
+              volumes != null,
+            )
+          : 0.0;
+      final insetPercent = legendBand == 0
+          ? 8
+          : math.max(8, ((legendBand + 4) / plotSize.height * 100).ceil());
+
       final manual = _manualPrice;
       if (manual != null && manual.height != plotSize.height) {
         // Match the pane height once, not on every overlay-only update.
@@ -414,6 +426,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             _viewport,
             plotSize.width,
             plotSize.height,
+            topMarginPercent: insetPercent,
           );
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -651,6 +664,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                         scale,
                         volumes?.last,
                         colors,
+                        compact: compact,
                       ),
                     ),
                   ),

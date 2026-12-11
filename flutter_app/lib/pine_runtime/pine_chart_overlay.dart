@@ -13,17 +13,23 @@ final class PineChartOverlay extends StatelessWidget {
     super.key,
     required this.frame,
     this.labelFontFamily,
+    this.showSingleConfirmedSample = false,
   });
 
   final PineChartFrame frame;
   final String? labelFontFamily;
+  final bool showSingleConfirmedSample;
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: ExcludeSemantics(
       child: RepaintBoundary(
         child: CustomPaint(
-          painter: _PineChartPainter(frame, labelFontFamily),
+          painter: _PineChartPainter(
+            frame,
+            labelFontFamily,
+            showSingleConfirmedSample,
+          ),
           child: const SizedBox.expand(),
         ),
       ),
@@ -32,15 +38,21 @@ final class PineChartOverlay extends StatelessWidget {
 }
 
 final class _PineChartPainter extends CustomPainter {
-  const _PineChartPainter(this.frame, this.labelFontFamily);
+  const _PineChartPainter(
+    this.frame,
+    this.labelFontFamily,
+    this.showSingleConfirmedSample,
+  );
 
   final PineChartFrame frame;
   final String? labelFontFamily;
+  final bool showSingleConfirmedSample;
 
   @override
   bool shouldRepaint(covariant _PineChartPainter oldDelegate) =>
       !identical(frame, oldDelegate.frame) ||
-      labelFontFamily != oldDelegate.labelFontFamily;
+      labelFontFamily != oldDelegate.labelFontFamily ||
+      showSingleConfirmedSample != oldDelegate.showSingleConfirmedSample;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -65,10 +77,20 @@ final class _PineChartPainter extends CustomPainter {
           canvas,
           Offset(prior.x, y0),
           Offset(point.x, y1),
-          0xff00897b,
+          point.argb,
           1,
           'line.style_solid',
         );
+      }
+      if (showSingleConfirmedSample &&
+          prior == null &&
+          point.confirmed &&
+          y1 != null &&
+          point.argb != null) {
+        final sample = Offset(point.x, y1);
+        if (_bounded(sample)) {
+          canvas.drawCircle(sample, 2, Paint()..color = Color(point.argb!));
+        }
       }
       previous[key] = point;
     }

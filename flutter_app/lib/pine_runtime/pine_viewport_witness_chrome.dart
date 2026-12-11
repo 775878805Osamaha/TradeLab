@@ -192,17 +192,93 @@ final class PineWitnessLegendPainter extends CustomPainter {
     this.candle,
     this.scale,
     this.volume,
-    this.colors,
-  );
+    this.colors, {
+    this.compact = false,
+  });
   final PineViewportWitnessChrome chrome;
   final TradeCandle candle;
   final ChartPriceScale scale;
   final double? volume;
   final ColorScheme colors;
+  final bool compact;
+
+  /// A dedicated band in the autoscaled plot, with a separate hit-free chrome.
+  /// Its layout is independent of price/volume magnitude and text direction.
+  static double compactBandHeight(double plotHeight, bool hasVolume) {
+    if (plotHeight < 120) return 0;
+    return hasVolume && plotHeight >= 215 ? 66 : 51;
+  }
+
+  void _compactLegend(Canvas canvas, Size size) {
+    final band = compactBandHeight(size.height, volume != null);
+    if (band == 0) return;
+    canvas.save();
+    canvas.clipRect(Rect.fromLTWH(0, 0, size.width, band));
+    canvas.drawRect(
+      Rect.fromLTWH(0, 0, size.width, band),
+      Paint()..color = colors.surfaceContainerLowest.withValues(alpha: .94),
+    );
+
+    void paintText(
+      String label,
+      Color color,
+      double x,
+      double y,
+      double width, {
+      bool strong = false,
+    }) {
+      if (width <= 0) return;
+      final painter = chrome.text(label, color, width: width, strong: strong);
+      painter.paint(canvas, Offset(x, y));
+      painter.dispose();
+    }
+
+    final ink = candle.close >= candle.open
+        ? PineViewportWitnessChrome.up
+        : PineViewportWitnessChrome.down;
+    final column = (size.width - 24) / 2;
+    paintText(
+      chrome.title,
+      colors.onSurface,
+      8,
+      4,
+      size.width - 16,
+      strong: true,
+    );
+    void quote(String key, double value, int cellColumn, int row) {
+      paintText(
+        '$key ${scale.axisLabel(value, chrome.digits)}',
+        ink,
+        8 + cellColumn * (column + 8),
+        20 + row * 15,
+        column,
+      );
+    }
+
+    quote('O', candle.open, 0, 0);
+    quote('H', candle.high, 1, 0);
+    quote('L', candle.low, 0, 1);
+    quote('C', candle.close, 1, 1);
+    if (volume case final v? when band > 51) {
+      final units = chrome.volumeUnit.isEmpty ? '' : ' ${chrome.volumeUnit}';
+      paintText(
+        'Vol $v$units',
+        colors.onSurfaceVariant,
+        8,
+        50,
+        size.width - 16,
+      );
+    }
+    canvas.restore();
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 16) return;
+    if (compact) {
+      _compactLegend(canvas, size);
+      return;
+    }
     final prices =
         [
               ('O', candle.open),
@@ -257,5 +333,6 @@ final class PineWitnessLegendPainter extends CustomPainter {
       !identical(candle, old.candle) ||
       volume != old.volume ||
       scale != old.scale ||
-      colors != old.colors;
+      colors != old.colors ||
+      compact != old.compact;
 }

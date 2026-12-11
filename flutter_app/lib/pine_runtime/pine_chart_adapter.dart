@@ -114,6 +114,7 @@ typedef PineChartPlot = ({
   double x,
   double? y,
   bool confirmed,
+  int? argb,
 });
 
 typedef PineChartEquity = ({
@@ -397,8 +398,10 @@ final class PineChartFrame {
       // replacing points by title would leave stale conditional plots visible.
       if (!isConfirmed && n + 1 < events.length) continue;
       final occurrences = <String, int>{};
-      for (final row in tick['plots'] as List<Object?>) {
-        final pair = row as List<Object?>;
+      final pairs = (tick['plots'] as List<Object?>).cast<List<Object?>>();
+      final colors = _plotColors(pairs, tick['visuals']);
+      for (var position = 0; position < pairs.length; position++) {
+        final pair = pairs[position];
         final title = pair[0] as String;
         final ordinal = occurrences.update(
           title,
@@ -412,6 +415,7 @@ final class PineChartFrame {
           x: x(i),
           y: priceY(pair[1]),
           confirmed: isConfirmed,
+          argb: colors[position],
         ));
       }
       final strategy = event['strategy'] as Map<String, Object?>?;
@@ -452,6 +456,66 @@ final class PineChartFrame {
   }
 }
 
+const pinePreviewDefaultPlotArgb = 0xff00897b;
+
+/// Existing Pine tick wire separates ordered value pairs from a sparse stream
+/// of plots with style arguments. Resolve only positions that are forced by
+/// both the earliest and latest order-preserving alignment. An indistinguish-
+/// able styled/unstyled duplicate must not inherit the other plot's color.
+List<int?> _plotColors(List<List<Object?>> pairs, Object? rawVisuals) {
+  final result = List<int?>.filled(pairs.length, pinePreviewDefaultPlotArgb);
+  if (rawVisuals is! List<Object?> || rawVisuals.isEmpty) return result;
+  final styled = <Map<String, Object?>>[];
+  for (final row in rawVisuals) {
+    if (row is! List<Object?> ||
+        row.length != 2 ||
+        row.first != 'plot' ||
+        row.last is! List<Object?>) {
+      continue;
+    }
+    final fields = <String, Object?>{};
+    for (final field in row.last as List<Object?>) {
+      if (field is List<Object?> &&
+          field.length == 2 &&
+          field.first is String) {
+        fields[field.first as String] = field.last;
+      }
+    }
+    if (!fields.containsKey('series')) return result;
+    styled.add(fields);
+  }
+  bool matches(int pair, int visual) =>
+      pairs[pair][0] == (styled[visual]['title'] ?? 'Plot') &&
+      pairs[pair][1] == styled[visual]['series'];
+  final first = <int>[];
+  var position = 0;
+  for (var j = 0; j < styled.length; j++) {
+    while (position < pairs.length && !matches(position, j)) {
+      position++;
+    }
+    if (position == pairs.length) return result;
+    first.add(position++);
+  }
+  position = pairs.length - 1;
+  for (var j = styled.length - 1; j >= 0; j--) {
+    while (position >= 0 && !matches(position, j)) {
+      position--;
+    }
+    if (position < 0) return result;
+    final visual = styled[j];
+    if (position == first[j] && visual.containsKey('color')) {
+      final source = visual['color'];
+      // Explicit na suppresses a segment. Missing or invalid metadata does
+      // not silently suppress an otherwise valid legacy plot.
+      result[position] = source == null
+          ? null
+          : pinePreviewArgb(source) ?? pinePreviewDefaultPlotArgb;
+    }
+    position--;
+  }
+  return result;
+}
+
 const _pinePreviewPalette = <String, int>{
   'color.aqua': 0xff00bcd4,
   'color.black': 0xff363a45,
@@ -473,9 +537,19 @@ const _pinePreviewPalette = <String, int>{
 };
 final _pinePreviewHex = RegExp(r'^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$');
 
-/// Translation of a drawing-wire Pine color into Flutter ARGB.
+/// Translation of drawing-wire strings or evaluated Pine RGBA into ARGB.
 /// The source value remains untouched. Unknown or na colors are not painted.
 int? pinePreviewArgb(Object? value) {
+  if (value is Map<String, Object?> && value.length == 4) {
+    final r = value['r'], g = value['g'], b = value['b'], a = value['a'];
+    bool valid(Object? v) => v is int && v >= 0 && v <= 255;
+    if (valid(r) && valid(g) && valid(b) && valid(a)) {
+      return ((a as int) << 24) |
+          ((r as int) << 16) |
+          ((g as int) << 8) |
+          (b as int);
+    }
+  }
   if (value is! String) return null;
   if (!_pinePreviewHex.hasMatch(value)) return _pinePreviewPalette[value];
   final hex = int.parse(value.substring(1), radix: 16);

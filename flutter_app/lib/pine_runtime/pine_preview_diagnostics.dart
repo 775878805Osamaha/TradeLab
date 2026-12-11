@@ -115,6 +115,133 @@ class PinePreviewFrameSamples {
   }
 }
 
+/// Android Window/thermal metrics are a separate, explicitly scoped
+/// supplement to Flutter timings. Missing host support must not block either
+/// the existing export or the UI.
+class PinePreviewNativeDiagnostics {
+  const PinePreviewNativeDiagnostics({
+    this.channel = const MethodChannel('tradelab.engineering33'),
+  });
+
+  final MethodChannel channel;
+  static const timeout = Duration(seconds: 2);
+
+  Future<String?> start() async {
+    final pending = channel.invokeMethod<String>('startNativeDiagnostics');
+    try {
+      return await pending.timeout(timeout);
+    } on PlatformException {
+      return null;
+    } on MissingPluginException {
+      return null;
+    } on TimeoutException {
+      // Retire a late-started listener without making a newer session stop.
+      unawaited(
+        pending.then<void>(
+          (token) => cancel(Future.value(token)),
+          onError: (Object _) {},
+        ),
+      );
+      return null;
+    }
+  }
+
+  Future<Map<String, Object?>> finish(Future<String?>? started) async {
+    final token = await started;
+    if (token == null) return unavailable;
+    try {
+      final report = await channel
+          .invokeMapMethod<String, Object?>('stopNativeDiagnostics', token)
+          .timeout(timeout);
+      if (report == null) return unavailable;
+      // Forward schema-known scalar fields only. Never export identifiers,
+      // arbitrary native data, or timestamp-correlatable individual frames.
+      final window = report['android_window_frames'];
+      final thermal = report['thermal'];
+      if (window is! Map<Object?, Object?> ||
+          thermal is! Map<Object?, Object?>) {
+        return unavailable;
+      }
+      const windows = ['sampled', 'partial', 'no_window_frame_samples'];
+      const reasons = ['requested', 'native_time_limit'];
+      if (!windows.contains(window['status']) ||
+          !reasons.contains(window['stop_reason']))
+        return unavailable;
+
+      int? measure(Object? value) => value is int && value >= 0 ? value : null;
+      final totals = window['total_us'];
+      final thermalStart = measure(thermal['start_status_code']);
+      final thermalEnd = measure(thermal['end_status_code']);
+      const counts = [
+        'window_us',
+        'sample_count',
+        'ignored_first_draw_frames',
+        'invalid_duration_reports',
+        'callback_reports_missed',
+        'omitted_after_sample_cap',
+        'deadline_sample_count',
+        'duration_not_below_deadline',
+      ];
+      return {
+        'android_window_frames': {
+          'scope': 'android_hwui_window_callback_receipt',
+          'status': window['status'],
+          'stop_reason': window['stop_reason'],
+          for (final key in counts) key: measure(window[key]),
+          'total_us': {
+            for (final key in ['p50', 'p95', 'p99', 'max'])
+              key: measure(totals is Map ? totals[key] : null),
+          },
+        },
+        'thermal': {
+          'scope': 'android_thermal_status_not_temperature',
+          'status':
+              thermalStart != null &&
+                  thermalEnd != null &&
+                  thermalStart <= 6 &&
+                  thermalEnd <= 6
+              ? 'sampled_endpoints'
+              : 'unavailable',
+          'start_status_code': thermalStart != null && thermalStart <= 6
+              ? thermalStart
+              : null,
+          'end_status_code': thermalEnd != null && thermalEnd <= 6
+              ? thermalEnd
+              : null,
+        },
+      };
+    } on PlatformException {
+      return unavailable;
+    } on MissingPluginException {
+      return unavailable;
+    } on TimeoutException {
+      unawaited(cancel(started));
+      return unavailable;
+    }
+  }
+
+  Future<void> cancel(Future<String?>? started) async {
+    final token = await started;
+    if (token == null) return;
+    try {
+      await channel
+          .invokeMethod<void>('cancelNativeDiagnostics', token)
+          .timeout(timeout);
+    } on PlatformException {
+      return;
+    } on MissingPluginException {
+      return;
+    } on TimeoutException {
+      return;
+    }
+  }
+
+  static const unavailable = <String, Object?>{
+    'android_window_frames': {'status': 'unavailable'},
+    'thermal': {'status': 'unavailable'},
+  };
+}
+
 /// Mount only in the isolated preview. Nothing is logged, saved to disk,
 /// uploaded, or sampled until the user starts an explicit session.
 class PinePreviewDiagnosticsPanel extends StatefulWidget {
@@ -149,6 +276,8 @@ class _PinePreviewDiagnosticsPanelState
   Map<String, Object?>? _report;
   var _status = 'Ready';
   var _draining = false;
+  final _native = const PinePreviewNativeDiagnostics();
+  Future<String?>? _nativeSession;
 
   @override
   void initState() {
@@ -184,6 +313,7 @@ class _PinePreviewDiagnosticsPanelState
         ..start();
     });
     _sampleRss();
+    if (Platform.isAndroid) _nativeSession = _native.start();
     widget.onRecording?.call(true);
     SchedulerBinding.instance.addTimingsCallback(_receive);
     _rssTimer = Timer.periodic(const Duration(seconds: 1), (_) => _sampleRss());
@@ -208,9 +338,19 @@ class _PinePreviewDiagnosticsPanelState
       _draining = true;
       _status = 'Finalizing';
     });
-    _finishTimer = Timer(_deliveryGrace, () {
+    final capturedNativeSession = _nativeSession;
+    final nativeReport = Platform.isAndroid
+        ? _native.finish(capturedNativeSession)
+        : null;
+    _finishTimer = Timer(_deliveryGrace, () async {
       if (!mounted) return;
       SchedulerBinding.instance.removeTimingsCallback(_receive);
+      final androidReport = await nativeReport;
+      if (!mounted) return;
+      _nativeSession = null;
+      final thermal = androidReport?['thermal'];
+      final hasThermal =
+          thermal is Map && thermal['status'] == 'sampled_endpoints';
       setState(() {
         _report = {
           'schema': 'tradelab.preview.diagnostics.v1',
@@ -234,12 +374,18 @@ class _PinePreviewDiagnosticsPanelState
             'nominal_interval_ms': 1000,
             'worker_rss_bytes': null,
           },
+          if (androidReport != null) ...androidReport,
+          'presentation': {
+            'display_presented_fps': null,
+            'dropped_frames': null,
+            'touch_to_present_us': null,
+          },
           if (operations != null) 'operations': operations,
           'unavailable': [
             'display_presented_fps',
             'dropped_or_presented_frames',
             'touch_to_present_us',
-            'thermal_state',
+            if (!hasThermal) 'thermal_state',
           ],
         };
         _samples = null;
@@ -272,6 +418,8 @@ class _PinePreviewDiagnosticsPanelState
     if (_samples != null) {
       SchedulerBinding.instance.removeTimingsCallback(_receive);
     }
+    unawaited(_native.cancel(_nativeSession));
+    _nativeSession = null;
     _deadline?.cancel();
     _rssTimer?.cancel();
     _finishTimer?.cancel();

@@ -3,7 +3,14 @@ package com.example.tradelab_flutter
 import android.app.Activity
 import android.content.Intent
 import android.system.Os
+import android.os.Build
 import android.os.Debug
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.os.PowerManager
+import android.view.FrameMetrics
+import android.view.Window
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -18,6 +25,11 @@ class MainActivity : FlutterActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var picker: MethodChannel.Result? = null
     private val channelName = "tradelab.engineering33"
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var nativeDiagnostics: WindowDiagnostics? = null
+    private var nativeDiagnosticsHandler: HandlerThread? = null
+    private var nativeDiagnosticsListener: Window.OnFrameMetricsAvailableListener? = null
+    private val diagnosticsTimeLimit = Runnable { freezeNativeDiagnostics("native_time_limit") }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
@@ -50,8 +62,176 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "processMemory" -> reply.success(Debug.getPss().toLong() * 1024)
+                "startNativeDiagnostics" -> startNativeDiagnostics(reply)
+                "stopNativeDiagnostics" -> {
+                    val recording = nativeDiagnostics
+                    if (recording == null || recording.token != call.arguments) {
+                        reply.error("NO_DIAGNOSTICS_SESSION", null, null)
+                    } else {
+                        freezeNativeDiagnostics("requested")
+                        nativeDiagnostics = null
+                        worker.execute {
+                            val summary = recording.summary()
+                            runOnUiThread { reply.success(summary) }
+                        }
+                    }
+                }
+                "cancelNativeDiagnostics" -> {
+                    if (nativeDiagnostics?.token == call.arguments && nativeDiagnostics != null) {
+                        freezeNativeDiagnostics("cancelled")
+                        nativeDiagnostics = null
+                    }
+                    reply.success(null)
+                }
                 else -> reply.notImplemented()
             }
+        }
+    }
+
+    private fun thermalStatus(): Int? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { getSystemService(PowerManager::class.java)?.currentThermalStatus }
+                .getOrNull()
+        } else null
+
+    private fun startNativeDiagnostics(reply: MethodChannel.Result) {
+        if (nativeDiagnostics != null) {
+            reply.error("DIAGNOSTICS_ALREADY_STARTED", null, null)
+            return
+        }
+        if (window.decorView.isHardwareAccelerated.not() || !hasWindowFocus()) {
+            reply.error("WINDOW_METRICS_UNAVAILABLE", null, null)
+            return
+        }
+        val thread = HandlerThread("TradeLabPreviewWindowMetrics")
+        thread.start()
+        val recording = WindowDiagnostics(thermalStatus())
+        val callback = Window.OnFrameMetricsAvailableListener { _, metrics, reportsDropped ->
+            // Read only primitive values here. FrameMetrics is reused by Android.
+            val deadline = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                metrics.getMetric(FrameMetrics.DEADLINE)
+            } else -1L
+            recording.sample(
+                metrics.getMetric(FrameMetrics.TOTAL_DURATION), deadline, reportsDropped,
+                metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L
+            )
+        }
+        try {
+            window.addOnFrameMetricsAvailableListener(callback, Handler(thread.looper))
+            nativeDiagnostics = recording
+            nativeDiagnosticsHandler = thread
+            nativeDiagnosticsListener = callback
+            mainHandler.postDelayed(diagnosticsTimeLimit, 125_000L)
+            reply.success(recording.token)
+        } catch (_: RuntimeException) {
+            thread.quitSafely()
+            reply.error("WINDOW_METRICS_UNAVAILABLE", null, null)
+        }
+    }
+
+    private fun freezeNativeDiagnostics(reason: String) {
+        val listener = nativeDiagnosticsListener ?: return
+        nativeDiagnostics?.stop(reason, thermalStatus())
+        mainHandler.removeCallbacks(diagnosticsTimeLimit)
+        nativeDiagnosticsListener = null
+        runCatching { window.removeOnFrameMetricsAvailableListener(listener) }
+        nativeDiagnosticsHandler?.quitSafely()
+        nativeDiagnosticsHandler = null
+    }
+
+    override fun onDestroy() {
+        freezeNativeDiagnostics("activity_destroyed")
+        nativeDiagnostics = null
+        super.onDestroy()
+    }
+
+    /**
+     * Callback receipt window, not a compositor stream. Flutter's SurfaceView
+     * can update independently of the Android Window / HWUI callbacks.
+     */
+    private class WindowDiagnostics(startThermal: Int?) {
+        val token = java.util.UUID.randomUUID().toString()
+        private val data = LongArray(16_000)
+        private val started = System.nanoTime()
+        private var finished: Long? = null
+        private var reason = "active"
+        private var count = 0
+        private var omitted = 0
+        private var invalid = 0
+        private var reportLoss = 0L
+        private var firstDraw = 0
+        private var deadlineSamples = 0
+        private var deadlineNotBelow = 0
+        private val thermalStart = startThermal
+        private var thermalEnd: Int? = null
+
+        @Synchronized
+        fun sample(total: Long, deadline: Long, droppedReports: Int, isFirstDraw: Boolean) {
+            if (finished != null) return
+            reportLoss += droppedReports.coerceAtLeast(0)
+            if (isFirstDraw) {
+                firstDraw++
+                return
+            }
+            if (total <= 0) {
+                invalid++
+                return
+            }
+            if (count == data.size) {
+                omitted++
+                return
+            }
+            data[count++] = total
+            if (deadline > 0) {
+                deadlineSamples++
+                if (total >= deadline) deadlineNotBelow++
+            }
+        }
+
+        @Synchronized
+        fun stop(stopReason: String, endThermal: Int?) {
+            if (finished != null) return
+            finished = System.nanoTime()
+            thermalEnd = endThermal
+            reason = stopReason
+        }
+
+        @Synchronized
+        fun summary(): Map<String, Any?> {
+            check(finished != null)
+            val totals = data.copyOf(count).also { it.sort() }
+            fun percentile(p: Int): Long? =
+                if (count == 0) null else totals[(p * count + 99) / 100 - 1] / 1_000L
+            val thermalAvailable = thermalStart != null && thermalEnd != null
+            return mapOf(
+                "android_window_frames" to mapOf(
+                    "scope" to "android_hwui_window_callback_receipt",
+                    "status" to when {
+                        count == 0 -> "no_window_frame_samples"
+                        omitted > 0 || reportLoss > 0 || invalid > 0 -> "partial"
+                        else -> "sampled"
+                    },
+                    "stop_reason" to reason,
+                    "window_us" to (finished!! - started) / 1_000L,
+                    "sample_count" to count,
+                    "ignored_first_draw_frames" to firstDraw,
+                    "invalid_duration_reports" to invalid,
+                    "callback_reports_missed" to reportLoss,
+                    "omitted_after_sample_cap" to omitted,
+                    "total_us" to mapOf(
+                        "p50" to percentile(50), "p95" to percentile(95),
+                        "p99" to percentile(99), "max" to percentile(100)
+                    ),
+                    "deadline_sample_count" to deadlineSamples,
+                    "duration_not_below_deadline" to if (deadlineSamples > 0) deadlineNotBelow else null
+                ),
+                "thermal" to mapOf(
+                    "status" to if (thermalAvailable) "sampled_endpoints" else "unavailable",
+                    "scope" to "android_thermal_status_not_temperature",
+                    "start_status_code" to thermalStart,
+                    "end_status_code" to thermalEnd
+                )
+            )
         }
     }
 
