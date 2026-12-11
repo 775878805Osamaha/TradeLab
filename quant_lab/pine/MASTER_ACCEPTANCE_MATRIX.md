@@ -4,15 +4,27 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 30](PINE_STAGE30_EVIDENCE.md). Previous: [Stage 29 ARM64 follow-up](PINE_STAGE29_ARM64_FOLLOWUP.md) and [Stage 29](PINE_STAGE29_EVIDENCE.md). Prior evidence: [Stage 28](PINE_STAGE28_EVIDENCE.md); [Stage 27](PINE_STAGE27_EVIDENCE.md); [Stage 26](PINE_STAGE26_EVIDENCE.md); [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 33](PINE_STAGE33_EVIDENCE.md). Previous: [Stage 32](PINE_STAGE32_EVIDENCE.md) and [Stage 30](PINE_STAGE30_EVIDENCE.md). Previous: [Stage 29 ARM64 follow-up](PINE_STAGE29_ARM64_FOLLOWUP.md) and [Stage 29](PINE_STAGE29_EVIDENCE.md). Prior evidence: [Stage 28](PINE_STAGE28_EVIDENCE.md); [Stage 27](PINE_STAGE27_EVIDENCE.md); [Stage 26](PINE_STAGE26_EVIDENCE.md); [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
-or estimates of percentage complete. All rows below are research, headless
-or design-only for Android: **none ships a new runtime or replaces the
-existing chart**. A tested library is not an adopted production dependency.
+or estimates of percentage complete. The independently installed Stage 33
+APK is a preview, not a production replacement or evidence of production
+adoption. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
 
-## Stage 30: current release decision
+## Stage 33: current release decision
+
+**Not ready for production.** [Stage 33 evidence and acceptance conditions](PINE_STAGE33_EVIDENCE.md)
+separate the Linux-qualified Replay build, optional seek/engine experiments and
+isolated signed Preview 33 APK from real handset and production acceptance.
+Warm Linux A/B/B/A was 4,170/4,170 exact per arm, with 638 authenticated
+anchors and zero moves at or above one second. The candidate improved one
+adjacent p99 comparison and regressed in the other; no default adoption.
+Physical ARM64, full TradingView parity, strict resource admission, and
+reliability gates remain open. The standalone preview does not replace the
+installed production app.
+
+## Stage 30: prior release decision
 
 **Not ready for production.** No production opt-in, new resource policy, risk or
 market-source changes, APK build, main merge, or holdout access.

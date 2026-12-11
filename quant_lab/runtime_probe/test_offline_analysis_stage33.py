@@ -165,8 +165,12 @@ class OfflineLifecycle(unittest.TestCase):
             "rc=ctypes.CDLL(None).prctl(2,ctypes.byref(value),0,0,0); "
             "print(rc,value.value,resource.getrlimit(resource.RLIMIT_CPU))"
         )
+        # unittest discovery adjusts only the parent interpreter's sys.path.
+        # The actual child needs an explicit module root in every runner.
         proc = subprocess.run([sys.executable, "-c", code], capture_output=True,
-                              text=True, check=True, timeout=3)
+                              cwd=Path(__file__).resolve().parents[1],
+                              text=True, timeout=3)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(proc.stdout.strip(), f"0 {signal.SIGKILL.value} (2, 3)")
 
     def test_superseding_after_verified_decode_never_publishes(self):
