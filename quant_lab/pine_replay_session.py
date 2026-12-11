@@ -210,7 +210,11 @@ class PineReplaySession:
 
     def __init__(self, bars, scripts, *, symbol, timeframe, stride=128, max_checkpoints=4,
                  request_context=None, checkpoint_cache_bytes=_DEFAULT_CACHE_BYTES,
-                 checkpoint_store=None):
+                 checkpoint_store=None, _omit_intermediate_output=False):
+        # Experimental host gate, deliberately not part of script/wire opts.
+        if type(_omit_intermediate_output) is not bool:
+            raise PineError("invalid Replay intermediate output flag")
+        self._omit_intermediate_output = _omit_intermediate_output
         if type(stride) is not int or not 8 <= stride <= 8192:
             raise PineError("Replay checkpoint interval must be in 8..8192")
         if type(max_checkpoints) is not int or not 0 <= max_checkpoints <= 8:
@@ -439,16 +443,20 @@ class PineReplaySession:
                 if cancelled is not None and cancelled():
                     raise ReplayCancelled("Replay seek cancelled")
                 bar = self._bars[index]
-                candidate_rows = []
+                capture = (not self._omit_intermediate_output or index + 1 == target or
+                           (self._limit and self._cache_budget and (index + 1) % self._stride == 0))
+                candidate_rows = [] if capture else None
                 for key, engine in engines:
                     # The causal viewport ends at the bar being confirmed,
                     # regardless of the eventual seek target or dataset end.
                     engine.chart_meta["chart.right_visible_bar_time"] = bar.time
                     tick = engine.step(bar, mode="replay", dataset_last=index + 1 == self.length,
-                                       request_context=self._request_context)
-                    candidate_rows.append((key, tick, engine.last_strategy_receipt))
-                rows = tuple(candidate_rows)
-                self._checkpoint(index + 1, engines, rows, checkpoints, weights)
+                                       request_context=self._request_context, _collect_output=bool(capture))
+                    if capture:
+                        candidate_rows.append((key, tick, engine.last_strategy_receipt))
+                if capture:
+                    rows = tuple(candidate_rows)
+                    self._checkpoint(index + 1, engines, rows, checkpoints, weights)
             frame = ReplayFrame(target, self._bars[target - 1].time_close if target else None,
                                 deepcopy(rows), target - start, restored)
             if validate_result is not None:

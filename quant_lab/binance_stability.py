@@ -106,7 +106,7 @@ async def _read_timestamped(stream, clock):
 async def fetch_snapshot_buffered(stream, first, attempts, *, snapshot=None,
                                   clock=ms_now, pause=asyncio.sleep, buffer_limit=512,
                                   buffer_bytes=8*1024*1024,
-                                  sequence_floor=None):
+                                  sequence_floor=None, buffer_stats=None):
     """Keep one ordered/timestamped queue while the same official REST route retries.
 
     The quote gate remains closed: this function never writes a snapshot into it.
@@ -169,6 +169,9 @@ async def fetch_snapshot_buffered(stream, first, attempts, *, snapshot=None,
             raise RuntimeError("bootstrap buffer limit")
         return await task, buffered
     finally:
+        if buffer_stats is not None:
+            buffer_stats["buffered_diffs"] = len(buffered)
+            buffer_stats["buffered_wire_bytes"] = buffered_bytes
         pending = (task,) if reader is None else (task, reader)
         for child in pending:
             if not child.done():
@@ -228,16 +231,22 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000, 
                 report["snapshot_attempts"] = []
                 raw, buffered = await fetch_snapshot_buffered(
                     stream, (first, first_received), report["snapshot_attempts"],
-                    snapshot=snapshot, sequence_floor=minimum_snapshot)
+                    snapshot=snapshot, sequence_floor=minimum_snapshot,
+                    buffer_stats=report)
                 record("rest_snapshot_received")
-                report["buffered_diffs"] = len(buffered)
+                # The FIFO now owns the first frame. Release the extra local
+                # reference so draining it actually retires the payload.
+                del first
                 report["snapshot_ms"]=(time.monotonic()-before)*1000
                 report["snapshot_sequence"]=raw["lastUpdateId"]
                 if not gate.snapshot(gen,raw,received_at_ms=ms_now()):
                     raise RuntimeError(gate.reason)
+                # The gate owns validated numeric levels, not the raw REST
+                # payload. Don't carry a second full book into monitoring.
+                del raw
                 record("snapshot_book_validated")
                 phase="snapshot_bridge"
-                idx = 0
+                idx, buffered_count = 0, len(buffered)
                 warm_deadline = time.monotonic() + 5
                 first_applied = False
                 if catch_up:
@@ -253,9 +262,12 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000, 
                     if catch_up and synced_at is None and time.monotonic() >= warm_deadline:
                         report["status"] = "bootstrap_catchup_timeout"
                         break
-                    if idx < len(buffered):
+                    if idx < buffered_count:
                         wire, recv = buffered[idx]
-                        idx+=1
+                        buffered[idx] = None  # retire in constant time; keep receive order
+                        idx += 1
+                        if idx == buffered_count:
+                            buffered.clear()
                     else:
                         try:
                             wire, recv = await asyncio.wait_for(
@@ -269,11 +281,13 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000, 
                                                 else "unexpected_silence")
                             break
                     event=_payload(wire)
+                    del wire  # gate sees the parsed event only
                     report["wire_diffs"]+=1
                     initial = {"bootstrap_replay_age_ms": max(25_000, gate.max_age_ms)} if (
                         catch_up and not first_applied and gate.max_age_ms <= 30_000) else {}
                     result = gate.update(gen, event, received_at_ms=recv, **initial)
                     if result in ("duplicate","old_update"):
+                        del event
                         report["ignored_old_diffs"]+=1
                         if synced_at is not None and gate.quote(now_ms=ms_now()) is None:
                             report["status"]=gate.reason
@@ -288,10 +302,11 @@ async def session(gate, hold, *, snapshot=None, connect=None, depth_limit=1000, 
                         if gate.reason_detail is not None:
                             report["gate_detail"]=gate.reason_detail
                         break
+                    del event
                     first_applied = True
                     now = ms_now()
                     if catch_up and synced_at is None and (
-                            idx < len(buffered) or not gate.release_bootstrap(gen, now_ms=now)):
+                            idx < buffered_count or not gate.release_bootstrap(gen, now_ms=now)):
                         report["private_bootstrap_diffs"] += 1
                         continue
                     q = gate.quote(now_ms=now)

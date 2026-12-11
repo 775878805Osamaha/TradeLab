@@ -846,7 +846,8 @@ class PineBroker:
         if any(value is not None for value in (trail_price,trail_points,trail_offset)):
             if any(value is not None for value in (stop,limit,profit,loss)):
                 raise PineBrokerError("mixing trailing exits with absolute or relative stop/limit is unsupported")
-            return self._stage_trailing(name,source,qty,trail_price,trail_points,trail_offset)
+            return self._stage_trailing(name,source,qty,trail_price,trail_points,trail_offset,
+                                        version=pine_version)
         self._require_no_trailing()
         p=self._position
         order=self._pending
@@ -963,10 +964,10 @@ class PineBroker:
         if self._trailing is not None:
             raise PineBrokerError("cancel the trailing exit before staging another order")
 
-    def _stage_trailing(self,name,source,qty,price,points,offset):
+    def _stage_trailing(self,name,source,qty,price,points,offset,*,version):
         self._require_no_trailing()
-        if (price is None) == (points is None) or offset is None:
-            raise PineBrokerError("trailing exit requires one activation argument and trail_offset")
+        if (price is None and points is None) or offset is None:
+            raise PineBrokerError("trailing exit requires an activation argument and trail_offset")
         p=self._position
         if (self.config.margin is not None or self.config.diagnostic_equity_sizing is not None
                 or self.config.limit_verification_ticks or self._pending is not None
@@ -979,12 +980,20 @@ class PineBroker:
         delta=_number(offset,"trailing offset ticks")
         if delta % 1:
             raise PineBrokerError("trailing offset must use whole ticks")
-        if price is None:
+        # Pine v5 ignores the relative argument when an absolute one is
+        # specified. Pine v6 chooses the activation first encountered in
+        # the favorable direction. Limit that comparison to two resting
+        # barriers; marketable trailing submission is not modeled here.
+        activation = self._price(price) if price is not None else None
+        if points is not None and (activation is None or version != 5):
             n=_number(points,"trailing activation ticks",zero=True)
             if n % 1:
                 raise PineBrokerError("trailing activation must use whole ticks")
-            price=p.price+p.direction*n*ticks
-        activation=self._price(price)
+            relative = self._price(p.price+p.direction*n*ticks)
+            if activation is None:
+                activation = relative
+            elif (relative-activation)*p.direction < 0:
+                activation = relative
         if (activation-self._mark)*p.direction<=0:
             raise PineBrokerError("marketable trailing activation is unsupported")
         delta*=ticks

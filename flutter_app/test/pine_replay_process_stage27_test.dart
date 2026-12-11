@@ -34,6 +34,47 @@ for line in sys.stdin:
   }, skip: skip);
 
   test(
+    'large split UTF-8 replies fail closed and cannot shift the next seek',
+    () async {
+      final worker = await PineReplayProcess.start(
+        executable: python!,
+        arguments: [
+          '-u',
+          '-c',
+          '''
+import json, sys
+for line in sys.stdin:
+  request = json.loads(line)
+  cursor = request['cursor']
+  payload = 'x'*100000 + '\u0639'
+  frame = json.dumps(dict(version=1, generation=0, ok=True, cursor=cursor,
+                          payload=payload), ensure_ascii=False).encode()
+  if cursor == 1:
+    split = frame.index(bytes([0xd8])) + 1
+    sys.stdout.buffer.write(frame[:split])
+    sys.stdout.buffer.flush()
+    sys.stdout.buffer.write(frame[split:] + b'\\n')
+  else:
+    bad = frame.replace(bytes([0xd8]), bytes([0xff]), 1)
+    sys.stdout.buffer.write(bad + b'\\n' + frame + b'\\n')
+  sys.stdout.buffer.flush()
+''',
+        ],
+      );
+      try {
+        final good = await worker.seek(1);
+        expect((good['payload']! as String).endsWith('ع'), isTrue);
+        final failing = expectLater(worker.seek(2), throwsFormatException);
+        final queued = expectLater(worker.seek(3), throwsStateError);
+        await Future.wait([failing, queued]);
+      } finally {
+        await worker.dispose();
+      }
+    },
+    skip: skip,
+  );
+
+  test(
     'cancellation escalates if the child ignores TERM with stdout open',
     () async {
       final worker = await PineReplayProcess.start(

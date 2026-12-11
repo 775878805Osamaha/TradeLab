@@ -19,7 +19,32 @@ def _load(path):
     return json.loads(raw), sha256(raw).hexdigest()
 
 
-def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=False):
+def _verify_instrumented(detail):
+    if type(detail) is not dict:
+        raise ValueError("invalid instrumented clocks")
+    keys = ("wall_ns", "thread_cpu_ns", "off_cpu_ns", "unassigned_wall_ns")
+    if any(type(detail.get(k)) is not int or detail[k] < 0 for k in keys):
+        raise ValueError("invalid instrumented clocks")
+    waiting = detail.get("scheduler_runqueue_ns")
+    if waiting is not None and (type(waiting) is not int or waiting < 0):
+        raise ValueError("invalid scheduler counter")
+    if detail["off_cpu_ns"] != max(0, detail["wall_ns"] - detail["thread_cpu_ns"]):
+        raise ValueError("inconsistent off-CPU time")
+    phases = detail.get("phases")
+    allowed = {"authenticated_read_and_decode", "binary_decode", "graph_reconstruction",
+               "native_graph_binding", "apply_runtime_state", "execution_and_runtime_output",
+               "final_frame_copy", "gc_gen_0", "gc_gen_1", "gc_gen_2"}
+    if type(phases) is not dict or set(phases) - allowed:
+        raise ValueError("invalid exclusive phases")
+    for phase in phases.values():
+        if (type(phase) is not dict or set(phase) != {"wall_ns", "thread_cpu_ns", "calls"}
+                or any(type(v) is not int or v < 0 for v in phase.values()) or phase["calls"] == 0):
+            raise ValueError("invalid exclusive phase counters")
+    if sum(p["wall_ns"] for p in phases.values()) + detail["unassigned_wall_ns"] != detail["wall_ns"]:
+        raise ValueError("inconsistent exclusive phase wall time")
+
+
+def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=False, require_quiet_intermediate=False):
     if not re.fullmatch(r"[0-9a-f]{64}", manifest) or not re.fullmatch(r"[0-9a-f]{40}", tree):
         raise ValueError("expected pinned manifest and source tree")
     a, build_sha = _load(build)
@@ -54,6 +79,11 @@ def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=Fal
         or type(y["plain_c_decoder_calls"]) is not int or not 0 < y["plain_c_decoder_calls"] <= ACTIONS
     ):
         raise ValueError("full plain C replay parity differs")
+    quiet_build = x.get("intermediate_output_omitted", False)
+    quiet_seek = y.get("intermediate_output_omitted", False)
+    if (type(quiet_build) is not bool or type(quiet_seek) is not bool
+            or (require_quiet_intermediate and not (quiet_build and quiet_seek))):
+        raise ValueError("expected qualified quiet build and seek modes")
     graph_calls = y.get("native_graph_bind_calls", 0)
     graph_backend = y.get("graph_binding", "reference_python")
     if (type(graph_calls) is not int or
@@ -88,6 +118,38 @@ def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=Fal
     if (type(arbitrary_max) not in (int,float) or not math.isfinite(arbitrary_max) or
             not arbitrary[2] <= arbitrary_max*1000 <= y["max_seconds"]*1000):
         raise ValueError("inconsistent maximum indexed seek")
+    profiled = y.get("profiled_tail", False)
+    if type(profiled) is not bool:
+        raise ValueError("invalid instrumentation flag")
+    tail = y.get("tail")
+    slow_count = None
+    if tail is not None:
+        if type(tail) is not dict or type(tail.get("at_least_one_second")) is not int:
+            raise ValueError("invalid slow transition count")
+        slow_count = tail["at_least_one_second"]
+        top = tail.get("top")
+        if not 0 <= slow_count <= ACTIONS or (slow_count == 0) != (y["max_seconds"] < 1):
+            raise ValueError("inconsistent slow transition count")
+        if type(top) is not list or len(top) != 16:
+            raise ValueError("missing bounded tail detail")
+        times, ordinals = [], set()
+        for row in top:
+            if type(row) is not dict:
+                raise ValueError("invalid slow transition row")
+            ordinal, duration = row.get("ordinal"), row.get("wall_seconds")
+            if (type(ordinal) is not int or not 1 <= ordinal <= ACTIONS or ordinal in ordinals
+                    or type(duration) not in (int, float) or not math.isfinite(duration) or duration < 0
+                    or ("instrumented" in row) != profiled):
+                raise ValueError("invalid slow transition row")
+            if profiled:
+                _verify_instrumented(row["instrumented"])
+            times.append(duration)
+            ordinals.add(ordinal)
+        if (times != sorted(times, reverse=True) or times[0] != y["max_seconds"]
+                or sum(t >= 1 for t in times) != min(16, slow_count)):
+            raise ValueError("inconsistent slow transition detail")
+    elif profiled:
+        raise ValueError("profiled receipt lacks tail detail")
     numerically_passed = arbitrary[2] < 500 and y["max_seconds"] < 1
     latency_summary = dict(arbitrary_indexed_actions=3364,
                     arbitrary_p50_ms=arbitrary[0], arbitrary_p95_ms=arbitrary[1],
@@ -95,14 +157,16 @@ def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=Fal
                     overall_p50_ms=overall[0],overall_p95_ms=overall[1],
                     overall_p99_ms=overall[2],overall_max_seconds=y["max_seconds"],
                     no_transition_at_least_one_second=y["max_seconds"]<1,
-                    numeric_targets_met=numerically_passed,
-                    physical_android_performance_gate_passed=(None if linux else numerically_passed))
+                    transitions_at_least_one_second=slow_count,
+                    profiled_tail=profiled, numeric_targets_met=numerically_passed,
+                    physical_android_performance_gate_passed=(None if linux or profiled else numerically_passed))
     return {"status": "linux_reference_verified" if linux else "owner_receipts_consistent_not_attestation",
             "build_receipt_sha256": build_sha, "seek_receipt_sha256": seek_sha,
             "actions_matched": ACTIONS, "anchors": len(EXPECTED), "plain_c_calls": y["plain_c_decoder_calls"],
             "seek_projection_sha256": SEEK_DIGEST, "platform": a["platform"],
             "parity_passed": True, "latency": latency_summary,
-            "graph_binding": graph_backend, "native_graph_bind_calls": graph_calls}
+            "graph_binding": graph_backend, "native_graph_bind_calls": graph_calls,
+            "quiet_intermediate": {"build": quiet_build, "seek": quiet_seek}}
 
 
 def main():
@@ -113,9 +177,11 @@ def main():
     p.add_argument("--tree", required=True)
     p.add_argument("--linux-reference", action="store_true")
     p.add_argument("--require-native-graph", action="store_true")
+    p.add_argument("--require-quiet-intermediate", action="store_true")
     a = p.parse_args()
     print(json.dumps(verify(a.build_receipt, a.seek_receipt, a.manifest_sha256, a.tree, linux=a.linux_reference,
-                            require_native_graph=a.require_native_graph),
+                            require_native_graph=a.require_native_graph,
+                            require_quiet_intermediate=a.require_quiet_intermediate),
                      indent=2, sort_keys=True))
 
 

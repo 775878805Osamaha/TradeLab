@@ -7,11 +7,18 @@ import 'dart:typed_data';
 import 'pine_replay_playback.dart';
 
 const _replayFrameBytes = 16 * 1024 * 1024;
-const _replayInlineJsonCharacters = 64 * 1024;
-Future<Object?> _decodeLargeFrame(String frame) =>
-    Isolate.run<Object?>(() => jsonDecode(frame));
+const _replayInlineJsonBytes = 64 * 1024;
 
-Stream<String> _boundedFrames(Stream<List<int>> source) async* {
+Future<Object?> _decodeLargeFrame(Uint8List frame) {
+  // Only this transferable buffer is captured; do not copy a UTF-16 string
+  // across isolates or decode a large UTF-8 frame on Flutter's event loop.
+  final transfer = TransferableTypedData.fromList([frame]);
+  return Isolate.run<Object?>(
+    () => jsonDecode(utf8.decode(transfer.materialize().asUint8List())),
+  );
+}
+
+Stream<Uint8List> _boundedFrames(Stream<List<int>> source) async* {
   final pending = BytesBuilder(copy: false);
   await for (final chunk in source) {
     var from = 0;
@@ -22,10 +29,14 @@ Stream<String> _boundedFrames(Stream<List<int>> source) async* {
         throw const FormatException('Replay response exceeds transport limit');
       }
       if (length != 0) {
-        pending.add(chunk.sublist(from, from + length));
+        pending.add(
+          chunk is Uint8List
+              ? Uint8List.sublistView(chunk, from, from + length)
+              : chunk.sublist(from, from + length),
+        );
       }
       if (end == -1) break;
-      yield utf8.decode(pending.takeBytes());
+      yield pending.takeBytes();
       from = end + 1;
     }
   }
@@ -66,7 +77,7 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
 
   final Process _process;
   final Duration commandTimeout;
-  late final StreamIterator<String> _responses;
+  late final StreamIterator<Uint8List> _responses;
   Future<void> _tail = Future<void>.value();
   Future<void>? _shutdown;
   int _generation = 0;
@@ -165,11 +176,12 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
       final frame =
           '{"version":1,"command":"$command",'
           '"generation":$_generation${payload.length > 2 ? ',${payload.substring(1)}' : '}'}\n';
-      if (utf8.encode(frame).length > _replayFrameBytes + 1) {
+      final bytes = utf8.encode(frame);
+      if (bytes.length > _replayFrameBytes + 1) {
         throw ArgumentError('Replay frame exceeds transport limit');
       }
       try {
-        _process.stdin.write(frame);
+        _process.stdin.add(bytes);
         await _process.stdin.flush().timeout(commandTimeout);
         var completed = 0;
         int? auditTotal;
@@ -182,8 +194,8 @@ final class PineReplayProcess implements PineReplayPlaybackWorker {
           // Progress and small control messages stay on the same event loop.
           // A large state frame may take multiple UI frames to parse. Do not
           // let this isolated preview parse it synchronously on Flutter's isolate.
-          raw = line.length <= _replayInlineJsonCharacters
-              ? jsonDecode(line)
+          raw = line.length <= _replayInlineJsonBytes
+              ? jsonDecode(utf8.decode(line))
               : await _decodeLargeFrame(line).timeout(commandTimeout);
           if (_closed) throw StateError('Replay process is closed');
           if (raw is! Map<String, dynamic> || !raw.containsKey('event')) break;

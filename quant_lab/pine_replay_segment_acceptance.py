@@ -6,8 +6,9 @@ Never use an unapproved dataset or any reserved holdout.
 """
 from argparse import ArgumentParser
 from collections import Counter, defaultdict
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from hashlib import sha256
+from heapq import heappush, heapreplace
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,7 @@ from pine_replay_durable_acceptance import _latency, state_sha, targets
 from pine_replay_session import PineReplaySession
 
 SPACINGS = (16, 18, 24, 32, 64, 128, 256, 512)
+_TAIL_DETAIL = 16
 
 
 def _layout(path, length, mode):
@@ -78,22 +80,31 @@ def build(args):
     length = len(bars)
     with _layout(args.store, length, args.mode) as index:
         p = PineReplaySession(bars, [script], symbol=symbol, timeframe=timeframe,
-                              max_checkpoints=0, checkpoint_store=index)
+                              max_checkpoints=0, checkpoint_store=index,
+                              _omit_intermediate_output=getattr(args, "omit_intermediate_output", False))
         route = p._provenance_digest(None)
         expected = [*range(args.stride, length, args.stride), length]
         if index.candidates(route, length):
             raise ValueError("benchmark requires an empty index")
         start, cpu = perf_counter(), process_time()
         results = []
+        phases = Counter()
         for cursor in expected:
+            seek_wall, seek_cpu = perf_counter(), process_time()
             frame = p.seek(cursor)
+            phases["causal_advance_wall_seconds"] += perf_counter() - seek_wall
+            phases["causal_advance_cpu_seconds"] += process_time() - seek_cpu
             if p.checkpoint_restore_status != ("active", 0) or frame.cursor != cursor:
                 raise ValueError("test index did not originate from contiguous causal execution")
             before, before_cpu = perf_counter(), process_time()
             try:
                 graph = capture(cursor, p._engine, p._rows)
-                copy_cpu = process_time()
+                copy_wall, copy_cpu = perf_counter(), process_time()
+                phases["capture_wall_seconds"] += copy_wall - before
+                phases["capture_cpu_seconds"] += copy_cpu - before_cpu
                 index.put(route, cursor, graph)
+                phases["pack_write_wall_seconds"] += perf_counter() - copy_wall
+                phases["pack_write_cpu_seconds"] += process_time() - copy_cpu
                 receipt = index.last_put | {
                     "encode_cpu_seconds": copy_cpu - before_cpu,
                     "write_cpu_seconds": process_time() - copy_cpu,
@@ -117,7 +128,7 @@ def build(args):
             "actual_record_bytes": sum(r.get("stored_record_bytes", 0) for r in results),
             "shared_raw_bytes": sum(r.get("copied_bytes", 0) for r in results),
             "closed": len(book.closed_trades), "fills": len(book.fills),
-            "write_trace": results, "positions": positions}
+            "build_phases": dict(phases), "write_trace": results, "positions": positions}
 
 
 def sweep(args):
@@ -210,6 +221,21 @@ def _additional_cohorts(paths, first_oracle, *, pin, length, previous=None):
         old_positions.update(requested)
         yield from ((t, f"additional_independent_{n}", candidate) for t in requested)
 
+def _seek_tail(traces):
+    # Preserve every slow transition in the count, even when the receipt's
+    # diagnostic detail is bounded. Ordinals refer to the unfiltered suite.
+    ranked = sorted(enumerate(traces, 1), key=lambda pair: (-pair[1]["wall_seconds"], pair[0]))
+    return {
+        "at_least_one_second": sum(row["wall_seconds"] >= 1 for row in traces),
+        "top": [
+            {"ordinal": ordinal, "kind": row["kind"], "processed": row["processed"],
+             "wall_seconds": row["wall_seconds"], "cpu_seconds": row["cpu_seconds"],
+             **({"instrumented": row["instrumented"]} if "instrumented" in row else {})}
+            for ordinal, row in ranked[:_TAIL_DETAIL]
+        ],
+    }
+
+
 def seek(args):
     started, cpu = perf_counter(), process_time()
     bars, script, symbol, timeframe, pin = _load_dataset(args)
@@ -239,25 +265,28 @@ def seek(args):
         raise ValueError("Replay oracle target outside authorized fixtures")
     with ExitStack() as stack:
         index = stack.enter_context(_layout(args.store, length, args.mode))
+        measure = getattr(args, "measure_transition", None)
         progress = getattr(args, "progress", None)
         journal = None
         if progress is not None:
             fd = os.open(progress, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
             journal = stack.enter_context(os.fdopen(fd, "w", encoding="utf-8"))
         session = PineReplaySession(bars, [script], symbol=symbol, timeframe=timeframe,
-                                    max_checkpoints=args.memory, checkpoint_store=index)
+                                    max_checkpoints=args.memory, checkpoint_store=index,
+                                    _omit_intermediate_output=getattr(args, "omit_intermediate_output", False))
         provenance = session._provenance_digest(None)
         anchors = set(index.candidates(provenance, length))
         if len(anchors) < 2:
             raise ValueError("seek benchmark has no meaningful index")
         cold = _timing(started, cpu)
         started, cpu = perf_counter(), process_time()
-        history, stamps, traces = set(), sha256(), []
+        history, stamps, traces, detailed = set(), sha256(), [], []
         for step, (target, cohort, oracle_result) in enumerate(requested, 1):
             prior = session.cursor
-            a, b = perf_counter(), process_time()
-            frame = session.seek(target)
-            wall, elapsed_cpu = perf_counter() - a, process_time() - b
+            with (measure() if measure is not None else nullcontext()) as diagnostic:
+                a, b = perf_counter(), process_time()
+                frame = session.seek(target)
+                wall, elapsed_cpu = perf_counter() - a, process_time() - b
             result = state_sha(session, frame, script.key, ledger=target == length)
             if result != oracle_result["expected"][str(target)]:
                 raise ValueError(f"seek changed output at {target}")
@@ -274,8 +303,21 @@ def seek(args):
                            "first_visit": target not in history, "backward": target < prior,
                            "wall_seconds": wall, "cpu_seconds": elapsed_cpu, "cohort": cohort,
                            "state_sha256": result})
+            if diagnostic is not None:
+                rank = (wall, -step)
+                # Do not retain 4,170 per-move phase dicts: doing so would
+                # perturb the very allocation/GC tail this probe explains.
+                if len(detailed) < _TAIL_DETAIL:
+                    heappush(detailed, rank)
+                    traces[-1]["instrumented"] = diagnostic
+                elif rank > detailed[0]:
+                    _, dropped = heapreplace(detailed, rank)
+                    traces[-dropped - 1].pop("instrumented")
+                    traces[-1]["instrumented"] = diagnostic
             if journal is not None:
-                journal.write(json.dumps({"verified_step": step, "expected_steps": len(requested)} | traces[-1]) + "\n")
+                lab_detail = {"instrumented": diagnostic} if diagnostic is not None else {}
+                journal.write(json.dumps({"verified_step": step, "expected_steps": len(requested)}
+                                         | traces[-1] | lab_detail) + "\n")
                 journal.flush()
             history.add(target)
             if not step % 100:
@@ -300,6 +342,7 @@ def seek(args):
             "latency": _latency([r["wall_seconds"] for r in traces]),
             "groups": {name: _latency(samples) | {"max_seconds": max(samples)}
                        for name, samples in sorted(groups.items())},
+            "tail": _seek_tail(traces),
             "trace": traces}
 
 

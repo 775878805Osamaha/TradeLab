@@ -74,6 +74,33 @@ class PrivateTermuxDeckTest(unittest.TestCase):
             slow = verify(*paths, manifest, tree, linux=True)
             self.assertTrue(slow["parity_passed"])
             self.assertFalse(slow["latency"]["numeric_targets_met"])
+            seek["tail"] = {"at_least_one_second": 0, "top": [
+                {"ordinal": i, "wall_seconds": seek["max_seconds"], "cpu_seconds": .25,
+                 "kind": "arbitrary_indexed", "processed": 7} for i in range(1, 17)]}
+            seek["profiled_tail"] = True
+            for row in seek["tail"]["top"]:
+                row["instrumented"] = dict(wall_ns=10, thread_cpu_ns=9, off_cpu_ns=1,
+                                            scheduler_runqueue_ns=None, phases=dict(
+                                                gc_gen_2=dict(wall_ns=4, thread_cpu_ns=4, calls=1)),
+                                            unassigned_wall_ns=6)
+            vendor = dict(execution="termux_arm64_device", machine="aarch64", abi="arm64-v8a",
+                          android_api=33, page_bytes=4096)
+            for row in rows:
+                row["platform"] = vendor
+            for path, row in zip(paths, rows):
+                path.write_text(json.dumps(row), encoding="utf8")
+            probe = verify(*paths, manifest, tree)
+            self.assertIsNone(probe["latency"]["physical_android_performance_gate_passed"])
+            self.assertEqual(probe["latency"]["transitions_at_least_one_second"], 0)
+            seek["tail"]["top"][0]["instrumented"]["unassigned_wall_ns"] = 5
+            paths[1].write_text(json.dumps(rows[1]), encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "inconsistent exclusive"):
+                verify(*paths, manifest, tree)
+            seek.pop("profiled_tail")
+            seek.pop("tail")
+            for row in rows:
+                row["platform"] = context
+            paths[0].write_text(json.dumps(rows[0]), encoding="utf8")
             seek["matched"] -= 1
             paths[1].write_text(json.dumps(rows[1]), encoding="utf8")
             with self.assertRaisesRegex(ValueError, "full plain C replay parity differs"):

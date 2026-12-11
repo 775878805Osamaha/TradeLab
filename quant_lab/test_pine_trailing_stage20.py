@@ -99,7 +99,7 @@ class TrailingExitTests(unittest.TestCase):
         b=PineBroker(StrategyConfig(process_orders_on_close=True))
         open_position(b)
         for kwargs,msg in [({"trail_offset":2},"activation argument"),
-                           ({"trail_price":102,"trail_points":3,"trail_offset":2},"activation argument"),
+                           ({"trail_price":102,"trail_points":0,"trail_offset":2},"marketable"),
                            ({"trail_price":102,"trail_offset":1.5},"whole ticks"),
                            ({"trail_price":99,"trail_offset":3},"marketable"),
                            ({"trail_price":102,"trail_offset":2,"stop":90},"mixing")]:

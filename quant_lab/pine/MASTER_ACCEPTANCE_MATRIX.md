@@ -4,7 +4,7 @@ This matrix distinguishes verified behavior from code coverage. The baseline is
 [Stage 8 `7592d86`](https://github.com/775878805Osamaha/TradeLab/commit/7592d8699c9512a0a1267f9608add63a9dc952c8),
 [draft PR #761](https://github.com/775878805Osamaha/TradeLab/pull/761) and its
 [five green CI checks](https://github.com/775878805Osamaha/TradeLab/actions/runs/48409416293).
-Current evidence: [Stage 29 ARM64 follow-up](PINE_STAGE29_ARM64_FOLLOWUP.md) and [Stage 29](PINE_STAGE29_EVIDENCE.md). Prior evidence: [Stage 28](PINE_STAGE28_EVIDENCE.md); [Stage 27](PINE_STAGE27_EVIDENCE.md); [Stage 26](PINE_STAGE26_EVIDENCE.md); [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
+Current evidence: [Stage 30](PINE_STAGE30_EVIDENCE.md). Previous: [Stage 29 ARM64 follow-up](PINE_STAGE29_ARM64_FOLLOWUP.md) and [Stage 29](PINE_STAGE29_EVIDENCE.md). Prior evidence: [Stage 28](PINE_STAGE28_EVIDENCE.md); [Stage 27](PINE_STAGE27_EVIDENCE.md); [Stage 26](PINE_STAGE26_EVIDENCE.md); [Stage 25](PINE_STAGE25_EVIDENCE.md); [Stage 24](PINE_STAGE24_EVIDENCE.md); [Stage 23](PINE_STAGE23_EVIDENCE.md); [Stage 22](PINE_STAGE22_EVIDENCE.md); [Stage 21](PINE_STAGE21_EVIDENCE.md); [Stage 20](PINE_STAGE20_EVIDENCE.md); [Stage 19](PINE_STAGE19_EVIDENCE.md); [Stage 18](PINE_STAGE18_EVIDENCE.md); [Stage 17](PINE_STAGE17_EVIDENCE.md); [Stage 16](PINE_STAGE16_EVIDENCE.md); [Stage 15](PINE_STAGE15_EVIDENCE.md); [Stage 14](PINE_STAGE14_EVIDENCE.md); [Stage 13](PINE_STAGE13_EVIDENCE.md); [Stage 12](PINE_STAGE12_EVIDENCE.md) and [Stage 11](PINE_STAGE11_EVIDENCE.md) remain prior scope. [Stage 10](PINE_STAGE10_EVIDENCE.md) and [Stage 9](PINE_STAGE9_EVIDENCE.md) remain archived reference scope.
 Named prior results are evidence within their original scope, not new results
 or estimates of percentage complete. All rows below are research, headless
 or design-only for Android: **none ships a new runtime or replaces the
@@ -12,7 +12,23 @@ existing chart**. A tested library is not an adopted production dependency.
 Private scripts, market observations and reports stay outside Git; public
 evidence consists of code, scoped receipts, provenance and comparison rules.
 
-## Stage 29 ARM64 follow-up: current gates
+## Stage 30: current release decision
+
+**Not ready for production.** No production opt-in, new resource policy, risk or
+market-source changes, APK build, main merge, or holdout access.
+
+| Gate | Verified result / implemented change | Remaining acceptance condition |
+| --- | --- | --- |
+| ARM64 Replay matching | **Passed on physical Samsung Android 13 with the Stage 29 opt-in C binder.** 4,170/4,170; 638 anchors, 61,753,566 B, unchanged ordered digest and limits; 3,602 native binds. | Keep this receipt as a physical baseline; no need to repeat that successful build/seek package. This is headless Termux, not Flutter. |
+| ARM64 Replay latency | **Open.** After the native binder, arbitrary indexed p99 856.738→557.047 ms and RSS 131,504→89,984 KiB. Two distinct cohorts prove ≥2 moves above 1 s (1.141 and 1.495 s). Exact count and cause are not in the old receipt. | Full changed candidate: arbitrary p99 strictly <500 ms; all-move max <1 s; no excluded outliers. Separate instrumentation from acceptance. |
+| Replay execution and index | Experimental omission of **only unpublished intermediate output** retains evaluation, persistent mutations, limits, ledgers and checkpoint/final frames. Diagnostic receipt records exact threshold counts; optional phase clocks and build timings do not waive authentication. | Repeatable paired qualification, fresh signed complete index, and physical tail/thermal results. Cold 6,000-bar target <10 s remains open. |
+| Forever | Prior 180/180 historical and 157/157 archived; physical size and logically live cells remain separate. | Exact semantics at the normal 100,000-cell gate or reviewed alternative policy after Android validation and owner approval. No live-state deletion. |
+| Pine and broker | Implements bounded paired trailing activations according to TradingView's published v5/v6 distinction; independent local order and authenticated Replay tests. | Original Pine Logs for positive and negative cases, other compound orders, MTF and realtime scope. No equivalence claim outside tested paths. |
+| Flutter isolated transport | Large Replay responses move bounded bytes to an isolate for UTF-8 and JSON; malformed worker output retires the process and fences queued responses. | Physical Android Flutter with native process recovery, normal frame budgets and full editor/workspace journey. An APK requires separate approval. |
+| TradingView visuals/motion | Prior limited native candle samples aren't release qualification. | Same OHLCV/range/viewport/themes/zoom/DPR full chart, axes and tools; actual matched touch-to-present and frame data. |
+| Market sources | Binance bootstrap promptly releases consumed payloads; sequencing and stale-price checks held. | Repeated measured actual reconnect and faster fresh quote; authorized cTrader read-only session. |
+
+## Stage 29 ARM64 follow-up: archived host and diagnostic gates
 
 | Gate | Verified result | Open |
 | --- | --- | --- |

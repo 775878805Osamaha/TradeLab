@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 import fcntl
 from hashlib import sha256
 import json
@@ -55,7 +55,7 @@ def _relative_allowed(rel):
     return rel in PRIVATE or rel in {
         "engine/_tz/America/New_York", "engine/_tz/Etc/UTC", "engine/_tz/UTC",
         "engine/ahv10_native_extension.pine", "engine/replay_lab/native_tape.c",
-        "engine/replay_lab/native_graph_bind.c",
+        "engine/replay_lab/native_graph_bind.c", "engine/pine_replay_tail_profile.py",
         "engine/runtime_probe/__init__.py", "engine/runtime_probe/contract.py",
     } or re.fullmatch(r"engine/(?:pine|ahv10|ict)_[a-z0-9_]+\.py", rel)
 
@@ -180,8 +180,9 @@ def _build(settings, work, pin):
             raise ValueError("FULL_INDEX_PARITY_FAILED")
         fields = ("retained_anchors", "bars", "closed", "fills", "rejections", "evictions",
                   "exact_disk_bytes", "budget_bytes", "max_pack_bytes", "pack_budget",
-                  "wall_seconds", "cpu_seconds", "peak_rss_kib", "route")
+                  "wall_seconds", "cpu_seconds", "peak_rss_kib", "route", "build_phases")
         result = {k: report[k] for k in fields}
+        result["intermediate_output_omitted"] = getattr(settings, "omit_intermediate_output", False)
         _budget(settings.store, result)
         published = settings.store / ".stage28-private-binding.json"
         with published.open("x", encoding="utf8") as f:
@@ -235,7 +236,7 @@ def _install_graph_binding(directory, *, host_smoke):
     return codec, calls
 
 
-def _seek(settings, directory, pin, context, *, native_graph=False):
+def _seek(settings, directory, pin, context, *, native_graph=False, profile_tail=False):
     from pine_replay_segment_acceptance import _layout, seek
     from pine_replay_checkpoint_codec import CheckpointError, check_cancelled
     import pine_replay_checkpoint_segments as segments
@@ -267,7 +268,13 @@ def _seek(settings, directory, pin, context, *, native_graph=False):
     old = segments.decode_binary
     segments.decode_binary = decode
     try:
-        result = seek(settings)
+        with ExitStack() as stack:
+            if profile_tail:
+                from pine_replay_tail_profile import TailProbe
+                probe = stack.enter_context(TailProbe().install())
+                settings.measure_transition = probe.measure
+                stack.callback(delattr, settings, "measure_transition")
+            result = seek(settings)
     finally:
         segments.decode_binary = old
         if codec is not None:
@@ -280,11 +287,13 @@ def _seek(settings, directory, pin, context, *, native_graph=False):
             or calls <= 0):
         raise ValueError("FULL_SEEK_PARITY_FAILED")
     fields = ("actions", "matched", "output_sha256", "index_anchors", "max_seconds",
-              "reevaluated_bars", "latency", "groups", "tiers", "wall_seconds", "cpu_seconds", "peak_rss_kib")
+              "reevaluated_bars", "latency", "groups", "tiers", "wall_seconds", "cpu_seconds", "peak_rss_kib", "tail")
     return {k: result[k] for k in fields} | {
         "plain_c_decoder_calls": calls,
         "native_graph_bind_calls": graph_calls[0],
         "graph_binding": "opt_in_c" if native_graph else "reference_python",
+        "profiled_tail": profile_tail,
+        "intermediate_output_omitted": getattr(settings, "omit_intermediate_output", False),
     }
 
 
@@ -294,10 +303,14 @@ def main():
     ap.add_argument("--pin", required=True)
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--native-graph", action="store_true", help="explicit lab-only native graph binding")
+    ap.add_argument("--quiet-intermediate", action="store_true", help="lab-only omission of unpublished intermediate output")
+    ap.add_argument("--profile-tail", action="store_true", help="instrument diagnostic seeks; not a performance acceptance run")
     ap.add_argument("--linux-reference", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
     if args.native_graph and args.case == "build":
         ap.error("--native-graph only applies to seek or host-check")
+    if args.profile_tail and args.case != "seek":
+        ap.error("--profile-tail only applies to seek")
     start, cpu = perf_counter(), process_time()
     os.umask(0o077)
     try:
@@ -315,7 +328,7 @@ def main():
                 raise ValueError("USE_PRIVATE_TERMUX_HOME")
         if args.case == "build" and shutil.disk_usage(work).free < 96 << 20:
             raise ValueError("PRIVATE_DISK_SPACE_LOW_NEED_96_MIB")
-        out = work / (args.case + "-receipt.json")
+        out = work / ("seek-tail-receipt.json" if args.profile_tail else args.case + "-receipt.json")
         print(f"Starting {args.case}. Ctrl+C cancels. Progress may take several seconds.", flush=True)
         with _lock(work):
             if out.exists() or out.is_symlink():
@@ -331,6 +344,7 @@ def main():
                 sys.dont_write_bytecode = True
                 try:
                     settings = _settings(tmp, work / "replay-index")
+                    settings.omit_intermediate_output = args.quiet_intermediate
                     oracle = _independent_sequence(settings)
                     if args.case == "host-check":
                         from pine_replay_segment_acceptance import _load_dataset
@@ -351,7 +365,8 @@ def main():
                                            "full_index_or_seek_executed": False}
                     else:
                         result = (_build(settings, work, args.pin) if args.case == "build"
-                                  else _seek(settings, tmp, args.pin, context, native_graph=args.native_graph))
+                                  else _seek(settings, tmp, args.pin, context, native_graph=args.native_graph,
+                                             profile_tail=args.profile_tail))
                 finally:
                     sys.path.pop(0)
             receipt = {"schema": 1, "case": args.case, "platform": context, "git_tree": meta["git_tree"],

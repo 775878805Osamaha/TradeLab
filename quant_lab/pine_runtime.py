@@ -453,7 +453,12 @@ class PineRuntime:
             scan = collect = None
 
     def step(self, bar, *, mode="historical", confirmed=True, dataset_last=None, last_confirmed_history=None,
-             request_context=None, request_observation=None):
+             request_context=None, request_observation=None, _collect_output=True):
+        # Private Replay-only call. Transient per-bar receipts can be skipped
+        # when the owner guarantees this bar is neither returned nor saved.
+        # Every expression, validation and persistent mutation still executes.
+        if type(_collect_output) is not bool or not _collect_output and mode != "replay":
+            raise PineError("only Replay may omit transient output")
         if mode not in {"historical", "replay", "realtime"} or type(confirmed) is not bool:
             raise PineError("invalid execution mode or confirmed flag")
         if request_context is not None and (type(request_context) is not RequestContext
@@ -613,7 +618,11 @@ class PineRuntime:
             except ValueError as err:
                 raise t.error(str(err)) from err
             return None
-        plots, logs, visuals = [], [], []
+        if _collect_output:
+            plots, logs, visuals = [], [], []
+        else:
+            plots = logs = visuals = None
+        visual_count = 0
         broker=None
         if self.broker is not None:
             if live:
@@ -1089,6 +1098,7 @@ class PineRuntime:
         current_value = current.get
 
         def evaluate(e):
+            nonlocal visual_count
             t=e.token
             tag=e.tag
             if tag == "name":
@@ -1229,7 +1239,8 @@ class PineRuntime:
                     if k=="exit" and len(args)>5:
                         raise PineBrokerError("relative and trailing exit parameters must be named in the offline profile")
                     fields = bind_args(args,kws,names,required=required)
-                    if k == "exit" and (fields.get("profit") is not None or fields.get("loss") is not None):
+                    if k == "exit" and (fields.get("profit") is not None or fields.get("loss") is not None
+                                        or (fields.get("trail_price") is not None and fields.get("trail_points") is not None)):
                         fields["pine_version"] = 5 if v5 else 6
                     return getattr(broker,k)(**fields)
                 except (PineBrokerError,ValueError) as err:
@@ -1282,7 +1293,8 @@ class PineRuntime:
                     title=evaluate(e.args[1]) if len(e.args)==2 else "Plot"
                     if v is not None and not number(v) or type(title) is not str:
                         raise t.error("plot requires numeric series and literal title")
-                    plots.append((title,v))
+                    if _collect_output:
+                        plots.append((title,v))
                     return ref
                 pos,kw=args_values(e.args,t)
                 try:
@@ -1294,9 +1306,12 @@ class PineRuntime:
                         raise ValueError("plot requires numeric series and literal title")
                     if fields.get("color") is not None and not isinstance(fields["color"],PineColor):
                         raise ValueError("plot color must be color or na")
-                    plots.append((title,v))
-                    if any(k not in ("series","title") for k in fields):
-                        visuals.append(("plot",tuple(fields.items())))
+                    if _collect_output:
+                        plots.append((title,v))
+                    if len(fields) > 1 + ("title" in fields):
+                        visual_count += 1
+                        if _collect_output:
+                            visuals.append(("plot",tuple(fields.items())))
                 except ValueError as err:
                     raise t.error(str(err)) from err
                 return ref
@@ -1311,9 +1326,11 @@ class PineRuntime:
                         f[key]=ref.site
                     if f.get("color") is not None and not isinstance(f["color"],PineColor):
                         raise ValueError("fill requires a color or na")
-                    if len(visuals)>=256:
+                    if visual_count>=256:
                         raise ValueError("visual receipt limit exceeded")
-                    visuals.append(("fill",tuple(f.items())))
+                    visual_count += 1
+                    if _collect_output:
+                        visuals.append(("fill",tuple(f.items())))
                     return None
                 except ValueError as err:
                     raise t.error(str(err)) from err
@@ -1331,9 +1348,11 @@ class PineRuntime:
                         active=fields["color"]
                         if active is not None and not isinstance(active,PineColor):
                             raise ValueError("color output requires color or na")
-                    if len(visuals)>=256:
+                    if visual_count>=256:
                         raise ValueError("visual receipt limit exceeded")
-                    visuals.append((e.value,tuple(fields.items())))
+                    visual_count += 1
+                    if _collect_output:
+                        visuals.append((e.value,tuple(fields.items())))
                 except ValueError as err:
                     raise t.error(str(err)) from err
                 return None
@@ -1533,11 +1552,13 @@ class PineRuntime:
                 if ((v[0] is not None and not number(v[0]))
                         or len(v) == 2 and type(v[1]) is not str):
                     raise t.error("plot accepts a numeric series and an optional string title")
-                plots.append((v[1] if len(v) == 2 else "Plot", v[0]))
+                if _collect_output:
+                    plots.append((v[1] if len(v) == 2 else "Plot", v[0]))
             elif name == "log.info":
                 if type(v[0]) is not str:
                     raise t.error("log.info accepts one string")
-                logs.append(v[0])
+                if _collect_output:
+                    logs.append(v[0])
             elif name in {"bool","int","float"}:
                 a=v[0]
                 if a is None:
@@ -1984,6 +2005,7 @@ class PineRuntime:
         if self.tables is not None:
             table_store()
         strategy_receipt=None
+        evaluation = post_fill = None
         try:
             block(self.program.statements)
             probe_result=evaluate(self._probe) if self._probe is not None else None
@@ -2029,8 +2051,9 @@ class PineRuntime:
                 evaluation = broker.snapshot(*self._strategy_evaluation_cursor) if self.audit_strategy else None
                 broker.on_bar_close(self.count,bar.close)
                 if evaluation is not None:
-                    strategy_receipt = StrategyStepReceipt(bar.time, bar.time_close, evaluation,
-                                broker.snapshot(*self._strategy_post_fill_cursor))
+                    post_fill = broker.snapshot(*self._strategy_post_fill_cursor)
+                    if _collect_output:
+                        strategy_receipt = StrategyStepReceipt(bar.time, bar.time_close, evaluation, post_fill)
         except Exception:
             if journal is not None:
                 journal.rollback()
@@ -2065,10 +2088,9 @@ class PineRuntime:
         if confirmed:
             if broker is not None:
                 self.broker=broker
-                if strategy_receipt is not None:
-                    a,b = strategy_receipt.evaluation,strategy_receipt.post_fill
-                    self._strategy_evaluation_cursor=(a.closed_count, self._strategy_evaluation_cursor[1]+len(a.fills))
-                    self._strategy_post_fill_cursor=(b.closed_count, self._strategy_post_fill_cursor[1]+len(b.fills))
+                if evaluation is not None:
+                    self._strategy_evaluation_cursor=(evaluation.closed_count, self._strategy_evaluation_cursor[1]+len(evaluation.fills))
+                    self._strategy_post_fill_cursor=(post_fill.closed_count, self._strategy_post_fill_cursor[1]+len(post_fill.fills))
                     self.last_strategy_receipt=strategy_receipt
             if table_previous is not None:
                 self.committed_tables=self.tables.snapshot()
@@ -2114,5 +2136,7 @@ class PineRuntime:
             self.last_request_receipts_truncated=requests_truncated
         if alert_eval is not None and alert_eval.once_already:
             self.alert_once_bar=bar.time
-        return TickOutput(self.count - int(confirmed), confirmed, tuple(plots), tuple(logs),
-                          tuple(alert_eval.events) if alert_eval is not None else (),tuple(visuals))
+        if _collect_output:
+            return TickOutput(self.count - int(confirmed), confirmed, tuple(plots), tuple(logs),
+                              tuple(alert_eval.events) if alert_eval is not None else (),tuple(visuals))
+        return None
