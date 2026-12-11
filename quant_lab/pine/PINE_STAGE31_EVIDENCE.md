@@ -69,3 +69,47 @@ explicit qty taking precedence. [Scope and replay tests](PINE_BROKER_PERCENT_EXI
   is distinct from official network results: 30.011–37.786 s in the candidate,
   with zero stale/sequence violations. No natural outage exercised the flag;
   no live speedup or <5 s claim. cTrader needs authorized read-only access.
+
+## Terminal Stage 31 qualification
+
+Independent replay-log verifier compared all eight ordered fields in each of
+4,170 moves against the Stage 30 reference. Both executions kept all 638
+anchors under the unmodified 64 MiB cap (61,753,566 pack bytes), replayed
+31,037 bars and made 3,602 ordinary C tape calls and 3,602 native bindings.
+Both retained the ordered result hash
+`23d83b6d5177c21683f0f86ddebc98326d80fe7a2185bd59f6053f480168f3ba`.
+
+| Linux run, ordinary output | Exact moves | Arbitrary-indexed p99 | Max overall | Overall ≥1 s |
+| --- | ---: | ---: | ---: | ---: |
+| Integrated engine | 4,170/4,170 | 446.895 ms | 536.093 ms | 0 |
+| Separate direct-tuple C binder prototype | 4,170/4,170 | 454.297 ms | 590.063 ms | 0 |
+
+The runs were not speed ABBA and were not controlled against Stage 30's
+370.101 ms. Do not claim a tail speedup. ARM64 remains unqualified
+(557.047 ms and slow samples above one second on the existing physical
+receipt). No new device build. Direct tuple reconstruction reduced tracked
+tuple count in the 31-anchor laboratory cohort, but stays experimental. The
+6,000-bar scalar-fusion ABBA stayed above 30 s with the candidate; the
+lagged-proof cache did not measurably improve complete execution. Neither
+was promoted.
+
+All four complete A/B/B/A graph-capture builds and both opt-in native
+binary encoder builds keep the same 638 authenticated canonical tapes.
+The pure Python graph-capture alternative did not improve a full build:
+A1/B1/B2/A2 wall 311.891 / 362.230 / 341.442 / 332.628 s. No adoption.
+The C encoder builds finished in 293.823 and 269.500 s; the same-code
+Python control after both runs finished in 336.775 s (different run
+conditions; not whole-build ABBA). Only the previously reported isolated
+encoder ABBA demonstrates a controlled improvement. Leave it opt-in.
+
+On the audited Linux runtime the pinned AHV10 observer retained
+238 closes, 461 fills and 15 margin events; Fractal was 78/78 with
+576/576 scoped snapshots. Experimental Forever ran 180/180 historically
+and 157/157 in archived Replay. FVG alone still retained 100,017 cells at
+bar 7,275, past the unchanged 100,000-cell app limit. The sparse undo
+candidate retained all 4,608 emitted archived frames and counters, but
+paired CPU rose 2.0%; no adoption.
+
+The code witness `6092852ace35cfdcfc553b941ca1c6ae06974556` passed both
+[Python PR CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/48809516688)
+and [Flutter range CI](https://github.com/775878805Osamaha/TradeLab/actions/runs/48809516462).
