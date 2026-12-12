@@ -418,6 +418,17 @@ void main() {
     addTearDown(() =>
         messenger.setMockMethodCallHandler(SystemChannels.platform, null));
     expect(clipboard, isNull);
+    final release = find.byKey(const Key('preview34-full-context-release'));
+    await until(
+        () => tester.widget<PreviewAction>(release).onPressed != null);
+    await tester.ensureVisible(release);
+    await tester.tap(release);
+    await tester.pump();
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    await until(() => find
+        .byKey(const Key('preview34-full-context-connect'))
+        .evaluate()
+        .isNotEmpty);
     final copy =
         find.byKey(const Key('preview34-full-context-copy-diagnostic'));
     await tester.ensureVisible(copy);
@@ -427,6 +438,13 @@ void main() {
     expect(exported['host'], 'linux');
     expect(exported['worker_pss_kib'], isNull);
     final events = exported['events'] as List;
+    expect(
+        exported['observed'], containsPair('worker_close_acknowledged', true));
+    expect(
+        events,
+        contains(isA<Map>()
+            .having((e) => e['operation'], 'operation', 'release')
+            .having((e) => e['outcome'], 'outcome', 'acknowledged')));
     expect(
       events.any((entry) =>
           entry is Map &&

@@ -3,9 +3,10 @@ import random
 import unittest
 
 from pine_collections import PineArray
+from pine_compact_fields import CompactFields
 from pine_drawings import PineDrawingRef
 from pine_frontend import PineError
-from pine_graph import PineObject, object_ids
+from pine_graph import PersistentGraphCellLimit, PineObject, object_ids
 from pine_table_point import PineChartPoint
 from pine_tabular_collections import PineMap, PineMatrix, dispatch_map
 
@@ -89,6 +90,48 @@ class GraphWalkTests(unittest.TestCase):
         self.parity([values, shared, PineArray("int", [42])])
         with self.assertRaisesRegex(PineError, "100000 cells"):
             object_ids([values, PineArray("int", [42])])
+
+    def test_seen_cycle_beyond_depth_is_not_a_new_reference(self):
+        root = PineObject("Node", {"next": None})
+        tip = root
+        for _ in range(32):
+            tip = PineObject("Node", CompactFields(
+                {"next": tip, "score": 0}, scalar_names=("score",)))
+        root.fields["next"] = tip
+        self.parity([root])
+        stats = {}
+        self.assertEqual(len(object_ids([root], stats=stats)), 33)
+        self.assertEqual(stats, {"cells": 65, "references": 33})
+        # Replacing the back edge by an as-yet unseen leaf at depth 33
+        # must still cause a depth failure even with compact scalar hints.
+        cut = tip
+        for _ in range(31):
+            cut = cut.fields["next"]
+        cut.fields["next"] = PineObject("Node", {})
+        self.parity([root])
+        with self.assertRaisesRegex(PineError, "depth 32"):
+            object_ids([root])
+
+    def test_visited_alias_slots_still_count_at_exact_budget_boundary(self):
+        parent = PineObject("Node", {"array": None})
+        child = PineObject("Node", CompactFields(
+            {"owner": parent, "score": 0}, scalar_names=("score",)))
+        aliases = PineArray("Node", [child] * 99_997, reference_type)
+        parent.fields["array"] = aliases
+        stats = {}
+        self.assertEqual(object_ids([parent], stats=stats),
+                         {id(parent), id(child), id(aliases)})
+        self.assertEqual(stats, {"cells": 100_000, "references": 3})
+        parent.fields["extra"] = 1
+        with self.assertRaises(PersistentGraphCellLimit) as raised:
+            object_ids([parent])
+        self.assertEqual(raised.exception.receipt(), {
+            "dimension": "logical_cells",
+            "limit": 100_000,
+            "visited_cells_at_rejection": 100_001,
+            "visited_references_at_rejection": 3,
+            "complete_census": False,
+        })
 
     def test_matrix_map_drawing_chartpoint_and_shared_memos(self):
         point = PineChartPoint(100, 3, 12)

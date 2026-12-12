@@ -7,7 +7,7 @@
 /* Return -1 for an exception, 0 for a value requiring the Python fallback,
  * or 1 when this ledger was appended to the local memo. */
 static int add_ledger(PyObject *memo, PyObject *ledger, PyTypeObject *row_type,
-                      PyTypeObject *decimal_type) {
+                      PyTypeObject *decimal_type, PyObject *state_name) {
     if (!PyList_CheckExact(ledger))
         return 0;
     const Py_ssize_t size = PyList_GET_SIZE(ledger);
@@ -21,7 +21,7 @@ static int add_ledger(PyObject *memo, PyObject *ledger, PyTypeObject *row_type,
         if (Py_TYPE(row) != row_type)
             return 0;
         Py_INCREF(row);
-        PyObject *state = PyObject_GetAttrString(row, "__dict__");
+        PyObject *state = PyObject_GetAttr(row, state_name);
         if (state == NULL) {
             Py_DECREF(row);
             if (PyErr_ExceptionMatches(PyExc_AttributeError)) {
@@ -80,11 +80,19 @@ static PyObject *ledger_memo(PyObject *self, PyObject *args) {
     PyObject *memo = PyDict_New();
     if (memo == NULL)
         return NULL;
+    /* Reuse one interned lookup key for every row in both ledgers. Unlike
+     * direct struct or dict APIs this still honors Python attribute hooks. */
+    PyObject *state_name = PyUnicode_InternFromString("__dict__");
+    if (state_name == NULL) {
+        Py_DECREF(memo);
+        return NULL;
+    }
     int ready = add_ledger(memo, fills, (PyTypeObject *)fill_type,
-                           (PyTypeObject *)decimal_type);
+                           (PyTypeObject *)decimal_type, state_name);
     if (ready == 1)
         ready = add_ledger(memo, closed, (PyTypeObject *)closed_type,
-                           (PyTypeObject *)decimal_type);
+                           (PyTypeObject *)decimal_type, state_name);
+    Py_DECREF(state_name);
     if (ready == 1)
         return memo;
     Py_DECREF(memo);

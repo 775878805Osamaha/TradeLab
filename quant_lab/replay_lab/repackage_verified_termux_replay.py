@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import stat
 from pathlib import Path
 import zipfile
 
@@ -19,7 +20,10 @@ BOOTSTRAP = ("termux_private_replay.py", "termux_native_tape.py")
 
 
 def read_verified_input(path):
-    with path.open("rb") as f:
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+        info = os.fstat(f.fileno())
+        if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= 4 << 20:
+            raise ValueError("Expected a small regular Stage28 archive")
         source = f.read((4 << 20) + 1)
     if len(source) > 4 << 20 or pin(source) != BASE_ARCHIVE:
         raise ValueError("Expected the exact verified Stage28 Final ZIP")

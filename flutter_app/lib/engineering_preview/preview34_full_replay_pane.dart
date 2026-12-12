@@ -252,6 +252,28 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     );
   }
 
+  Future<void> _release(int generation) async {
+    final old = _client!;
+    // Keep the pane and report open for inspection, but suppress every frame
+    // from this client before waiting on transport retirement.
+    setState(() {
+      _clearConnection();
+      _busy = true;
+    });
+    await _observe(
+      generation,
+      PreviewReplayDiagnosticOperation.release,
+      () async {
+        await old.dispose();
+        if (!old.transportCloseAcknowledged) {
+          throw const PreviewReplayFailure(PreviewReplayStage.workerTransport);
+        }
+        if (_current(generation)) _diagnostic.noteWorkerCloseAcknowledged();
+      },
+      fallback: PreviewReplayStage.workerTransport,
+    );
+  }
+
   Future<void> _seek(int generation) => _seekTo(generation, _cursor);
 
   Future<void> _seekTo(
@@ -501,7 +523,8 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
           child: Row(children: [
             if (_client == null && !_busy)
               PreviewAction(
-                  label: l('إعادة المحاولة', 'Retry'),
+                  key: const Key('preview34-full-context-connect'),
+                  label: l('اتصال بالعامل', 'Connect worker'),
                   showLabel: true,
                   onPressed: () => unawaited(_run(_connect))),
             if (_client != null)
@@ -522,6 +545,13 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
                 label: l('إعادة تشغيل العامل', 'Restart worker'),
                 showLabel: true,
                 onPressed: _busy ? null : () => unawaited(_run(_restart)),
+              ),
+            if (_client != null)
+              PreviewAction(
+                key: const Key('preview34-full-context-release'),
+                label: l('إيقاف العامل', 'Release worker'),
+                showLabel: true,
+                onPressed: _busy ? null : () => unawaited(_run(_release)),
               ),
             if (!_failed &&
                 !_lost &&

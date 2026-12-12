@@ -236,6 +236,69 @@ void main() {
     });
   }
 
+  testWidgets('short watchlist keeps keyboard query and matching row usable', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 440);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetViewInsets);
+    final watch = WatchlistController();
+    addTearDown(watch.dispose);
+    TradeSymbol? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: preview34Theme(Brightness.dark),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: const TextScaler.linear(1.8)),
+              child: Preview34Markets(
+                watch: watch,
+                quotes: const {},
+                refreshing: false,
+                onRefresh: () {},
+                onSelected: (symbol) => selected = symbol,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final query = find.byType(TextField);
+    await tester.enterText(query, 'binance:btc');
+    await tester.pumpAndSettle();
+    final controller = tester.widget<TextField>(query).controller;
+    final row = find.byKey(const ValueKey('market-BTCUSDT'));
+    expect(row.hitTestable(), findsOneWidget);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(query).controller, same(controller));
+    expect(controller?.text, 'binance:btc');
+    expect(row.hitTestable(), findsOneWidget);
+    expect(tester.getRect(row).bottom, lessThan(160));
+    expect(
+      find.byKey(const Key('preview34-market-compact-controls')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(selected?.source, TradeSource.binance);
+    tester.view.viewInsets = const FakeViewPadding();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(query).controller, same(controller));
+    expect(row.hitTestable(), findsOneWidget);
+    expect(
+      find.byKey(const Key('preview34-market-compact-controls')),
+      findsNothing,
+    );
+  });
+
   testWidgets(
     'flat selected action has no resting background and still presses',
     (tester) async {

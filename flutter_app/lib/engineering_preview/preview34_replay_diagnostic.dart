@@ -9,6 +9,7 @@ enum PreviewReplayDiagnosticOperation {
   launch,
   sessionOpen,
   restart,
+  release,
   prepare,
   audit,
   seek,

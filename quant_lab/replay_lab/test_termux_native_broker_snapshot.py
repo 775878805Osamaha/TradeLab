@@ -3,11 +3,14 @@ from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from pine_broker_snapshot import snapshot_broker_for_bar
 from pine_broker_snapshot_experiment import broker_snapshot_experiment, native_snapshot
 from pine_runtime import Bar, PineRuntime
-from pine_strategy import PineBroker, StrategyConfig
+from decimal import Decimal
+
+from pine_strategy import ClosedTrade, Fill, PineBroker, StrategyConfig
 from termux_native_tape import _compile
 
 
@@ -90,6 +93,32 @@ plot(strategy.position_size)
         b._fills[-1].__dict__[object()] = 1
         c = native_snapshot(self.native, b)
         self.assertIsNot(c._fills[-1], b._fills[-1])
+
+    def test_shared_attribute_key_still_honors_row_lookup_hooks(self):
+        b = PineBroker(StrategyConfig(process_orders_on_close=True))
+        b.on_bar_open(0, 100)
+        b.entry("L", "long", qty=1)
+        b.on_bar_close(0, 100)
+        ordinary = Fill.__getattribute__
+
+        def missing(self, name):
+            if name == "__dict__":
+                raise AttributeError(name)
+            return ordinary(self, name)
+
+        def invalid(self, name):
+            if name == "__dict__":
+                raise ValueError("host lookup failure")
+            return ordinary(self, name)
+
+        args = b._fills, b._closed, Fill, ClosedTrade, Decimal
+        with patch.object(Fill, "__getattribute__", missing):
+            self.assertIsNone(self.native.ledger_memo(*args))
+        with patch.object(Fill, "__getattribute__", invalid):
+            with self.assertRaisesRegex(ValueError, "host lookup failure"):
+                self.native.ledger_memo(*args)
+        resumed = native_snapshot(self.native, b)
+        self.assertIs(resumed._fills[-1], b._fills[-1])
 
     def test_subclass_keeps_regular_deepcopy(self):
         class BrokerSubclass(PineBroker):

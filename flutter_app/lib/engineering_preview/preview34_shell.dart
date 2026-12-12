@@ -284,13 +284,35 @@ class _Preview34MarketsState extends State<Preview34Markets> {
         _sort = selected;
       });
 
-  Future<void> _menu() async {
-    final choice = await showPreviewPanel<PreviewMarketSort>(
+  Future<void> _menu({bool compact = false}) async {
+    if (compact) FocusManager.instance.primaryFocus?.unfocus();
+    final selection = await showPreviewPanel<VoidCallback>(
       context,
-      previewLabel(context, 'ترتيب قائمة المراقبة', 'Watchlist order'),
+      compact
+          ? previewLabel(context, 'التصفية والفرز', 'Filter and sort')
+          : previewLabel(context, 'ترتيب قائمة المراقبة', 'Watchlist order'),
       Builder(
         builder: (panel) => Column(
           children: [
+            if (compact) ...[
+              PreviewMarketFilters(
+                selected: _category,
+                onSelect: (kind) => Navigator.pop<VoidCallback>(
+                  panel,
+                  () => setState(() => _category = kind),
+                ),
+              ),
+              PreviewRow(
+                title: previewLabel(panel, 'المفضلة', 'Favorites'),
+                subtitle: _only
+                    ? previewLabel(panel, 'عرض المفضلة فقط', 'Favorites only')
+                    : previewLabel(panel, 'عرض كل الرموز', 'All symbols'),
+                onTap: () => Navigator.pop<VoidCallback>(
+                  panel,
+                  () => setState(() => _only = !_only),
+                ),
+              ),
+            ],
             for (final item in [
               (
                 PreviewMarketSort.listed,
@@ -325,75 +347,117 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                         ),
                       )
                     : null,
-                onTap: () => Navigator.pop(panel, item.$1),
+                onTap: () =>
+                    Navigator.pop<VoidCallback>(panel, () => _order(item.$1)),
               ),
           ],
         ),
       ),
     );
-    if (mounted && choice != null) _order(choice);
+    if (mounted) selection?.call();
   }
 
   @override
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
+    return LayoutBuilder(
+      builder: (context, frame) => _buildMarkets(
+        context,
+        p,
+        l,
+        tightHeight:
+            frame.maxHeight < 224 ||
+            (frame.maxHeight < 260 &&
+                MediaQuery.textScalerOf(context).scale(16) > 24),
+      ),
+    );
+  }
+
+  Widget _buildMarkets(
+    BuildContext context,
+    PreviewPalette p,
+    String Function(String, String) l, {
+    required bool tightHeight,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsetsDirectional.only(start: 16),
-                child: Text(
-                  l('قائمة المراقبة', 'Watchlist'),
-                  style: TextStyle(
-                    fontSize: 22,
-                    color: p.ink,
-                    fontWeight: FontWeight.w700,
+        tightHeight
+            ? const SizedBox.shrink()
+            : Row(
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 16),
+                      child: Text(
+                        l('قائمة المراقبة', 'Watchlist'),
+                        style: TextStyle(
+                          fontSize: 22,
+                          color: p.ink,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
                   ),
+                  PreviewAction(
+                    key: const Key('preview34-market-sort'),
+                    label: l('الفرز', 'Sort'),
+                    icon: Icons.more_horiz,
+                    onPressed: _menu,
+                  ),
+                  PreviewAction(
+                    label: l('تحديث الأسعار', 'Refresh quotes'),
+                    icon: Icons.refresh,
+                    onPressed: widget.refreshing ? null : widget.onRefresh,
+                  ),
+                ],
+              ),
+        Padding(
+          key: const Key('preview34-market-search-slot'),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: PreviewSearch(
+                  key: ValueKey(_searchRevision),
+                  label: l('ابحث عن رمز أو سوق', 'Search symbol or venue'),
+                  onChanged: (value) => setState(() => _query = value),
                 ),
               ),
-            ),
-            PreviewAction(
-              key: const Key('preview34-market-sort'),
-              label: l('الفرز', 'Sort'),
-              icon: Icons.more_horiz,
-              onPressed: _menu,
-            ),
-            PreviewAction(
-              label: l('تحديث الأسعار', 'Refresh quotes'),
-              icon: Icons.refresh,
-              onPressed: widget.refreshing ? null : widget.onRefresh,
-            ),
-          ],
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: PreviewSearch(
-            key: ValueKey(_searchRevision),
-            label: l('ابحث عن رمز أو سوق', 'Search symbol or venue'),
-            onChanged: (value) => setState(() => _query = value),
+              if (tightHeight)
+                PreviewAction(
+                  key: const Key('preview34-market-compact-controls'),
+                  label: l('التصفية والفرز', 'Filter and sort'),
+                  icon: Icons.more_horiz,
+                  selected:
+                      _only ||
+                      _category != null ||
+                      _sort != PreviewMarketSort.listed,
+                  onPressed: () => _menu(compact: true),
+                ),
+            ],
           ),
         ),
-        Row(
-          children: [
-            Expanded(
-              child: PreviewMarketFilters(
-                selected: _category,
-                onSelect: (v) => setState(() => _category = v),
+        tightHeight
+            ? const SizedBox.shrink()
+            : Row(
+                children: [
+                  Expanded(
+                    child: PreviewMarketFilters(
+                      selected: _category,
+                      onSelect: (v) => setState(() => _category = v),
+                    ),
+                  ),
+                  PreviewAction(
+                    key: const Key('preview34-market-favorites-filter'),
+                    label: l('المفضلة', 'Favorites'),
+                    icon: _only ? Icons.star : Icons.star_border,
+                    selected: _only,
+                    onPressed: () => setState(() => _only = !_only),
+                  ),
+                ],
               ),
-            ),
-            PreviewAction(
-              key: const Key('preview34-market-favorites-filter'),
-              label: l('المفضلة', 'Favorites'),
-              icon: _only ? Icons.star : Icons.star_border,
-              selected: _only,
-              onPressed: () => setState(() => _only = !_only),
-            ),
-          ],
-        ),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -406,37 +470,38 @@ class _Preview34MarketsState extends State<Preview34Markets> {
               const badgeWidth = 42.0;
               return Column(
                 children: [
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: p.line)),
+                  if (!tightHeight)
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(color: p.line)),
+                      ),
+                      child: Row(
+                        children: [
+                          const SizedBox(width: badgeWidth),
+                          Expanded(
+                            child: _header(
+                              l('الرمز', 'Symbol'),
+                              PreviewMarketSort.symbol,
+                            ),
+                          ),
+                          SizedBox(
+                            width: priceWidth,
+                            child: _header(
+                              l('آخر سعر', 'Last'),
+                              PreviewMarketSort.price,
+                            ),
+                          ),
+                          SizedBox(
+                            width: changeWidth,
+                            child: _header(
+                              l('24س %', '24h %'),
+                              PreviewMarketSort.change,
+                            ),
+                          ),
+                          const SizedBox(width: 48),
+                        ],
+                      ),
                     ),
-                    child: Row(
-                      children: [
-                        const SizedBox(width: badgeWidth),
-                        Expanded(
-                          child: _header(
-                            l('الرمز', 'Symbol'),
-                            PreviewMarketSort.symbol,
-                          ),
-                        ),
-                        SizedBox(
-                          width: priceWidth,
-                          child: _header(
-                            l('آخر سعر', 'Last'),
-                            PreviewMarketSort.price,
-                          ),
-                        ),
-                        SizedBox(
-                          width: changeWidth,
-                          child: _header(
-                            l('24س %', '24h %'),
-                            PreviewMarketSort.change,
-                          ),
-                        ),
-                        const SizedBox(width: 48),
-                      ],
-                    ),
-                  ),
                   Expanded(
                     child: AnimatedBuilder(
                       animation: widget.watch,
@@ -445,17 +510,19 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                         // without replacing the user's watchlist sort order.
                         final matchingCodes = _query.trim().isEmpty
                             ? null
-                            : previewFindSymbols(_query, category: _category)
-                                .map((symbol) => symbol.code)
-                                .toSet();
+                            : previewFindSymbols(
+                                _query,
+                                category: _category,
+                              ).map((symbol) => symbol.code).toSet();
                         final visible = previewMarketSnapshot(
                           widget.watch
                               .visible(
                                 favoritesOnly: _only,
                                 category: _category,
                               )
-                              .where((s) =>
-                                  matchingCodes?.contains(s.code) ?? true),
+                              .where(
+                                (s) => matchingCodes?.contains(s.code) ?? true,
+                              ),
                           widget.quotes,
                           DateTime.now().millisecondsSinceEpoch,
                           sort: _sort,
@@ -464,7 +531,8 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                         if (visible.isEmpty) {
                           return _emptyResults(
                             context,
-                            noFavorites: _only &&
+                            noFavorites:
+                                _only &&
                                 widget.watch
                                     .visible(favoritesOnly: true)
                                     .isEmpty,
@@ -472,6 +540,8 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                         }
                         return ListView.builder(
                           key: const Key('preview34-market-rows'),
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
                           itemCount: visible.length,
                           itemBuilder: (context, index) {
                             final row = visible[index];

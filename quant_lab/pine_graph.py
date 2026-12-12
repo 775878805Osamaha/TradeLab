@@ -176,7 +176,7 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
                     for i in hint[1]:
                         child = children[i]
                         known = known_reference(type(child))
-                        if known or (known is None and reference(child)):
+                        if (known or (known is None and reference(child))) and id(child) not in seen:
                             append((child, next_depth))
                     continue
             else:
@@ -187,7 +187,18 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
                 if cells > cell_budget:
                     raise PersistentGraphCellLimit(cell_budget, cells, len(seen))
                 continue
+            # Preserve the tight worklist path for reference arrays, which
+            # commonly own distinct records rather than backward links.
             children = value._items
+            cells += len(children)
+            if cells > cell_budget:
+                raise PersistentGraphCellLimit(cell_budget, cells, len(seen))
+            next_depth = depth + 1
+            for child in children:
+                known = known_reference(type(child))
+                if known or (known is None and reference(child)):
+                    append((child, next_depth))
+            continue
         elif klass is PineMap:
             children = value._pairs.values()
         elif klass is PineDrawingRef:
@@ -214,10 +225,12 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
             raise PersistentGraphCellLimit(cell_budget, cells, len(seen))
         next_depth = depth + 1
         # The graph is visited last-in first-out. Preserve exact child order,
-        # including alias multiplicity (important for bounded depth checks).
+        # including pending alias multiplicity (important for bounded depth
+        # checks). An already visited child would be discarded before the
+        # depth check anyway; do not allocate a work item for that back edge.
         for child in children:
             known = known_reference(type(child))
-            if known or (known is None and reference(child)):
+            if (known or (known is None and reference(child))) and id(child) not in seen:
                 append((child, next_depth))
     if stats is not None:
         stats.update(cells=cells, references=len(seen))

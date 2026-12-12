@@ -8,6 +8,14 @@ import 'preview34_closed_candles.dart';
 
 const _spotFreshnessMs = 4000;
 
+bool _sameSpotCandle(TradeCandle a, TradeCandle b) =>
+    a.open == b.open &&
+    a.high == b.high &&
+    a.low == b.low &&
+    a.close == b.close &&
+    a.sourceVolume == b.sourceVolume;
+
+
 /// Preview-only, opt-in. Never use this stream for simulated executions on
 /// forming bars or for an active Replay run.
 final class Preview34LivePair {
@@ -222,7 +230,20 @@ final class Preview34LiveLedger {
   bool add(Preview34LiveTick tick) {
     final expected = _closed.last.timestamp + pair.durationMs;
     final t = tick.bar.timestamp;
-    if (t < expected) return false;
+    if (t < expected) {
+      // REST commonly includes the last closed candle before the new socket
+      // sends that candle's final update. Check this overlap in both
+      // directions: a duplicate is harmless, a disagreement requires a
+      // resync. Do not compare a forming update or any out-of-window bar.
+      final offset = _closed.last.timestamp - t;
+      if (tick.finalBar && offset >= 0 && offset % pair.durationMs == 0) {
+        final i = _closed.length - 1 - offset ~/ pair.durationMs;
+        if (i >= 0 && !_sameSpotCandle(_closed[i].candle, tick.bar.candle)) {
+          throw const FormatException('Spot final contradicts confirmed history');
+        }
+      }
+      return false;
+    }
     if (t > expected) throw const FormatException('Missed Spot candle close');
     final previous = _forming;
     if (previous != null) {
@@ -416,13 +437,7 @@ final class Preview34LiveCandles {
       } else if (before.timestamp < after.timestamp) {
         j--;
       } else {
-        final a = before.candle;
-        final b = after.candle;
-        if (a.open != b.open ||
-            a.high != b.high ||
-            a.low != b.low ||
-            a.close != b.close ||
-            a.sourceVolume != b.sourceVolume) {
+        if (!_sameSpotCandle(before.candle, after.candle)) {
           throw const FormatException('Spot snapshot contradicts confirmed history');
         }
         i--;

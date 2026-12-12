@@ -157,6 +157,76 @@ void main() {
     expect(ledger.closed.last.timestamp, next);
   });
 
+  test('REST overlap checks only confirmed socket closes retained in the window',
+      () {
+    const interval = 60000;
+    final ledger = Preview34LiveLedger(_pair, [_bar(_open), _bar(_open + interval)]);
+    Preview34LiveTick make(int t, {bool finalBar = true, double close = 2}) =>
+        Preview34LiveTick(
+          MarketBar(t, TradeCandle(2, 3, 1, close, sourceVolume: 4)),
+          t + interval - 1, 3, finalBar,
+        );
+    expect(ledger.add(make(_open - interval, close: 2.5)), isFalse);
+    expect(ledger.add(make(_open + interval, finalBar: false, close: 2.5)), isFalse);
+    expect(ledger.add(make(_open)), isFalse);
+    expect(() => ledger.add(make(_open, close: 2.5)), throwsFormatException);
+    expect(ledger.closed.map((bar) => bar.candle.close), [2, 2]);
+    expect(ledger.forming, isNull);
+  });
+
+  test('a fresh contradictory WS final retires the quote before REST resync',
+      () async {
+    const interval = 60000;
+    final sockets = [_Socket(), _Socket()];
+    final snapshot = [_bar(_open - interval), _bar(_open)];
+    var now = _open + interval;
+    var opened = 0, loads = 0;
+    final states = <Preview34LiveState>[];
+    final rejoined = Completer<void>();
+    final feed = Preview34LiveCandles(
+      pair: _pair,
+      clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+      loadSnapshot: () async {
+        loads++;
+        return snapshot;
+      },
+      openSocket: (_) async => sockets[opened++],
+      report: (state) {
+        states.add(state);
+        if (opened == 2 &&
+            state.status == Preview34LiveStatus.awaitingTick &&
+            !rejoined.isCompleted) {
+          rejoined.complete();
+        }
+      },
+      retry: const Duration(milliseconds: 1),
+    );
+    addTearDown(() {
+      feed.stop();
+      for (final socket in sockets) { unawaited(socket.stream.close()); }
+    });
+    feed.start(verifiedClosed: snapshot);
+    await Future<void>.delayed(Duration.zero);
+    sockets.first.stream.add(_tick(_open + interval, now));
+    expect(states.last.status, Preview34LiveStatus.fresh);
+    // Exact overlap is neither republished nor counted as a quote.
+    final count = states.length;
+    sockets.first.stream.add(_tick(_open, now, finalBar: true));
+    expect(states.length, count);
+    sockets.first.stream.add(_tick(_open, now, finalBar: true, volume: '5'));
+    expect(states.last.status, Preview34LiveStatus.stale);
+    expect(states.last.quote, isNull);
+    expect(states.last.closed, isNull);
+    expect(sockets.first.closed, isTrue);
+    await rejoined.future.timeout(const Duration(seconds: 1));
+    expect(loads, 1);
+    expect(states.last.closed!.last.candle.sourceVolume, 4);
+    now++;
+    sockets.last.stream.add(_tick(_open + interval, now));
+    expect(states.last.status, Preview34LiveStatus.fresh);
+    expect(states.last.recoveryMs, isNotNull);
+  });
+
   test('gap immediately clears quote, then reconnects against fresh snapshot',
       () async {
     final sockets = [_Socket(), _Socket()];
