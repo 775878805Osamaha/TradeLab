@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from compare_preview34_captures import compare
 
@@ -34,6 +35,19 @@ class VisualPairTests(TestCase):
 
     def compare(self):
         return compare(self.a, self.b, self.manifest, self.run_dir / "output")
+
+    def android_scope(self):
+        self.manifest["scope"] = "android_reference_review"
+        self.manifest["reference"]["client"] = "tradingview-android"
+        self.manifest["candidate"]["client"] = "tradelab-android"
+
+    def tag_gamma(self, path, side, gamma_times_100000):
+        with Image.open(path) as source:
+            rgb = source.copy()
+        info = PngInfo()
+        info.add(b"gAMA", gamma_times_100000.to_bytes(4, "big"))
+        rgb.save(path, pnginfo=info)
+        self.manifest[side]["capture_sha256"] = sha256(path.read_bytes()).hexdigest()
 
     def test_raw_component_change_counts_and_no_parity_claim(self):
         result = self.compare()
@@ -68,10 +82,42 @@ class VisualPairTests(TestCase):
             self.compare()
 
     def test_transparent_android_input_cannot_claim_display_capture(self):
-        self.manifest["scope"] = "android_reference_review"
-        self.manifest["reference"]["client"] = "tradingview-android"
-        self.manifest["candidate"]["client"] = "tradelab-android"
+        self.android_scope()
         Image.new("RGBA", (90, 100)).save(self.b)
         self.manifest["candidate"]["capture_sha256"] = sha256(self.b.read_bytes()).hexdigest()
         with self.assertRaisesRegex(ValueError, "not a raw display image"):
             self.compare()
+
+    def test_reuse_of_same_capture_does_not_establish_independent_android_reference(self):
+        self.android_scope()
+        self.b.write_bytes(self.a.read_bytes())
+        self.manifest["candidate"]["capture_sha256"] = self.manifest["reference"]["capture_sha256"]
+        with self.assertRaisesRegex(ValueError, "independent Android"):
+            self.compare()
+        self.assertFalse((self.run_dir / "output").exists())
+
+    def test_different_png_gamma_rejected_for_android_not_misrepresented_as_zero_diff(self):
+        self.android_scope()
+        self.b.write_bytes(self.a.read_bytes())
+        self.tag_gamma(self.a, "reference", 45455)
+        self.tag_gamma(self.b, "candidate", 100000)
+        with self.assertRaisesRegex(ValueError, "incompatible PNG color encoding"):
+            self.compare()
+        self.assertFalse((self.run_dir / "output").exists())
+
+    def test_match_png_color_encoding_still_permits_independent_android_images(self):
+        self.android_scope()
+        self.tag_gamma(self.a, "reference", 45455)
+        self.tag_gamma(self.b, "candidate", 45455)
+        out = self.compare()
+        self.assertTrue(out["reported_png_color_encoding_matches"])
+        self.assertEqual(out["reported_png_color_encoding"]["candidate"]["gamma"], .45455)
+        self.assertEqual(out["regions"]["full"]["different_pixels"], 1)
+        self.assertFalse(out["capture_provenance_manually_reviewed"])
+
+    def test_host_regression_keeps_raw_diff_and_explicitly_flags_color_tag_mismatch(self):
+        self.tag_gamma(self.a, "reference", 45455)
+        self.tag_gamma(self.b, "candidate", 100000)
+        out = self.compare()
+        self.assertFalse(out["reported_png_color_encoding_matches"])
+        self.assertEqual(out["regions"]["full"]["different_pixels"], 1)

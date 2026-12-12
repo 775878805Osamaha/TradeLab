@@ -65,12 +65,21 @@ def _image(path, expected, size, *, allow_host_alpha=False):
             raise ValueError("exact single-frame PNG viewport required; never resize")
         if source.mode not in {"RGB", "RGBA"}:
             raise ValueError("capture must be RGB or opaque RGBA")
+        # The diff compares raw channel samples, not color-managed display
+        # output. Do not compare across incompatible PNG-declared encodings.
+        profile = source.info.get("icc_profile")
+        encoding = {
+            "icc_sha256": sha256(profile).hexdigest() if profile is not None else None,
+            "srgb": source.info.get("srgb"),
+            "gamma": source.info.get("gamma"),
+            "chromaticity": source.info.get("chromaticity"),
+        }
         if source.mode == "RGBA" and source.getchannel("A").getextrema() != (255, 255):
             if not allow_host_alpha:
                 raise ValueError("transparent capture is not a raw display image")
             backdrop = Image.new("RGBA", size, (24, 28, 36, 255))
-            return Image.alpha_composite(backdrop, source).convert("RGB")
-        return source.convert("RGB")
+            return Image.alpha_composite(backdrop, source).convert("RGB"), encoding
+        return source.convert("RGB"), encoding
 
 
 def compare(reference_path, candidate_path, manifest, output):
@@ -91,8 +100,14 @@ def compare(reference_path, candidate_path, manifest, output):
         raise ValueError("capture settings disagree: " + ", ".join(different))
     size = tuple(common["viewport_px"])
     host = scope == "host_regression"
-    a = _image(reference_path, ref["capture_sha256"], size, allow_host_alpha=host)
-    b = _image(candidate_path, candidate["capture_sha256"], size, allow_host_alpha=host)
+    if not host and ref["capture_sha256"] == candidate["capture_sha256"]:
+        raise ValueError("identical capture file cannot establish independent Android observations")
+    a, source_encoding = _image(reference_path, ref["capture_sha256"], size,
+                                allow_host_alpha=host)
+    b, target_encoding = _image(candidate_path, candidate["capture_sha256"], size,
+                                allow_host_alpha=host)
+    if not host and source_encoding != target_encoding:
+        raise ValueError("incompatible PNG color encoding; raw Android pixel comparison unavailable")
     raw = ImageChops.difference(a, b)
     r, g, blue = raw.split()
     maximum = ImageChops.lighter(ImageChops.lighter(r, g), blue)
@@ -121,6 +136,8 @@ def compare(reference_path, candidate_path, manifest, output):
     report = {
         "schema": "tradelab.preview.visual-pair.v1", "scope": scope,
         "settings_logically_match": True, "capture_provenance_manually_reviewed": False,
+        "reported_png_color_encoding_matches": source_encoding == target_encoding,
+        "reported_png_color_encoding": {"reference": source_encoding, "candidate": target_encoding},
         "transparent_host_pixel_background_rgb": [24, 28, 36] if host else None,
         "tradingview_parity_verified": False, "display_timing_verified": False,
         "reference_sha256": ref["capture_sha256"], "candidate_sha256": candidate["capture_sha256"],
