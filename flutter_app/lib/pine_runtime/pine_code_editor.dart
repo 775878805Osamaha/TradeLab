@@ -149,6 +149,7 @@ class PineSourceController extends TextEditingController {
     _lineStarts = [0];
     _tokens = [];
     _declarations = null;
+    _bracketPartners = null;
     bool newline(int ch) => ch == 10 || ch == 13;
 
     for (var i = 0; i < source.length;) {
@@ -208,6 +209,57 @@ class PineSourceController extends TextEditingController {
         _tokens.add((start: start, end: i, kind: kind));
       }
     }
+  }
+
+  Map<int, int>? _bracketPartners;
+
+  Map<int, int> _indexBrackets() {
+    final partners = <int, int>{};
+    final stack = <(int, int)>[];
+    var token = 0;
+    for (var i = 0; i < text.length;) {
+      while (token < _tokens.length && _tokens[token].end <= i) {
+        token++;
+      }
+      if (token < _tokens.length && _tokens[token].start == i) {
+        // The lexer emits only non-code tokens. Never navigate into them.
+        i = _tokens[token].end;
+        continue;
+      }
+      final ch = text.codeUnitAt(i);
+      if (ch == 40 || ch == 91) {
+        stack.add((i, ch == 40 ? 41 : 93));
+      } else if (ch == 41 || ch == 93) {
+        if (stack.isNotEmpty && stack.last.$2 == ch) {
+          final (opener, _) = stack.removeLast();
+          partners[opener] = i;
+          partners[i] = opener;
+        } else {
+          // A malformed crossing invalidates the pending nesting.
+          stack.clear();
+        }
+      }
+      i++;
+    }
+    return partners;
+  }
+
+  /// A one-code-unit bracket range in Flutter's UTF-16 coordinates.
+  /// This is editor assistance, not a Pine syntax or compilation result.
+  TextRange? matchingBracket() {
+    if (text.length > maxSourceLength ||
+        !selection.isValid ||
+        selection.end > text.length ||
+        !value.composing.isCollapsed ||
+        selection.end - selection.start > 1)
+      return null;
+    _lex();
+    final partners = _bracketPartners ??= _indexBrackets();
+    final start = selection.start;
+    // Prefer a bracket directly under a collapsed caret, else just before it.
+    final partner =
+        partners[start] ?? (selection.isCollapsed ? partners[start - 1] : null);
+    return partner == null ? null : TextRange(start: partner, end: partner + 1);
   }
 
   List<({String name, int visibleAt})> _discoverDeclarations() {
@@ -587,6 +639,40 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     }
   }
 
+  void _revealBracket(
+    TextRange match,
+    double height,
+    TextStyle style,
+    TextScaler scaler,
+  ) {
+    _reveal(match, height);
+    if (!_horizontal.hasClients) return;
+    final source = widget.controller.text;
+    final line = match.start == 0
+        ? 0
+        : math.max(
+                source.lastIndexOf('\n', match.start - 1),
+                source.lastIndexOf('\r', match.start - 1),
+              ) +
+              1;
+    final measure = TextPainter(
+      text: TextSpan(text: source.substring(line, match.end), style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    final edge = measure.width;
+    measure.dispose();
+    final scroll = _horizontal.position;
+    if (edge < scroll.pixels ||
+        edge > scroll.pixels + scroll.viewportDimension) {
+      _horizontal.jumpTo(
+        (edge - scroll.viewportDimension / 2)
+            .clamp(0.0, scroll.maxScrollExtent)
+            .toDouble(),
+      );
+    }
+  }
+
   int _matchIndex(List<TextRange> matches) {
     final selection = widget.controller.selection;
     return matches.indexWhere(
@@ -712,6 +798,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
             ? pineLiteralMatches(widget.controller.text, _find.text)
             : const <TextRange>[];
         final matchIndex = _matchIndex(matches);
+        final bracket = widget.controller.matchingBracket();
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -731,6 +818,27 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                     tooltip: 'بحث واستبدال',
                     icon: const _PineToolIcon(_PineTool.search),
                     onPressed: _showSearch,
+                  ),
+                  IconButton(
+                    key: const ValueKey('pine-matching-bracket'),
+                    visualDensity: VisualDensity.compact,
+                    tooltip: previewLabel(
+                      context,
+                      'انتقل إلى القوس المطابق',
+                      'Go to matching bracket',
+                    ),
+                    icon: const Text(
+                      '()',
+                      style: TextStyle(fontFamily: 'monospace'),
+                    ),
+                    onPressed: bracket == null || !widget.enabled
+                        ? null
+                        : () => _revealBracket(
+                            bracket,
+                            measured.height,
+                            style,
+                            scaler,
+                          ),
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,

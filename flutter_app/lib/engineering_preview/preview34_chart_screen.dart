@@ -17,6 +17,7 @@ import 'preview_fixture.dart';
 import 'preview34_session.dart';
 import 'preview34_closed_candles.dart' show Preview34ClosedCandles;
 import 'preview34_strategy_results.dart';
+import 'preview34_broker_markers.dart';
 import 'preview_operation_metrics.dart';
 import 'preview_strategy_intake.dart';
 import 'preview34_private_strategy_panel.dart';
@@ -26,6 +27,7 @@ import 'preview34_full_replay_ipc.dart';
 import 'preview34_full_replay_pane.dart';
 import 'preview34_indicator_library.dart';
 import 'preview34_indicator_studies.dart';
+import 'preview34_study_frame.dart';
 import 'preview34_live_candles.dart' show Preview34LivePair;
 import 'preview34_live_spot.dart';
 import 'preview34_indicator_controls.dart';
@@ -1065,19 +1067,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   Widget _withStudies(Widget plot, List<Preview34Study> studies) {
     if (studies.isEmpty) return plot;
-    return LayoutBuilder(builder: (context, limits) {
-      final height = preview34StudyHeightFor(
-        limits.maxHeight, replay: _replay != null, setting: _studyHeight,
-      );
-      if (height == null) return plot;
-      return Column(children: [
-        Expanded(child: plot),
-        SizedBox(height: height,
-          child: Preview34StudyPane(
-            key: const Key('preview34-study-pane'), studies: studies,
-          )),
-      ]);
-    });
+    return Preview34StudyFrame(
+      price: plot,
+      study: Preview34StudyPane(
+        key: const Key('preview34-study-pane'),
+        studies: studies,
+      ),
+      replay: _replay != null,
+      preset: _studyHeight,
+    );
   }
 
   Widget _plot() {
@@ -1148,6 +1146,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       key: ValueKey(('chart', _context)),
       lanes: [for (final lane in _lanes) if (!managed.containsKey(lane.script.id)) lane],
       historicalCandles: fixture.previewCandles,
+      confirmedBrokerFills: preview34ConfirmedFills(_lanes, fixture.previewCandles),
       fillAvailableSpace: true,
       navigationWitness: true,
       drawingWitness: true,

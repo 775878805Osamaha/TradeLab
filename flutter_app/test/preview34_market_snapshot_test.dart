@@ -167,6 +167,75 @@ void main() {
     );
   }
 
+  for (final (locale, brightness) in [
+    (const Locale('en'), Brightness.light),
+    (const Locale('ar'), Brightness.dark),
+  ]) {
+    testWidgets(
+        'venue-aware search and empty recovery in ${locale.languageCode}',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 560);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final watch = WatchlistController();
+      addTearDown(watch.dispose);
+      String? selected;
+      await tester.pumpWidget(MaterialApp(
+        locale: locale,
+        supportedLocales: const [Locale('ar'), Locale('en')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: preview34Theme(brightness),
+        home: Scaffold(
+            body: Preview34Markets(
+          watch: watch,
+          quotes: const {},
+          refreshing: false,
+          onRefresh: () {},
+          onSelected: (symbol) => selected = symbol.code,
+        )),
+      ));
+      await tester.pumpAndSettle();
+      Finder key(String k) => find.byKey(Key(k));
+      final search = find.byType(TextField);
+      await tester.enterText(search, 'cTrader:XAU/USD');
+      await tester.pumpAndSettle();
+      expect(key('preview34-market-row-XAUUSD'), findsOneWidget);
+      expect(key('preview34-market-row-BTCUSDT'), findsNothing);
+      await tester.tap(key('market-XAUUSD'));
+      expect(selected, 'XAUUSD');
+
+      await tester.enterText(search, 'Binance:XAU/USD');
+      await tester.pumpAndSettle();
+      expect(key('preview34-market-empty'), findsOneWidget);
+      expect(key('preview34-market-row-XAUUSD'), findsNothing);
+      await tester.tap(key('preview34-market-clear-filters'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(search).controller?.text, isEmpty);
+      expect(key('preview34-market-row-XAUUSD'), findsOneWidget);
+      expect(key('preview34-market-row-BTCUSDT'), findsOneWidget);
+
+      await tester.tap(key('preview34-market-favorites-filter'));
+      await tester.pumpAndSettle();
+      expect(key('preview34-market-row-XAUUSD'), findsOneWidget);
+      expect(key('preview34-market-row-BTCUSDT'), findsNothing);
+      await tester.tap(key('preview34-favorite-XAUUSD'));
+      await tester.pumpAndSettle();
+      await tester.tap(key('preview34-favorite-EURUSD'));
+      await tester.pumpAndSettle();
+      expect(
+          find.text(locale.languageCode == 'ar'
+              ? 'لا توجد رموز مفضلة'
+              : 'No favorites yet'),
+          findsOneWidget);
+      await tester.tap(key('preview34-market-clear-filters'));
+      await tester.pumpAndSettle();
+      expect(key('preview34-market-row-BTCUSDT'), findsOneWidget);
+      expect(watch.favorites, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'flat selected action has no resting background and still presses',
     (tester) async {

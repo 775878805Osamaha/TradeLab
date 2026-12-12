@@ -6,6 +6,7 @@ import '../chart/chart_viewport.dart';
 import '../data/tradelab_data.dart';
 import 'pine_chart_adapter.dart';
 import 'pine_chart_overlay.dart';
+import 'pine_confirmed_fill_overlay.dart';
 import 'pine_replay_playback.dart';
 import 'pine_workspace.dart';
 import 'pine_viewport_gesture_pane.dart';
@@ -23,6 +24,7 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.drawingWitness = false,
     this.fullWitnessLabel,
     this.closeLine = false,
+    this.confirmedBrokerFills = const [],
   })  : hiddenReplayPlotKeys = const {},
         playback = null,
         supplied = const [];
@@ -37,6 +39,7 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.fullWitnessLabel,
     this.closeLine = false,
   })  : lanes = const [],
+        confirmedBrokerFills = const [],
         historicalCandles = const [];
 
   /// Use the parent's bounded height in the integrated isolated experience.
@@ -48,6 +51,7 @@ final class PineWorkspaceChart extends StatelessWidget {
   final bool navigationWitness;
   final bool drawingWitness;
   final bool closeLine;
+  final List<PineConfirmedFill> confirmedBrokerFills;
 
   /// Explicit preview chrome only. No symbol lookup or source substitution.
   final String? fullWitnessLabel;
@@ -113,6 +117,12 @@ final class PineWorkspaceChart extends StatelessWidget {
     final candles = List<TradeCandle>.unmodifiable(
       revealed.map((row) => row.candle),
     );
+    final prefix = revealed is List<PineChartCandle>
+        ? revealed
+        : revealed.toList(growable: false);
+    final brokerFills = confirmedBrokerFills.where((point) =>
+        point.bar >= 0 && point.bar < prefix.length &&
+        identical(prefix[point.bar], point.candle)).toList(growable: false);
     final colors = Theme.of(context).colorScheme;
     final enhanced = navigationWitness && fullWitnessLabel != null;
     final fixedHeight = enhanced ? 300.0 : 168.0;
@@ -201,6 +211,19 @@ final class PineWorkspaceChart extends StatelessWidget {
                   for (final run in runs)
                     PineChartOverlay(
                       frame: run.project(viewport, scale, plotSize.width),
+                    ),
+                  if (brokerFills.isNotEmpty)
+                    IgnorePointer(
+                      child: CustomPaint(
+                        key: const ValueKey('pine-confirmed-broker-fills'),
+                        painter: PineConfirmedFillOverlay(
+                          fills: brokerFills,
+                          candleCount: candles.length,
+                          viewport: viewport,
+                          scale: scale,
+                          outline: colors.surface,
+                        ),
+                      ),
                     ),
                   if (replay != null)
                     for (final key in scriptKeys)

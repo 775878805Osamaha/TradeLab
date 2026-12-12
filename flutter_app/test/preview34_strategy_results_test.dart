@@ -5,6 +5,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_broker_prefix.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_broker_markers.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_confirmed_fill_overlay.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_strategy_results.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
@@ -155,6 +157,18 @@ void main() {
     final lanes = await run();
     expect(lanes.single.error, isNull);
     final nativeRun = lanes.single.run!;
+    final fills = preview34ConfirmedFills(lanes, nativeRun.revealed);
+    expect(fills, hasLength(2));
+    expect(fills.first.kind, PineConfirmedFillKind.buyEntry);
+    expect(fills.last.kind, PineConfirmedFillKind.exit);
+    expect(fills.every((fill) => identical(
+        fill.candle, nativeRun.revealed[fill.bar])), isTrue);
+    expect(preview34ConfirmedFills(lanes, bars.take(2).toList()), isEmpty);
+    final replacement = [...nativeRun.revealed];
+    final last = replacement.last;
+    replacement[replacement.length - 1] =
+        PineChartCandle(last.candle, last.openUtcMs, last.closeUtcMs);
+    expect(preview34ConfirmedFills(lanes, replacement), isEmpty);
     expect(
         () => verifyPreview34BrokerPrefix(nativeRun.result, nativeRun.revealed),
         returnsNormally);
@@ -196,6 +210,11 @@ void main() {
 
     final rewound = await run(prefix: 2);
     expect(rewound.single.error, isNull);
+    final rewindRun = rewound.single.run!;
+    final rewindFills = preview34ConfirmedFills(rewound, rewindRun.revealed);
+    expect(rewindFills.every((fill) => fill.bar < 2), isTrue);
+    expect(rewindFills.any((fill) => fill.kind == PineConfirmedFillKind.exit),
+        isFalse);
     await tester.pumpWidget(_subject(rewound));
     await tester.pumpAndSettle();
     expect(find.text('No closed trades in this range.'), findsOneWidget);

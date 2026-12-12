@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
@@ -297,8 +298,8 @@ void main() {
       await tester.tapAt(const Offset(240, 165));
       await tester.pumpAndSettle(const Duration(milliseconds: 360));
       final delete = find.byWidgetPredicate(
-          (w) => w is IconButton && w.tooltip == 'Delete selected drawing');
-      expect(tester.widget<IconButton>(delete).onPressed, isNotNull);
+          (w) => w is PreviewAction && w.label == 'Delete selected drawing');
+      expect(tester.widget<PreviewAction>(delete).onPressed, isNotNull);
       final interrupted = await tester.startGesture(const Offset(240, 165));
       await interrupted.moveBy(const Offset(0, 28));
       await interrupted.moveBy(const Offset(0, 44));
@@ -307,16 +308,16 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 360));
       await tester.tapAt(const Offset(40, 345)); // deselect
       await tester.pumpAndSettle(const Duration(milliseconds: 360));
-      expect(tester.widget<IconButton>(delete).onPressed, isNull);
+      expect(tester.widget<PreviewAction>(delete).onPressed, isNull);
       await tester.tapAt(const Offset(240, 165)); // original geometry
       await tester.pumpAndSettle(const Duration(milliseconds: 360));
-      expect(tester.widget<IconButton>(delete).onPressed, isNotNull);
+      expect(tester.widget<PreviewAction>(delete).onPressed, isNotNull);
 
       await tester.dragFrom(const Offset(240, 165), const Offset(0, 44));
       await tester.pumpAndSettle();
       await tester.tap(delete);
       await tester.pumpAndSettle();
-      expect(tester.widget<IconButton>(delete).onPressed, isNull);
+      expect(tester.widget<PreviewAction>(delete).onPressed, isNull);
 
       await choose('Price scale', 'Logarithmic');
       expect(seen.usesLogarithmic, isTrue);
@@ -333,6 +334,15 @@ void main() {
       expect(seen.inverted, isTrue);
       expect(seen.y(180), greaterThan(seen.y(90)));
       expect(seen.price(seen.y(120)), closeTo(120, 1e-9));
+
+      final reset = find.byWidgetPredicate(
+          (w) => w is PreviewAction && w.label == 'Reset chart view');
+      expect(tester.getSize(reset).width, greaterThanOrEqualTo(44));
+      expect(tester.getSize(reset).height, greaterThanOrEqualTo(44));
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      expect(seen.usesLogarithmic, isTrue, reason: 'Reset view preserves scale mode');
+      expect(seen.inverted, isTrue, reason: 'Reset view preserves scale mode');
       expect(tester.takeException(), isNull);
     },
   );

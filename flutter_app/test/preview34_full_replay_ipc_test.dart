@@ -44,6 +44,42 @@ void main() {
         contains('"worker_pss_kib":null'));
   });
 
+  test(
+    'operation time is bounded and terminal-only without clock timestamps',
+    () {
+      final trace = PreviewReplayDiagnostic(
+        PreviewReplayDiagnosticHost.android,
+      );
+      const stages = [
+        (PreviewReplayDiagnosticOutcome.started, 50),
+        (PreviewReplayDiagnosticOutcome.failed, -1),
+        (PreviewReplayDiagnosticOutcome.disconnected, 3),
+        (PreviewReplayDiagnosticOutcome.acknowledged, 0),
+        (PreviewReplayDiagnosticOutcome.cancelled, 120),
+        (PreviewReplayDiagnosticOutcome.acknowledged, 600001),
+        (PreviewReplayDiagnosticOutcome.resultSuppressed, 600000),
+      ];
+      for (final (outcome, elapsedMs) in stages) {
+        trace.add(
+          PreviewReplayDiagnosticOperation.seek,
+          outcome,
+          elapsedMs: elapsedMs,
+        );
+      }
+      final events = (jsonDecode(trace.toJson()) as Map)['events'] as List;
+      expect(events.map((event) => event['elapsed_ms']), [
+        null,
+        null,
+        null,
+        0,
+        120,
+        null,
+        600000,
+      ]);
+      expect(trace.toJson(), isNot(contains('timestamp')));
+    },
+  );
+
   test('Replay failure exposes only an allowlisted public stage', () {
     expect(PreviewReplayStage.fromAndroid('python_import'),
         PreviewReplayStage.pythonImport);
@@ -240,9 +276,12 @@ void main() {
       events.any((entry) =>
           entry is Map &&
           entry['operation'] == 'seek' &&
-          entry['outcome'] == 'acknowledged'),
+          entry['outcome'] == 'acknowledged' &&
+          entry['elapsed_ms'] is int &&
+          (entry['elapsed_ms'] as int) >= 0 &&
+          (entry['elapsed_ms'] as int) <= PreviewReplayDiagnostic.maxElapsedMs),
       isTrue,
-      reason: 'A successful seek must be present in the exported JSON',
+      reason: 'A successful timed seek must be present in the exported JSON',
     );
     expect(clipboard, isNot(contains('cursor')));
     expect(clipboard, isNot(contains('rows')));

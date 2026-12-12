@@ -6,9 +6,11 @@ import 'package:flutter/material.dart';
 import '../data/tradelab_data.dart';
 import '../data/watchlist_controller.dart';
 import 'preview34_chart_screen.dart';
+import 'preview34_glyph.dart';
 import 'preview34_ui.dart';
 import 'preview34_settings.dart';
 import 'preview34_market_table.dart';
+import 'preview34_symbol_picker.dart' show previewFindSymbols;
 
 class Preview34Shell extends StatefulWidget {
   const Preview34Shell({
@@ -212,18 +214,75 @@ class Preview34Markets extends StatefulWidget {
 class _Preview34MarketsState extends State<Preview34Markets> {
   bool _only = false;
   String _query = '';
+  int _searchRevision = 0;
   InstrumentKind? _category;
   PreviewMarketSort _sort = PreviewMarketSort.listed;
   bool _descending = false;
 
+  void _clearFilters() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _query = '';
+      _category = null;
+      _only = false;
+      _searchRevision++;
+    });
+  }
+
+  Widget _emptyResults(BuildContext context, {required bool noFavorites}) {
+    final p = PreviewPalette.of(context);
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final title = noFavorites
+        ? l('لا توجد رموز مفضلة', 'No favorites yet')
+        : l('لا نتائج مطابقة', 'No matching symbols');
+    final body = noFavorites
+        ? l('اضغط على النجمة بجانب أي رمز لإضافته هنا.',
+            'Star a symbol to save it to your favorites.')
+        : l('جرّب اسمًا أو رمزًا أو مصدر بيانات مختلفًا.',
+            'Try a different name, symbol, or venue.');
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          key: const Key('preview34-market-empty'),
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PreviewGlyph(noFavorites ? Icons.star_border : Icons.search,
+                size: 24, color: p.muted),
+            const SizedBox(height: 8),
+            Text(title,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: p.ink,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 16,
+                )),
+            const SizedBox(height: 4),
+            Text(body,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: p.muted, fontSize: 13)),
+            const SizedBox(height: 8),
+            PreviewAction(
+              key: const Key('preview34-market-clear-filters'),
+              label: noFavorites
+                  ? l('عرض كل الرموز', 'Browse all symbols')
+                  : l('مسح عوامل التصفية', 'Clear filters'),
+              showLabel: true,
+              onPressed: _clearFilters,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _order(PreviewMarketSort selected) => setState(() {
-    _descending =
-        selected != PreviewMarketSort.listed &&
-        (selected == _sort
-            ? !_descending
-            : selected != PreviewMarketSort.symbol);
-    _sort = selected;
-  });
+        _descending = selected != PreviewMarketSort.listed &&
+            (selected == _sort
+                ? !_descending
+                : selected != PreviewMarketSort.symbol);
+        _sort = selected;
+      });
 
   Future<void> _menu() async {
     final choice = await showPreviewPanel<PreviewMarketSort>(
@@ -313,7 +372,8 @@ class _Preview34MarketsState extends State<Preview34Markets> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: PreviewSearch(
-            label: l('ابحث عن رمز', 'Search symbols'),
+            key: ValueKey(_searchRevision),
+            label: l('ابحث عن رمز أو سوق', 'Search symbol or venue'),
             onChanged: (value) => setState(() => _query = value),
           ),
         ),
@@ -326,6 +386,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
               ),
             ),
             PreviewAction(
+              key: const Key('preview34-market-favorites-filter'),
               label: l('المفضلة', 'Favorites'),
               icon: _only ? Icons.star : Icons.star_border,
               selected: _only,
@@ -380,21 +441,33 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                     child: AnimatedBuilder(
                       animation: widget.watch,
                       builder: (context, _) {
+                        // Use the chart picker's provider-qualified search,
+                        // without replacing the user's watchlist sort order.
+                        final matchingCodes = _query.trim().isEmpty
+                            ? null
+                            : previewFindSymbols(_query, category: _category)
+                                .map((symbol) => symbol.code)
+                                .toSet();
                         final visible = previewMarketSnapshot(
                           widget.watch
                               .visible(
                                 favoritesOnly: _only,
                                 category: _category,
                               )
-                              .where((s) => previewMatches(s, _query)),
+                              .where((s) =>
+                                  matchingCodes?.contains(s.code) ?? true),
                           widget.quotes,
                           DateTime.now().millisecondsSinceEpoch,
                           sort: _sort,
                           descending: _descending,
                         );
                         if (visible.isEmpty) {
-                          return Center(
-                            child: Text(l('لا توجد رموز', 'No symbols')),
+                          return _emptyResults(
+                            context,
+                            noFavorites: _only &&
+                                widget.watch
+                                    .visible(favoritesOnly: true)
+                                    .isEmpty,
                           );
                         }
                         return ListView.builder(

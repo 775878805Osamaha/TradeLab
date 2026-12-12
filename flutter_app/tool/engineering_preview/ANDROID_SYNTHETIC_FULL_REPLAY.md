@@ -108,3 +108,18 @@ report. Only a worker-reported cancellation gives a `cancelled` outcome;
 `cancel/acknowledged` means the cancellation command was acknowledged, not
 that the original operation stopped, while `resultSuppressed` marks that a
 late result was not used. Do not use a Linux report as Samsung confirmation.
+
+### Timing scope in the copied report
+
+Completed operation events can include `elapsed_ms`: Flutter monotonic
+elapsed time from invocation through acknowledgement or failure. Prepare
+and seek include request construction. Missing or out-of-range values are
+omitted; zero is possible for sub-millisecond work. A timing on an explicitly
+cancelled or suppressed outcome is not a successful operation sample;
+`cancel/acknowledged` times only the cancel command. `restart` includes
+its nested launch and session open, so do not sum the three records.
+No timestamp is exported. Keep the original ordered 24-event report with
+the phone test receipt. It is a diagnostic sample, **not** a 4,170-request
+performance benchmark, a cold-transition receipt, or a display/latency
+trace. Record separate reference workloads before deciding the Android
+p99 or cold-start gate.

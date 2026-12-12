@@ -113,6 +113,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     PreviewReplayStage? fallback,
   }) async {
     _diagnostic.add(operation, PreviewReplayDiagnosticOutcome.started);
+    final elapsed = Stopwatch()..start();
     try {
       final result = await effect();
       if (_current(generation)) {
@@ -123,6 +124,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
           suppressed
               ? PreviewReplayDiagnosticOutcome.resultSuppressed
               : PreviewReplayDiagnosticOutcome.acknowledged,
+          elapsedMs: elapsed.elapsedMilliseconds,
         );
       }
       return result;
@@ -135,6 +137,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
               ? PreviewReplayDiagnosticOutcome.cancelled
               : PreviewReplayDiagnosticOutcome.failed,
           stage: stage,
+          elapsedMs: elapsed.elapsedMilliseconds,
         );
       }
       if (error is! PreviewReplayFailure && fallback != null) {
@@ -180,14 +183,18 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   Future<void> _prepare(int generation) async {
     final client = _client!;
     _verified = false;
-    final job = client.prepare((saved) {
-      if (_current(generation) && !_cancelled) setState(() => _saved = saved);
-    });
-    setState(() => _request = job.$1);
     final saved = await _observe(
       generation,
       PreviewReplayDiagnosticOperation.prepare,
-      () => job.$2,
+      () {
+        final job = client.prepare((saved) {
+          if (_current(generation) && !_cancelled) {
+            setState(() => _saved = saved);
+          }
+        });
+        setState(() => _request = job.$1);
+        return job.$2;
+      },
       fallback: PreviewReplayStage.indexPrepare,
     );
     if (!_current(generation) || _cancelled) return;
@@ -242,19 +249,21 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     bool resume = false,
   }) async {
     final client = _client!;
-    final job = client.seek(target);
-    // A restart or rewind cannot preserve a previous frame on screen.
+    // Clear the previous frame even if constructing the new request throws.
     setState(() {
       _cursor = target;
       _frame = null;
-      _request = job.$1;
     });
     final frame = await _observe(
       generation,
       resume
           ? PreviewReplayDiagnosticOperation.resume
           : PreviewReplayDiagnosticOperation.seek,
-      () => job.$2,
+      () {
+        final job = client.seek(target);
+        setState(() => _request = job.$1);
+        return job.$2;
+      },
       fallback: PreviewReplayStage.seek,
     );
     if (!_current(generation) || _cancelled) return;

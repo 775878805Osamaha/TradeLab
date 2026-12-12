@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
@@ -26,6 +27,10 @@ String _tick(
   String code = 'BTCUSDT',
   String interval = '1m',
   String closePrice = '2',
+  String openPrice = '2',
+  String highPrice = '3',
+  String lowPrice = '1',
+  String volume = '4',
 }) =>
     jsonEncode({
       'e': 'kline',
@@ -38,11 +43,11 @@ String _tick(
         'T': open + 59999,
         'n': n,
         'x': finalBar,
-        'o': '2',
-        'h': '3',
-        'l': '1',
+        'o': openPrice,
+        'h': highPrice,
+        'l': lowPrice,
         'c': closePrice,
-        'v': '4',
+        'v': volume,
       },
     });
 
@@ -199,6 +204,151 @@ void main() {
     expect(receipt.length, count);
   });
 
+  test('forming and closing updates cannot contradict cumulative candles', () {
+    for (final finalBar in [false, true]) {
+      for (final payload in [
+        (open: '2.1', high: '3', low: '1', volume: '4'),
+        (open: '2', high: '2.9', low: '1', volume: '4'),
+        (open: '2', high: '3', low: '1.1', volume: '4'),
+        (open: '2', high: '3', low: '1', volume: '3.9'),
+      ]) {
+        final initial = [_bar(_open - 60000)];
+        final ledger = Preview34LiveLedger(_pair, initial);
+        final first = Preview34LiveTick.decode(
+          _tick(_open, _open + 80),
+          _pair,
+          _open + 80,
+        )!;
+        expect(ledger.add(first), isTrue);
+        final event = finalBar ? _open + 59999 : _open + 90;
+        final regressed = Preview34LiveTick.decode(
+          _tick(
+            _open,
+            event,
+            n: 4,
+            finalBar: finalBar,
+            openPrice: payload.open,
+            highPrice: payload.high,
+            lowPrice: payload.low,
+            volume: payload.volume,
+          ),
+          _pair,
+          event,
+        )!;
+        expect(() => ledger.add(regressed), throwsFormatException);
+        expect(ledger.forming, same(first));
+        expect(ledger.closed.single, same(initial.single));
+      }
+    }
+  });
+
+  test(
+    'loopback REST and WS recover without publishing contradictory quotes',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final wsConnections = <WebSocket>[];
+      final httpClient = HttpClient()..findProxy = (_) => 'DIRECT';
+      addTearDown(() async {
+        httpClient.close(force: true);
+        await server.close(force: true);
+        // Stop does not wait for retired transport close handshakes.
+        await Future.wait(wsConnections.map((socket) => socket.close()));
+      });
+      const attempts = 3;
+      final origin = Uri(scheme: 'http', host: '127.0.0.1', port: server.port);
+      var snapshots = 0;
+      server.listen((request) async {
+        if (request.uri.path == '/kline') {
+          final socket = await WebSocketTransformer.upgrade(request);
+          wsConnections.add(socket);
+          socket.listen((_) {});
+          socket.add(_tick(_open, _open + 80));
+        } else if (request.uri.path == '/snapshot') {
+          snapshots++;
+          await Future<void>.delayed(const Duration(milliseconds: 60));
+          request.response.write(jsonEncode([_open - 60000]));
+          await request.response.close();
+        } else {
+          request.response.statusCode = HttpStatus.notFound;
+          await request.response.close();
+        }
+      });
+      final observed = <Preview34LiveState>[];
+      final signals = StreamController<Preview34LiveState>();
+      final cursor = StreamIterator(signals.stream);
+      addTearDown(() async {
+        await cursor.cancel();
+        await signals.close();
+      });
+      final feed = Preview34LiveCandles(
+        pair: _pair,
+        clock: () => DateTime.fromMillisecondsSinceEpoch(_open + 100),
+        loadSnapshot: () async {
+          final response = await (await httpClient.getUrl(
+            origin.replace(path: '/snapshot'),
+          )).close();
+          if (response.statusCode != 200) throw StateError('Fixture failed');
+          final rows =
+              jsonDecode(await utf8.decoder.bind(response).join()) as List;
+          return rows.map((timestamp) => _bar(timestamp as int)).toList();
+        },
+        openSocket: (_) async => _LoopbackSocket(
+          await WebSocket.connect(
+            origin.replace(scheme: 'ws', path: '/kline').toString(),
+            customClient: httpClient,
+          ),
+        ),
+        report: (state) {
+          observed.add(state);
+          signals.add(state);
+        },
+      );
+      addTearDown(feed.stop);
+
+      Future<Preview34LiveState> next(Preview34LiveStatus status) async {
+        while (true) {
+          if (!await cursor.moveNext().timeout(const Duration(seconds: 5))) {
+            throw StateError('Feed reports ended before ${status.name}');
+          }
+          final result = cursor.current;
+          if (result.status == status) return result;
+        }
+      }
+
+      feed.start(verifiedClosed: [_bar(_open - 60000)]);
+      await next(Preview34LiveStatus.fresh);
+      for (var i = 0; i < attempts; i++) {
+        final prior = observed.length;
+        if (i == 1) {
+          // A real TCP/WebSocket close, not just a mocked Stream event.
+          unawaited(wsConnections.last.close());
+        } else {
+          wsConnections.last.add(_tick(_open, _open + 90, n: 4, volume: '3'));
+        }
+        final stale = await next(Preview34LiveStatus.stale);
+        expect(stale.quote, isNull);
+        final recovered = await next(Preview34LiveStatus.fresh);
+        expect(recovered.quote!.bar.candle.sourceVolume, 4);
+        expect(recovered.recoveryMs, inInclusiveRange(60, 4999));
+        print(
+          'controlled loopback recovery ${i + 1}: ${recovered.recoveryMs} ms',
+        );
+        expect(
+          observed
+              .skip(prior)
+              .where(
+                (state) =>
+                    state.status != Preview34LiveStatus.fresh &&
+                    state.quote != null,
+              ),
+          isEmpty,
+        );
+      }
+      expect(snapshots, attempts);
+      expect(wsConnections, hasLength(attempts + 1));
+    },
+  );
+
   test('silence revokes freshness without a new packet', () async {
     const now = _open + 100;
     final socket = _Socket();
@@ -222,4 +372,15 @@ void main() {
     expect(state.quote, isNull);
     expect(socket.closed, isTrue);
   });
+}
+
+final class _LoopbackSocket implements Preview34LiveSocket {
+  const _LoopbackSocket(this.socket);
+  final WebSocket socket;
+  @override
+  Stream<Object?> get messages => socket;
+  @override
+  Future<void> close() async {
+    await socket.close();
+  }
 }

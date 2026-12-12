@@ -9,7 +9,8 @@ indicator("TradeLab public indicator qualification (closed bars)", precision=12)
 [basis, upper, lower] = ta.bb(close, 20, 2.0)
 k = ta.sma(ta.stoch(close, high, low, 14), 3)
 d = ta.sma(k, 3)
-sessionVwap = ta.vwap(hlc3, timeframe.change("1D"))
+sessionReset = timeframe.change("1D")
+sessionVwap = ta.vwap(hlc3, sessionReset)
 
 // Never attest an unclosed realtime bar. Ignore it in the comparison CSV.
 plot(barstate.isconfirmed ? 1 : 0, "confirmed", display=display.data_window)
@@ -33,3 +34,25 @@ plot(barstate.isconfirmed ? sessionVwap : na, "vwap", display=display.data_windo
 plot(barstate.isconfirmed ? volume : na, "volume_plot", display=display.data_window)
 plot(barstate.isconfirmed ? k : na, "stoch_k", display=display.data_window)
 plot(barstate.isconfirmed ? d : na, "stoch_d", display=display.data_window)
+
+// Optional, public Spot-only Pine Logs acquisition for a device with access to
+// TradingView. Keep OFF by default; it records only loaded, closed native bars.
+captureLog = input.bool(false, "Capture public Spot qualification logs")
+captureLimit = input.int(1200, "Bars from start of loaded chart", minval=100, maxval=3000)
+isPublicSpot = syminfo.tickerid == "BINANCE:BTCUSDT" or syminfo.tickerid == "BINANCE:ETHUSDT"
+encode(float value) => na(value) ? "na" : str.tostring(value, "#.############")
+ema20 = ta.ema(close, 20)
+sma20 = ta.sma(close, 20)
+wma20 = ta.wma(close, 20)
+rsi14 = ta.rsi(close, 14)
+atr14 = ta.atr(14)
+if captureLog and isPublicSpot and chart.is_standard and timeframe.isintraday and barstate.isconfirmed and bar_index < captureLimit
+    log.info((
+      "TL36REF|" + syminfo.tickerid + "|" + timeframe.period + "|" + str.tostring(bar_index) + "|" +
+      str.tostring(time) + "|" + str.tostring(time_close) + "|1|" + (sessionReset ? "1" : "0") + "|" +
+      encode(open) + "|" + encode(high) + "|" + encode(low) + "|" + encode(close) + "|" + encode(volume) + "|" +
+      encode(ema20) + "|" + encode(sma20) + "|" + encode(wma20) + "|" + encode(rsi14) + "|" +
+      encode(macd) + "|" + encode(macdSignal) + "|" + encode(macdHist) + "|" + encode(trend) + "|" +
+      encode(direction) + "|" + encode(atr14) + "|" + encode(strength) + "|" + encode(positive) + "|" +
+      encode(negative) + "|" + encode(basis) + "|" + encode(upper) + "|" + encode(lower) + "|" +
+      encode(sessionVwap) + "|" + encode(volume) + "|" + encode(k) + "|" + encode(d)))

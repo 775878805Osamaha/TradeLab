@@ -774,12 +774,23 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (!widget.drawingWitness) return pane;
     final selected = _selectedDrawing;
     final selectedTool = selected == null ? null : _drawings[selected];
-    Widget glyph(IconData icon) {
-      if (widget.witnessStyle?.reserveCompactLegend != true) return Icon(icon);
-      return Builder(
-          builder: (context) => PreviewGlyph(icon,
-              color: IconTheme.of(context).color ??
-                  Theme.of(context).colorScheme.onSurface));
+    final ownedToolbar = widget.witnessStyle?.reserveCompactLegend == true;
+    Widget tool(String ar, String en, IconData icon,
+        {required VoidCallback? onPressed, bool? selected}) {
+      if (ownedToolbar) {
+        return PreviewAction(
+          label: previewLabel(context, ar, en),
+          icon: icon,
+          selected: selected,
+          onPressed: onPressed,
+        );
+      }
+      return IconButton(
+        tooltip: en,
+        icon: Icon(icon),
+        isSelected: selected,
+        onPressed: onPressed,
+      );
     }
 
     return Column(
@@ -790,11 +801,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                IconButton(
-                  tooltip: 'Trend line',
-                  isSelected:
-                      _drawing && _drawingKind == PineWitnessDrawingKind.trend,
-                  icon: glyph(Icons.show_chart),
+                tool(
+                  'خط الاتجاه', 'Trend line', Icons.show_chart,
+                  selected: _drawing && _drawingKind == PineWitnessDrawingKind.trend,
                   onPressed: _axisTimes.isEmpty || _drawings.length >= 64
                       ? null
                       : () => setState(
@@ -827,17 +836,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     icon: Icons.straighten,
                     onPressed: _choosePriceScale,
                   ),
-                IconButton(
-                  tooltip: 'Undo last drawing',
-                  icon: glyph(Icons.undo),
+                tool(
+                  'تراجع عن الرسم', 'Undo last drawing', Icons.undo,
                   onPressed: _undoDrawings.isEmpty && _pending == null
                       ? null
                       : () => setState(() => _restoreDrawingState(redo: false)),
                 ),
                 if (widget.witnessStyle?.editDrawings == true)
-                  IconButton(
-                    tooltip: 'Redo drawing change',
-                    icon: glyph(Icons.redo),
+                  tool(
+                    'إعادة تغيير الرسم', 'Redo drawing change', Icons.redo,
                     onPressed: _redoDrawings.isEmpty
                         ? null
                         : () =>
@@ -852,9 +859,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     onPressed: () => _chooseDrawingStyle(selectedTool),
                   ),
                 if (widget.witnessStyle?.editDrawings == true)
-                  IconButton(
-                    tooltip: 'Delete selected drawing',
-                    icon: glyph(Icons.delete_outline),
+                  tool(
+                    'حذف الرسم المحدد', 'Delete selected drawing', Icons.delete_outline,
                     onPressed: _selectedDrawing == null
                         ? null
                         : () => setState(() {
@@ -864,6 +870,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                               _recordDrawingChange();
                               _drawings = [..._drawings]..removeAt(index);
                             }),
+                  ),
+                if (ownedToolbar)
+                  tool(
+                    'إعادة ضبط عرض الشارت', 'Reset chart view', Icons.refresh,
+                    onPressed: widget.candles.isEmpty ? null : () => setState(_reset),
                   ),
               ],
             ),

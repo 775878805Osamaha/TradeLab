@@ -227,6 +227,21 @@ final class Preview34LiveLedger {
           tick.trades < previous.trades) {
         return false;
       }
+      // The wire kline is cumulative, including its closing update. An
+      // admissible observation that contradicts the current candle must not
+      // renew freshness or be committed to history. Restart from REST.
+      final before = previous.bar.candle;
+      final after = tick.bar.candle;
+      final oldVolume = before.sourceVolume;
+      final newVolume = after.sourceVolume;
+      if (after.open != before.open ||
+          after.high < before.high ||
+          after.low > before.low ||
+          oldVolume == null ||
+          newVolume == null ||
+          newVolume < oldVolume) {
+        throw const FormatException('Contradictory cumulative Spot candle');
+      }
       if (!tick.finalBar &&
           tick.providerMs == previous.providerMs &&
           tick.trades == previous.trades) {

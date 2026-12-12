@@ -3,9 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_code_editor.dart';
 
 TextEditingValue value(String text, int caret) => TextEditingValue(
-      text: text,
-      selection: TextSelection.collapsed(offset: caret),
-    );
+  text: text,
+  selection: TextSelection.collapsed(offset: caret),
+);
 
 void main() {
   test('search is literal, case-sensitive, non-overlapping and UTF-16', () {
@@ -51,6 +51,55 @@ void main() {
       5,
     ).copyWith(composing: const TextRange(start: 4, end: 5));
     expect(format.formatEditUpdate(value('plot', 4), composing), composing);
+  });
+
+  test('bracket matching ignores non-code and crosses lines in UTF-16', () {
+    const source = 'plot("😀[)]",\n    close[1]) // [)]';
+    final c = PineSourceController(text: source);
+    addTearDown(c.dispose);
+    c.selection = const TextSelection.collapsed(offset: 4);
+    expect(c.matchingBracket()?.start, source.indexOf(') //'));
+    c.selection = TextSelection.collapsed(offset: source.indexOf('[)]'));
+    expect(c.matchingBracket(), isNull);
+    final inner = source.indexOf('[1]');
+    c.selection = TextSelection(baseOffset: inner, extentOffset: inner + 1);
+    expect(c.matchingBracket(), TextRange(start: inner + 2, end: inner + 3));
+    c.text = '([)]\nplot(close)';
+    c.selection = const TextSelection.collapsed(offset: 0);
+    expect(c.matchingBracket(), isNull);
+    c.selection = const TextSelection.collapsed(offset: 9);
+    expect(c.matchingBracket()?.start, c.text.length - 1);
+    c.value = c.value.copyWith(composing: const TextRange(start: 8, end: 10));
+    expect(c.matchingBracket(), isNull);
+  });
+
+  testWidgets('matching bracket navigates without editing the draft', (
+    tester,
+  ) async {
+    final source = PineSourceController(text: 'plot(close[1])');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: PineCodeEditor(controller: source)),
+      ),
+    );
+    source.selection = const TextSelection.collapsed(offset: 4);
+    await tester.pump();
+    final control = find.byKey(const ValueKey('pine-matching-bracket'));
+    await tester.tap(control);
+    await tester.pump();
+    expect(
+      source.selection,
+      const TextSelection(baseOffset: 13, extentOffset: 14),
+    );
+    await tester.tap(control);
+    await tester.pump();
+    expect(
+      source.selection,
+      const TextSelection(baseOffset: 4, extentOffset: 5),
+    );
+    expect(source.text, 'plot(close[1])');
+    await tester.pumpWidget(const SizedBox());
+    source.dispose();
   });
 
   testWidgets('find, replace all, undo and redo use same editing buffer', (
