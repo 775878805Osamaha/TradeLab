@@ -117,6 +117,8 @@ void main() {
       await flick(); // A new contact recovers ordinary panning.
       expect(viewport.scrollBars, greaterThan(beforePause.scrollBars));
       await tester.pumpWidget(const SizedBox.shrink());
+      // Drain the DoubleTap recognizer’s countdown only after disposal.
+      await tester.pump(const Duration(milliseconds: 320));
     },
   );
 
