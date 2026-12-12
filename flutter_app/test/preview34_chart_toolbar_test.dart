@@ -35,7 +35,7 @@ void main() {
             symbols: symbols,
             onAccount: () {},
             onImmersive: (value) => immersive = value,
-            loadMarket: (_, _) => loading.future,
+            loadMarket: (symbol, interval) => loading.future,
           ),
         ),
       ));
