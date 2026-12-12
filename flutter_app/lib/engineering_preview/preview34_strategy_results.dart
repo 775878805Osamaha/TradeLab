@@ -658,13 +658,16 @@ class _EquityState extends State<_Equity> {
                           painter: _EquityTrace(_geometry, p.accent, p.line),
                         ),
                       ),
-                      if (index != null)
-                        IgnorePointer(
+                      // Keep the composited layer present even when empty;
+                      // first selection must not change the trace's layer tree.
+                      IgnorePointer(
+                        child: RepaintBoundary(
                           child: CustomPaint(
                             key: const ValueKey('strategy-equity-marker'),
                             painter: _EquityMarker(_geometry, p.accent, index),
                           ),
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -992,13 +995,16 @@ class _EquityMarker extends CustomPainter {
   const _EquityMarker(this.geometry, this.color, this.selected);
   final _EquityGeometry geometry;
   final Color color;
-  final int selected;
+  final int? selected;
 
   @override
   void paint(Canvas canvas, Size size) {
     const inset = _equityPlotInset;
-    if (size.width <= 2 * inset || size.height <= 2 * inset) return;
-    final marker = geometry.point(selected, size);
+    final index = selected;
+    if (index == null || size.width <= 2 * inset || size.height <= 2 * inset) {
+      return;
+    }
+    final marker = geometry.point(index, size);
     canvas.drawLine(
       Offset(marker.dx, inset),
       Offset(marker.dx, size.height - inset),

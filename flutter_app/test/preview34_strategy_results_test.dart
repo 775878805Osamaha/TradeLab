@@ -239,7 +239,7 @@ void main() {
     final initialPaints = tracePaints();
     expect(initialPaints, greaterThan(0));
     final marker = find.byKey(const ValueKey('strategy-equity-marker'));
-    expect(marker, findsNothing);
+    expect(marker, findsOneWidget); // Empty, retained compositor layer.
     final sample = find.byKey(const ValueKey('strategy-equity-sample'));
     expect(sample, findsNothing);
     // A touch in the gap chooses the nearest recorded close by UTC time.
@@ -303,7 +303,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('strategy-view-1')));
     await tester.pumpAndSettle();
     expect(find.text('Confirmed closes: 2'), findsOneWidget);
-    expect(marker, findsNothing);
+    expect(marker, findsOneWidget); // Empty, retained compositor layer.
     expect(sample, findsNothing);
     await tester.tap(find.byKey(const ValueKey('strategy-equity-next')));
     await tester.pumpAndSettle();
