@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -939,6 +940,26 @@ final class _EquityGeometry {
   final double high, range, divisor;
   final int start, spanTime;
 
+  Size? _pathSize;
+  Path? _path;
+  int _pathBuilds = 0;
+
+  Path pathFor(Size size) {
+    final cached = _path;
+    if (cached != null && _pathSize == size) return cached;
+    final first = point(0, size);
+    final path = Path()..moveTo(first.dx, first.dy);
+    for (var i = 1; i < points.length; i++) {
+      final next = point(i, size);
+      path.lineTo(next.dx, next.dy);
+    }
+    _pathSize = size;
+    _path = path;
+    _pathBuilds++;
+    return path;
+  }
+
+
   Offset point(int index, Size size) {
     const inset = _equityPlotInset;
     final x = spanTime == 0
@@ -978,18 +999,18 @@ class _EquityTrace extends CustomPainter {
       canvas.drawCircle(first, 2, paint);
       return;
     }
-    final path = Path()..moveTo(first.dx, first.dy);
-    for (var i = 1; i < geometry.points.length; i++) {
-      final point = geometry.point(i, size);
-      path.lineTo(point.dx, point.dy);
-    }
-    canvas.drawPath(path, paint);
+    canvas.drawPath(geometry.pathFor(size), paint);
   }
 
   @override
   bool shouldRepaint(covariant _EquityTrace old) =>
       !identical(old.geometry, geometry) || old.color != color || old.grid != grid;
 }
+
+// Layer invalidation and expensive path reconstruction are different events.
+@visibleForTesting
+int preview34EquityPathBuildCount(CustomPainter? painter) =>
+    painter is _EquityTrace ? painter.geometry._pathBuilds : -1;
 
 class _EquityMarker extends CustomPainter {
   const _EquityMarker(this.geometry, this.color, this.selected);
