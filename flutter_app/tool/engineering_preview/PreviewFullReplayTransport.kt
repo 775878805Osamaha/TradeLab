@@ -88,6 +88,10 @@ internal class PreviewFullReplayTransport(private val context: Context,
                         15 -> "python_init"
                         16 -> "python_import"
                         17 -> "worker_workspace"
+                        PreviewReplayDirectory.PATH -> "worker_directory_path"
+                        PreviewReplayDirectory.CREATE -> "worker_directory_create"
+                        PreviewReplayDirectory.OWNER -> "worker_directory_owner"
+                        PreviewReplayDirectory.PERMISSIONS -> "worker_directory_permissions"
                         else -> "worker_bootstrap"
                     }
                     retire(this)

@@ -14,7 +14,7 @@ from .android_stage15_package import inspect
 
 _TAG = "{http://schemas.android.com/apk/res/android}"
 _ID = "com.tradelab.engineeringpreview34"
-_HOST_SOURCES = ("MainActivity.kt", "PreviewFullReplayService.kt", "PreviewFullReplayTransport.kt")
+_HOST_SOURCES = ("MainActivity.kt", "PreviewFullReplayService.kt", "PreviewFullReplayTransport.kt", "PreviewReplayDirectory.kt")
 _HOST_SOURCE_DIR = "src/main/kotlin/com/example/tradelab_flutter"
 _SERVICE = "com.example.tradelab_flutter.PreviewFullReplayService"
 _REQUIRED = frozenset({

@@ -51,7 +51,7 @@ def host(app, *, full_replay=False):
     if not kt.is_file():
         raise ValueError("unexpected generated Flutter namespace")
     shutil.copyfile(Path(__file__).with_name("MainActivity.kt"), kt)
-    for name in ("PreviewFullReplayService.kt", "PreviewFullReplayTransport.kt"):
+    for name in ("PreviewFullReplayService.kt", "PreviewFullReplayTransport.kt", "PreviewReplayDirectory.kt"):
         shutil.copyfile(Path(__file__).with_name(name), kt.with_name(name))
 
 

@@ -147,16 +147,15 @@ class PreviewFullReplayService : Service() {
             val payload = File(noBackupFilesDir, "engineering33/runtime-" + expected)
             require(File(payload, ".verified").readText() == expected)
             stage = WORKER_DIRECTORY
-            val state = File(noBackupFilesDir, "synthetic-full-replay-v1")
-            require(state.isDirectory || state.mkdir())
-            require(state.canonicalFile == state.absoluteFile)
-            android.system.Os.chmod(state.absolutePath, 448)
+            val state = PreviewReplayDirectory.prepare(dataDir, noBackupFilesDir, Process.myUid()) {
+                stage = it
+            }
             stage = WORKER_LOAD
             System.loadLibrary("python3.14")
             System.loadLibrary("tl_full_replay_jni")
             stage = WORKER_PY_CONFIG
             val native = bootstrapFixedSynthetic(File(payload, "python").absolutePath,
-                File(payload, "modules").absolutePath, state.absolutePath, inbound.fd, outbound.fd)
+                File(payload, "modules").absolutePath, state.path, inbound.fd, outbound.fd)
             if (native != 0) {
                 stage = when (native) {
                     2 -> WORKER_PY_INIT

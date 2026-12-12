@@ -34,6 +34,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Check Android Replay directory policy on Linux (no APK)
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=tool/engineering_preview
+          kotlinc "$source/PreviewReplayDirectory.kt" "$source/host_test/"*.kt \
+            -include-runtime -d "$RUNNER_TEMP/replay-directory.jar"
+          java -jar "$RUNNER_TEMP/replay-directory.jar"
       - name: Exercise the isolated Dart Replay process
         run: |
           set -o pipefail

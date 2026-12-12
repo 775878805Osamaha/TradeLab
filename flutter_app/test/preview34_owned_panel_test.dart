@@ -45,6 +45,50 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('short panels open compact but can still expand', (tester) async {
+    final frame = find.byKey(const ValueKey('preview34-panel-frame'));
+    Future<double> show(bool compact) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+                builder: (context) => PreviewAction(
+                      label: 'Open',
+                      showLabel: true,
+                      onPressed: () => showPreviewPanel<void>(
+                        context,
+                        'Chart type',
+                        const Column(children: [
+                          PreviewRow(title: 'Candles'),
+                          PreviewRow(title: 'Close line'),
+                        ]),
+                        compact: compact,
+                      ),
+                    ))),
+      ));
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      return tester.getSize(frame).height;
+    }
+
+    final standard = await show(false);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+
+    final compact = await show(true);
+    expect(compact, lessThan(standard));
+    print('Panel height before: $standard; compact: $compact logical px');
+    expect(
+        tester
+            .getRect(frame)
+            .contains(tester.getCenter(find.text('Close line'))),
+        isTrue);
+    await tester.dragFrom(
+        tester.getTopLeft(frame) + const Offset(40, 24), const Offset(0, -172));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(frame).height, greaterThan(compact));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('clear button removes the query and reports the empty value',
       (tester) async {
     final changes = <String>[];

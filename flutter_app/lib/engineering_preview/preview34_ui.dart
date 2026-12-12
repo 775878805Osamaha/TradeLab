@@ -284,8 +284,9 @@ class PreviewRow extends StatelessWidget {
 Future<T?> showPreviewPanel<T>(
   BuildContext context,
   String title,
-  Widget child,
-) {
+  Widget child, {
+  bool compact = false,
+}) {
   final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
   final barrier = MaterialLocalizations.of(context).modalBarrierDismissLabel;
   return Navigator.of(context).push<T>(
@@ -294,6 +295,7 @@ Future<T?> showPreviewPanel<T>(
       child: child,
       barrier: barrier,
       reducedMotion: reduced,
+      compact: compact,
     ),
   );
 }
@@ -304,10 +306,11 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
     required this.child,
     required this.barrier,
     required this.reducedMotion,
+    required this.compact,
   });
   final String title, barrier;
   final Widget child;
-  final bool reducedMotion;
+  final bool reducedMotion, compact;
 
   @override
   bool get barrierDismissible => true;
@@ -357,7 +360,7 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
             constraints: const BoxConstraints(maxWidth: 540),
             child: DraggableScrollableSheet(
               expand: false,
-              initialChildSize: .62,
+              initialChildSize: compact ? .36 : .62,
               minChildSize: .36,
               maxChildSize: .94,
               snap: !reducedMotion,

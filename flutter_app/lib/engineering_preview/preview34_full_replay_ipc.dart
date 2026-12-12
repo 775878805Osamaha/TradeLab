@@ -26,6 +26,10 @@ enum PreviewReplayStage {
   workerStart,
   workerPayload,
   workerDirectory,
+  workerDirectoryPath,
+  workerDirectoryCreate,
+  workerDirectoryOwner,
+  workerDirectoryPermissions,
   nativeLibrary,
   pythonConfig,
   pythonInit,
@@ -61,6 +65,10 @@ enum PreviewReplayStage {
         'worker_start' => workerStart,
         'worker_payload' => workerPayload,
         'worker_directory' => workerDirectory,
+        'worker_directory_path' => workerDirectoryPath,
+        'worker_directory_create' => workerDirectoryCreate,
+        'worker_directory_owner' => workerDirectoryOwner,
+        'worker_directory_permissions' => workerDirectoryPermissions,
         'native_library' => nativeLibrary,
         'python_config' => pythonConfig,
         'python_init' => pythonInit,
@@ -81,7 +89,8 @@ enum PreviewReplayStage {
   static PreviewReplayStage rejectedRequest(
       PreviewReplayStage operation, Object? wireError) {
     return wireError == 'cancelled' &&
-            (operation == indexPrepare || operation == indexAudit ||
+            (operation == indexPrepare ||
+                operation == indexAudit ||
                 operation == seek)
         ? cancelled
         : operation;

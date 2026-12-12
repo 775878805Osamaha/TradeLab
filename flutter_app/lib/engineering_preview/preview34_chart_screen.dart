@@ -788,6 +788,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                       : null,
                 ),
               ])),
+      compact: true,
     );
     if (!mounted) return;
     if (action == 'diagnostics')
@@ -905,7 +906,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                       key: const Key('preview34-type-line'),
                       title: previewLabel(panel, 'خط الإغلاق', 'Close line'),
                       onTap: () => Navigator.pop(panel, true)),
-                ])));
+                ])),
+        compact: true);
     if (mounted && widget.active && line != null)
       setState(() => _closeLine = line);
   }

@@ -80,6 +80,31 @@ void main() {
     },
   );
 
+  test('Android Replay distinguishes directory checks without exporting paths',
+      () {
+    const stages = {
+      'worker_directory': PreviewReplayStage.workerDirectory,
+      'worker_directory_path': PreviewReplayStage.workerDirectoryPath,
+      'worker_directory_create': PreviewReplayStage.workerDirectoryCreate,
+      'worker_directory_owner': PreviewReplayStage.workerDirectoryOwner,
+      'worker_directory_permissions':
+          PreviewReplayStage.workerDirectoryPermissions,
+    };
+    final trace = PreviewReplayDiagnostic(PreviewReplayDiagnosticHost.android);
+    for (final entry in stages.entries) {
+      final stage = PreviewReplayStage.fromAndroid(entry.key);
+      expect(stage, entry.value);
+      trace.add(PreviewReplayDiagnosticOperation.launch,
+          PreviewReplayDiagnosticOutcome.failed,
+          stage: stage);
+    }
+    final receipt = jsonDecode(trace.toJson()) as Map;
+    expect((receipt['events'] as List).map((row) => row['stage']),
+        stages.values.map((stage) => stage.name));
+    expect(PreviewReplayStage.fromAndroid('worker_directory_path: /private'),
+        PreviewReplayStage.workerBootstrap);
+  });
+
   test('Replay failure exposes only an allowlisted public stage', () {
     expect(PreviewReplayStage.fromAndroid('python_import'),
         PreviewReplayStage.pythonImport);
