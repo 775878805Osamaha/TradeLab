@@ -57,6 +57,7 @@ def _relative_allowed(rel):
         "engine/_tz/America/New_York", "engine/_tz/Etc/UTC", "engine/_tz/UTC",
         "engine/ahv10_native_extension.pine", "engine/replay_lab/native_tape.c",
         "engine/replay_lab/native_graph_bind.c", "engine/pine_replay_tail_profile.py",
+        "engine/replay_lab/native_broker_snapshot.c",
         "engine/runtime_probe/__init__.py", "engine/runtime_probe/contract.py",
     } or re.fullmatch(r"engine/(?:pine|ahv10|ict)_[a-z0-9_]+\.py", rel)
 
@@ -356,7 +357,7 @@ def _clock_pair(start, cpu):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "host-check"))
+    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "cold-native", "host-check"))
     ap.add_argument("--pin", required=True)
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--native-graph", action="store_true", help="explicit lab-only native graph binding")
@@ -366,7 +367,7 @@ def main():
     args = ap.parse_args()
     if args.native_graph and args.case not in ("seek", "host-check"):
         ap.error("--native-graph only applies to seek or host-check")
-    if args.case in ("cold", "cold-profile") and args.quiet_intermediate:
+    if args.case in ("cold", "cold-profile", "cold-native") and args.quiet_intermediate:
         ap.error("cold replay requires the reference output path")
     if args.profile_tail and args.case != "seek":
         ap.error("--profile-tail only applies to seek")
@@ -422,6 +423,16 @@ def main():
                         result = oracle | {"loaded_bars": len(bars), "detached_inputs": len(script.options["inputs"]),
                                            "compiled_plain_c": True, "compiled_native_graph": args.native_graph,
                                            "full_index_or_seek_executed": False}
+                    elif args.case == "cold-native":
+                        from pine_broker_snapshot_experiment import broker_snapshot_experiment
+                        native = _compile(tmp / "engine" / "replay_lab" / "native_broker_snapshot.c", tmp,
+                                          host_smoke=context["execution"] == "linux_host_smoke_not_android",
+                                          module_name="_tl_broker_snapshot")
+                        with broker_snapshot_experiment(native) as calls:
+                            result = _cold(settings)
+                        if calls[0] != COLD_TARGET:
+                            raise ValueError("COLD_NATIVE_BROKER_COVERAGE_MISMATCH")
+                        result.update(native_broker_snapshot_calls=calls[0], experimental=True)
                     elif args.case in ("cold", "cold-profile"):
                         result = _cold(settings, profile=args.case == "cold-profile")
                     else:

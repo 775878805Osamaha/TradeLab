@@ -1,0 +1,103 @@
+"""Safety and state equivalence for the opt-in CPython broker memo."""
+from copy import deepcopy
+from pathlib import Path
+import tempfile
+import unittest
+
+from pine_broker_snapshot import snapshot_broker_for_bar
+from pine_broker_snapshot_experiment import broker_snapshot_experiment, native_snapshot
+from pine_runtime import Bar, PineRuntime
+from pine_strategy import PineBroker, StrategyConfig
+from termux_native_tape import _compile
+
+
+class NativeBrokerSnapshotTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        work = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(work.cleanup)
+        cls.native = _compile(Path(__file__).with_name("native_broker_snapshot.c"),
+                              Path(work.name), host_smoke=True,
+                              module_name="_tl_broker_snapshot")
+
+    def test_mutable_rows_fall_back_and_proper_rows_keep_aliases(self):
+        b = PineBroker(StrategyConfig(process_orders_on_close=True))
+        b.on_bar_open(0, 100)
+        b.entry("L", "long", qty=2)
+        b.on_bar_close(0, 100)
+        b.on_bar_open(1, 103)
+        b.close("L", qty=1)
+        b.on_bar_close(1, 103)
+        b.owner_alias = {"broker": b, "ledger": b._fills, "fill": b._fills[-1]}
+        result = native_snapshot(self.native, b)
+        self.assertEqual(b.snapshot(0, 0), result.snapshot(0, 0))
+        self.assertIsNot(result._position, b._position)
+        self.assertIs(result.owner_alias["broker"], result)
+        self.assertIs(result.owner_alias["ledger"], result._fills)
+        self.assertIs(result.owner_alias["fill"], result._fills[-1])
+        self.assertIs(result._fills[-1], b._fills[-1])
+        b._closed.append({"mutable": []})
+        result = native_snapshot(self.native, b)
+        result._closed[-1]["mutable"].append("owned copy")
+        self.assertEqual(b._closed[-1]["mutable"], [])
+        self.assertIsNot(result._fills[-1], b._fills[-1])
+
+    def test_each_tick_and_strategy_receipt_matches_reference(self):
+        source = """//@version=6
+strategy("Native ledger exercise", process_orders_on_close=true, commission_type=strategy.commission.percent, commission_value=0.25)
+if bar_index % 5 == 0
+    strategy.entry("L", strategy.long, qty=3)
+if bar_index % 5 == 3
+    strategy.entry("S", strategy.short, qty=2)
+plot(strategy.position_size)
+"""
+
+        def run():
+            runtime = PineRuntime(source, audit_strategy=True)
+            frames = []
+            for i in range(120):
+                bar = Bar(i*60000, (i+1)*60000, 100, 105, 98, 100+i%4, 1)
+                frames.append((runtime.step(bar), runtime.last_strategy_receipt))
+            return frames, runtime.broker.snapshot(0, 0)
+
+        expected = run()
+        with broker_snapshot_experiment(self.native) as calls:
+            self.assertEqual(run(), expected)
+            self.assertEqual(calls, [120])
+        self.assertEqual(run(), expected)
+
+    def test_exact_dataclass_with_nonstandard_nested_value_deepcopies(self):
+        class CustomId(str):
+            pass
+        name = CustomId("L")
+        name.notes = []
+        b = PineBroker(StrategyConfig(process_orders_on_close=True))
+        b.on_bar_open(0, 100)
+        b.entry(name, "long", qty=1)
+        b.on_bar_close(0, 100)
+        c = native_snapshot(self.native, b)
+        expected = snapshot_broker_for_bar(b)
+        self.assertEqual(c.snapshot(0, 0), expected.snapshot(0, 0))
+        c._fills[-1].order_id.notes.append("only copied")
+        self.assertEqual(b._fills[-1].order_id.notes, [])
+        self.assertIsNot(c._fills[-1], b._fills[-1])
+
+    def test_non_string_row_field_uses_reference_copy(self):
+        b = PineBroker(StrategyConfig(process_orders_on_close=True))
+        b.on_bar_open(0, 100)
+        b.entry("L", "long", qty=1)
+        b.on_bar_close(0, 100)
+        b._fills[-1].__dict__[object()] = 1
+        c = native_snapshot(self.native, b)
+        self.assertIsNot(c._fills[-1], b._fills[-1])
+
+    def test_subclass_keeps_regular_deepcopy(self):
+        class BrokerSubclass(PineBroker):
+            pass
+        b = BrokerSubclass()
+        b.payload = {"alias": b, "history": []}
+        c = native_snapshot(self.native, b)
+        self.assertIs(type(c), BrokerSubclass)
+        self.assertIs(c.payload["alias"], c)
+        self.assertIsNot(c.payload["history"], b.payload["history"])
+        self.assertEqual(c.snapshot(0, 0), deepcopy(b).snapshot(0, 0))

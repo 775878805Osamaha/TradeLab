@@ -115,7 +115,7 @@ def _android_info(host_smoke):
 
 
 def _compile(source, dest, *, host_smoke, module_name=NATIVE_MODULE):
-    if module_name not in (NATIVE_MODULE, "_tl_checkpoint_bind"):
+    if module_name not in (NATIVE_MODULE, "_tl_checkpoint_bind", "_tl_broker_snapshot"):
         raise ValueError("unsupported local extension")
     suffix = sysconfig.get_config_var("EXT_SUFFIX")
     include = Path(sysconfig.get_path("include") or "")
