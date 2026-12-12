@@ -1,0 +1,327 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/testing.dart';
+import 'package:tradelab_flutter/data/market_api.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/main_preview33.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_closed_candles.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_indicator_studies.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
+
+const _host = MethodChannel('tradelab.engineering33');
+
+PreviewFixture _fixture(TradeSymbol symbol, String interval, {int count = 80}) {
+  // Synthetic prices only in test. The actual entrypoint always uses Binance
+  // or a local user-selected fixture; this generator is not in the app.
+  final step = (interval == '15m' ? 15 : 5) * 60000;
+  return PreviewFixture(
+    'Synthetic host acceptance',
+    'BINANCE:${symbol.code}',
+    '${step ~/ 60000}',
+    List.unmodifiable([
+      for (var i = 0; i < count; i++)
+        PineChartCandle(
+          TradeCandle(
+            799 + i.toDouble(),
+            802 + i.toDouble(),
+            798 + i.toDouble(),
+            801 + i.toDouble(),
+            sourceVolume: 10,
+          ),
+          1700000000000 + i * step,
+          1700000000000 + (i + 1) * step,
+        ),
+    ]),
+    const [],
+    null,
+  );
+}
+
+Future<void> _waitFor(WidgetTester tester, bool Function() ready) async {
+  for (var attempt = 0; attempt < 220; attempt++) {
+    if (ready()) return;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 15)),
+    );
+    await tester.pump(const Duration(milliseconds: 20));
+  }
+  fail('Expected integrated preview state was not reached');
+}
+
+void main() {
+  final env = Platform.environment;
+  final hasNative = [
+    'TRADELAB_PINE_BRIDGE',
+    'TRADELAB_PY_HOME',
+    'TRADELAB_PINE_MODULES',
+  ].every((key) => env[key] != null);
+
+  test('market boundary excludes gold from the Binance HTTP transport', () async {
+    var requests = 0;
+    final api = Preview34ClosedCandles(client: MockClient((request) async {
+      requests++;
+      fail('Unexpected market HTTP request');
+    }));
+    addTearDown(api.close);
+    final gold = tradeSymbols.firstWhere((symbol) => symbol.code == 'XAUUSD');
+    expect(gold.source, TradeSource.ctrader);
+    await expectLater(preview34LoadMarket(gold, '5m', api),
+        throwsA(isA<MarketDataException>()));
+    expect(requests, 0);
+  });
+
+  testWidgets('XAUUSD remains cTrader-only across chart tab reactivation', (
+    tester,
+  ) async {
+    final pendingBinance = Completer<PreviewFixture>();
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(symbols.dispose);
+    final requests = <String>[];
+    var accountActions = 0;
+    Widget chart(bool active) => MaterialApp(
+      home: Scaffold(
+        body: Preview34ChartScreen(
+          active: active,
+          symbols: symbols,
+          onAccount: () => accountActions++,
+          onImmersive: (_) {},
+          loadMarket: (symbol, interval) {
+            requests.add('${symbol.code}:$interval');
+            return pendingBinance.future;
+          },
+        ),
+      ),
+    );
+    await tester.pumpWidget(chart(true));
+    final gold = tradeSymbols.firstWhere((symbol) => symbol.code == 'XAUUSD');
+    symbols.value = gold;
+    await tester.pump();
+    await tester.pump();
+    final notEnabled = find.textContaining('Read-only access is disabled');
+    expect(notEnabled, findsOneWidget);
+    expect(find.text('XAUUSD'), findsOneWidget);
+    pendingBinance.completeError(const MarketDataException('provider failed'));
+    await tester.pump();
+    expect(notEnabled, findsOneWidget);
+    expect(find.textContaining('Could not load closed Binance'), findsNothing);
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    await tester.pumpWidget(chart(false));
+    await tester.pumpWidget(chart(true));
+    await tester.pump();
+    expect(requests, ['BTCUSDT:5m']);
+    expect(notEnabled, findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
+    await tester.tap(find.text('Account'));
+    expect(accountActions, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('delayed first symbol cannot overwrite the current chart', (
+    tester,
+  ) async {
+    final btc = Completer<PreviewFixture>();
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(symbols.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Preview34ChartScreen(
+            active: true,
+            symbols: symbols,
+            onAccount: () {},
+            onImmersive: (_) {},
+            loadMarket: (symbol, interval) => symbol.code == 'BTCUSDT'
+                ? btc.future
+                : Future.value(_fixture(symbol, interval)),
+          ),
+        ),
+      ),
+    );
+    final eth = tradeSymbols.firstWhere((symbol) => symbol.code == 'ETHUSDT');
+    symbols.value = eth;
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('ETHUSDT'), findsOneWidget);
+    btc.complete(
+      _fixture(
+        tradeSymbols.firstWhere((symbol) => symbol.code == 'BTCUSDT'),
+        '5m',
+      ),
+    );
+    await tester.pump();
+    final chart = tester.widget<PineWorkspaceChart>(
+      find.byType(PineWorkspaceChart),
+    );
+    expect(chart.fullWitnessLabel, contains('ETHUSDT'));
+    expect(chart.fillAvailableSpace, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'chart tab writes a Pine strategy and uses real C Python Replay',
+    (tester) async {
+      final workspace = Directory.systemTemp.createTempSync(
+        'trade-preview34-real-',
+      );
+      final symbols = ValueNotifier<TradeSymbol?>(null);
+      var fullscreen = false;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        _host,
+        (call) async => switch (call.method) {
+          'install' => <String, String>{
+              'bridge': env['TRADELAB_PINE_BRIDGE']!,
+              'python': env['TRADELAB_PY_HOME']!,
+              'modules': env['TRADELAB_PINE_MODULES']!,
+              'work': workspace.path,
+            },
+          _ => null,
+        },
+      );
+      addTearDown(() {
+        symbols.dispose();
+        messenger.setMockMethodCallHandler(_host, null);
+        workspace.deleteSync(recursive: true);
+      });
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 780);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Preview34ChartScreen(
+              active: true,
+              symbols: symbols,
+              onAccount: () {},
+              onImmersive: (value) => fullscreen = value,
+              loadMarket: (symbol, interval) async =>
+                  _fixture(symbol, interval),
+              editScript: (context, snapshot, prior, diagnostic) async =>
+                  PineWorkspaceScript(
+                id: 'paper-journey',
+                title: 'Journey strategy',
+                kind: PineLaneKind.strategy,
+                source: '''
+//@version=6
+strategy("Journey", process_orders_on_close=true)
+if bar_index==0
+    strategy.entry("L",strategy.long,qty=1)
+if bar_index==2
+    strategy.close("L")
+plot(ta.ema(close,20), "Trend", color=color.red)
+''',
+              ),
+            ),
+          ),
+        ),
+      );
+      await _waitFor(
+        tester,
+        () => find.byType(PineWorkspaceChart).evaluate().isNotEmpty,
+      );
+      expect(
+        tester.getSize(find.byKey(const Key('preview34-canvas-area'))).height,
+        greaterThan(420),
+      );
+      await tester.tap(find.byKey(const Key('preview34-fullscreen')));
+      await tester.pump();
+      expect(fullscreen, isTrue);
+      await tester.tap(find.byKey(const Key('preview34-pine')));
+      await _waitFor(
+        tester,
+        () => find.byKey(const Key('preview34-add-pine')).evaluate().isNotEmpty,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byKey(const Key('preview34-add-pine')));
+      await _waitFor(tester, () {
+        final f = find.byType(PineWorkspaceChart);
+        return f.evaluate().length == 1 &&
+            tester.widget<PineWorkspaceChart>(f).lanes.isNotEmpty;
+      });
+      await tester.pump(const Duration(milliseconds: 350));
+      final chart = tester.widget<PineWorkspaceChart>(
+        find.byType(PineWorkspaceChart),
+      );
+      expect(chart.lanes.single.error, isNull);
+      expect(chart.lanes.single.run!.result.events.length, 80);
+      expect(File('${workspace.path}/editor.json').existsSync(), isTrue);
+      // Real Python/FFI jobs may still schedule frames behind the sheet.
+      // Advance the route animation, then wait for the actual result below.
+      await tester.tap(find.byKey(const Key('preview34-pine')));
+      await _waitFor(tester, () =>
+          find.byKey(const Key('preview34-indicator-library')).evaluate().isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 320));
+      await tester.tap(find.byKey(const Key('preview34-indicator-library')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 240));
+      await tester.tap(find.byKey(const Key('preview34-indicator-ema')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 240));
+      await tester.enterText(find.byKey(const Key('preview34-indicator-input-Length')), '9');
+      await tester.tap(find.byKey(const Key('preview34-indicator-add')));
+      await _waitFor(tester, () {
+        final rendered = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+        return rendered.lanes.any((lane) => lane.script.id == 'preview_builtin_ema' &&
+            lane.run?.result.events.length == 80);
+      });
+      final builtIn = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+          .lanes.singleWhere((lane) => lane.script.id == 'preview_builtin_ema');
+      expect(builtIn.script.inputs['Length'], 9);
+      expect(builtIn.error, isNull);
+      await tester.tap(find.byKey(const Key('preview34-pine')));
+      await _waitFor(tester, () =>
+          find.byKey(const Key('preview34-indicator-library')).evaluate().isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 320));
+      await tester.tap(find.byKey(const Key('preview34-indicator-library')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 240));
+      await tester.enterText(find.byType(TextField), 'RSI');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 240));
+      await tester.tap(find.byKey(const Key('preview34-indicator-rsi')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 240));
+      await tester.tap(find.byKey(const Key('preview34-indicator-add')));
+      final pane = find.byType(Preview34StudyPane);
+      await _waitFor(tester, () => pane.evaluate().isNotEmpty &&
+          tester.widget<Preview34StudyPane>(pane).studies.single.rows.length == 80);
+      expect(tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+          .lanes.any((lane) => lane.script.id == 'preview_builtin_rsi'), isFalse);
+
+
+      await tester.tap(find.byKey(const Key('preview34-replay')));
+      await tester.pump();
+      expect(find.text('60/80'), findsNothing);
+      await _waitFor(tester, () => find.text('60/80').evaluate().isNotEmpty);
+      final replay = tester.widget<PineWorkspaceChart>(
+        find.byType(PineWorkspaceChart),
+      );
+      expect(replay.playback!.cursor, 60);
+      expect(replay.hiddenReplayPlotKeys, contains('preview_builtin_rsi'));
+      expect(tester.widget<Preview34StudyPane>(pane).studies.single.rows.single.bar, 59);
+      expect(replay.fillAvailableSpace, isTrue);
+      await tester.tap(find.byKey(const Key('preview34-replay-previous')));
+      await _waitFor(tester, () => find.text('59/80').evaluate().isNotEmpty);
+      expect(tester.widget<Preview34StudyPane>(pane).studies.single.rows.single.bar, 58);
+      await tester.tap(find.byKey(const Key('preview34-replay')));
+      await _waitFor(tester, () => find.text('59/80').evaluate().isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 80)),
+      );
+    },
+    skip: !hasNative,
+  );
+}

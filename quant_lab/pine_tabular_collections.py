@@ -1,0 +1,236 @@
+"""Bounded, typed Pine v6 map and matrix IDs for the offline VM."""
+from __future__ import annotations
+
+from pine_collections import MAX_ARRAY_SIZE, PineArray, PineCollectionError, _integer
+
+MAX_MAP_PAIRS = MAX_ARRAY_SIZE // 2
+# The keys below have canonical value representations in the current VM.
+# Enums and colors are deliberately unsupported as keys until typed VM
+# representations are available; UDT/reference IDs are never key types.
+_KEY_TYPES = frozenset({"int", "float", "bool", "string"})
+_MAP_ARITY = {
+    "put": 2, "get": 1, "remove": 1, "contains": 1, "size": 0,
+    "clear": 0, "keys": 0, "values": 0, "copy": 0, "put_all": 1,
+}
+_MATRIX_ARITY = {
+    "get": 2, "set": 3, "rows": 0, "columns": 0, "elements_count": 0,
+    "row": 1, "col": 1, "copy": 0, "transpose": 0,
+    "swap_rows": 2, "swap_columns": 2,
+}
+MAP_METHODS = frozenset(_MAP_ARITY)
+MATRIX_METHODS = frozenset(_MATRIX_ARITY)
+_MISSING = object()
+
+
+def _method(name, namespace, methods, args):
+    if not isinstance(name, str):
+        raise PineCollectionError(f"{namespace} method must be a string")
+    name = name.removeprefix(namespace + ".")
+    if name not in methods:
+        raise PineCollectionError(f"unsupported {namespace} method: {name}")
+    if len(args) != methods[name]:
+        raise PineCollectionError(f"{namespace}.{name} expects {methods[name]} argument(s) after ID")
+    return name
+
+
+def _element(policy, value):
+    if isinstance(value, (PineMap, PineMatrix)):
+        raise PineCollectionError("collections cannot directly store other collections")
+    return policy._coerce(value)
+
+
+class PineMap:
+    """Insertion-order string, numeric or bool keys and typed values."""
+    __slots__ = ("_key", "_value", "_pairs")
+
+    def __init__(self, key_type, value_type, reference_type=None):
+        if not isinstance(key_type, str) or key_type not in _KEY_TYPES:
+            raise PineCollectionError(f"unsupported map key type: {key_type!r}")
+        self._key = PineArray(key_type)
+        self._value = PineArray(value_type, reference_type=reference_type)
+        self._pairs = {}
+
+    @property
+    def key_type(self):
+        return self._key.element_type
+
+    @property
+    def value_type(self):
+        return self._value.element_type
+
+    @property
+    def entries(self):
+        """Read-only snapshot in Pine insertion order, retaining value IDs."""
+        return tuple(self._pairs.items())
+
+    def __len__(self):
+        return len(self._pairs)
+
+    def _checked_key(self, key):
+        if key is None:
+            raise PineCollectionError("na map keys are unsupported")
+        return self._key._coerce(key)
+
+    def _absent(self):
+        return False if self.value_type == "bool" else None
+
+    def _copy(self):
+        out = PineMap(self.key_type, self.value_type, self._value._reference_type)
+        out._pairs.update(self._pairs)
+        return out
+
+
+def construct_map(factory, key_type, value_type, *args, reference_type=None):
+    if factory not in {"new", "map.new"} or args:
+        raise PineCollectionError("map.new<K,V> takes no value arguments")
+    return PineMap(key_type, value_type, reference_type)
+
+
+def dispatch_map(method, receiver, *args):
+    if not isinstance(receiver, PineMap):
+        raise PineCollectionError("map operation requires a non-na PineMap ID")
+    method = _method(method, "map", _MAP_ARITY, args)
+    pairs = receiver._pairs
+    if method == "size":
+        return len(pairs)
+    if method == "copy":
+        return receiver._copy()
+    if method == "clear":
+        pairs.clear()
+        return None
+    if method == "keys":
+        return PineArray(receiver.key_type, pairs.keys())
+    if method == "values":
+        return PineArray(receiver.value_type, pairs.values(), receiver._value._reference_type)
+    if method == "put_all":
+        other = args[0]
+        if (not isinstance(other, PineMap) or other.key_type != receiver.key_type
+                or other.value_type != receiver.value_type):
+            raise PineCollectionError("map.put_all requires matching key and value types")
+        if len(pairs) + sum(key not in pairs for key in other._pairs) > MAX_MAP_PAIRS:
+            raise PineCollectionError("map entry limit exceeded")
+        # Validate all values before mutation, including differing opaque-ID bridges.
+        validated = {key: _element(receiver._value, value) for key, value in other._pairs.items()}
+        pairs.update(validated)
+        return None
+    key = receiver._checked_key(args[0])
+    if method == "contains":
+        return key in pairs
+    if method == "get":
+        return pairs.get(key, receiver._absent())
+    if method == "remove":
+        return pairs.pop(key, receiver._absent())
+    value = _element(receiver._value, args[1])
+    if key not in pairs and len(pairs) == MAX_MAP_PAIRS:
+        raise PineCollectionError("map entry limit exceeded")
+    previous = pairs.get(key, receiver._absent())
+    pairs[key] = value
+    return previous
+
+
+def _dim(value, name):
+    n = _integer(value, name)
+    if not 0 <= n <= MAX_ARRAY_SIZE:
+        raise PineCollectionError(f"{name} outside collection limits")
+    return n
+
+
+class PineMatrix:
+    """Rectangular typed matrix; copied rows/columns retain element IDs only."""
+    __slots__ = ("_policy", "_rows", "_columns", "_items")
+
+    def __init__(self, element_type, rows=0, columns=0, value=_MISSING, reference_type=None):
+        self._policy = PineArray(element_type, reference_type=reference_type)
+        self._rows = _dim(rows, "row count")
+        self._columns = _dim(columns, "column count")
+        count = self._rows * self._columns
+        if count > MAX_ARRAY_SIZE:
+            raise PineCollectionError("matrix element limit exceeded")
+        if value is _MISSING:
+            value = False if element_type == "bool" else None
+        self._items = [_element(self._policy, value)] * count
+
+    @property
+    def element_type(self):
+        return self._policy.element_type
+
+    @property
+    def row_count(self):
+        return self._rows
+
+    @property
+    def column_count(self):
+        return self._columns
+
+    def row_arrays(self):
+        """Fresh shallow row copies, for implementation of Pine for-in."""
+        for row in range(self._rows):
+            yield self._row(row)
+
+    def _index(self, value, length, label):
+        index = _integer(value, label)
+        if not 0 <= index < length:
+            raise PineCollectionError(f"{label} {index} outside length {length}")
+        return index
+
+    def _row(self, index):
+        start = self._index(index, self._rows, "row index") * self._columns
+        return self._array(self._items[start:start + self._columns])
+
+    def _col(self, index):
+        start = self._index(index, self._columns, "column index")
+        return self._array(self._items[start::self._columns])
+
+    def _array(self, items):
+        return PineArray(self.element_type, items, self._policy._reference_type)
+
+    def _offset(self, r, c):
+        return (self._index(r, self._rows, "row index") * self._columns
+                + self._index(c, self._columns, "column index"))
+
+    def _blank_like(self, rows, columns):
+        return PineMatrix(self.element_type, rows, columns, reference_type=self._policy._reference_type)
+
+
+def construct_matrix(factory, element_type, *args, reference_type=None):
+    if factory not in {"new", "matrix.new"} or len(args) > 3:
+        raise PineCollectionError("matrix.new<T> takes optional rows, columns, initial_value")
+    return PineMatrix(element_type, *args, reference_type=reference_type)
+
+
+def dispatch_matrix(method, receiver, *args):
+    if not isinstance(receiver, PineMatrix):
+        raise PineCollectionError("matrix operation requires a non-na PineMatrix ID")
+    method = _method(method, "matrix", _MATRIX_ARITY, args)
+    rows, cols, items = receiver._rows, receiver._columns, receiver._items
+    if method == "rows":
+        return rows
+    if method == "columns":
+        return cols
+    if method == "elements_count":
+        return len(items)
+    if method == "get":
+        return items[receiver._offset(*args)]
+    if method == "set":
+        offset = receiver._offset(*args[:2])
+        items[offset] = _element(receiver._policy, args[2])
+    elif method == "row":
+        return receiver._row(args[0])
+    elif method == "col":
+        return receiver._col(args[0])
+    elif method == "copy":
+        out = receiver._blank_like(rows, cols)
+        out._items[:] = items
+        return out
+    elif method == "transpose":
+        out = receiver._blank_like(cols, rows)
+        out._items = [items[r * cols + c] for c in range(cols) for r in range(rows)]
+        return out
+    elif method == "swap_rows":
+        a, b = (receiver._index(i, rows, "row index") * cols for i in args)
+        items[a:a+cols], items[b:b+cols] = items[b:b+cols], items[a:a+cols]
+    else:
+        a, b = (receiver._index(i, cols, "column index") for i in args)
+        for r in range(0, len(items), cols):
+            items[r+a], items[r+b] = items[r+b], items[r+a]
+    return None

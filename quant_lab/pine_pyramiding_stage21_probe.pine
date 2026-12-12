@@ -1,0 +1,36 @@
+//@version=6
+// Offline/native FIFO and market pyramiding probe, BINANCE:BTCUSDT 5m, UTC.
+strategy("TradeLab Stage 21 | Market FIFO lots", overlay=true, initial_capital=1000000, process_orders_on_close=true, pyramiding=3, margin_long=0, margin_short=0, commission_type=strategy.commission.percent, commission_value=0.1, slippage=3)
+int firstTime = 1796688000000
+int lane = int((time-firstTime)/300000)
+var int firstBar = na
+if time == firstTime
+    firstBar := bar_index
+tradeRow(int n, int origin) =>
+    n < 0 ? "none" : strategy.closedtrades.entry_id(n)+":"+strategy.closedtrades.exit_id(n)+":"+str.tostring(strategy.closedtrades.size(n),"#.########")+":"+str.tostring(strategy.closedtrades.entry_bar_index(n)-origin,"#")+":"+str.tostring(strategy.closedtrades.exit_bar_index(n)-origin,"#")+":"+str.tostring(strategy.closedtrades.entry_price(n),"#.########")+":"+str.tostring(strategy.closedtrades.exit_price(n),"#.########")+":"+str.tostring(strategy.closedtrades.commission(n),"#.########")
+if barstate.isconfirmed and time >= firstTime and lane <= 16
+    if lane == 0
+        strategy.entry("L-old",strategy.long,qty=1.25)
+    if lane == 1
+        strategy.entry("L-link",strategy.long,qty=2.5)
+    if lane == 2
+        strategy.entry("L-last",strategy.long,qty=.75)
+    if lane == 3
+        strategy.entry("L-denied",strategy.long,qty=1)
+    if lane == 4
+        strategy.close("L-link")
+    if lane == 6
+        strategy.close_all()
+    if lane == 8
+        strategy.entry("S-same",strategy.short,qty=1.5)
+    if lane == 9
+        strategy.entry("S-other",strategy.short,qty=1)
+    if lane == 10
+        strategy.entry("S-same",strategy.short,qty=.75)
+    if lane == 11
+        strategy.close("S-same")
+    if lane == 13
+        strategy.close_all()
+    int last = strategy.closedtrades-1
+    log.info("OMXFIFO21|"+str.tostring(lane,"#")+"|"+str.tostring(time,"#")+"|"+str.tostring(close,"#.########")+"|"+str.tostring(strategy.position_size,"#.########")+"|"+str.tostring(strategy.opentrades,"#")+"|"+str.tostring(strategy.closedtrades,"#")+"|"+tradeRow(last-1,firstBar)+"|"+tradeRow(last,firstBar))
+plot(strategy.opentrades,display=display.none)

@@ -8,6 +8,7 @@ on:
     branches: [main]
     paths:
       - 'flutter_app/**'
+      - 'quant_lab/runtime_probe/**'
       - '.github/workflows/verify-flutter-range.yml'
 permissions:
   contents: read
@@ -30,12 +31,83 @@ jobs:
         with:
           channel: stable
           cache: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Exercise the isolated Dart Replay process
+        run: |
+          set -o pipefail
+          dart ../quant_lab/runtime_probe/stage15_replay_smoke.dart "$(command -v python)" "$(realpath ../quant_lab)"
+          dart ../quant_lab/runtime_probe/stage20_playback_smoke.dart "$(command -v python)" "$(realpath ../quant_lab)"
+          dart ../quant_lab/runtime_probe/stage33_prepared_open.dart "$(command -v python)" "$(realpath ../quant_lab)" smoke
+          TRADELAB_DART_TEST="$(command -v dart)" PYTHONPATH=../quant_lab python -m unittest runtime_probe.test_replay_worker
+          PYTHONPATH=../quant_lab python ../quant_lab/runtime_probe/chart_adapter_vector.py | dart tool/test_pine_chart_adapter.dart
+      - name: Verify local Pine workspace against the C and Python runtime
+        run: TRADELAB_DART="$(command -v dart)" PYTHONPATH=../quant_lab python -m unittest runtime_probe.test_stage16_app_workspace runtime_probe.test_stage33_embedded_replay -v
       # Flutter/Dart widget and unit tests need no generated Android host,
       # Gradle, Java toolchain, emulator or APK signing.
       - name: Fetch dependencies
         run: flutter pub get
       - name: Analyze Dart and Flutter
         run: flutter analyze --no-fatal-infos
+      - name: Run isolated editor, paper strategy and Replay with real workers
+        shell: bash
+        run: |
+          set -euo pipefail
+          export TRADELAB_PINE_TEST_PYTHON="$(command -v python)"
+          export TRADELAB_PY_HOME="$(python -c 'import sys; print(sys.base_prefix)')"
+          export TRADELAB_PINE_MODULES="$(realpath ../quant_lab)"
+          export TRADELAB_PINE_BRIDGE="$RUNNER_TEMP/libtradelab_pine_journey.so"
+          export TRADELAB_PINE_REPLAY_TAPE_BUILD="$RUNNER_TEMP/tradelab-replay-tape"
+          python ../quant_lab/replay_lab/build_native_tape.py "$TRADELAB_PINE_REPLAY_TAPE_BUILD"
+          include="$(python -c 'import sysconfig; print(sysconfig.get_path("include"))')"
+          libdir="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
+          library="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LDLIBRARY"))')"
+          cc -std=c11 -fPIC -shared -fvisibility=hidden -pthread -DTL_ENABLE_EMBEDDED_REPLAY=1 \
+            -Wall -Wextra -Werror -Wl,-z,defs -I"$include" -Wl,-rpath,"$libdir" \
+            ../quant_lab/runtime_probe/native.c "$libdir/$library" \
+            -o "$TRADELAB_PINE_BRIDGE"
+          flutter test --concurrency=1 test/pine_workspace_journey_test.dart test/pine_workspace_index_fence_test.dart test/preview34_chart_journey_test.dart test/preview34_closed_candles_test.dart test/preview34_live_candles_test.dart test/preview34_operation_recovery_metrics_test.dart test/preview34_indicator_library_test.dart test/preview34_indicator_studies_test.dart test/preview34_chart_toolbar_test.dart test/preview34_settings_test.dart test/preview34_symbol_search_test.dart test/preview_strategy_library_test.dart test/pine_strategy_editor_stage34_test.dart test/pine_stage34_chart_test.dart test/pine_stage34_drawing_scale_test.dart test/pine_stage34_axis_badges_test.dart test/pine_code_editing_tools_test.dart test/preview34_preferences_test.dart test/preview34_market_table_test.dart test/pine_embedded_index_report_test.dart test/pine_source_transfer_stage34_test.dart test/preview34_strategy_results_test.dart test/pine_source_files_test.dart test/pine_preview_diagnostics_test.dart test/preview34_glyph_test.dart test/preview34_owned_panel_test.dart \
+            test/pine_replay_process_stage27_test.dart test/pine_replay_decode_stage31_test.dart test/pine_replay_streaming_stage32_test.dart test/pine_calendar_grid_stage32_test.dart test/pine_horizontal_pinch_stage27_test.dart test/pine_vertical_pan_stage28_test.dart test/pine_crosshair_stage29_test.dart test/pine_replay_projection_prefix_test.dart
+      - name: Exercise opt-in synthetic Replay from the chart through real IPC
+        run: |
+          set -euo pipefail
+          state="$(mktemp -d)"
+          trap 'rm -rf -- "$state"' EXIT
+          flutter test --dart-define="TRADELAB_SYNTH_REPLAY_STATE=$state" \
+            --dart-define="TRADELAB_SYNTH_REPLAY_PYTHON=$(command -v python)" \
+            --dart-define="TRADELAB_SYNTH_REPLAY_QUANT_ROOT=$(realpath ../quant_lab)" \
+            test/preview34_full_replay_ipc_test.dart test/pine_preview_native_scope_test.dart \
+            test/pine_chart_surface_ownership_test.dart test/pine_guided_inputs_test.dart \
+            test/pine_gesture_inertia_lifecycle_test.dart test/pine_local_completion_test.dart test/preview34_market_snapshot_test.dart
+      - name: Verify isolated Pine overlay pixels and gesture pass-through
+        env:
+          TRADELAB_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/pine-visual-evidence
+        run: flutter test test/pine_chart_overlay_test.dart test/pine_visual_evidence_test.dart test/pine_replay_index_preview_test.dart
+      - name: Publish isolated synthetic chart render evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: pine-isolated-light-dark
+          path: ${{ runner.temp }}/pine-visual-evidence/pine-isolated-*.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Render calibrated full-size chart with Pine overlay
+        env:
+          TRADELAB_CHART_WITNESS_DIR: ${{ runner.temp }}/pine-chart-witness
+        run: |
+          set -euo pipefail
+          mkdir -p "$TRADELAB_CHART_WITNESS_DIR"
+          PYTHONPATH=../quant_lab python -m runtime_probe.stage17_chart_witness > "$TRADELAB_CHART_WITNESS_DIR/witness-input.json"
+          cmp test/fixtures/pine_stage17_chart_witness.json "$TRADELAB_CHART_WITNESS_DIR/witness-input.json"
+          flutter test test/pine_full_chart_witness_test.dart
+          (cd "$TRADELAB_CHART_WITNESS_DIR" && sha256sum *.json *.png > SHA256SUMS)
+      - name: Publish full-size chart calibration and screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: pine-stage18-full-chart-witness
+          path: ${{ runner.temp }}/pine-chart-witness/
+          if-no-files-found: error
+          retention-days: 14
       # The old drawing golden files were never committed. Reconstruct
       # them from the immutable PRE-upgrade main source in a separate
       # worktree, never from the PR under test. This checks regression
@@ -113,6 +185,16 @@ jobs:
             test/chart_study_catalog_test.dart \
             test/chart_data_window_test.dart \
             test/chart_bookmarks_test.dart \
+            test/pine_preview_output_test.dart \
             test/paper_ledger_test.dart \
             test/paper_journal_controller_test.dart \
             test/paper_trade_service_test.dart
+
+  preview33-only-on-explicit-request:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.head_ref == 'integration/ai-quant-lab'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-engineering-preview-33.yml

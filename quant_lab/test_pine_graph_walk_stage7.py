@@ -1,0 +1,117 @@
+"""Differential resource validation of the alias graph traversal."""
+import random
+import unittest
+
+from pine_collections import PineArray
+from pine_drawings import PineDrawingRef
+from pine_frontend import PineError
+from pine_graph import PineObject, object_ids
+from pine_table_point import PineChartPoint
+from pine_tabular_collections import PineMap, PineMatrix, dispatch_map
+
+
+def reference_ids(values):
+    """Stage 6 walk, deliberately independent of the optimized worklist."""
+    seen = set()
+    todo = [(v, 0) for v in values]
+    cells = 0
+    while todo:
+        value, depth = todo.pop()
+        if not isinstance(value, (PineObject, PineArray, PineMap, PineMatrix,
+                                  PineDrawingRef, PineChartPoint)) or id(value) in seen:
+            continue
+        if depth > 32:
+            raise PineError("persistent object graph exceeds depth 32")
+        seen.add(id(value))
+        if isinstance(value, (PineObject, PineChartPoint)):
+            children = value.fields.values()
+        elif isinstance(value, PineMap):
+            children = tuple(v for _, v in value.entries)
+        elif isinstance(value, PineMatrix):
+            children = tuple(v for row in value.row_arrays() for v in row.values)
+        elif isinstance(value, PineDrawingRef):
+            children = ()
+        elif value.element_type in {"int", "float", "bool", "string", "color"}:
+            cells += len(value)
+            children = ()
+        else:
+            children = value.values
+        cells += len(children)
+        if cells > 100_000:
+            raise PineError("persistent object graph exceeds 100000 cells")
+        todo.extend((v, depth + 1) for v in children)
+    return seen
+
+
+def reference_type(value):
+    return getattr(value, "kind", None)
+
+
+class GraphWalkTests(unittest.TestCase):
+    def parity(self, values):
+        def evaluate(fn):
+            try:
+                return fn(values)
+            except PineError as e:
+                return str(e)
+        self.assertEqual(evaluate(object_ids), evaluate(reference_ids))
+
+    def test_generated_cyclic_graphs_and_scalar_heavy_fields(self):
+        for seed in range(12):
+            rand = random.Random(seed)
+            nodes = [PineObject("Node", dict(score=i, na=None, label="fixture", ok=False))
+                     for i in range(64)]
+            for node in nodes:
+                node.fields.update(
+                    link=rand.choice(nodes),
+                    edges=PineArray("Node", rand.choices(nodes, k=3), reference_type),
+                )
+            self.parity([None, False, nodes[0], nodes[-1], nodes[0]])
+
+    def test_reference_order_and_depth_are_unchanged(self):
+        end = PineObject("Node", {})
+        chain = end
+        for _ in range(33):
+            chain = PineObject("Node", {"next": chain, "atom": 6})
+        # Last-in first-out order determines whether a shared reference is
+        # already known at the moment it is reached via a long path.
+        for roots in ([chain, end], [end, chain], [chain]):
+            self.parity(roots)
+        self.assertEqual(len(object_ids([chain, end])), 34)
+        with self.assertRaisesRegex(PineError, "depth 32"):
+            object_ids([end, chain])
+
+    def test_cell_cap_counts_atoms_na_and_repeated_aliases(self):
+        shared = PineObject("Node", {})
+        values = PineArray("Node", [shared] * 50000 + [None] * 50000, reference_type)
+        self.parity([values, shared])
+        self.assertEqual(object_ids([values]), {id(values), id(shared)})
+        self.parity([values, shared, PineArray("int", [42])])
+        with self.assertRaisesRegex(PineError, "100000 cells"):
+            object_ids([values, PineArray("int", [42])])
+
+    def test_matrix_map_drawing_chartpoint_and_shared_memos(self):
+        point = PineChartPoint(100, 3, 12)
+        line = PineDrawingRef("line", 7, object())
+        shared = PineObject("Node", {"point": point, "line": line})
+        grid = PineMatrix("Node", 2, 4, shared, reference_type)
+        mapping = PineMap("int", "Node", reference_type)
+        dispatch_map("put", mapping, 9, shared)
+        dispatch_map("put", mapping, 8, None)
+        shared.fields.update(map=mapping, matrix=grid)
+        self.parity([mapping, point, grid])
+        self.assertEqual(object_ids([mapping]), {id(x) for x in (mapping, shared, grid, point, line)})
+
+    def test_preserve_subclass_views(self):
+        reachable = PineObject("Node", {})
+        class CustomArray(PineArray):
+            @property
+            def values(self):
+                return (reachable,)
+        class CustomMap(PineMap):
+            @property
+            def entries(self):
+                return ((0, reachable),)
+        for container in (CustomArray("Node"), CustomMap("int", "Node")):
+            self.parity([container])
+            self.assertEqual(object_ids([container]), {id(container), id(reachable)})

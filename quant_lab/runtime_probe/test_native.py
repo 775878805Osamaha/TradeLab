@@ -1,0 +1,167 @@
+"""Build and exercise the offline FFI shared library on the Linux host."""
+import ctypes as c
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import sysconfig
+import tempfile
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+from .benchmark import example
+from .contract import encode, execute
+from . import native_wire
+
+
+HERE = Path(__file__).resolve().parent
+
+
+class NativeRuntimeTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        include = sysconfig.get_path("include")
+        libdir = sysconfig.get_config_var("LIBDIR")
+        linked_python = sysconfig.get_config_var("LDLIBRARY")
+        if linked_python and (Path(sys.base_prefix) / "lib" / linked_python).is_file():
+            libdir = str(Path(sys.base_prefix) / "lib")
+        if not (sys.platform.startswith("linux") and shutil.which("cc") and
+                include and (Path(include) / "Python.h").exists() and
+                libdir and linked_python and linked_python.endswith(".so") and
+                (Path(libdir) / linked_python).exists()):
+            raise unittest.SkipTest("Linux C compiler and matching shared CPython headers required")
+        folder = Path(cls.enterClassContext(tempfile.TemporaryDirectory(prefix="tradelab-native-")))
+        cls.library = folder / "libtradelab_pine.so"
+        subprocess.run(["cc", "-std=c11", "-shared", "-fPIC", "-fvisibility=hidden",
+                        "-Wall", "-Wextra", "-Werror", "-pthread", "-O2",
+                        "-I" + include, str(HERE / "native.c"),
+                        "-Wl,-rpath," + libdir, str(Path(libdir) / linked_python),
+                        "-o", str(cls.library)], check=True, timeout=30)
+        cls.abi = c.CDLL(str(cls.library))  # CDLL releases the caller's GIL during native execution.
+        p = c.c_void_p
+        signatures = {
+            "tl_runtime_abi": (c.c_uint32, []),
+            "tl_runtime_init": (c.c_int, [c.c_char_p, c.c_char_p]),
+            "tl_job_new": (p, []),
+            "tl_job_is_running": (c.c_int, [p]),
+            "tl_job_cancel": (c.c_int, [p]),
+            "tl_job_run": (c.c_int, [p, c.c_char_p, c.c_size_t, c.POINTER(p), c.POINTER(c.c_size_t)]),
+            "tl_job_free": (None, [p]),
+        }
+        for name, (out, args) in signatures.items():
+            fn = getattr(cls.abi, name)
+            fn.restype, fn.argtypes = out, args
+        if cls.abi.tl_runtime_init(None, None) != 0:
+            raise RuntimeError("failed to initialize native boundary")
+
+    def job(self):
+        j = self.abi.tl_job_new()
+        self.assertTrue(j)
+        self.addCleanup(self.abi.tl_job_free, j)
+        return j
+
+    def run_job(self, j, payload):
+        output, size = c.c_void_p(), c.c_size_t()
+        code = self.abi.tl_job_run(j, payload, len(payload), c.byref(output), c.byref(size))
+        if code:
+            if output.value is not None or size.value != 0:
+                raise AssertionError("failure exposed a response buffer")
+            return code, None
+        return code, json.loads(c.string_at(output, size.value))
+
+    def test_abi_scope_and_offline_native_parity(self):
+        self.assertEqual(self.abi.tl_runtime_abi(), 1)
+        with patch.object(socket, "socket", side_effect=AssertionError("network not allowed")):
+            for mode in ("historical", "realtime", "replay"):
+                req = example(8, mode, "events")
+                j = self.job()
+                code, native = self.run_job(j, encode(req))
+                direct = execute(req)
+                self.assertEqual(code, 0)
+                for field in ("output_sha256", "events", "drawings", "cursor"):
+                    self.assertEqual(native[field], direct[field])
+                self.assertEqual(self.run_job(j, encode(req)), (1, None))
+
+    def test_cancel_before_run_and_recover(self):
+        req = encode(example(2, "historical"))
+        j = self.job()
+        self.assertEqual(self.abi.tl_job_cancel(j), 0)
+        self.assertEqual(self.run_job(j, req), (2, None))
+        self.assertTrue(self.run_job(self.job(), req)[1]["ok"])
+
+    def test_independent_in_flight_cancellation(self):
+        req = encode(example(6_000, "realtime"))
+        j = self.job()
+        outcome = []
+        thread = threading.Thread(target=lambda: outcome.append(self.run_job(j, req)))
+        thread.start()
+        try:
+            deadline = time.monotonic() + 3
+            while not self.abi.tl_job_is_running(j) and thread.is_alive() and time.monotonic() < deadline:
+                time.sleep(0.0001)
+            self.assertTrue(self.abi.tl_job_is_running(j))
+            self.assertEqual(self.abi.tl_job_cancel(j), 0)
+        finally:
+            thread.join(timeout=5)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(outcome, [(2, None)])
+        self.assertTrue(self.run_job(self.job(), encode(example(2, "realtime")))[1]["ok"])
+
+    def test_malformed_compile_and_runtime_errors_are_isolated(self):
+        code, payload = self.run_job(self.job(), b'{"version":1,"version":2}')
+        self.assertEqual(code, 0)
+        self.assertEqual(payload["error"]["phase"], "decode")
+        req = example(2, "historical")
+        req["script"] = '//@version=6\nindicator("invalid")\nplot(not_a_variable)'
+        code, payload = self.run_job(self.job(), encode(req))
+        self.assertEqual(code, 0)
+        self.assertEqual(payload["error"]["phase"], "compile")
+        req["script"] = ('//@version=6\nindicator("runtime error")\n'
+                         'var a = array.new<float>()\nplot(array.get(a, 0))')
+        code, payload = self.run_job(self.job(), encode(req))
+        self.assertEqual(code, 0)
+        self.assertEqual((payload["error"]["phase"], payload["error"]["update_index"],
+                          payload["error"]["line"]), ("execution", 0, 4))
+        with patch.object(native_wire, "handle", side_effect=RuntimeError("fake transport failure")):
+            self.assertEqual(self.run_job(self.job(), encode(req)), (3, None))
+        self.assertTrue(self.run_job(self.job(), encode(example(2, "historical")))[1]["ok"])
+
+    def test_standalone_interpreter_initialization(self):
+        # An OS process with no ambient Python runtime checks the embedding branch.
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            source, launcher = folder / "launcher.c", folder / "launcher"
+            source.write_text(r'''
+#include <stdio.h>
+#include "native.h"
+int main(int argc, char **argv) {
+    if (argc != 3 || tl_runtime_init(argv[1], argv[2])) return 1;
+    uint8_t input[16384];
+    size_t n = fread(input, 1, sizeof(input), stdin);
+    struct tl_job *job = tl_job_new();
+    const uint8_t *out = NULL;
+    size_t bytes = 0;
+    int rc = tl_job_run(job, input, n, &out, &bytes);
+    if (rc == TL_OK && fwrite(out, 1, bytes, stdout) != bytes) rc = TL_RUNTIME;
+    tl_job_free(job);
+    return rc;
+}
+''')
+            subprocess.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
+                            "-I" + str(HERE), str(source), str(self.library),
+                            "-Wl,-rpath," + str(self.library.parent), "-o", str(launcher)],
+                           check=True, timeout=30)
+            req = example(8, "realtime")
+            output = subprocess.run([str(launcher), sys.base_prefix, str(HERE.parent)],
+                                    env={"PATH": os.defpath}, input=encode(req), capture_output=True,
+                                    check=True, timeout=15)
+            self.assertEqual(json.loads(output.stdout)["output_sha256"], execute(req)["output_sha256"])
+
+
+if __name__ == "__main__":
+    unittest.main()

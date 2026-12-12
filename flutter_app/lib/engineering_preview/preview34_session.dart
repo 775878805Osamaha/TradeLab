@@ -1,0 +1,230 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:flutter/services.dart';
+
+import '../data/tradelab_data.dart';
+import '../pine_runtime/pine_chart_adapter.dart';
+import '../pine_runtime/pine_embedded_replay.dart';
+import '../pine_runtime/pine_embedded_index_report.dart';
+import '../pine_runtime/pine_replay_playback.dart';
+import '../pine_runtime/pine_runtime_service.dart';
+import '../pine_runtime/pine_workspace.dart';
+import 'preview34_closed_candles.dart';
+import 'preview_fixture.dart';
+import 'preview_operation_metrics.dart';
+import 'preview_strategy_intake.dart';
+
+export 'preview34_closed_candles.dart' show preview34Timeframes;
+
+class Preview34LoadError implements Exception {
+  const Preview34LoadError(this.message);
+  final String message;
+}
+
+const _platform = MethodChannel('tradelab.engineering33');
+
+/// App-owned input boundary. A local file is never a provider price.
+Future<PreviewFixture> preview34LoadMarket(
+  TradeSymbol symbol,
+  String interval,
+  Preview34ClosedCandles api,
+) async {
+  final rows = await api.load(symbol, interval);
+  final minutes = preview34Timeframes[interval]!;
+  final duration = 60000 * minutes;
+  final candles = List<PineChartCandle>.unmodifiable([
+    for (final row in rows)
+      PineChartCandle(row.candle, row.timestamp, row.timestamp + duration),
+  ]);
+  PineChartPrefix.freeze(candles);
+  return PreviewFixture(
+    'Binance · شموع مغلقة',
+    'BINANCE:${symbol.code}',
+    interval == '1D' ? '1D' : '$minutes',
+    candles,
+    const [],
+    null,
+  );
+}
+
+abstract interface class Preview34PineSession {
+  Future<PineWorkspaceSnapshot> load();
+  Future<void> save(PineWorkspaceSnapshot value);
+  Future<List<PineWorkspaceLane>> evaluate(
+    PreviewFixture fixture,
+    PineWorkspaceSnapshot value,
+  );
+  Future<PineReplayPlaybackWorker> openReplay(
+    PreviewFixture fixture,
+    PineWorkspaceSnapshot value,
+  );
+  void invalidate();
+  Future<void> close();
+}
+
+class NativePreview34PineSession implements Preview34PineSession {
+  NativePreview34PineSession._(this._paths, this._service, this._store)
+      : _manager = PineWorkspaceManager(_service);
+
+  static Future<NativePreview34PineSession> start() async {
+    final paths = await _platform.invokeMapMethod<String, String>('install');
+    if (paths == null) throw StateError('Local runtime is unavailable');
+    final worker = await PineRuntimeService.start(
+      bridgePath: paths['bridge']!,
+      pythonHome: paths['python']!,
+      modulesPath: paths['modules']!,
+      workerCount: 1,
+      maxQueued: 2,
+    );
+    return NativePreview34PineSession._(
+      paths,
+      worker,
+      PineWorkspaceStore(File("${paths['work']!}/editor.json")),
+    );
+  }
+
+  final Map<String, String> _paths;
+  final PineRuntimeService _service;
+  final PineWorkspaceStore _store;
+  final PineWorkspaceManager _manager;
+
+  static Future<PreviewFixture?> importLocal(
+    PreviewPrivateStrategy strategy,
+  ) async {
+    final selected = await _platform.invokeMethod<String>('localFixture');
+    if (selected == null) return null;
+    return Isolate.run(() async {
+      final file = File(selected);
+      try {
+        // Parse the isolated, size-bounded document only once. Intake and
+        // evaluation must use the same validated object, not a second decode.
+        final data = jsonDecode(await file.readAsString());
+        final verdict = inspectPreviewStrategyFixture(data, strategy);
+        if (verdict != PreviewStrategyIntake.admittedForPreview) {
+          throw Preview34LoadError(verdict.message);
+        }
+        return PreviewFixture.fromJson(data);
+      } finally {
+        await file.delete();
+      }
+    });
+  }
+
+  @override
+  Future<PineWorkspaceSnapshot> load() => _store.load();
+
+  @override
+  Future<void> save(PineWorkspaceSnapshot value) => _store.save(value);
+
+  @override
+  Future<List<PineWorkspaceLane>> evaluate(
+    PreviewFixture fixture,
+    PineWorkspaceSnapshot value,
+  ) =>
+      _manager.evaluate(
+        workspace: value,
+        symbol: fixture.symbol,
+        timeframe: fixture.timeframe,
+        candles: fixture.previewCandles,
+        feeds: fixture.previewFeeds,
+      );
+
+  @override
+  Future<PineReplayPlaybackWorker> openReplay(
+    PreviewFixture fixture,
+    PineWorkspaceSnapshot value,
+  ) =>
+      _open(fixture, value);
+
+  Future<PineEmbeddedReplay> _open(
+    PreviewFixture fixture,
+    PineWorkspaceSnapshot value,
+  ) async {
+    if (fixture.candles.length > pineEmbeddedMaxRows ||
+        fixture.feeds.isNotEmpty ||
+        value.enabled.isEmpty) {
+      throw StateError('Replay input outside verified preview scope');
+    }
+    final data = await Isolate.run(
+      () => <String, Object?>{
+        'symbol': fixture.symbol,
+        'timeframe': fixture.timeframe,
+        'rows': [for (final row in fixture.candles) row.toPineBar().wire()],
+      },
+    );
+    final worker = await PineEmbeddedReplay.start(
+      bridgePath: _paths['bridge']!,
+      pythonHome: _paths['python']!,
+      modulesPath: _paths['modules']!,
+    );
+    try {
+      final reply = await worker.open(
+        series: data,
+        scripts: [
+          for (final script in value.enabled)
+            {
+              'key': script.id,
+              'source': script.source,
+              'inputs': script.inputs,
+              'statement_budget': 10000,
+            },
+        ],
+      );
+      if (reply['ok'] != true) throw StateError('Local Replay rejected');
+      return worker;
+    } catch (_) {
+      await worker.dispose();
+      rethrow;
+    }
+  }
+
+  Future<PineEmbeddedIndexReport> preparePreviewIndex(
+    PreviewFixture fixture,
+    PineWorkspaceSnapshot value,
+    PreviewOperationMetrics metrics, {
+    Future<void>? cancelled,
+  }) async {
+    final worker = await _open(fixture, value);
+    var wasCancelled = false;
+    unawaited(
+      cancelled?.then((_) async {
+            wasCancelled = true;
+            await worker.dispose();
+          }).catchError((Object _, StackTrace __) {}) ??
+          Future<void>.value(),
+    );
+    try {
+      final count = fixture.candles.length;
+      final targets = pineEmbeddedIndexTargets(count);
+      final built = await metrics.measure(
+        'replay_index_build',
+        () => worker.prepareIndex(targets),
+      );
+      if (wasCancelled || built['ok'] != true) {
+        throw StateError('Local index not ready');
+      }
+      final audit =
+          await metrics.measure('replay_index_audit', worker.verifyIndex);
+      if (wasCancelled) throw StateError('Local audit cancelled');
+      return validatePineEmbeddedIndexReport(
+          length: count,
+          expected: targets.length,
+          prepare: built,
+          audit: audit);
+    } finally {
+      await worker.dispose();
+    }
+  }
+
+  @override
+  void invalidate() => _manager.invalidate();
+
+  @override
+  Future<void> close() async {
+    _manager.close();
+    await _service.close();
+  }
+}

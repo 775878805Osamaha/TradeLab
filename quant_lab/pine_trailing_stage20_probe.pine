@@ -1,0 +1,30 @@
+//@version=6
+// Historical trailing exits, BINANCE:BTCUSDT, 5 minutes, UTC.
+strategy("TradeLab Stage 20 | Isolated trailing exits", overlay=true, initial_capital=1000000, process_orders_on_close=true, pyramiding=1, margin_long=0, margin_short=0, commission_type=strategy.commission.percent, commission_value=0.1, slippage=3)
+int firstTime = 1796688000000
+int lane = int((time-firstTime)/300000)
+var int firstBar = na
+if time == firstTime
+    firstBar := bar_index
+tradeRow(int n, int origin) =>
+    n < 0 ? "none" : strategy.closedtrades.entry_id(n)+":"+strategy.closedtrades.exit_id(n)+":"+str.tostring(strategy.closedtrades.size(n),"#.########")+":"+str.tostring(strategy.closedtrades.entry_bar_index(n)-origin,"#")+":"+str.tostring(strategy.closedtrades.exit_bar_index(n)-origin,"#")+":"+str.tostring(strategy.closedtrades.entry_price(n),"#.########")+":"+str.tostring(strategy.closedtrades.exit_price(n),"#.########")+":"+str.tostring(strategy.closedtrades.commission(n),"#.########")
+if barstate.isconfirmed and time >= firstTime and lane <= 13
+    if lane == 0
+        strategy.entry("T-long",strategy.long,qty=2)
+    if lane == 1
+        strategy.exit("T-long-tail","T-long",qty=1.25,trail_price=47560,trail_offset=15000)
+    if lane == 3
+        strategy.close("T-long")
+    if lane == 4
+        strategy.entry("T-short",strategy.short,qty=2.5)
+    if lane == 5
+        strategy.exit("T-short-tail","T-short",trail_points=5000,trail_offset=12500)
+    if lane == 11
+        strategy.entry("T-cancel",strategy.long,qty=1)
+    if lane == 12
+        strategy.exit("T-canceled-tail","T-cancel",trail_price=46900,trail_offset=4000)
+        strategy.cancel("T-canceled-tail")
+        strategy.close("T-cancel")
+    int last = strategy.closedtrades-1
+    log.info("OMXTRAIL20|"+str.tostring(lane,"#")+"|"+str.tostring(time,"#")+"|"+str.tostring(close,"#.########")+"|"+str.tostring(strategy.position_size,"#.########")+"|"+str.tostring(strategy.closedtrades,"#")+"|"+tradeRow(last-1,firstBar)+"|"+tradeRow(last,firstBar))
+plot(strategy.position_size,display=display.none)

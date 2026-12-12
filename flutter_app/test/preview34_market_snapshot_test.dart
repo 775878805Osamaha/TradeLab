@@ -1,0 +1,210 @@
+import 'dart:ui' show FontFeature;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:tradelab_flutter/data/watchlist_controller.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_shell.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_market_table.dart';
+
+void main() {
+  TradeSymbol select(String code) =>
+      tradeSymbols.firstWhere((s) => s.code == code);
+  final btc = select('BTCUSDT'),
+      eth = select('ETHUSDT'),
+      gold = select('XAUUSD');
+  const now = 1710000000000;
+  test(
+    'a table snapshot shares order, validity and display data at one clock',
+    () {
+      final rows = previewMarketSnapshot(
+        [gold, btc, eth],
+        {
+          'BTCUSDT': const PreviewMarketStat('BTCUSDT', 40000, 2, now - 90000),
+          'ETHUSDT': const PreviewMarketStat('ETHUSDT', 2000, -1, now),
+          'XAUUSD': const PreviewMarketStat('XAUUSD', 2400, 10, now),
+        },
+        now,
+        sort: PreviewMarketSort.price,
+        descending: false,
+      );
+      expect(rows.map((r) => r.symbol.code), ['ETHUSDT', 'BTCUSDT', 'XAUUSD']);
+      expect(rows.map((r) => r.stat?.last), [2000, 40000, null]);
+    },
+  );
+
+  test(
+    'rejects crossed symbols, stale and invalid fields in either sort order',
+    () {
+      final quotes = {
+        'BTCUSDT': const PreviewMarketStat('ETHUSDT', 90000, 99, now),
+        'ETHUSDT': const PreviewMarketStat('ETHUSDT', 2000, -1, now - 90001),
+        'XAUUSD': const PreviewMarketStat('XAUUSD', 2400, 10, now),
+      };
+      for (final descending in [true, false]) {
+        final got = previewMarketSnapshot(
+          [gold, eth, btc],
+          quotes,
+          now,
+          sort: PreviewMarketSort.change,
+          descending: descending,
+        );
+        expect(got.map((r) => r.symbol.code), ['BTCUSDT', 'ETHUSDT', 'XAUUSD']);
+        expect(got.every((r) => r.stat == null), isTrue);
+      }
+    },
+  );
+
+  test('listed order is stable, including rows without a provider quote', () {
+    final original = [eth, gold, btc];
+    final rows = previewMarketSnapshot(
+      original,
+      {},
+      now,
+      sort: PreviewMarketSort.listed,
+      descending: true,
+    );
+    expect(rows.map((r) => r.symbol), original);
+    expect(() => rows.clear(), throwsUnsupportedError);
+  });
+
+  for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets(
+      'market columns remain aligned at 320 dp in ${locale.languageCode}',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 780);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        final watch = WatchlistController();
+        addTearDown(watch.dispose);
+        String? selected;
+        final fresh = DateTime.now().millisecondsSinceEpoch;
+        await tester.pumpWidget(
+          MaterialApp(
+            locale: locale,
+            supportedLocales: const [Locale('ar'), Locale('en')],
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            theme: preview34Theme(Brightness.light),
+            home: Scaffold(
+              body: Builder(
+                builder: (context) {
+                  return MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(textScaler: const TextScaler.linear(1.25)),
+                    child: Preview34Markets(
+                      watch: watch,
+                      quotes: {
+                        'BTCUSDT': PreviewMarketStat(
+                          'BTCUSDT',
+                          120001.58,
+                          9.82,
+                          fresh,
+                        ),
+                        'ETHUSDT': PreviewMarketStat(
+                          'ETHUSDT',
+                          2000,
+                          -12.5,
+                          fresh,
+                        ),
+                        'XAUUSD': PreviewMarketStat('XAUUSD', 3300, 10, fresh),
+                      },
+                      refreshing: false,
+                      onRefresh: () {},
+                      onSelected: (symbol) => selected = symbol.code,
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+        Finder key(String s) => find.byKey(ValueKey(s));
+        final priceHeader = tester.getRect(
+          key('preview34-market-column-price'),
+        );
+        final changeHeader = tester.getRect(
+          key('preview34-market-column-change'),
+        );
+        for (final code in ['BTCUSDT', 'ETHUSDT', 'XAUUSD']) {
+          final row = key('preview34-market-row-$code');
+          final price = tester.getRect(key('preview34-price-$code'));
+          final change = tester.getRect(key('preview34-change-$code'));
+          expect(
+            (price.left, price.right),
+            (priceHeader.left, priceHeader.right),
+          );
+          expect(
+            (change.left, change.right),
+            (changeHeader.left, changeHeader.right),
+          );
+          expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
+          expect(
+            tester.getSize(key('preview34-favorite-$code')),
+            const Size(48, 48),
+          );
+        }
+        expect(find.text('3300.00'), findsNothing);
+        expect(find.text('120001.58'), findsOneWidget);
+        final price = tester.widget<Text>(find.text('120001.58'));
+        expect(
+          price.style?.fontFeatures,
+          contains(const FontFeature.tabularFigures()),
+        );
+        expect(price.textDirection, TextDirection.ltr);
+        await tester.tap(key('preview34-market-column-price'));
+        await tester.pump();
+        expect(
+          tester.getTopLeft(key('preview34-market-row-BTCUSDT')).dy,
+          lessThan(tester.getTopLeft(key('preview34-market-row-ETHUSDT')).dy),
+        );
+        await tester.tap(key('market-BTCUSDT'));
+        expect(selected, 'BTCUSDT');
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'flat selected action has no resting background and still presses',
+    (tester) async {
+      var pressed = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PreviewAction(
+              key: const Key('flat-selection'),
+              label: 'Chart',
+              flatSelection: true,
+              selected: true,
+              showLabel: true,
+              stacked: true,
+              icon: Icons.show_chart,
+              size: 48,
+              onPressed: () => pressed++,
+            ),
+          ),
+        ),
+      );
+      final action = find.byKey(const Key('flat-selection'));
+      final box = find.descendant(
+        of: action,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Container && widget.decoration is BoxDecoration,
+        ),
+      );
+      Color? background() =>
+          (tester.widget<Container>(box).decoration as BoxDecoration).color;
+      expect(background(), isNull);
+      final gesture = await tester.startGesture(tester.getCenter(action));
+      await tester.pump(const Duration(milliseconds: 110));
+      expect(background(), isNotNull);
+      await gesture.up();
+      await tester.pump();
+      expect(pressed, 1);
+      expect(background(), isNull);
+    },
+  );
+}

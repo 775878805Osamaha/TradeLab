@@ -1,0 +1,29 @@
+//@version=6
+indicator("TradeLab HTF context probe (diagnostic only)")
+startTime = input.time(timestamp("26 Nov 2025 14:00 +0000"), "Start (inclusive)")
+endTime = input.time(timestamp("26 Nov 2025 18:00 +0000"), "End (exclusive)")
+runLabel = input.string("reload", "Operator mode label", options=["reload", "native-replay", "live"])
+pair = input.symbol("BINANCE:ETHUSDT", "Requested symbol")
+
+// Requests are executed throughout loaded history, not only in the log window.
+[onOpen, onHigh, onLow] = request.security(pair, "60", [time, high, low], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+[offOpen, offHigh, offLow] = request.security(pair, "60", [time, high, low], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+[gapOnOpen, gapOnHigh, gapOnLow] = request.security(pair, "60", [time, high, low], gaps=barmerge.gaps_on, lookahead=barmerge.lookahead_on)
+[gapOffOpen, gapOffHigh, gapOffLow] = request.security(pair, "60", [time, high, low], gaps=barmerge.gaps_on, lookahead=barmerge.lookahead_off)
+[prevOpen, prevHigh, prevLow] = request.security(pair, "60", [time[1], high[1], low[1]], gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+[childOpen, childHigh, childLow] = request.security(pair, timeframe.period, [time, high, low], gaps=barmerge.gaps_on, lookahead=barmerge.lookahead_off)
+var firstLoaded = time
+varip int revision = 0
+if barstate.isnew
+    revision := 0
+revision += 1
+
+tri(int opened, float hi, float lo) =>
+    str.tostring(opened) + "," + str.tostring(hi, "#.##########") + "," + str.tostring(lo, "#.##########")
+
+if time >= startTime and time < endTime
+    identity = "OMXHTF1|" + runLabel + "|" + syminfo.tickerid + "|" + pair + "|" + timeframe.period + "|" + str.tostring(firstLoaded)
+    clock = "|" + str.tostring(time) + "|" + str.tostring(time_close) + "|" + str.tostring(revision)
+    flags = "|" + str.tostring(barstate.ishistory) + "," + str.tostring(barstate.isrealtime) + "," + str.tostring(barstate.isconfirmed)
+    fields = "|" + tri(onOpen, onHigh, onLow) + "|" + tri(offOpen, offHigh, offLow) + "|" + tri(gapOnOpen, gapOnHigh, gapOnLow) + "|" + tri(gapOffOpen, gapOffHigh, gapOffLow) + "|" + tri(prevOpen, prevHigh, prevLow) + "|" + tri(childOpen, childHigh, childLow)
+    log.info(identity + clock + flags + fields)

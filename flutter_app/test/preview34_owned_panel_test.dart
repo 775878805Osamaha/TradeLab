@@ -1,0 +1,62 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+
+void main() {
+  testWidgets(
+      'owned panel uses a route, honors reduced motion, and returns selection',
+      (tester) async {
+    String? chosen;
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+            disableAnimations: true,
+            viewInsets: const EdgeInsets.only(bottom: 180)),
+        child: child!,
+      ),
+      home: Scaffold(
+          body: Builder(
+              builder: (context) => PreviewAction(
+                    label: 'Open panel',
+                    showLabel: true,
+                    onPressed: () async {
+                      chosen = await showPreviewPanel<String>(
+                          context,
+                          'Choose',
+                          Builder(
+                              builder: (panel) => PreviewRow(
+                                  title: 'English',
+                                  onTap: () => Navigator.pop(panel, 'en'))));
+                    },
+                  ))),
+    ));
+    await tester.tap(find.text('Open panel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.byKey(const ValueKey('preview34-panel-frame')), findsOneWidget);
+    expect(
+        tester
+            .getRect(find.byKey(const ValueKey('preview34-panel-frame')))
+            .bottom,
+        lessThanOrEqualTo(420));
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(chosen, 'en');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('clear button removes the query and reports the empty value',
+      (tester) async {
+    final changes = <String>[];
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+      body: PreviewSearch(label: 'Search', onChanged: changes.add),
+    )));
+    await tester.enterText(find.byType(TextField), 'BTC');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pump();
+    expect(changes, ['BTC', '']);
+    expect(find.byTooltip('Clear search'), findsNothing);
+  });
+}

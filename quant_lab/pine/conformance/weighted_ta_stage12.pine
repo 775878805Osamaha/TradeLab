@@ -1,0 +1,23 @@
+//@version=6
+indicator("TradeLab weighted TA stage 12 probe")
+captureStart = input.time(timestamp("01 Dec 2025 00:00 +0000"), "Start (inclusive)")
+captureEnd = input.time(timestamp("01 Dec 2025 04:00 +0000"), "End (exclusive)")
+i = ta.barssince(time < captureStart)
+source = close
+sparseSource = time < captureStart or i % 5 != 2 ? source : na
+anchor = time >= captureStart and not na(i) and (i % 12 == 3)
+vma = ta.vwma(source, 5)
+vmaSparse = ta.vwma(sparseSource, 5)
+hull4 = ta.hma(source, 4)
+hull7 = ta.hma(source, 7)
+hullSparse = ta.hma(sparseSource, 7)
+flow = ta.mfi(source, 5)
+flowSparse = ta.mfi(sparseSource, 5)
+anchored = ta.vwap(source, anchor)
+[basis, upper, lower] = ta.vwap(source, anchor, 2.0)
+var firstLoaded = time
+fmt(float x) =>
+    str.tostring(x, "#.##########")
+
+if barstate.isconfirmed and time >= captureStart and time < captureEnd
+    log.info("OMXTA12|" + syminfo.tickerid + "|" + timeframe.period + "|" + str.tostring(firstLoaded) + "|" + str.tostring(time) + "|" + str.tostring(time_close) + "|" + str.tostring(anchor) + "|" + fmt(source) + "|" + fmt(sparseSource) + "|" + fmt(volume) + "|" + fmt(vma) + "|" + fmt(vmaSparse) + "|" + fmt(hull4) + "|" + fmt(hull7) + "|" + fmt(hullSparse) + "|" + fmt(flow) + "|" + fmt(flowSparse) + "|" + fmt(anchored) + "|" + fmt(basis) + "|" + fmt(upper) + "|" + fmt(lower))

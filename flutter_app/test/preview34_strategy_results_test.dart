@@ -1,0 +1,206 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_broker_prefix.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_strategy_results.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_runtime_service.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
+
+Widget _subject(List<PineWorkspaceLane> lanes, {String locale = 'en'}) =>
+    MaterialApp(
+      locale: Locale(locale),
+      supportedLocales: const [Locale('ar'), Locale('en')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: Scaffold(body: Preview34StrategyResults(lanes: lanes)),
+    );
+
+final _paper = PineWorkspaceScript(
+  id: 'indexed-paper',
+  title: 'Indexed paper strategy',
+  kind: PineLaneKind.strategy,
+  source: '''
+//@version=6
+strategy("Indexed paper", process_orders_on_close=true)
+if bar_index==0
+    strategy.entry("L",strategy.long,qty=1)
+if bar_index==2
+    strategy.close("L")
+''',
+);
+
+void main() {
+  test('broker prefix rejects premature fills and mismatched candle receipts',
+      () {
+    const candle = PineChartCandle(TradeCandle(100, 102, 99, 101), 0, 60000);
+    PineResult receipt({
+      int filledBar = 0,
+      int submittedBar = 0,
+      int strategyClose = 60000,
+      bool confirmed = true,
+      String mode = 'historical',
+    }) =>
+        PineResult.fromWire({
+          'version': 1,
+          'ok': true,
+          'output_sha256': '0' * 64,
+          'source_sha256': '1' * 64,
+          'timing': <String, Object?>{},
+          'cursor': {
+            'mode': mode,
+            'updates': 1,
+            'bar_index': 0,
+            'confirmed': confirmed,
+            'last_committed_open_ms': 0,
+          },
+          'events': [
+            {
+              'time': 0,
+              'time_close': 60000,
+              'tick': {'bar_index': 0, 'confirmed': confirmed},
+              'strategy': {
+                'time': 0,
+                'time_close': strategyClose,
+                'post_fill': {
+                  'fills': [
+                    {'filled_bar': filledBar, 'submitted_bar': submittedBar}
+                  ],
+                  'new_closed': [],
+                },
+              },
+            }
+          ],
+        }, expectedMode: PineMode.values.byName(mode));
+    expect(() => verifyPreview34BrokerPrefix(receipt(), [candle]),
+        returnsNormally);
+    for (final bad in [
+      receipt(filledBar: 1),
+      receipt(submittedBar: 1),
+      receipt(strategyClose: 60001),
+      receipt(confirmed: false),
+      receipt(mode: 'realtime'),
+    ]) {
+      expect(() => verifyPreview34BrokerPrefix(bad, [candle]),
+          throwsFormatException);
+    }
+  });
+
+  final env = Platform.environment;
+  final hasNative = [
+    'TRADELAB_PINE_BRIDGE',
+    'TRADELAB_PY_HOME',
+    'TRADELAB_PINE_MODULES',
+  ].every((key) => env[key] != null);
+  testWidgets('localized empty results do not imply zero trades', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_subject(const [], locale: 'ar'));
+    await tester.pumpAndSettle();
+    expect(find.text('مختبر الاستراتيجية'), findsOneWidget);
+    expect(find.text('لا توجد استراتيجية مُشغّلة على هذا الشارت.'),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('strategy-view-0')), findsNothing);
+
+    await tester
+        .pumpWidget(_subject([PineWorkspaceLane(_paper, error: 'internal')]));
+    await tester.pumpAndSettle();
+    expect(find.text('Strategy Tester'), findsOneWidget);
+    expect(
+        find.text('No confirmed simulation results to show.'), findsOneWidget);
+    expect(find.text('internal'), findsNothing);
+    expect(find.byKey(const ValueKey('strategy-view-0')), findsNothing);
+  });
+
+  testWidgets('validated native strategy separates report views and rewinds', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 680);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = (await tester.runAsync(
+      () => PineRuntimeService.start(
+        directJsonWire: true,
+        bridgePath: env['TRADELAB_PINE_BRIDGE']!,
+        pythonHome: env['TRADELAB_PY_HOME']!,
+        modulesPath: env['TRADELAB_PINE_MODULES']!,
+      ),
+    ))!;
+    final manager = PineWorkspaceManager(service);
+    addTearDown(service.close);
+    addTearDown(manager.close);
+    final bars = [
+      for (var i = 0; i < 4; i++)
+        PineChartCandle(
+          TradeCandle(100.0 + i, 102.0 + i, 99.0 + i, 101.0 + i,
+              sourceVolume: 10),
+          1700000000000 + i * 60000,
+          1700000000000 + (i + 1) * 60000,
+        ),
+    ];
+    Future<List<PineWorkspaceLane>> run({int? prefix}) async =>
+        (await tester.runAsync(() => manager.evaluate(
+              workspace: PineWorkspaceSnapshot([_paper]),
+              symbol: 'TEST:PAIR',
+              timeframe: '1',
+              candles: bars,
+              mode: prefix == null ? PineMode.historical : PineMode.replay,
+              cursorExclusive: prefix,
+            )))!;
+
+    final lanes = await run();
+    expect(lanes.single.error, isNull);
+    final nativeRun = lanes.single.run!;
+    expect(
+        () => verifyPreview34BrokerPrefix(nativeRun.result, nativeRun.revealed),
+        returnsNormally);
+    expect(
+        () => verifyPreview34BrokerPrefix(
+            nativeRun.result, bars.take(2).toList()),
+        throwsFormatException);
+    await tester.pumpWidget(_subject(lanes));
+    await tester.pumpAndSettle();
+    expect(find.text('Realized net profit'), findsOneWidget);
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.byKey(const ValueKey('strategy-equity-trace')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('strategy-view-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirmed closes: 4'), findsOneWidget);
+    expect(find.byKey(const ValueKey('strategy-equity-trace')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('strategy-view-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('1–1 / 1'), findsOneWidget);
+    final tradeDetail =
+        find.byKey(const ValueKey(('strategy-ledger-detail', true, 1)));
+    await tester.ensureVisible(tradeDetail);
+    await tester.tap(tradeDetail);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Entry candle open UTC:'), findsOneWidget);
+    expect(find.textContaining('Exit candle open UTC:'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('strategy-ledger-kind-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('1–2 / 2'), findsOneWidget);
+    final fillDetail =
+        find.byKey(const ValueKey(('strategy-ledger-detail', false, 2)));
+    await tester.ensureVisible(fillDetail);
+    await tester.tap(fillDetail);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Recorded fill phase:'), findsOneWidget);
+
+    final rewound = await run(prefix: 2);
+    expect(rewound.single.error, isNull);
+    await tester.pumpWidget(_subject(rewound));
+    await tester.pumpAndSettle();
+    expect(find.text('No closed trades in this range.'), findsOneWidget);
+    expect(find.text('1–2 / 2'), findsNothing);
+    expect(find.textContaining('Recorded fill phase:'), findsNothing);
+    expect(tester.takeException(), isNull);
+  }, skip: !hasNative);
+}

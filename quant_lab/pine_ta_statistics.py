@@ -1,0 +1,142 @@
+"""Bounded, copyable Pine TA numerical kernels (no model or network access).
+
+See https://www.tradingview.com/pine-script-reference/v6/ and TradingView's
+Directional Movement article. Fixed lengths only. Sparse DMI and degenerate
+regression behavior are explicitly defined below, not native-verified.
+"""
+from collections import deque
+from math import fsum, isfinite, sqrt
+
+
+TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "wma", "roc", "linreg"})
+_MAX_LENGTH = 10_000
+
+
+def _number(x):
+    if x is None:
+        return None
+    if type(x) not in (float, int) or not isfinite(x):
+        raise ValueError("expected finite numeric sample or None")
+    return x
+
+
+class _Wilder:
+    def __init__(self, length):
+        self.length = length
+        self.seed = []
+        self.value = None
+
+    def push(self, value):
+        if value is None:
+            return self.value
+        if self.value is None:
+            self.seed.append(value)
+            if len(self.seed) == self.length:
+                self.value = fsum(self.seed) / self.length
+                self.seed.clear()
+        else:
+            self.value += (value - self.value) / self.length
+        return self.value
+
+
+class TAStatisticsCall:
+    """One independent call-site instance; clone for provisional-bar rollback.
+
+    DMI takes explicit high, low, close, DI length, ADX smoothing length.
+    DMI uses strict directional comparisons, skipping first/insufficient
+    adjacent rows and retaining the last defined DI on zero TR (fixnan).
+    ADX is the Wilder average of 100*|DI+−DI−|/(DI++DI−).
+    Stdev/variance, BB, and WMA use the last length non-NA observations.
+    ROC and linreg retain positional slots rather than dropping missing bars.
+    """
+    def __init__(self, name):
+        if name not in TA_STATISTICS_NAMES:
+            raise ValueError(f"unsupported statistics kernel: {name}")
+        self.name = name
+        self._sizes = None
+        self._window = None
+        self._smoothers = None
+        self._previous = (None, None, None)
+        self._di = (None, None)
+
+    def _lengths(self, sizes):
+        if any(type(n) is not int or not 1 <= n <= _MAX_LENGTH for n in sizes):
+            raise ValueError("invalid or unsupported lookback")
+        if self._sizes not in (None, sizes):
+            raise ValueError("dynamic lengths not supported")
+        self._sizes = sizes
+
+    def _dmi(self, args):
+        high, low, close = map(_number, args[:3])
+        if high is not None and low is not None and high < low:
+            raise ValueError("high below low")
+        di_length, adx_length = args[3:]
+        self._lengths((di_length, adx_length))
+        if self._smoothers is None:
+            self._smoothers = (*(_Wilder(di_length) for _ in range(3)), _Wilder(adx_length))
+        tr_rma, pos_rma, neg_rma, dx_rma = self._smoothers
+        previous = self._previous
+        self._previous = (high, low, close)
+        if None in (high, low, *previous):
+            return (*self._di, dx_rma.value)
+        prior_high, prior_low, prior_close = previous
+        up, down = high - prior_high, prior_low - low
+        tr = tr_rma.push(max(high - low, abs(high - prior_close), abs(low - prior_close)))
+        pos = pos_rma.push(up if up > 0 and up > down else 0)
+        neg = neg_rma.push(down if down > 0 and down > up else 0)
+        if tr:
+            self._di = (100 * pos / tr, 100 * neg / tr)
+        plus, minus = self._di
+        if plus is not None:
+            total = plus + minus
+            dx_rma.push(100 * (abs(plus - minus) / total) if total else 0.0)
+        return plus, minus, dx_rma.value
+
+    def update(self, *args):
+        name = self.name
+        arity = {"dmi": (5,), "bb": (3,), "linreg": (3,), "wma": (2,), "roc": (2,),
+                 "stdev": (2, 3), "variance": (2, 3)}
+        if len(args) not in arity[name]:
+            raise ValueError(f"wrong arity for ta.{name}")
+        if name == "dmi":
+            return self._dmi(args)
+        value = _number(args[0])
+        length = args[1]
+        setting = args[2] if len(args) == 3 else True
+        if name in {"stdev", "variance"} and type(setting) is not bool:
+            raise ValueError("biased must be bool")
+        if name == "bb":
+            setting = _number(setting)
+        if name == "linreg" and (type(setting) is not int or abs(setting) > _MAX_LENGTH):
+            raise ValueError("invalid regression offset")
+        self._lengths((length,))
+        if self._window is None:
+            self._window = deque(maxlen=length + (name == "roc"))
+        if value is not None or name in {"linreg", "roc"}:
+            self._window.append(value)
+        window = self._window
+        if len(window) < window.maxlen:
+            return (None, None, None) if name == "bb" else None
+        if name == "roc":
+            lag = window[0]
+            return None if not lag or value is None else 100 * ((value - lag) / lag)
+        if name == "wma":
+            return fsum(i * x for i, x in enumerate(window, 1)) / (length * (length + 1) / 2)
+        if name == "linreg" and (length < 2 or None in window):
+            return None
+        mean = fsum(window) / length
+        if name == "linreg":
+            center = (length - 1) / 2
+            x_var = length * (length * length - 1) / 12
+            slope = fsum((i - center) * (x - mean) for i, x in enumerate(window)) / x_var
+            return mean + slope * (center - setting)
+        if setting is None:
+            return mean, None, None
+        divisor = length - (setting is False)
+        if divisor == 0:
+            return None
+        variance = fsum((x - mean) ** 2 for x in window) / divisor
+        if name == "bb":
+            distance = setting * sqrt(variance)
+            return mean, mean + distance, mean - distance
+        return sqrt(variance) if name == "stdev" else variance

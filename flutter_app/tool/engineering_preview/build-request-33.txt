@@ -1,0 +1,4 @@
+Approved standalone Engineering Preview 33 ARM64.
+Application ID: com.tradelab.engineeringpreview33
+Request revision 5: require Flutter per-ABI output, strict AAPT/ZIP verification, and emit observed native-code before assertions.
+No main, no private fixtures, no promotion.

@@ -1,0 +1,16 @@
+//@version=5
+strategy("TradeLab Stage24 relative exit pair", initial_capital=100000, process_orders_on_close=true, pyramiding=1)
+isShort = input.bool(false, "Short")
+nearRelative = input.bool(true, "Relative barrier nearer")
+dist = input.int(1000, "Relative whole ticks")
+if bar_index % 31 == 0 and strategy.position_size == 0
+    strategy.entry("E", isShort ? strategy.short : strategy.long, qty=1)
+if bar_index % 31 == 1 and strategy.position_size != 0
+    basis = strategy.position_avg_price
+    direction = isShort ? -1 : 1
+    absoluteDistance = nearRelative ? 2 * dist : dist - 1
+    if dist > 0 and absoluteDistance > 0
+        near = math.min(dist, absoluteDistance)
+        if math.abs(close - basis) < near * syminfo.mintick
+            strategy.exit("T", "E", profit=dist, loss=dist, limit=math.round_to_mintick(basis + direction * absoluteDistance * syminfo.mintick), stop=math.round_to_mintick(basis - direction * absoluteDistance * syminfo.mintick))
+plot(strategy.position_size)

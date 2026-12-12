@@ -1,0 +1,164 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_indicator_library.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_active_indicators.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_indicator_controls.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
+
+Finder keyed(String key) => find.byKey(ValueKey(key));
+
+PineWorkspaceScript script(String id,
+        {bool enabled = true, bool strategy = false}) =>
+    PineWorkspaceScript(
+      id: id,
+      title: id.toUpperCase(),
+      kind: strategy ? PineLaneKind.strategy : PineLaneKind.indicator,
+      source: 'local source for $id',
+      enabled: enabled,
+      inputs: const {'Length': 12},
+    );
+
+void main() {
+  test('indicator swaps only occupy indicator slots and preserve source', () {
+    final a = script('ema');
+    final b = script('rsi');
+    final strategy = script('backtest', strategy: true);
+    final initial = PineWorkspaceSnapshot([a, strategy, b]);
+    final ordered = changePreview34Indicator(
+        initial, b.id, Preview34IndicatorAction.earlier);
+    expect(ordered.scripts, [b, strategy, a]);
+    expect(
+        changePreview34Indicator(
+            initial, strategy.id, Preview34IndicatorAction.delete),
+        same(initial));
+    final hidden =
+        changePreview34Indicator(ordered, b.id, Preview34IndicatorAction.hide);
+    expect(hidden.enabled, [strategy, a]);
+    expect(hidden.scripts.first.source, b.source);
+    expect(hidden.scripts.first.inputs, b.inputs);
+    expect(initial.scripts, [a, strategy, b]);
+  });
+
+  test('indicator manager cannot exceed cap; viewport does not enlarge replay',
+      () {
+    final initial = PineWorkspaceSnapshot([
+      for (var i = 0; i < PineWorkspaceSnapshot.maxEnabled; i++)
+        script('active_$i'),
+      script('hidden', enabled: false),
+    ]);
+    expect(
+        () => changePreview34Indicator(
+            initial, 'hidden', Preview34IndicatorAction.show),
+        throwsArgumentError);
+    double? h(double pixels, {bool replay = false}) =>
+        preview34StudyHeightFor(pixels,
+            replay: replay, setting: Preview34StudyHeight.expanded);
+    expect(h(double.infinity), isNull);
+    expect(h(219), isNull);
+    expect(h(220), 92);
+    expect(h(400), 174);
+    expect(h(400, replay: true), 57);
+  });
+
+  testWidgets('indicator sheet stages edits until Apply; Cancel discards',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final initial = PineWorkspaceSnapshot([script('ema'), script('rsi')]);
+    Preview34IndicatorChanges? result;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+      builder: (context) => PreviewAction(
+        key: const Key('open-manager'),
+        label: 'Open manager',
+        showLabel: true,
+        onPressed: () async {
+          result = await showPreviewPanel<Preview34IndicatorChanges>(
+              context,
+              'Manager',
+              Preview34ActiveIndicators(
+                workspace: initial,
+                height: Preview34StudyHeight.compact,
+              ));
+        },
+      ),
+    ))));
+    final open = keyed('open-manager');
+    final apply = keyed('preview34-apply-indicator-changes');
+    final cancel = keyed('preview34-cancel-indicator-changes');
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('preview34-indicator-delete-ema'));
+    await tester.ensureVisible(cancel);
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(result, isNull);
+    expect(initial.enabled.map((item) => item.id), ['ema', 'rsi']);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('preview34-indicator-earlier-rsi'));
+    await tester.pump();
+    await tester.tap(keyed('preview34-indicator-hide-ema'));
+    await tester.pump();
+    await tester.tap(keyed('preview34-study-height-expanded'));
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    expect(result?.height, Preview34StudyHeight.expanded);
+    expect(result?.workspace.scripts.map((item) => item.id), ['rsi', 'ema']);
+    expect(result?.workspace.enabled.single.id, 'rsi');
+    expect(tester.takeException(), isNull);
+  });
+
+  test('public sources and input bindings cannot evade workspace limits', () {
+    final ema = preview34Indicators.first;
+    expect(ema.bind({'Length': 8}).inputs, {'Length': 8});
+    expect(ema.bind({'Length': 8}).source, ema.bind({'Length': 20}).source);
+    expect(ema.inputs.single.parse('١٢'), 12);
+    expect(ema.inputs.single.parse('۱۲'), 12);
+    expect(ema.inputs.single.parse('8.0'), isNull);
+    expect(ema.inputs.single.parse('8e0'), isNull);
+    expect(() => ema.bind({'Length': 251}), throwsArgumentError);
+    expect(() => ema.bind({'Length': 8.0}), throwsArgumentError);
+    for (final indicator
+        in preview34Indicators.where((entry) => !entry.attachable)) {
+      expect(() => indicator.bind({}), throwsArgumentError);
+    }
+  });
+
+  testWidgets('search, favorite filter, and validated chart settings',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+      body: SingleChildScrollView(
+          child:
+              Preview34IndicatorLibrary(workspace: PineWorkspaceSnapshot([]))),
+    )));
+    await tester.enterText(find.byType(TextField), 'EMA');
+    await tester.pump();
+    expect(keyed('preview34-indicator-rsi'), findsNothing);
+    await tester.tap(keyed('preview34-favorite-ema'));
+    await tester.pump();
+    await tester.tap(keyed('preview34-indicator-favorites'));
+    await tester.pump();
+    expect(keyed('preview34-indicator-ema'), findsOneWidget);
+    await tester.tap(keyed('preview34-indicator-ema'));
+    await tester.pumpAndSettle();
+    final length = keyed('preview34-indicator-input-Length');
+    await tester.enterText(length, '0');
+    await tester.tap(keyed('preview34-indicator-add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a value within the shown range.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

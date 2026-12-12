@@ -1,0 +1,429 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../chart/chart_viewport.dart';
+import '../data/tradelab_data.dart';
+import 'pine_chart_adapter.dart';
+import 'pine_chart_overlay.dart';
+import 'pine_replay_playback.dart';
+import 'pine_workspace.dart';
+import 'pine_viewport_gesture_pane.dart';
+import 'pine_viewport_witness_chrome.dart';
+
+/// Diagnostic chart for the isolated editor. This is not the production chart
+/// and does not register a route or provider. Navigation is explicit QA opt-in.
+final class PineWorkspaceChart extends StatelessWidget {
+  const PineWorkspaceChart({
+    super.key,
+    required this.lanes,
+    this.historicalCandles = const [],
+    this.fillAvailableSpace = false,
+    this.navigationWitness = false,
+    this.drawingWitness = false,
+    this.fullWitnessLabel,
+    this.closeLine = false,
+  })  : hiddenReplayPlotKeys = const {},
+        playback = null,
+        supplied = const [];
+  const PineWorkspaceChart.replay({
+    super.key,
+    required this.playback,
+    required this.supplied,
+    this.hiddenReplayPlotKeys = const {},
+    this.fillAvailableSpace = false,
+    this.navigationWitness = false,
+    this.drawingWitness = false,
+    this.fullWitnessLabel,
+    this.closeLine = false,
+  })  : lanes = const [],
+        historicalCandles = const [];
+
+  /// Use the parent's bounded height in the integrated isolated experience.
+  /// Legacy list/form witnesses retain their fixed height.
+  final bool fillAvailableSpace;
+
+  /// Confirmed provider candle snapshot before a script has been applied.
+  final List<PineChartCandle> historicalCandles;
+  final bool navigationWitness;
+  final bool drawingWitness;
+  final bool closeLine;
+
+  /// Explicit preview chrome only. No symbol lookup or source substitution.
+  final String? fullWitnessLabel;
+  final List<PineWorkspaceLane> lanes;
+  final PineReplayPlaybackFrame? playback;
+  final List<PineChartCandle> supplied;
+
+  /// Optional isolated studies consume these same authenticated results in
+  /// their own units. All pre-existing chart callers leave the set empty.
+  final Set<String> hiddenReplayPlotKeys;
+
+  @override
+  Widget build(BuildContext context) {
+    final runs = [
+      for (final lane in lanes)
+        if (lane.run != null) lane.run!,
+    ];
+    final replay = playback;
+    final Iterable<PineChartCandle> revealed;
+    final List<String> scriptKeys;
+    if (replay != null) {
+      if (replay.cursor <= 0 || replay.cursor > supplied.length) {
+        return const SizedBox.shrink();
+      }
+      if (supplied[replay.cursor - 1].closeUtcMs !=
+              replay.frame['time_close'] ||
+          !supplied[replay.cursor - 1].confirmed) {
+        return const Text('لا يطابق موضع Replay بيانات الشارت');
+      }
+      // Each overlay and gesture sees exactly the same validated prefix.
+      // Construct a new snapshot when Replay presents a different cursor.
+      try {
+        revealed = PineChartPrefix.freeze(supplied.take(replay.cursor));
+      } on FormatException {
+        return const Text('لا يطابق موضع Replay بيانات الشارت');
+      }
+      scriptKeys = replay.drawings.keys.where((key) => !hiddenReplayPlotKeys.contains(key)).toList(growable: false);
+    } else if (runs.isEmpty) {
+      if (historicalCandles.isEmpty) return const SizedBox.shrink();
+      try {
+        revealed = PineChartPrefix.freeze(historicalCandles);
+      } on FormatException {
+        return const Text('تعذّر ترتيب بيانات الشارت');
+      }
+      scriptKeys = const [];
+    } else {
+      final first = runs.first;
+      for (final run in runs.skip(1)) {
+        if (run.symbol != first.symbol ||
+            run.timeframe != first.timeframe ||
+            run.revealed.length != first.revealed.length) {
+          return const Text('لا يمكن عرض نتائج من سياقات مختلفة');
+        }
+        for (var i = 0; i < run.revealed.length; i++) {
+          if (!identical(run.revealed[i], first.revealed[i])) {
+            return const Text('لا يمكن عرض نتائج من سياقات مختلفة');
+          }
+        }
+      }
+      revealed = first.revealed;
+      scriptKeys = const [];
+    }
+    final candles = List<TradeCandle>.unmodifiable(
+      revealed.map((row) => row.candle),
+    );
+    final colors = Theme.of(context).colorScheme;
+    final enhanced = navigationWitness && fullWitnessLabel != null;
+    final fixedHeight = enhanced ? 300.0 : 168.0;
+    final volumes = enhanced &&
+            candles.every(
+              (candle) =>
+                  candle.sourceVolume != null &&
+                  candle.sourceVolume!.isFinite &&
+                  candle.sourceVolume! >= 0,
+            )
+        ? candles.map((candle) => candle.sourceVolume!).toList(growable: false)
+        : null;
+    final style = enhanced
+        ? PineViewportWitnessStyle(
+            calendarGrid: true,
+            fling: true,
+            editDrawings: drawingWitness,
+            reserveCompactLegend: fillAvailableSpace,
+            fitPriceLabels: fillAvailableSpace,
+            chrome: PineViewportWitnessChrome(
+              title: fullWitnessLabel!,
+              volumeUnit: '',
+              revealedVolumes: volumes,
+              // The runtime does not claim quote precision for imported matches.
+              // Let Android's installed system font perform Latin/Arabic fallback.
+              axisFontFamily: 'sans-serif',
+            ),
+          )
+        : null;
+    return Semantics(
+      label:
+          'شارت Pine التجريبي، ${candles.length} شمعة و${replay == null ? runs.length : scriptKeys.length} مسار',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final height = fillAvailableSpace && constraints.hasBoundedHeight
+              ? constraints.maxHeight
+              : fixedHeight;
+          if (!width.isFinite || width < 16 || height < 16 || candles.isEmpty) {
+            return const SizedBox.shrink();
+          }
+          final viewport = ChartViewport(
+            barWidth: (width / (candles.length + 1)).clamp(6.0, 18.0),
+            rightMarginBars: 0.5,
+          );
+          final scale = ChartPriceScale.visible(
+            candles,
+            viewport,
+            width,
+            height,
+          );
+          Widget plot(
+            ChartViewport viewport,
+            ChartPriceScale scale,
+            Size plotSize,
+          ) {
+            try {
+              final paintedCandles = CustomPaint(
+                painter: closeLine
+                    ? _CloseLine(candles, viewport, scale, colors.primary)
+                    : PineWorkspaceCandlePainter(
+                        candles,
+                        viewport,
+                        scale,
+                        enhanced
+                            ? PineViewportWitnessChrome.up
+                            : const Color(0xff00897b),
+                        enhanced
+                            ? PineViewportWitnessChrome.down
+                            : const Color(0xffe53935),
+                        nativeRaster: navigationWitness,
+                        devicePixelRatio:
+                            MediaQuery.devicePixelRatioOf(context),
+                      ),
+              );
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (enhanced)
+                    paintedCandles
+                  else
+                    ColoredBox(
+                      color: colors.surfaceContainerLowest,
+                      child: paintedCandles,
+                    ),
+                  for (final run in runs)
+                    PineChartOverlay(
+                      frame: run.project(viewport, scale, plotSize.width),
+                    ),
+                  if (replay != null)
+                    for (final key in scriptKeys)
+                      PineChartOverlay(
+                        showSingleConfirmedSample: fillAvailableSpace,
+                        frame: PineChartFrame.projectPlayback(
+                          playback: replay,
+                          scriptKey: key,
+                          revealed: revealed,
+                          viewport: viewport,
+                          priceScale: scale,
+                          plotWidth: plotSize.width,
+                        ),
+                      ),
+                ],
+              );
+            } on FormatException {
+              return const Text('تعذّر عرض نتائج هذا السياق');
+            }
+          }
+
+          if (navigationWitness) {
+            final pane = PineViewportGesturePane(
+              witnessStyle: style,
+              seriesIdentity: enhanced ? fullWitnessLabel : null,
+              candles: candles,
+              drawingWitness: drawingWitness,
+              revealedOpenUtcMs: List<int>.unmodifiable(
+                revealed.map((row) => row.openUtcMs),
+              ),
+              plot: plot,
+            );
+            return SizedBox(
+              height: height,
+              child: enhanced
+                  ? ColoredBox(
+                      color: colors.surfaceContainerLowest,
+                      child: pane,
+                    )
+                  : pane,
+            );
+          }
+          return SizedBox(
+            height: height,
+            child: plot(viewport, scale, Size(width, height)),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Candle-only painter shared by the opt-in workspace and native raster QA.
+/// A presentation-only series. Its inputs are the same already revealed,
+/// verified bars consumed by the candle and Pine overlay painters.
+final class _CloseLine extends CustomPainter {
+  const _CloseLine(this.bars, this.viewport, this.scale, this.ink);
+  final List<TradeCandle> bars;
+  final ChartViewport viewport;
+  final ChartPriceScale scale;
+  final Color ink;
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || bars.isEmpty) return;
+    final (first, end) = viewport.visibleIndices(
+        plotWidth: size.width, candleCount: bars.length, overdraw: 1);
+    final path = Path();
+    var started = false;
+    for (var i = first; i < end; i++) {
+      final x = viewport.chartX(
+          index: i, plotWidth: size.width, candleCount: bars.length);
+      final y = scale.y(bars[i].close);
+      if (!x.isFinite || !y.isFinite) {
+        started = false;
+        continue;
+      }
+      if (started) {
+        path.lineTo(x, y);
+      } else {
+        path.moveTo(x, y);
+        started = true;
+      }
+    }
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.drawPath(
+        path,
+        Paint()
+          ..color = ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _CloseLine old) =>
+      old.bars != bars ||
+      old.viewport != viewport ||
+      old.scale != scale ||
+      old.ink != ink;
+}
+
+final class PineWorkspaceCandlePainter extends CustomPainter {
+  const PineWorkspaceCandlePainter(
+    this.candles,
+    this.viewport,
+    this.scale,
+    this.up,
+    this.down, {
+    this.nativeRaster = false,
+    this.devicePixelRatio = 1,
+    this.nativeLowerWickFloor = false,
+  });
+  final List<TradeCandle> candles;
+  final ChartViewport viewport;
+  final ChartPriceScale scale;
+  final Color up, down;
+  final bool nativeRaster;
+  final double devicePixelRatio;
+
+  /// Explicit isolated raster witness; no effect without nativeRaster.
+  final bool nativeLowerWickFloor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final paint = Paint()..strokeWidth = 1;
+    final halfBody = math.max(0.5, viewport.barWidth * 0.3);
+    final (start, end) = viewport.visibleIndices(
+      plotWidth: size.width,
+      candleCount: candles.length,
+      overdraw: 1,
+    );
+    final y = scale.prepareYForFrame();
+    for (var index = start; index < end; index++) {
+      final candle = candles[index];
+      final x = viewport.chartX(
+        index: index,
+        plotWidth: size.width,
+        candleCount: candles.length,
+      );
+      final open = y(candle.open), close = y(candle.close);
+      final highY = y(candle.high), lowY = y(candle.low);
+      if (!x.isFinite ||
+          !open.isFinite ||
+          !close.isFinite ||
+          !highY.isFinite ||
+          !lowY.isFinite) {
+        continue;
+      }
+      final top = math.min(open, close);
+      final rising = candle.close >= candle.open;
+      if (nativeRaster && devicePixelRatio.isFinite && devicePixelRatio > 0) {
+        // Raster snapping is display-only. Keep the same price/time transform
+        // for drawing anchors, Replay, overlays and crosshair navigation.
+        final dpr = devicePixelRatio;
+        final column = (x * dpr).floorToDouble();
+        final slot = viewport.barWidth * dpr;
+        final pixels = math.max(
+          1.0,
+          math.min(
+            math.max(1.0, slot.floorToDouble() - 1),
+            (slot * .83).roundToDouble(),
+          ),
+        );
+        final left = column - ((pixels - 1) / 2).floorToDouble();
+        final wickTop = math.min(highY, lowY);
+        final wickBottom = math.max(highY, lowY);
+        final high = (wickTop * dpr).roundToDouble();
+        // The fit is in physical pixel edges. Keep an optional conservative
+        // bottom row for the isolated witness, without changing the body,
+        // top wick, viewport, or the production rendering path.
+        final low = nativeLowerWickFloor
+            ? (wickBottom * dpr).floorToDouble()
+            : (wickBottom * dpr).roundToDouble();
+        final bodyTop = (top * dpr).roundToDouble();
+        final bodyEnd = (math.max(open, close) * dpr).roundToDouble();
+        paint.color =
+            rising ? const Color(0xff089981) : const Color(0xfff23645);
+        canvas.drawRect(
+          Rect.fromLTRB(
+            column / dpr,
+            high / dpr,
+            (column + 1) / dpr,
+            math.max(high + 1, low + 1) / dpr,
+          ),
+          paint,
+        );
+        canvas.drawRect(
+          Rect.fromLTRB(
+            left / dpr,
+            bodyTop / dpr,
+            (left + pixels) / dpr,
+            math.max(bodyTop + 1, bodyEnd + 1) / dpr,
+          ),
+          paint,
+        );
+        continue;
+      }
+      paint.color = rising ? up : down;
+      canvas.drawLine(Offset(x, highY), Offset(x, lowY), paint);
+      canvas.drawRect(
+        Rect.fromLTRB(
+          x - halfBody,
+          top,
+          x + halfBody,
+          math.max(top + 1, math.max(open, close)),
+        ),
+        paint,
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant PineWorkspaceCandlePainter oldDelegate) =>
+      !identical(candles, oldDelegate.candles) ||
+      viewport != oldDelegate.viewport ||
+      scale != oldDelegate.scale ||
+      up != oldDelegate.up ||
+      down != oldDelegate.down ||
+      nativeRaster != oldDelegate.nativeRaster ||
+      nativeLowerWickFloor != oldDelegate.nativeLowerWickFloor ||
+      devicePixelRatio != oldDelegate.devicePixelRatio;
+}

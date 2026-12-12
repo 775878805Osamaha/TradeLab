@@ -11,12 +11,16 @@ enum WatchlistSort { sourceOrder, alphabetical, favoritesFirst }
 /// One device-local watchlist shared by Markets and the chart symbol search.
 /// It persists preferences, never market data or broker credentials.
 class WatchlistController extends ChangeNotifier {
-  WatchlistController({FlutterSecureStorage storage = const FlutterSecureStorage()})
-      : _storage = storage;
+  WatchlistController({
+    FlutterSecureStorage storage = const FlutterSecureStorage(),
+    String preferenceKey = storageKey,
+  }) : _storage = storage,
+       _preferenceKey = preferenceKey;
 
   static const storageKey = 'tradelab-watchlist-v1';
   static const _defaults = {'XAUUSD', 'EURUSD'};
   final FlutterSecureStorage _storage;
+  final String _preferenceKey;
   final Set<String> _favorites = {..._defaults};
   WatchlistSort _sort = WatchlistSort.sourceOrder;
   int _revision = 0;
@@ -31,7 +35,7 @@ class WatchlistController extends ChangeNotifier {
   Future<void> load() async {
     final revision = _revision;
     try {
-      final raw = await _storage.read(key: storageKey);
+      final raw = await _storage.read(key: _preferenceKey);
       if (_disposed || revision != _revision || raw == null) return;
       final decoded = jsonDecode(raw);
       if (decoded is! Map || decoded['version'] != 1) return;
@@ -43,8 +47,10 @@ class WatchlistController extends ChangeNotifier {
           ..addAll(names.whereType<String>().where(allowed.contains));
       }
       final savedSort = decoded['sort'];
-      _sort = WatchlistSort.values.firstWhere((s) => s.name == savedSort,
-        orElse: () => WatchlistSort.sourceOrder);
+      _sort = WatchlistSort.values.firstWhere(
+        (s) => s.name == savedSort,
+        orElse: () => WatchlistSort.sourceOrder,
+      );
       notifyListeners();
     } catch (_) {
       // Default preferences remain usable without device storage.
@@ -65,11 +71,14 @@ class WatchlistController extends ChangeNotifier {
 
   void _changed() {
     _revision++;
-    final snapshot = jsonEncode({'version': 1,
-      'favorites': _favorites.toList(), 'sort': _sort.name});
+    final snapshot = jsonEncode({
+      'version': 1,
+      'favorites': _favorites.toList(),
+      'sort': _sort.name,
+    });
     _writes = _writes.then((_) async {
       try {
-        await _storage.write(key: storageKey, value: snapshot);
+        await _storage.write(key: _preferenceKey, value: snapshot);
       } catch (_) {
         // A failed write cannot poison later updates.
       }
@@ -77,23 +86,31 @@ class WatchlistController extends ChangeNotifier {
     notifyListeners();
   }
 
-  List<TradeSymbol> visible({String query = '', InstrumentKind? category,
-      bool favoritesOnly = false}) {
+  List<TradeSymbol> visible({
+    String query = '',
+    InstrumentKind? category,
+    bool favoritesOnly = false,
+  }) {
     final needle = query.trim().toLowerCase();
-    final result = tradeSymbols.where((s) =>
-      (category == null || s.kind == category) &&
-      (!favoritesOnly || isFavorite(s.code)) &&
-      (s.code.toLowerCase().contains(needle) ||
-       s.title.toLowerCase().contains(needle))).toList();
+    final result = tradeSymbols
+        .where(
+          (s) =>
+              (category == null || s.kind == category) &&
+              (!favoritesOnly || isFavorite(s.code)) &&
+              (s.code.toLowerCase().contains(needle) ||
+                  s.title.toLowerCase().contains(needle)),
+        )
+        .toList();
     if (_sort == WatchlistSort.alphabetical) {
       result.sort((a, b) => a.code.compareTo(b.code));
     } else if (_sort == WatchlistSort.favoritesFirst) {
       // Stable original instrument ordering within each group.
       result.sort((a, b) {
-        final priority = (isFavorite(b.code) ? 1 : 0) -
-            (isFavorite(a.code) ? 1 : 0);
-        return priority != 0 ? priority :
-            tradeSymbols.indexOf(a).compareTo(tradeSymbols.indexOf(b));
+        final priority =
+            (isFavorite(b.code) ? 1 : 0) - (isFavorite(a.code) ? 1 : 0);
+        return priority != 0
+            ? priority
+            : tradeSymbols.indexOf(a).compareTo(tradeSymbols.indexOf(b));
       });
     }
     return result;

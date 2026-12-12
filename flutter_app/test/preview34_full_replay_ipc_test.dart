@@ -1,0 +1,260 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_full_replay_ipc.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_replay_diagnostic.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
+
+void main() {
+  test('diagnostic has a bounded chronological allowlist and no raw errors',
+      () {
+    final trace = PreviewReplayDiagnostic(PreviewReplayDiagnosticHost.android);
+    trace.add(
+      PreviewReplayDiagnosticOperation.launch,
+      PreviewReplayDiagnosticOutcome.failed,
+      stage: PreviewReplayStage.fromAndroid('/data/user/0/private/runtime'),
+    );
+    final fresh = jsonDecode(trace.toJson(workerPssKib: -1)) as Map;
+    expect(fresh['worker_pss_kib'], isNull);
+    expect(fresh['events'], [
+      {'operation': 'launch', 'outcome': 'failed', 'stage': 'workerBootstrap'}
+    ]);
+    expect(trace.toJson(), isNot(contains('/data/')));
+    for (var i = 0; i < PreviewReplayDiagnostic.maxEvents; i++) {
+      trace.add(PreviewReplayDiagnosticOperation.seek,
+          PreviewReplayDiagnosticOutcome.acknowledged);
+    }
+    trace.add(PreviewReplayDiagnosticOperation.cancel,
+        PreviewReplayDiagnosticOutcome.started);
+    final complete = jsonDecode(trace.toJson(workerPssKib: 32000)) as Map;
+    expect(complete['truncated'], isTrue);
+    expect(complete['worker_pss_kib'], 32000);
+    final events = complete['events'] as List;
+    expect(events, hasLength(PreviewReplayDiagnostic.maxEvents));
+    expect(events.first, {'operation': 'seek', 'outcome': 'acknowledged'});
+    expect(events.last, {'operation': 'cancel', 'outcome': 'started'});
+    expect(
+        PreviewReplayDiagnostic(PreviewReplayDiagnosticHost.linux)
+            .toJson(workerPssKib: 32000),
+        contains('"worker_pss_kib":null'));
+  });
+
+  test('Replay failure exposes only an allowlisted public stage', () {
+    expect(PreviewReplayStage.fromAndroid('python_import'),
+        PreviewReplayStage.pythonImport);
+    expect(PreviewReplayStage.fromAndroid('worker_workspace'),
+        PreviewReplayStage.workerWorkspace);
+    expect(PreviewReplayStage.fromAndroid('/private/runtime.txt'),
+        PreviewReplayStage.workerBootstrap);
+    expect(PreviewReplayStage.fromAndroid({'stage': 'native_library'}),
+        PreviewReplayStage.workerBootstrap);
+    expect(
+        PreviewReplayFailure(PreviewReplayStage.fromAndroid('owner-token'))
+            .toString(),
+        'PreviewReplayFailure(workerBootstrap)');
+  });
+
+  test('preflight distinguishes fixed install gates without echoing inputs',
+      () {
+    expect(PreviewReplayStage.androidPreflightFailure('ready'), isNull);
+    for (final (wire, expected) in [
+      ('channel_closed', PreviewReplayStage.channelClosed),
+      ('app_identity', PreviewReplayStage.appIdentity),
+      ('android_api', PreviewReplayStage.androidApi),
+      ('android_abi', PreviewReplayStage.androidAbi),
+      ('packaged_jni', PreviewReplayStage.packagedJni),
+      ('service_manifest', PreviewReplayStage.serviceManifest),
+    ]) {
+      expect(PreviewReplayStage.androidPreflightFailure(wire), expected);
+      expect(PreviewReplayStage.fromAndroid(wire), expected);
+    }
+    expect(PreviewReplayStage.androidPreflightFailure({'ready': true}),
+        PreviewReplayStage.availability);
+    expect(PreviewReplayStage.androidPreflightFailure('/private/device/lib'),
+        PreviewReplayStage.availability);
+    expect(PreviewReplayStage.fromAndroid('ready'),
+        PreviewReplayStage.workerBootstrap);
+  });
+
+  test('only an operation cancellation has the fixed cancelled stage', () {
+    expect(
+        PreviewReplayStage.rejectedRequest(
+            PreviewReplayStage.indexPrepare, 'cancelled'),
+        PreviewReplayStage.cancelled);
+    expect(
+        PreviewReplayStage.rejectedRequest(
+            PreviewReplayStage.sessionOpen, 'cancelled'),
+        PreviewReplayStage.sessionOpen);
+    expect(
+        PreviewReplayStage.rejectedRequest(
+            PreviewReplayStage.seek, 'untrusted diagnostic'),
+        PreviewReplayStage.seek);
+  });
+
+  test('bounded projection refuses a mislabeled cursor, NaN and future bars',
+      () {
+    Map<String, dynamic> at(int cursor, int first, {num price = 100}) => {
+          'cursor': cursor,
+          'rows': [
+            [first, price, 101, 99, 100, 1]
+          ],
+          'synthetic_plot': 500.0,
+          'rejected_anchors': 0,
+        };
+    expect(PreviewFullReplayFrame.decode(at(1, 0), 1).candles.single.closeUtcMs,
+        60000);
+    expect(() => PreviewFullReplayFrame.decode(at(1, 60000), 1),
+        throwsFormatException);
+    expect(() => PreviewFullReplayFrame.decode(at(1, 0), 0),
+        throwsFormatException);
+    expect(() => PreviewFullReplayFrame.decode(at(1, 0, price: double.nan), 1),
+        throwsFormatException);
+  });
+
+  testWidgets(
+      'isolated chart enters real stdio Replay and reveals a bounded prefix',
+      (tester) async {
+    if (!PreviewFullReplayClient.enabled) return;
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(symbols.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Preview34ChartScreen(
+      active: true,
+      symbols: symbols,
+      onAccount: () {},
+      onImmersive: (_) {},
+      loadMarket: (_, __) async =>
+          throw StateError('network disabled for test'),
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preview34-chart-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preview34-full-context-option')));
+    // The connecting spinner cannot settle before real process output.
+    // Pump only the route transition; drain asynchronously below.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 420));
+
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 1500; i++) {
+        if (done()) return;
+        await tester.runAsync(() => Future<void>.delayed(
+              const Duration(milliseconds: 20),
+            ));
+        await tester.pump(const Duration(milliseconds: 30));
+      }
+      fail('Expected Dart/Flutter subprocess state not reached');
+    }
+
+    const seek = Key('preview34-full-context-seek');
+    await until(() => find.byKey(seek).evaluate().isNotEmpty);
+    // The host subprocess is not an Android process sample source.
+    expect(
+      find.byKey(const Key('preview34-full-context-worker-pss')),
+      findsNothing,
+    );
+    final slider = find.byKey(const Key('preview34-full-context-position'));
+    await until(() => tester.widget<Slider>(slider).onChanged != null);
+    tester.widget<Slider>(slider).onChanged!(129);
+    await tester.pump();
+    await tester.tap(find.byKey(seek));
+    await tester.pump();
+    await until(() => find.byType(PineWorkspaceChart).evaluate().isNotEmpty);
+    final chart =
+        tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+    expect(chart.historicalCandles.length, 128);
+    expect(chart.historicalCandles.last.closeUtcMs, 129 * 60000);
+    // A frame paints while its bookmark fsync is still completing. The slider
+    // is not enabled until the acknowledgement, even though candles exist.
+    await until(() => tester.widget<Slider>(slider).onChanged != null);
+    tester.widget<Slider>(slider).onChanged!(1);
+    await tester.pump();
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    await tester.tap(find.byKey(seek));
+    await tester.pump();
+    await until(() => find.byType(PineWorkspaceChart).evaluate().isNotEmpty);
+    expect(
+        tester
+            .widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+            .historicalCandles
+            .single
+            .closeUtcMs,
+        60000);
+    if (const String.fromEnvironment('TRADELAB_SYNTH_REPLAY_STATE')
+        .isNotEmpty) {
+      final restart = find.byKey(const Key('preview34-full-context-restart'));
+      await until(() =>
+          restart.evaluate().isNotEmpty &&
+          tester.widget<PreviewAction>(restart).onPressed != null);
+      await tester.ensureVisible(restart);
+      await tester.tap(restart);
+      await tester.pump();
+      expect(find.byType(PineWorkspaceChart), findsNothing);
+      final resume = find.byKey(const Key('preview34-full-context-resume'));
+      await until(() =>
+          resume.evaluate().isNotEmpty &&
+          tester.widget<PreviewAction>(resume).onPressed != null);
+      expect(find.byType(PineWorkspaceChart), findsNothing);
+      expect(tester.widget<PreviewAction>(resume).label, 'Resume at 1');
+      await tester.tap(resume);
+      await tester.pump();
+      await until(() => find.byType(PineWorkspaceChart).evaluate().isNotEmpty);
+      expect(
+          tester
+              .widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+              .historicalCandles
+              .single
+              .closeUtcMs,
+          60000);
+      await until(
+          () => tester.widget<PreviewAction>(restart).onPressed != null);
+    }
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? clipboard;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    expect(clipboard, isNull);
+    final copy =
+        find.byKey(const Key('preview34-full-context-copy-diagnostic'));
+    await tester.ensureVisible(copy);
+    await tester.tap(copy);
+    await until(() => clipboard != null);
+    final exported = jsonDecode(clipboard!) as Map;
+    expect(exported['host'], 'linux');
+    expect(exported['worker_pss_kib'], isNull);
+    final events = exported['events'] as List;
+    expect(
+      events.any((entry) =>
+          entry is Map &&
+          entry['operation'] == 'seek' &&
+          entry['outcome'] == 'acknowledged'),
+      isTrue,
+      reason: 'A successful seek must be present in the exported JSON',
+    );
+    expect(clipboard, isNot(contains('cursor')));
+    expect(clipboard, isNot(contains('rows')));
+    expect(clipboard, isNot(contains(PreviewFullReplayClient.root)));
+    await tester.tap(find.byKey(const Key('preview34-full-context-exit')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 150)));
+    // Settle the bounded worker-reap grace period on the widget fake clock.
+    // Giving process I/O wall time alone does not advance this timer.
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.byKey(const Key('preview34-full-context-pane')), findsNothing);
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+  });
+}

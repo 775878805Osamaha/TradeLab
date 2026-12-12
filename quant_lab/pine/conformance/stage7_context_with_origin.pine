@@ -1,0 +1,24 @@
+//@version=6
+indicator("TradeLab S7 native warmup contexts", overlay=false)
+int part=input.int(1,"Capture part",minval=1,maxval=2)
+int a=part==1?timestamp("1 Jan 2025 23:00 +0000"):timestamp("1 Jul 2025 00:00 +0000")
+int z=part==1?timestamp("1 Jul 2025 00:00 +0000"):timestamp("20 Jan 2026 22:00 +0000")
+var int origin=time
+fmt(float n)=>na(n)?"na":str.tostring(n,"0.###############")
+row(string tag, int o, int c, float op, float hi, float lo, float cl, float v)=>"TV6CTX|"+tag+"|"+str.tostring(time)+"|"+str.tostring(o)+"|"+str.tostring(c)+"|"+fmt(op)+"|"+fmt(hi)+"|"+fmt(lo)+"|"+fmt(cl)+"|"+fmt(v)
+[ho,hc,hop,hhi,hlo,hcl,hv]=request.security("TVC:GOLD","120",[time,time_close,open,high,low,close,volume],gaps=barmerge.gaps_on,lookahead=barmerge.lookahead_off)
+var int n=0
+var int m=0
+var bool done=false
+if barstate.isconfirmed and time>=a and time<z
+    if n==0
+        log.info("TV6CTX|META|"+syminfo.tickerid+"|"+timeframe.period+"|"+syminfo.timezone+"|"+syminfo.session+"|"+fmt(syminfo.mintick)+"|"+fmt(syminfo.pointvalue))
+        log.info("TV6CTX|ORIGIN|"+str.tostring(origin)+"|"+str.tostring(bar_index)+"|"+str.tostring(part))
+    n+=1
+    log.info(row("CHART",time,time_close,open,high,low,close,volume))
+    if syminfo.tickerid=="TVC:GOLD" and not na(ho)
+        m+=1
+        log.info(row("GOLD120",ho,hc,hop,hhi,hlo,hcl,hv))
+if barstate.isconfirmed and time>=z and not done
+    done:=true
+    log.info("TV6CTX|END|"+str.tostring(n)+"|"+str.tostring(m)+"|"+str.tostring(a)+"|"+str.tostring(z))

@@ -1,0 +1,32 @@
+//@version=6
+// Historical two-limit reservations on BINANCE:BTCUSDT 5m, UTC.
+strategy("TradeLab Stage 18 | Two exit reservations", overlay=true, initial_capital=1000000, process_orders_on_close=true, pyramiding=1, margin_long=0, margin_short=0, commission_type=strategy.commission.percent, commission_value=0.1, slippage=3)
+int firstTime = 1796688000000
+int lane = int((time-firstTime)/300000)
+var int firstBar = na
+if time == firstTime
+    firstBar := bar_index
+tradeRow(int n, int origin) =>
+    n < 0 ? "none" : strategy.closedtrades.entry_id(n)+":"+strategy.closedtrades.exit_id(n)+":"+str.tostring(strategy.closedtrades.size(n),"#.########")+":"+str.tostring(strategy.closedtrades.entry_bar_index(n)-origin,"#")+":"+str.tostring(strategy.closedtrades.exit_bar_index(n)-origin,"#")+":"+str.tostring(strategy.closedtrades.entry_price(n),"#.########")+":"+str.tostring(strategy.closedtrades.exit_price(n),"#.########")+":"+str.tostring(strategy.closedtrades.commission(n),"#.########")
+if barstate.isconfirmed and time >= firstTime and lane <= 13
+    if lane == 0
+        strategy.entry("L", strategy.long, qty=2)
+    if lane == 1
+        strategy.exit("L-far", "L", qty=1.75, limit=47560)
+        strategy.exit("L-near", "L", qty=1.75, limit=47540)
+    if lane == 5
+        strategy.entry("S", strategy.short, qty=2)
+    if lane == 6
+        strategy.exit("S-far", "S", qty=0.75, limit=47100)
+        strategy.exit("S-near", "S", qty=1.75, limit=47100+5)
+    if lane == 8
+        strategy.entry("C", strategy.long, qty=2)
+    if lane == 9
+        strategy.exit("C-cancel", "C", qty=1.5, limit=46910)
+        strategy.exit("C-keep", "C", qty=1.5, limit=46940)
+        strategy.cancel("C-cancel")
+    if lane == 11
+        strategy.close("C")
+    int last = strategy.closedtrades-1
+    log.info("OMXRES18|"+str.tostring(lane,"#")+"|"+str.tostring(time,"#")+"|"+str.tostring(close,"#.########")+"|"+str.tostring(strategy.position_size,"#.########")+"|"+str.tostring(strategy.closedtrades,"#")+"|"+tradeRow(last-1,firstBar)+"|"+tradeRow(last,firstBar))
+plot(strategy.position_size,display=display.none)

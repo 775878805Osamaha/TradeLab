@@ -1,0 +1,1362 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../data/tradelab_data.dart';
+import '../data/market_api.dart' show MarketBar;
+import '../pine_runtime/pine_chart_adapter.dart' show PineChartCandle;
+import '../pine_runtime/pine_models.dart';
+import '../pine_runtime/pine_embedded_index_report.dart';
+import '../pine_runtime/pine_preview_diagnostics.dart';
+import '../pine_runtime/pine_replay_playback.dart';
+import '../pine_runtime/pine_workspace.dart';
+import '../pine_runtime/pine_workspace_chart.dart';
+import '../pine_runtime/pine_strategy_editor.dart';
+import 'preview_fixture.dart';
+import 'preview34_session.dart';
+import 'preview34_closed_candles.dart' show Preview34ClosedCandles;
+import 'preview34_strategy_results.dart';
+import 'preview_operation_metrics.dart';
+import 'preview_strategy_intake.dart';
+import 'preview34_private_strategy_panel.dart';
+import 'preview34_ui.dart';
+import 'preview34_symbol_picker.dart';
+import 'preview34_full_replay_ipc.dart';
+import 'preview34_full_replay_pane.dart';
+import 'preview34_indicator_library.dart';
+import 'preview34_indicator_studies.dart';
+import 'preview34_live_candles.dart' show Preview34LivePair;
+import 'preview34_live_spot.dart';
+import 'preview34_indicator_controls.dart';
+import 'preview34_active_indicators.dart';
+
+typedef PreviewMarketLoader = Future<PreviewFixture> Function(
+  TradeSymbol,
+  String,
+);
+typedef PreviewStrategyEditor = Future<PineWorkspaceScript?> Function(
+  BuildContext,
+  PineWorkspaceSnapshot,
+  PineWorkspaceScript?,
+  PineDiagnostic?,
+);
+
+/// One chart tab for candles, Pine overlays and causal Replay. Tools open
+/// sheets on top of this same tab rather than another editor/chart stack.
+class Preview34ChartScreen extends StatefulWidget {
+  const Preview34ChartScreen({
+    super.key,
+    required this.active,
+    required this.symbols,
+    required this.onAccount,
+    required this.onImmersive,
+    this.loadMarket,
+    this.openPine,
+    this.editScript,
+    this.importLocal,
+  });
+
+  final bool active;
+  final ValueNotifier<TradeSymbol?> symbols;
+  final VoidCallback onAccount;
+  final ValueChanged<bool> onImmersive;
+
+  // Injected for deterministic host acceptance, never by the Android entrypoint.
+  final PreviewMarketLoader? loadMarket;
+  final Future<Preview34PineSession> Function()? openPine;
+  final PreviewStrategyEditor? editScript;
+  final Future<PreviewFixture?> Function(PreviewPrivateStrategy)? importLocal;
+
+  @override
+  State<Preview34ChartScreen> createState() => _Preview34ChartState();
+}
+
+enum _PreviewMarketIssue { ctraderDisabled, binanceUnavailable }
+
+class _Preview34ChartState extends State<Preview34ChartScreen>
+    with WidgetsBindingObserver {
+  final _api = Preview34ClosedCandles();
+  final _metrics = PreviewOperationMetrics();
+  TradeSymbol _symbol = tradeSymbols.firstWhere(
+    (item) => item.code == 'BTCUSDT',
+  );
+  bool _closeLine = false;
+  String _interval = '5m';
+  PreviewFixture? _fixture;
+  Preview34PineSession? _native;
+  Future<Preview34PineSession>? _starting;
+  PineWorkspaceSnapshot? _workspace;
+  List<PineWorkspaceLane> _lanes = const [];
+  PineReplayPlayback? _replay;
+  Completer<void>? _indexCancel;
+  int _context = 0;
+  int _calculation = 0;
+  bool _fullSynthetic = false;
+  bool _loading = false;
+  bool _calculating = false;
+  bool _saving = false;
+  bool _immersive = false;
+  bool _advancedRecording = false;
+  Preview34StudyHeight _studyHeight = Preview34StudyHeight.compact;
+  double? _scrub;
+  Timer? _playTimer;
+  int _playSpeed = 1;
+  bool _playing = false;
+  String? _status;
+  _PreviewMarketIssue? _marketIssue;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.symbols.addListener(_chooseFromMarkets);
+    if (widget.active) unawaited(_market());
+  }
+
+  @override
+  void didUpdateWidget(covariant Preview34ChartScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.symbols != widget.symbols) {
+      oldWidget.symbols.removeListener(_chooseFromMarkets);
+      widget.symbols.addListener(_chooseFromMarkets);
+    }
+    if (oldWidget.active && !widget.active) {
+      _context++;
+      _api.cancel();
+      _invalidate();
+      _loading = false;
+      _fullSynthetic = false;
+    }
+    if (!oldWidget.active && widget.active) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.active || _loading) return;
+        if (_fixture == null) {
+          unawaited(_market());
+        } else {
+          unawaited(_evaluate());
+        }
+      });
+    }
+  }
+
+  void _chooseFromMarkets() {
+    final requested = widget.symbols.value;
+    if (requested == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.active) unawaited(_selectSymbol(requested));
+    });
+  }
+
+  PineWorkspaceSnapshot? get _activeWorkspace {
+    final privateScript = _fixture?.script;
+    return privateScript == null
+        ? _workspace
+        : PineWorkspaceSnapshot([privateScript]);
+  }
+
+  bool _current(int revision) =>
+      mounted && widget.active && revision == _context;
+
+  void _invalidate() {
+    _calculation++;
+    _calculating = false;
+    _native?.invalidate();
+    _lanes = const [];
+    _discardReplay();
+    _cancelIndex();
+  }
+
+  void _discardReplay() {
+    _stopPlaying();
+    _replay?.dispose();
+    _replay = null;
+    _scrub = null;
+  }
+
+  void _cancelIndex() {
+    final token = _indexCancel;
+    _indexCancel = null;
+    if (token != null && !token.isCompleted) token.complete();
+  }
+
+  Future<void> _selectSymbol(TradeSymbol symbol) => _market(symbol);
+
+  Future<void> _market([TradeSymbol? requested]) async {
+    final stamp = ++_context;
+    _api.cancel();
+    final symbol = requested ?? _symbol;
+    final interval = _interval;
+    // All callers, including tab reactivation and returning from synthetic
+    // Replay, go through this source decision before metrics or any loader.
+    final canLoadBinanceHistory = symbol.source == TradeSource.binance;
+    setState(() {
+      _invalidate();
+      _symbol = symbol;
+      _fixture = null;
+      _loading = canLoadBinanceHistory;
+      _marketIssue = canLoadBinanceHistory
+          ? null
+          : _PreviewMarketIssue.ctraderDisabled;
+      _status = null;
+    });
+    if (!canLoadBinanceHistory) return;
+    try {
+      final fixture = await _metrics.measure(
+        'binance_history',
+        () =>
+            widget.loadMarket?.call(symbol, interval) ??
+            preview34LoadMarket(symbol, interval, _api),
+      );
+      if (!_current(stamp)) return;
+      setState(() {
+        _fixture = fixture;
+        _loading = false;
+      });
+      await _evaluate();
+    } on Object {
+      if (!_current(stamp)) return;
+      setState(() {
+        _loading = false;
+        _marketIssue = _PreviewMarketIssue.binanceUnavailable;
+      });
+    }
+  }
+
+  static const _previewLiveSpot = bool.fromEnvironment(
+    'TRADELAB_PREVIEW_34_LIVE_SPOT',
+  );
+
+  Widget? _liveSpot(PreviewFixture? fixture) {
+    if (!_previewLiveSpot ||
+        !widget.active ||
+        widget.loadMarket != null ||
+        _loading ||
+        _replay != null ||
+        fixture == null ||
+        fixture.script != null ||
+        fixture.candles.isEmpty ||
+        fixture.symbol != 'BINANCE:${_symbol.code}' ||
+        !Preview34LivePair.supports(_symbol, _interval)) {
+      return null;
+    }
+    final pair = Preview34LivePair(_symbol, _interval);
+    final stamp = _context;
+    return Preview34LiveSpot(
+      key: ValueKey(('preview34-live-spot', stamp, _symbol.code, _interval)),
+      pair: pair,
+      onRecover: _metrics.recordBinanceSequenceRecovery,
+      initialClosed: [
+        for (final candle in fixture.candles)
+          MarketBar(candle.openUtcMs, candle.candle),
+      ],
+      onClosed: (rows) {
+        final current = _fixture;
+        if (!_current(stamp) ||
+            _replay != null ||
+            _fullSynthetic ||
+            current == null ||
+            current.script != null ||
+            rows.isEmpty ||
+            rows.last.timestamp <= current.candles.last.openUtcMs) {
+          return;
+        }
+        // This is an exchange-confirmed close, not a forming quote. Retire
+        // obsolete Pine output rather than overlaying it on a new candle window.
+        setState(() {
+          _calculation++;
+          _native?.invalidate();
+          _cancelIndex();
+          _lanes = const [];
+          _fixture = PreviewFixture(
+            current.label,
+            current.symbol,
+            current.timeframe,
+            List.unmodifiable([
+              for (final row in rows)
+                PineChartCandle(
+                  row.candle, row.timestamp, row.timestamp + pair.durationMs,
+                ),
+            ]),
+            const [],
+            null,
+          );
+        });
+        unawaited(_evaluate());
+      },
+    );
+  }
+
+  Future<Preview34PineSession> _session() {
+    if (_native case final ready?) return Future.value(ready);
+    Future<Preview34PineSession> start() async {
+      final result =
+          await (widget.openPine?.call() ?? NativePreview34PineSession.start());
+      try {
+        final workspace = await result.load();
+        if (!mounted) throw const PineCancelled();
+        _native = result;
+        _workspace = workspace;
+        return result;
+      } catch (_) {
+        await result.close();
+        rethrow;
+      } finally {
+        _starting = null;
+      }
+    }
+
+    return _starting ??= start().whenComplete(() {
+      _starting = null;
+    });
+  }
+
+  Future<void> _evaluate() async {
+    final session = _native;
+    final workspace = _activeWorkspace;
+    final fixture = _fixture;
+    if (!mounted ||
+        !widget.active ||
+        session == null ||
+        workspace == null ||
+        fixture == null ||
+        workspace.enabled.isEmpty ||
+        _replay != null) return;
+    final stamp = _context;
+    final run = ++_calculation;
+    setState(() => _calculating = true);
+    try {
+      final lanes = await _metrics.measure(
+        'pine_chart_evaluate',
+        () => session.evaluate(fixture, workspace),
+      );
+      if (!_current(stamp) || run != _calculation || _replay != null) return;
+      setState(() {
+        _lanes = lanes;
+        _status = lanes.any((lane) => lane.error != null)
+            ? 'تعذّر تشغيل بعض السكربتات. افتح Pine لعرض الخطأ.'
+            : null;
+      });
+    } on PineCancelled {
+      // A context or input change retired this generation.
+    } on Object {
+      if (_current(stamp) && run == _calculation) {
+        setState(() {
+          _lanes = const [];
+          _status = 'تعذّر تشغيل Pine لهذا السياق.';
+        });
+      }
+    } finally {
+      if (_current(stamp) && run == _calculation)
+        setState(() => _calculating = false);
+    }
+  }
+
+  Future<void> _store(PineWorkspaceSnapshot next) async {
+    final session = _native;
+    if (session == null || _saving || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await session.save(next);
+      if (!mounted) return;
+      setState(() {
+        _invalidate();
+        _workspace = next;
+        _status = null;
+      });
+      await _evaluate();
+    } on Object {
+      if (mounted) setState(() => _status = 'تعذّر حفظ مكتبة Pine المحلية.');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  PineDiagnostic? _errorFor(PineWorkspaceScript script) {
+    for (final lane in _lanes) {
+      final error = lane.error;
+      if (lane.script.id == script.id && error is PineDiagnostic) return error;
+    }
+    return null;
+  }
+
+  Future<void> _edit(PineWorkspaceScript? script) async {
+    final workspace = _workspace;
+    if (workspace == null || !mounted || _saving) return;
+    final diagnostic = script == null ? null : _errorFor(script);
+    try {
+      final edited = await (widget.editScript?.call(
+            context,
+            workspace,
+            script,
+            diagnostic,
+          ) ??
+          showPineStrategyEditor(
+            context,
+            workspace: workspace,
+            script: script,
+            diagnostic: diagnostic,
+          ));
+      if (!mounted || edited == null) return;
+      await _store(_workspace!.upsert(edited));
+    } on Object {
+      if (mounted)
+        setState(() => _status = 'تعذّر إضافة السكربت. راجع الحد أو البيانات.');
+    }
+  }
+
+  Future<void> _openBuiltInIndicators() async {
+    final workspace = _workspace;
+    if (workspace == null || !widget.active || _saving ||
+        _fixture?.script != null || _replay != null) return;
+    final stamp = _context;
+    final selected = await showPreviewPanel<PineWorkspaceScript>(
+      context,
+      previewLabel(context, 'مكتبة المؤشرات', 'Indicator library'),
+      Preview34IndicatorLibrary(workspace: workspace),
+    );
+    if (selected == null || !_current(stamp) || !widget.active || _saving ||
+        _fixture?.script != null || _replay != null) return;
+    // An editor visit can retain the managed ID but change its source.
+    // An old library sheet may never overwrite such a user script.
+    final current = _workspace!;
+    var updated = selected;
+    for (final script in current.scripts) {
+      if (script.id != selected.id) continue;
+      if (script.source != selected.source || script.kind != selected.kind ||
+          script.inputs.keys.any((key) => !selected.inputs.containsKey(key))) {
+        return;
+      }
+      // Library settings deliberately alter only the generated parameters and
+      // enable the lane. A user-assigned name is independent.
+      updated = PineWorkspaceScript(
+        id: selected.id, title: script.title, kind: selected.kind,
+        source: selected.source, enabled: selected.enabled, inputs: selected.inputs,
+      );
+    }
+    try {
+      await _store(current.upsert(updated));
+    } on ArgumentError {
+      if (mounted) {
+        setState(() => _status = previewLabel(context,
+            'بلغت حد السكربتات؛ عطّل مسارًا قبل إضافة مؤشر.',
+            'Workspace limit reached; disable a lane before adding an indicator.'));
+      }
+    }
+  }
+
+  Future<void> _manageIndicators() async {
+    final workspace = _workspace;
+    if (workspace == null || !widget.active || _saving ||
+        _fixture?.script != null || _replay != null || _fullSynthetic) return;
+    final stamp = _context;
+    final changed = await showPreviewPanel<Preview34IndicatorChanges>(
+      context,
+      previewLabel(context, 'إدارة المؤشرات', 'Manage indicators'),
+      Preview34ActiveIndicators(workspace: workspace, height: _studyHeight),
+    );
+    if (changed == null || !_current(stamp) || _saving ||
+        !identical(_workspace, workspace) ||
+        _fixture?.script != null || _replay != null || _fullSynthetic) return;
+    if (changed.height != _studyHeight) {
+      setState(() => _studyHeight = changed.height);
+    }
+    if (!identical(changed.workspace, workspace)) {
+      await _store(changed.workspace);
+    }
+  }
+
+  Future<void> _openScripts() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await _session();
+    } on Object {
+      if (mounted)
+        setState(() {
+          _saving = false;
+          _status = 'محرك Pine المحلي غير متاح.';
+        });
+      return;
+    }
+    if (!mounted || !widget.active) {
+      if (mounted) setState(() => _saving = false);
+      return;
+    }
+    setState(() => _saving = false);
+    unawaited(_evaluate());
+    final workspace = _workspace!;
+    final action = await showPreviewPanel<Object>(
+      context,
+      previewLabel(
+        context,
+        'المؤشرات والاستراتيجيات',
+        'Indicators & strategies',
+      ),
+      Builder(
+        builder: (sheet) => Column(
+          children: [
+            if (_fixture?.script == null && _replay == null)
+              PreviewRow(
+                key: const Key('preview34-indicator-library'),
+                title: previewLabel(sheet, 'مكتبة المؤشرات', 'Indicator library'),
+                onTap: () => Navigator.pop(sheet, 'built-in-indicators'),
+              ),
+            if (_fixture?.script == null && _replay == null && !_fullSynthetic)
+              PreviewRow(
+                key: const Key('preview34-manage-indicators'),
+                title: previewLabel(sheet, 'إدارة المؤشرات', 'Manage indicators'),
+                onTap: () => Navigator.pop(sheet, 'manage-indicators'),
+              ),
+            PreviewRow(
+              key: const Key('preview34-add-pine'),
+              title: previewLabel(sheet, 'سكربت جديد', 'New script'),
+              onTap: () => Navigator.pop(sheet, 'new'),
+            ),
+            PreviewRow(
+              title: previewLabel(
+                sheet,
+                'مكتبة الملفات الخاصة',
+                'Private script library',
+              ),
+              onTap: () => Navigator.pop(sheet, 'private'),
+            ),
+            if (_fixture?.script != null)
+              PreviewRow(
+                title: previewLabel(
+                  sheet,
+                  'المصدر المحلي للعرض فقط',
+                  'Local source is display-only',
+                ),
+              ),
+            for (final script in workspace.scripts)
+              PreviewRow(
+                title: script.title,
+                subtitle: _errorFor(script) != null
+                    ? previewLabel(
+                        sheet,
+                        'اضغط لعرض الخطأ',
+                        'Open to view script error',
+                      )
+                    : script.kind == PineLaneKind.indicator
+                        ? previewLabel(sheet, 'مؤشر', 'Indicator')
+                        : previewLabel(sheet, 'استراتيجية', 'Strategy'),
+                onTap: () => Navigator.pop(sheet, script),
+                trailing: PreviewAction(
+                  label: script.enabled
+                      ? previewLabel(sheet, 'إخفاء السكربت', 'Hide script')
+                      : previewLabel(sheet, 'تشغيل السكربت', 'Enable script'),
+                  icon: script.enabled
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  selected: script.enabled,
+                  onPressed: () =>
+                      Navigator.pop(sheet, (script, !script.enabled)),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || !widget.active) return;
+    if (action == 'built-in-indicators') {
+      await _openBuiltInIndicators();
+    } else if (action == 'manage-indicators') {
+      await _manageIndicators();
+    } else if (action == 'new') {
+      await _edit(null);
+    } else if (action == 'private') {
+      await _import();
+    } else if (action is PineWorkspaceScript) {
+      await _edit(action);
+    } else if (action is (PineWorkspaceScript, bool)) {
+      final (item, enabled) = action;
+      try {
+        await _store(
+          _workspace!.upsert(
+            PineWorkspaceScript(
+              id: item.id,
+              title: item.title,
+              kind: item.kind,
+              source: item.source,
+              enabled: enabled,
+              inputs: item.inputs,
+            ),
+          ),
+        );
+      } on ArgumentError {
+        if (mounted) setState(() => _status = 'عطّل سكربتًا قبل تشغيل آخر.');
+      }
+    }
+  }
+
+  Future<void> _import() async {
+    final stamp = _context;
+    final selected = await choosePreview34PrivateStrategy(context);
+    if (selected == null || !_current(stamp)) return;
+    try {
+      final fixture = await (widget.importLocal?.call(selected) ??
+          NativePreview34PineSession.importLocal(selected));
+      if (!_current(stamp) || fixture == null || fixture.script == null) return;
+      if (!fixture.script!.enabled) {
+        throw Preview34LoadError(previewLabel(
+          context,
+          'السكربت معطّل في الملف؛ لم يجرِ تشغيله.',
+          'The file disables its script; nothing was run.',
+        ));
+      }
+      // Do not replace the chart with a fixture unless evaluation is possible.
+      await _session();
+      if (!_current(stamp)) return;
+      // Keep this tested source/inputs separate from the local Pine library.
+      // Entering or leaving a private fixture must not switch library lanes.
+      _context++;
+      _api.cancel();
+      setState(() {
+        _invalidate();
+        _fixture = fixture;
+        _loading = false;
+        _marketIssue = null;
+        _status = null;
+      });
+      await _evaluate();
+    } on Preview34LoadError catch (error) {
+      if (_current(stamp)) setState(() => _status = error.message);
+    } on Object {
+      if (_current(stamp))
+        setState(() => _status = 'تعذّر فتح الملف المحلي بهذا النطاق.');
+    }
+  }
+
+  void _enterReplay() {
+    final fixture = _fixture;
+    final workspace = _activeWorkspace;
+    final session = _native;
+    if (fixture == null ||
+        workspace == null ||
+        session == null ||
+        workspace.enabled.isEmpty ||
+        fixture.candles.length > pineEmbeddedMaxRows ||
+        fixture.feeds.isNotEmpty) {
+      setState(
+        () => _status =
+            'فعّل سكربتًا على شارت صالح لـ Replay؛ التغذيات التكميلية غير مدعومة هنا.',
+      );
+      return;
+    }
+    final lane = PineReplayPlayback(
+      onChanged: () {
+        if (mounted) setState(() {});
+      },
+    );
+    setState(() {
+      _invalidate();
+      _replay = lane;
+      _status = null;
+    });
+    lane.setBinding(
+      PineReplayPlaybackBinding(
+        symbol: fixture.symbol,
+        timeframe: fixture.timeframe,
+        length: fixture.candles.length,
+        openWorker: () async => PreviewMeasuredReplay(
+          await session.openReplay(fixture, workspace),
+          _metrics,
+        ),
+      ),
+    );
+    lane.seek(math.min(60, fixture.candles.length));
+  }
+
+  void _stopPlaying() {
+    _playTimer?.cancel();
+    _playTimer = null;
+    _playing = false;
+  }
+
+  void _play(PineReplayPlayback lane, int length) {
+    if (_playing) {
+      setState(_stopPlaying);
+      return;
+    }
+    setState(() => _playing = true);
+    _playTimer = Timer.periodic(Duration(milliseconds: 1000 ~/ _playSpeed), (
+      _,
+    ) {
+      if (!mounted || !identical(lane, _replay)) {
+        _stopPlaying();
+        return;
+      }
+      final cursor = lane.frame?.cursor;
+      if (lane.failed || (cursor != null && cursor >= length)) {
+        setState(_stopPlaying);
+      } else if (!lane.busy && cursor != null && _scrub == null) {
+        lane.seek(cursor + 1);
+      }
+    });
+  }
+
+  Future<void> _chooseReplayTime(
+    PineReplayPlayback lane,
+    PreviewFixture fixture,
+  ) async {
+    setState(_stopPlaying);
+    var input = '';
+    final picked = await showPreviewPanel<int>(
+      context,
+      previewLabel(context, 'بداية Replay بتوقيت UTC', 'Replay start in UTC'),
+      StatefulBuilder(
+        builder: (panel, update) {
+          final date = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(input)
+              ? DateTime.tryParse('${input}T00:00:00Z')
+              : null;
+          final validDate =
+              date != null && date.toIso8601String().startsWith(input);
+          var position = -1;
+          if (validDate) {
+            position = fixture.candles.indexWhere(
+              (bar) =>
+                  bar.openUtcMs >= date.millisecondsSinceEpoch &&
+                  bar.openUtcMs <
+                      date.add(const Duration(days: 1)).millisecondsSinceEpoch,
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              children: [
+                TextField(
+                  keyboardType: TextInputType.datetime,
+                  textDirection: TextDirection.ltr,
+                  decoration: const InputDecoration(labelText: 'YYYY-MM-DD'),
+                  onChanged: (value) => update(() => input = value),
+                ),
+                PreviewRow(
+                  title: previewLabel(
+                    panel,
+                    'الانتقال إلى أول شمعة في هذا اليوم',
+                    'Go to first candle on this date',
+                  ),
+                  subtitle: position < 0
+                      ? previewLabel(
+                          panel,
+                          'اختر تاريخًا ضمن البيانات المحمّلة.',
+                          'Choose a date in the loaded range.',
+                        )
+                      : null,
+                  onTap: position < 0
+                      ? null
+                      : () => Navigator.pop(panel, position + 1),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    if (picked != null && identical(_replay, lane)) lane.seek(picked);
+  }
+
+  void _exitReplay() {
+    setState(_discardReplay);
+    unawaited(_evaluate());
+  }
+
+  Future<void> _advanced() async {
+    final action = await showPreviewPanel<String>(
+      context,
+      previewLabel(context, 'متقدم', 'Advanced'),
+      Builder(
+          builder: (panel) => Column(children: [
+                PreviewRow(
+                  title: _advancedRecording
+                      ? previewLabel(
+                          panel, 'إخفاء أدوات التشخيص', 'Hide diagnostics')
+                      : previewLabel(
+                          panel, 'إظهار أدوات التشخيص', 'Show diagnostics'),
+                  onTap: () => Navigator.pop(panel, 'diagnostics'),
+                ),
+                PreviewRow(
+                  title: previewLabel(
+                      panel,
+                      'بناء فهرس Replay محلي والتحقق منه',
+                      'Build and audit local Replay index'),
+                  onTap: _replay == null && _indexCancel == null
+                      ? () => Navigator.pop(panel, 'index')
+                      : null,
+                ),
+              ])),
+    );
+    if (!mounted) return;
+    if (action == 'diagnostics')
+      setState(() => _advancedRecording = !_advancedRecording);
+    if (action == 'index') await _prepareIndex();
+  }
+
+  Future<void> _prepareIndex() async {
+    final session = _native;
+    final workspace = _activeWorkspace;
+    final fixture = _fixture;
+    if (session is! NativePreview34PineSession ||
+        workspace == null ||
+        fixture == null ||
+        workspace.enabled.isEmpty ||
+        fixture.feeds.isNotEmpty ||
+        fixture.candles.length > pineEmbeddedMaxRows) {
+      setState(
+        () =>
+            _status = 'الفهرسة تتطلب سكربتًا مفعّلًا وبيانات ضمن نطاق Replay.',
+      );
+      return;
+    }
+    final stamp = _context;
+    final token = Completer<void>();
+    setState(() {
+      _indexCancel = token;
+      _status = 'يجري بناء الفهرس…';
+    });
+    try {
+      final verified = await session.preparePreviewIndex(
+        fixture,
+        workspace,
+        _metrics,
+        cancelled: token.future,
+      );
+      if (_current(stamp) && identical(token, _indexCancel)) {
+        setState(() => _status = previewLabel(
+            context,
+            'فهرس المعاينة المحلي: جُهّزت ${verified.prepared} نقطة ودُققت ${verified.audited}.',
+            'Local preview index: ${verified.prepared} prepared, ${verified.audited} audited.'));
+      }
+    } on Object {
+      if (_current(stamp) && identical(token, _indexCancel)) {
+        setState(() => _status = 'لم يكتمل بناء الفهرس أو التحقق منه.');
+      }
+    } finally {
+      if (!token.isCompleted) token.complete();
+      if (mounted && identical(token, _indexCancel))
+        setState(() => _indexCancel = null);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed && _playing && mounted) {
+      setState(_stopPlaying);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    widget.symbols.removeListener(_chooseFromMarkets);
+    _context++;
+    _api.cancel();
+    _invalidate();
+    if (_native case final native?) unawaited(native.close());
+    _api.close();
+    super.dispose();
+  }
+
+  Future<void> _symbols() async {
+    final result = await showPreviewPanel<TradeSymbol>(
+      context,
+      previewLabel(context, 'البحث عن رمز', 'Symbol search'),
+      const Preview34SymbolPicker(),
+    );
+    if (mounted && widget.active && result != null) await _selectSymbol(result);
+  }
+
+  Future<void> _timeframe() async {
+    final result = await showPreviewPanel<String>(
+      context,
+      previewLabel(context, 'الإطار الزمني', 'Time interval'),
+      Builder(
+        builder: (panel) => Column(
+          children: [
+            for (final interval in preview34Timeframes.keys)
+              PreviewRow(
+                title: interval == _interval ? '$interval ✓' : interval,
+                onTap: () => Navigator.pop(panel, interval),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || !widget.active || result == null || result == _interval)
+      return;
+    _interval = result;
+    await _selectSymbol(_symbol);
+  }
+
+  Future<void> _chartType() async {
+    final line = await showPreviewPanel<bool>(
+        context,
+        previewLabel(context, 'نوع الشارت', 'Chart type'),
+        Builder(
+            builder: (panel) => Column(children: [
+                  PreviewRow(
+                      key: const Key('preview34-type-candles'),
+                      title: previewLabel(panel, 'شموع', 'Candles'),
+                      onTap: () => Navigator.pop(panel, false)),
+                  PreviewRow(
+                      key: const Key('preview34-type-line'),
+                      title: previewLabel(panel, 'خط الإغلاق', 'Close line'),
+                      onTap: () => Navigator.pop(panel, true)),
+                ])));
+    if (mounted && widget.active && line != null)
+      setState(() => _closeLine = line);
+  }
+
+  Future<void> _chartActions() async {
+    final action = await showPreviewPanel<String>(
+      context,
+      previewLabel(context, 'أدوات الشارت', 'Chart actions'),
+      Builder(
+        builder: (panel) => Column(
+          children: [
+            PreviewRow(
+              title: previewLabel(panel, 'نتائج المحاكاة', 'Strategy results'),
+              onTap: _replay == null
+                  ? () => Navigator.pop(panel, 'results')
+                  : null,
+            ),
+            PreviewRow(
+                key: const Key('preview34-chart-type-row'),
+                title: previewLabel(panel, 'نوع الشارت', 'Chart type'),
+                subtitle: _closeLine
+                    ? previewLabel(panel, 'خط الإغلاق', 'Close line')
+                    : previewLabel(panel, 'شموع', 'Candles'),
+                onTap: () => Navigator.pop(panel, 'chart_type')),
+            PreviewRow(
+              title: previewLabel(panel, 'تحديث الشموع', 'Reload candles'),
+              onTap: () => Navigator.pop(panel, 'refresh'),
+            ),
+            if (PreviewFullReplayClient.enabled)
+              PreviewRow(
+                key: const Key('preview34-full-context-option'),
+                title: previewLabel(panel, 'Replay الكامل (اصطناعي)',
+                    'Full Replay (synthetic)'),
+                onTap: () => Navigator.pop(panel, 'synthetic'),
+              ),
+            PreviewRow(
+              title: previewLabel(panel, 'متقدم', 'Advanced'),
+              onTap: () => Navigator.pop(panel, 'advanced'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || !widget.active) return;
+    if (action == 'results')
+      await showPreview34StrategyResults(context, _lanes);
+    if (action == 'chart_type') await _chartType();
+    if (action == 'refresh') await _selectSymbol(_symbol);
+    if (action == 'advanced') await _advanced();
+    if (action == 'synthetic') {
+      setState(() {
+        _context++;
+        _api.cancel();
+        _invalidate();
+        _loading = false;
+        _fullSynthetic = true;
+      });
+    }
+  }
+
+  Widget _toolbar() {
+    final p = PreviewPalette.of(context);
+    String label(String ar, String en) => previewLabel(context, ar, en);
+    final symbol = PreviewAction(
+      key: const Key('preview34-symbol'),
+      label: _fixture?.symbol.split(':').last ?? _symbol.code,
+      icon: Icons.search,
+      showLabel: true,
+      onPressed: _symbols,
+    );
+    final tools = [
+      PreviewAction(
+        key: const Key('preview34-interval'),
+        label: _fixture?.script != null ? _fixture!.timeframe : _interval,
+        showLabel: true,
+        horizontalPadding: 2,
+        onPressed: _timeframe,
+      ),
+      PreviewAction(
+        key: const Key('preview34-pine'),
+        label: label('محرر Pine', 'Pine editor'),
+        icon: Icons.code,
+        onPressed: _saving ? null : _openScripts,
+      ),
+      PreviewAction(
+        key: const Key('preview34-replay'),
+        label: _replay == null
+            ? label('فتح Replay', 'Open Replay')
+            : label('إغلاق Replay', 'Exit Replay'),
+        icon: _replay == null ? Icons.history : Icons.close,
+        selected: _replay != null,
+        onPressed: _replay == null ? _enterReplay : _exitReplay,
+      ),
+      PreviewAction(
+        key: const Key('preview34-fullscreen'),
+        label: _immersive
+            ? label('إظهار شريط التنقل', 'Show navigation')
+            : label('ملء الشاشة', 'Full screen'),
+        icon: _immersive ? Icons.fullscreen_exit : Icons.fullscreen,
+        selected: _immersive,
+        onPressed: () {
+          setState(() => _immersive = !_immersive);
+          widget.onImmersive(_immersive);
+        },
+      ),
+      PreviewAction(
+        key: const Key('preview34-chart-more'),
+        label: label('المزيد', 'More'),
+        icon: Icons.more_horiz,
+        onPressed: _chartActions,
+      ),
+    ];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.surface,
+        border: Border(top: BorderSide(color: p.line)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          // The action slots stay fixed: long names and translated labels
+          // must not push Pine/Replay/fullscreen or More off a phone display.
+          const toolWidth = 44.0;
+          const symbolMinimum = 84.0;
+          final resolvedMin = tools.length * toolWidth + symbolMinimum;
+          final row = Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: symbol,
+                  ),
+                ),
+              ),
+              for (final tool in tools)
+                SizedBox(
+                  width: toolWidth,
+                  child: tool.key == const Key('preview34-interval')
+                      ? Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: tool,
+                        )
+                      : tool,
+                ),
+            ],
+          );
+          if (bounds.maxWidth >= resolvedMin) return row;
+          // Compact split-screen widths still have a scroll path without
+          // shrinking any button's hit target.
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(width: resolvedMin, child: row),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _withStudies(Widget plot, List<Preview34Study> studies) {
+    if (studies.isEmpty) return plot;
+    return LayoutBuilder(builder: (context, limits) {
+      final height = preview34StudyHeightFor(
+        limits.maxHeight, replay: _replay != null, setting: _studyHeight,
+      );
+      if (height == null) return plot;
+      return Column(children: [
+        Expanded(child: plot),
+        SizedBox(height: height,
+          child: Preview34StudyPane(
+            key: const Key('preview34-study-pane'), studies: studies,
+          )),
+      ]);
+    });
+  }
+
+  Widget _plot() {
+    final fixture = _fixture;
+    if (_marketIssue case final issue?) {
+      final unavailableCTrader = issue == _PreviewMarketIssue.ctraderDisabled;
+      final error = unavailableCTrader
+          ? previewLabel(
+              context,
+              'شموع هذا الرمز من cTrader فقط. اتصال القراءة غير مفعّل في المعاينة.',
+              'This symbol uses cTrader only. Read-only access is disabled in this preview.',
+            )
+          : previewLabel(
+              context,
+              'تعذر تحميل شموع Binance المغلقة. لا نعرض سعرًا بديلًا.',
+              'Could not load closed Binance candles. No fallback price is shown.',
+            );
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(error, textAlign: TextAlign.center),
+            ),
+            TextButton(
+              onPressed: unavailableCTrader
+                  ? widget.onAccount
+                  : () => unawaited(_market()),
+              child: Text(unavailableCTrader
+                  ? previewLabel(context, 'الحساب', 'Account')
+                  : previewLabel(context, 'إعادة المحاولة', 'Retry')),
+            ),
+          ],
+        ),
+      );
+    }
+    if (fixture == null) return const Center(child: Text('تحميل الشارت…'));
+    final label = '${fixture.symbol} · ${fixture.timeframe}';
+    final managed = <String, Preview34Indicator>{};
+    for (final script in _activeWorkspace?.enabled ?? const <PineWorkspaceScript>[]) {
+      final study = preview34ManagedStudy(script);
+      if (study != null) managed[script.id] = study;
+    }
+    final replay = _replay;
+    if (replay != null) {
+      final frame = replay.frame;
+      // Entering Replay never paints the untruncated historical frame.
+      if (frame == null || frame.cursor == 0)
+        return const Center(child: Text('اختر موضع Replay'));
+      final chart = PineWorkspaceChart.replay(
+        key: ValueKey(('replay', _context)),
+        playback: frame,
+        supplied: fixture.candles,
+        fillAvailableSpace: true,
+        navigationWitness: true,
+        drawingWitness: true,
+        fullWitnessLabel: label,
+        closeLine: _closeLine,
+        hiddenReplayPlotKeys: managed.keys.toSet(),
+      );
+      return _withStudies(chart, [
+        for (final study in managed.values)
+          Preview34Study.replay(study, frame, fixture.candles),
+      ]);
+    }
+    final chart = PineWorkspaceChart(
+      key: ValueKey(('chart', _context)),
+      lanes: [for (final lane in _lanes) if (!managed.containsKey(lane.script.id)) lane],
+      historicalCandles: fixture.previewCandles,
+      fillAvailableSpace: true,
+      navigationWitness: true,
+      drawingWitness: true,
+      fullWitnessLabel: label,
+      closeLine: _closeLine,
+    );
+    return _withStudies(chart, [
+      for (final lane in _lanes)
+        if (managed[lane.script.id] case final indicator?)
+          Preview34Study.historical(indicator, lane, fixture.previewCandles),
+    ]);
+  }
+
+  Widget _replayBar(PineReplayPlayback lane, PreviewFixture fixture) {
+    final length = fixture.candles.length;
+    final cursor = lane.frame?.cursor ?? 0;
+    final l = (String ar, String en) => previewLabel(context, ar, en);
+    final seek = Directionality(
+      // Time advances rightward in both languages, as it does on the plot.
+      textDirection: TextDirection.ltr,
+      child: Row(
+        children: [
+          Expanded(
+            child: Slider(
+              key: const Key('preview34-replay-slider'),
+              min: 0,
+              max: length.toDouble(),
+              value: _scrub ?? cursor.toDouble(),
+              onChangeStart: (_) => setState(_stopPlaying),
+              onChanged: (value) => setState(() => _scrub = value),
+              onChangeEnd: (value) {
+                setState(() => _scrub = null);
+                lane.seek(value.round());
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: Text('$cursor/$length', textDirection: TextDirection.ltr),
+          ),
+        ],
+      ),
+    );
+    final transport = Row(
+      children: [
+        PreviewAction(
+          label: l('التاريخ', 'Date'),
+          icon: Icons.calendar_today_outlined,
+          onPressed: () => _chooseReplayTime(lane, fixture),
+        ),
+        PreviewAction(
+          key: const Key('preview34-replay-previous'),
+          label: l('الشمعة السابقة', 'Previous candle'),
+          icon: Icons.skip_previous,
+          onPressed: cursor == 0
+              ? null
+              : () {
+                  setState(_stopPlaying);
+                  lane.seek(cursor - 1);
+                },
+        ),
+        PreviewAction(
+          label: _playing ? l('إيقاف مؤقت', 'Pause') : l('تشغيل', 'Play'),
+          icon: _playing ? Icons.pause : Icons.play_arrow,
+          selected: _playing,
+          onPressed: cursor > 0 && cursor < length
+              ? () => _play(lane, length)
+              : null,
+        ),
+        PreviewAction(
+          key: const Key('preview34-replay-next'),
+          label: l('الشمعة التالية', 'Next candle'),
+          icon: Icons.skip_next,
+          onPressed: cursor >= length
+              ? null
+              : () {
+                  setState(_stopPlaying);
+                  lane.seek(cursor + 1);
+                },
+        ),
+        PreviewAction(
+          label: '${_playSpeed}×',
+          showLabel: true,
+          onPressed: () {
+            final wasPlaying = _playing;
+            setState(() {
+              _stopPlaying();
+              _playSpeed = _playSpeed == 4 ? 1 : _playSpeed * 2;
+            });
+            if (wasPlaying) _play(lane, length);
+          },
+        ),
+        if (lane.busy || lane.failed)
+          PreviewAction(
+            label: lane.busy
+                ? l('إلغاء الانتقال', 'Cancel seek')
+                : l('إعادة المحاولة', 'Retry'),
+            icon: lane.busy ? Icons.stop_circle_outlined : Icons.refresh,
+            onPressed: () {
+              setState(_stopPlaying);
+              if (lane.busy) {
+                lane.cancel();
+              } else {
+                lane.seek(cursor);
+              }
+            },
+          ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        // In landscape, the seek control and replay transport share one
+        // strip; in portrait, give the timeline full width to stay precise.
+        // Large text stays on two rows rather than shrinking the hit area.
+        final scaledText = MediaQuery.textScalerOf(context).scale(14);
+        if (bounds.maxWidth >= 480 && scaledText <= 18) {
+          return Row(
+            children: [
+              Expanded(child: seek),
+              transport,
+            ],
+          );
+        }
+        return Column(
+          children: [
+            seek,
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: transport,
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_fullSynthetic) {
+      return PreviewFullReplayPane(onExit: () {
+        setState(() => _fullSynthetic = false);
+        if (_fixture == null) {
+          unawaited(_market());
+        } else {
+          unawaited(_evaluate());
+        }
+      });
+    }
+    final lane = _replay;
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surface,
+      child: Column(
+        children: [
+          if (_loading ||
+              _calculating ||
+              lane?.busy == true ||
+              _indexCancel != null)
+            const LinearProgressIndicator(minHeight: 2),
+          if (_fixture case final fixture?)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  fixture.previewCandles.length < fixture.candles.length
+                      ? '${fixture.label} · عرض أول ${fixture.previewCandles.length} شمعة فقط'
+                      : fixture.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ),
+            ),
+          if (_liveSpot(_fixture) case final live?) live,
+          Expanded(key: const Key('preview34-canvas-area'), child: _plot()),
+          _toolbar(),
+          if (lane != null && _fixture != null) _replayBar(lane, _fixture!),
+          if (lane?.failed == true)
+            const Text('تعذّر الانتقال؛ لم تُعرض بيانات مستقبلية.'),
+          if (_status case final status?)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      status,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (_indexCancel != null)
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _cancelIndex();
+                        _status = 'أُلغي بناء الفهرس.';
+                      }),
+                      child: const Text('إلغاء'),
+                    ),
+                ],
+              ),
+            ),
+          if (_advancedRecording)
+            PinePreviewDiagnosticsPanel(
+              onRecording: _metrics.setRecording,
+              operationReport: _metrics.snapshot,
+            ),
+        ],
+      ),
+    );
+  }
+}

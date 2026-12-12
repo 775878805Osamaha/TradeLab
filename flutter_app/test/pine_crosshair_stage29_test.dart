@@ -1,0 +1,74 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
+
+void main() {
+  testWidgets('crosshair repaints alone and clears on rewind', (tester) async {
+    final bars = List.generate(
+      90,
+      (i) => TradeCandle(
+        90 + i.toDouble(),
+        100 + i.toDouble(),
+        80 + i.toDouble(),
+        95 + i.toDouble(),
+      ),
+    );
+    Widget pane(int length) => MaterialApp(
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 520,
+          height: 300,
+          child: PineViewportGesturePane(
+            candles: bars.take(length).toList(),
+            revealedOpenUtcMs: List.generate(length, (i) => 1000 + i * 60000),
+            drawingWitness: true,
+            plot: (viewport, span, scale) => const ColoredBox(color: Colors.black),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpWidget(pane(90));
+    final crosshair = find.byKey(const ValueKey('pine-witness-crosshair'));
+    final render = tester.renderObject<RenderCustomPaint>(crosshair);
+    // IconButton contributes its own CustomPaint objects. Inspect exactly the
+    // two chart layers, never Material's incidental decorations.
+    final rulers = find.byKey(const ValueKey('pine-witness-rulers'));
+    final painters = find.byWidgetPredicate(
+      (widget) =>
+          widget is CustomPaint &&
+          (widget.key == const ValueKey('pine-witness-rulers') ||
+              widget.key == const ValueKey('pine-witness-crosshair')),
+    );
+    final rulerRender = tester.renderObject<RenderCustomPaint>(rulers);
+    const point = Offset(200, 120);
+    final inspectors = [
+      for (final e in painters.evaluate()) (e.widget as CustomPaint).painter,
+    ];
+    expect(inspectors.whereType<CustomPainter>().length, 2);
+
+    final gesture = await tester.startGesture(point);
+    await tester.pump(const Duration(milliseconds: 550));
+    await gesture.moveBy(const Offset(33, 24));
+    // No build is involved; the stable painter marks just its render layer.
+    expect(render.debugNeedsPaint, isTrue);
+    expect(rulerRender.debugNeedsPaint, isFalse);
+    await tester.pump();
+    final after = [
+      for (final e in painters.evaluate()) (e.widget as CustomPaint).painter,
+    ];
+    expect(after.length, inspectors.length);
+    for (var i = 0; i < after.length; i++) {
+      expect(identical(after[i], inspectors[i]), isTrue);
+    }
+
+    await tester.pumpWidget(pane(60));
+    await gesture.up();
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
+  });
+}

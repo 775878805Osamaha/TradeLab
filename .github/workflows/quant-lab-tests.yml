@@ -1,0 +1,85 @@
+name: Quant Lab Python tests (no APK)
+on:
+  push:
+    branches: [integration/ai-quant-lab]
+    paths:
+      - 'quant_lab/**'
+      - '.github/workflows/quant-lab-tests.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'quant_lab/**'
+      - '.github/workflows/quant-lab-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: quant-lab-python-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PYTHONDONTWRITEBYTECODE: '1'
+jobs:
+  unit-tests:
+    if: github.event_name != 'pull_request' || github.head_ref == 'integration/ai-quant-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -c quant_lab/constraints-infrastructure-linux-py312.txt -r quant_lab/requirements-infrastructure.txt
+      - run: python -m pip check
+      - run: python -m unittest discover -s quant_lab -v
+      - name: Verify synthetic full-context IPC, authenticated repair and resource worker
+        working-directory: quant_lab
+        env:
+          TRADELAB_TEST_FULL_SYNTHETIC_IPC: '1'
+        run: python -m unittest -v replay_lab.test_full_context_ipc runtime_probe.test_forever_synthetic_stage35 runtime_probe.test_preview34_full_replay_host_gate runtime_probe.test_preview34_host_preflight
+      - name: Verify opt-in tape and the Termux source package on the Linux host
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$PWD/quant_lab"
+          python -m unittest discover -s quant_lab/replay_lab -p 'test_termux_*' -v
+          python quant_lab/replay_lab/build_native_tape.py "$RUNNER_TEMP/replay-tape"
+          python quant_lab/replay_lab/verify_native_tape.py "$RUNNER_TEMP/replay-tape"
+
+  optional-reference-tests:
+    if: github.event_name != 'pull_request' || github.head_ref == 'integration/ai-quant-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - profile: binance
+            test: test_binance_public.py
+          - profile: performance
+            test: test_performance.py
+          - profile: portfolio
+            test: test_portfolio_research.py
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r quant_lab/requirements-${{ matrix.profile }}.txt
+      - run: python -m pip check
+      - run: python -m unittest discover -s quant_lab -p '${{ matrix.test }}' -v
+
+  desk-integration-tests:
+    if: github.event_name != 'pull_request' || github.head_ref == 'integration/ai-quant-lab'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: >-
+          python -m pip install -c quant_lab/constraints-infrastructure-linux-py312.txt
+          -r quant_lab/requirements-infrastructure.txt
+          -r quant_lab/requirements-portfolio.txt -r quant_lab/requirements-performance.txt
+      - run: python -m pip check
+      - run: python -m unittest discover -s quant_lab -p 'test_desk*.py' -v
