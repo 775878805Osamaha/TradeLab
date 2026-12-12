@@ -677,6 +677,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     // in the field even while the gutter counts them as one logical line.
     const style = TextStyle(
       inherit: false,
+      textBaseline: TextBaseline.alphabetic,
       fontFamily: 'monospace',
       fontSize: 14,
       fontWeight: FontWeight.w400,
