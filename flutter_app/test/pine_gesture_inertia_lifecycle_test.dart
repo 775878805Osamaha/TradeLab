@@ -170,6 +170,9 @@ void main() {
         expect(viewport, edge);
         expect(binding.hasScheduledFrame, isFalse);
         await tester.pumpWidget(const SizedBox.shrink());
+        // Dispose first, then drain Flutter's double-tap gesture timer.
+        // Neither edge assertion is delayed to wait for inertia to settle.
+        await tester.pump(const Duration(milliseconds: 320));
       },
     );
   }
