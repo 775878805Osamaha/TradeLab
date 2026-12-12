@@ -133,7 +133,7 @@ void main() {
                   initialViewport: initial,
                   candles: candles,
                   witnessStyle: const PineViewportWitnessStyle(fling: true),
-                  plot: (v, _, _) {
+                  plot: (v, crosshair, padding) {
                     viewport = v;
                     return const SizedBox.expand();
                   },
