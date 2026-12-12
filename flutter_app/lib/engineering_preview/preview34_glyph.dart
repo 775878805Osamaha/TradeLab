@@ -23,6 +23,7 @@ class PreviewGlyph extends StatelessWidget {
 
   static final supported = Set<IconData>.unmodifiable(<IconData>{
     Icons.bookmark_border,
+    Icons.folder_open_outlined,
     Icons.show_chart,
     Icons.settings_outlined,
     Icons.more_horiz,
@@ -176,6 +177,9 @@ class _GlyphPainter extends CustomPainter {
         canvas.drawPath(eye, ink);
         ring(12, 12, 2.8);
         if (icon == Icons.visibility_off_outlined) p([4, 4, 20, 20]);
+      case Icons.folder_open_outlined:
+        p([3, 18.5, 3, 6, 9, 6, 11, 8, 19, 8, 19, 11]);
+        p([3, 18.5, 6, 11, 22, 11, 19, 18.5], close: true);
       case Icons.search:
         ring(10.5, 10.5, 5.8);
         p([15, 15, 20, 20]);
