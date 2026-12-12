@@ -204,6 +204,66 @@ void main() {
     expect(receipt.length, count);
   });
 
+  test('reconnect rejects prior horizons and conflicting closed overlap',
+      () async {
+    const interval = 60000;
+    final initial = [_bar(_open - interval)];
+    final matching = [_bar(_open - interval), _bar(_open)];
+    final altered = [
+      _bar(_open - interval),
+      const MarketBar(_open, TradeCandle(2, 3, 1, 2.5, sourceVolume: 4)),
+    ];
+    final snapshots = [initial, altered, matching];
+    final sockets = [_Socket(), _Socket()];
+    var loads = 0, upgrades = 0;
+    var now = _open + interval - 1;
+    final events = <Preview34LiveState>[];
+    final rejoined = Completer<void>();
+    final feed = Preview34LiveCandles(
+      pair: _pair,
+      clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+      loadSnapshot: () async => snapshots[loads++],
+      openSocket: (_) async => sockets[upgrades++],
+      retry: const Duration(milliseconds: 1),
+      report: (state) {
+        events.add(state);
+        if (loads == 3 &&
+            state.status == Preview34LiveStatus.awaitingTick &&
+            !rejoined.isCompleted) {
+          rejoined.complete();
+        }
+      },
+    );
+    addTearDown(() async {
+      feed.stop();
+      for (final socket in sockets) {
+        if (socket.stream.hasListener) await socket.stream.close();
+        else unawaited(socket.stream.close());
+      }
+    });
+    feed.start(verifiedClosed: initial);
+    await Future<void>.delayed(Duration.zero);
+    sockets.first.stream.add(_tick(_open, now, finalBar: true));
+    expect(events.last.closed!.last.timestamp, _open);
+    final edge = events.length;
+    sockets.first.stream.addError(StateError('retired socket'));
+
+    await rejoined.future.timeout(const Duration(seconds: 1));
+    expect(loads, 3);
+    expect(upgrades, 2, reason: 'Rejected snapshots must not open a socket');
+    expect(events.skip(edge).where((state) => state.quote != null), isEmpty);
+    expect(
+      events.skip(edge).where((state) => state.closed != null).map(
+            (state) => state.closed!.last.candle.close,
+          ),
+      [2],
+    );
+    now = _open + interval + 5;
+    sockets.last.stream.add(_tick(_open + interval, now));
+    expect(events.last.status, Preview34LiveStatus.fresh);
+    expect(events.last.quote!.bar.timestamp, _open + interval);
+  });
+
   test('forming and closing updates cannot contradict cumulative candles', () {
     for (final finalBar in [false, true]) {
       for (final payload in [

@@ -207,6 +207,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   // A muted ticker still accumulates elapsed simulation time. Stop its
   // simulation so returning to this pane cannot jump the viewport.
   bool _tickerVisible = true;
+  bool _appInteractive = true;
+  bool get _acceptsInput => _tickerVisible && _appInteractive && !_cancelled;
   int _flingEpoch = 0;
   bool _multitouch = false;
   bool _cancelled = false;
@@ -272,6 +274,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   @override
   void initState() {
     super.initState();
+    final state = WidgetsBinding.instance.lifecycleState;
+    _appInteractive = state == null || state == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -279,19 +283,24 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _tickerVisible = TickerMode.of(context);
-    if (!_tickerVisible) {
-      _stopFling();
-      _endGesture();
-    }
+    if (!_tickerVisible) _interruptInput(notify: false);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
-      _stopFling();
-      if (_drawingEditStart != null) {
-        setState(_endGesture);
-      }
+    _appInteractive = state == AppLifecycleState.resumed;
+    if (!_appInteractive) _interruptInput();
+  }
+
+  void _interruptInput({bool notify = true}) {
+    _cancelled = true;
+    _stopFling();
+    // Close the current recognizer sequence. A release or movement from a
+    // pre-interruption contact cannot restart it or commit a drawing.
+    if (notify && _drawingEditStart != null) {
+      setState(_endGesture);
+    } else {
+      _endGesture();
     }
   }
 
@@ -447,7 +456,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   void _inspect(Offset point, Size plotSize, ChartPriceScale scale) {
-    if (!(Offset.zero & plotSize).contains(point)) return;
+    if (!_acceptsInput || !(Offset.zero & plotSize).contains(point)) return;
     final pick = ChartCrosshairSnap.resolve(
       viewport: _viewport,
       touchX: point.dx,
@@ -1027,8 +1036,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               );
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onDoubleTap: _drawing ? null : () => setState(_reset),
+            onDoubleTap: _drawing
+                ? null
+                : () {
+                    if (_acceptsInput) setState(_reset);
+                  },
             onTapUp: (details) {
+              if (!_acceptsInput) return;
               if (_drawing) {
                 setState(() => _tap(details.localPosition, plotSize, scale));
               } else {
@@ -1052,6 +1066,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 ? null
                 : (detail) => _inspect(detail.localPosition, plotSize, scale),
             onScaleStart: (details) {
+              if (!_acceptsInput) return;
               final p = details.localFocalPoint;
               // Use the physical contact, not the post-slop centroid, to
               // retain single-finger ownership of the touched surface.
@@ -1081,6 +1096,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               }
             },
             onScaleUpdate: (details) {
+              if (!_acceptsInput) return;
               final kind = _kind;
               if (kind == null || kind == _GestureKind.gutter) return;
               final p = details.localFocalPoint;
@@ -1202,7 +1218,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               behavior: HitTestBehavior.opaque,
               onPointerDown: (event) {
                 _stopFling();
-                if (_horizontalScale._positions.isEmpty) {
+                if (_horizontalScale._positions.isEmpty &&
+                    _appInteractive &&
+                    _tickerVisible) {
                   _cancelled = false;
                   _multitouch = false;
                   if (edit && !_drawing) {
@@ -1224,6 +1242,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     ? event.localPosition
                     : null;
                 _horizontalScale.track(event.pointer, event.localPosition.dx);
+              },
+              onPointerPanZoomStart: (_) {
+                if (_appInteractive && _tickerVisible &&
+                    _horizontalScale._positions.isEmpty) {
+                  _cancelled = false;
+                  _multitouch = false;
+                  _stopFling();
+                }
               },
               onPointerMove: (event) =>
                   _horizontalScale.track(event.pointer, event.localPosition.dx),

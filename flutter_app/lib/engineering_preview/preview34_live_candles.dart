@@ -306,6 +306,7 @@ final class Preview34LiveCandles {
   int _failures = 0;
   Timer? _retry, _deadline;
   Preview34LiveSocket? _socket;
+  List<MarketBar>? _confirmed;
   StreamSubscription<Object?>? _subscription;
 
   bool _owns(int generation) => _active && _generation == generation;
@@ -359,6 +360,7 @@ final class Preview34LiveCandles {
     _retry?.cancel();
     _retry = null;
     _retire();
+    _confirmed = null;
     if (wasActive) cancelSnapshot?.call();
     _recovery.stop();
   }
@@ -386,6 +388,41 @@ final class Preview34LiveCandles {
     _deadline = Timer(duration, () => _expired(generation));
   }
 
+  /// Reconnect may forward to newer REST history, but never regress to a
+  /// shorter horizon or silently revise a close from this feed session.
+  /// Both windows are already validated and sorted; compare their overlap
+  /// with a bounded reverse merge, without allocating a timestamp index.
+  void _requireConsistentSnapshot(List<MarketBar> candidate) {
+    final prior = _confirmed;
+    if (prior == null) return;
+    if (candidate.last.timestamp < prior.last.timestamp) {
+      throw const FormatException('Spot snapshot regressed');
+    }
+    var i = prior.length - 1;
+    var j = candidate.length - 1;
+    while (i >= 0 && j >= 0) {
+      final before = prior[i];
+      final after = candidate[j];
+      if (before.timestamp > after.timestamp) {
+        i--;
+      } else if (before.timestamp < after.timestamp) {
+        j--;
+      } else {
+        final a = before.candle;
+        final b = after.candle;
+        if (a.open != b.open ||
+            a.high != b.high ||
+            a.low != b.low ||
+            a.close != b.close ||
+            a.sourceVolume != b.sourceVolume) {
+          throw const FormatException('Spot snapshot contradicts confirmed history');
+        }
+        i--;
+        j--;
+      }
+    }
+  }
+
   Future<void> _join(int generation, List<MarketBar>? verifiedClosed) async {
     try {
       _emit(Preview34LiveStatus.syncing);
@@ -395,12 +432,14 @@ final class Preview34LiveCandles {
         verifiedClosed ?? await loadSnapshot(),
       );
       if (!_owns(generation)) return;
+      _requireConsistentSnapshot(ledger.closed);
       final socket = await openSocket(pair);
       if (!_owns(generation)) {
         await _quietClose(socket);
         return;
       }
       _socket = socket;
+      _confirmed = ledger.closed;
       _emit(Preview34LiveStatus.awaitingTick, closed: ledger.closed);
       if (!_owns(generation)) return;
       _arm(generation, expiry);
@@ -410,6 +449,7 @@ final class Preview34LiveCandles {
           final now = _clock().millisecondsSinceEpoch;
           final tick = Preview34LiveTick.decode(event, pair, now);
           if (tick == null || !ledger.add(tick)) return;
+          if (tick.finalBar) _confirmed = ledger.closed;
           final validForMs = _spotFreshnessMs - (now - tick.providerMs);
           final validFor = Duration(milliseconds: validForMs);
           _arm(generation, validFor < expiry ? validFor : expiry);

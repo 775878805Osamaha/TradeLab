@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 import re
 
-from termux_private_replay import ACTIONS, EXPECTED, LIMIT_BYTES, LIMIT_PACKS, LIMIT_PACK_BYTES, ROWS, SEEK_DIGEST
+from termux_private_replay import ACTIONS, COLD_TARGET, EXPECTED, LIMIT_BYTES, LIMIT_PACKS, LIMIT_PACK_BYTES, ROWS, SEEK_DIGEST
 
 
 def _load(path):
@@ -44,15 +44,19 @@ def _verify_instrumented(detail):
         raise ValueError("inconsistent exclusive phase wall time")
 
 
-def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=False, require_quiet_intermediate=False):
+def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=False, require_quiet_intermediate=False, cold=None):
     if not re.fullmatch(r"[0-9a-f]{64}", manifest) or not re.fullmatch(r"[0-9a-f]{40}", tree):
         raise ValueError("expected pinned manifest and source tree")
     a, build_sha = _load(build)
     b, seek_sha = _load(seek)
-    for case, row in (("build", a), ("seek", b)):
+    cold_row, cold_sha = (None, None) if cold is None else _load(cold)
+    cases = [("build", a), ("seek", b)]
+    if cold is not None:
+        cases.append(("cold", cold_row))
+    for case, row in cases:
         platform = row["platform"]
         if row["case"] != case or row["schema"] != 1 or row["deck_manifest_sha256"] != manifest or row["git_tree"] != tree:
-            raise ValueError("distinct build/seek receipts from the pinned deck required")
+            raise ValueError("distinct case receipts from the pinned deck required")
         if linux:
             if platform["execution"] != "linux_host_smoke_not_android":
                 raise ValueError("expected a Linux reference witness")
@@ -63,7 +67,7 @@ def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=Fal
         if any(type(row[k]) not in (float, int) or not math.isfinite(row[k]) or row[k] <= 0
                for k in ("wall_seconds", "cpu_seconds", "peak_rss_kib")):
             raise ValueError("invalid receipt metrics")
-    if a["platform"] != b["platform"]:
+    if any(row["platform"] != a["platform"] for _, row in cases):
         raise ValueError("build and seek report different environments")
     x, y = a["result"], b["result"]
     if (
@@ -160,11 +164,28 @@ def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=Fal
                     transitions_at_least_one_second=slow_count,
                     profiled_tail=profiled, numeric_targets_met=numerically_passed,
                     physical_android_performance_gate_passed=(None if linux or profiled else numerically_passed))
+    cold_summary = None
+    if cold_row is not None:
+        c = cold_row["result"]
+        clocks = ("engine_and_seek_wall_seconds", "engine_and_seek_cpu_seconds")
+        if (type(c) is not dict or set(c) != {*clocks, "target", "processed_bars",
+                "disk_index", "memory_checkpoints", "oracle_match"}
+                or any(type(c[k]) is not int for k in ("target", "processed_bars", "memory_checkpoints"))
+                or (c["target"], c["processed_bars"], c["memory_checkpoints"]) != (COLD_TARGET, COLD_TARGET, 0)
+                or c["disk_index"] is not False or c["oracle_match"] is not True
+                or any(type(c[k]) not in (int, float) or not math.isfinite(c[k]) or c[k] <= 0 for k in clocks)
+                or c[clocks[0]] > cold_row["wall_seconds"] or c[clocks[1]] > cold_row["cpu_seconds"]):
+            raise ValueError("invalid verified cold seek")
+        cold_summary = {**c, "receipt_sha256": cold_sha,
+                        "numeric_target_met": c[clocks[0]] < 10}
+    joint_gate = (None if linux or profiled or cold_summary is None or slow_count is None
+                  else numerically_passed and cold_summary["numeric_target_met"])
     return {"status": "linux_reference_verified" if linux else "owner_receipts_consistent_not_attestation",
             "build_receipt_sha256": build_sha, "seek_receipt_sha256": seek_sha,
             "actions_matched": ACTIONS, "anchors": len(EXPECTED), "plain_c_calls": y["plain_c_decoder_calls"],
             "seek_projection_sha256": SEEK_DIGEST, "platform": a["platform"],
             "parity_passed": True, "latency": latency_summary,
+            "cold": cold_summary, "original_arm64_latency_targets_met": joint_gate,
             "graph_binding": graph_backend, "native_graph_bind_calls": graph_calls,
             "quiet_intermediate": {"build": quiet_build, "seek": quiet_seek}}
 
@@ -175,13 +196,14 @@ def main():
     p.add_argument("seek_receipt", type=Path)
     p.add_argument("--manifest-sha256", required=True)
     p.add_argument("--tree", required=True)
+    p.add_argument("--cold-receipt", type=Path)
     p.add_argument("--linux-reference", action="store_true")
     p.add_argument("--require-native-graph", action="store_true")
     p.add_argument("--require-quiet-intermediate", action="store_true")
     a = p.parse_args()
     print(json.dumps(verify(a.build_receipt, a.seek_receipt, a.manifest_sha256, a.tree, linux=a.linux_reference,
                             require_native_graph=a.require_native_graph,
-                            require_quiet_intermediate=a.require_quiet_intermediate),
+                            require_quiet_intermediate=a.require_quiet_intermediate, cold=a.cold_receipt),
                      indent=2, sort_keys=True))
 
 

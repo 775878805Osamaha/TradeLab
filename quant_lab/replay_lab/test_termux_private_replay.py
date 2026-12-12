@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
+from zipfile import ZipFile
 
 import termux_private_replay as launcher
 from verify_termux_private_replay import verify
@@ -36,6 +39,57 @@ class PrivateTermuxDeckTest(unittest.TestCase):
                 launcher._local_bytes(link, 10)
             with self.assertRaises((ValueError, OSError)):
                 launcher._local_bytes(root, 10)
+
+    def test_cold_runs_fresh_pine_session_without_a_store_and_checks_oracle(self):
+        from pine_replay_durable_acceptance import state_sha
+        from pine_replay_session import PineReplaySession, ReplayScript
+        from pine_runtime import Bar
+        source = '//@version=6\nindicator("Cold wiring witness")\nplot(close)\n'
+        script = ReplayScript("synthetic", source)
+        bars = tuple(Bar(i * 60000, (i + 1) * 60000, 10, 11, 9, 10, 1)
+                     for i in range(launcher.ROWS))
+        baseline = PineReplaySession(bars, [script], symbol="TEST", timeframe="1")
+        reference = baseline.seek(launcher.COLD_TARGET)
+        oracle = {"source_sha": launcher.PINE_DIGEST, "bars": launcher.ROWS,
+                  "expected": {str(launcher.COLD_TARGET): state_sha(baseline, reference, script.key)}}
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            oracle_path = base / "oracle.json"
+            oracle_path.write_text(json.dumps(oracle))
+            opts = SimpleNamespace(oracle=oracle_path, store=base / "must-not-open")
+            with patch("pine_replay_segment_acceptance._load_dataset",
+                       return_value=(bars, script, "TEST", "1", launcher.PINE_DIGEST)):
+                result = launcher._cold(opts)
+                self.assertEqual(result["processed_bars"], 6000)
+                self.assertFalse(result["disk_index"])
+                self.assertTrue(result["oracle_match"])
+                self.assertFalse(opts.store.exists())
+                oracle["expected"]["6000"] = "0" * 64
+                oracle_path.write_text(json.dumps(oracle))
+                with self.assertRaisesRegex(ValueError, "COLD_SEEK_PARITY_FAILED"):
+                    launcher._cold(opts)
+
+    def test_new_package_uses_pinned_staged_bootstrap_and_separate_root(self):
+        import repackage_verified_termux_replay as pack
+        tree = "a" * 40
+        repo = Path("staged-test-only")
+        fixture = b"synthetic package witness; not original data"
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "new.zip"
+            with (patch.object(pack, "read_verified_input",
+                               return_value={"private/ahv.pine": fixture}),
+                  patch.object(pack, "staged_engine", return_value=(tree, {})),
+                  patch("subprocess.check_output", side_effect=lambda cmd, cwd: cmd[-1].encode())):
+                result = pack.make_deck(repo, Path("unused"), dest, cold_qa=True)
+                with self.assertRaises(FileExistsError):
+                    pack.make_deck(repo, Path("unused"), dest, cold_qa=True)
+            self.assertEqual(result["archive_sha256"], sha256(dest.read_bytes()).hexdigest())
+            with ZipFile(dest) as archive:
+                name = pack.COLD_QA_ROOT + "termux_private_replay.py"
+                self.assertEqual(archive.read(name), b":quant_lab/replay_lab/termux_private_replay.py")
+                meta = json.loads(archive.read(pack.COLD_QA_ROOT + "manifest.json"))
+                self.assertEqual(meta["git_tree"], tree)
+                self.assertEqual(meta["files"]["private/ahv.pine"], sha256(fixture).hexdigest())
 
     def test_linux_receipts_cannot_satisfy_android_gate(self):
         with tempfile.TemporaryDirectory() as root:
@@ -92,6 +146,37 @@ class PrivateTermuxDeckTest(unittest.TestCase):
             probe = verify(*paths, manifest, tree)
             self.assertIsNone(probe["latency"]["physical_android_performance_gate_passed"])
             self.assertEqual(probe["latency"]["transitions_at_least_one_second"], 0)
+            cold = root / "cold.json"
+            c = dict(rows[0], case="cold", result={
+                "target": 6000, "processed_bars": 6000, "disk_index": False,
+                "memory_checkpoints": 0, "oracle_match": True,
+                "engine_and_seek_wall_seconds": 9.999, "engine_and_seek_cpu_seconds": 8.9,
+            })
+            cold.write_text(json.dumps(c))
+            self.assertIsNone(verify(*paths, manifest, tree, cold=cold)
+                              ["original_arm64_latency_targets_met"])
+            seek["profiled_tail"] = False
+            for row in seek["tail"]["top"]:
+                row.pop("instrumented")
+            seek["groups"]["arbitrary_indexed"]["p99_ms"] = 499.9
+            paths[1].write_text(json.dumps(rows[1]), encoding="utf8")
+            self.assertTrue(verify(*paths, manifest, tree, cold=cold)
+                            ["original_arm64_latency_targets_met"])
+            c["result"]["engine_and_seek_wall_seconds"] = 10
+            cold.write_text(json.dumps(c))
+            self.assertFalse(verify(*paths, manifest, tree, cold=cold)
+                             ["original_arm64_latency_targets_met"])
+            c["result"]["disk_index"] = True
+            cold.write_text(json.dumps(c))
+            with self.assertRaisesRegex(ValueError, "invalid verified cold seek"):
+                verify(*paths, manifest, tree, cold=cold)
+            seek["profiled_tail"] = True
+            for row in seek["tail"]["top"]:
+                row["instrumented"] = dict(wall_ns=10, thread_cpu_ns=9, off_cpu_ns=1,
+                                            scheduler_runqueue_ns=None, phases=dict(
+                                                gc_gen_2=dict(wall_ns=4, thread_cpu_ns=4, calls=1)),
+                                            unassigned_wall_ns=6)
+
             seek["tail"]["top"][0]["instrumented"]["unassigned_wall_ns"] = 5
             paths[1].write_text(json.dumps(rows[1]), encoding="utf8")
             with self.assertRaisesRegex(ValueError, "inconsistent exclusive"):

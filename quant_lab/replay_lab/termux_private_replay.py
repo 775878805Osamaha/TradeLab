@@ -36,6 +36,7 @@ def _load_runner_helper():
 PINE_DIGEST = "c56228d7c374848392823d0ab7be18fae31c64871b734f5cb576d75d06e504c7"
 SEEK_DIGEST = "23d83b6d5177c21683f0f86ddebc98326d80fe7a2185bd59f6053f480168f3ba"
 ROWS, STRIDE, ACTIONS = 11481, 18, 4170
+COLD_TARGET = 6000
 EXPECTED = (*range(STRIDE, ROWS, STRIDE), ROWS)
 LIMIT_BYTES, LIMIT_PACKS, LIMIT_PACK_BYTES = 64 << 20, 24, 8 << 20
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -297,9 +298,42 @@ def _seek(settings, directory, pin, context, *, native_graph=False, profile_tail
     }
 
 
+def _cold(settings):
+    from pine_replay_durable_acceptance import state_sha
+    from pine_replay_segment_acceptance import _load_dataset
+    from pine_replay_session import PineReplaySession
+
+    bars, script, symbol, timeframe, pin = _load_dataset(settings)
+    oracle = json.loads(settings.oracle.read_bytes())
+    expected = oracle["expected"].get(str(COLD_TARGET))
+    if (pin != PINE_DIGEST or oracle.get("source_sha") != pin
+            or len(bars) != ROWS or oracle.get("bars") != ROWS
+            or type(expected) is not str or not HEX.fullmatch(expected)):
+        raise ValueError("COLD_ORACLE_MISMATCH")
+    start, cpu = perf_counter(), process_time()
+    # No disk store, no memory checkpoints and no prior step. Keep default
+    # output semantics. Include fresh engine creation in the measured seek.
+    session = PineReplaySession(bars, [script], symbol=symbol, timeframe=timeframe,
+                                stride=STRIDE, max_checkpoints=0,
+                                checkpoint_cache_bytes=0, checkpoint_store=None)
+    if session.cursor != 0:
+        raise ValueError("COLD_SESSION_NOT_FRESH")
+    frame = session.seek(COLD_TARGET)
+    wall, elapsed_cpu = perf_counter() - start, process_time() - cpu
+    if (frame.cursor != COLD_TARGET or frame.processed_bars != COLD_TARGET
+            or frame.checkpoint_cursor not in (None, 0)
+            or session.checkpoint_restore_status not in (("origin", 0), ("active", 0))
+            or state_sha(session, frame, script.key) != expected):
+        raise ValueError("COLD_SEEK_PARITY_FAILED")
+    return {"target": COLD_TARGET, "processed_bars": frame.processed_bars,
+            "disk_index": False, "memory_checkpoints": 0,
+            "oracle_match": True, "engine_and_seek_wall_seconds": wall,
+            "engine_and_seek_cpu_seconds": elapsed_cpu}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("case", choices=("build", "seek", "host-check"))
+    ap.add_argument("case", choices=("build", "seek", "cold", "host-check"))
     ap.add_argument("--pin", required=True)
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--native-graph", action="store_true", help="explicit lab-only native graph binding")
@@ -307,8 +341,10 @@ def main():
     ap.add_argument("--profile-tail", action="store_true", help="instrument diagnostic seeks; not a performance acceptance run")
     ap.add_argument("--linux-reference", action="store_true", help=argparse.SUPPRESS)
     args = ap.parse_args()
-    if args.native_graph and args.case == "build":
+    if args.native_graph and args.case not in ("seek", "host-check"):
         ap.error("--native-graph only applies to seek or host-check")
+    if args.case == "cold" and args.quiet_intermediate:
+        ap.error("cold replay requires the reference output path")
     if args.profile_tail and args.case != "seek":
         ap.error("--profile-tail only applies to seek")
     start, cpu = perf_counter(), process_time()
@@ -363,6 +399,8 @@ def main():
                         result = oracle | {"loaded_bars": len(bars), "detached_inputs": len(script.options["inputs"]),
                                            "compiled_plain_c": True, "compiled_native_graph": args.native_graph,
                                            "full_index_or_seek_executed": False}
+                    elif args.case == "cold":
+                        result = _cold(settings)
                     else:
                         result = (_build(settings, work, args.pin) if args.case == "build"
                                   else _seek(settings, tmp, args.pin, context, native_graph=args.native_graph,

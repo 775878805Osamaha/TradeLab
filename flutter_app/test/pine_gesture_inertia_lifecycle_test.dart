@@ -94,6 +94,28 @@ void main() {
       binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump(const Duration(milliseconds: 80));
       expect(viewport, beforeInactive);
+
+      // Test interruption before the held finger is lifted. In production
+      // Android may cancel the stream, but the chart must not depend on it.
+      revision++;
+      await tester.pumpWidget(host(visible: true));
+      final held = await tester.startGesture(const Offset(70, 140));
+      await held.moveTo(const Offset(104, 140));
+      await held.moveTo(const Offset(134, 140));
+      await tester.pump();
+      final beforePause = viewport;
+      expect(beforePause.scrollBars, greaterThan(initial.scrollBars));
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await held.moveTo(const Offset(169, 140));
+      await tester.pump();
+      expect(viewport, beforePause);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await held.moveTo(const Offset(207, 140));
+      await held.up();
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(viewport, beforePause);
+      await flick(); // A new contact recovers ordinary panning.
+      expect(viewport.scrollBars, greaterThan(beforePause.scrollBars));
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

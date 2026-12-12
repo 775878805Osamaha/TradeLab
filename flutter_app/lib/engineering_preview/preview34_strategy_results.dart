@@ -64,7 +64,7 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
   _VerifiedReport? _verified(PineWorkspaceLane lane) {
     final run = lane.run;
     if (run == null || lane.error != null) return null;
-    final stored = _cache[run.result];
+    final stored = _cache[run];
     if (stored != null) return stored;
     try {
       verifyPreview34BrokerPrefix(run.result, run.revealed);
@@ -74,7 +74,7 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
               .any((point) => point.timeUtcMs.abs() > 8640000000000000)) {
         return null;
       }
-      return _cache[run.result] =
+      return _cache[run] =
           (report: report, metrics: report.closeMetrics, candles: run.revealed);
     } on FormatException {
       return null;
@@ -376,7 +376,12 @@ class _ResultControlState extends State<_ResultControl> {
 }
 
 class _ResultTile extends StatelessWidget {
-  const _ResultTile({required this.title, required this.body, this.trailing});
+  const _ResultTile({
+    super.key,
+    required this.title,
+    required this.body,
+    this.trailing,
+  });
   final Widget title, body;
   final Widget? trailing;
 
@@ -544,9 +549,55 @@ class _Summary extends StatelessWidget {
   }
 }
 
-class _Equity extends StatelessWidget {
+const _equityPlotInset = 8.0;
+
+class _Equity extends StatefulWidget {
   const _Equity(this.points);
   final List<PineEquityPoint> points;
+
+  @override
+  State<_Equity> createState() => _EquityState();
+}
+
+class _EquityState extends State<_Equity> {
+  int? _selected;
+  List<PineEquityPoint> get points => widget.points;
+
+  @override
+  void didUpdateWidget(covariant _Equity oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Do not keep a selection when Replay changes the confirmed prefix.
+    if (!identical(oldWidget.points, points)) _selected = null;
+  }
+
+  void _select(int index) {
+    if (_selected == index) return;
+    setState(() => _selected = index);
+  }
+
+  void _seekPlot(double x, double width) {
+    if (width <= 2 * _equityPlotInset) return;
+    final fraction = ((x - _equityPlotInset) /
+            (width - 2 * _equityPlotInset))
+        .clamp(0.0, 1.0);
+    final start = points.first.timeUtcMs;
+    final target = (points.last.timeUtcMs - start) * fraction;
+    // Select an actual observed close in UTC time, not an interpolated
+    // value, and not an ordinal slot (market/session gaps can be unequal).
+    var low = 0;
+    var high = points.length - 1;
+    while (low < high) {
+      final middle = (low + high) ~/ 2;
+      if (points[middle].timeUtcMs - start < target) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    final after = points[low].timeUtcMs - start;
+    final before = low == 0 ? after : points[low - 1].timeUtcMs - start;
+    _select(low > 0 && target - before <= after - target ? low - 1 : low);
+  }
 
   String _utc(int ms) {
     final value = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
@@ -561,6 +612,8 @@ class _Equity extends StatelessWidget {
     String tr(String ar, String en) => _label(context, ar, en);
     final theme = Theme.of(context);
     final p = PreviewPalette.of(context);
+    final index = _selected;
+    final selected = index == null ? null : points[index];
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -572,22 +625,78 @@ class _Equity extends StatelessWidget {
         Semantics(
           label: tr('منحنى حقوق الحساب عند إغلاق الشمعة',
               'Confirmed candle-close equity curve'),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: p.layer,
-              border: Border.all(color: p.line),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: SizedBox(
-              key: const ValueKey('strategy-equity-trace'),
-              width: double.infinity,
-              height: 178,
-              child: CustomPaint(
-                painter: _EquityTrace(points, p.accent, p.line),
+          child: LayoutBuilder(
+            builder: (context, box) => GestureDetector(
+              key: const ValueKey('strategy-equity-gesture'),
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTapUp: (details) =>
+                  _seekPlot(details.localPosition.dx, box.maxWidth),
+              onHorizontalDragStart: (details) =>
+                  _seekPlot(details.localPosition.dx, box.maxWidth),
+              onHorizontalDragUpdate: (details) =>
+                  _seekPlot(details.localPosition.dx, box.maxWidth),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: p.layer,
+                  border: Border.all(color: p.line),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: SizedBox(
+                  key: const ValueKey('strategy-equity-trace'),
+                  width: double.infinity,
+                  height: 178,
+                  child: CustomPaint(
+                    painter: _EquityTrace(points, p.accent, p.line, index),
+                  ),
+                ),
               ),
             ),
           ),
         ),
+        Wrap(
+          spacing: 8,
+          children: [
+            _ResultControl(
+              key: const ValueKey('strategy-equity-previous'),
+              label: tr('الإغلاق السابق', 'Previous close'),
+              onPressed: index == 0
+                  ? null
+                  : () => _select(index == null ? points.length - 1 : index - 1),
+            ),
+            _ResultControl(
+              key: const ValueKey('strategy-equity-next'),
+              label: tr('الإغلاق التالي', 'Next close'),
+              onPressed: index == points.length - 1
+                  ? null
+                  : () => _select(index == null ? 0 : index + 1),
+            ),
+          ],
+        ),
+        if (selected != null)
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: _ResultTile(
+              key: const ValueKey('strategy-equity-sample'),
+              title: Text(tr('الإغلاق المحدد', 'Selected close')),
+              body: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _sourceText(_utc(selected.timeUtcMs)),
+                  Text(
+                    "${tr('صافي الربح المحقق', 'Realized net profit')}: "
+                    "\u2066${selected.netProfit}\u2069",
+                  ),
+                  Text(
+                    "${tr('ربح المراكز المفتوحة', 'Open profit')}: "
+                    "\u2066${selected.openProfit}\u2069",
+                  ),
+                ],
+              ),
+              trailing: _sourceText(selected.equity),
+            ),
+          ),
         _ResultTile(
           title: Text(tr('أول إغلاق مرصود', 'First observed close')),
           body: _sourceText(_utc(points.first.timeUtcMs)),
@@ -789,9 +898,10 @@ class _LedgerPaneState extends State<_LedgerPane> {
 }
 
 class _EquityTrace extends CustomPainter {
-  const _EquityTrace(this.points, this.color, this.grid);
+  const _EquityTrace(this.points, this.color, this.grid, this.selected);
   final List<PineEquityPoint> points;
   final Color color, grid;
+  final int? selected;
   @override
   void paint(Canvas canvas, Size size) {
     if (size.width <= 16 || size.height <= 16 || points.isEmpty) return;
@@ -813,16 +923,20 @@ class _EquityTrace extends CustomPainter {
     final divisor = (hi - lo).isFinite ? 1.0 : 2.0;
     final range = hi / divisor - lo / divisor;
     final path = Path();
+    Offset? marker;
     for (var i = 0; i < points.length; i++) {
       final x = spanTime == 0
           ? size.width / 2
-          : 8 + (points[i].timeUtcMs - start) / spanTime * (size.width - 16);
+          : _equityPlotInset +
+              (points[i].timeUtcMs - start) / spanTime *
+                  (size.width - 2 * _equityPlotInset);
       final y = range == 0
           ? size.height / 2
           : 8 +
               (hi / divisor - numeric[i] / divisor) /
                   range *
                   (size.height - 16);
+      if (i == selected) marker = Offset(x, y);
       if (i == 0) {
         path.moveTo(x, y);
       } else {
@@ -838,9 +952,20 @@ class _EquityTrace extends CustomPainter {
     } else {
       canvas.drawPath(path, paint);
     }
+    if (marker != null) {
+      canvas.drawLine(
+        Offset(marker.dx, _equityPlotInset),
+        Offset(marker.dx, size.height - _equityPlotInset),
+        guide..color = color.withAlpha(112),
+      );
+      canvas.drawCircle(marker, 4, Paint()..color = color);
+    }
   }
 
   @override
   bool shouldRepaint(covariant _EquityTrace old) =>
-      !identical(old.points, points) || old.color != color || old.grid != grid;
+      !identical(old.points, points) ||
+      old.color != color ||
+      old.grid != grid ||
+      old.selected != selected;
 }

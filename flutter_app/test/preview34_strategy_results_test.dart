@@ -181,8 +181,8 @@ void main() {
         PineChartCandle(
           TradeCandle(100.0 + i, 102.0 + i, 99.0 + i, 101.0 + i,
               sourceVolume: 10),
-          1700000000000 + i * 60000,
-          1700000000000 + (i + 1) * 60000,
+          1700000000000 + (i == 3 ? 10 : i) * 60000,
+          1700000000000 + (i == 3 ? 11 : i + 1) * 60000,
         ),
     ];
     Future<List<PineWorkspaceLane>> run({int? prefix}) async =>
@@ -232,6 +232,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Confirmed closes: 4'), findsOneWidget);
     expect(find.byKey(const ValueKey('strategy-equity-trace')), findsOneWidget);
+    final sample = find.byKey(const ValueKey('strategy-equity-sample'));
+    expect(sample, findsNothing);
+    // A touch in the gap chooses the nearest recorded close by UTC time.
+    // It must not interpolate a return or divide the gap into bar slots.
+    final graph = find.byKey(const ValueKey('strategy-equity-gesture'));
+    await tester.tapAt(tester.getCenter(graph));
+    await tester.pumpAndSettle();
+    final inspected = PineStrategyReport.fromResult(nativeRun.result)!
+        .equity[2];
+    String utc(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true)
+        .toIso8601String().replaceFirst('T', ' ').replaceFirst('Z', ' UTC');
+    expect(find.descendant(of: sample, matching: find.text(utc(inspected.timeUtcMs))),
+        findsOneWidget);
+    expect(find.descendant(of: sample, matching: find.text(inspected.equity)),
+        findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('strategy-equity-next')));
+    await tester.pumpAndSettle();
+    final latest = PineStrategyReport.fromResult(nativeRun.result)!.equity.last;
+    expect(find.descendant(of: sample, matching: find.text(utc(latest.timeUtcMs))),
+        findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('strategy-view-2')));
     await tester.pumpAndSettle();
@@ -269,6 +289,14 @@ void main() {
     expect(find.text('No closed trades in this range.'), findsOneWidget);
     expect(find.text('1–2 / 2'), findsNothing);
     expect(find.textContaining('Recorded fill phase:'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('strategy-view-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirmed closes: 2'), findsOneWidget);
+    expect(sample, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('strategy-equity-next')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: sample, matching: find.text(utc(latest.timeUtcMs))),
+        findsNothing);
     expect(tester.takeException(), isNull);
   }, skip: !hasNative);
 }
