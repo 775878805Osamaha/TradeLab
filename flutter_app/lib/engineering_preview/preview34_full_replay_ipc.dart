@@ -310,14 +310,21 @@ final class PreviewFullReplayClient {
     );
   }
 
-  Future<void> verify() async {
-    final data = await _send('audit').$2;
-    if (data['checked'] != 638 ||
-        data['rejected'] != 0 ||
-        data['complete'] != true) {
-      throw const PreviewReplayFailure(PreviewReplayStage.indexAudit);
-    }
+  (int, Future<void>) audit() {
+    final request = _send('audit');
+    return (
+      request.$1,
+      request.$2.then<void>((data) {
+        if (data['checked'] != 638 ||
+            data['rejected'] != 0 ||
+            data['complete'] != true) {
+          throw const PreviewReplayFailure(PreviewReplayStage.indexAudit);
+        }
+      })
+    );
   }
+
+  Future<void> verify() async => await audit().$2;
 
   (int, Future<PreviewFullReplayFrame>) seek(int cursor) {
     RangeError.checkValueInInterval(cursor, 0, 11481);
@@ -329,7 +336,11 @@ final class PreviewFullReplayClient {
   }
 
   Future<void> cancel(int target) async {
-    await _send('cancel', args: {'target': target}).$2;
+    final result = await _send('cancel', args: {'target': target}).$2;
+    if (result['target'] != target || result['target'] is! int) {
+      _fail(PreviewReplayStage.protocol);
+      throw const PreviewReplayFailure(PreviewReplayStage.protocol);
+    }
   }
 
   Future<void> remember(int cursor) async {

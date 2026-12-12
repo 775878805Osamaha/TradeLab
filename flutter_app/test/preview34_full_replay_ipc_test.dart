@@ -243,6 +243,23 @@ void main() {
     },
   );
 
+  test('host index audit exposes its own request id and completes verification',
+      () async {
+    if (!PreviewFullReplayClient.enabled) return;
+    final client = await PreviewFullReplayClient.launch();
+    try {
+      await client.open();
+      final prepare = client.prepare((_) {});
+      expect(await prepare.$2, 638);
+      final audit = client.audit();
+      expect(audit.$1, greaterThan(prepare.$1));
+      await audit.$2;
+      await client.verify();
+    } finally {
+      await client.dispose();
+    }
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
   testWidgets(
       'isolated chart enters real stdio Replay and reveals a bounded prefix',
       (tester) async {

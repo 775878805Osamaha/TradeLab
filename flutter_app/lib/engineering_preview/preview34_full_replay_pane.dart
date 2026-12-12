@@ -207,7 +207,11 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     await _observe(
       generation,
       PreviewReplayDiagnosticOperation.audit,
-      client.verify,
+      () {
+        final job = client.audit();
+        setState(() => _request = job.$1);
+        return job.$2;
+      },
       fallback: PreviewReplayStage.indexAudit,
     );
     if (_current(generation) && !_cancelled) setState(() => _verified = true);
@@ -521,6 +525,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
               _copyDiagnosticAction(l),
             if (_request != null)
               PreviewAction(
+                  key: const Key('preview34-full-context-cancel'),
                   label: l('إلغاء', 'Cancel'),
                   showLabel: true,
                   onPressed: _cancelled ? null : () => unawaited(_cancel())),
