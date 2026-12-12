@@ -191,6 +191,23 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
   }
 }
 
+/// Numeric ticks share the exact plotted domain; no price or Replay history
+/// is inferred. A flat series receives one real value instead of padded ticks.
+List<double> preview34StudyAxisTicks(double min, double max, double height) {
+  final span = max - min;
+  if (!min.isFinite ||
+      !max.isFinite ||
+      !span.isFinite ||
+      span < 0 ||
+      !height.isFinite ||
+      height <= 0) return const [];
+  if (span == 0) return [min];
+  if (height < 44) return [max - span / 2];
+  return [
+    for (final fraction in const [.2, .5, .8]) max - span * fraction
+  ];
+}
+
 class _StudyPainter extends CustomPainter {
   const _StudyPainter(this.data, this.palette);
   final Preview34Study data;
@@ -216,20 +233,51 @@ class _StudyPainter extends CustomPainter {
     final usable = size.height - 2;
     double y(num value) =>
         span > 0 ? 1 + usable * (max - value) / span : size.height / 2;
-    double x(int i) => (i + .5) * size.width / points.length;
-    canvas.clipRect(Offset.zero & size);
-    for (final fraction in const [.2, .5, .8]) {
-      final at = fraction * size.height;
-      canvas.drawLine(
-          Offset(0, at), Offset(size.width, at), Paint()..color = palette.line);
+    // Keep numerical labels and plots in separate horizontal lanes.
+    // Rendering the axis is optional at narrow widths, never a reason to
+    // change candle positions or compute values from another domain.
+    final ticks = preview34StudyAxisTicks(min, max, size.height);
+    final labels = <TextPainter>[
+      if (size.width >= 112)
+        for (final tick in ticks)
+          TextPainter(
+            text: TextSpan(
+              text: tick == 0 ? '0' : tick.toStringAsPrecision(4),
+              style: TextStyle(color: palette.muted, fontSize: 10),
+            ),
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+          )..layout(maxWidth: 68),
+    ];
+    var gutter = 0.0;
+    for (final label in labels) {
+      gutter = math.max(gutter, label.width + 8);
     }
+    final plotWidth = size.width - gutter;
+    double x(int i) => (i + .5) * plotWidth / points.length;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final grid = Paint()..color = palette.line;
+    for (var i = 0; i < ticks.length; i++) {
+      final at = y(ticks[i]);
+      canvas.drawLine(Offset(0, at), Offset(plotWidth, at), grid);
+      if (i < labels.length) {
+        final label = labels[i];
+        final top = (at - label.height / 2)
+            .clamp(0.0, math.max(0.0, size.height - label.height))
+            .toDouble();
+        label.paint(canvas, Offset(size.width - label.width, top));
+        label.dispose();
+      }
+    }
+    canvas.clipRect(Rect.fromLTWH(0, 0, plotWidth, size.height));
     final colors = [palette.accent, const Color(0xffcf7729), palette.muted];
     for (var series = 0; series < colors.length; series++) {
       final bars = id == 'volume' || id == 'macd' && series == 2;
       final ink = Paint()
         ..color = colors[series]
         ..strokeWidth =
-            bars ? math.max(1.0, size.width / (2 * points.length)) : 1.25;
+            bars ? math.max(1.0, plotWidth / (2 * points.length)) : 1.25;
       Offset? prior;
       for (var i = 0; i < points.length; i++) {
         final values = points[i].values;
@@ -249,6 +297,7 @@ class _StudyPainter extends CustomPainter {
         prior = offset;
       }
     }
+    canvas.restore();
   }
 
   @override

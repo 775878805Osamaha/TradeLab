@@ -12,7 +12,7 @@ import 'package:flutter/services.dart';
 /// Engine timings are not SurfaceFlinger presentation or input measurements.
 class PinePreviewFrameSamples {
   PinePreviewFrameSamples({required this.startEpochUs, this.maxFrames = 40000})
-    : assert(maxFrames > 0);
+      : assert(maxFrames > 0);
 
   final int startEpochUs;
   final int maxFrames;
@@ -60,8 +60,8 @@ class PinePreviewFrameSamples {
         'status': !stableWallClock
             ? 'unstable_clock'
             : _truncated
-            ? 'sample_limit_reached'
-            : 'no_engine_timings_received',
+                ? 'sample_limit_reached'
+                : 'no_engine_timings_received',
         'frame_count': _frames.length,
         'window_engine_fps': null,
         'build_us': null,
@@ -165,8 +165,7 @@ class PinePreviewNativeDiagnostics {
       const windows = ['sampled', 'partial', 'no_window_frame_samples'];
       const reasons = ['requested', 'native_time_limit', 'window_focus_lost'];
       if (!windows.contains(window['status']) ||
-          !reasons.contains(window['stop_reason']))
-        return unavailable;
+          !reasons.contains(window['stop_reason'])) return unavailable;
 
       int? measure(Object? value) => value is int && value >= 0 ? value : null;
       final totals = window['total_us'];
@@ -176,10 +175,9 @@ class PinePreviewNativeDiagnostics {
       final thermalCount = measure(thermal['periodic_status_sample_count']);
       final thermalBins =
           thermalRawCounts is List && thermalRawCounts.length == 7
-          ? thermalRawCounts.map(measure).toList(growable: false)
-          : null;
-      final thermalValidated =
-          thermalBins != null &&
+              ? thermalRawCounts.map(measure).toList(growable: false)
+              : null;
+      final thermalValidated = thermalBins != null &&
               thermalBins.every((n) => n != null && n <= 63) &&
               thermalCount != null &&
               thermalCount <= 63 &&
@@ -207,6 +205,10 @@ class PinePreviewNativeDiagnostics {
               key: measure(totals is Map ? totals[key] : null),
           },
         },
+        'android_main_process_cpu': _scopedCpu(
+          report['android_main_process_cpu'],
+          measure(window['window_us']),
+        ),
         'android_main_process_pss': _scopedPss(
           report['android_main_process_pss'],
         ),
@@ -215,19 +217,16 @@ class PinePreviewNativeDiagnostics {
         ),
         'thermal': {
           'scope': 'android_thermal_status_not_temperature',
-          'status':
-              thermalStart != null &&
+          'status': thermalStart != null &&
                   thermalEnd != null &&
                   thermalStart <= 6 &&
                   thermalEnd <= 6
               ? 'sampled_endpoints'
               : 'unavailable',
-          'start_status_code': thermalStart != null && thermalStart <= 6
-              ? thermalStart
-              : null,
-          'end_status_code': thermalEnd != null && thermalEnd <= 6
-              ? thermalEnd
-              : null,
+          'start_status_code':
+              thermalStart != null && thermalStart <= 6 ? thermalStart : null,
+          'end_status_code':
+              thermalEnd != null && thermalEnd <= 6 ? thermalEnd : null,
           if (thermalValidated != null) ...{
             'periodic_status_sample_count': thermalCount,
             'periodic_status_counts': thermalValidated,
@@ -245,6 +244,25 @@ class PinePreviewNativeDiagnostics {
       unawaited(cancel(started));
       return unavailable;
     }
+  }
+
+  static Map<String, Object?> _scopedCpu(Object? raw, int? wallUs) {
+    const scope = 'android_main_process_cpu_time_not_utilization';
+    // CPU millis aggregate threads, so values above wall time are legitimate.
+    // This sanity bound is not a core-count estimate or a utilization measure.
+    final duration =
+        raw is Map && raw['scope'] == scope ? raw['duration_ms'] : null;
+    final valid = duration is int &&
+        wallUs != null &&
+        wallUs > 0 &&
+        wallUs <= 126000000 &&
+        duration >= 0 &&
+        duration <= (wallUs ~/ 1000 + 2) * 256;
+    return {
+      'scope': scope,
+      'status': valid ? 'sampled_endpoints' : 'unavailable',
+      'duration_ms': valid ? duration : null,
+    };
   }
 
   static Map<String, Object?> _scopedPss(Object? raw) {
@@ -268,11 +286,11 @@ class PinePreviewNativeDiagnostics {
         (samples == 0
             ? peak != null || last != null
             : peak is! int ||
-                  last is! int ||
-                  last <= 0 ||
-                  last > peak ||
-                  peak % 1024 != 0 ||
-                  last % 1024 != 0)) {
+                last is! int ||
+                last <= 0 ||
+                last > peak ||
+                peak % 1024 != 0 ||
+                last % 1024 != 0)) {
       return missing;
     }
     return {
@@ -280,8 +298,8 @@ class PinePreviewNativeDiagnostics {
       'status': samples == 0
           ? 'unavailable'
           : samples == attempts
-          ? 'sampled'
-          : 'partial',
+              ? 'sampled'
+              : 'partial',
       'attempt_count': attempts,
       'sample_count': samples,
       'nominal_interval_ms': 2000,
@@ -337,8 +355,8 @@ class PinePreviewNativeDiagnostics {
       'status': complete
           ? 'sampled'
           : count > 0
-          ? 'partial'
-          : 'unavailable',
+              ? 'partial'
+              : 'unavailable',
       'sample_count': count,
       'invalid_clock_samples': invalid,
       'omitted_after_sample_cap': omitted,
@@ -365,6 +383,7 @@ class PinePreviewNativeDiagnostics {
   static const unavailable = <String, Object?>{
     'android_window_frames': {'status': 'unavailable'},
     'android_main_process_pss': {'status': 'unavailable'},
+    'android_main_process_cpu': {'status': 'unavailable', 'duration_ms': null},
     'android_touch_arrival': {'status': 'unavailable'},
     'thermal': {'status': 'unavailable'},
   };
@@ -388,8 +407,7 @@ class PinePreviewDiagnosticsPanel extends StatefulWidget {
 }
 
 class _PinePreviewDiagnosticsPanelState
-    extends State<PinePreviewDiagnosticsPanel>
-    with WidgetsBindingObserver {
+    extends State<PinePreviewDiagnosticsPanel> with WidgetsBindingObserver {
   static const _maxDuration = Duration(minutes: 2);
   // Flutter profile/release reports timings in batches. Wait briefly for
   // pending samples without counting frames completed after Stop.
@@ -467,9 +485,8 @@ class _PinePreviewDiagnosticsPanelState
       _status = 'Finalizing';
     });
     final capturedNativeSession = _nativeSession;
-    final nativeReport = Platform.isAndroid
-        ? _native.finish(capturedNativeSession)
-        : null;
+    final nativeReport =
+        Platform.isAndroid ? _native.finish(capturedNativeSession) : null;
     _finishTimer = Timer(_deliveryGrace, () async {
       if (!mounted) return;
       SchedulerBinding.instance.removeTimingsCallback(_receive);
@@ -477,8 +494,7 @@ class _PinePreviewDiagnosticsPanelState
       if (!mounted) return;
       _nativeSession = null;
       final thermal = androidReport?['thermal'];
-      final hasThermal =
-          thermal is Map &&
+      final hasThermal = thermal is Map &&
           (thermal['status'] == 'sampled_endpoints' ||
               (thermal['periodic_status_sample_count'] as int? ?? 0) > 0);
       setState(() {
@@ -488,8 +504,8 @@ class _PinePreviewDiagnosticsPanelState
           'flutter_mode': kProfileMode
               ? 'profile'
               : kReleaseMode
-              ? 'release'
-              : 'debug',
+                  ? 'release'
+                  : 'debug',
           'stop_reason': reason,
           'window_us': durationUs,
           'engine_frames': samples.report(
@@ -497,9 +513,8 @@ class _PinePreviewDiagnosticsPanelState
             stableWallClock: stableClock,
           ),
           'memory': {
-            'sampled_main_process_rss_peak_bytes': _rssCount == 0
-                ? null
-                : _rssPeak,
+            'sampled_main_process_rss_peak_bytes':
+                _rssCount == 0 ? null : _rssPeak,
             'sample_count': _rssCount,
             'nominal_interval_ms': 1000,
             'worker_rss_bytes': null,
@@ -559,25 +574,26 @@ class _PinePreviewDiagnosticsPanelState
 
   @override
   Widget build(BuildContext context) => Material(
-    child: Wrap(
-      spacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Text(_status, semanticsLabel: 'Performance recording: $_status'),
-        TextButton(
-          onPressed: _draining
-              ? null
-              : _samples == null
-              ? _start
-              : () => _stop('user'),
-          child: Text(_samples == null ? 'Record frames' : 'Stop recording'),
+        child: Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(_status, semanticsLabel: 'Performance recording: $_status'),
+            TextButton(
+              onPressed: _draining
+                  ? null
+                  : _samples == null
+                      ? _start
+                      : () => _stop('user'),
+              child:
+                  Text(_samples == null ? 'Record frames' : 'Stop recording'),
+            ),
+            if (_report != null)
+              TextButton(
+                onPressed: _copy,
+                child: const Text('Copy diagnostic JSON'),
+              ),
+          ],
         ),
-        if (_report != null)
-          TextButton(
-            onPressed: _copy,
-            child: const Text('Copy diagnostic JSON'),
-          ),
-      ],
-    ),
-  );
+      );
 }

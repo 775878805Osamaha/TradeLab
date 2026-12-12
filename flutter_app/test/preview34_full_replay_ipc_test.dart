@@ -1,12 +1,49 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_full_replay_ipc.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_replay_diagnostic.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 
 void main() {
+  test('diagnostic has a bounded chronological allowlist and no raw errors',
+      () {
+    final trace = PreviewReplayDiagnostic(PreviewReplayDiagnosticHost.android);
+    trace.add(
+      PreviewReplayDiagnosticOperation.launch,
+      PreviewReplayDiagnosticOutcome.failed,
+      stage: PreviewReplayStage.fromAndroid('/data/user/0/private/runtime'),
+    );
+    final fresh = jsonDecode(trace.toJson(workerPssKib: -1)) as Map;
+    expect(fresh['worker_pss_kib'], isNull);
+    expect(fresh['events'], [
+      {'operation': 'launch', 'outcome': 'failed', 'stage': 'workerBootstrap'}
+    ]);
+    expect(trace.toJson(), isNot(contains('/data/')));
+    for (var i = 0; i < PreviewReplayDiagnostic.maxEvents; i++) {
+      trace.add(PreviewReplayDiagnosticOperation.seek,
+          PreviewReplayDiagnosticOutcome.acknowledged);
+    }
+    trace.add(PreviewReplayDiagnosticOperation.cancel,
+        PreviewReplayDiagnosticOutcome.started);
+    final complete = jsonDecode(trace.toJson(workerPssKib: 32000)) as Map;
+    expect(complete['truncated'], isTrue);
+    expect(complete['worker_pss_kib'], 32000);
+    final events = complete['events'] as List;
+    expect(events, hasLength(PreviewReplayDiagnostic.maxEvents));
+    expect(events.first, {'operation': 'seek', 'outcome': 'acknowledged'});
+    expect(events.last, {'operation': 'cancel', 'outcome': 'started'});
+    expect(
+        PreviewReplayDiagnostic(PreviewReplayDiagnosticHost.linux)
+            .toJson(workerPssKib: 32000),
+        contains('"worker_pss_kib":null'));
+  });
+
   test('Replay failure exposes only an allowlisted public stage', () {
     expect(PreviewReplayStage.fromAndroid('python_import'),
         PreviewReplayStage.pythonImport);
@@ -178,6 +215,35 @@ void main() {
       await until(
           () => tester.widget<PreviewAction>(restart).onPressed != null);
     }
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? clipboard;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    expect(clipboard, isNull);
+    final copy =
+        find.byKey(const Key('preview34-full-context-copy-diagnostic'));
+    await tester.ensureVisible(copy);
+    await tester.tap(copy);
+    await until(() => clipboard != null);
+    final exported = jsonDecode(clipboard!) as Map;
+    expect(exported['host'], 'linux');
+    expect(exported['worker_pss_kib'], isNull);
+    expect(
+        exported['events'],
+        contains({
+          'operation': 'seek',
+          'outcome': 'acknowledged',
+        }));
+    expect(clipboard, isNot(contains('cursor')));
+    expect(clipboard, isNot(contains('rows')));
+    expect(clipboard, isNot(contains(PreviewFullReplayClient.root)));
     await tester.tap(find.byKey(const Key('preview34-full-context-exit')));
     await tester.pumpAndSettle();
     await tester.runAsync(

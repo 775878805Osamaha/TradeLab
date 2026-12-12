@@ -60,6 +60,22 @@ class Preview34SymbolPicker extends StatefulWidget {
 class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
   String _query = '';
   InstrumentKind? _category;
+  bool _didSelect = false;
+
+  void _select(TradeSymbol symbol) {
+    // A rapid second activation must not pop the underlying chart route.
+    if (_didSelect || ModalRoute.of(context)?.isCurrent != true) return;
+    _didSelect = true;
+    Navigator.of(context).pop(symbol);
+  }
+
+  void _submit(String raw) {
+    // Do not pick on a blank or provider-only search, even if the category
+    // or catalog currently contains just one symbol.
+    if (raw.split(':').last.replaceAll(_symbolSeparators, '').isEmpty) return;
+    final choices = previewFindSymbols(raw, category: _category);
+    if (choices.length == 1) _select(choices.single);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +90,7 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
           child: PreviewSearch(
             label: l('ابحث عن رمز أو سوق', 'Search symbol or venue'),
             onChanged: (value) => setState(() => _query = value),
+            onSubmitted: _submit,
           ),
         ),
         Padding(
@@ -109,14 +126,14 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
           _SymbolResult(
             key: ValueKey('preview34-pick-${symbol.code}'),
             symbol: symbol,
-            onSelect: () => Navigator.of(context).pop(symbol),
+            onSelect: () => _select(symbol),
           ),
       ],
     );
   }
 }
 
-class _SymbolResult extends StatelessWidget {
+class _SymbolResult extends StatefulWidget {
   const _SymbolResult({
     super.key,
     required this.symbol,
@@ -126,50 +143,100 @@ class _SymbolResult extends StatelessWidget {
   final VoidCallback onSelect;
 
   @override
+  State<_SymbolResult> createState() => _SymbolResultState();
+}
+
+class _SymbolResultState extends State<_SymbolResult> {
+  bool _focusVisible = false;
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
+    final symbol = widget.symbol;
     final p = PreviewPalette.of(context);
     final venue = previewVenue(symbol);
     final name = previewInstrumentTitle(context, symbol);
     final kind = previewKind(context, symbol.kind);
-    return PreviewRow(
-      title: symbol.code,
-      titleDirection: TextDirection.ltr,
-      subtitle: name,
-      trailing: Semantics(
-        label: '$venue · $kind',
+    return FocusableActionDetector(
+      onShowFocusHighlight: (value) => setState(() => _focusVisible = value),
+      actions: {
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onSelect();
+            return null;
+          },
+        ),
+      },
+      child: Semantics(
+        button: true,
+        label: '${symbol.code} · $name · $venue · $kind',
+        onTap: widget.onSelect,
         excludeSemantics: true,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.only(end: 14),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    venue,
-                    textDirection: TextDirection.ltr,
-                    maxLines: 1,
-                    style: TextStyle(
-                      color: p.ink,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTapDown: (_) => setState(() => _pressed = true),
+          onTapUp: (_) => setState(() => _pressed = false),
+          onTapCancel: () => setState(() => _pressed = false),
+          onTap: widget.onSelect,
+          child: Container(
+            decoration: BoxDecoration(
+              color: _pressed || _focusVisible ? p.layer : null,
+            ),
+            foregroundDecoration: _focusVisible
+                ? BoxDecoration(border: Border.all(color: p.accent))
+                : null,
+            child: LayoutBuilder(
+              builder: (context, bounds) => PreviewRow(
+                title: symbol.code,
+                titleDirection: TextDirection.ltr,
+                subtitle: name,
+                trailing: ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: bounds.maxWidth * .45),
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 14),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Text(
+                                venue,
+                                textDirection: TextDirection.ltr,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: p.ink,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Text(
+                                kind,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: p.muted, fontSize: 10),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        PreviewGlyph(
+                          Icons.chevron_right,
+                          color: p.muted,
+                          size: 15,
+                        ),
+                      ],
                     ),
                   ),
-                  Text(
-                    kind,
-                    maxLines: 1,
-                    style: TextStyle(color: p.muted, fontSize: 10),
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(width: 8),
-              PreviewGlyph(Icons.chevron_right, color: p.muted, size: 15),
-            ],
+            ),
           ),
         ),
       ),
-      onTap: onSelect,
     );
   }
 }

@@ -1,0 +1,420 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import '../data/market_api.dart';
+import '../data/tradelab_data.dart';
+import 'preview34_closed_candles.dart';
+
+/// Preview-only, opt-in. Never use this stream for simulated executions on
+/// forming bars or for an active Replay run.
+final class Preview34LivePair {
+  Preview34LivePair(this.symbol, this.interval) {
+    if (!supports(symbol, interval)) {
+      throw ArgumentError('Unsupported Preview Spot stream');
+    }
+  }
+
+  final TradeSymbol symbol;
+  final String interval;
+
+  static bool supports(TradeSymbol symbol, String interval) =>
+      symbol.source == TradeSource.binance &&
+      symbol.kind == InstrumentKind.crypto &&
+      const {'BTCUSDT', 'ETHUSDT'}.contains(symbol.code) &&
+      preview34Timeframes.containsKey(interval);
+
+  int get durationMs => preview34Timeframes[interval]! * 60000;
+  String get wireInterval => interval == '1D' ? '1d' : interval;
+  Uri get endpoint => Uri(
+        scheme: 'wss',
+        host: 'stream.binance.com',
+        port: 443,
+        path: '/ws/${symbol.code.toLowerCase()}@kline_$wireInterval',
+      );
+}
+
+abstract interface class Preview34LiveSocket {
+  Stream<Object?> get messages;
+  Future<void> close();
+}
+
+/// The SDK can reconstruct a URL with an explicit empty fragment ("#").
+/// Match the actual HTTPS request target, still rejecting any parameters,
+/// credentials, meaningful fragment, host, port or path change.
+bool permitsPreview34SpotUpgrade(String method, Uri actual, Uri expected) =>
+    method == 'GET' &&
+    actual.scheme == 'https' &&
+    actual.host == expected.host &&
+    actual.port == expected.port &&
+    actual.path == expected.path &&
+    actual.userInfo.isEmpty &&
+    actual.query.isEmpty &&
+    actual.fragment.isEmpty;
+
+/// The SDK's own upgrade code validates the protocol/accept nonce; enforce
+/// one exact HTTPS destination and disallow redirect before the SDK sends it.
+final class _SingleUpgradeHttpClient implements HttpClient {
+  _SingleUpgradeHttpClient(this.expected, this.delegate);
+  final Uri expected;
+  final HttpClient delegate;
+
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) async {
+    if (!permitsPreview34SpotUpgrade(method, url, expected)) {
+      throw const HttpException('Unapproved WebSocket upgrade');
+    }
+    return (await delegate.openUrl(method, url))..followRedirects = false;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _NativeLiveSocket implements Preview34LiveSocket {
+  _NativeLiveSocket(this.socket);
+  final WebSocket socket;
+  @override
+  Stream<Object?> get messages => socket;
+
+  @override
+  Future<void> close() async {
+    await socket.close(WebSocketStatus.goingAway);
+  }
+}
+
+Future<Preview34LiveSocket> openPreview34LiveSocket(
+  Preview34LivePair pair,
+) async {
+  final client = HttpClient()
+    ..connectionTimeout = const Duration(seconds: 3)
+    ..idleTimeout = const Duration(seconds: 3);
+  var succeeded = false;
+  try {
+    final upgrade = WebSocket.connect(
+      pair.endpoint.toString(),
+      compression: CompressionOptions.compressionOff,
+      customClient: _SingleUpgradeHttpClient(
+        pair.endpoint.replace(scheme: 'https'),
+        client,
+      ),
+    );
+    var timedOut = false;
+    unawaited(upgrade.then<void>((socket) {
+      if (timedOut)
+        unawaited(socket.close().then<void>((_) {}, onError: (_) {}));
+    }, onError: (_) {}));
+    final socket = await upgrade.timeout(
+      const Duration(seconds: 3),
+      onTimeout: () {
+        timedOut = true;
+        throw TimeoutException('Preview Spot WebSocket upgrade timed out');
+      },
+    );
+    succeeded = true;
+    return _NativeLiveSocket(socket);
+  } finally {
+    client.close(force: !succeeded);
+  }
+}
+
+final class Preview34LiveTick {
+  const Preview34LiveTick(
+      this.bar, this.providerMs, this.trades, this.finalBar);
+  final MarketBar bar;
+  final int providerMs;
+  final int trades;
+  final bool finalBar;
+
+  static Preview34LiveTick? decode(
+    Object? raw,
+    Preview34LivePair pair,
+    int localMs,
+  ) {
+    if (raw is! String || raw.length > 8192) {
+      throw const FormatException('Invalid Spot stream envelope');
+    }
+    final message = jsonDecode(raw);
+    if (message is! Map ||
+        message['e'] != 'kline' ||
+        message['s'] != pair.symbol.code ||
+        message['E'] is! int ||
+        message['k'] is! Map) {
+      throw const FormatException('Unexpected Spot event');
+    }
+    final event = message['E'] as int;
+    if (event < localMs - 4000) return null;
+    if (event > localMs + 1000) {
+      throw const FormatException('Spot provider clock ahead');
+    }
+    final k = message['k'] as Map;
+    final open = k['t'];
+    final close = k['T'];
+    final finalBar = k['x'];
+    final trades = k['n'];
+    final duration = pair.durationMs;
+    if (k['s'] != pair.symbol.code ||
+        k['i'] != pair.wireInterval ||
+        open is! int ||
+        open < 0 ||
+        open % duration != 0 ||
+        close != open + duration - 1 ||
+        finalBar is! bool ||
+        trades is! int ||
+        trades < 0 ||
+        event < open ||
+        (finalBar ? event < open + duration - 1 : event >= open + duration)) {
+      throw const FormatException('Spot candle clock or context mismatch');
+    }
+    double number(String key) {
+      final value = k[key];
+      final parsed =
+          value is String && value.length <= 64 ? double.tryParse(value) : null;
+      if (parsed == null || !parsed.isFinite || parsed < 0) {
+        throw const FormatException('Invalid Spot candle numeric field');
+      }
+      return parsed;
+    }
+
+    final bar = MarketBar(
+      open,
+      TradeCandle(
+        number('o'),
+        number('h'),
+        number('l'),
+        number('c'),
+        sourceVolume: number('v'),
+      ),
+    );
+    validateBars([bar]);
+    return Preview34LiveTick(bar, event, trades, finalBar);
+  }
+}
+
+/// A final/exchange-confirmed chart window and an explicitly separate quote.
+final class Preview34LiveLedger {
+  Preview34LiveLedger(this.pair, List<MarketBar> verifiedClosed)
+      : _closed = List.unmodifiable(verifiedClosed) {
+    if (_closed.isEmpty || _closed.length > 256) {
+      throw const FormatException('Invalid verified candle count');
+    }
+    validateBars(_closed);
+    for (var i = 0; i < _closed.length; i++) {
+      final t = _closed[i].timestamp;
+      if (t % pair.durationMs != 0 ||
+          (i > 0 && t != _closed[i - 1].timestamp + pair.durationMs)) {
+        throw const FormatException('Unaligned verified candles');
+      }
+    }
+  }
+
+  final Preview34LivePair pair;
+  List<MarketBar> _closed;
+  List<MarketBar> get closed => _closed;
+  Preview34LiveTick? _forming;
+  Preview34LiveTick? get forming => _forming;
+
+  /// Returns false for stale, duplicate, or nonmonotonic observations.
+  /// A missing interval raises a hard resynchronization boundary.
+  bool add(Preview34LiveTick tick) {
+    final expected = _closed.last.timestamp + pair.durationMs;
+    final t = tick.bar.timestamp;
+    if (t < expected) return false;
+    if (t > expected) throw const FormatException('Missed Spot candle close');
+    final previous = _forming;
+    if (previous != null) {
+      if (tick.providerMs < previous.providerMs ||
+          tick.trades < previous.trades) {
+        return false;
+      }
+      if (!tick.finalBar &&
+          tick.providerMs == previous.providerMs &&
+          tick.trades == previous.trades) {
+        return false;
+      }
+    }
+    if (tick.finalBar) {
+      _closed = List.unmodifiable([
+        ..._closed.skip(_closed.length == 256 ? 1 : 0),
+        tick.bar,
+      ]);
+      _forming = null;
+    } else {
+      _forming = tick;
+    }
+    return true;
+  }
+}
+
+enum Preview34LiveStatus { syncing, awaitingTick, fresh, stale }
+
+typedef Preview34SnapshotLoader = Future<List<MarketBar>> Function();
+typedef Preview34SocketLoader = Future<Preview34LiveSocket> Function(
+  Preview34LivePair pair,
+);
+typedef Preview34LiveState = ({
+  Preview34LiveStatus status,
+  List<MarketBar>? closed,
+  Preview34LiveTick? quote,
+  int? recoveryMs,
+});
+
+/// Generation-fenced one-symbol connection. A disconnect or gap immediately
+/// retires the quote. A new generation always fetches a fresh, independently
+/// verified closed snapshot before accepting a streaming event.
+final class Preview34LiveCandles {
+  Preview34LiveCandles({
+    required this.pair,
+    required this.loadSnapshot,
+    required this.report,
+    this.openSocket = openPreview34LiveSocket,
+    this.cancelSnapshot,
+    DateTime Function()? clock,
+    this.expiry = const Duration(seconds: 4),
+    this.retry = const Duration(seconds: 1),
+  }) : _clock = clock ?? DateTime.now;
+
+  final Preview34LivePair pair;
+  final Preview34SnapshotLoader loadSnapshot;
+  final void Function()? cancelSnapshot;
+  final void Function(Preview34LiveState state) report;
+  final Preview34SocketLoader openSocket;
+  final DateTime Function() _clock;
+  final Duration expiry;
+  final Duration retry;
+  final _recovery = Stopwatch();
+  bool _active = false;
+  int _generation = 0;
+  int _failures = 0;
+  Timer? _retry, _deadline;
+  Preview34LiveSocket? _socket;
+  StreamSubscription<Object?>? _subscription;
+
+  bool _owns(int generation) => _active && _generation == generation;
+
+  void start({List<MarketBar>? verifiedClosed}) {
+    stop();
+    _active = true;
+    _failures = 0;
+    _recovery.reset();
+    unawaited(_join(++_generation, verifiedClosed));
+  }
+
+  void _emit(
+    Preview34LiveStatus status, {
+    List<MarketBar>? closed,
+    Preview34LiveTick? quote,
+    int? recoveryMs,
+  }) =>
+      report((
+        status: status,
+        closed: closed,
+        quote: quote,
+        recoveryMs: recoveryMs
+      ));
+
+  static Future<void> _quietClose(Preview34LiveSocket socket) async {
+    try {
+      await socket.close();
+    } on Object {
+      // A retired transport never regains ownership.
+    }
+  }
+
+  void _retire() {
+    _deadline?.cancel();
+    _deadline = null;
+    final subscription = _subscription;
+    _subscription = null;
+    if (subscription != null) {
+      unawaited(subscription.cancel().then<void>((_) {}, onError: (_) {}));
+    }
+    final socket = _socket;
+    _socket = null;
+    if (socket != null) unawaited(_quietClose(socket));
+  }
+
+  void stop() {
+    final wasActive = _active;
+    _active = false;
+    _generation++;
+    _retry?.cancel();
+    _retry = null;
+    _retire();
+    if (wasActive) cancelSnapshot?.call();
+    _recovery.stop();
+  }
+
+  void _expired(int generation) {
+    if (!_owns(generation)) return;
+    final next = ++_generation;
+    _retire();
+    _emit(Preview34LiveStatus.stale);
+    if (!_owns(next)) return;
+    if (!_recovery.isRunning) {
+      _recovery.reset();
+      _recovery.start();
+    }
+    // A long outage cannot cause a request storm. A valid first tick resets it.
+    final multiplier = 1 << (_failures < 4 ? _failures : 4);
+    _failures++;
+    _retry = Timer(retry * multiplier, () {
+      if (_owns(next)) unawaited(_join(next, null));
+    });
+  }
+
+  void _arm(int generation, Duration duration) {
+    _deadline?.cancel();
+    _deadline = Timer(duration, () => _expired(generation));
+  }
+
+  Future<void> _join(int generation, List<MarketBar>? verifiedClosed) async {
+    try {
+      _emit(Preview34LiveStatus.syncing);
+      if (!_owns(generation)) return;
+      final ledger = Preview34LiveLedger(
+        pair,
+        verifiedClosed ?? await loadSnapshot(),
+      );
+      if (!_owns(generation)) return;
+      final socket = await openSocket(pair);
+      if (!_owns(generation)) {
+        await _quietClose(socket);
+        return;
+      }
+      _socket = socket;
+      _emit(Preview34LiveStatus.awaitingTick, closed: ledger.closed);
+      if (!_owns(generation)) return;
+      _arm(generation, expiry);
+      _subscription = socket.messages.listen((event) {
+        if (!_owns(generation)) return;
+        try {
+          final now = _clock().millisecondsSinceEpoch;
+          final tick = Preview34LiveTick.decode(event, pair, now);
+          if (tick == null || !ledger.add(tick)) return;
+          final validForMs = 4000 - (now - tick.providerMs);
+          final validFor = Duration(milliseconds: validForMs);
+          _arm(generation, validFor < expiry ? validFor : expiry);
+          int? recoveryMs;
+          if (_recovery.isRunning) {
+            _recovery.stop();
+            recoveryMs = _recovery.elapsedMilliseconds;
+          }
+          _failures = 0;
+          _emit(
+            Preview34LiveStatus.fresh,
+            closed: tick.finalBar ? ledger.closed : null,
+            quote: tick,
+            recoveryMs: recoveryMs,
+          );
+        } on Object {
+          _expired(generation);
+        }
+      },
+          onError: (Object _) => _expired(generation),
+          onDone: () => _expired(generation));
+    } on Object {
+      _expired(generation);
+    }
+  }
+}

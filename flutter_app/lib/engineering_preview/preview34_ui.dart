@@ -471,9 +471,11 @@ class PreviewSearch extends StatefulWidget {
     super.key,
     required this.label,
     required this.onChanged,
+    this.onSubmitted,
   });
   final String label;
   final ValueChanged<String> onChanged;
+  final ValueChanged<String>? onSubmitted;
   @override
   State<PreviewSearch> createState() => _PreviewSearchState();
 }
@@ -498,19 +500,25 @@ class _PreviewSearchState extends State<PreviewSearch> {
         controller: _text,
         textInputAction: TextInputAction.search,
         onChanged: widget.onChanged,
+        onSubmitted: widget.onSubmitted,
         decoration: InputDecoration(
           hintText: widget.label,
           suffixIcon: ValueListenableBuilder<TextEditingValue>(
             valueListenable: _text,
             builder: (context, value, child) => value.text.isEmpty
                 ? const SizedBox.shrink()
-                : PreviewAction(
-                    label: previewLabel(context, 'مسح البحث', 'Clear search'),
-                    icon: Icons.close,
-                    onPressed: () {
-                      _text.clear();
-                      widget.onChanged('');
-                    },
+                : SizedBox.square(
+                    // A PreviewAction normally expands to its available
+                    // width. As a suffix it must leave room for typed text.
+                    dimension: 48,
+                    child: PreviewAction(
+                      label: previewLabel(context, 'مسح البحث', 'Clear search'),
+                      icon: Icons.close,
+                      onPressed: () {
+                        _text.clear();
+                        widget.onChanged('');
+                      },
+                    ),
                   ),
           ),
           hintStyle: TextStyle(color: p.muted),

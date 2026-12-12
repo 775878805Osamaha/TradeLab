@@ -231,7 +231,7 @@ void main() {
     await tester.tap(keyed('pine-editor-starters'));
     await tester.pumpAndSettle();
     expect(find.text('Replace draft'), findsOneWidget);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(
       tester
@@ -254,6 +254,126 @@ void main() {
     expect(result?.kind, PineLaneKind.strategy);
     expect(result?.title, 'EMA crossover demo');
     expect(result?.source, contains('strategy.close("Demo long")'));
+  });
+
+  testWidgets('system and toolbar Back protect a changed Pine draft', (
+    tester,
+  ) async {
+    final workspace = PineWorkspaceSnapshot([]);
+    PineWorkspaceScript? result;
+    var exits = 0;
+    Finder keyed(String name) => find.byKey(ValueKey(name));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(builder: (context) {
+          return TextButton(
+            onPressed: () async {
+              result = await showPineStrategyEditor(
+                context,
+                workspace: workspace,
+              );
+              exits++;
+            },
+            child: const Text('Open'),
+          );
+        }),
+      ),
+    ));
+
+    Future<void> open() async {
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+    }
+
+    const source = '//@version=6\nindicator("My draft")\nplot(close)';
+    await open();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(exits, 1);
+    expect(find.text('Unsaved changes'), findsNothing);
+
+    await open();
+    await tester.enterText(keyed('pine-code-field'), source);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Unsaved changes'), findsOneWidget);
+    expect(exits, 1);
+    await tester.tap(keyed('pine-editor-draft-keep'));
+    await tester.pumpAndSettle();
+    final field = find.descendant(
+        of: keyed('pine-code-field'), matching: find.byType(EditableText));
+    expect(tester.widget<EditableText>(field).controller.text, source);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('pine-editor-draft-save'));
+    await tester.pumpAndSettle();
+    expect(exits, 2);
+    expect(result?.source, source);
+    expect(result?.enabled, isFalse);
+    expect(result?.title, 'My draft');
+    expect(workspace.scripts, isEmpty);
+
+    await open();
+    await tester.enterText(keyed('pine-editor-title'), 'Changed title only');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('pine-editor-draft-discard'));
+    await tester.pumpAndSettle();
+    expect(exits, 3);
+    expect(result, isNull);
+    expect(find.text('Open'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('new v5 analysis and v6 paper templates stay local until saved', (
+    tester,
+  ) async {
+    final workspace = PineWorkspaceSnapshot([]);
+    PineWorkspaceScript? result;
+    Finder keyed(String name) => find.byKey(ValueKey(name));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(builder: (context) {
+          return TextButton(
+            onPressed: () async {
+              result =
+                  await showPineStrategyEditor(context, workspace: workspace);
+            },
+            child: const Text('Open'),
+          );
+        }),
+      ),
+    ));
+
+    Future<void> choose(String name) async {
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.tap(keyed('pine-editor-starters'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(keyed(name));
+      await tester.tap(keyed(name));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('pine-starter-atr-channel');
+    expect(result, isNull);
+    await tester.tap(keyed('pine-editor-apply'));
+    await tester.pumpAndSettle();
+    expect(result?.kind, PineLaneKind.indicator);
+    expect(result?.source, startsWith('//@version=5'));
+    expect(result?.source, contains('ta.atr(period)'));
+    expect(result?.enabled, isFalse);
+
+    await choose('pine-starter-range-breakout');
+    expect(result?.kind, PineLaneKind.indicator);
+    await tester.tap(keyed('pine-editor-run'));
+    await tester.pumpAndSettle();
+    expect(result?.kind, PineLaneKind.strategy);
+    expect(result?.source, contains('ta.highest(high, period)[1]'));
+    expect(result?.source, contains('barstate.isconfirmed'));
+    expect(result?.enabled, isTrue);
+    expect(workspace.scripts, isEmpty);
   });
 }
 

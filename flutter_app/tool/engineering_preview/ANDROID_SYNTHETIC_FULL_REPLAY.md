@@ -88,3 +88,23 @@ uploaded, persisted, or included in other diagnostics. Leaving or restarting
 the worker invalidates a pending sample and clears the displayed value. Verify
 manually on a separately approved physical-device build; a JVM simulation
 cannot attest to the operating system's PSS number.
+
+
+### Owner-visible diagnostic JSON (next authorized Preview build)
+
+On the fixed synthetic Replay pane choose **Copy Replay JSON report**. If the
+worker fails, the action is shown next to the stage label even before a
+connection is available. It copies locally only on an explicit tap and does
+not create a file, upload, or disclose private market data. Retrying keeps up
+to 24 ordered events during that pane visit; leaving the pane clears the
+in-memory report. At most one manually sampled worker PSS reading is included
+and a missing reading is null. No cursor, session key, original exception,
+raw reply, stack trace, request ID, PID, paths or candle data are exported.
+
+After an authorized APK is installed on the Samsung device, reproduce the
+original failure on the synthetic route and copy the JSON **before exiting**.
+If launch succeeds, build/audit, seek backward, restart, resume, and copy the
+report. Only a worker-reported cancellation gives a `cancelled` outcome;
+`cancel/acknowledged` means the cancellation command was acknowledged, not
+that the original operation stopped, while `resultSuppressed` marks that a
+late result was not used. Do not use a Linux report as Samsung confirmation.

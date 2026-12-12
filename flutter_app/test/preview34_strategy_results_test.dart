@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_broker_prefix.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_strategy_results.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
@@ -33,6 +34,61 @@ if bar_index==2
 );
 
 void main() {
+  test('broker prefix rejects premature fills and mismatched candle receipts',
+      () {
+    const candle = PineChartCandle(TradeCandle(100, 102, 99, 101), 0, 60000);
+    PineResult receipt({
+      int filledBar = 0,
+      int submittedBar = 0,
+      int strategyClose = 60000,
+      bool confirmed = true,
+      String mode = 'historical',
+    }) =>
+        PineResult.fromWire({
+          'version': 1,
+          'ok': true,
+          'output_sha256': '0' * 64,
+          'source_sha256': '1' * 64,
+          'timing': <String, Object?>{},
+          'cursor': {
+            'mode': mode,
+            'updates': 1,
+            'bar_index': 0,
+            'confirmed': confirmed,
+            'last_committed_open_ms': 0,
+          },
+          'events': [
+            {
+              'time': 0,
+              'time_close': 60000,
+              'tick': {'bar_index': 0, 'confirmed': confirmed},
+              'strategy': {
+                'time': 0,
+                'time_close': strategyClose,
+                'post_fill': {
+                  'fills': [
+                    {'filled_bar': filledBar, 'submitted_bar': submittedBar}
+                  ],
+                  'new_closed': [],
+                },
+              },
+            }
+          ],
+        }, expectedMode: PineMode.values.byName(mode));
+    expect(() => verifyPreview34BrokerPrefix(receipt(), [candle]),
+        returnsNormally);
+    for (final bad in [
+      receipt(filledBar: 1),
+      receipt(submittedBar: 1),
+      receipt(strategyClose: 60001),
+      receipt(confirmed: false),
+      receipt(mode: 'realtime'),
+    ]) {
+      expect(() => verifyPreview34BrokerPrefix(bad, [candle]),
+          throwsFormatException);
+    }
+  });
+
   final env = Platform.environment;
   final hasNative = [
     'TRADELAB_PINE_BRIDGE',
@@ -98,6 +154,14 @@ void main() {
 
     final lanes = await run();
     expect(lanes.single.error, isNull);
+    final nativeRun = lanes.single.run!;
+    expect(
+        () => verifyPreview34BrokerPrefix(nativeRun.result, nativeRun.revealed),
+        returnsNormally);
+    expect(
+        () => verifyPreview34BrokerPrefix(
+            nativeRun.result, bars.take(2).toList()),
+        throwsFormatException);
     await tester.pumpWidget(_subject(lanes));
     await tester.pumpAndSettle();
     expect(find.text('Realized net profit'), findsOneWidget);
@@ -113,9 +177,22 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('strategy-view-2')));
     await tester.pumpAndSettle();
     expect(find.text('1–1 / 1'), findsOneWidget);
+    final tradeDetail =
+        find.byKey(const ValueKey(('strategy-ledger-detail', true, 1)));
+    await tester.ensureVisible(tradeDetail);
+    await tester.tap(tradeDetail);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Entry candle open UTC:'), findsOneWidget);
+    expect(find.textContaining('Exit candle open UTC:'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('strategy-ledger-kind-1')));
     await tester.pumpAndSettle();
     expect(find.text('1–2 / 2'), findsOneWidget);
+    final fillDetail =
+        find.byKey(const ValueKey(('strategy-ledger-detail', false, 2)));
+    await tester.ensureVisible(fillDetail);
+    await tester.tap(fillDetail);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Recorded fill phase:'), findsOneWidget);
 
     final rewound = await run(prefix: 2);
     expect(rewound.single.error, isNull);
@@ -123,6 +200,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No closed trades in this range.'), findsOneWidget);
     expect(find.text('1–2 / 2'), findsNothing);
+    expect(find.textContaining('Recorded fill phase:'), findsNothing);
     expect(tester.takeException(), isNull);
   }, skip: !hasNative);
 }

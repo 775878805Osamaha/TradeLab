@@ -1,6 +1,9 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_symbol_picker.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 
 List<String> codes(String text, {InstrumentKind? category}) =>
     previewFindSymbols(text, category: category).map((s) => s.code).toList();
@@ -23,5 +26,92 @@ void main() {
     expect(codes(':XAUUSD'), isEmpty);
     expect(codes('cTrader:xau:usd'), isEmpty);
     expect(codes('xauusd', category: InstrumentKind.crypto), isEmpty);
+  });
+
+  Future<void> openPicker(
+    WidgetTester tester,
+    ValueChanged<TradeSymbol?> onSelected, {
+    bool rtl = false,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: preview34Theme(rtl ? Brightness.dark : Brightness.light),
+        builder: (context, child) => Directionality(
+          textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: TextScaler.linear(rtl ? 1.8 : 1),
+            ),
+            child: child!,
+          ),
+        ),
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                onSelected(await showPreviewPanel<TradeSymbol>(
+                  context,
+                  'Symbol search',
+                  const Preview34SymbolPicker(),
+                ));
+              },
+              child: const Text('Open picker'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open picker'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('tapping the venue selects the same row in narrow RTL layout',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 760);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    TradeSymbol? selected;
+    await openPicker(tester, (value) => selected = value, rtl: true);
+    await tester.enterText(find.byType(TextField), 'XAU/USD');
+    await tester.pumpAndSettle();
+    // The trailing clear button used to take the editable slot's width.
+    expect(tester.getSize(find.byType(EditableText)).width, greaterThan(100));
+    expect(tester.getSize(find.byTooltip('Clear search')).width, 48);
+    await tester.tap(find.text('cTrader'));
+    await tester.pumpAndSettle();
+    expect(selected?.code, 'XAUUSD');
+    expect(selected?.source, TradeSource.ctrader);
+    expect(find.text('Open picker'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('IME search opens only a single nonblank match', (tester) async {
+    TradeSymbol? selected;
+    await openPicker(tester, (value) => selected = value);
+    final field = find.byType(TextField);
+    for (final value in ['', 'cTrader:', 'BINANCE:XAUUSD']) {
+      await tester.enterText(field, value);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(find.byType(Preview34SymbolPicker), findsOneWidget);
+      expect(selected, isNull);
+    }
+    await tester.enterText(field, 'BINANCE:ETHUSDT');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(selected?.code, 'ETHUSDT');
+    expect(selected?.source, TradeSource.binance);
+  });
+
+  testWidgets('hardware keyboard activates the focused result', (tester) async {
+    TradeSymbol? selected;
+    await openPicker(tester, (value) => selected = value);
+    final title = find.text('XAUUSD');
+    Focus.of(tester.element(title)).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(selected?.code, 'XAUUSD');
   });
 }

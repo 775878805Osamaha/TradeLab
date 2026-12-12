@@ -51,14 +51,16 @@ String allocateLocalPineScriptId(Iterable<String> occupied) {
 
 enum _PineSourceTransfer { paste, copy, openFile, createFile }
 
+enum _PineDraftExit { save, discard }
+
+enum _PineStarter { ema, emaCross, atrChannel, rangeBreakout }
+
 /// Local examples, not private strategies or parity-qualified presets.
-const _indicatorStarter =
-    '//@version=6\n'
+const _indicatorStarter = '//@version=6\n'
     'indicator("EMA starter", overlay=true)\n'
     'length = input.int(20, "Length", minval=1)\n'
     'plot(ta.ema(close, length), "EMA", color=color.blue)\n';
-const _strategyStarter =
-    '//@version=6\n'
+const _strategyStarter = '//@version=6\n'
     'strategy("EMA crossover demo", overlay=true)\n'
     'fast = ta.ema(close, 9)\n'
     'slow = ta.ema(close, 21)\n'
@@ -67,6 +69,27 @@ const _strategyStarter =
     'if ta.crossover(fast, slow)\n'
     '    strategy.entry("Demo long", strategy.long, qty=1)\n'
     'if ta.crossunder(fast, slow)\n'
+    '    strategy.close("Demo long")\n';
+
+const _atrChannelStarter = '//@version=5\n'
+    'indicator("ATR channel study", overlay=true)\n'
+    'period = input.int(20, "Period", minval=1, maxval=250)\n'
+    'factor = input.float(2.0, "Multiplier", minval=0.1, maxval=20.0)\n'
+    'basis = ta.ema(close, period)\n'
+    'spread = factor * ta.atr(period)\n'
+    'plot(basis, "Basis", color=color.blue)\n'
+    'plot(basis + spread, "Upper", color=color.orange)\n'
+    'plot(basis - spread, "Lower", color=color.orange)\n';
+const _rangeBreakoutStarter = '//@version=6\n'
+    'strategy("Closed-range breakout demo", overlay=true)\n'
+    'period = input.int(20, "Lookback", minval=2, maxval=250)\n'
+    'upper = ta.highest(high, period)[1]\n'
+    'lower = ta.lowest(low, period)[1]\n'
+    'plot(upper, "Previous upper", color=color.blue)\n'
+    'plot(lower, "Previous lower", color=color.orange)\n'
+    'if barstate.isconfirmed and close > upper and strategy.position_size == 0\n'
+    '    strategy.entry("Demo long", strategy.long, qty=1)\n'
+    'if barstate.isconfirmed and close < lower and strategy.position_size > 0\n'
     '    strategy.close("Demo long")\n';
 
 class _PineStrategyEditorPage extends StatefulWidget {
@@ -95,16 +118,97 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   late PineDiagnostic? _diagnostic = widget.diagnostic;
   String? _error;
   bool _transferringSource = false;
+  bool _exitPanelOpen = false;
+  bool _renderedDirty = false;
+
+  bool get _dirty {
+    final initial = widget.initial;
+    return _title.text != (initial?.title ?? '') ||
+        _source.text != (initial?.source ?? '') ||
+        _kind != (initial?.kind ?? PineLaneKind.indicator) ||
+        _enabled != (initial?.enabled ?? false) ||
+        !_sameInputs(_inputs, initial?.inputs ?? const <String, Object>{});
+  }
+
+  bool _sameInputs(Map<String, Object> left, Map<String, Object> right) {
+    return left.length == right.length &&
+        left.entries.every((entry) {
+          final old = right[entry.key];
+          return old.runtimeType == entry.value.runtimeType &&
+              old == entry.value;
+        });
+  }
 
   @override
   void initState() {
     super.initState();
-    _source.addListener(_clearStaleDiagnostic);
+    _source.addListener(_onDraftChanged);
+    _title.addListener(_onDraftChanged);
   }
 
-  void _clearStaleDiagnostic() {
-    if (_diagnostic != null && _source.text != widget.initial?.source) {
-      setState(() => _diagnostic = null);
+  void _onDraftChanged() {
+    final staleDiagnostic =
+        _diagnostic != null && _source.text != widget.initial?.source;
+    // The editor owns repainting each keystroke. Refresh the page only when
+    // the pop guard changes or the original diagnostic no longer applies.
+    if (staleDiagnostic || _dirty != _renderedDirty) {
+      setState(() {
+        if (staleDiagnostic) _diagnostic = null;
+      });
+    }
+  }
+
+  Future<void> _confirmExit() async {
+    if (_exitPanelOpen || !mounted || !_dirty) return;
+    _exitPanelOpen = true;
+    try {
+      final action = await showPreviewPanel<_PineDraftExit>(
+        context,
+        previewLabel(context, 'تعديلات غير محفوظة', 'Unsaved changes'),
+        Builder(
+          builder: (panel) {
+            String l(String ar, String en) => previewLabel(panel, ar, en);
+            return Column(
+              children: [
+                PreviewRow(
+                  key: const ValueKey('pine-editor-draft-keep'),
+                  title: l('متابعة التحرير', 'Keep editing'),
+                  onTap: () => Navigator.pop(panel),
+                ),
+                PreviewRow(
+                  key: const ValueKey('pine-editor-draft-save'),
+                  title: l('حفظ وإغلاق', 'Save and close'),
+                  subtitle: l(
+                    'يحفظ التعديلات ويحتفظ بخيار العرض على الشارت.',
+                    'Saves changes and keeps the selected chart visibility.',
+                  ),
+                  onTap: () => Navigator.pop(panel, _PineDraftExit.save),
+                ),
+                PreviewRow(
+                  key: const ValueKey('pine-editor-draft-discard'),
+                  title: l('تجاهل التعديلات', 'Discard edits'),
+                  subtitle: l(
+                    'يبقى السكربت المحفوظ دون تغيير.',
+                    'The saved script stays unchanged.',
+                  ),
+                  onTap: () => Navigator.pop(panel, _PineDraftExit.discard),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+      if (!mounted) return;
+      switch (action) {
+        case _PineDraftExit.save:
+          _apply();
+        case _PineDraftExit.discard:
+          Navigator.of(context).pop();
+        case null:
+          break;
+      }
+    } finally {
+      _exitPanelOpen = false;
     }
   }
 
@@ -425,7 +529,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     final source = _source.text;
     final title = _title.text;
     final inputs = _inputs;
-    final choice = await showPreviewPanel<PineLaneKind>(
+    final choice = await showPreviewPanel<_PineStarter>(
       context,
       previewLabel(context, 'قوالب البدء', 'Starter templates'),
       Builder(
@@ -450,7 +554,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                   'متوسط أسي مع مدخل للطول',
                   'EMA with an editable length',
                 ),
-                onTap: () => Navigator.pop(panel, PineLaneKind.indicator),
+                onTap: () => Navigator.pop(panel, _PineStarter.ema),
               ),
               PreviewRow(
                 key: const ValueKey('pine-starter-strategy'),
@@ -459,7 +563,25 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                   'محاكاة ورقية، لا أوامر حقيقية',
                   'Paper simulation, no broker orders',
                 ),
-                onTap: () => Navigator.pop(panel, PineLaneKind.strategy),
+                onTap: () => Navigator.pop(panel, _PineStarter.emaCross),
+              ),
+              PreviewRow(
+                key: const ValueKey('pine-starter-atr-channel'),
+                title: l('قناة ATR', 'ATR channel'),
+                subtitle: l(
+                  'Pine v5، فترة ومضاعف قابلان للتعديل',
+                  'Pine v5, editable period and multiplier',
+                ),
+                onTap: () => Navigator.pop(panel, _PineStarter.atrChannel),
+              ),
+              PreviewRow(
+                key: const ValueKey('pine-starter-range-breakout'),
+                title: l('اختراق نطاق سابق', 'Previous range breakout'),
+                subtitle: l(
+                  'Pine v6، محاكاة ورقية للشموع المغلقة',
+                  'Pine v6, closed-bar paper simulation',
+                ),
+                onTap: () => Navigator.pop(panel, _PineStarter.rangeBreakout),
               ),
             ],
           );
@@ -473,15 +595,21 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
         _inputs != inputs) {
       return;
     }
-    final next = choice == PineLaneKind.indicator
-        ? _indicatorStarter
-        : _strategyStarter;
+    final (kind, next) = switch (choice) {
+      _PineStarter.ema => (PineLaneKind.indicator, _indicatorStarter),
+      _PineStarter.emaCross => (PineLaneKind.strategy, _strategyStarter),
+      _PineStarter.atrChannel => (PineLaneKind.indicator, _atrChannelStarter),
+      _PineStarter.rangeBreakout => (
+          PineLaneKind.strategy,
+          _rangeBreakoutStarter,
+        ),
+    };
     setState(() {
       _inputs = {};
       _editedInputSites.clear();
       _diagnostic = null;
       _error = null;
-      _kind = choice;
+      _kind = kind;
       _source.value = TextEditingValue(
         text: next,
         selection: TextSelection.collapsed(offset: next.length),
@@ -512,7 +640,8 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   Widget build(BuildContext context) {
     final palette = Theme.of(context).colorScheme;
     String l(String ar, String en) => previewLabel(context, ar, en);
-    return Scaffold(
+    _renderedDirty = _dirty;
+    final page = Scaffold(
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(52),
         child: SafeArea(
@@ -623,11 +752,19 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
         ),
       ),
     );
+    return PopScope<PineWorkspaceScript>(
+      canPop: !_renderedDirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (!didPop) await _confirmExit();
+      },
+      child: page,
+    );
   }
 
   @override
   void dispose() {
-    _source.removeListener(_clearStaleDiagnostic);
+    _source.removeListener(_onDraftChanged);
+    _title.removeListener(_onDraftChanged);
     _source.dispose();
     _title.dispose();
     super.dispose();

@@ -6,6 +6,14 @@ import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_replay_playback.dart';
 
 void main() {
+  test('axis reports its real domain and does not pad flat studies', () {
+    expect(preview34StudyAxisTicks(0, 100, 55), [80, 50, 20]);
+    expect(preview34StudyAxisTicks(-10, 10, 30), [0]);
+    expect(preview34StudyAxisTicks(500, 500, 55), [500]);
+    expect(preview34StudyAxisTicks(0, double.infinity, 55), isEmpty);
+    expect(preview34StudyAxisTicks(0, 100, 0), isEmpty);
+  });
+
   final rsi = preview34Indicators.singleWhere((study) => study.id == 'rsi');
   const candles = [
     PineChartCandle(TradeCandle(10, 11, 9, 10), 0, 60),

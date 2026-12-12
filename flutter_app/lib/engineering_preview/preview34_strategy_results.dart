@@ -3,8 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_strategy_report.dart';
 import '../pine_runtime/pine_workspace.dart';
+import 'preview34_broker_prefix.dart';
 import 'preview34_ui.dart';
 
 Future<void> showPreview34StrategyResults(
@@ -46,7 +48,11 @@ typedef _CloseMetrics = ({
   int flat
 });
 
-typedef _VerifiedReport = ({PineStrategyReport report, _CloseMetrics metrics});
+typedef _VerifiedReport = ({
+  PineStrategyReport report,
+  _CloseMetrics metrics,
+  List<PineChartCandle> candles,
+});
 
 String _label(BuildContext context, String ar, String en) =>
     Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
@@ -69,6 +75,7 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
     final stored = _cache[run.result];
     if (stored != null) return stored;
     try {
+      verifyPreview34BrokerPrefix(run.result, run.revealed);
       final report = PineStrategyReport.fromResult(run.result);
       if (report == null ||
           report.equity
@@ -76,7 +83,7 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
         return null;
       }
       return _cache[run.result] =
-          (report: report, metrics: report.closeMetrics);
+          (report: report, metrics: report.closeMetrics, candles: run.revealed);
     } on FormatException {
       return null;
     } on TypeError {
@@ -239,6 +246,7 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
                             child: _LedgerPane(
                               key: ObjectKey(verified.report),
                               report: verified.report,
+                              candles: verified.candles,
                             ),
                           ),
                         ],
@@ -592,8 +600,9 @@ class _Equity extends StatelessWidget {
 }
 
 class _LedgerPane extends StatefulWidget {
-  const _LedgerPane({super.key, required this.report});
+  const _LedgerPane({super.key, required this.report, required this.candles});
   final PineStrategyReport report;
+  final List<PineChartCandle> candles;
 
   @override
   State<_LedgerPane> createState() => _LedgerPaneState();
@@ -603,10 +612,12 @@ class _LedgerPaneState extends State<_LedgerPane> {
   static const pageSize = 20;
   bool _closed = true;
   int _page = 0;
+  int? _expandedRow;
 
   void _select(bool closed) => setState(() {
         _closed = closed;
         _page = 0;
+        _expandedRow = null;
       });
 
   @override
@@ -643,12 +654,22 @@ class _LedgerPaneState extends State<_LedgerPane> {
             children: [
               _ResultControl(
                 label: tr('الأحدث', 'Newer'),
-                onPressed: _page == 0 ? null : () => setState(() => _page--),
+                onPressed: _page == 0
+                    ? null
+                    : () => setState(() {
+                          _page--;
+                          _expandedRow = null;
+                        }),
               ),
               _sourceText('${start + 1}–$end / $count'),
               _ResultControl(
                 label: tr('الأقدم', 'Older'),
-                onPressed: end == count ? null : () => setState(() => _page++),
+                onPressed: end == count
+                    ? null
+                    : () => setState(() {
+                          _page++;
+                          _expandedRow = null;
+                        }),
               ),
             ],
           ),
@@ -677,27 +698,88 @@ class _LedgerPaneState extends State<_LedgerPane> {
           'exit' => tr('خروج', 'Exit'),
           final value => val(value),
         };
+    // Timestamps denote candle opens, not unobserved exact intrabar fill times.
+    String barUtc(String key) {
+      final bar = row[key] as int;
+      return DateTime.fromMillisecondsSinceEpoch(
+        widget.candles[bar].openUtcMs,
+        isUtc: true,
+      ).toIso8601String();
+    }
+
+    final expanded = _expandedRow == index;
+    Widget detail(Widget summary, List<(String, String)> fields) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            summary,
+            _ResultControl(
+              key: ValueKey(('strategy-ledger-detail', _closed, index)),
+              label: expanded
+                  ? tr('إخفاء التفاصيل', 'Hide details')
+                  : tr('عرض التفاصيل', 'View details'),
+              selected: expanded,
+              onPressed: () =>
+                  setState(() => _expandedRow = expanded ? null : index),
+            ),
+            if (expanded)
+              for (final (title, value) in fields)
+                Text('$title: \u2066$value\u2069'),
+          ],
+        );
     if (_closed) {
       return _ResultTile(
         title:
             _sourceText('#$index  ${field('entry_id')} -> ${field('exit_id')}'),
-        body: Text(
-          '${label('direction')} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))}\n'
-          '${tr('دخول', 'Entry')}: ${val(field('entry_price'))} · '
-          '${tr('خروج', 'Exit')}: ${val(field('exit_price'))}\n'
-          '${tr('صافي الربح', 'Net profit')}: ${val(field('net_profit'))} · '
-          '${tr('شمعة الخروج', 'Exit bar')}: ${val(field('exit_bar'))}',
-        ),
+        body: detail(
+            Text(
+              '${label('direction')} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))}\n'
+              '${tr('دخول', 'Entry')}: ${val(field('entry_price'))} · '
+              '${tr('خروج', 'Exit')}: ${val(field('exit_price'))}\n'
+              '${tr('صافي الربح', 'Net profit')}: ${val(field('net_profit'))} · '
+              '${tr('شمعة الخروج', 'Exit bar')}: ${val(field('exit_bar'))}',
+            ),
+            [
+              (
+                tr('افتتاح شمعة الدخول بتوقيت UTC', 'Entry candle open UTC'),
+                barUtc('entry_bar')
+              ),
+              (
+                tr('افتتاح شمعة الخروج بتوقيت UTC', 'Exit candle open UTC'),
+                barUtc('exit_bar')
+              ),
+              (tr('الربح الإجمالي', 'Gross profit'), field('gross_profit')),
+              (tr('عمولة الدخول', 'Entry fee'), field('entry_fee')),
+              (tr('عمولة الخروج', 'Exit fee'), field('exit_fee')),
+              (
+                tr('سبب الخروج المسجل', 'Recorded exit reason'),
+                field('exit_reason')
+              ),
+            ]),
       );
     }
     return _ResultTile(
       title: _sourceText('#$index  ${field('order_id')}'),
-      body: Text(
-        '${label('action')} · ${label('side')} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))} · '
-        '${tr('السعر', 'Price')}: ${val(field('price'))}\n'
-        '${tr('العمولة', 'Fee')}: ${val(field('fee'))} · '
-        '${tr('شمعة التنفيذ', 'Fill bar')}: ${val(field('filled_bar'))}',
-      ),
+      body: detail(
+          Text(
+            '${label('action')} · ${label('side')} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))} · '
+            '${tr('السعر', 'Price')}: ${val(field('price'))}\n'
+            '${tr('العمولة', 'Fee')}: ${val(field('fee'))} · '
+            '${tr('شمعة التنفيذ', 'Fill bar')}: ${val(field('filled_bar'))}',
+          ),
+          [
+            (
+              tr('افتتاح شمعة الطلب بتوقيت UTC', 'Submission candle open UTC'),
+              barUtc('submitted_bar')
+            ),
+            (
+              tr('افتتاح شمعة التنفيذ بتوقيت UTC', 'Fill candle open UTC'),
+              barUtc('filled_bar')
+            ),
+            (
+              tr('مرحلة التنفيذ المسجلة', 'Recorded fill phase'),
+              field('phase')
+            ),
+          ]),
     );
   }
 }

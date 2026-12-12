@@ -154,6 +154,10 @@ class MainActivity : FlutterActivity() {
                 .getOrNull()
         } else null
 
+    private fun processCpuMillis(): Long? = runCatching {
+        android.os.Process.getElapsedCpuTime().takeIf { it >= 0L }
+    }.getOrNull()
+
     private fun startNativeDiagnostics(reply: MethodChannel.Result) {
         if (nativeDiagnostics != null) {
             reply.error("DIAGNOSTICS_ALREADY_STARTED", null, null)
@@ -165,7 +169,7 @@ class MainActivity : FlutterActivity() {
         }
         val thread = HandlerThread("TradeLabPreviewWindowMetrics")
         thread.start()
-        val recording = WindowDiagnostics(thermalStatus())
+        val recording = WindowDiagnostics(thermalStatus(), processCpuMillis())
         val callback = Window.OnFrameMetricsAvailableListener { _, metrics, reportsDropped ->
             // Read only primitive values here. FrameMetrics is reused by Android.
             val deadline = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -238,7 +242,7 @@ class MainActivity : FlutterActivity() {
 
     private fun freezeNativeDiagnostics(reason: String) {
         val listener = nativeDiagnosticsListener ?: return
-        nativeDiagnostics?.stop(reason, thermalStatus())
+        nativeDiagnostics?.stop(reason, thermalStatus(), processCpuMillis())
         mainHandler.removeCallbacks(diagnosticsTimeLimit)
         nativeDiagnosticsListener = null
         runCatching { window.removeOnFrameMetricsAvailableListener(listener) }
@@ -266,7 +270,7 @@ class MainActivity : FlutterActivity() {
      * Callback receipt window, not a compositor stream. Flutter's SurfaceView
      * can update independently of the Android Window / HWUI callbacks.
      */
-    internal class WindowDiagnostics(startThermal: Int?) {
+    internal class WindowDiagnostics(startThermal: Int?, private val startCpuMillis: Long? = null) {
         companion object {
             const val RESOURCE_INTERVAL_MS = 2_000L
             private const val RESOURCE_CAP = 63
@@ -286,6 +290,7 @@ class MainActivity : FlutterActivity() {
         private var deadlineNotBelow = 0
         private val thermalStart = startThermal
         private var thermalEnd: Int? = null
+        private var cpuDurationMillis: Long? = null
         private val thermalHistogram = IntArray(7)
         private var resourceAttempts = 0
         private var pssCount = 0
@@ -355,10 +360,13 @@ class MainActivity : FlutterActivity() {
         }
 
         @Synchronized
-        fun stop(stopReason: String, endThermal: Int?) {
+        fun stop(stopReason: String, endThermal: Int?, endCpuMillis: Long? = null) {
             if (finished != null) return
             finished = System.nanoTime()
             thermalEnd = endThermal
+            if (startCpuMillis != null && startCpuMillis >= 0L &&
+                endCpuMillis != null && endCpuMillis >= startCpuMillis
+            ) cpuDurationMillis = endCpuMillis - startCpuMillis
             reason = stopReason
         }
 
@@ -395,6 +403,10 @@ class MainActivity : FlutterActivity() {
                     ),
                     "deadline_sample_count" to deadlineSamples,
                     "duration_not_below_deadline" to if (deadlineSamples > 0) deadlineNotBelow else null
+                ),
+                "android_main_process_cpu" to mapOf(
+                    "scope" to "android_main_process_cpu_time_not_utilization",
+                    "duration_ms" to cpuDurationMillis
                 ),
                 "android_main_process_pss" to mapOf(
                     "scope" to "android_main_process_pss_sampling",

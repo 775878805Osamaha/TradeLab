@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../data/tradelab_data.dart';
+import '../data/market_api.dart' show MarketBar;
+import '../pine_runtime/pine_chart_adapter.dart' show PineChartCandle;
 import '../pine_runtime/pine_models.dart';
 import '../pine_runtime/pine_embedded_index_report.dart';
 import '../pine_runtime/pine_preview_diagnostics.dart';
@@ -24,6 +26,10 @@ import 'preview34_full_replay_ipc.dart';
 import 'preview34_full_replay_pane.dart';
 import 'preview34_indicator_library.dart';
 import 'preview34_indicator_studies.dart';
+import 'preview34_live_candles.dart' show Preview34LivePair;
+import 'preview34_live_spot.dart';
+import 'preview34_indicator_controls.dart';
+import 'preview34_active_indicators.dart';
 
 typedef PreviewMarketLoader = Future<PreviewFixture> Function(
   TradeSymbol,
@@ -92,6 +98,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   bool _saving = false;
   bool _immersive = false;
   bool _advancedRecording = false;
+  Preview34StudyHeight _studyHeight = Preview34StudyHeight.compact;
   double? _scrub;
   Timer? _playTimer;
   int _playSpeed = 1;
@@ -214,6 +221,70 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _marketIssue = _PreviewMarketIssue.binanceUnavailable;
       });
     }
+  }
+
+  static const _previewLiveSpot = bool.fromEnvironment(
+    'TRADELAB_PREVIEW_34_LIVE_SPOT',
+  );
+
+  Widget? _liveSpot(PreviewFixture? fixture) {
+    if (!_previewLiveSpot ||
+        !widget.active ||
+        widget.loadMarket != null ||
+        _loading ||
+        _replay != null ||
+        fixture == null ||
+        fixture.script != null ||
+        fixture.candles.isEmpty ||
+        fixture.symbol != 'BINANCE:${_symbol.code}' ||
+        !Preview34LivePair.supports(_symbol, _interval)) {
+      return null;
+    }
+    final pair = Preview34LivePair(_symbol, _interval);
+    final stamp = _context;
+    return Preview34LiveSpot(
+      key: ValueKey(('preview34-live-spot', stamp, _symbol.code, _interval)),
+      pair: pair,
+      onRecover: _metrics.recordBinanceSequenceRecovery,
+      initialClosed: [
+        for (final candle in fixture.candles)
+          MarketBar(candle.openUtcMs, candle.candle),
+      ],
+      onClosed: (rows) {
+        final current = _fixture;
+        if (!_current(stamp) ||
+            _replay != null ||
+            _fullSynthetic ||
+            current == null ||
+            current.script != null ||
+            rows.isEmpty ||
+            rows.last.timestamp <= current.candles.last.openUtcMs) {
+          return;
+        }
+        // This is an exchange-confirmed close, not a forming quote. Retire
+        // obsolete Pine output rather than overlaying it on a new candle window.
+        setState(() {
+          _calculation++;
+          _native?.invalidate();
+          _cancelIndex();
+          _lanes = const [];
+          _fixture = PreviewFixture(
+            current.label,
+            current.symbol,
+            current.timeframe,
+            List.unmodifiable([
+              for (final row in rows)
+                PineChartCandle(
+                  row.candle, row.timestamp, row.timestamp + pair.durationMs,
+                ),
+            ]),
+            const [],
+            null,
+          );
+        });
+        unawaited(_evaluate());
+      },
+    );
   }
 
   Future<Preview34PineSession> _session() {
@@ -374,6 +445,27 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
   }
 
+  Future<void> _manageIndicators() async {
+    final workspace = _workspace;
+    if (workspace == null || !widget.active || _saving ||
+        _fixture?.script != null || _replay != null || _fullSynthetic) return;
+    final stamp = _context;
+    final changed = await showPreviewPanel<Preview34IndicatorChanges>(
+      context,
+      previewLabel(context, 'إدارة المؤشرات', 'Manage indicators'),
+      Preview34ActiveIndicators(workspace: workspace, height: _studyHeight),
+    );
+    if (changed == null || !_current(stamp) || _saving ||
+        !identical(_workspace, workspace) ||
+        _fixture?.script != null || _replay != null || _fullSynthetic) return;
+    if (changed.height != _studyHeight) {
+      setState(() => _studyHeight = changed.height);
+    }
+    if (!identical(changed.workspace, workspace)) {
+      await _store(changed.workspace);
+    }
+  }
+
   Future<void> _openScripts() async {
     if (_saving) return;
     setState(() => _saving = true);
@@ -409,6 +501,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 key: const Key('preview34-indicator-library'),
                 title: previewLabel(sheet, 'مكتبة المؤشرات', 'Indicator library'),
                 onTap: () => Navigator.pop(sheet, 'built-in-indicators'),
+              ),
+            if (_fixture?.script == null && _replay == null && !_fullSynthetic)
+              PreviewRow(
+                key: const Key('preview34-manage-indicators'),
+                title: previewLabel(sheet, 'إدارة المؤشرات', 'Manage indicators'),
+                onTap: () => Navigator.pop(sheet, 'manage-indicators'),
               ),
             PreviewRow(
               key: const Key('preview34-add-pine'),
@@ -463,6 +561,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (!mounted || !widget.active) return;
     if (action == 'built-in-indicators') {
       await _openBuiltInIndicators();
+    } else if (action == 'manage-indicators') {
+      await _manageIndicators();
     } else if (action == 'new') {
       await _edit(null);
     } else if (action == 'private') {
@@ -966,10 +1066,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   Widget _withStudies(Widget plot, List<Preview34Study> studies) {
     if (studies.isEmpty) return plot;
     return LayoutBuilder(builder: (context, limits) {
-      if (!limits.hasBoundedHeight || limits.maxHeight < 220) return plot;
+      final height = preview34StudyHeightFor(
+        limits.maxHeight, replay: _replay != null, setting: _studyHeight,
+      );
+      if (height == null) return plot;
       return Column(children: [
         Expanded(child: plot),
-        SizedBox(height: _replay != null ? 57 : 106,
+        SizedBox(height: height,
           child: Preview34StudyPane(
             key: const Key('preview34-study-pane'), studies: studies,
           )),
@@ -1218,6 +1321,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 ),
               ),
             ),
+          if (_liveSpot(_fixture) case final live?) live,
           Expanded(key: const Key('preview34-canvas-area'), child: _plot()),
           _toolbar(),
           if (lane != null && _fixture != null) _replayBar(lane, _fixture!),

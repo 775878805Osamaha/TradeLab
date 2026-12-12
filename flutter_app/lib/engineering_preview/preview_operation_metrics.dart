@@ -5,6 +5,7 @@ import '../pine_runtime/pine_replay_playback.dart';
 final class PreviewOperationMetrics {
   bool _active = false;
   int _scope = 0;
+  final _recordingSpan = Stopwatch();
   final _rows = <String, List<int>>{};
   final _failures = <String, int>{};
   final _dropped = <String, int>{};
@@ -15,6 +16,9 @@ final class PreviewOperationMetrics {
       _failures.clear();
       _dropped.clear();
       _scope++;
+      _recordingSpan..reset()..start();
+    } else {
+      _recordingSpan.stop();
     }
     _active = value;
   }
@@ -26,12 +30,7 @@ final class PreviewOperationMetrics {
     try {
       final result = await work();
       if (_active && _scope == scope) {
-        final rows = _rows.putIfAbsent(kind, () => []);
-        if (rows.length < 1024) {
-          rows.add(clock.elapsedMicroseconds);
-        } else {
-          _dropped.update(kind, (x) => x + 1, ifAbsent: () => 1);
-        }
+        _observe(kind, clock.elapsedMicroseconds);
       }
       return result;
     } catch (_) {
@@ -42,10 +41,29 @@ final class PreviewOperationMetrics {
     }
   }
 
+  void _observe(String kind, int us) {
+    final rows = _rows.putIfAbsent(kind, () => []);
+    if (rows.length < 1024) {
+      rows.add(us);
+    } else {
+      _dropped.update(kind, (x) => x + 1, ifAbsent: () => 1);
+    }
+  }
+
+  /// A broken or stale feed has recovered only after a fresh post-sync tick.
+  /// First connections and REST snapshot latency are never entered here.
+  void recordBinanceSequenceRecovery(int milliseconds) {
+    if (_active && milliseconds >= 0 && milliseconds <= 125000 &&
+        milliseconds * 1000 <= _recordingSpan.elapsedMicroseconds) {
+      _observe('binance_sequence_recovery', milliseconds * 1000);
+    }
+  }
+
   Map<String, Object?> snapshot() => {
     'clock': 'dart_monotonic_wall_us',
     for (final key in {..._rows.keys, ..._failures.keys}) key: _summarize(key),
-    'binance_sequence_recovery': null,
+    if (!_rows.containsKey('binance_sequence_recovery'))
+      'binance_sequence_recovery': null,
   };
 
   Map<String, Object?> _summarize(String key) {
