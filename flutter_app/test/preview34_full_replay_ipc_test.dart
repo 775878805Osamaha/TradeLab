@@ -235,12 +235,15 @@ void main() {
     final exported = jsonDecode(clipboard!) as Map;
     expect(exported['host'], 'linux');
     expect(exported['worker_pss_kib'], isNull);
+    final events = exported['events'] as List;
     expect(
-        exported['events'],
-        contains({
-          'operation': 'seek',
-          'outcome': 'acknowledged',
-        }));
+      events.any((entry) =>
+          entry is Map &&
+          entry['operation'] == 'seek' &&
+          entry['outcome'] == 'acknowledged'),
+      isTrue,
+      reason: 'A successful seek must be present in the exported JSON',
+    );
     expect(clipboard, isNot(contains('cursor')));
     expect(clipboard, isNot(contains('rows')));
     expect(clipboard, isNot(contains(PreviewFullReplayClient.root)));
