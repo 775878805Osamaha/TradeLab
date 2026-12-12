@@ -429,11 +429,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           script.inputs.keys.any((key) => !selected.inputs.containsKey(key))) {
         return;
       }
-      // Library settings deliberately alter only the generated parameters and
-      // enable the lane. A user-assigned name is independent.
+      // Update only generated parameters. Preserve the latest assigned name
+      // and visibility, not a stale state carried by the settings sheet.
       updated = PineWorkspaceScript(
         id: selected.id, title: script.title, kind: selected.kind,
-        source: selected.source, enabled: selected.enabled, inputs: selected.inputs,
+        source: selected.source, enabled: script.enabled, inputs: selected.inputs,
       );
     }
     try {

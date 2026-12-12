@@ -60,8 +60,15 @@ final class Preview34Indicator {
       : '//@version=6\n'
           'indicator("$name", overlay=${!panelOnly})\n$body';
 
-  PineWorkspaceScript bind(Map<String, num> values) {
+  /// Editing a catalog instance only changes its settings; visibility is
+  /// managed separately. New instances start visible, as before.
+  PineWorkspaceScript bind(Map<String, num> values,
+      {PineWorkspaceScript? existing}) {
     if (!attachable ||
+        (existing != null &&
+            (existing.id != workspaceId ||
+                existing.kind != PineLaneKind.indicator ||
+                existing.source != source)) ||
         values.length != inputs.length ||
         inputs.any((spec) {
           final value = values[spec.name];
@@ -75,10 +82,11 @@ final class Preview34Indicator {
     }
     return PineWorkspaceScript(
       id: workspaceId,
-      title: name,
+      title: existing?.title ?? name,
       kind: PineLaneKind.indicator,
       source: source!,
       inputs: values,
+      enabled: existing?.enabled ?? true,
     );
   }
 }
@@ -319,10 +327,12 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
                       'Source edited; open from the script workspace')
                   : existing?.enabled == true
                       ? l('مضاف إلى الشارت', 'On chart')
-                      : item.panelOnly
-                          ? l('لوحة بمقياس مستقل عن السعر',
-                              'Independently scaled study pane')
-                          : l(item.arabic, 'Price overlay');
+                      : existing != null
+                          ? l('محفوظ · مخفي من الشارت', 'Saved · hidden on chart')
+                          : item.panelOnly
+                              ? l('لوحة بمقياس مستقل عن السعر',
+                                  'Independently scaled study pane')
+                              : l(item.arabic, 'Price overlay');
           return PreviewRow(
             key: ValueKey('preview34-indicator-${item.id}'),
             title: item.name,
@@ -380,7 +390,9 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
       }
       values[spec.name] = value;
     }
-    Navigator.of(context).pop(widget.item.bind(values));
+    Navigator.of(context).pop(
+      widget.item.bind(values, existing: widget.existing),
+    );
   }
 
   @override
@@ -419,9 +431,11 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
             alignment: AlignmentDirectional.centerEnd,
             child: PreviewAction(
               key: const Key('preview34-indicator-add'),
-              label: widget.existing?.enabled == true
-                  ? l('تطبيق على الشارت', 'Apply to chart')
-                  : l('أضف للشارت', 'Add to chart'),
+              label: switch (widget.existing?.enabled) {
+                true => l('تطبيق على الشارت', 'Apply to chart'),
+                false => l('حفظ الإعدادات', 'Save settings'),
+                null => l('أضف للشارت', 'Add to chart'),
+              },
               showLabel: true,
               icon: Icons.add,
               selected: true,

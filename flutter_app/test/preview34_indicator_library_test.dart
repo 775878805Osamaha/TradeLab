@@ -131,6 +131,52 @@ void main() {
     }
   });
 
+  testWidgets('editing a hidden study preserves visibility at the active cap',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final ema = preview34Indicators.first;
+    final hidden = PineWorkspaceScript(
+      id: ema.workspaceId,
+      title: 'Saved custom title',
+      kind: PineLaneKind.indicator,
+      source: ema.source!,
+      inputs: const {'Length': 8},
+      enabled: false,
+    );
+    final workspace = PineWorkspaceSnapshot([
+      hidden,
+      for (var i = 0; i < PineWorkspaceSnapshot.maxEnabled; i++)
+        script('active_$i', strategy: true),
+    ]);
+    PineWorkspaceScript? result;
+    await tester.pumpWidget(MaterialApp(home: Builder(builder: (context) =>
+      Scaffold(body: TextButton(
+        onPressed: () async {
+          result = await showPreviewPanel<PineWorkspaceScript>(
+            context, 'Indicator library',
+            Preview34IndicatorLibrary(workspace: workspace),
+          );
+        },
+        child: const Text('Open library'),
+      )),
+    )));
+    await tester.tap(find.text('Open library'));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved · hidden on chart'), findsOneWidget);
+    await tester.tap(keyed('preview34-indicator-ema'));
+    await tester.pumpAndSettle();
+    await tester.enterText(keyed('preview34-indicator-input-Length'), '31');
+    expect(find.text('Save settings'), findsOneWidget);
+    await tester.tap(keyed('preview34-indicator-add'));
+    await tester.pumpAndSettle();
+
+    expect(result?.enabled, isFalse);
+    expect(result?.title, 'Saved custom title');
+    expect(result?.inputs, {'Length': 31});
+    expect(workspace.upsert(result!).enabled, workspace.enabled);
+    expect(workspace.scripts.first.inputs, {'Length': 8});
+  });
+
   testWidgets('search, favorite filter, and validated chart settings',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
@@ -6,6 +8,48 @@ import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
+  for (final inverted in [false, true]) {
+    for (final dy in [48.0, -48.0]) {
+      test('log plot pan preserves zoom (inverted=$inverted, dy=$dy)', () {
+        final scale =
+            ChartPriceScale(20, 260, 420, logarithmic: true, inverted: inverted);
+        final moved = PineWitnessTicks.panPrice(scale, dy);
+        expect(moved.usesLogarithmic, isTrue);
+        expect(moved.inverted, inverted);
+        expect(
+          math.log(moved.maximum / moved.minimum),
+          closeTo(math.log(scale.maximum / scale.minimum), 1e-12),
+        );
+        for (final price in [30.0, 80.0, 150.0, 220.0]) {
+          expect(moved.y(price) - scale.y(price), closeTo(dy, 1e-10));
+        }
+        final undone = PineWitnessTicks.panPrice(moved, -dy);
+        expect(undone.minimum, closeTo(scale.minimum, 1e-12));
+        expect(undone.maximum, closeTo(scale.maximum, 1e-11));
+      });
+    }
+  }
+
+  test('bad log domains and non-finite translated bounds never switch modes', () {
+    const scale = ChartPriceScale(20, 260, 420, logarithmic: true);
+    const invalid = ChartPriceScale(0, 260, 420, logarithmic: true);
+    expect(PineWitnessTicks.panPrice(scale, -1e9), same(scale));
+    expect(PineWitnessTicks.panPrice(scale, 1e9), same(scale));
+    expect(PineWitnessTicks.panPrice(scale, double.nan), same(scale));
+    expect(PineWitnessTicks.panPrice(invalid, 30), same(invalid));
+  });
+
+  test('linear displacement stays exact and relative axes still fail closed', () {
+    const linear = ChartPriceScale(20, 260, 420, inverted: true);
+    final moved = PineWitnessTicks.panPrice(linear, 48);
+    expect(moved.usesLogarithmic, isFalse);
+    expect(moved.maximum - moved.minimum, closeTo(240, 1e-12));
+    expect(moved.y(100) - linear.y(100), closeTo(48, 1e-10));
+    const relative = ChartPriceScale(20, 260, 420,
+        referenceMode: ChartPriceReferenceMode.percent, referencePrice: 100);
+    expect(PineWitnessTicks.panPrice(relative, 48), same(relative));
+  });
+
   test(
       'named Fibonacci levels affect market-price projection, not anchor identity',
       () {

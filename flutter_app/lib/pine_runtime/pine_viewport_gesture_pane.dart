@@ -1454,21 +1454,34 @@ abstract final class PineWitnessTimeAxis {
 /// Tick selection for the isolated preview. Index alignment keeps a label on
 /// its actual candle as the plot pans; a gap never manufactures a timestamp.
 abstract final class PineWitnessTicks {
-  /// Translate the source range without changing zoom. The isolated chart
-  /// only admits a finite, linear absolute price domain.
+  /// Translate both edges in screen space without changing price zoom.
+  /// A logarithmic scale shifts its domain proportionally, not additively.
   static ChartPriceScale panPrice(ChartPriceScale scale, double dy) {
     if (!dy.isFinite ||
         dy == 0 ||
         !scale.height.isFinite ||
         scale.height <= 0 ||
-        scale.usesLogarithmic ||
+        (scale.logarithmic && !scale.usesLogarithmic) ||
         scale.usesRelativeScale) {
       return scale;
     }
     final low = scale.translatedPrice(scale.minimum, -dy);
     final high = scale.translatedPrice(scale.maximum, -dy);
-    if (low == null || high == null || high <= low) return scale;
-    return ChartPriceScale(low, high, scale.height, inverted: scale.inverted);
+    if (low == null ||
+        high == null ||
+        high <= low ||
+        (low == scale.minimum && high == scale.maximum)) {
+      return scale;
+    }
+    return ChartPriceScale(
+      low,
+      high,
+      scale.height,
+      logarithmic: scale.usesLogarithmic,
+      inverted: scale.inverted,
+      referenceMode: scale.referenceMode,
+      referencePrice: scale.referencePrice,
+    );
   }
 
   static List<({int index, double x})> time(
