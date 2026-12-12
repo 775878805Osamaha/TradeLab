@@ -256,14 +256,18 @@ plot(ta.ema(close,20), "Trend", color=color.red)
       expect(chart.lanes.single.error, isNull);
       expect(chart.lanes.single.run!.result.events.length, 80);
       expect(File('${workspace.path}/editor.json').existsSync(), isTrue);
+      // Real Python/FFI jobs may still schedule frames behind the sheet.
+      // Advance the route animation, then wait for the actual result below.
       await tester.tap(find.byKey(const Key('preview34-pine')));
       await _waitFor(tester, () =>
           find.byKey(const Key('preview34-indicator-library')).evaluate().isNotEmpty);
       await tester.pump(const Duration(milliseconds: 320));
       await tester.tap(find.byKey(const Key('preview34-indicator-library')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 240));
       await tester.tap(find.byKey(const Key('preview34-indicator-ema')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 240));
       await tester.enterText(find.byKey(const Key('preview34-indicator-input-Length')), '9');
       await tester.tap(find.byKey(const Key('preview34-indicator-add')));
       await _waitFor(tester, () {
@@ -280,11 +284,14 @@ plot(ta.ema(close,20), "Trend", color=color.red)
           find.byKey(const Key('preview34-indicator-library')).evaluate().isNotEmpty);
       await tester.pump(const Duration(milliseconds: 320));
       await tester.tap(find.byKey(const Key('preview34-indicator-library')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 240));
       await tester.enterText(find.byType(TextField), 'RSI');
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 240));
       await tester.tap(find.byKey(const Key('preview34-indicator-rsi')));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 240));
       await tester.tap(find.byKey(const Key('preview34-indicator-add')));
       final pane = find.byType(Preview34StudyPane);
       await _waitFor(tester, () => pane.evaluate().isNotEmpty &&

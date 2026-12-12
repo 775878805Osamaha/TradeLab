@@ -82,12 +82,12 @@ void main() {
   test('the decoded restricted private input retains its historical source',
       () {
     final data = fixture();
-    final script = data['script']! as Map<String, Object?>;
-    script.addAll({
+    data['script'] = <String, Object?>{
+      ...data['script']! as Map<String, Object?>,
       'title': 'Synthetic receipt fixture',
       'enabled': true,
       'inputs': <String, Object>{},
-    });
+    };
     expect(inspectPreviewStrategyFixture(data, PreviewPrivateStrategy.ahv10),
         PreviewStrategyIntake.admittedForPreview);
     final decoded = PreviewFixture.fromJson(data);
