@@ -203,7 +203,8 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
   Preview34IndicatorCategory? _category;
   bool _onlyFavorites = false;
   Set<String> _favorites = {};
-  int _edits = 0;
+  bool _favoritesReady = false;
+  bool _canPersistFavorites = false;
   Future<void> _writes = Future.value();
 
   @override
@@ -215,24 +216,32 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
   Future<void> _load() async {
     try {
       final stored = await widget.storage
-          .read(key: Preview34IndicatorLibrary.favoritesKey);
-      if (!mounted || _edits != 0 || stored == null || stored.length > 1024)
-        return;
-      final saved = jsonDecode(stored);
-      if (saved is! List) return;
-      final ids = preview34Indicators.map((item) => item.id).toSet();
-      setState(() =>
-          _favorites = saved.whereType<String>().where(ids.contains).toSet());
+          .read(key: Preview34IndicatorLibrary.favoritesKey)
+          .timeout(const Duration(seconds: 2));
+      if (!mounted) return;
+      if (stored == null) {
+        _canPersistFavorites = true;
+      } else if (stored.length <= 1024) {
+        final saved = jsonDecode(stored);
+        if (saved is List) {
+          final ids = preview34Indicators.map((item) => item.id).toSet();
+          _favorites = saved.whereType<String>().where(ids.contains).toSet();
+          _canPersistFavorites = true;
+        }
+      }
     } on Object {
-      // No platform store: favorites stay within this local view.
+      // Favorites remain local to this view if the saved list is unknown.
+    } finally {
+      if (mounted) setState(() => _favoritesReady = true);
     }
   }
 
   void _toggle(String id) {
+    if (!_favoritesReady) return;
     setState(() {
-      _edits++;
       if (!_favorites.remove(id)) _favorites.add(id);
     });
+    if (!_canPersistFavorites) return;
     final value = jsonEncode(_favorites.toList()..sort());
     _writes = _writes.then((_) async {
       try {
@@ -281,8 +290,9 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
               showLabel: true,
               icon: _onlyFavorites ? Icons.star : Icons.star_border,
               selected: _onlyFavorites,
-              onPressed: () =>
-                  setState(() => _onlyFavorites = !_onlyFavorites)),
+              onPressed: _favoritesReady
+                  ? () => setState(() => _onlyFavorites = !_onlyFavorites)
+                  : null),
           for (final category in <Preview34IndicatorCategory?>[
             null,
             ...Preview34IndicatorCategory.values
@@ -348,7 +358,7 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
               label: _favorites.contains(item.id)
                   ? l('إزالة من المفضلة', 'Unfavorite')
                   : l('إضافة إلى المفضلة', 'Favorite'),
-              onPressed: () => _toggle(item.id),
+              onPressed: _favoritesReady ? () => _toggle(item.id) : null,
             ),
           );
         }),

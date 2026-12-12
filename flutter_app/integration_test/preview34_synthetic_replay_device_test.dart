@@ -23,6 +23,7 @@ enum _Step {
   auditPersistedIndex,
   restoreFromDisk,
   rewindAfterDiskRestore,
+  retireFinalWorker,
 }
 
 final class _Unexpected {
@@ -70,6 +71,7 @@ void main() {
     PreviewFullReplayClient? owned;
     int? authenticatedAnchors;
     var coldDiskRestored = false;
+    var acknowledgedRetirements = 0;
     void next(_Step upcoming) {
       completed.add(step.name);
       step = upcoming;
@@ -99,7 +101,8 @@ void main() {
       // The replacement cannot launch while the old worker still owns its
       // Binder claim. Do not sleep/retry here to conceal a failed retirement.
       await initial.dispose();
-      _check(initial.isClosed);
+      _check(initial.isClosed && initial.transportCloseAcknowledged);
+      acknowledgedRetirements++;
       owned = null;
 
       next(_Step.reopen);
@@ -149,7 +152,8 @@ void main() {
       _check(await fresh.prepare((_) {}).$2 == 638);
       next(_Step.retireIndexedWorker);
       await fresh.dispose();
-      _check(fresh.isClosed);
+      _check(fresh.isClosed && fresh.transportCloseAcknowledged);
+      acknowledgedRetirements++;
       owned = null;
 
       next(_Step.reopenIndexedWorker);
@@ -174,6 +178,11 @@ void main() {
 
       next(_Step.rewindAfterDiskRestore);
       _check(_causalFrame(await indexed.seek(1).$2, 1));
+      next(_Step.retireFinalWorker);
+      await indexed.dispose();
+      _check(indexed.isClosed && indexed.transportCloseAcknowledged);
+      acknowledgedRetirements++;
+      owned = null;
       completed.add(step.name);
     } on PreviewReplayFailure catch (error) {
       failure = error.stage;
@@ -185,7 +194,7 @@ void main() {
       // success receipt and no frame, ID or path is exported on failure.
       binding.reportData = {
         'preview34_synthetic_replay': {
-          'schema': 'tradelab.preview34.android-synthetic-replay.v2',
+          'schema': 'tradelab.preview34.android-synthetic-replay.v3',
           'platform': 'android',
           'build_mode': 'profile',
           'completed': completed,
@@ -195,6 +204,7 @@ void main() {
           'unexpected': unexpected,
           'authenticated_anchors': authenticatedAnchors,
           'cold_worker_disk_restore_observed': coldDiskRestored,
+          'worker_close_acknowledgements': acknowledgedRetirements,
           'display_fps_verified': false,
           'touch_to_present_verified': false,
         },

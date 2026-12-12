@@ -125,6 +125,53 @@ void main() {
         [true, true, null, null]);
   });
 
+  test('published restore and verified cancellation survive ring eviction', () {
+    final trace = PreviewReplayDiagnostic(PreviewReplayDiagnosticHost.android);
+    trace.add(
+      PreviewReplayDiagnosticOperation.seek,
+      PreviewReplayDiagnosticOutcome.resultSuppressed,
+      restoredFromDisk: true,
+    );
+    trace.add(
+      PreviewReplayDiagnosticOperation.cancel,
+      PreviewReplayDiagnosticOutcome.started,
+    );
+    expect((jsonDecode(trace.toJson()) as Map)['observed'], isNull);
+    trace.notePublishedDiskRestore();
+    trace.noteWorkerCloseAcknowledged();
+    trace.add(
+      PreviewReplayDiagnosticOperation.cancel,
+      PreviewReplayDiagnosticOutcome.acknowledged,
+    );
+    trace.add(
+      PreviewReplayDiagnosticOperation.audit,
+      PreviewReplayDiagnosticOutcome.cancelled,
+      stage: PreviewReplayStage.cancelled,
+    );
+    for (var i = 0; i < PreviewReplayDiagnostic.maxEvents; i++) {
+      trace.add(
+        PreviewReplayDiagnosticOperation.bookmarkSave,
+        PreviewReplayDiagnosticOutcome.acknowledged,
+      );
+    }
+    final report = jsonDecode(trace.toJson()) as Map;
+    expect(report['truncated'], isTrue);
+    expect(report['worker_pss_kib'], isNull);
+    expect(report['observed'], {
+      'authenticated_disk_restore': true,
+      'cancel_acknowledged': true,
+      'operation_cancelled': true,
+      'worker_close_acknowledged': true,
+    });
+    expect(report['events'], hasLength(PreviewReplayDiagnostic.maxEvents));
+    expect(
+      (jsonDecode(
+        PreviewReplayDiagnostic(PreviewReplayDiagnosticHost.android).toJson(),
+      ) as Map)['observed'],
+      isNull,
+    );
+  });
+
   test('Replay failure exposes only an allowlisted public stage', () {
     expect(PreviewReplayStage.fromAndroid('python_import'),
         PreviewReplayStage.pythonImport);

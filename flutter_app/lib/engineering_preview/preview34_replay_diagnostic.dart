@@ -48,6 +48,15 @@ final class PreviewReplayDiagnostic {
   final PreviewReplayDiagnosticHost host;
   final _events = Queue<_TraceEvent>();
   bool _truncated = false;
+  bool _publishedDiskRestore = false;
+  bool _cancelAcknowledged = false;
+  bool _operationCancelled = false;
+  bool _workerCloseAcknowledged = false;
+
+  // These fixed facts survive eviction from the rolling event window. They
+  // belong to this pane lifetime only and do not identify a worker or request.
+  void notePublishedDiskRestore() => _publishedDiskRestore = true;
+  void noteWorkerCloseAcknowledged() => _workerCloseAcknowledged = true;
 
   void add(
     PreviewReplayDiagnosticOperation operation,
@@ -56,6 +65,18 @@ final class PreviewReplayDiagnostic {
     int? elapsedMs,
     bool restoredFromDisk = false,
   }) {
+    if (operation == PreviewReplayDiagnosticOperation.cancel &&
+        outcome == PreviewReplayDiagnosticOutcome.acknowledged) {
+      _cancelAcknowledged = true;
+    }
+    if ((operation == PreviewReplayDiagnosticOperation.prepare ||
+            operation == PreviewReplayDiagnosticOperation.audit ||
+            operation == PreviewReplayDiagnosticOperation.seek ||
+            operation == PreviewReplayDiagnosticOperation.resume) &&
+        outcome == PreviewReplayDiagnosticOutcome.cancelled &&
+        stage == PreviewReplayStage.cancelled) {
+      _operationCancelled = true;
+    }
     final timingAllowed = switch (outcome) {
       PreviewReplayDiagnosticOutcome.acknowledged ||
       PreviewReplayDiagnosticOutcome.failed ||
@@ -73,7 +94,8 @@ final class PreviewReplayDiagnostic {
       outcome: outcome,
       stage: stage,
       elapsedMs: timingAllowed ? elapsedMs : null,
-      restoredFromDisk: restoredFromDisk &&
+      restoredFromDisk:
+          restoredFromDisk &&
           outcome == PreviewReplayDiagnosticOutcome.acknowledged &&
           (operation == PreviewReplayDiagnosticOperation.seek ||
               operation == PreviewReplayDiagnosticOperation.resume),
@@ -92,6 +114,16 @@ final class PreviewReplayDiagnostic {
             workerPssKib <= maxWorkerPssKib
         ? workerPssKib
         : null,
+    if (_publishedDiskRestore ||
+        _cancelAcknowledged ||
+        _operationCancelled ||
+        _workerCloseAcknowledged)
+      'observed': {
+        if (_publishedDiskRestore) 'authenticated_disk_restore': true,
+        if (_cancelAcknowledged) 'cancel_acknowledged': true,
+        if (_operationCancelled) 'operation_cancelled': true,
+        if (_workerCloseAcknowledged) 'worker_close_acknowledged': true,
+      },
     'events': [
       for (final event in _events)
         {

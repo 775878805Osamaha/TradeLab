@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +21,37 @@ PineWorkspaceScript script(String id,
       enabled: enabled,
       inputs: const {'Length': 12},
     );
+
+final class SlowFavoritesStorage extends FlutterSecureStorage {
+  final initial = Completer<String?>();
+  final writes = <String?>[];
+
+  @override
+  Future<String?> read({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) =>
+      initial.future;
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    writes.add(value);
+  }
+}
 
 void main() {
   test('indicator swaps only occupy indicator slots and preserve source', () {
@@ -176,6 +209,64 @@ void main() {
     expect(workspace.upsert(result!).enabled, workspace.enabled);
     expect(workspace.scripts.first.inputs, {'Length': 8});
   });
+
+  testWidgets(
+    'favorite taps cannot overwrite storage before its initial read',
+    (tester) async {
+      final storage = SlowFavoritesStorage();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Preview34IndicatorLibrary(
+                workspace: PineWorkspaceSnapshot([]),
+                storage: storage,
+              ),
+            ),
+          ),
+        ),
+      );
+      PreviewAction button(String id) =>
+          tester.widget<PreviewAction>(keyed('preview34-favorite-$id'));
+      expect(button('ema').onPressed, isNull);
+      await tester.tap(keyed('preview34-favorite-ema'));
+      expect(storage.writes, isEmpty);
+      storage.initial.complete('["rsi"]');
+      await tester.pump();
+      button('ema').onPressed!();
+      await tester.pump();
+      expect(storage.writes, ['["ema","rsi"]']);
+    },
+  );
+
+  testWidgets(
+    'favorite load timeout allows local edits without overwriting disk',
+    (tester) async {
+      final storage = SlowFavoritesStorage();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Preview34IndicatorLibrary(
+                workspace: PineWorkspaceSnapshot([]),
+                storage: storage,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(seconds: 2));
+      PreviewAction button() =>
+          tester.widget<PreviewAction>(keyed('preview34-favorite-ema'));
+      button().onPressed!();
+      await tester.pump();
+      expect(button().selected, isTrue);
+      storage.initial.complete('["rsi"]');
+      await tester.pump();
+      expect(storage.writes, isEmpty);
+      expect(button().selected, isTrue);
+    },
+  );
 
   testWidgets('search, favorite filter, and validated chart settings',
       (tester) async {

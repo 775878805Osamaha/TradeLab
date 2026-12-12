@@ -241,7 +241,12 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
       PreviewReplayDiagnosticOperation.restart,
       () async {
         await old?.dispose();
-        if (_current(generation)) await _connect(generation);
+        if (_current(generation)) {
+          if (old?.transportCloseAcknowledged == true) {
+            _diagnostic.noteWorkerCloseAcknowledged();
+          }
+          await _connect(generation);
+        }
       },
       fallback: PreviewReplayStage.workerTransport,
     );
@@ -277,6 +282,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
       _request = null;
       _frame = frame;
     });
+    if (frame.restoredFromDisk) _diagnostic.notePublishedDiskRestore();
     if (client.canBookmark) {
       try {
         await _observe(

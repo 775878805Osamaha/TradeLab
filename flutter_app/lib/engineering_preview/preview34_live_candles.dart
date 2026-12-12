@@ -6,6 +6,8 @@ import '../data/market_api.dart';
 import '../data/tradelab_data.dart';
 import 'preview34_closed_candles.dart';
 
+const _spotFreshnessMs = 4000;
+
 /// Preview-only, opt-in. Never use this stream for simulated executions on
 /// forming bars or for an active Replay run.
 final class Preview34LivePair {
@@ -143,7 +145,8 @@ final class Preview34LiveTick {
       throw const FormatException('Unexpected Spot event');
     }
     final event = message['E'] as int;
-    if (event < localMs - 4000) return null;
+    // Exactly at the deadline there is no remaining time to publish this tick.
+    if (event <= localMs - _spotFreshnessMs) return null;
     if (event > localMs + 1000) {
       throw const FormatException('Spot provider clock ahead');
     }
@@ -407,7 +410,7 @@ final class Preview34LiveCandles {
           final now = _clock().millisecondsSinceEpoch;
           final tick = Preview34LiveTick.decode(event, pair, now);
           if (tick == null || !ledger.add(tick)) return;
-          final validForMs = 4000 - (now - tick.providerMs);
+          final validForMs = _spotFreshnessMs - (now - tick.providerMs);
           final validFor = Duration(milliseconds: validForMs);
           _arm(generation, validFor < expiry ? validFor : expiry);
           int? recoveryMs;

@@ -349,6 +349,34 @@ void main() {
     },
   );
 
+  test('a closing tick at the freshness deadline is never published', () async {
+    const closeEvent = _open + 59999;
+    const now = closeEvent + 4000;
+    final socket = _Socket();
+    final observed = <Preview34LiveState>[];
+    final feed = Preview34LiveCandles(
+      pair: _pair,
+      openSocket: (_) async => socket,
+      loadSnapshot: () async => [_bar(_open - 60000)],
+      report: observed.add,
+      clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+    );
+    addTearDown(feed.stop);
+    feed.start(verifiedClosed: [_bar(_open - 60000)]);
+    await Future<void>.delayed(Duration.zero);
+    expect(observed.last.status, Preview34LiveStatus.awaitingTick);
+
+    socket.stream.add(_tick(_open, closeEvent, finalBar: true));
+    expect(observed.last.status, Preview34LiveStatus.awaitingTick);
+    expect(observed.last.closed!.single.timestamp, _open - 60000);
+    expect(observed.where((state) => state.quote != null), isEmpty);
+
+    // A distinct update with one millisecond remaining is admissible.
+    socket.stream.add(_tick(_open, closeEvent + 1, finalBar: true));
+    expect(observed.last.status, Preview34LiveStatus.fresh);
+    expect(observed.last.closed!.last.timestamp, _open);
+  });
+
   test('silence revokes freshness without a new packet', () async {
     const now = _open + 100;
     final socket = _Socket();

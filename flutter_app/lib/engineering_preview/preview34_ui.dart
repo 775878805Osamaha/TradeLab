@@ -230,6 +230,34 @@ class PreviewRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
+    final text = Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 11, 8, 11),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            textDirection: titleDirection,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: p.ink,
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (subtitle != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              subtitle!,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: p.muted, fontSize: 12),
+            ),
+          ],
+        ],
+      ),
+    );
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: p.line)),
@@ -237,47 +265,61 @@ class PreviewRow extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Semantics(
-              button: onTap != null,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onTap,
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(16, 11, 8, 11),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        textDirection: titleDirection,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: p.ink,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          subtitle!,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: p.muted, fontSize: 12),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            child: onTap == null
+                ? text
+                : _PreviewRowAction(onTap: onTap!, child: text),
           ),
           if (trailing != null) trailing!,
         ],
       ),
     );
   }
+}
+
+/// Only the primary action takes this focus stop. The trailing control is a
+/// sibling, so pinning or toggling a row does not trigger its primary action.
+class _PreviewRowAction extends StatefulWidget {
+  const _PreviewRowAction({required this.onTap, required this.child});
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  State<_PreviewRowAction> createState() => _PreviewRowActionState();
+}
+
+class _PreviewRowActionState extends State<_PreviewRowAction> {
+  bool _focusHighlight = false;
+
+  @override
+  Widget build(BuildContext context) => FocusableActionDetector(
+    onShowFocusHighlight: (value) => setState(() => _focusHighlight = value),
+    actions: {
+      ActivateIntent: CallbackAction<ActivateIntent>(
+        onInvoke: (_) {
+          widget.onTap();
+          return null;
+        },
+      ),
+    },
+    child: Semantics(
+      button: true,
+      onTap: widget.onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: widget.onTap,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: _focusHighlight
+                ? Border.all(color: PreviewPalette.of(context).accent)
+                : null,
+          ),
+          child: widget.child,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Owned sheet chrome. Flutter supplies focus, back and accessibility only.

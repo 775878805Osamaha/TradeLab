@@ -45,6 +45,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+      'owned row supports focus and activation independently of trailing action',
+      (tester) async {
+    final invoked = <String>[];
+    final body = GlobalKey();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Column(key: body, children: [
+          const PreviewRow(title: 'Static description'),
+          PreviewRow(
+            title: 'Show candles',
+            onTap: () => invoked.add('candles'),
+            trailing: PreviewAction(
+              label: 'Pin',
+              showLabel: true,
+              onPressed: () => invoked.add('pin'),
+            ),
+          ),
+          PreviewRow(title: 'Show line', onTap: () => invoked.add('line')),
+        ]),
+      ),
+    ));
+    final scope = FocusScope.of(body.currentContext!);
+    scope.requestFocus();
+    await tester.pump();
+    for (final expected in ['candles', 'pin', 'line']) {
+      expect(scope.nextFocus(), isTrue);
+      await tester.pump();
+      Actions.invoke(FocusManager.instance.primaryFocus!.context!,
+          const ActivateIntent());
+      expect(invoked.last, expected);
+    }
+    expect(invoked, ['candles', 'pin', 'line']);
+    await tester.tap(find.text('Show candles'));
+    await tester.pump();
+    expect(invoked, ['candles', 'pin', 'line', 'candles']);
+  });
+
   testWidgets('short panels open compact but can still expand', (tester) async {
     final frame = find.byKey(const ValueKey('preview34-panel-frame'));
     Future<double> show(bool compact) async {

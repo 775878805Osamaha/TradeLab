@@ -362,6 +362,11 @@ final class PreviewFullReplayClient {
     return wire is _AndroidReplayWire && !_dead ? wire.samplePssKib() : null;
   }
 
+  bool _transportCloseAcknowledged = false;
+
+  /// A completed transport close, not the best-effort dispose return.
+  bool get transportCloseAcknowledged => _transportCloseAcknowledged;
+
   Future<void> dispose() => _disposing ??= _dispose();
 
   Future<void> _dispose() async {
@@ -374,6 +379,7 @@ final class PreviewFullReplayClient {
     } finally {
       try {
         await _wire.close().timeout(const Duration(seconds: 2));
+        _transportCloseAcknowledged = true;
       } on Object {
         _wire.abort();
       } finally {
@@ -416,6 +422,7 @@ final class _AndroidReplayWire implements _ReplayWire {
   static const _channel = MethodChannel('tradelab.preview.fullReplay');
   final String generation;
   bool _closed = false;
+  Future<void>? _closing;
 
   static Future<_AndroidReplayWire> launch() async {
     final Object? preflight;
@@ -480,8 +487,9 @@ final class _AndroidReplayWire implements _ReplayWire {
   }
 
   @override
-  Future<void> close() async {
-    if (_closed) return;
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
     _closed = true;
     await _channel.invokeMethod<void>('close', generation);
   }
