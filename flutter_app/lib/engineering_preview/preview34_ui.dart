@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'preview34_glyph.dart';
 
 /// Private-preview controls. Colors are TradeLab tokens, not copied brand art.
@@ -19,49 +20,55 @@ class PreviewPalette {
       forBrightness(Theme.of(context).brightness);
   static PreviewPalette forBrightness(Brightness brightness) =>
       brightness == Brightness.dark
-          ? const PreviewPalette(
-              Color(0xff0e0f12),
-              Color(0xff191b21),
-              Color(0xff2a2e39),
-              Color(0xfff0f3fa),
-              Color(0xffa0a7b4),
-              Color(0xff82a8ff),
-            )
-          : const PreviewPalette(
-              Color(0xffffffff),
-              Color(0xfff0f3fa),
-              Color(0xffe0e3eb),
-              Color(0xff131722),
-              Color(0xff5d6676),
-              Color(0xff2456d8),
-            );
+      ? const PreviewPalette(
+          Color(0xff0e0f12),
+          Color(0xff191b21),
+          Color(0xff2a2e39),
+          Color(0xfff0f3fa),
+          Color(0xffa0a7b4),
+          Color(0xff82a8ff),
+        )
+      : const PreviewPalette(
+          Color(0xffffffff),
+          Color(0xfff0f3fa),
+          Color(0xffe0e3eb),
+          Color(0xff131722),
+          Color(0xff5d6676),
+          Color(0xff2456d8),
+        );
 }
 
-ThemeData preview34Theme(Brightness brightness,
-    {String? fontFamily, List<String>? fontFamilyFallback}) {
+ThemeData preview34Theme(
+  Brightness brightness, {
+  String? fontFamily,
+  List<String>? fontFamilyFallback,
+}) {
   final p = PreviewPalette.forBrightness(brightness);
   final scheme =
-      ColorScheme.fromSeed(seedColor: p.accent, brightness: brightness)
-          .copyWith(
-    primary: p.accent,
-    surface: p.surface,
-    onSurface: p.ink,
-    onSurfaceVariant: p.muted,
-    outline: p.line,
-    outlineVariant: p.line,
-    surfaceContainer: p.surface,
-    surfaceContainerLow: p.surface,
-    surfaceContainerHigh: p.layer,
-    surfaceContainerHighest: p.layer,
-  );
+      ColorScheme.fromSeed(
+        seedColor: p.accent,
+        brightness: brightness,
+      ).copyWith(
+        primary: p.accent,
+        surface: p.surface,
+        onSurface: p.ink,
+        onSurfaceVariant: p.muted,
+        outline: p.line,
+        outlineVariant: p.line,
+        surfaceContainer: p.surface,
+        surfaceContainerLow: p.surface,
+        surfaceContainerHigh: p.layer,
+        surfaceContainerHighest: p.layer,
+      );
   return ThemeData(
-      brightness: brightness,
-      colorScheme: scheme,
-      fontFamily: fontFamily,
-      fontFamilyFallback: fontFamilyFallback,
-      scaffoldBackgroundColor: p.surface,
-      dividerColor: p.line,
-      splashFactory: NoSplash.splashFactory);
+    brightness: brightness,
+    colorScheme: scheme,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+    scaffoldBackgroundColor: p.surface,
+    dividerColor: p.line,
+    splashFactory: NoSplash.splashFactory,
+  );
 }
 
 /// Keeps focus, semantics and keyboard activation without a Material surface
@@ -78,6 +85,9 @@ class PreviewAction extends StatefulWidget {
     this.onPressed,
     this.size = 44,
     this.stacked = false,
+    this.flatSelection = false,
+    this.iconSize = 20,
+    this.contentAlignment = Alignment.center,
   });
   final String label;
   final String? visibleLabel;
@@ -85,6 +95,9 @@ class PreviewAction extends StatefulWidget {
   final IconData? icon;
   final bool showLabel;
   final bool stacked;
+  final bool flatSelection;
+  final double iconSize;
+  final AlignmentGeometry contentAlignment;
   final bool? selected;
   final VoidCallback? onPressed;
   final double size;
@@ -103,10 +116,11 @@ class _PreviewActionState extends State<PreviewAction> {
     final ink = !enabled
         ? colors.muted
         : active
-            ? colors.accent
-            : colors.ink;
-    final symbol =
-        widget.icon == null ? null : PreviewGlyph(widget.icon!, color: ink);
+        ? colors.accent
+        : colors.ink;
+    final symbol = widget.icon == null
+        ? null
+        : PreviewGlyph(widget.icon!, color: ink, size: widget.iconSize);
     final caption = widget.showLabel
         ? Text(
             widget.visibleLabel ?? widget.label,
@@ -114,9 +128,10 @@ class _PreviewActionState extends State<PreviewAction> {
             overflow: TextOverflow.ellipsis,
             textAlign: widget.stacked ? TextAlign.center : TextAlign.start,
             style: TextStyle(
-                color: ink,
-                fontWeight: FontWeight.w600,
-                fontSize: widget.stacked ? 11 : 13),
+              color: ink,
+              fontWeight: FontWeight.w600,
+              fontSize: widget.stacked ? 11 : 13,
+            ),
           )
         : null;
     return Semantics(
@@ -155,31 +170,39 @@ class _PreviewActionState extends State<PreviewAction> {
                   horizontal: widget.showLabel ? widget.horizontalPadding : 0,
                 ),
                 decoration: BoxDecoration(
-                  color: (_down || active) && enabled ? colors.layer : null,
+                  color: (_down || (active && !widget.flatSelection)) && enabled
+                      ? colors.layer
+                      : null,
                   borderRadius: BorderRadius.circular(6),
                   border: _focused
                       ? Border.all(color: colors.accent, width: 1)
                       : null,
                 ),
-                child: Center(
+                child: Align(
+                  alignment: widget.contentAlignment,
                   heightFactor: 1,
                   child: widget.stacked
                       ? Padding(
                           padding: const EdgeInsets.symmetric(vertical: 4),
-                          child:
-                              Column(mainAxisSize: MainAxisSize.min, children: [
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (symbol != null) symbol,
+                              if (symbol != null && caption != null)
+                                const SizedBox(height: 2),
+                              if (caption != null) caption,
+                            ],
+                          ),
+                        )
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
                             if (symbol != null) symbol,
                             if (symbol != null && caption != null)
-                              const SizedBox(height: 2),
-                            if (caption != null) caption,
-                          ]),
-                        )
-                      : Row(mainAxisSize: MainAxisSize.min, children: [
-                          if (symbol != null) symbol,
-                          if (symbol != null && caption != null)
-                            const SizedBox(width: 5),
-                          if (caption != null) Flexible(child: caption),
-                        ]),
+                              const SizedBox(width: 5),
+                            if (caption != null) Flexible(child: caption),
+                          ],
+                        ),
                 ),
               ),
             ),
@@ -195,11 +218,13 @@ class PreviewRow extends StatelessWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.titleDirection,
     this.trailing,
     this.onTap,
   });
   final String title;
   final String? subtitle;
+  final TextDirection? titleDirection;
   final Widget? trailing;
   final VoidCallback? onTap;
   @override
@@ -224,6 +249,7 @@ class PreviewRow extends StatelessWidget {
                     children: [
                       Text(
                         title,
+                        textDirection: titleDirection,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -262,20 +288,23 @@ Future<T?> showPreviewPanel<T>(
 ) {
   final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
   final barrier = MaterialLocalizations.of(context).modalBarrierDismissLabel;
-  return Navigator.of(context).push<T>(_PreviewPanelRoute<T>(
-    title: title,
-    child: child,
-    barrier: barrier,
-    reducedMotion: reduced,
-  ));
+  return Navigator.of(context).push<T>(
+    _PreviewPanelRoute<T>(
+      title: title,
+      child: child,
+      barrier: barrier,
+      reducedMotion: reduced,
+    ),
+  );
 }
 
 class _PreviewPanelRoute<T> extends PopupRoute<T> {
-  _PreviewPanelRoute(
-      {required this.title,
-      required this.child,
-      required this.barrier,
-      required this.reducedMotion});
+  _PreviewPanelRoute({
+    required this.title,
+    required this.child,
+    required this.barrier,
+    required this.reducedMotion,
+  });
   final String title, barrier;
   final Widget child;
   final bool reducedMotion;
@@ -293,27 +322,35 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
   Duration get reverseTransitionDuration =>
       reducedMotion ? Duration.zero : const Duration(milliseconds: 140);
   @override
-  Widget buildTransitions(BuildContext context, Animation<double> animation,
-          Animation<double> secondaryAnimation, Widget child) =>
-      reducedMotion
-          ? child
-          : SlideTransition(
-              position: animation
-                  .drive(CurveTween(curve: Curves.easeOutCubic))
-                  .drive(Tween<Offset>(
-                      begin: const Offset(0, .8), end: Offset.zero)),
-              child: child,
-            );
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => reducedMotion
+      ? child
+      : SlideTransition(
+          position: animation
+              .drive(CurveTween(curve: Curves.easeOutCubic))
+              .drive(
+                Tween<Offset>(begin: const Offset(0, .8), end: Offset.zero),
+              ),
+          child: child,
+        );
 
   @override
-  Widget buildPage(BuildContext context, Animation<double> animation,
-      Animation<double> secondaryAnimation) {
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
     final p = PreviewPalette.of(context);
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding:
-            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: Align(
           alignment: Alignment.bottomCenter,
           child: ConstrainedBox(
@@ -334,67 +371,90 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
                 child: DecoratedBox(
                   key: const ValueKey('preview34-panel-frame'),
                   decoration: BoxDecoration(
-                      color: p.surface,
-                      borderRadius:
-                          const BorderRadius.vertical(top: Radius.circular(14)),
-                      border: Border(top: BorderSide(color: p.line))),
+                    color: p.surface,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(14),
+                    ),
+                    border: Border(top: BorderSide(color: p.line)),
+                  ),
                   child: ClipRRect(
-                    borderRadius:
-                        const BorderRadius.vertical(top: Radius.circular(14)),
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(14),
+                    ),
                     child: Material(
-                        type: MaterialType.transparency,
-                        child: SafeArea(
-                          top: false,
-                          child: CustomScrollView(
-                            controller: scroll,
-                            keyboardDismissBehavior:
-                                ScrollViewKeyboardDismissBehavior.onDrag,
-                            slivers: [
-                              SliverToBoxAdapter(
-                                  child: Center(
-                                      child: Padding(
-                                padding:
-                                    const EdgeInsets.only(top: 9, bottom: 3),
-                                child: SizedBox(
+                      type: MaterialType.transparency,
+                      child: SafeArea(
+                        top: false,
+                        child: CustomScrollView(
+                          controller: scroll,
+                          keyboardDismissBehavior:
+                              ScrollViewKeyboardDismissBehavior.onDrag,
+                          slivers: [
+                            SliverToBoxAdapter(
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: 9,
+                                    bottom: 3,
+                                  ),
+                                  child: SizedBox(
                                     width: 38,
                                     height: 4,
                                     child: DecoratedBox(
                                       decoration: BoxDecoration(
-                                          color: p.muted.withAlpha(117),
-                                          borderRadius:
-                                              BorderRadius.circular(4)),
-                                    )),
-                              ))),
-                              SliverToBoxAdapter(
-                                  child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                    border: Border(
-                                        bottom: BorderSide(color: p.line))),
-                                child: Row(children: [
-                                  Expanded(
-                                      child: Padding(
-                                          padding:
-                                              const EdgeInsetsDirectional.only(
-                                                  start: 16),
-                                          child: Text(title,
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                  fontSize: 16,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: p.ink)))),
-                                  PreviewAction(
-                                    label:
-                                        previewLabel(panel, 'إغلاق', 'Close'),
-                                    icon: Icons.close,
-                                    onPressed: () => Navigator.pop(panel),
+                                        color: p.muted.withAlpha(117),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                    ),
                                   ),
-                                ]),
-                              )),
-                              SliverToBoxAdapter(child: this.child),
-                            ],
-                          ),
-                        )),
+                                ),
+                              ),
+                            ),
+                            SliverToBoxAdapter(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(color: p.line),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Padding(
+                                        padding:
+                                            const EdgeInsetsDirectional.only(
+                                              start: 16,
+                                            ),
+                                        child: Text(
+                                          title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 16,
+                                            fontWeight: FontWeight.w700,
+                                            color: p.ink,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    PreviewAction(
+                                      label: previewLabel(
+                                        panel,
+                                        'إغلاق',
+                                        'Close',
+                                      ),
+                                      icon: Icons.close,
+                                      onPressed: () => Navigator.pop(panel),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            SliverToBoxAdapter(child: this.child),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -461,9 +521,10 @@ class _PreviewSearchState extends State<PreviewSearch> {
           disabledBorder: InputBorder.none,
           filled: false,
           prefixIcon: Center(
-              widthFactor: 1,
-              heightFactor: 1,
-              child: PreviewGlyph(Icons.search, color: p.muted)),
+            widthFactor: 1,
+            heightFactor: 1,
+            child: PreviewGlyph(Icons.search, color: p.muted),
+          ),
           contentPadding: const EdgeInsets.symmetric(
             vertical: 11,
             horizontal: 12,

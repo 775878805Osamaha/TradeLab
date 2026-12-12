@@ -109,6 +109,35 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('horizontal scroll keeps long source on its numbered row', (
+    tester,
+  ) async {
+    final long = List.filled(180, 'm').join();
+    final controller = PineSourceController(text: '$long\nplot(close)');
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(
+        textTheme: const TextTheme(bodyLarge: TextStyle(letterSpacing: 3)),
+      ),
+      home: Scaffold(
+          body: Align(
+        alignment: Alignment.topLeft,
+        child:
+            SizedBox(width: 320, child: PineCodeEditor(controller: controller)),
+      )),
+    ));
+    final editable = tester.state<EditableTextState>(find.byType(EditableText));
+    final render = editable.renderEditable;
+    final start = render.getLocalRectForCaret(const TextPosition(offset: 0));
+    final end =
+        render.getLocalRectForCaret(TextPosition(offset: long.length - 1));
+    final next =
+        render.getLocalRectForCaret(TextPosition(offset: long.length + 1));
+    expect(end.top, closeTo(start.top, .01));
+    expect(next.top, greaterThan(start.top));
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   test('local script IDs are valid and omit strategy data', () {
     final first = allocateLocalPineScriptId([]);
     final second = allocateLocalPineScriptId([first]);
@@ -157,6 +186,7 @@ void main() {
       await tester.pumpAndSettle();
       final saved = result!;
       expect(saved.title, 'EMA');
+      expect(saved.enabled, isFalse);
       expect(PineWorkspaceScript.idPattern.hasMatch(saved.id), isTrue);
       expect(workspace.scripts, isEmpty);
       await tester.tap(find.text('Open'));
@@ -172,6 +202,59 @@ void main() {
       expect(result?.source, saved.source);
     },
   );
+  testWidgets('starter insertion is local; Run activates a Pine paper demo', (
+    tester,
+  ) async {
+    final workspace = PineWorkspaceSnapshot([]);
+    PineWorkspaceScript? result;
+    Finder keyed(String name) => find.byKey(ValueKey(name));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async {
+                result = await showPineStrategyEditor(
+                  context,
+                  workspace: workspace,
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.enterText(keyed('pine-code-field'), '// existing draft');
+    await tester.tap(keyed('pine-editor-starters'));
+    await tester.pumpAndSettle();
+    expect(find.text('Replace draft'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<EditableText>(find.descendant(
+              of: keyed('pine-code-field'),
+              matching: find.byType(EditableText)))
+          .controller
+          .text,
+      '// existing draft',
+    );
+    await tester.tap(keyed('pine-editor-starters'));
+    await tester.pumpAndSettle();
+    await tester.tap(keyed('pine-starter-strategy'));
+    await tester.pumpAndSettle();
+    expect(workspace.scripts, isEmpty);
+    expect(result, isNull);
+    await tester.tap(keyed('pine-editor-run'));
+    await tester.pumpAndSettle();
+    expect(result?.enabled, isTrue);
+    expect(result?.kind, PineLaneKind.strategy);
+    expect(result?.title, 'EMA crossover demo');
+    expect(result?.source, contains('strategy.close("Demo long")'));
+  });
 }
 
 PineSourceController _controllerForHighlight() {

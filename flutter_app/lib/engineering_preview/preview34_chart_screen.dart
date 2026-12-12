@@ -63,6 +63,8 @@ class Preview34ChartScreen extends StatefulWidget {
   State<Preview34ChartScreen> createState() => _Preview34ChartState();
 }
 
+enum _PreviewMarketIssue { ctraderDisabled, binanceUnavailable }
+
 class _Preview34ChartState extends State<Preview34ChartScreen>
     with WidgetsBindingObserver {
   final _api = MarketApi();
@@ -92,7 +94,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   int _playSpeed = 1;
   bool _playing = false;
   String? _status;
-  String? _marketError;
+  _PreviewMarketIssue? _marketIssue;
 
   @override
   void initState() {
@@ -167,34 +169,26 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (token != null && !token.isCompleted) token.complete();
   }
 
-  Future<void> _selectSymbol(TradeSymbol symbol) async {
-    if (symbol.source != TradeSource.binance) {
-      _context++;
-      setState(() {
-        _invalidate();
-        _fixture = null;
-        _loading = false;
-        _symbol = symbol;
-        _marketError = 'ربط cTrader للقراءة فقط غير متاح في المعاينة.';
-        _status = null;
-      });
-      return;
-    }
-    _symbol = symbol;
-    await _market();
-  }
+  Future<void> _selectSymbol(TradeSymbol symbol) => _market(symbol);
 
-  Future<void> _market() async {
+  Future<void> _market([TradeSymbol? requested]) async {
     final stamp = ++_context;
-    final symbol = _symbol;
+    final symbol = requested ?? _symbol;
     final interval = _interval;
+    // All callers, including tab reactivation and returning from synthetic
+    // Replay, go through this source decision before metrics or any loader.
+    final canLoadBinanceHistory = symbol.source == TradeSource.binance;
     setState(() {
       _invalidate();
+      _symbol = symbol;
       _fixture = null;
-      _loading = true;
-      _marketError = null;
+      _loading = canLoadBinanceHistory;
+      _marketIssue = canLoadBinanceHistory
+          ? null
+          : _PreviewMarketIssue.ctraderDisabled;
       _status = null;
     });
+    if (!canLoadBinanceHistory) return;
     try {
       final fixture = await _metrics.measure(
         'binance_history',
@@ -212,7 +206,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       if (!_current(stamp)) return;
       setState(() {
         _loading = false;
-        _marketError = 'تعذر تحميل شموع Binance. لم نعرض سعرًا بديلًا.';
+        _marketIssue = _PreviewMarketIssue.binanceUnavailable;
       });
     }
   }
@@ -458,7 +452,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _invalidate();
         _fixture = fixture;
         _loading = false;
-        _marketError = null;
+        _marketIssue = null;
         _status = null;
       });
       await _evaluate();
@@ -807,70 +801,117 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   Widget _toolbar() {
     final p = PreviewPalette.of(context);
     String label(String ar, String en) => previewLabel(context, ar, en);
+    final symbol = PreviewAction(
+      key: const Key('preview34-symbol'),
+      label: _fixture?.symbol.split(':').last ?? _symbol.code,
+      icon: Icons.search,
+      showLabel: true,
+      onPressed: _symbols,
+    );
+    final tools = [
+      PreviewAction(
+        key: const Key('preview34-interval'),
+        label: _fixture?.script != null ? _fixture!.timeframe : _interval,
+        showLabel: true,
+        horizontalPadding: 2,
+        onPressed: _timeframe,
+      ),
+      PreviewAction(
+        key: const Key('preview34-pine'),
+        label: label('محرر Pine', 'Pine editor'),
+        icon: Icons.code,
+        onPressed: _saving ? null : _openScripts,
+      ),
+      PreviewAction(
+        key: const Key('preview34-replay'),
+        label: _replay == null
+            ? label('فتح Replay', 'Open Replay')
+            : label('إغلاق Replay', 'Exit Replay'),
+        icon: _replay == null ? Icons.history : Icons.close,
+        selected: _replay != null,
+        onPressed: _replay == null ? _enterReplay : _exitReplay,
+      ),
+      PreviewAction(
+        key: const Key('preview34-fullscreen'),
+        label: _immersive
+            ? label('إظهار شريط التنقل', 'Show navigation')
+            : label('ملء الشاشة', 'Full screen'),
+        icon: _immersive ? Icons.fullscreen_exit : Icons.fullscreen,
+        selected: _immersive,
+        onPressed: () {
+          setState(() => _immersive = !_immersive);
+          widget.onImmersive(_immersive);
+        },
+      ),
+      PreviewAction(
+        key: const Key('preview34-chart-more'),
+        label: label('المزيد', 'More'),
+        icon: Icons.more_horiz,
+        onPressed: _chartActions,
+      ),
+    ];
     return DecoratedBox(
       decoration: BoxDecoration(
         color: p.surface,
         border: Border(top: BorderSide(color: p.line)),
       ),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            PreviewAction(
-              key: const Key('preview34-symbol'),
-              label: _fixture?.symbol.split(':').last ?? _symbol.code,
-              icon: Icons.search,
-              showLabel: true,
-              onPressed: _symbols,
-            ),
-            PreviewAction(
-              key: const Key('preview34-interval'),
-              label: _fixture?.script != null ? _fixture!.timeframe : _interval,
-              showLabel: true,
-              onPressed: _timeframe,
-            ),
-            PreviewAction(
-              key: const Key('preview34-pine'),
-              label: label('محرر Pine', 'Pine editor'),
-              icon: Icons.code,
-              onPressed: _saving ? null : _openScripts,
-            ),
-            PreviewAction(
-              key: const Key('preview34-replay'),
-              label: _replay == null
-                  ? label('فتح Replay', 'Open Replay')
-                  : label('إغلاق Replay', 'Exit Replay'),
-              icon: _replay == null ? Icons.history : Icons.close,
-              selected: _replay != null,
-              onPressed: _replay == null ? _enterReplay : _exitReplay,
-            ),
-            PreviewAction(
-              key: const Key('preview34-fullscreen'),
-              label: _immersive
-                  ? label('إظهار شريط التنقل', 'Show navigation')
-                  : label('ملء الشاشة', 'Full screen'),
-              icon: _immersive ? Icons.fullscreen_exit : Icons.fullscreen,
-              selected: _immersive,
-              onPressed: () {
-                setState(() => _immersive = !_immersive);
-                widget.onImmersive(_immersive);
-              },
-            ),
-            PreviewAction(
-              key: const Key('preview34-chart-more'),
-              label: label('المزيد', 'More'),
-              icon: Icons.more_horiz,
-              onPressed: _chartActions,
-            ),
-          ],
-        ),
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          // The action slots stay fixed: long names and translated labels
+          // must not push Pine/Replay/fullscreen or More off a phone display.
+          const toolWidth = 44.0;
+          const symbolMinimum = 84.0;
+          final resolvedMin = tools.length * toolWidth + symbolMinimum;
+          final row = Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: symbol,
+                  ),
+                ),
+              ),
+              for (final tool in tools)
+                SizedBox(
+                  width: toolWidth,
+                  child: tool.key == const Key('preview34-interval')
+                      ? Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: tool,
+                        )
+                      : tool,
+                ),
+            ],
+          );
+          if (bounds.maxWidth >= resolvedMin) return row;
+          // Compact split-screen widths still have a scroll path without
+          // shrinking any button's hit target.
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(width: resolvedMin, child: row),
+          );
+        },
       ),
     );
   }
 
   Widget _plot() {
     final fixture = _fixture;
-    if (_marketError case final error?) {
+    if (_marketIssue case final issue?) {
+      final unavailableCTrader = issue == _PreviewMarketIssue.ctraderDisabled;
+      final error = unavailableCTrader
+          ? previewLabel(
+              context,
+              'شموع هذا الرمز من cTrader فقط. اتصال القراءة غير مفعّل في المعاينة.',
+              'This symbol uses cTrader only. Read-only access is disabled in this preview.',
+            )
+          : previewLabel(
+              context,
+              'تعذر تحميل شموع Binance المغلقة. لا نعرض سعرًا بديلًا.',
+              'Could not load closed Binance candles. No fallback price is shown.',
+            );
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -880,14 +921,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               child: Text(error, textAlign: TextAlign.center),
             ),
             TextButton(
-              onPressed: _symbol.source == TradeSource.binance
-                  ? () => unawaited(_market())
-                  : widget.onAccount,
-              child: Text(
-                _symbol.source == TradeSource.binance
-                    ? 'إعادة المحاولة'
-                    : 'الحساب',
-              ),
+              onPressed: unavailableCTrader
+                  ? widget.onAccount
+                  : () => unawaited(_market()),
+              child: Text(unavailableCTrader
+                  ? previewLabel(context, 'الحساب', 'Account')
+                  : previewLabel(context, 'إعادة المحاولة', 'Retry')),
             ),
           ],
         ),
@@ -928,100 +967,122 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final length = fixture.candles.length;
     final cursor = lane.frame?.cursor ?? 0;
     final l = (String ar, String en) => previewLabel(context, ar, en);
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Slider(
-                key: const Key('preview34-replay-slider'),
-                min: 0,
-                max: length.toDouble(),
-                value: _scrub ?? cursor.toDouble(),
-                onChangeStart: (_) => setState(_stopPlaying),
-                onChanged: (value) => setState(() => _scrub = value),
-                onChangeEnd: (value) {
-                  setState(() => _scrub = null);
-                  lane.seek(value.round());
-                },
-              ),
+    final seek = Directionality(
+      // Time advances rightward in both languages, as it does on the plot.
+      textDirection: TextDirection.ltr,
+      child: Row(
+        children: [
+          Expanded(
+            child: Slider(
+              key: const Key('preview34-replay-slider'),
+              min: 0,
+              max: length.toDouble(),
+              value: _scrub ?? cursor.toDouble(),
+              onChangeStart: (_) => setState(_stopPlaying),
+              onChanged: (value) => setState(() => _scrub = value),
+              onChangeEnd: (value) {
+                setState(() => _scrub = null);
+                lane.seek(value.round());
+              },
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text('$cursor/$length', textDirection: TextDirection.ltr),
+          ),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 8),
+            child: Text('$cursor/$length', textDirection: TextDirection.ltr),
+          ),
+        ],
+      ),
+    );
+    final transport = Row(
+      children: [
+        PreviewAction(
+          label: l('التاريخ', 'Date'),
+          icon: Icons.calendar_today_outlined,
+          onPressed: () => _chooseReplayTime(lane, fixture),
+        ),
+        PreviewAction(
+          key: const Key('preview34-replay-previous'),
+          label: l('الشمعة السابقة', 'Previous candle'),
+          icon: Icons.skip_previous,
+          onPressed: cursor == 0
+              ? null
+              : () {
+                  setState(_stopPlaying);
+                  lane.seek(cursor - 1);
+                },
+        ),
+        PreviewAction(
+          label: _playing ? l('إيقاف مؤقت', 'Pause') : l('تشغيل', 'Play'),
+          icon: _playing ? Icons.pause : Icons.play_arrow,
+          selected: _playing,
+          onPressed: cursor > 0 && cursor < length
+              ? () => _play(lane, length)
+              : null,
+        ),
+        PreviewAction(
+          key: const Key('preview34-replay-next'),
+          label: l('الشمعة التالية', 'Next candle'),
+          icon: Icons.skip_next,
+          onPressed: cursor >= length
+              ? null
+              : () {
+                  setState(_stopPlaying);
+                  lane.seek(cursor + 1);
+                },
+        ),
+        PreviewAction(
+          label: '${_playSpeed}×',
+          showLabel: true,
+          onPressed: () {
+            final wasPlaying = _playing;
+            setState(() {
+              _stopPlaying();
+              _playSpeed = _playSpeed == 4 ? 1 : _playSpeed * 2;
+            });
+            if (wasPlaying) _play(lane, length);
+          },
+        ),
+        if (lane.busy || lane.failed)
+          PreviewAction(
+            label: lane.busy
+                ? l('إلغاء الانتقال', 'Cancel seek')
+                : l('إعادة المحاولة', 'Retry'),
+            icon: lane.busy ? Icons.stop_circle_outlined : Icons.refresh,
+            onPressed: () {
+              setState(_stopPlaying);
+              if (lane.busy) {
+                lane.cancel();
+              } else {
+                lane.seek(cursor);
+              }
+            },
+          ),
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        // In landscape, the seek control and replay transport share one
+        // strip; in portrait, give the timeline full width to stay precise.
+        // Large text stays on two rows rather than shrinking the hit area.
+        final scaledText = MediaQuery.textScalerOf(context).scale(14);
+        if (bounds.maxWidth >= 480 && scaledText <= 18) {
+          return Row(
+            children: [
+              Expanded(child: seek),
+              transport,
+            ],
+          );
+        }
+        return Column(
+          children: [
+            seek,
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: transport,
             ),
           ],
-        ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              PreviewAction(
-                label: l('التاريخ', 'Date'),
-                icon: Icons.calendar_today_outlined,
-                onPressed: () => _chooseReplayTime(lane, fixture),
-              ),
-              PreviewAction(
-                key: const Key('preview34-replay-previous'),
-                label: l('الشمعة السابقة', 'Previous candle'),
-                icon: Icons.skip_previous,
-                onPressed: cursor == 0
-                    ? null
-                    : () {
-                        setState(_stopPlaying);
-                        lane.seek(cursor - 1);
-                      },
-              ),
-              PreviewAction(
-                label: _playing ? l('إيقاف مؤقت', 'Pause') : l('تشغيل', 'Play'),
-                icon: _playing ? Icons.pause : Icons.play_arrow,
-                selected: _playing,
-                onPressed: cursor > 0 && cursor < length
-                    ? () => _play(lane, length)
-                    : null,
-              ),
-              PreviewAction(
-                key: const Key('preview34-replay-next'),
-                label: l('الشمعة التالية', 'Next candle'),
-                icon: Icons.skip_next,
-                onPressed: cursor >= length
-                    ? null
-                    : () {
-                        setState(_stopPlaying);
-                        lane.seek(cursor + 1);
-                      },
-              ),
-              PreviewAction(
-                label: '${_playSpeed}×',
-                showLabel: true,
-                onPressed: () {
-                  final wasPlaying = _playing;
-                  setState(() {
-                    _stopPlaying();
-                    _playSpeed = _playSpeed == 4 ? 1 : _playSpeed * 2;
-                  });
-                  if (wasPlaying) _play(lane, length);
-                },
-              ),
-              if (lane.busy || lane.failed)
-                PreviewAction(
-                  label: lane.busy
-                      ? l('إلغاء الانتقال', 'Cancel seek')
-                      : l('إعادة المحاولة', 'Retry'),
-                  icon: lane.busy ? Icons.stop_circle_outlined : Icons.refresh,
-                  onPressed: () {
-                    setState(_stopPlaying);
-                    if (lane.busy) {
-                      lane.cancel();
-                    } else {
-                      lane.seek(cursor);
-                    }
-                  },
-                ),
-            ],
-          ),
-        ),
-      ],
+        );
+      },
     );
   }
 

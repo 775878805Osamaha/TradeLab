@@ -1,8 +1,55 @@
 import 'package:flutter/material.dart';
 
 import '../data/tradelab_data.dart';
-import 'preview34_ui.dart';
+import 'preview34_glyph.dart';
 import 'preview34_market_table.dart';
+import 'preview34_ui.dart';
+
+final _symbolSeparators = RegExp(r'[\s/._-]+');
+final _querySeparators = RegExp(r'[\s:/. _-]+');
+
+/// Accepts familiar pasted forms such as XAU/USD and venue:code. The venue
+/// qualifier only narrows the approved catalog; it never creates a provider.
+List<TradeSymbol> previewFindSymbols(String raw, {InstrumentKind? category}) {
+  final query = raw.toLowerCase().trim();
+  final split = query.split(':');
+  if (split.length > 2 || (split.length == 2 && split.first.trim().isEmpty)) {
+    return const [];
+  }
+  final qualifier = split.length == 2 ? split.first.trim() : null;
+  final name = split.last.trim();
+  final compact = name.replaceAll(_symbolSeparators, '');
+  final words = name.split(_querySeparators).where((word) => word.isNotEmpty);
+  final matches = <({TradeSymbol symbol, int rank, int order})>[];
+  for (final (order, symbol) in tradeSymbols.indexed) {
+    if (category != null && symbol.kind != category) continue;
+    if (qualifier != null) {
+      final venue = previewVenue(symbol).toLowerCase();
+      if (qualifier != venue && qualifier != venue.split(' ').first) continue;
+    }
+    if (name.isEmpty) {
+      matches.add((symbol: symbol, rank: 3, order: order));
+      continue;
+    }
+    final code = symbol.code.toLowerCase();
+    final exact = compact == code;
+    final prefix = compact.isNotEmpty && code.startsWith(compact);
+    final descriptive =
+        words.isNotEmpty && words.every((word) => previewMatches(symbol, word));
+    if (exact || prefix || descriptive) {
+      matches.add((
+        symbol: symbol,
+        rank: exact ? 0 : (prefix ? 1 : 2),
+        order: order,
+      ));
+    }
+  }
+  matches.sort((a, b) {
+    final rank = a.rank.compareTo(b.rank);
+    return rank == 0 ? a.order.compareTo(b.order) : rank;
+  });
+  return List.unmodifiable(matches.map((entry) => entry.symbol));
+}
 
 class Preview34SymbolPicker extends StatefulWidget {
   const Preview34SymbolPicker({super.key});
@@ -13,41 +60,116 @@ class Preview34SymbolPicker extends StatefulWidget {
 class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
   String _query = '';
   InstrumentKind? _category;
+
   @override
   Widget build(BuildContext context) {
-    final choices = tradeSymbols
-        .where((symbol) =>
-            (_category == null || symbol.kind == _category) &&
-            previewMatches(symbol, _query))
-        .toList();
+    final choices = previewFindSymbols(_query, category: _category);
+    final p = PreviewPalette.of(context);
+    String l(String ar, String en) => previewLabel(context, ar, en);
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 4),
           child: PreviewSearch(
-            label: previewLabel(context, 'ابحث عن رمز', 'Search symbols'),
+            label: l('ابحث عن رمز أو سوق', 'Search symbol or venue'),
             onChanged: (value) => setState(() => _query = value),
           ),
         ),
-        PreviewMarketFilters(
+        Padding(
+          padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
+          child: PreviewMarketFilters(
             selected: _category,
-            onSelect: (kind) => setState(() => _category = kind)),
+            onSelect: (kind) => setState(() => _category = kind),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 6),
+          child: Semantics(
+            header: true,
+            child: Text(
+              l('الرمز ومصدر البيانات', 'Symbol and data source'),
+              style: TextStyle(
+                color: p.muted,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
         if (choices.isEmpty)
           PreviewRow(
-            title: previewLabel(context, 'لا توجد نتائج', 'No results'),
+            title: l('لا توجد نتائج', 'No matches'),
+            subtitle: l(
+              'جرّب رمزًا آخر أو غيّر الفئة.',
+              'Try another symbol or change the category.',
+            ),
           ),
         for (final symbol in choices)
-          PreviewRow(
-            title: symbol.code,
-            subtitle:
-                '${previewInstrumentTitle(context, symbol)} · ${previewVenue(symbol)}',
-            trailing: Padding(
-                padding: const EdgeInsetsDirectional.only(end: 12),
-                child: Text(previewKind(context, symbol.kind),
-                    style: Theme.of(context).textTheme.labelSmall)),
-            onTap: () => Navigator.of(context).pop(symbol),
+          _SymbolResult(
+            key: ValueKey('preview34-pick-${symbol.code}'),
+            symbol: symbol,
+            onSelect: () => Navigator.of(context).pop(symbol),
           ),
       ],
+    );
+  }
+}
+
+class _SymbolResult extends StatelessWidget {
+  const _SymbolResult({
+    super.key,
+    required this.symbol,
+    required this.onSelect,
+  });
+  final TradeSymbol symbol;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    final venue = previewVenue(symbol);
+    final name = previewInstrumentTitle(context, symbol);
+    final kind = previewKind(context, symbol.kind);
+    return PreviewRow(
+      title: symbol.code,
+      titleDirection: TextDirection.ltr,
+      subtitle: name,
+      trailing: Semantics(
+        label: '$venue · $kind',
+        excludeSemantics: true,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(end: 14),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    venue,
+                    textDirection: TextDirection.ltr,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: p.ink,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    kind,
+                    maxLines: 1,
+                    style: TextStyle(color: p.muted, fontSize: 10),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 8),
+              PreviewGlyph(Icons.chevron_right, color: p.muted, size: 15),
+            ],
+          ),
+        ),
+      ),
+      onTap: onSelect,
     );
   }
 }

@@ -44,6 +44,7 @@ internal class PreviewFullReplayTransport(private val context: Context,
         val output = ParcelFileDescriptor.AutoCloseOutputStream(inbound[1])
         var attached = false
         var ready = false
+        var startup = "runtime_install"
         var retiring = false
         var pendingRead: MethodChannel.Result? = null
         var pendingWrite: MethodChannel.Result? = null
@@ -59,11 +60,22 @@ internal class PreviewFullReplayTransport(private val context: Context,
                     .getOrNull() != generation) {
                 false
             } else {
-                if (reply.arg1 == 1) {
+                if (reply.arg1 == 1 && reply.arg2 == 0) {
                     ready = true
                     main.removeCallbacks(timeout)
                     launchReply.success(generation)
                 } else {
+                    startup = when (reply.arg2) {
+                        10 -> "worker_start"
+                        11 -> "worker_payload"
+                        12 -> "worker_directory"
+                        13 -> "native_library"
+                        14 -> "python_config"
+                        15 -> "python_init"
+                        16 -> "python_import"
+                        17 -> "worker_workspace"
+                        else -> "worker_bootstrap"
+                    }
                     retire(this)
                 }
                 true
@@ -75,6 +87,7 @@ internal class PreviewFullReplayTransport(private val context: Context,
                 try {
                     remote.linkToDeath(death, 0)
                     worker = remote
+                    startup = "worker_bootstrap"
                     Messenger(remote).send(Message.obtain(null, PreviewFullReplayService.START).apply {
                         replyTo = acknowledgement
                         data = Bundle().apply {
@@ -117,8 +130,8 @@ internal class PreviewFullReplayTransport(private val context: Context,
         }
     }
 
-    private fun denied(reply: MethodChannel.Result) {
-        reply.error("PREVIEW_FULL_REPLAY_UNAVAILABLE", null, null)
+    private fun denied(reply: MethodChannel.Result, stage: String? = null) {
+        reply.error("PREVIEW_FULL_REPLAY_UNAVAILABLE", null, stage)
     }
     private fun workerDied(lease: Lease) {
         if (quarantined === lease) {
@@ -145,7 +158,7 @@ internal class PreviewFullReplayTransport(private val context: Context,
         lease.dropPipes()
         read?.success(null)
         if (write != null) denied(write)
-        if (!lease.ready) denied(lease.launchReply)
+        if (!lease.ready) denied(lease.launchReply, lease.startup)
         val worker = lease.worker
         if (alreadyDead || worker == null || !worker.isBinderAlive) {
             finishRetirement(lease, confirmed = true)
@@ -221,8 +234,8 @@ internal class PreviewFullReplayTransport(private val context: Context,
 
     private fun launch(call: MethodCall, reply: MethodChannel.Result) {
         if (current != null || installing || liveQuarantine() != null ||
-            call.arguments != null || !supported()) return denied(reply)
-        val lease = try { Lease(reply) } catch (_: Exception) { return denied(reply) }
+            call.arguments != null || !supported()) return denied(reply, "worker_admission")
+        val lease = try { Lease(reply) } catch (_: Exception) { return denied(reply, "worker_pipes") }
         current = lease
         main.postDelayed(lease.timeout, 15000)
         installing = true
@@ -235,6 +248,7 @@ internal class PreviewFullReplayTransport(private val context: Context,
                 installing = false
                 if (current !== lease || lease.retiring) return@post
                 if (!installed) { retire(lease); return@post }
+                lease.startup = "service_bind"
                 lease.attached = try {
                     context.bindService(Intent(context, PreviewFullReplayService::class.java),
                         lease.connection, Context.BIND_AUTO_CREATE)

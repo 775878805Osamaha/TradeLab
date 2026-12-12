@@ -287,14 +287,21 @@ class _Bridge:
                 self.host.close(self.lease)
 
 
-def serve_fixed_synthetic(home, incoming, outgoing, *, persistent):
-    """Shared trusted launcher entry. Caller supplies only local inherited pipes."""
+@contextmanager
+def prepared_fixed_synthetic(home, incoming, outgoing, *, persistent):
+    """Acquire the fixed scope and retain its workspace lock for the worker lifetime."""
     with _workspace(home) as (key, fd):
         scope = SyntheticScope(MAX_ROWS)
         host = SyntheticFullReplayHost(home=home / "packs", scope=scope, key=key)
         approval = operator_approval(scope, key)
         bookmark = _Bookmark(fd, key, approval, scope.authorized_through) if persistent else None
-        _Bridge(host, scope, approval, incoming, outgoing, bookmark).run()
+        yield _Bridge(host, scope, approval, incoming, outgoing, bookmark).run
+
+
+def serve_fixed_synthetic(home, incoming, outgoing, *, persistent):
+    """Shared trusted launcher entry. Caller supplies only local inherited pipes."""
+    with prepared_fixed_synthetic(home, incoming, outgoing, persistent=persistent) as run:
+        run()
 
 
 def main():

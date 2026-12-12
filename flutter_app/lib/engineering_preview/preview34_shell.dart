@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 
@@ -6,6 +7,7 @@ import '../data/tradelab_data.dart';
 import '../data/watchlist_controller.dart';
 import 'preview34_chart_screen.dart';
 import 'preview34_ui.dart';
+import 'preview34_settings.dart';
 import 'preview34_market_table.dart';
 
 class Preview34Shell extends StatefulWidget {
@@ -138,14 +140,14 @@ class _Preview34ShellState extends State<Preview34Shell> {
                 active: _tab == 1,
                 symbols: _symbol,
                 loadMarket: widget.marketLoader,
-                onAccount: () => unawaited(_account(context)),
+                onAccount: () => unawaited(showPreview34Account(context)),
                 onImmersive: (expanded) {
                   if (mounted && expanded != _immersive)
                     setState(() => _immersive = expanded);
                 },
               ),
             ),
-            _Preferences(
+            Preview34Settings(
               dark: widget.dark,
               onDark: widget.onDark,
               locale: widget.locale,
@@ -159,24 +161,26 @@ class _Preview34ShellState extends State<Preview34Shell> {
           : SafeArea(
               top: false,
               child: DecoratedBox(
+                key: const Key('preview34-bottom-bar'),
                 decoration: BoxDecoration(
+                  color: p.surface,
                   border: Border(top: BorderSide(color: p.line)),
                 ),
                 child: Row(
                   children: [
                     for (var i = 0; i < tabs.length; i++)
                       Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.all(4),
-                          child: PreviewAction(
-                            key: ValueKey('preview34-tab-$i'),
-                            label: tabs[i].$1,
-                            stacked: true,
-                            icon: tabs[i].$2,
-                            showLabel: true,
-                            selected: _tab == i,
-                            onPressed: () => _select(i),
-                          ),
+                        child: PreviewAction(
+                          key: ValueKey('preview34-tab-$i'),
+                          label: tabs[i].$1,
+                          size: 48,
+                          stacked: true,
+                          icon: tabs[i].$2,
+                          iconSize: 21,
+                          showLabel: true,
+                          flatSelection: true,
+                          selected: _tab == i,
+                          onPressed: () => _select(i),
                         ),
                       ),
                   ],
@@ -213,12 +217,13 @@ class _Preview34MarketsState extends State<Preview34Markets> {
   bool _descending = false;
 
   void _order(PreviewMarketSort selected) => setState(() {
-        _descending = selected != PreviewMarketSort.listed &&
-            (selected == _sort
-                ? !_descending
-                : selected != PreviewMarketSort.symbol);
-        _sort = selected;
-      });
+    _descending =
+        selected != PreviewMarketSort.listed &&
+        (selected == _sort
+            ? !_descending
+            : selected != PreviewMarketSort.symbol);
+    _sort = selected;
+  });
 
   Future<void> _menu() async {
     final choice = await showPreviewPanel<PreviewMarketSort>(
@@ -328,151 +333,243 @@ class _Preview34MarketsState extends State<Preview34Markets> {
             ),
           ],
         ),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(bottom: BorderSide(color: p.line)),
-          ),
-          child: Row(
-            children: [
-              const SizedBox(width: 40),
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: _header(
-                    l('الرمز', 'Symbol'),
-                    PreviewMarketSort.symbol,
-                  ),
-                ),
-              ),
-              SizedBox(
-                width: 90,
-                child: _header(l('آخر سعر', 'Last'), PreviewMarketSort.price),
-              ),
-              SizedBox(
-                width: 72,
-                child: _header(
-                  l('24س %', '24h %'),
-                  PreviewMarketSort.change,
-                ),
-              ),
-            ],
-          ),
-        ),
         Expanded(
-          child: AnimatedBuilder(
-            animation: widget.watch,
-            builder: (context, _) {
-              final visible = previewMarketSnapshot(
-                widget.watch
-                    .visible(favoritesOnly: _only, category: _category)
-                    .where((s) => previewMatches(s, _query)),
-                widget.quotes,
-                DateTime.now().millisecondsSinceEpoch,
-                sort: _sort,
-                descending: _descending,
-              );
-              if (visible.isEmpty)
-                return Center(child: Text(l('لا توجد رموز', 'No symbols')));
-              return ListView.builder(
-                itemCount: visible.length,
-                itemBuilder: (context, index) {
-                  final row = visible[index];
-                  final symbol = row.symbol, stat = row.stat;
-                  final change = stat?.changePercent;
-                  final favorite = widget.watch.isFavorite(symbol.code);
-                  final changeText = change == null
-                      ? '—'
-                      : '${change > 0 ? '+' : ''}${change.toStringAsFixed(2)}%';
-                  return DecoratedBox(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // One column map for header and rows; keep both numeric edges
+              // aligned in either writing direction without resizing on quote
+              // updates. At compact widths the identity label alone truncates.
+              final compact = constraints.maxWidth < 350;
+              final priceWidth = compact ? 80.0 : 96.0;
+              final changeWidth = compact ? 67.0 : 78.0;
+              const badgeWidth = 42.0;
+              return Column(
+                children: [
+                  DecoratedBox(
                     decoration: BoxDecoration(
                       border: Border(bottom: BorderSide(color: p.line)),
                     ),
                     child: Row(
                       children: [
-                        PreviewAction(
-                          size: 40,
-                          label: favorite
-                              ? l('إزالة من المفضلة', 'Remove favorite')
-                              : l('إضافة إلى المفضلة', 'Add favorite'),
-                          icon: favorite ? Icons.star : Icons.star_border,
-                          selected: favorite,
-                          onPressed: () =>
-                              widget.watch.toggleFavorite(symbol.code),
-                        ),
+                        const SizedBox(width: badgeWidth),
                         Expanded(
-                          child: Semantics(
-                            label:
-                                '${previewInstrumentTitle(context, symbol)} · ${previewVenue(symbol)}',
-                            button: true,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => widget.onSelected(symbol),
-                              child: SizedBox(
-                                height: 48,
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            symbol.code,
-                                            key: ValueKey(
-                                              'market-${symbol.code}',
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            textDirection: TextDirection.ltr,
-                                            style: TextStyle(
-                                              color: p.ink,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                          Text(
-                                            previewVenue(symbol),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: p.muted,
-                                              fontSize: 11,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    _metric(
-                                      stat?.last.toStringAsFixed(2) ?? '—',
-                                      90,
-                                      p.ink,
-                                    ),
-                                    _metric(
-                                      changeText,
-                                      72,
-                                      change == null || change == 0
-                                          ? p.muted
-                                          : change > 0
-                                              ? (Theme.of(context).brightness ==
-                                                      Brightness.dark
-                                                  ? const Color(0xff57d1a9)
-                                                  : const Color(0xff00775f))
-                                              : (Theme.of(context).brightness ==
-                                                      Brightness.dark
-                                                  ? const Color(0xffff8e95)
-                                                  : const Color(0xffb72336)),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                          child: _header(
+                            l('الرمز', 'Symbol'),
+                            PreviewMarketSort.symbol,
                           ),
                         ),
+                        SizedBox(
+                          width: priceWidth,
+                          child: _header(
+                            l('آخر سعر', 'Last'),
+                            PreviewMarketSort.price,
+                          ),
+                        ),
+                        SizedBox(
+                          width: changeWidth,
+                          child: _header(
+                            l('24س %', '24h %'),
+                            PreviewMarketSort.change,
+                          ),
+                        ),
+                        const SizedBox(width: 48),
                       ],
                     ),
-                  );
-                },
+                  ),
+                  Expanded(
+                    child: AnimatedBuilder(
+                      animation: widget.watch,
+                      builder: (context, _) {
+                        final visible = previewMarketSnapshot(
+                          widget.watch
+                              .visible(
+                                favoritesOnly: _only,
+                                category: _category,
+                              )
+                              .where((s) => previewMatches(s, _query)),
+                          widget.quotes,
+                          DateTime.now().millisecondsSinceEpoch,
+                          sort: _sort,
+                          descending: _descending,
+                        );
+                        if (visible.isEmpty) {
+                          return Center(
+                            child: Text(l('لا توجد رموز', 'No symbols')),
+                          );
+                        }
+                        return ListView.builder(
+                          key: const Key('preview34-market-rows'),
+                          itemCount: visible.length,
+                          itemBuilder: (context, index) {
+                            final row = visible[index];
+                            final symbol = row.symbol, stat = row.stat;
+                            final change = stat?.changePercent;
+                            final favorite = widget.watch.isFavorite(
+                              symbol.code,
+                            );
+                            final changeText = change == null
+                                ? '—'
+                                : '${change > 0 ? '+' : ''}${change.toStringAsFixed(2)}%';
+                            final value = stat?.last.toStringAsFixed(2) ?? '—';
+                            final description = previewInstrumentTitle(
+                              context,
+                              symbol,
+                            );
+                            final venue = previewVenue(symbol);
+                            final changeInk = change == null || change == 0
+                                ? p.muted
+                                : change > 0
+                                ? (Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? const Color(0xff57d1a9)
+                                      : const Color(0xff00775f))
+                                : (Theme.of(context).brightness ==
+                                          Brightness.dark
+                                      ? const Color(0xffff8e95)
+                                      : const Color(0xffb72336));
+                            return DecoratedBox(
+                              key: ValueKey(
+                                'preview34-market-row-${symbol.code}',
+                              ),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(color: p.line),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Semantics(
+                                      label:
+                                          '${symbol.code} · $description · $venue',
+                                      value: stat == null
+                                          ? l(
+                                              'السعر غير متاح',
+                                              'Quote unavailable',
+                                            )
+                                          : '$value · $changeText',
+                                      button: true,
+                                      onTap: () => widget.onSelected(symbol),
+                                      child: ExcludeSemantics(
+                                        child: GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () =>
+                                              widget.onSelected(symbol),
+                                          child: ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              minHeight: 48,
+                                            ),
+                                            child: Row(
+                                              children: [
+                                                SizedBox(
+                                                  width: badgeWidth,
+                                                  child: _MarketBadge(
+                                                    symbol: symbol,
+                                                  ),
+                                                ),
+                                                Expanded(
+                                                  child: Padding(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          vertical: 5,
+                                                        ),
+                                                    child: Column(
+                                                      mainAxisSize:
+                                                          MainAxisSize.min,
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          symbol.code,
+                                                          key: ValueKey(
+                                                            'market-${symbol.code}',
+                                                          ),
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          textDirection:
+                                                              TextDirection.ltr,
+                                                          style: TextStyle(
+                                                            color: p.ink,
+                                                            fontSize: 14,
+                                                            height: 1.2,
+                                                            fontWeight:
+                                                                FontWeight.w600,
+                                                          ),
+                                                        ),
+                                                        Text(
+                                                          '$venue · $description',
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: TextStyle(
+                                                            color: p.muted,
+                                                            height: 1.2,
+                                                            fontSize: 11,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                ),
+                                                _metric(
+                                                  value,
+                                                  priceWidth,
+                                                  stat == null
+                                                      ? p.muted
+                                                      : p.ink,
+                                                  ValueKey(
+                                                    'preview34-price-${symbol.code}',
+                                                  ),
+                                                ),
+                                                _metric(
+                                                  changeText,
+                                                  changeWidth,
+                                                  changeInk,
+                                                  ValueKey(
+                                                    'preview34-change-${symbol.code}',
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  PreviewAction(
+                                    key: ValueKey(
+                                      'preview34-favorite-${symbol.code}',
+                                    ),
+                                    size: 48,
+                                    iconSize: 18,
+                                    label: favorite
+                                        ? l(
+                                            'إزالة من المفضلة',
+                                            'Remove favorite',
+                                          )
+                                        : l(
+                                            'إضافة إلى المفضلة',
+                                            'Add favorite',
+                                          ),
+                                    icon: favorite
+                                        ? Icons.star
+                                        : Icons.star_border,
+                                    selected: favorite,
+                                    flatSelection: true,
+                                    onPressed: () => widget.watch
+                                        .toggleFavorite(symbol.code),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
               );
             },
           ),
@@ -492,6 +589,11 @@ class _Preview34MarketsState extends State<Preview34Markets> {
       label: active ? '$label · $direction' : label,
       visibleLabel: label,
       horizontalPadding: 5,
+      flatSelection: true,
+      iconSize: 14,
+      contentAlignment: id == PreviewMarketSort.symbol
+          ? AlignmentDirectional.centerStart
+          : AlignmentDirectional.centerEnd,
       icon: active
           ? (_descending ? Icons.arrow_downward : Icons.arrow_upward)
           : null,
@@ -500,221 +602,59 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     );
   }
 
-  Widget _metric(String value, double width, Color ink) => SizedBox(
-        width: width,
-        child: Center(
-          child: Text(
-            value,
-            textDirection: TextDirection.ltr,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: ink, fontSize: 12),
-          ),
-        ),
-      );
-}
-
-class _Preferences extends StatelessWidget {
-  const _Preferences({
-    required this.dark,
-    required this.onDark,
-    required this.locale,
-    required this.onLocale,
-  });
-  final bool dark;
-  final ValueChanged<bool> onDark;
-  final Locale locale;
-  final ValueChanged<Locale> onLocale;
-  Future<void> _selectTheme(BuildContext context) async {
-    final selection = await showPreviewPanel<bool>(
-      context,
-      previewLabel(context, 'المظهر', 'Appearance'),
-      Builder(
-        builder: (panel) => Column(
-          children: [
-            for (final choice in [false, true])
-              PreviewRow(
-                key: ValueKey('preview34-theme-$choice'),
-                title: choice
-                    ? previewLabel(panel, 'داكن', 'Dark')
-                    : previewLabel(panel, 'فاتح', 'Light'),
-                trailing: dark == choice
-                    ? Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 16),
-                        child: Text(
-                          previewLabel(panel, 'الحالي', 'Current'),
-                          style: TextStyle(
-                            color: PreviewPalette.of(panel).accent,
-                            fontSize: 11,
-                          ),
-                        ),
-                      )
-                    : null,
-                onTap: () => Navigator.pop(panel, choice),
-              ),
-          ],
+  Widget _metric(String value, double width, Color ink, Key key) => SizedBox(
+    key: key,
+    width: width,
+    child: Padding(
+      padding: const EdgeInsetsDirectional.only(end: 5, start: 4),
+      child: Text(
+        value,
+        textAlign: Directionality.of(context) == TextDirection.ltr
+            ? TextAlign.right
+            : TextAlign.left,
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: ink,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
-    );
-    if (context.mounted && selection != null && selection != dark)
-      onDark(selection);
-  }
-
-  Future<void> _selectLanguage(BuildContext context) async {
-    final selection = await showPreviewPanel<String>(
-      context,
-      previewLabel(context, 'لغة العرض', 'Display language'),
-      Builder(
-        builder: (panel) => Column(
-          children: [
-            for (final option in [('ar', 'العربية'), ('en', 'English')])
-              PreviewRow(
-                key: ValueKey('preview34-lang-${option.$1}'),
-                title: option.$2,
-                trailing: option.$1 == locale.languageCode
-                    ? Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 16),
-                        child: Text(
-                          previewLabel(panel, 'الحالية', 'Current'),
-                          style: TextStyle(
-                            color: PreviewPalette.of(panel).accent,
-                            fontSize: 11,
-                          ),
-                        ),
-                      )
-                    : null,
-                onTap: () => Navigator.pop(panel, option.$1),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (context.mounted &&
-        selection != null &&
-        selection != locale.languageCode) onLocale(Locale(selection));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l = (String ar, String en) => previewLabel(context, ar, en);
-    return ListView(
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Text(
-            l('الإعدادات', 'Settings'),
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 22),
-          ),
-        ),
-        PreviewRow(
-          key: const ValueKey('preview34-theme-choice'),
-          title: l('المظهر', 'Appearance'),
-          subtitle: dark ? l('داكن', 'Dark') : l('فاتح', 'Light'),
-          onTap: () => unawaited(_selectTheme(context)),
-          trailing: PreviewAction(
-            label: l('تغيير المظهر', 'Change appearance'),
-            icon: dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
-            onPressed: () => unawaited(_selectTheme(context)),
-          ),
-        ),
-        PreviewRow(
-          key: const ValueKey('preview34-language-choice'),
-          title: l('لغة العرض', 'Display language'),
-          subtitle: locale.languageCode == 'ar' ? 'العربية' : 'English',
-          onTap: () => unawaited(_selectLanguage(context)),
-        ),
-        PreviewRow(
-          key: const ValueKey('preview34-account'),
-          title: l('الحساب ومصادر السوق', 'Account & market sources'),
-          subtitle: l('محلي · المحاكاة فقط', 'Local · Simulation only'),
-          onTap: () => unawaited(_account(context)),
-          trailing: PreviewAction(
-            label: l('فتح الحساب', 'Open account'),
-            icon: Icons.chevron_right,
-            onPressed: () => unawaited(_account(context)),
-          ),
-        ),
-        PreviewRow(
-          title: 'TradeLab',
-          subtitle: l(
-            'معاينة معزولة · المحاكاة فقط',
-            'Isolated preview · Simulation only',
-          ),
-        ),
-      ],
-    );
-  }
+    ),
+  );
 }
 
-Future<void> _account(BuildContext context) => Navigator.of(
-      context,
-    ).push<void>(
-        MaterialPageRoute(builder: (context) => const _PreviewAccount()));
-
-class _PreviewAccount extends StatelessWidget {
-  const _PreviewAccount();
-
+/// TradeLab's own instrument marks. These are initials, not exchange logos.
+class _MarketBadge extends StatelessWidget {
+  const _MarketBadge({required this.symbol});
+  final TradeSymbol symbol;
   @override
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
-    String l(String ar, String en) => previewLabel(context, ar, en);
-    return Scaffold(
-      backgroundColor: p.surface,
-      body: SafeArea(
-        child: Column(
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: p.line)),
-              ),
-              child: Row(
-                children: [
-                  PreviewAction(
-                    label: l('رجوع', 'Back'),
-                    icon: Icons.arrow_back,
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                  Expanded(
-                    child: Text(
-                      l('الحساب ومصادر السوق', 'Account & market sources'),
-                      style: TextStyle(
-                        color: p.ink,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 18,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: ListView(
-                children: [
-                  PreviewRow(
-                    title: l('جلسة محلية', 'Local session'),
-                    subtitle: l(
-                      'محاكاة فقط. لا تُرسل أي أوامر تداول.',
-                      'Simulation only. No broker orders are submitted.',
-                    ),
-                  ),
-                  PreviewRow(
-                    title: 'Binance',
-                    subtitle: l(
-                      'أسعار وشموع العملات الرقمية، دون تسجيل دخول.',
-                      'Public digital-asset quotes and candles. No sign-in.',
-                    ),
-                  ),
-                  PreviewRow(
-                    title: 'cTrader',
-                    subtitle: l(
-                      'غير متصل. تفعيل القراءة فقط يتطلب موافقة منفصلة.',
-                      'Disconnected. Read-only access requires separate approval.',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+    final mark = switch (symbol.code) {
+      'BTCUSDT' => '₿',
+      'ETHUSDT' => 'E',
+      'XAUUSD' => 'Au',
+      _ => symbol.code.substring(0, 2),
+    };
+    return Center(
+      child: Container(
+        width: 25,
+        height: 25,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: p.layer, shape: BoxShape.circle),
+        child: Text(
+          mark,
+          textDirection: TextDirection.ltr,
+          style: TextStyle(
+            color: p.ink,
+            fontSize: 11,
+            height: 1,
+            fontWeight: FontWeight.w700,
+          ),
+          textScaler: TextScaler.noScaling,
         ),
       ),
     );

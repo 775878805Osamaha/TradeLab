@@ -51,6 +51,24 @@ String allocateLocalPineScriptId(Iterable<String> occupied) {
 
 enum _PineSourceTransfer { paste, copy, openFile, createFile }
 
+/// Local examples, not private strategies or parity-qualified presets.
+const _indicatorStarter =
+    '//@version=6\n'
+    'indicator("EMA starter", overlay=true)\n'
+    'length = input.int(20, "Length", minval=1)\n'
+    'plot(ta.ema(close, length), "EMA", color=color.blue)\n';
+const _strategyStarter =
+    '//@version=6\n'
+    'strategy("EMA crossover demo", overlay=true)\n'
+    'fast = ta.ema(close, 9)\n'
+    'slow = ta.ema(close, 21)\n'
+    'plot(fast, "Fast EMA", color=color.blue)\n'
+    'plot(slow, "Slow EMA", color=color.red)\n'
+    'if ta.crossover(fast, slow)\n'
+    '    strategy.entry("Demo long", strategy.long, qty=1)\n'
+    'if ta.crossunder(fast, slow)\n'
+    '    strategy.close("Demo long")\n';
+
 class _PineStrategyEditorPage extends StatefulWidget {
   const _PineStrategyEditorPage({
     required this.workspace,
@@ -71,7 +89,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   late final _title = TextEditingController(text: widget.initial?.title ?? '');
   late final _source = PineSourceController(text: widget.initial?.source ?? '');
   late PineLaneKind _kind = widget.initial?.kind ?? PineLaneKind.indicator;
-  late bool _enabled = widget.initial?.enabled ?? true;
+  late bool _enabled = widget.initial?.enabled ?? false;
   late Map<String, Object> _inputs = widget.initial?.inputs ?? {};
   final _editedInputSites = <String, PineLiteralInput>{};
   late PineDiagnostic? _diagnostic = widget.diagnostic;
@@ -314,12 +332,13 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     return null;
   }
 
-  void _apply() {
+  void _apply({bool run = false}) {
     final declaration = _declaration();
     final title =
         _title.text.trim().isNotEmpty ? _title.text.trim() : declaration?.$2;
     if (title == null || title.isEmpty || _source.text.trim().isEmpty) {
-      setState(() => _error = 'أدخل اسم السكربت والكود قبل الحفظ.');
+      _transferError('أدخل اسم السكربت والكود قبل الحفظ.',
+          'Enter the script name and source before saving.');
       return;
     }
     // Never silently retarget a positional override when source edits move
@@ -356,7 +375,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
         kind: declaration?.$1 ?? _kind,
         source: _source.text,
         inputs: _inputs,
-        enabled: _enabled,
+        enabled: run || _enabled,
       );
       // Check policy unchanged: script count, active scripts, source bytes,
       // and input constraints before returning an editor result.
@@ -400,6 +419,75 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
       }),
     );
     if (mounted && action != null) await _transferSource(action);
+  }
+
+  Future<void> _chooseStarter() async {
+    final source = _source.text;
+    final title = _title.text;
+    final inputs = _inputs;
+    final choice = await showPreviewPanel<PineLaneKind>(
+      context,
+      previewLabel(context, 'قوالب البدء', 'Starter templates'),
+      Builder(
+        builder: (panel) {
+          String l(String ar, String en) => previewLabel(panel, ar, en);
+          return Column(
+            children: [
+              if (source.trim().isNotEmpty ||
+                  title.isNotEmpty ||
+                  inputs.isNotEmpty)
+                PreviewRow(
+                  title: l('استبدال المسودة', 'Replace draft'),
+                  subtitle: l(
+                    'اختيار قالب يستبدل الكود والاسم والمدخلات في المحرر فقط.',
+                    'Choosing a starter replaces code, name and inputs in the editor only.',
+                  ),
+                ),
+              PreviewRow(
+                key: const ValueKey('pine-starter-indicator'),
+                title: l('مؤشر EMA', 'EMA indicator'),
+                subtitle: l(
+                  'متوسط أسي مع مدخل للطول',
+                  'EMA with an editable length',
+                ),
+                onTap: () => Navigator.pop(panel, PineLaneKind.indicator),
+              ),
+              PreviewRow(
+                key: const ValueKey('pine-starter-strategy'),
+                title: l('تقاطع EMA', 'EMA crossover'),
+                subtitle: l(
+                  'محاكاة ورقية، لا أوامر حقيقية',
+                  'Paper simulation, no broker orders',
+                ),
+                onTap: () => Navigator.pop(panel, PineLaneKind.strategy),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (!mounted ||
+        choice == null ||
+        _source.text != source ||
+        _title.text != title ||
+        _inputs != inputs) {
+      return;
+    }
+    final next = choice == PineLaneKind.indicator
+        ? _indicatorStarter
+        : _strategyStarter;
+    setState(() {
+      _inputs = {};
+      _editedInputSites.clear();
+      _diagnostic = null;
+      _error = null;
+      _kind = choice;
+      _source.value = TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: next.length),
+      );
+      _title.text = _declaration()?.$2 ?? '';
+    });
   }
 
   Future<void> _chooseKind() async {
@@ -464,10 +552,15 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                     icon: Icons.tune,
                     onPressed: _transferringSource ? null : _editInputs),
                 PreviewAction(
+                    key: const ValueKey('pine-editor-starters'),
+                    label: l('قوالب البدء', 'Starter templates'),
+                    icon: Icons.add,
+                    onPressed: _transferringSource ? null : _chooseStarter),
+                PreviewAction(
                     key: const ValueKey('pine-editor-apply'),
                     label: l('حفظ', 'Save'),
                     showLabel: true,
-                    onPressed: _transferringSource ? null : _apply),
+                    onPressed: _transferringSource ? null : () => _apply()),
               ]),
             )),
       ),
@@ -507,6 +600,22 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                 child: PineCodeEditor(
                   controller: _source,
                   diagnostic: _diagnostic,
+                ),
+              ),
+              SizedBox(
+                height: 46,
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: PreviewAction(
+                    key: const ValueKey('pine-editor-run'),
+                    icon: Icons.play_arrow,
+                    label: l('شغّل وأضف للشارت', 'Run and add to chart'),
+                    selected: true,
+                    showLabel: true,
+                    onPressed: _transferringSource
+                        ? null
+                        : () => _apply(run: true),
+                  ),
                 ),
               ),
             ],

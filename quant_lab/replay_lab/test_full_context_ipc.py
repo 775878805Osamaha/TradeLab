@@ -95,6 +95,22 @@ class FullContextIpcTests(unittest.TestCase):
         self.assertEqual(frame["synthetic_plot"],
                          500 + 2 * ((cursor - 1) % 29) if cursor else None)
 
+    def test_prepared_scope_holds_lock_before_run_and_releases_on_abort(self):
+        from .full_context_android import prepare_fixed
+        incoming, write = os.pipe()
+        read, outgoing = os.pipe()
+        try:
+            with prepare_fixed(str(self.home), incoming, outgoing) as run:
+                self.assertTrue(callable(run))
+                contender = self.child()
+                self.assertEqual(contender.process.wait(timeout=10), 2)
+            # A rejected Binder ACK does not run the prepared entry. A new
+            # owner can take the released lease without replacing the key.
+            self.opened(self.child())
+        finally:
+            for fd in (incoming, write, read, outgoing):
+                os.close(fd)
+
     def test_wire_and_stale_lease(self):
         child = self.child()
         child.write(b'{"id":1,"op":"open","id":2}\n')

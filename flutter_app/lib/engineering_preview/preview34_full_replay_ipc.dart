@@ -8,6 +8,66 @@ import 'package:flutter/services.dart';
 import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 
+/// Safe, fixed diagnostic vocabulary. Never convert a platform error or a
+/// worker response to text: only these public stage codes can reach the pane.
+enum PreviewReplayStage {
+  availability,
+  workerAdmission,
+  workerPipes,
+  runtimeInstall,
+  serviceBind,
+  workerBootstrap,
+  workerStart,
+  workerPayload,
+  workerDirectory,
+  nativeLibrary,
+  pythonConfig,
+  pythonInit,
+  pythonImport,
+  workerWorkspace,
+  protocol,
+  sessionOpen,
+  indexPrepare,
+  indexAudit,
+  seek,
+  otherOperation,
+  workerTransport;
+
+  static PreviewReplayStage fromAndroid(Object? details) => switch (details) {
+        'worker_admission' => workerAdmission,
+        'worker_pipes' => workerPipes,
+        'runtime_install' => runtimeInstall,
+        'service_bind' => serviceBind,
+        'worker_bootstrap' => workerBootstrap,
+        'worker_start' => workerStart,
+        'worker_payload' => workerPayload,
+        'worker_directory' => workerDirectory,
+        'native_library' => nativeLibrary,
+        'python_config' => pythonConfig,
+        'python_init' => pythonInit,
+        'python_import' => pythonImport,
+        'worker_workspace' => workerWorkspace,
+        _ => workerBootstrap,
+      };
+
+  static PreviewReplayStage forOperation(String op) => switch (op) {
+        'open' => sessionOpen,
+        'prepare' => indexPrepare,
+        'audit' => indexAudit,
+        'seek' => seek,
+        _ => otherOperation,
+      };
+}
+
+final class PreviewReplayFailure implements Exception {
+  const PreviewReplayFailure(this.stage);
+
+  final PreviewReplayStage stage;
+
+  @override
+  String toString() => 'PreviewReplayFailure(${stage.name})';
+}
+
 /// Synthetic only. No runtime paths, strategy bytes, or keys are accepted
 /// from a chart widget. The Android channel is opt-in at compile time.
 final class PreviewFullReplayClient {
@@ -66,12 +126,14 @@ final class PreviewFullReplayClient {
   Future<void>? _disposing;
   Future<void> _writes = Future.value();
 
-  void _fail() {
+  PreviewReplayStage? failureStage;
+
+  void _fail([PreviewReplayStage stage = PreviewReplayStage.workerTransport]) {
     if (_dead) return;
     _dead = true;
+    failureStage = stage;
     for (final request in _pending.values) {
-      request.response
-          .completeError(const FormatException('Replay IPC closed'));
+      request.response.completeError(PreviewReplayFailure(stage));
     }
     _pending.clear();
     _closed.complete();
@@ -115,12 +177,11 @@ final class PreviewFullReplayClient {
         if (reply['ok'] == true) {
           request.response.complete(reply['result'] as Map<String, dynamic>);
         } else {
-          request.response
-              .completeError(const FormatException('Replay request rejected'));
+          request.response.completeError(PreviewReplayFailure(request.stage));
         }
       }
     } on Object {
-      _fail();
+      _fail(PreviewReplayStage.protocol);
     }
   }
 
@@ -133,7 +194,7 @@ final class PreviewFullReplayClient {
       throw StateError('Synthetic Replay is unavailable');
     }
     final id = ++_serial;
-    final record = _Request(progress);
+    final record = _Request(progress, PreviewReplayStage.forOperation(op));
     _pending[id] = record;
     try {
       final line = jsonEncode({
@@ -164,13 +225,13 @@ final class PreviewFullReplayClient {
         !RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(session) ||
         data['rows'] != 11481 ||
         data['anchors'] != 638) {
-      _fail();
-      throw const FormatException('Invalid session geometry');
+      _fail(PreviewReplayStage.sessionOpen);
+      throw const PreviewReplayFailure(PreviewReplayStage.sessionOpen);
     }
     final bookmark = data['bookmark'];
     if (bookmark is! Map<String, dynamic>) {
-      _fail();
-      throw const FormatException('Invalid bookmark envelope');
+      _fail(PreviewReplayStage.sessionOpen);
+      throw const PreviewReplayFailure(PreviewReplayStage.sessionOpen);
     }
     final status = bookmark['status'];
     final cursor = bookmark['cursor'];
@@ -179,8 +240,8 @@ final class PreviewFullReplayClient {
         (status == 'available'
             ? cursor is! int || cursor < 0 || cursor > 11481
             : cursor != null)) {
-      _fail();
-      throw const FormatException('Invalid bookmark metadata');
+      _fail(PreviewReplayStage.sessionOpen);
+      throw const PreviewReplayFailure(PreviewReplayStage.sessionOpen);
     }
     _session = session;
     canBookmark = status != 'disabled';
@@ -194,7 +255,7 @@ final class PreviewFullReplayClient {
       request.$1,
       request.$2.then((value) {
         if (value['saved'] != 638 || value['requested'] != 638) {
-          throw const FormatException('Incomplete preparation');
+          throw const PreviewReplayFailure(PreviewReplayStage.indexPrepare);
         }
         return 638;
       })
@@ -206,7 +267,7 @@ final class PreviewFullReplayClient {
     if (data['checked'] != 638 ||
         data['rejected'] != 0 ||
         data['complete'] != true) {
-      throw const FormatException('Index not verified');
+      throw const PreviewReplayFailure(PreviewReplayStage.indexAudit);
     }
   }
 
@@ -289,17 +350,29 @@ final class _AndroidReplayWire implements _ReplayWire {
   bool _closed = false;
 
   static Future<_AndroidReplayWire> launch() async {
-    final available = await _channel
-        .invokeMethod<bool>('available')
-        .timeout(const Duration(seconds: 2));
-    if (available != true)
-      throw StateError('Android Replay worker is unavailable');
-    final generation = await _channel
-        .invokeMethod<String>('launch')
-        .timeout(const Duration(seconds: 18));
+    try {
+      final available = await _channel
+          .invokeMethod<bool>('available')
+          .timeout(const Duration(seconds: 2));
+      if (available != true) {
+        throw const PreviewReplayFailure(PreviewReplayStage.availability);
+      }
+    } on Object {
+      throw const PreviewReplayFailure(PreviewReplayStage.availability);
+    }
+    final String? generation;
+    try {
+      generation = await _channel
+          .invokeMethod<String>('launch')
+          .timeout(const Duration(seconds: 18));
+    } on PlatformException catch (error) {
+      throw PreviewReplayFailure(PreviewReplayStage.fromAndroid(error.details));
+    } on Object {
+      throw const PreviewReplayFailure(PreviewReplayStage.workerBootstrap);
+    }
     if (generation == null ||
         !RegExp(r'^[A-Za-z0-9_-]{16,128}$').hasMatch(generation)) {
-      throw const FormatException('Invalid Android Replay generation');
+      throw const PreviewReplayFailure(PreviewReplayStage.protocol);
     }
     return _AndroidReplayWire(generation);
   }
@@ -336,8 +409,9 @@ final class _AndroidReplayWire implements _ReplayWire {
 }
 
 final class _Request {
-  _Request(this.progress);
+  _Request(this.progress, this.stage);
   final void Function(int)? progress;
+  final PreviewReplayStage stage;
   int saved = 0;
   final response = Completer<Map<String, dynamic>>();
 }

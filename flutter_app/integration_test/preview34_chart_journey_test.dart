@@ -82,7 +82,7 @@ plot(ta.ema(close, 20), color=color.orange)
 ''');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    await tester.tap(byId('pine-editor-apply'));
+    await tester.tap(byId('pine-editor-run'));
     await waitFor(() {
       return tester.widgetList<PineWorkspaceChart>(chart).any(
             (widget) => widget.lanes.any(

@@ -7,6 +7,21 @@ import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 
 void main() {
+  test('Replay failure exposes only an allowlisted public stage', () {
+    expect(PreviewReplayStage.fromAndroid('python_import'),
+        PreviewReplayStage.pythonImport);
+    expect(PreviewReplayStage.fromAndroid('worker_workspace'),
+        PreviewReplayStage.workerWorkspace);
+    expect(PreviewReplayStage.fromAndroid('/private/runtime.txt'),
+        PreviewReplayStage.workerBootstrap);
+    expect(PreviewReplayStage.fromAndroid({'stage': 'native_library'}),
+        PreviewReplayStage.workerBootstrap);
+    expect(
+        PreviewReplayFailure(PreviewReplayStage.fromAndroid('owner-token'))
+            .toString(),
+        'PreviewReplayFailure(workerBootstrap)');
+  });
+
   test('bounded projection refuses a mislabeled cursor, NaN and future bars',
       () {
     Map<String, dynamic> at(int cursor, int first, {num price = 100}) => {

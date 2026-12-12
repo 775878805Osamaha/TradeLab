@@ -672,9 +672,15 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).colorScheme;
+    // Use one explicit style in both measurement and EditableText.
+    // Inherited Material letter spacing can otherwise wrap long source lines
+    // in the field even while the gutter counts them as one logical line.
     const style = TextStyle(
+      inherit: false,
       fontFamily: 'monospace',
       fontSize: 14,
+      fontWeight: FontWeight.w400,
+      letterSpacing: 0,
       height: 1.45,
     );
     const strut = StrutStyle(

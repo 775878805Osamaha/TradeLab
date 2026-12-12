@@ -10,6 +10,7 @@ import android.os.Message
 import android.os.Messenger
 import android.os.ParcelFileDescriptor
 import android.os.Process
+import android.util.Log
 import java.io.File
 
 /** Only generated for the separately installed Preview host. Not an isolated UID. */
@@ -38,9 +39,9 @@ class PreviewFullReplayService : Service() {
     private fun messageGeneration(msg: Message): String? =
         runCatching { msg.data.getString(GENERATION) }.getOrNull()
 
-    private fun acknowledge(client: Messenger, generation: String, accepted: Boolean) =
+    private fun acknowledge(client: Messenger, generation: String, accepted: Boolean, failure: Int = 0) =
         runCatching {
-            client.send(Message.obtain(null, START_ACK, if (accepted) 1 else 0, 0).apply {
+            client.send(Message.obtain(null, START_ACK, if (accepted) 1 else 0, failure).apply {
                 data.putString(GENERATION, generation)
             })
         }.isSuccess
@@ -57,7 +58,7 @@ class PreviewFullReplayService : Service() {
         if (!trusted || claim != null || inbound == null || outbound == null) {
             runCatching { inbound?.close() }
             runCatching { outbound?.close() }
-            if (trusted) acknowledge(requireNotNull(client), requireNotNull(generation), false)
+            if (trusted) acknowledge(requireNotNull(client), requireNotNull(generation), false, REJECT_START)
             return
         }
         val next = Claim(requireNotNull(generation), requireNotNull(client))
@@ -68,7 +69,7 @@ class PreviewFullReplayService : Service() {
         } catch (_: Exception) {
             runCatching { inbound.close() }
             runCatching { outbound.close() }
-            acknowledge(next.client, next.generation, false)
+            acknowledge(next.client, next.generation, false, REJECT_START)
             claim = next
             retire(next)
         }
@@ -101,43 +102,84 @@ class PreviewFullReplayService : Service() {
         else null
 
     private fun runWorker(current: Claim, inbound: ParcelFileDescriptor, outbound: ParcelFileDescriptor) {
+        var stage = WORKER_PAYLOAD
+        var acknowledged = false
+        var failure = false
         try {
             require(android.os.Build.SUPPORTED_64_BIT_ABIS.firstOrNull() == "arm64-v8a")
             val expected = assets.open("tl_runtime.sha256").bufferedReader().use { it.readText().trim() }
             require(expected.matches(Regex("[0-9a-f]{64}")))
             val payload = File(noBackupFilesDir, "engineering33/runtime-" + expected)
             require(File(payload, ".verified").readText() == expected)
+            stage = WORKER_DIRECTORY
             val state = File(noBackupFilesDir, "synthetic-full-replay-v1")
             require(state.isDirectory || state.mkdir())
             require(state.canonicalFile == state.absoluteFile)
             android.system.Os.chmod(state.absolutePath, 448)
+            stage = WORKER_LOAD
             System.loadLibrary("python3.14")
             System.loadLibrary("tl_full_replay_jni")
-            // This only acknowledges a checked native host. The Dart side
-            // still performs its separate authenticated Python open handshake.
-            if (!acknowledge(current.client, current.generation, true)) return
-            runFixedSynthetic(File(payload, "python").absolutePath,
+            stage = WORKER_PY_CONFIG
+            val native = bootstrapFixedSynthetic(File(payload, "python").absolutePath,
                 File(payload, "modules").absolutePath, state.absolutePath, inbound.fd, outbound.fd)
+            if (native != 0) {
+                stage = when (native) {
+                    2 -> WORKER_PY_INIT
+                    3 -> WORKER_PY_IMPORT
+                    4 -> WORKER_WORKSPACE
+                    else -> WORKER_PY_CONFIG
+                }
+                failure = true
+                return
+            }
+            // Initialize the bridge and lock its authenticated workspace first.
+            // A synthetic session still requires a separate validated open.
+            acknowledged = acknowledge(current.client, current.generation, true)
+            stage = WORKER_LOOP
+            failure = runFixedSynthetic(acknowledged) != 0
         } catch (_: Exception) {
-            // EOF is the protocol failure; do not disclose paths/details.
+            failure = true
         } catch (_: LinkageError) {
-            // EOF on unsupported build.
+            failure = true
+            stage = WORKER_LOAD
         } finally {
+            var startupFailureReported = false
+            if (failure) {
+                // A closed numeric vocabulary; never exception text, paths, fd
+                // numbers, capabilities, tokens, or data entered by the owner.
+                Log.w("TradeLabReplay", "preview_full_replay_stage=$stage")
+                if (!acknowledged) startupFailureReported =
+                    acknowledge(current.client, current.generation, false, stage)
+            }
             runCatching { inbound.close() }
             runCatching { outbound.close() }
             // Retire this dedicated process, never the UI process. Do not reinitialize
             // extension-bearing CPython on a second session in the same process.
-            terminateWorkerProcess()
+            // The failure ACK is a one-way Messenger message. Let its peer
+            // consume the reason before Binder death can supersede it. Reuse
+            // the existing retirement timeout; no claim is released early.
+            if (startupFailureReported) main.post { retire(current) }
+            else terminateWorkerProcess()
         }
     }
 
-    private external fun runFixedSynthetic(home: String, modules: String, state: String,
+    private external fun bootstrapFixedSynthetic(home: String, modules: String, state: String,
         inbound: Int, outbound: Int): Int
+    private external fun runFixedSynthetic(admitted: Boolean): Int
 
     companion object {
         internal const val START = 1
         internal const val START_ACK = 2
         internal const val STOP = 3
+        internal const val REJECT_START = 10
+        private const val WORKER_PAYLOAD = 11
+        private const val WORKER_DIRECTORY = 12
+        private const val WORKER_LOAD = 13
+        private const val WORKER_PY_CONFIG = 14
+        private const val WORKER_PY_INIT = 15
+        private const val WORKER_PY_IMPORT = 16
+        private const val WORKER_WORKSPACE = 17
+        private const val WORKER_LOOP = 18
         internal const val GENERATION = "generation"
         private val TOKEN = Regex("[a-f0-9-]{36}")
     }

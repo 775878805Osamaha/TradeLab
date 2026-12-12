@@ -23,6 +23,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   int _saved = 0, _generation = 0, _cursor = 0;
   bool _busy = false, _failed = false, _cancelled = false, _verified = false;
   bool _lost = false, _saveFailed = false;
+  PreviewReplayStage? _failureStage;
 
   @override
   void initState() {
@@ -52,6 +53,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
           _generation++;
           _clearConnection();
           _lost = true;
+          _failureStage = client.failureStage;
         });
         unawaited(client.dispose());
       }));
@@ -70,11 +72,19 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
       _cancelled = false;
       _lost = false;
       _saveFailed = false;
+      _failureStage = null;
     });
     try {
       await operation(id);
-    } on Object {
-      if (_current(id) && !_cancelled) setState(() => _failed = true);
+    } on Object catch (error) {
+      if (_current(id) && !_cancelled) {
+        setState(() {
+          _failed = true;
+          _failureStage = error is PreviewReplayFailure
+              ? error.stage
+              : PreviewReplayStage.otherOperation;
+        });
+      }
     } finally {
       if (_current(id)) {
         setState(() {
@@ -221,6 +231,11 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
         if (_failed)
           Text(l('تعذّرت العملية دون نشر بيانات غير موثّقة',
               'Operation failed without publishing unverified data')),
+        if ((_failed || _lost) && _failureStage != null)
+          Text(
+            '${l('مرحلة التشخيص', 'Diagnostic stage')}: ${_failureStage!.name}',
+            key: const Key('preview34-full-context-diagnostic-stage'),
+          ),
         if (_cancelled) Text(l('أُلغي الطلب', 'Request cancelled')),
         if (_lost)
           Text(l('توقف العامل. أعد الاتصال لاستعادة موضع موثّق.',
