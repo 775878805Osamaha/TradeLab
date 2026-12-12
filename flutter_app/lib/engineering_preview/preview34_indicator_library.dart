@@ -33,12 +33,22 @@ final class Preview34IndicatorInput {
 }
 
 final class Preview34Indicator {
-  const Preview34Indicator(this.id, this.name, this.arabic, this.category,
-      {this.body, this.panelOnly = false, this.inputs = const []});
+  const Preview34Indicator(
+    this.id,
+    this.name,
+    this.arabic,
+    this.category, {
+    this.body,
+    this.panelPlots = const [],
+    this.inputs = const [],
+  });
   final String id, name, arabic;
   final Preview34IndicatorCategory category;
   final String? body;
-  final bool panelOnly;
+
+  /// Ordered native plot receipt titles for renderable study series.
+  final List<String> panelPlots;
+  bool get panelOnly => panelPlots.isNotEmpty;
   final List<Preview34IndicatorInput> inputs;
 
   String get workspaceId => 'preview_builtin_$id';
@@ -121,25 +131,25 @@ const preview34Indicators = [
           'plot(lower, "Lower", color=color.green)\n'),
   Preview34Indicator(
       'rsi', 'RSI', 'القوة النسبية', Preview34IndicatorCategory.momentum,
-      panelOnly: true,
+      panelPlots: ['RSI'],
       inputs: [_length14],
       body: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
           'plot(ta.rsi(close, n), "RSI")\n'),
   Preview34Indicator(
       'macd', 'MACD', 'ماكد', Preview34IndicatorCategory.momentum,
-      panelOnly: true,
+      panelPlots: ['MACD', 'Signal', 'Histogram'],
       body: '[macd, signal, hist] = ta.macd(close, 12, 26, 9)\n'
           'plot(macd, "MACD")\nplot(signal, "Signal")\nplot(hist, "Histogram")\n'),
   Preview34Indicator(
       'adx', 'ADX', 'قوة الاتجاه', Preview34IndicatorCategory.trend,
-      panelOnly: true,
+      panelPlots: ['ADX'],
       inputs: [_length14, _smoothing],
       body: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
           'a = input.int(14, "Smoothing", minval=1, maxval=250)\n'
           '[plus, minus, adx] = ta.dmi(n, a)\nplot(adx, "ADX")\n'),
   Preview34Indicator(
       'dmi', 'DMI', 'الحركة الاتجاهية', Preview34IndicatorCategory.trend,
-      panelOnly: true,
+      panelPlots: ['DI+', 'DI-', 'ADX'],
       inputs: [_length14, _smoothing],
       body: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
           'a = input.int(14, "Smoothing", minval=1, maxval=250)\n'
@@ -147,13 +157,13 @@ const preview34Indicators = [
           'plot(plus, "DI+")\nplot(minus, "DI-")\nplot(adx, "ADX")\n'),
   Preview34Indicator('atr', 'ATR', 'متوسط المدى الحقيقي',
       Preview34IndicatorCategory.volatility,
-      panelOnly: true,
+      panelPlots: ['ATR'],
       inputs: [_length14],
       body:
           'n = input.int(14, "Length", minval=1, maxval=250)\nplot(ta.atr(n), "ATR")\n'),
   Preview34Indicator('stochastic', 'Stochastic', 'ستوكاستك',
       Preview34IndicatorCategory.momentum,
-      panelOnly: true,
+      panelPlots: ['%K', '%D'],
       inputs: [_length14],
       body: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
           'lo = ta.lowest(low, n)\nhi = ta.highest(high, n)\n'
@@ -161,7 +171,7 @@ const preview34Indicators = [
           'plot(ta.sma(raw, 3), "%K")\nplot(ta.sma(ta.sma(raw, 3), 3), "%D")\n'),
   Preview34Indicator(
       'volume', 'Volume', 'الحجم', Preview34IndicatorCategory.volume,
-      panelOnly: true, body: 'plot(volume, "Volume")\n'),
+      panelPlots: ['Volume'], body: 'plot(volume, "Volume")\n'),
   Preview34Indicator(
       'vwap', 'VWAP', 'متوسط مرجح بالحجم', Preview34IndicatorCategory.volume),
 ];

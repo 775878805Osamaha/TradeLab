@@ -30,6 +30,7 @@ final class Preview34Study {
   final bool currentOnly;
 
   static Preview34StudyRow? _row(
+    Preview34Indicator item,
     Object? tick,
     int bar,
   ) {
@@ -38,11 +39,16 @@ final class Preview34Study {
         tick['confirmed'] != true ||
         tick['plots'] is! List<Object?>) return null;
     final plots = tick['plots'] as List<Object?>;
-    if (plots.isEmpty || plots.length > 3) return null;
+    final expected = item.panelPlots;
+    if (expected.isEmpty ||
+        expected.length > 3 ||
+        plots.length != expected.length) return null;
     final values = <num?>[];
-    for (final plot in plots) {
-      if (plot is! List<Object?> || plot.length != 2 || plot[0] is! String)
-        return null;
+    for (var index = 0; index < expected.length; index++) {
+      final plot = plots[index];
+      if (plot is! List<Object?> ||
+          plot.length != 2 ||
+          plot[0] != expected[index]) return null;
       final value = plot[1];
       if (value != null && (value is! num || !value.isFinite)) return null;
       values.add(value as num?);
@@ -56,8 +62,13 @@ final class Preview34Study {
     List<PineChartCandle> candles,
   ) {
     final run = lane.run;
-    if (run == null || candles.isEmpty || run.revealed.length != candles.length)
+    if (run == null ||
+        lane.error != null ||
+        preview34ManagedStudy(lane.script) != item ||
+        candles.isEmpty ||
+        run.revealed.length != candles.length) {
       return Preview34Study(item, const []);
+    }
     final events = run.result.events;
     if (events.length != candles.length ||
         run.result.cursor['last_committed_open_ms'] != candles.last.openUtcMs) {
@@ -75,7 +86,7 @@ final class Preview34Study {
           event['time_close'] != candle.closeUtcMs) {
         return Preview34Study(item, const []);
       }
-      final row = _row(event['tick'], index);
+      final row = _row(item, event['tick'], index);
       if (row == null) return Preview34Study(item, const []);
       out.add(row);
     }
@@ -101,7 +112,7 @@ final class Preview34Study {
         .whereType<List<Object?>>()
         .where((result) => result.length == 3 && result[0] == item.workspaceId);
     if (selected.length != 1) return unavailable;
-    final row = _row(selected.single[1], index);
+    final row = _row(item, selected.single[1], index);
     return row == null
         ? unavailable
         : Preview34Study(item, [row], currentOnly: true);

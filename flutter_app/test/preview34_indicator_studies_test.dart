@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
@@ -7,6 +9,8 @@ import 'package:tradelab_flutter/engineering_preview/preview34_study_frame.dart'
 import 'package:tradelab_flutter/engineering_preview/preview34_indicator_studies.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_replay_playback.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_runtime_service.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 
 void main() {
   test('axis reports its real domain and does not pad flat studies', () {
@@ -126,4 +130,101 @@ void main() {
       expect(Preview34Study.replay(rsi, invalid, candles).rows, isEmpty);
     }
   });
+
+  test('a reused plot id cannot silently swap MACD curves and histogram', () {
+    final macd = preview34Indicators.singleWhere((item) => item.id == 'macd');
+    PineReplayPlaybackFrame receipt(List<List<Object?>> plots) =>
+        PineReplayPlaybackFrame.fromReply(1, candles.length, {
+          'ok': true,
+          'cursor': 1,
+          'length': candles.length,
+          'drawings': <String, Object?>{macd.workspaceId: []},
+          'frame': {
+            'cursor': 1,
+            'time_close': candles.first.closeUtcMs,
+            'scripts': [
+              [
+                macd.workspaceId,
+                {'bar_index': 0, 'confirmed': true, 'plots': plots},
+                null,
+              ],
+            ],
+          },
+        });
+    const same = [
+      ['MACD', 0.125],
+      ['Signal', null],
+      ['Histogram', -0.25],
+    ];
+    expect(
+        Preview34Study.replay(macd, receipt(same), candles).rows.single.values,
+        [0.125, null, -0.25]);
+    for (final corrupt in [
+      [same[0], same[2], same[1]],
+      [same[0], same[0], same[2]],
+      [same[0], same[1]],
+      [
+        ['Unrelated', 9],
+        same[1],
+        same[2]
+      ],
+    ]) {
+      expect(
+          Preview34Study.replay(macd, receipt(corrupt), candles).rows, isEmpty);
+    }
+  });
+
+  final env = Platform.environment;
+  final hasNative = [
+    'TRADELAB_PINE_BRIDGE',
+    'TRADELAB_PY_HOME',
+    'TRADELAB_PINE_MODULES',
+  ].every(env.containsKey);
+  test('every managed pane accepts its native Pine plot schema only', () async {
+    final service = await PineRuntimeService.start(
+      directJsonWire: true,
+      bridgePath: env['TRADELAB_PINE_BRIDGE']!,
+      pythonHome: env['TRADELAB_PY_HOME']!,
+      modulesPath: env['TRADELAB_PINE_MODULES']!,
+    );
+    final manager = PineWorkspaceManager(service);
+    addTearDown(service.close);
+    addTearDown(manager.close);
+    final bars = [
+      for (var i = 0; i < 80; i++)
+        PineChartCandle(
+          TradeCandle(100.0 + i, 102.0 + i, 99.0 + i, 101.0 + i,
+              sourceVolume: 10.0 + i),
+          1700000000000 + i * 60000,
+          1700000000000 + (i + 1) * 60000,
+        ),
+    ];
+    final expected = preview34Indicators.where((item) => item.panelOnly);
+    expect(expected, hasLength(7));
+    for (final item in expected) {
+      final script = item.bind({
+        for (final field in item.inputs) field.name: field.initial,
+      });
+      final evaluated = await manager.evaluate(
+        workspace: PineWorkspaceSnapshot([script]),
+        symbol: 'TEST:PAIR',
+        timeframe: '1',
+        candles: bars,
+      );
+      final lane = evaluated.single;
+      expect(lane.error, isNull, reason: item.id);
+      final result = Preview34Study.historical(item, lane, bars);
+      expect(result.rows, hasLength(80), reason: item.id);
+      expect(result.rows.last.values.first, isNotNull, reason: item.id);
+      final errored = PineWorkspaceLane(script, run: lane.run, error: 'failed');
+      expect(Preview34Study.historical(item, errored, bars).rows, isEmpty);
+      final otherScript = PineWorkspaceScript(
+          id: 'not_the_catalog_script',
+          title: script.title,
+          kind: script.kind,
+          source: script.source);
+      final stale = PineWorkspaceLane(otherScript, run: lane.run);
+      expect(Preview34Study.historical(item, stale, bars).rows, isEmpty);
+    }
+  }, skip: !hasNative);
 }
