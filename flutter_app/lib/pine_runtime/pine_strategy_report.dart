@@ -9,6 +9,17 @@ typedef PineEquityPoint = ({
   String openProfit,
 });
 
+/// Statistics from the observed confirmed candle prefix.
+typedef PineCloseMetrics = ({
+  double amount,
+  double? percent,
+  int wins,
+  int losses,
+  int flat,
+  double? winRatePercent,
+  double? netProfitFactor,
+});
+
 /// Offline broker receipts. The account values remain source decimal text;
 /// this is a confirmed candle-close report, not an intrabar drawdown estimate.
 final class PineStrategyReport {
@@ -25,8 +36,7 @@ final class PineStrategyReport {
 
   /// Derived from the visible confirmed close prefix only. The first observed
   /// close is the starting peak, not the strategy's unreported initial capital.
-  ({double amount, double? percent, int wins, int losses, int flat})
-  get closeMetrics {
+  PineCloseMetrics get closeMetrics {
     var peak = _finite(equity.first.equity);
     var maxDrawdown = 0.0;
     double? maxPercent;
@@ -47,22 +57,32 @@ final class PineStrategyReport {
       }
     }
     var wins = 0, losses = 0, flat = 0;
+    var winningProfit = 0.0, losingProfit = 0.0;
     for (final row in closed) {
       final profit = _finite(row['net_profit']);
       if (profit > 0) {
         wins++;
+        winningProfit += profit;
       } else if (profit < 0) {
         losses++;
+        losingProfit -= profit;
       } else {
         flat++;
       }
     }
+    // Closed trade net results include fees. No losses means there is no
+    // denominator, not that the ratio is zero or infinite.
+    final factor = losingProfit > 0 && losingProfit.isFinite
+        ? winningProfit / losingProfit
+        : null;
     return (
       amount: maxDrawdown,
       percent: maxPercent,
       wins: wins,
       losses: losses,
       flat: flat,
+      winRatePercent: closed.isEmpty ? null : wins / closed.length * 100,
+      netProfitFactor: factor != null && factor.isFinite ? factor : null,
     );
   }
 

@@ -33,6 +33,7 @@ typedef _TraceEvent = ({
   PreviewReplayDiagnosticOutcome outcome,
   PreviewReplayStage? stage,
   int? elapsedMs,
+  bool restoredFromDisk,
 });
 
 /// In-memory and limited to the fixed synthetic route. Its API deliberately
@@ -53,6 +54,7 @@ final class PreviewReplayDiagnostic {
     PreviewReplayDiagnosticOutcome outcome, {
     PreviewReplayStage? stage,
     int? elapsedMs,
+    bool restoredFromDisk = false,
   }) {
     final timingAllowed = switch (outcome) {
       PreviewReplayDiagnosticOutcome.acknowledged ||
@@ -71,6 +73,10 @@ final class PreviewReplayDiagnostic {
       outcome: outcome,
       stage: stage,
       elapsedMs: timingAllowed ? elapsedMs : null,
+      restoredFromDisk: restoredFromDisk &&
+          outcome == PreviewReplayDiagnosticOutcome.acknowledged &&
+          (operation == PreviewReplayDiagnosticOperation.seek ||
+              operation == PreviewReplayDiagnosticOperation.resume),
     ));
   }
 
@@ -93,6 +99,7 @@ final class PreviewReplayDiagnostic {
           'outcome': event.outcome.name,
           if (event.stage != null) 'stage': event.stage!.name,
           if (event.elapsedMs != null) 'elapsed_ms': event.elapsedMs,
+          if (event.restoredFromDisk) 'authenticated_disk_restore': true,
         },
     ],
   });

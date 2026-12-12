@@ -10,10 +10,11 @@ import csv
 import hashlib
 import io
 import json
+from decimal import Decimal, localcontext
 from pathlib import Path
 
 from .export_preview34_indicator_candidate import DAY_MS, MINUTES, SYMBOLS, build_candidate
-from .qualify_preview34_indicators import BAR_FIELDS, FIELDS, MAX_BYTES, _number, compare
+from .qualify_preview34_indicators import ABSOLUTE, BAR_FIELDS, FIELDS, MAX_BYTES, _number, compare
 
 PREFIX = "TL36REF|"
 MAX_CAPTURE_BARS = 3000
@@ -66,12 +67,41 @@ def normalize(source: Path, symbol: str, minutes: int):
     # both sides of at least two actual interior boundaries before qualification.
     boundaries = 0
     mismatches = 0
-    for i, (open_ms, reset, _) in enumerate(ordered[1:], start=1):
-        utc_midnight = open_ms % DAY_MS == 0
-        if reset != utc_midnight:
-            mismatches += 1
-        if reset == 1 and utc_midnight and i < len(ordered) - 1:
-            boundaries += 1
+    informative = 0
+    numeric_mismatches = 0
+    previous_volume = Decimal(0)
+    volume_field = BAR_FIELDS.index("volume")
+    vwap_field = len(BAR_FIELDS) + FIELDS.index("vwap")
+
+    def terms(values):
+        price = sum((_number(values[BAR_FIELDS.index(field)])
+                     for field in ("high", "low", "close")), Decimal(0)) / 3
+        return price, _number(values[volume_field])
+
+    with localcontext() as ctx:
+        ctx.prec = 90
+        for i, (open_ms, reset, values) in enumerate(ordered):
+            midnight = open_ms % DAY_MS == 0
+            price, volume = terms(values)
+            if i and reset != midnight:
+                mismatches += 1
+            if i and reset == 1 and midnight and i < len(ordered) - 1:
+                boundaries += 1
+                prev_vwap = _number(ordered[i - 1][2][vwap_field], allow_null=True)
+                after_price, after_volume = terms(ordered[i + 1][2])
+                # Equal prices or zero volume cannot show that previous state was dropped.
+                if prev_vwap is not None and min(previous_volume, volume, after_volume) > 0:
+                    with_carry = (prev_vwap * previous_volume + price * volume) / (previous_volume + volume)
+                    if abs(with_carry - price) > ABSOLUTE * 2:
+                        informative += 1
+                        anchor_vwap = _number(values[vwap_field], allow_null=True)
+                        next_vwap = _number(ordered[i + 1][2][vwap_field], allow_null=True)
+                        expected_next = (price * volume + after_price * after_volume) / (volume + after_volume)
+                        if (anchor_vwap is None or next_vwap is None or
+                                abs(anchor_vwap - price) > ABSOLUTE or
+                                abs(next_vwap - expected_next) > ABSOLUTE):
+                            numeric_mismatches += 1
+            previous_volume = volume if midnight else previous_volume + volume
     out = io.StringIO(newline="")
     writer = csv.writer(out, lineterminator="\n")
     writer.writerow(("utc_open_ms", "confirmed", *BAR_FIELDS, *FIELDS))
@@ -80,7 +110,9 @@ def normalize(source: Path, symbol: str, minutes: int):
         "matching_interior_utc_boundaries": boundaries,
         "reset_mismatches": mismatches,
         "first_bar_anchor_compared": False,
-        "session_boundary_gate_passed": boundaries >= 2 and mismatches == 0,
+        "informative_boundaries": informative,
+        "numeric_boundary_mismatches": numeric_mismatches,
+        "session_boundary_gate_passed": informative >= 2 and mismatches == 0 and numeric_mismatches == 0,
         "raw_pine_log_sha256": hashlib.sha256(original).hexdigest(),
     }
 

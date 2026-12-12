@@ -59,6 +59,7 @@ final class PineViewportGesturePane extends StatefulWidget {
     this.initialViewport = const ChartViewport(rightMarginBars: 2),
     this.witnessStyle,
     this.seriesIdentity,
+    this.confirmedLiveIntervalMs,
   });
 
   final List<TradeCandle> candles;
@@ -70,6 +71,9 @@ final class PineViewportGesturePane extends StatefulWidget {
   final ChartViewport initialViewport;
   final PineViewportWitnessStyle? witnessStyle;
   final Object? seriesIdentity;
+
+  /// Opt-in for the checked Spot close stream, never Replay or local data.
+  final int? confirmedLiveIntervalMs;
   static const priceWidth = 64.0;
   static const timeHeight = 22.0;
 
@@ -338,25 +342,70 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _selectedDrawing = null;
       _editingHandle = null;
     }
-    if (!listEquals(oldWidget.revealedOpenUtcMs, widget.revealedOpenUtcMs) ||
-        oldWidget.candles.length != widget.candles.length) {
-      _axisTimes = PineWitnessTimeAxis.validated(
+    final timesChanged =
+        !listEquals(oldWidget.revealedOpenUtcMs, widget.revealedOpenUtcMs) ||
+            oldWidget.candles.length != widget.candles.length;
+    if (timesChanged) {
+      final nextTimes = PineWitnessTimeAxis.validated(
         widget.revealedOpenUtcMs,
         widget.candles.length,
       );
-      _reset();
-    }
-    // A newly revealed prefix is a different navigation surface. Avoid
-    // keeping a selection/gesture on a bar that has disappeared in Replay.
-    if (!identical(widget.candles, oldWidget.candles)) {
+      final interval = widget.confirmedLiveIntervalMs;
+      final shift = interval != null &&
+              interval == oldWidget.confirmedLiveIntervalMs &&
+              widget.seriesIdentity == oldWidget.seriesIdentity
+          ? _verifiedLiveShift(oldWidget.candles, nextTimes, interval)
+          : null;
+      _axisTimes = nextTimes;
+      if (shift == null) {
+        // Replay cursor changes, gaps, and context replacements still reset.
+        _reset();
+      } else {
+        final oldCount = oldWidget.candles.length;
+        final newCount = widget.candles.length;
+        // Match the same last overlapping confirmed candle by ordinal.
+        _viewport = _viewport.remapHistoricalAnchor(
+          oldCount: oldCount,
+          oldIndex: oldCount - 1,
+          newCount: newCount,
+          newIndex: oldCount - 1 - shift,
+        );
+        // An in-progress gesture or index-based inspection cannot continue
+        // against a replaced ordinal window. Keep zoom and manual price scale.
+        _stopFling();
+        _inspection.value = null;
+        _pending = null;
+        _pendingSecond = null;
+        _endGesture();
+      }
+    } else if (!identical(widget.candles, oldWidget.candles)) {
       final older = oldWidget.candles;
       final current = widget.candles;
-      var same = current.length == older.length;
-      for (var i = 0; same && i < current.length; i++) {
-        same = identical(current[i], older[i]);
+      for (var i = 0; i < current.length; i++) {
+        if (!identical(current[i], older[i])) {
+          _reset();
+          break;
+        }
       }
-      if (!same) _reset();
     }
+  }
+
+  int? _verifiedLiveShift(
+    List<TradeCandle> previous,
+    List<int> nextTimes,
+    int interval,
+  ) {
+    if (interval <= 0 || _axisTimes.length < 2 || nextTimes.length < 2 ||
+        nextTimes.last - _axisTimes.last != interval) return null;
+    // The stream appends one bar; at its existing bound it drops one oldest
+    // row. A rebuilt or lossy history is not a verified incremental close.
+    final shift = _axisTimes.length + 1 - nextTimes.length;
+    if (shift < 0 || shift > 1) return null;
+    for (var i = 0; i < nextTimes.length - 1; i++) {
+      if (nextTimes[i] != _axisTimes[i + shift] ||
+          !identical(widget.candles[i], previous[i + shift])) return null;
+    }
+    return shift;
   }
 
   void _reset() {

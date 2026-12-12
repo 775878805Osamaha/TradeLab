@@ -67,12 +67,18 @@ means the test stops without overwriting it. No network or market credentials
 are needed. This drives the real Android client through launch/authenticated
 open, bounded forward/rewind frames, save, retire/reopen without retry delay,
 authenticated bookmark restoration, actual prepare cancellation at the first
-validated progress event, and post-cancellation seek. The harness exports only
-completed fixed step names and a fixed stage; it does not export frames,
-tokens, IDs, production state or device identifiers. Preserve the distinction
-between this profile run and a manual app/force-stop test. Neither this
-artifact nor host test success establishes display/touch timing or physical
-Android acceptance.
+validated progress event, and post-cancellation seek. It then resumes the
+index to completion, retires the worker again, opens a third worker, audits
+all 638 persisted authenticated records without rebuilding, verifies an
+actually disk-backed seek to 11,481, and rewinds to 1. The v2 receipt exports
+only fixed steps and diagnostic stage, the authenticated anchor count after
+audit, and whether that first cold-worker seek used an authenticated disk
+anchor. It does not export frames, tokens, IDs, production state or device
+identifiers. This is a synthetic device integration sample, not the full
+4,170-transition run or an Android performance receipt. Preserve the
+distinction between this profile run and a manual app/force-stop test.
+Neither host nor static test success alone establishes physical Android
+acceptance or display/touch timing.
 
 ### Optional one-sample worker memory
 

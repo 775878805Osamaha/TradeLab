@@ -489,22 +489,33 @@ final class _Request {
 
 final class PreviewFullReplayFrame {
   const PreviewFullReplayFrame._(
-      this.cursor, this.candles, this.plot, this.rejectedAnchors);
+    this.cursor,
+    this.candles,
+    this.plot,
+    this.rejectedAnchors,
+    this.restoredFromDisk,
+  );
   final int cursor;
   final List<PineChartCandle> candles;
   final double? plot;
   final int rejectedAnchors;
 
+  /// The synthetic worker reported an authenticated persisted checkpoint.
+  final bool restoredFromDisk;
+
   static PreviewFullReplayFrame decode(Map<String, dynamic> data, int cursor) {
     final rows = data['rows'];
     final plot = data['synthetic_plot'];
     final rejected = data['rejected_anchors'];
+    final restoreTier = data['restore_tier'];
     if (cursor < 0 ||
         cursor > 11481 ||
         data['cursor'] != cursor ||
         rows is! List ||
         rows.length != (cursor < 128 ? cursor : 128) ||
         (plot != null && (plot is! num || !plot.isFinite || cursor == 0)) ||
+        !const {'origin', 'active', 'memory', 'disk'}.contains(restoreTier) ||
+        (restoreTier == 'disk' && cursor == 0) ||
         rejected is! int ||
         rejected < 0 ||
         rejected > 638) {
@@ -523,13 +534,19 @@ final class PreviewFullReplayFrame {
       }
       double val(int i) => (row[i] as num).toDouble();
       final candle = PineChartCandle(
-          TradeCandle(val(1), val(2), val(3), val(4), sourceVolume: val(5)),
-          start,
-          start + 60000);
+        TradeCandle(val(1), val(2), val(3), val(4), sourceVolume: val(5)),
+        start,
+        start + 60000,
+      );
       candle.toPineBar();
       candles.add(candle);
     }
-    return PreviewFullReplayFrame._(cursor, List.unmodifiable(candles),
-        (plot as num?)?.toDouble(), rejected);
+    return PreviewFullReplayFrame._(
+      cursor,
+      List.unmodifiable(candles),
+      (plot as num?)?.toDouble(),
+      rejected,
+      restoreTier == 'disk',
+    );
   }
 }

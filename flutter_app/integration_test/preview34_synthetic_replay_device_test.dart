@@ -17,6 +17,12 @@ enum _Step {
   restore,
   cancelPrepare,
   recoverAfterCancel,
+  finishIndex,
+  retireIndexedWorker,
+  reopenIndexedWorker,
+  auditPersistedIndex,
+  restoreFromDisk,
+  rewindAfterDiskRestore,
 }
 
 final class _Unexpected {
@@ -45,8 +51,9 @@ void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
 
-  testWidgets('Android Preview 34: startup → rewind → restore → cancel',
-      (tester) async {
+  testWidgets('Android Preview 34: cancel → finish index → cold disk restore', (
+    tester,
+  ) async {
     const deviceOptIn = bool.fromEnvironment('TRADELAB_PREVIEW34_PHYSICAL_QA');
     expect(
       deviceOptIn &&
@@ -61,6 +68,8 @@ void main() {
     PreviewReplayStage? failure;
     var unexpected = false;
     PreviewFullReplayClient? owned;
+    int? authenticatedAnchors;
+    var coldDiskRestored = false;
     void next(_Step upcoming) {
       completed.add(step.name);
       step = upcoming;
@@ -72,9 +81,11 @@ void main() {
       next(_Step.open);
       await initial.open();
       // Do not overwrite a previous (possibly owner) bookmark.
-      _check(initial.canBookmark &&
-          initial.bookmarkedCursor == null &&
-          !initial.rejectedBookmark);
+      _check(
+        initial.canBookmark &&
+            initial.bookmarkedCursor == null &&
+            !initial.rejectedBookmark,
+      );
 
       next(_Step.seek);
       _check(_causalFrame(await initial.seek(129).$2, 129));
@@ -95,9 +106,11 @@ void main() {
       final fresh = await PreviewFullReplayClient.launch();
       owned = fresh;
       await fresh.open();
-      _check(fresh.canBookmark &&
-          fresh.bookmarkedCursor == 1 &&
-          !fresh.rejectedBookmark);
+      _check(
+        fresh.canBookmark &&
+            fresh.bookmarkedCursor == 1 &&
+            !fresh.rejectedBookmark,
+      );
       next(_Step.restore);
       _check(_causalFrame(await fresh.seek(1).$2, 1));
 
@@ -122,11 +135,45 @@ void main() {
       ]).timeout(const Duration(seconds: 45));
       _check(canCancel);
       await fresh.cancel(job.$1).timeout(const Duration(seconds: 15));
-      _check(await stopped.timeout(const Duration(seconds: 15)) ==
-          PreviewReplayStage.cancelled);
+      _check(
+        await stopped.timeout(const Duration(seconds: 15)) ==
+            PreviewReplayStage.cancelled,
+      );
 
       next(_Step.recoverAfterCancel);
       _check(_causalFrame(await fresh.seek(18).$2, 18));
+
+      // Resume the interrupted write on the same authenticated workspace.
+      // No test hook sets the cancellation result or the persisted count.
+      next(_Step.finishIndex);
+      _check(await fresh.prepare((_) {}).$2 == 638);
+      next(_Step.retireIndexedWorker);
+      await fresh.dispose();
+      _check(fresh.isClosed);
+      owned = null;
+
+      next(_Step.reopenIndexedWorker);
+      final indexed = await PreviewFullReplayClient.launch();
+      owned = indexed;
+      await indexed.open();
+      _check(
+        indexed.canBookmark &&
+            indexed.bookmarkedCursor == 1 &&
+            !indexed.rejectedBookmark,
+      );
+      next(_Step.auditPersistedIndex);
+      // No new build in the third worker. The wire audit checks exactly the
+      // authorized IDs and restores all 638 authenticated records.
+      await indexed.verify();
+      authenticatedAnchors = 638;
+
+      next(_Step.restoreFromDisk);
+      final cold = await indexed.seek(11481).$2;
+      _check(cold.restoredFromDisk && _causalFrame(cold, 11481));
+      coldDiskRestored = true;
+
+      next(_Step.rewindAfterDiskRestore);
+      _check(_causalFrame(await indexed.seek(1).$2, 1));
       completed.add(step.name);
     } on PreviewReplayFailure catch (error) {
       failure = error.stage;
@@ -138,7 +185,7 @@ void main() {
       // success receipt and no frame, ID or path is exported on failure.
       binding.reportData = {
         'preview34_synthetic_replay': {
-          'schema': 'tradelab.preview34.android-synthetic-replay.v1',
+          'schema': 'tradelab.preview34.android-synthetic-replay.v2',
           'platform': 'android',
           'build_mode': 'profile',
           'completed': completed,
@@ -146,6 +193,8 @@ void main() {
               completed.length == _Step.values.length ? null : step.name,
           'diagnostic_stage': failure?.name,
           'unexpected': unexpected,
+          'authenticated_anchors': authenticatedAnchors,
+          'cold_worker_disk_restore_observed': coldDiskRestored,
           'display_fps_verified': false,
           'touch_to_present_verified': false,
         },
@@ -155,8 +204,10 @@ void main() {
     if (completed.length != _Step.values.length ||
         failure != null ||
         unexpected) {
-      fail('Synthetic Android Replay stopped at ${step.name}'
-          '${failure == null ? '' : ' (${failure.name})'}.');
+      fail(
+        'Synthetic Android Replay stopped at ${step.name}'
+        '${failure == null ? '' : ' (${failure.name})'}.',
+      );
     }
-  }, timeout: const Timeout(Duration(minutes: 3)));
+  }, timeout: const Timeout(Duration(minutes: 20)));
 }

@@ -105,6 +105,26 @@ void main() {
         PreviewReplayStage.workerBootstrap);
   });
 
+  test('only published seek or resume can report authenticated disk restore',
+      () {
+    final trace = PreviewReplayDiagnostic(PreviewReplayDiagnosticHost.android);
+    for (final (operation, result) in [
+      (PreviewReplayDiagnosticOperation.seek,
+          PreviewReplayDiagnosticOutcome.acknowledged),
+      (PreviewReplayDiagnosticOperation.resume,
+          PreviewReplayDiagnosticOutcome.acknowledged),
+      (PreviewReplayDiagnosticOperation.seek,
+          PreviewReplayDiagnosticOutcome.resultSuppressed),
+      (PreviewReplayDiagnosticOperation.prepare,
+          PreviewReplayDiagnosticOutcome.acknowledged),
+    ]) {
+      trace.add(operation, result, restoredFromDisk: true);
+    }
+    final events = (jsonDecode(trace.toJson()) as Map)['events'] as List;
+    expect(events.map((event) => event['authenticated_disk_restore']),
+        [true, true, null, null]);
+  });
+
   test('Replay failure exposes only an allowlisted public stage', () {
     expect(PreviewReplayStage.fromAndroid('python_import'),
         PreviewReplayStage.pythonImport);
@@ -157,25 +177,71 @@ void main() {
         PreviewReplayStage.seek);
   });
 
-  test('bounded projection refuses a mislabeled cursor, NaN and future bars',
-      () {
-    Map<String, dynamic> at(int cursor, int first, {num price = 100}) => {
-          'cursor': cursor,
-          'rows': [
-            [first, price, 101, 99, 100, 1]
-          ],
-          'synthetic_plot': 500.0,
+  test(
+    'bounded projection refuses a mislabeled cursor, NaN and future bars',
+    () {
+      Map<String, dynamic> at(
+        int cursor,
+        int first, {
+        num price = 100,
+        Object? tier = 'active',
+      }) =>
+          {
+            'cursor': cursor,
+            'rows': [
+              [first, price, 101, 99, 100, 1],
+            ],
+            'synthetic_plot': 500.0,
+            'rejected_anchors': 0,
+            'restore_tier': tier,
+          };
+      expect(
+        PreviewFullReplayFrame.decode(at(1, 0), 1).candles.single.closeUtcMs,
+        60000,
+      );
+      expect(
+        PreviewFullReplayFrame.decode(at(1, 0), 1).restoredFromDisk,
+        isFalse,
+      );
+      expect(
+        PreviewFullReplayFrame.decode(
+          at(1, 0, tier: 'disk'),
+          1,
+        ).restoredFromDisk,
+        isTrue,
+      );
+      expect(
+        () => PreviewFullReplayFrame.decode(at(1, 0, tier: 'unknown'), 1),
+        throwsFormatException,
+      );
+      expect(
+        () => PreviewFullReplayFrame.decode(at(1, 0, tier: null), 1),
+        throwsFormatException,
+      );
+      expect(
+        () => PreviewFullReplayFrame.decode({
+          'cursor': 0,
+          'rows': [],
+          'synthetic_plot': null,
           'rejected_anchors': 0,
-        };
-    expect(PreviewFullReplayFrame.decode(at(1, 0), 1).candles.single.closeUtcMs,
-        60000);
-    expect(() => PreviewFullReplayFrame.decode(at(1, 60000), 1),
-        throwsFormatException);
-    expect(() => PreviewFullReplayFrame.decode(at(1, 0), 0),
-        throwsFormatException);
-    expect(() => PreviewFullReplayFrame.decode(at(1, 0, price: double.nan), 1),
-        throwsFormatException);
-  });
+          'restore_tier': 'disk',
+        }, 0),
+        throwsFormatException,
+      );
+      expect(
+        () => PreviewFullReplayFrame.decode(at(1, 60000), 1),
+        throwsFormatException,
+      );
+      expect(
+        () => PreviewFullReplayFrame.decode(at(1, 0), 0),
+        throwsFormatException,
+      );
+      expect(
+        () => PreviewFullReplayFrame.decode(at(1, 0, price: double.nan), 1),
+        throwsFormatException,
+      );
+    },
+  );
 
   testWidgets(
       'isolated chart enters real stdio Replay and reveals a bounded prefix',

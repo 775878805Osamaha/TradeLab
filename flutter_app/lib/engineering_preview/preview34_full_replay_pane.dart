@@ -125,6 +125,8 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
               ? PreviewReplayDiagnosticOutcome.resultSuppressed
               : PreviewReplayDiagnosticOutcome.acknowledged,
           elapsedMs: elapsed.elapsedMilliseconds,
+          restoredFromDisk:
+              result is PreviewFullReplayFrame && result.restoredFromDisk,
         );
       }
       return result;

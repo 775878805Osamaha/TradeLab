@@ -9,7 +9,7 @@ from .qualify_tv36_pine_logs import normalize, qualify
 
 
 class PineLogsQualificationTests(unittest.TestCase):
-    def _input(self, folder, *, count=120, invalid=None):
+    def _input(self, folder, *, count=120, invalid=None, flat=False):
         path = Path(folder) / "native.csv"
         hour = 3_600_000
         with path.open("w", encoding="utf-8", newline="") as stream:
@@ -18,8 +18,18 @@ class PineLogsQualificationTests(unittest.TestCase):
             for index in reversed(range(count)):  # viewer can export newest first
                 early = 22 * hour + index * hour
                 reset = int(early % DAY_MS == 0)
+                # Equal volume; each UTC day is a flat, distinct price except
+                # for the bar after midnight to make carry and accumulation observable.
+                day = early // DAY_MS
+                level = 12 if flat else 12 + 2 * day
+                after_open = early % DAY_MS == hour
+                price = level + int(after_open and not flat)
+                bars_so_far = (early % DAY_MS) // hour + 1
+                arithmetic_vwap = level + (1 / bars_so_far if not flat and bars_so_far >= 2 else 0)
+                plots = ["999"] * len(FIELDS)
+                plots[FIELDS.index("vwap")] = arithmetic_vwap
                 row = ["TL36REF", "BINANCE:BTCUSDT", "60", index, early,
-                       early + hour, 1, reset, 10, 12, 9, 11, 4, *(["999"] * len(FIELDS))]
+                       early + hour, 1, reset, price, price, price, price, 4, *plots]
                 if invalid:
                     invalid(index, row)
                 writer.writerow(["not used", "|".join(map(str, row))])
@@ -32,7 +42,9 @@ class PineLogsQualificationTests(unittest.TestCase):
             witness = result["vwap_session_boundary_witness"]
             self.assertGreaterEqual(witness["matching_interior_utc_boundaries"], 2)
             self.assertTrue(witness["session_boundary_gate_passed"])
-            self.assertEqual(result["indicators"]["VWAP"], "not_qualified")
+            self.assertGreaterEqual(witness["informative_boundaries"], 2)
+            self.assertEqual(witness["numeric_boundary_mismatches"], 0)
+            self.assertEqual(result["indicators"]["EMA"], "not_qualified")
             self.assertFalse(result["provenance_verified"])
             self.assertIn("79200000,1,", (Path(folder) / "new-pair/native-normalized.csv").read_text())
 
@@ -61,3 +73,19 @@ class PineLogsQualificationTests(unittest.TestCase):
             self.assertEqual(result["reset_mismatches"], 1)
             _, result = normalize(self._input(folder, count=10), "BINANCE:BTCUSDT", 60)
             self.assertFalse(result["session_boundary_gate_passed"])
+
+    def test_correct_flags_are_not_numerical_reset_evidence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            _, flat = normalize(self._input(folder, flat=True), "BINANCE:BTCUSDT", 60)
+            self.assertGreaterEqual(flat["matching_interior_utc_boundaries"], 2)
+            self.assertEqual(flat["informative_boundaries"], 0)
+            self.assertFalse(flat["session_boundary_gate_passed"])
+
+            def stale(index, row):
+                if row[7]:
+                    row[8 + 5 + FIELDS.index("vwap")] -= 1
+
+            _, bad = normalize(self._input(folder, invalid=stale), "BINANCE:BTCUSDT", 60)
+            self.assertEqual(bad["reset_mismatches"], 0)
+            self.assertGreaterEqual(bad["numeric_boundary_mismatches"], 2)
+            self.assertFalse(bad["session_boundary_gate_passed"])

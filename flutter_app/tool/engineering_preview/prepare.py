@@ -13,11 +13,15 @@ ID = "com.tradelab.engineeringpreview33"
 LABEL = "TradeLab Engineering Preview 33"
 FULL_REPLAY_ID = "com.tradelab.engineeringpreview34"
 FULL_REPLAY_LABEL = "TradeLab Engineering Preview 34"
+_DEVICE_TEST_ID = "com.tradelab.engineeringpreview34.replayqa39"
+_DEVICE_TEST_CLASS = "PreviewReplayDirectoryInstrumentation"
 ALLOWED_NATIVE = ("libpython3.14.so", "libcrypto_python.so", "libssl_python.so")
 OFFICIAL = "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4"
 
 
-def host(app, *, full_replay=False):
+def host(app, *, full_replay=False, device_policy_test=False):
+    if device_policy_test and (not full_replay or FULL_REPLAY_ID != _DEVICE_TEST_ID):
+        raise ValueError("directory instrumentation requires its own authorized Android fixture identity")
     android = app / "android/app"
     manifest = android / "src/main/AndroidManifest.xml"
     tag = "{http://schemas.android.com/apk/res/android}"
@@ -46,6 +50,15 @@ def host(app, *, full_replay=False):
     if n != 1 or m != 1 or data.count("android {") != 1:
         raise ValueError("unexpected generated Flutter Gradle template")
     data = data.replace("android {", "android {\n    packaging { jniLibs { useLegacyPackaging = true } }\n", 1)
+    if device_policy_test:
+        if data.count("defaultConfig {") != 1 or re.search(r"\b(testBuildType|testInstrumentationRunner)\b", data):
+            raise ValueError("unexpected generated instrumentation configuration")
+        data = data.replace("android {", 'android {\n    testBuildType = "profile"', 1)
+        data = data.replace("defaultConfig {", "defaultConfig {\n"
+            f'        testInstrumentationRunner = "com.example.tradelab_flutter.{_DEVICE_TEST_CLASS}"', 1)
+        test = android / "src/androidTest/kotlin/com/example/tradelab_flutter" / f"{_DEVICE_TEST_CLASS}.kt"
+        test.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(Path(__file__).parent / "android_device_test" / test.name, test)
     target.write_text(data)
     kt = android / "src/main/kotlin/com/example/tradelab_flutter/MainActivity.kt"
     if not kt.is_file():
@@ -142,9 +155,11 @@ def main():
     p.add_argument("--prefix", required=True, type=Path)
     p.add_argument("--products", required=True, type=Path)
     p.add_argument("--full-replay", action="store_true", help="synthetic Preview route only")
+    p.add_argument("--device-policy-test", action="store_true",
+                   help="generate separate Replay QA instrumented test sources; does not build")
     args = p.parse_args()
     app = args.repo.resolve() / "flutter_app"
-    host(app, full_replay=args.full_replay)
+    host(app, full_replay=args.full_replay, device_policy_test=args.device_policy_test)
     binary(args.prefix.resolve(), args.products.resolve(), app / "android/app", args.repo.resolve(),
         full_replay=args.full_replay)
 

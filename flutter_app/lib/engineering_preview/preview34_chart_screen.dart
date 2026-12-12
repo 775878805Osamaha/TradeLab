@@ -1148,6 +1148,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       key: ValueKey(('chart', _context)),
       lanes: [for (final lane in _lanes) if (!managed.containsKey(lane.script.id)) lane],
       historicalCandles: fixture.previewCandles,
+      confirmedLiveIntervalMs: _previewLiveSpot &&
+              widget.loadMarket == null &&
+              fixture.script == null &&
+              fixture.symbol == 'BINANCE:${_symbol.code}' &&
+              Preview34LivePair.supports(_symbol, _interval)
+          ? Preview34LivePair(_symbol, _interval).durationMs
+          : null,
       confirmedBrokerFills: preview34ConfirmedFills(_lanes, fixture.previewCandles),
       fillAvailableSpace: true,
       navigationWitness: true,

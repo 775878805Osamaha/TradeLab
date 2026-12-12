@@ -10,6 +10,7 @@ import 'package:tradelab_flutter/pine_runtime/pine_confirmed_fill_overlay.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_strategy_results.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_strategy_report.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_runtime_service.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 
@@ -36,6 +37,46 @@ if bar_index==2
 );
 
 void main() {
+  test('closed metrics use the complete net-result prefix and real losses only',
+      () {
+    PineCloseMetrics metrics(List<String> profits) =>
+        PineStrategyReport.fromResult(PineResult.fromWire({
+          'version': 1,
+          'ok': true,
+          'output_sha256': '0' * 64,
+          'source_sha256': '1' * 64,
+          'timing': <String, Object?>{},
+          'cursor': {'mode': 'historical'},
+          'events': [{
+            'strategy': {
+              'time_close': 60000,
+              'post_fill': {
+                'equity': '100', 'netprofit': '0', 'openprofit': '0',
+                'closed_count': profits.length,
+                'fills': [],
+                'new_closed': [
+                  for (final p in profits)
+                    {'quantity': '1', 'entry_price': '100', 'exit_price': '100',
+                     'net_profit': p},
+                ],
+              },
+            },
+          }],
+        }, expectedMode: PineMode.historical))!.closeMetrics;
+    final mixed = metrics(['20', '-5', '0', '-5']);
+    expect((mixed.wins, mixed.losses, mixed.flat), (1, 2, 1));
+    expect(mixed.winRatePercent, 25);
+    expect(mixed.netProfitFactor, 2);
+    expect(metrics([]).winRatePercent, isNull);
+    expect(metrics([]).netProfitFactor, isNull);
+    expect(metrics(['10']).winRatePercent, 100);
+    expect(metrics(['10']).netProfitFactor, isNull);
+    expect(metrics(['-5']).netProfitFactor, 0);
+    expect(metrics(['0']).netProfitFactor, isNull);
+    expect(metrics(['1e308', '1e308', '-1']).netProfitFactor, isNull);
+    expect(metrics(['20', '-1e308', '-1e308']).netProfitFactor, isNull);
+  });
+
   test('broker prefix rejects premature fills and mismatched candle receipts',
       () {
     const candle = PineChartCandle(TradeCandle(100, 102, 99, 101), 0, 60000);
@@ -157,6 +198,10 @@ void main() {
     final lanes = await run();
     expect(lanes.single.error, isNull);
     final nativeRun = lanes.single.run!;
+    final closedMetrics = PineStrategyReport.fromResult(nativeRun.result)!
+        .closeMetrics;
+    expect(closedMetrics.winRatePercent, 100);
+    expect(closedMetrics.netProfitFactor, isNull);
     final fills = preview34ConfirmedFills(lanes, nativeRun.revealed);
     expect(fills, hasLength(2));
     expect(fills.first.kind, PineConfirmedFillKind.buyEntry);
@@ -211,6 +256,10 @@ void main() {
     final rewound = await run(prefix: 2);
     expect(rewound.single.error, isNull);
     final rewindRun = rewound.single.run!;
+    final rewoundMetrics = PineStrategyReport.fromResult(rewindRun.result)!
+        .closeMetrics;
+    expect(rewoundMetrics.winRatePercent, isNull);
+    expect(rewoundMetrics.netProfitFactor, isNull);
     final rewindFills = preview34ConfirmedFills(rewound, rewindRun.revealed);
     expect(rewindFills.every((fill) => fill.bar < 2), isTrue);
     expect(rewindFills.any((fill) => fill.kind == PineConfirmedFillKind.exit),

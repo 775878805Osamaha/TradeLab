@@ -40,17 +40,9 @@ class Preview34StrategyResults extends StatefulWidget {
       _Preview34StrategyResultsState();
 }
 
-typedef _CloseMetrics = ({
-  double amount,
-  double? percent,
-  int wins,
-  int losses,
-  int flat
-});
-
 typedef _VerifiedReport = ({
   PineStrategyReport report,
-  _CloseMetrics metrics,
+  PineCloseMetrics metrics,
   List<PineChartCandle> candles,
 });
 
@@ -473,6 +465,18 @@ class _Summary extends StatelessWidget {
         '${metrics.wins} / ${metrics.losses} / ${metrics.flat}'
       ),
       (
+        tr('نسبة الصفقات الرابحة', 'Winning trades %'),
+        metrics.winRatePercent == null
+            ? '—'
+            : '${metrics.winRatePercent!.toStringAsFixed(2)}%'
+      ),
+      (
+        tr('معامل الربح الصافي للصفقات', 'Closed-trade net profit factor'),
+        metrics.netProfitFactor == null
+            ? '—'
+            : _display(metrics.netProfitFactor!)
+      ),
+      (
         tr('أقصى تراجع عند الإغلاق', 'Maximum close drawdown'),
         _display(metrics.amount)
       ),
@@ -531,8 +535,8 @@ class _Summary extends StatelessWidget {
         const SizedBox(height: 12),
         Text(
             tr(
-              'التراجع محسوب من أول إغلاق مرصود حتى موضع العرض، ولا يمثل تراجعًا داخل الشمعة.',
-              'Drawdown starts at the first observed close in this view. It does not measure intrabar drawdown.',
+              'التراجع محسوب من أول إغلاق مرصود حتى موضع العرض، ولا يمثل تراجعًا داخل الشمعة. الشرطة تعني أن المقياس غير متاح.',
+              'Drawdown starts at the first observed close in this view. It does not measure intrabar drawdown. A dash means unavailable.',
             ),
             style: theme.textTheme.bodySmall),
       ],
