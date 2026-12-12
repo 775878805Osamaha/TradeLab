@@ -88,6 +88,8 @@ def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=Fal
     if (type(quiet_build) is not bool or type(quiet_seek) is not bool
             or (require_quiet_intermediate and not (quiet_build and quiet_seek))):
         raise ValueError("expected qualified quiet build and seek modes")
+    if quiet_build != quiet_seek:
+        raise ValueError("build and seek report different intermediate output modes")
     graph_calls = y.get("native_graph_bind_calls", 0)
     graph_backend = y.get("graph_binding", "reference_python")
     if (type(graph_calls) is not int or
@@ -155,6 +157,14 @@ def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=Fal
     elif profiled:
         raise ValueError("profiled receipt lacks tail detail")
     numerically_passed = arbitrary[2] < 500 and y["max_seconds"] < 1
+    # A faster experimental route, old summary, or diagnostic trace can still
+    # attest parity in its own scope; none qualifies the normal Android route.
+    excluded = [reason for active, reason in (
+        (linux, "linux_reference"),
+        (profiled, "diagnostic_instrumentation"),
+        (quiet_seek, "experimental_quiet_intermediate"),
+        (slow_count is None, "missing_slow_transition_count"),
+    ) if active]
     latency_summary = dict(arbitrary_indexed_actions=3364,
                     arbitrary_p50_ms=arbitrary[0], arbitrary_p95_ms=arbitrary[1],
                     arbitrary_p99_ms=arbitrary[2], arbitrary_max_seconds=arbitrary_max,
@@ -163,7 +173,8 @@ def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=Fal
                     no_transition_at_least_one_second=y["max_seconds"]<1,
                     transitions_at_least_one_second=slow_count,
                     profiled_tail=profiled, numeric_targets_met=numerically_passed,
-                    physical_android_performance_gate_passed=(None if linux or profiled else numerically_passed))
+                    performance_gate_exclusions=excluded,
+                    physical_android_performance_gate_passed=(None if excluded else numerically_passed))
     cold_summary = None
     if cold_row is not None:
         c = cold_row["result"]
@@ -178,7 +189,7 @@ def verify(build, seek, manifest, tree, *, linux=False, require_native_graph=Fal
             raise ValueError("invalid verified cold seek")
         cold_summary = {**c, "receipt_sha256": cold_sha,
                         "numeric_target_met": c[clocks[0]] < 10}
-    joint_gate = (None if linux or profiled or cold_summary is None or slow_count is None
+    joint_gate = (None if excluded or cold_summary is None
                   else numerically_passed and cold_summary["numeric_target_met"])
     return {"status": "linux_reference_verified" if linux else "owner_receipts_consistent_not_attestation",
             "build_receipt_sha256": build_sha, "seek_receipt_sha256": seek_sha,

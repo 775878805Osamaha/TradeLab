@@ -322,6 +322,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   void didUpdateWidget(covariant PineViewportGesturePane oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.seriesIdentity != widget.seriesIdentity) {
+      // Roll back an unfinished drag before discarding the old series.
+      // Otherwise _endGesture restores its pre-edit drawing list.
+      _interruptInput(notify: false);
       _drawings = const [];
       _clearDrawingHistory();
       _drawing = false;
@@ -343,6 +346,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _reset();
     }
     if (oldWidget.drawingWitness && !widget.drawingWitness) {
+      _interruptInput(notify: false);
       _drawing = false;
       _pending = null;
       _pendingSecond = null;
@@ -381,11 +385,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         );
         // An in-progress gesture or index-based inspection cannot continue
         // against a replaced ordinal window. Keep zoom and manual price scale.
-        _stopFling();
+        _interruptInput(notify: false);
         _inspection.value = null;
         _pending = null;
         _pendingSecond = null;
-        _endGesture();
       }
     } else if (!identical(widget.candles, oldWidget.candles)) {
       final older = oldWidget.candles;
@@ -418,14 +421,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   void _reset() {
+    // Flutter may continue delivering long-press updates for a pointer held
+    // across a rewind or symbol switch. Only a fresh contact may inspect.
+    _interruptInput(notify: false);
     _selectedDrawing = null;
-    _stopFling();
     _viewport = widget.initialViewport;
     _manualPrice = widget.witnessStyle?.initialPrice;
     _inspection.value = null;
     _pending = null;
     _pendingSecond = null;
-    _endGesture();
   }
 
   // Drag updates are reversible previews until the owning pointer is lifted.

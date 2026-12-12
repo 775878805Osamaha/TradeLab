@@ -65,7 +65,18 @@ void main() {
     }
 
     await tester.pumpWidget(pane(60));
+    final afterRewind = tester.renderObject<RenderCustomPaint>(crosshair);
+    expect(afterRewind.debugNeedsPaint, isFalse);
+    // Rewinding replaces the ordinal window, not Flutter's held recognizer.
+    // Continuing the old contact must not publish an inspection on new data.
+    await gesture.moveBy(const Offset(18, 11));
+    expect(afterRewind.debugNeedsPaint, isFalse);
     await gesture.up();
+    final fresh = await tester.startGesture(const Offset(180, 100));
+    await tester.pump(const Duration(milliseconds: 550));
+    await fresh.moveBy(const Offset(18, 11));
+    expect(afterRewind.debugNeedsPaint, isTrue);
+    await fresh.up();
     await tester.pump();
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());

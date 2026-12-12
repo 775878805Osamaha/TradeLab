@@ -184,6 +184,31 @@ class PrivateTermuxDeckTest(unittest.TestCase):
             paths[1].write_text(json.dumps(rows[1]), encoding="utf8")
             self.assertTrue(verify(*paths, manifest, tree, cold=cold)
                             ["original_arm64_latency_targets_met"])
+            for fixture in (build, seek):
+                fixture["intermediate_output_omitted"] = True
+            for file, row in zip(paths, rows):
+                file.write_text(json.dumps(row))
+            quiet_only = verify(*paths, manifest, tree, cold=cold, require_quiet_intermediate=True)
+            self.assertTrue(quiet_only["latency"]["numeric_targets_met"])
+            self.assertTrue(quiet_only["parity_passed"])
+            self.assertEqual(quiet_only["latency"]["performance_gate_exclusions"],
+                             ["experimental_quiet_intermediate"])
+            self.assertIsNone(quiet_only["latency"]["physical_android_performance_gate_passed"])
+            self.assertIsNone(quiet_only["original_arm64_latency_targets_met"])
+            del build["intermediate_output_omitted"]
+            paths[0].write_text(json.dumps(rows[0]))
+            with self.assertRaisesRegex(ValueError, "different intermediate output modes"):
+                verify(*paths, manifest, tree, cold=cold)
+            del seek["intermediate_output_omitted"]
+            tail = seek.pop("tail")
+            paths[1].write_text(json.dumps(rows[1]))
+            old_summary = verify(*paths, manifest, tree, cold=cold)
+            self.assertEqual(old_summary["latency"]["performance_gate_exclusions"],
+                             ["missing_slow_transition_count"])
+            self.assertIsNone(old_summary["latency"]["physical_android_performance_gate_passed"])
+            self.assertIsNone(old_summary["original_arm64_latency_targets_met"])
+            seek["tail"] = tail
+            paths[1].write_text(json.dumps(rows[1]))
             c["result"]["engine_and_seek_wall_seconds"] = 10
             cold.write_text(json.dumps(c))
             self.assertFalse(verify(*paths, manifest, tree, cold=cold)
