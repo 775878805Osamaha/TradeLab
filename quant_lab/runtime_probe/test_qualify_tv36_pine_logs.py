@@ -2,6 +2,7 @@ import csv
 import tempfile
 import unittest
 from pathlib import Path
+from .export_preview34_indicator_candidate import DAY_MS
 
 from .qualify_preview34_indicators import FIELDS
 from .qualify_tv36_pine_logs import normalize, qualify
