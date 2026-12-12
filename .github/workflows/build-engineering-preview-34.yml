@@ -1,4 +1,4 @@
-name: TradeLab Engineering Preview 34 ARM64
+name: TradeLab Engineering Preview 34 Stage 36 ARM64
 on:
   push:
     branches: [integration/ai-quant-lab]
@@ -24,7 +24,9 @@ jobs:
           set -euo pipefail
           marker=flutter_app/tool/engineering_preview/build-request-34.txt
           base="$(head -n 1 "$marker")"
+          test "$base" = "2e8b779705ac4ed6f0f241490f253994ad40659e"
           test "$base" = "$(git rev-parse HEAD^)"
+          test "$(git rev-parse HEAD^^{tree})" = "da43914c1d01d60434f4667d1fa99e1b7f8c23bc"
           grep -Fx 'engineering-preview34-arm64-only' "$marker"
           git diff-tree --no-commit-id --name-only -r HEAD | grep -Fx "$marker"
           git diff-tree --no-commit-id --name-only -r HEAD |
@@ -44,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           python -m unittest discover -p 'test_pine*.py' -v
-          python -m unittest -v replay_lab.test_full_context_ipc runtime_probe.test_forever_synthetic_stage35 runtime_probe.test_native runtime_probe.test_preview34_full_replay_host_gate runtime_probe.test_preview34_host_preflight
+          python -m unittest -v replay_lab.test_full_context_ipc runtime_probe.test_forever_synthetic_stage35 runtime_probe.test_native runtime_probe.test_preview34_full_replay_host_gate runtime_probe.test_preview34_host_preflight runtime_probe.test_qualify_tv36_pine_logs
       - name: Verify Preview Flutter journey and isolated IPC before packaging
         working-directory: flutter_app
         run: |
@@ -67,7 +69,11 @@ jobs:
             test/preview34_market_snapshot_test.dart test/preview34_glyph_test.dart \
             test/pine_stage34_drawing_scale_test.dart test/pine_gesture_inertia_lifecycle_test.dart \
             test/pine_source_transfer_stage34_test.dart test/pine_preview_diagnostics_test.dart \
-            test/pine_strategy_editor_stage34_test.dart test/pine_local_completion_test.dart
+            test/pine_strategy_editor_stage34_test.dart test/pine_local_completion_test.dart \
+            test/preview34_indicator_studies_test.dart test/preview34_indicator_library_test.dart \
+            test/preview34_live_candles_test.dart test/preview34_symbol_search_test.dart \
+            test/pine_code_editing_tools_test.dart test/preview34_chart_toolbar_test.dart \
+            test/preview34_operation_recovery_metrics_test.dart
           flutter test --reporter expanded \
             --dart-define="TRADELAB_SYNTH_REPLAY_STATE=$state" \
             --dart-define="TRADELAB_SYNTH_REPLAY_PYTHON=$(command -v python)" \
@@ -116,6 +122,42 @@ jobs:
           tar xzf "$RUNNER_TEMP/tl34-python.tar.gz" -C "$RUNNER_TEMP/tl34-python"
           bash flutter_app/tool/engineering_preview/compile_native.sh "$sdk/ndk/27.3.13750724" \
             "$RUNNER_TEMP/tl34-python/prefix" "$RUNNER_TEMP/tl34-native" --full-replay
+      - name: Apply Stage 36 identity only to the packaging checkout
+        run: |
+          set -euo pipefail
+          python - <<'IDENTITY'
+          from pathlib import Path
+
+          root = Path("flutter_app/tool/engineering_preview")
+          edits = {
+              root / "prepare.py": [
+                  ('FULL_REPLAY_ID = "com.tradelab.engineeringpreview34"',
+                   'FULL_REPLAY_ID = "com.tradelab.engineeringpreview34.stage36"'),
+                  ('FULL_REPLAY_LABEL = "TradeLab Engineering Preview 34"',
+                   'FULL_REPLAY_LABEL = "TradeLab Engineering Preview 34 — Stage 36"'),
+              ],
+              root / "PreviewFullReplayTransport.kt": [
+                  ('context.packageName != "com.tradelab.engineeringpreview34"',
+                   'context.packageName != "com.tradelab.engineeringpreview34.stage36"'),
+              ],
+              Path("quant_lab/runtime_probe/preview34_host_preflight.py"): [
+                  ('_ID = "com.tradelab.engineeringpreview34"',
+                   '_ID = "com.tradelab.engineeringpreview34.stage36"'),
+              ],
+          }
+          for file, replacements in edits.items():
+              source = file.read_text(encoding="utf-8")
+              for before, after in replacements:
+                  assert source.count(before) == 1, (file, before)
+                  source = source.replace(before, after)
+              file.write_text(source, encoding="utf-8")
+          IDENTITY
+          mapfile -t modified < <(git diff --name-only)
+          test "${#modified[@]}" -eq 3
+          printf '%s\n' "${modified[@]}" | grep -Fx 'flutter_app/tool/engineering_preview/PreviewFullReplayTransport.kt'
+          printf '%s\n' "${modified[@]}" | grep -Fx 'flutter_app/tool/engineering_preview/prepare.py'
+          printf '%s\n' "${modified[@]}" | grep -Fx 'quant_lab/runtime_probe/preview34_host_preflight.py'
+          git diff --check
       - name: Generate and verify the independent Preview 34 host
         run: |
           set -euo pipefail
@@ -132,21 +174,22 @@ jobs:
           flutter build apk --profile --target-platform android-arm64 --split-per-abi \
             --target lib/engineering_preview/main_preview34.dart \
             --dart-define=TRADELAB_SYNTH_REPLAY_ANDROID=true \
-            --build-name 0.34.0 --build-number "$GITHUB_RUN_NUMBER"
+            --dart-define=TRADELAB_PREVIEW_34_LIVE_SPOT=true \
+            --build-name 0.34.36 --build-number "$GITHUB_RUN_NUMBER"
       - name: Verify APK signature, identity, Android 13 API support and runtime
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/TradeLab-Preview34"
           sdk="$ANDROID_HOME/build-tools/35.0.0"
-          name=TradeLab-Engineering-Preview-34-arm64.apk
+          name=TradeLab-Engineering-Preview-34-Stage36-arm64.apk
           cp "flutter_app/build/app/outputs/flutter-apk/app-arm64-v8a-profile.apk" "$out/$name"
           cd "$out"
           "$sdk/apksigner" verify --verbose --print-certs --min-sdk-version 33 "$name" | tee signing.txt
           "$sdk/aapt" dump badging "$name" | tee badging.txt
           # Flutter's split-per-ABI output adds 2 * 1000 for arm64-v8a.
           version_code=$((2000 + GITHUB_RUN_NUMBER))
-          grep -F "package: name='com.tradelab.engineeringpreview34' versionCode='$version_code' versionName='0.34.0'" badging.txt
-          grep -Fx "application-label:'TradeLab Engineering Preview 34'" badging.txt
+          grep -F "package: name='com.tradelab.engineeringpreview34.stage36' versionCode='$version_code' versionName='0.34.36'" badging.txt
+          grep -Fx "application-label:'TradeLab Engineering Preview 34 — Stage 36'" badging.txt
           grep -Fx "sdkVersion:'24'" badging.txt
           grep -Ex "native-code: 'arm64-v8a'[[:space:]]*" badging.txt
           "$sdk/aapt" dump xmltree "$name" AndroidManifest.xml > manifest.txt
@@ -189,13 +232,13 @@ jobs:
           PY
           sha256sum "$name" | tee "$name.sha256"
           {
-            printf 'commit=%s\nsource_commit=%s\nversion=0.34.0\nbuild=%s\nandroid_version_code=%s\nrun=%s\napplication_id=com.tradelab.engineeringpreview34\nabi=arm64-v8a\nmode=profile\nandroid_device_launched=false\n' \
+            printf 'commit=%s\nsource_commit=%s\nversion=0.34.36\nbuild=%s\nandroid_version_code=%s\nrun=%s\napplication_id=com.tradelab.engineeringpreview34.stage36\nabi=arm64-v8a\nmode=profile\nandroid_device_launched=false\n' \
               "$GITHUB_SHA" "$(head -n 1 "$GITHUB_WORKSPACE/flutter_app/tool/engineering_preview/build-request-34.txt")" "$GITHUB_RUN_NUMBER" "$version_code" "$GITHUB_RUN_ID"
             flutter --version
           } | tee build.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: TradeLab-Engineering-Preview-34-ARM64
+          name: TradeLab-Engineering-Preview-34-Stage36-ARM64
           path: ${{ runner.temp }}/TradeLab-Preview34
           if-no-files-found: error
           retention-days: 14
