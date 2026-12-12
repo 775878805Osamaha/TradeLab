@@ -119,7 +119,6 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   String? _error;
   bool _transferringSource = false;
   bool _exitPanelOpen = false;
-  bool _renderedDirty = false;
 
   bool get _dirty {
     final initial = widget.initial;
@@ -143,23 +142,23 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   void initState() {
     super.initState();
     _source.addListener(_onDraftChanged);
-    _title.addListener(_onDraftChanged);
   }
 
   void _onDraftChanged() {
     final staleDiagnostic =
         _diagnostic != null && _source.text != widget.initial?.source;
-    // The editor owns repainting each keystroke. Refresh the page only when
-    // the pop guard changes or the original diagnostic no longer applies.
-    if (staleDiagnostic || _dirty != _renderedDirty) {
-      setState(() {
-        if (staleDiagnostic) _diagnostic = null;
-      });
-    }
+    // The editor owns repainting each keystroke. The exit guard reads
+    // live controller values and never waits for a scheduled frame.
+    if (staleDiagnostic) setState(() => _diagnostic = null);
   }
 
   Future<void> _confirmExit() async {
-    if (_exitPanelOpen || !mounted || !_dirty) return;
+    if (_exitPanelOpen || !mounted ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    if (!_dirty) {
+      Navigator.of(context).pop();
+      return;
+    }
     _exitPanelOpen = true;
     try {
       final action = await showPreviewPanel<_PineDraftExit>(
@@ -640,7 +639,6 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   Widget build(BuildContext context) {
     final palette = Theme.of(context).colorScheme;
     String l(String ar, String en) => previewLabel(context, ar, en);
-    _renderedDirty = _dirty;
     final page = Scaffold(
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(52),
@@ -656,7 +654,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                 PreviewAction(
                     label: l('رجوع', 'Back'),
                     icon: Icons.close,
-                    onPressed: () => Navigator.maybePop(context)),
+                    onPressed: _confirmExit),
                 Expanded(
                     child: ValueListenableBuilder(
                   valueListenable: _title,
@@ -753,7 +751,9 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
       ),
     );
     return PopScope<PineWorkspaceScript>(
-      canPop: !_renderedDirty,
+      // Android Back can arrive in the same turn as an IME edit. Reading
+      // a value captured by build() can discard unsaved text in that gap.
+      canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (!didPop) await _confirmExit();
       },
@@ -764,7 +764,6 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   @override
   void dispose() {
     _source.removeListener(_onDraftChanged);
-    _title.removeListener(_onDraftChanged);
     _source.dispose();
     _title.dispose();
     super.dispose();
