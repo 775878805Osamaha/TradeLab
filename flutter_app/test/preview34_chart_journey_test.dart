@@ -9,6 +9,8 @@ import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/main_preview33.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_closed_candles.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_indicator_studies.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
@@ -64,7 +66,7 @@ void main() {
 
   test('market boundary excludes gold from the Binance HTTP transport', () async {
     var requests = 0;
-    final api = MarketApi(client: MockClient((request) async {
+    final api = Preview34ClosedCandles(client: MockClient((request) async {
       requests++;
       fail('Unexpected market HTTP request');
     }));
@@ -254,6 +256,43 @@ plot(ta.ema(close,20), "Trend", color=color.red)
       expect(chart.lanes.single.error, isNull);
       expect(chart.lanes.single.run!.result.events.length, 80);
       expect(File('${workspace.path}/editor.json').existsSync(), isTrue);
+      await tester.tap(find.byKey(const Key('preview34-pine')));
+      await _waitFor(tester, () =>
+          find.byKey(const Key('preview34-indicator-library')).evaluate().isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 320));
+      await tester.tap(find.byKey(const Key('preview34-indicator-library')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('preview34-indicator-ema')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('preview34-indicator-input-Length')), '9');
+      await tester.tap(find.byKey(const Key('preview34-indicator-add')));
+      await _waitFor(tester, () {
+        final rendered = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+        return rendered.lanes.any((lane) => lane.script.id == 'preview_builtin_ema' &&
+            lane.run?.result.events.length == 80);
+      });
+      final builtIn = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+          .lanes.singleWhere((lane) => lane.script.id == 'preview_builtin_ema');
+      expect(builtIn.script.inputs['Length'], 9);
+      expect(builtIn.error, isNull);
+      await tester.tap(find.byKey(const Key('preview34-pine')));
+      await _waitFor(tester, () =>
+          find.byKey(const Key('preview34-indicator-library')).evaluate().isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 320));
+      await tester.tap(find.byKey(const Key('preview34-indicator-library')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'RSI');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('preview34-indicator-rsi')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('preview34-indicator-add')));
+      final pane = find.byType(Preview34StudyPane);
+      await _waitFor(tester, () => pane.evaluate().isNotEmpty &&
+          tester.widget<Preview34StudyPane>(pane).studies.single.rows.length == 80);
+      expect(tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+          .lanes.any((lane) => lane.script.id == 'preview_builtin_rsi'), isFalse);
+
+
       await tester.tap(find.byKey(const Key('preview34-replay')));
       await tester.pump();
       expect(find.text('60/80'), findsNothing);
@@ -262,9 +301,12 @@ plot(ta.ema(close,20), "Trend", color=color.red)
         find.byType(PineWorkspaceChart),
       );
       expect(replay.playback!.cursor, 60);
+      expect(replay.hiddenReplayPlotKeys, contains('preview_builtin_rsi'));
+      expect(tester.widget<Preview34StudyPane>(pane).studies.single.rows.single.bar, 59);
       expect(replay.fillAvailableSpace, isTrue);
       await tester.tap(find.byKey(const Key('preview34-replay-previous')));
       await _waitFor(tester, () => find.text('59/80').evaluate().isNotEmpty);
+      expect(tester.widget<Preview34StudyPane>(pane).studies.single.rows.single.bar, 58);
       await tester.tap(find.byKey(const Key('preview34-replay')));
       await _waitFor(tester, () => find.text('59/80').evaluate().isEmpty);
       expect(tester.takeException(), isNull);

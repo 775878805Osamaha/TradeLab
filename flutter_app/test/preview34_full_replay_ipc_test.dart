@@ -22,6 +22,43 @@ void main() {
         'PreviewReplayFailure(workerBootstrap)');
   });
 
+  test('preflight distinguishes fixed install gates without echoing inputs',
+      () {
+    expect(PreviewReplayStage.androidPreflightFailure('ready'), isNull);
+    for (final (wire, expected) in [
+      ('channel_closed', PreviewReplayStage.channelClosed),
+      ('app_identity', PreviewReplayStage.appIdentity),
+      ('android_api', PreviewReplayStage.androidApi),
+      ('android_abi', PreviewReplayStage.androidAbi),
+      ('packaged_jni', PreviewReplayStage.packagedJni),
+      ('service_manifest', PreviewReplayStage.serviceManifest),
+    ]) {
+      expect(PreviewReplayStage.androidPreflightFailure(wire), expected);
+      expect(PreviewReplayStage.fromAndroid(wire), expected);
+    }
+    expect(PreviewReplayStage.androidPreflightFailure({'ready': true}),
+        PreviewReplayStage.availability);
+    expect(PreviewReplayStage.androidPreflightFailure('/private/device/lib'),
+        PreviewReplayStage.availability);
+    expect(PreviewReplayStage.fromAndroid('ready'),
+        PreviewReplayStage.workerBootstrap);
+  });
+
+  test('only an operation cancellation has the fixed cancelled stage', () {
+    expect(
+        PreviewReplayStage.rejectedRequest(
+            PreviewReplayStage.indexPrepare, 'cancelled'),
+        PreviewReplayStage.cancelled);
+    expect(
+        PreviewReplayStage.rejectedRequest(
+            PreviewReplayStage.sessionOpen, 'cancelled'),
+        PreviewReplayStage.sessionOpen);
+    expect(
+        PreviewReplayStage.rejectedRequest(
+            PreviewReplayStage.seek, 'untrusted diagnostic'),
+        PreviewReplayStage.seek);
+  });
+
   test('bounded projection refuses a mislabeled cursor, NaN and future bars',
       () {
     Map<String, dynamic> at(int cursor, int first, {num price = 100}) => {
@@ -80,6 +117,11 @@ void main() {
 
     const seek = Key('preview34-full-context-seek');
     await until(() => find.byKey(seek).evaluate().isNotEmpty);
+    // The host subprocess is not an Android process sample source.
+    expect(
+      find.byKey(const Key('preview34-full-context-worker-pss')),
+      findsNothing,
+    );
     final slider = find.byKey(const Key('preview34-full-context-position'));
     await until(() => tester.widget<Slider>(slider).onChanged != null);
     tester.widget<Slider>(slider).onChanged!(129);

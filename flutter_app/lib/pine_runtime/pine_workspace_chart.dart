@@ -23,12 +23,14 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.drawingWitness = false,
     this.fullWitnessLabel,
     this.closeLine = false,
-  })  : playback = null,
+  })  : hiddenReplayPlotKeys = const {},
+        playback = null,
         supplied = const [];
   const PineWorkspaceChart.replay({
     super.key,
     required this.playback,
     required this.supplied,
+    this.hiddenReplayPlotKeys = const {},
     this.fillAvailableSpace = false,
     this.navigationWitness = false,
     this.drawingWitness = false,
@@ -52,6 +54,10 @@ final class PineWorkspaceChart extends StatelessWidget {
   final List<PineWorkspaceLane> lanes;
   final PineReplayPlaybackFrame? playback;
   final List<PineChartCandle> supplied;
+
+  /// Optional isolated studies consume these same authenticated results in
+  /// their own units. All pre-existing chart callers leave the set empty.
+  final Set<String> hiddenReplayPlotKeys;
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +84,7 @@ final class PineWorkspaceChart extends StatelessWidget {
       } on FormatException {
         return const Text('لا يطابق موضع Replay بيانات الشارت');
       }
-      scriptKeys = replay.drawings.keys.toList(growable: false);
+      scriptKeys = replay.drawings.keys.where((key) => !hiddenReplayPlotKeys.contains(key)).toList(growable: false);
     } else if (runs.isEmpty) {
       if (historicalCandles.isEmpty) return const SizedBox.shrink();
       try {

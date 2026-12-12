@@ -12,6 +12,12 @@ import '../pine_runtime/pine_chart_adapter.dart';
 /// worker response to text: only these public stage codes can reach the pane.
 enum PreviewReplayStage {
   availability,
+  channelClosed,
+  appIdentity,
+  androidApi,
+  androidAbi,
+  packagedJni,
+  serviceManifest,
   workerAdmission,
   workerPipes,
   runtimeInstall,
@@ -30,8 +36,21 @@ enum PreviewReplayStage {
   indexPrepare,
   indexAudit,
   seek,
+  cancelled,
   otherOperation,
   workerTransport;
+
+  static PreviewReplayStage? androidPreflightFailure(Object? value) =>
+      switch (value) {
+        'ready' => null,
+        'channel_closed' => channelClosed,
+        'app_identity' => appIdentity,
+        'android_api' => androidApi,
+        'android_abi' => androidAbi,
+        'packaged_jni' => packagedJni,
+        'service_manifest' => serviceManifest,
+        _ => availability,
+      };
 
   static PreviewReplayStage fromAndroid(Object? details) => switch (details) {
         'worker_admission' => workerAdmission,
@@ -47,8 +66,26 @@ enum PreviewReplayStage {
         'python_init' => pythonInit,
         'python_import' => pythonImport,
         'worker_workspace' => workerWorkspace,
-        _ => workerBootstrap,
+        _ => _fallbackStartup(details),
       };
+
+  static PreviewReplayStage _fallbackStartup(Object? details) {
+    final preflight = androidPreflightFailure(details);
+    // A launch error may repeat an earlier gate failure after preflight
+    // reported ready. Never interpret an error detail as launch success.
+    return preflight == null || preflight == availability
+        ? workerBootstrap
+        : preflight;
+  }
+
+  static PreviewReplayStage rejectedRequest(
+      PreviewReplayStage operation, Object? wireError) {
+    return wireError == 'cancelled' &&
+            (operation == indexPrepare || operation == indexAudit ||
+                operation == seek)
+        ? cancelled
+        : operation;
+  }
 
   static PreviewReplayStage forOperation(String op) => switch (op) {
         'open' => sessionOpen,
@@ -177,7 +214,9 @@ final class PreviewFullReplayClient {
         if (reply['ok'] == true) {
           request.response.complete(reply['result'] as Map<String, dynamic>);
         } else {
-          request.response.completeError(PreviewReplayFailure(request.stage));
+          request.response.completeError(PreviewReplayFailure(
+              PreviewReplayStage.rejectedRequest(
+                  request.stage, reply['error'])));
         }
       }
     } on Object {
@@ -294,6 +333,15 @@ final class PreviewFullReplayClient {
     rejectedBookmark = false;
   }
 
+  bool get canSampleWorkerPss => _wire is _AndroidReplayWire && !_dead;
+
+  /// An explicit one-shot read of the dedicated Android worker only; no
+  /// sampling starts automatically or during a normal Replay operation.
+  Future<int?> sampleWorkerPssKib() async {
+    final wire = _wire;
+    return wire is _AndroidReplayWire && !_dead ? wire.samplePssKib() : null;
+  }
+
   Future<void> dispose() => _disposing ??= _dispose();
 
   Future<void> _dispose() async {
@@ -350,16 +398,16 @@ final class _AndroidReplayWire implements _ReplayWire {
   bool _closed = false;
 
   static Future<_AndroidReplayWire> launch() async {
+    final Object? preflight;
     try {
-      final available = await _channel
-          .invokeMethod<bool>('available')
+      preflight = await _channel
+          .invokeMethod<Object>('preflight')
           .timeout(const Duration(seconds: 2));
-      if (available != true) {
-        throw const PreviewReplayFailure(PreviewReplayStage.availability);
-      }
     } on Object {
       throw const PreviewReplayFailure(PreviewReplayStage.availability);
     }
+    final stage = PreviewReplayStage.androidPreflightFailure(preflight);
+    if (stage != null) throw PreviewReplayFailure(stage);
     final String? generation;
     try {
       generation = await _channel
@@ -396,6 +444,20 @@ final class _AndroidReplayWire implements _ReplayWire {
   @override
   Future<void> send(String line) => _channel
       .invokeMethod<void>('send', {'generation': generation, 'line': line});
+
+  Future<int?> samplePssKib() async {
+    if (_closed) return null;
+    try {
+      final value = await _channel
+          .invokeMethod<int>('sampleWorkerPss', generation)
+          .timeout(const Duration(seconds: 2));
+      return !_closed && value != null && value > 0 && value <= 16 * 1024 * 1024
+          ? value
+          : null;
+    } on Object {
+      return null;
+    }
+  }
 
   @override
   Future<void> close() async {

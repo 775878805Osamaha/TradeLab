@@ -97,4 +97,80 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  for (final direction in const [-1.0, 1.0]) {
+    testWidgets(
+      'fling stops scheduling once the $direction chart edge clamps',
+      (tester) async {
+        final binding = tester.binding;
+        binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        const width = 400.0;
+        const count = 320;
+        const plotWidth = width - PineViewportGesturePane.priceWidth;
+        final candles = List<TradeCandle>.filled(
+          count,
+          const TradeCandle(125, 140, 110, 127),
+        );
+        final edge = const ChartViewport(barWidth: 12, rightMarginBars: 2).pan(
+          deltaX: direction * 1000000,
+          plotWidth: plotWidth,
+          candleCount: count,
+        );
+        final initial = edge.pan(
+          deltaX: -direction * 120,
+          plotWidth: plotWidth,
+          candleCount: count,
+        );
+        late ChartViewport viewport;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: width,
+                height: 420,
+                child: PineViewportGesturePane(
+                  initialViewport: initial,
+                  candles: candles,
+                  witnessStyle: const PineViewportWitnessStyle(fling: true),
+                  plot: (v, _, _) {
+                    viewport = v;
+                    return const SizedBox.expand();
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+
+        Future<void> flick() async {
+          final gesture = await tester.startGesture(const Offset(170, 140));
+          for (var i = 1; i <= 4; i++) {
+            final point = Offset(170 + direction * 24 * i, 140);
+            await gesture.moveTo(
+              point,
+              timeStamp: Duration(milliseconds: 9 * i),
+            );
+            await tester.pump(const Duration(milliseconds: 9));
+          }
+          await gesture.up(timeStamp: const Duration(milliseconds: 40));
+          await tester.pump();
+        }
+
+        await flick();
+        expect(viewport, isNot(edge));
+        for (var i = 0; i < 12 && viewport != edge; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        expect(viewport, edge);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(binding.hasScheduledFrame, isFalse);
+        // Swiping farther at the same bound leaves no inertial work to start.
+        await flick();
+        expect(viewport, edge);
+        expect(binding.hasScheduledFrame, isFalse);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 }

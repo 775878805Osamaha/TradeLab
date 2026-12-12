@@ -1,0 +1,218 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+
+import '../data/market_api.dart';
+import '../data/tradelab_data.dart';
+
+const preview34Timeframes = <String, int>{
+  '1m': 1,
+  '3m': 3,
+  '5m': 5,
+  '15m': 15,
+  '30m': 30,
+  '1h': 60,
+  '4h': 240,
+  '1D': 1440,
+};
+
+/// Closed historical snapshot for the isolated chart, never a live quote.
+final class Preview34ClosedCandles {
+  Preview34ClosedCandles({
+    http.Client? client,
+    DateTime Function()? clock,
+    this.timeout = const Duration(seconds: 20),
+  })  : _client = client ?? http.Client(),
+        _clock = clock ?? DateTime.now;
+
+  final http.Client _client;
+  final DateTime Function() _clock;
+  final Duration timeout;
+
+  static const _limit = 256;
+  static const _bytesLimit = 128 * 1024;
+
+  Completer<void>? _active;
+  bool _closed = false;
+
+  void cancel() {
+    final active = _active;
+    _active = null;
+    if (active != null && !active.isCompleted) active.complete();
+  }
+
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    cancel();
+    _client.close();
+  }
+
+  Future<List<MarketBar>> load(TradeSymbol symbol, String interval) async {
+    final minutes = preview34Timeframes[interval];
+    if (symbol.source != TradeSource.binance ||
+        symbol.kind != InstrumentKind.crypto ||
+        !const {'BTCUSDT', 'ETHUSDT'}.contains(symbol.code) ||
+        minutes == null) {
+      throw const MarketDataException('السوق غير متاح في المسار المعزول.');
+    }
+    if (_closed) throw StateError('Preview candle transport is closed');
+    cancel();
+    final active = _active = Completer<void>();
+    try {
+      // Pin the last known closed boundary at request start. This avoids
+      // asking for (or accidentally accepting) the developing candle.
+      final duration = minutes * 60000;
+      final start = _clock().millisecondsSinceEpoch;
+      final boundary = (start ~/ duration) * duration;
+      if (boundary <= 0) throw const FormatException('Candle clock invalid');
+      final request = http.AbortableRequest(
+        'GET',
+        Uri.https('api.binance.com', '/api/v3/klines', {
+          'symbol': symbol.code,
+          'interval': interval == '1D' ? '1d' : interval,
+          'limit': '$_limit',
+          'endTime': '${boundary - 1}',
+        }),
+        abortTrigger: active.future,
+      )
+        ..followRedirects = false
+        ..headers['accept'] = 'application/json'
+        ..headers['cache-control'] = 'no-cache';
+      final result = await Future.any([
+        _read(request, active, duration, boundary),
+        active.future.then<List<MarketBar>>(
+          (_) => throw StateError('Preview candle request cancelled'),
+        ),
+      ]).timeout(timeout);
+      _requireCurrent(active);
+      return result;
+    } finally {
+      if (identical(_active, active)) cancel();
+    }
+  }
+
+  void _requireCurrent(Completer<void> active) {
+    if (!identical(active, _active)) {
+      throw StateError('Preview candle request superseded');
+    }
+  }
+
+  Future<List<MarketBar>> _read(
+    http.AbortableRequest request,
+    Completer<void> active,
+    int duration,
+    int boundary,
+  ) async {
+    final response = await _client.send(request);
+    final stream = response.stream;
+    if (!identical(active, _active) ||
+        response.statusCode != 200 ||
+        (response.contentLength ?? 0) > _bytesLimit) {
+      await stream.listen(null).cancel();
+      _requireCurrent(active);
+      throw const MarketDataException('تعذر تحميل شموع Binance.');
+    }
+    // The kline closeTime is scheduled, not an exchange final flag. A
+    // phone clock ahead of the provider must not make its live candle look
+    // closed. Require a response-time witness from this fixed HTTPS route.
+    final date = response.headers['date'];
+    int? providerTime;
+    if (date != null && date.length == 29) {
+      try {
+        providerTime = HttpDate.parse(date).millisecondsSinceEpoch;
+      } on FormatException {
+        // Untrusted/missing clock witnesses cannot authorize a snapshot.
+      } on HttpException {
+        // Same for an HTTP-date parsing failure.
+      }
+    }
+    if (providerTime == null ||
+        providerTime < boundary ||
+        providerTime - boundary >= duration) {
+      await stream.listen(null).cancel();
+      throw const FormatException('No matching provider clock witness');
+    }
+    final bytes = <int>[];
+    final body = StreamIterator(stream);
+    unawaited(active.future.then((_) => body.cancel()).catchError((
+          Object _,
+          StackTrace __,
+        ) {}));
+    try {
+      while (await body.moveNext()) {
+        _requireCurrent(active);
+        final chunk = body.current;
+        if (bytes.length + chunk.length > _bytesLimit) {
+          throw const FormatException('Candle response too large');
+        }
+        bytes.addAll(chunk);
+      }
+    } finally {
+      await body.cancel();
+    }
+    _requireCurrent(active);
+    final end = _clock().millisecondsSinceEpoch;
+    if (end < boundary || end - boundary >= duration) {
+      // An interval rollover makes even a previously valid snapshot stale for
+      // this chart. An explicit refresh will obtain the new closed horizon.
+      throw const FormatException('Candle boundary changed during request');
+    }
+    return _decode(jsonDecode(utf8.decode(bytes)), duration, boundary);
+  }
+
+  static List<MarketBar> _decode(Object? data, int duration, int boundary) {
+    if (data is! List || data.isEmpty || data.length > _limit) {
+      throw const FormatException('Invalid candle batch size');
+    }
+    final bars = <MarketBar>[];
+    int? previous;
+    for (final row in data) {
+      if (row is! List ||
+          row.length != 12 ||
+          row[0] is! int ||
+          row[6] is! int) {
+        throw const FormatException('Invalid Binance candle shape');
+      }
+      final open = row[0] as int;
+      final close = row[6] as int;
+      final prior = previous;
+      if (open < 0 ||
+          open >= boundary ||
+          open % duration != 0 ||
+          close != open + duration - 1 ||
+          (prior != null && open - prior != duration)) {
+        throw const FormatException('Non-contiguous or unclosed candles');
+      }
+      double parse(int index) {
+        final raw = row[index];
+        final value = raw is String ? double.tryParse(raw) : null;
+        if (value == null || !value.isFinite || value < 0) {
+          throw const FormatException('Invalid candle number');
+        }
+        return value;
+      }
+
+      bars.add(
+        MarketBar(
+          open,
+          TradeCandle(
+            parse(1),
+            parse(2),
+            parse(3),
+            parse(4),
+            sourceVolume: parse(5),
+          ),
+        ),
+      );
+      previous = open;
+    }
+    if (bars.last.timestamp != boundary - duration) {
+      throw const FormatException('Latest closed candle missing');
+    }
+    validateBars(bars);
+    return List.unmodifiable(bars);
+  }
+}

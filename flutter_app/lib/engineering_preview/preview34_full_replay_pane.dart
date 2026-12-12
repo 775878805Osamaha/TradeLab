@@ -24,6 +24,8 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   bool _busy = false, _failed = false, _cancelled = false, _verified = false;
   bool _lost = false, _saveFailed = false;
   PreviewReplayStage? _failureStage;
+  bool _pssPending = false, _pssRequested = false;
+  int? _workerPssKib;
 
   @override
   void initState() {
@@ -120,6 +122,9 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     _cursor = 0;
     _verified = false;
     _busy = false;
+    _pssPending = false;
+    _pssRequested = false;
+    _workerPssKib = null;
   }
 
   Future<void> _restart(int generation) async {
@@ -156,6 +161,22 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
         if (_current(generation)) setState(() => _saveFailed = true);
       }
     }
+  }
+
+  Future<void> _sampleWorkerPss() async {
+    final client = _client;
+    if (client == null || !client.canSampleWorkerPss || _pssPending) return;
+    setState(() {
+      _pssRequested = true;
+      _pssPending = true;
+      _workerPssKib = null;
+    });
+    final value = await client.sampleWorkerPssKib();
+    if (!mounted || !identical(_client, client) || client.isClosed) return;
+    setState(() {
+      _pssPending = false;
+      _workerPssKib = value;
+    });
   }
 
   Future<void> _cancel() async {
@@ -246,6 +267,22 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
         if (_saveFailed)
           Text(l('الموضع صالح للعرض، لكن تعذر حفظه.',
               'Position is valid but was not saved.')),
+        if (_client?.canSampleWorkerPss == true)
+          PreviewAction(
+            key: const Key('preview34-full-context-worker-pss'),
+            label: l('قياس PSS للعامل مرة واحدة', 'Sample worker PSS once'),
+            showLabel: true,
+            onPressed: _pssPending ? null : () => unawaited(_sampleWorkerPss()),
+          ),
+        if (_pssRequested)
+          Text(
+            _pssPending
+                ? l('جارٍ قياس العامل…', 'Sampling worker…')
+                : _workerPssKib == null
+                    ? l('قياس العامل غير متاح', 'Worker sample unavailable')
+                    : l('PSS للعامل: $_workerPssKib KiB (عينة واحدة)',
+                        'Worker PSS: $_workerPssKib KiB (one sample)'),
+          ),
         if (_client != null)
           Row(children: [
             Expanded(

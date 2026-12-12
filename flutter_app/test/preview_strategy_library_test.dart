@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_private_strategy_panel.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_strategy_library.dart';
 
 Map<String, Object?> fixture({
@@ -8,24 +10,25 @@ Map<String, Object?> fixture({
   String source = 'strategy("demo")',
   int seconds = 60,
   bool emptyFeed = false,
-}) => {
-  'schema': 1,
-  'symbol': 'TEST:SYMBOL',
-  'timeframe': '1',
-  'rows': [
-    [0, 60000, 1, 2, 0, 1, 4],
-  ],
-  'script': {'id': id, 'kind': kind, 'source': source},
-  'feeds': [
+}) =>
     {
-      'symbol': 'TEST:PEER',
+      'schema': 1,
+      'symbol': 'TEST:SYMBOL',
       'timeframe': '1',
       'rows': [
-        if (!emptyFeed) [0, seconds * 1000, 1, 2, 0, 1, 4],
+        [0, 60000, 1, 2, 0, 1, 4],
       ],
-    },
-  ],
-};
+      'script': {'id': id, 'kind': kind, 'source': source},
+      'feeds': [
+        {
+          'symbol': 'TEST:PEER',
+          'timeframe': '1',
+          'rows': [
+            if (!emptyFeed) [0, seconds * 1000, 1, 2, 0, 1, 4],
+          ],
+        },
+      ],
+    };
 
 void main() {
   test('choice does not authenticate or silently normalize data', () {
@@ -75,5 +78,49 @@ void main() {
     expect(chosen, isNull);
     await tester.tap(find.text('Fractal'));
     expect(chosen, PreviewPrivateStrategy.fractal);
+  });
+  test('the decoded restricted private input retains its historical source',
+      () {
+    final data = fixture();
+    final script = data['script']! as Map<String, Object?>;
+    script.addAll({
+      'title': 'Synthetic receipt fixture',
+      'enabled': true,
+      'inputs': <String, Object>{},
+    });
+    expect(inspectPreviewStrategyFixture(data, PreviewPrivateStrategy.ahv10),
+        PreviewStrategyIntake.admittedForPreview);
+    final decoded = PreviewFixture.fromJson(data);
+    expect(decoded.symbol, 'TEST:SYMBOL');
+    expect(decoded.previewCandles.single.closeUtcMs, 60000);
+    expect(decoded.script!.title, 'Synthetic receipt fixture');
+    expect(decoded.script!.source, 'strategy("demo")');
+    expect(decoded.feeds.single.symbol, 'TEST:PEER');
+  });
+
+  testWidgets('isolated library is owned chrome and a deliberate file choice',
+      (tester) async {
+    PreviewPrivateStrategy? selected;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+            builder: (context) => TextButton(
+                  onPressed: () async {
+                    selected = await choosePreview34PrivateStrategy(context);
+                  },
+                  child: const Text('Open'),
+                )),
+      ),
+    ));
+    final open = find.text('Open');
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('preview34-panel-frame')), findsOneWidget);
+    expect(find.byType(ListTile), findsNothing);
+    expect(selected, isNull);
+    await tester.tap(find.byKey(const ValueKey('preview34-open-local-ahv10')));
+    await tester.pumpAndSettle();
+    expect(selected, PreviewPrivateStrategy.ahv10);
+    expect(find.byKey(const ValueKey('preview34-panel-frame')), findsNothing);
   });
 }

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../data/market_api.dart';
 import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_models.dart';
 import '../pine_runtime/pine_embedded_index_report.dart';
@@ -14,13 +13,17 @@ import '../pine_runtime/pine_workspace_chart.dart';
 import '../pine_runtime/pine_strategy_editor.dart';
 import 'preview_fixture.dart';
 import 'preview34_session.dart';
+import 'preview34_closed_candles.dart' show Preview34ClosedCandles;
 import 'preview34_strategy_results.dart';
 import 'preview_operation_metrics.dart';
-import 'preview_strategy_library.dart';
+import 'preview_strategy_intake.dart';
+import 'preview34_private_strategy_panel.dart';
 import 'preview34_ui.dart';
 import 'preview34_symbol_picker.dart';
 import 'preview34_full_replay_ipc.dart';
 import 'preview34_full_replay_pane.dart';
+import 'preview34_indicator_library.dart';
+import 'preview34_indicator_studies.dart';
 
 typedef PreviewMarketLoader = Future<PreviewFixture> Function(
   TradeSymbol,
@@ -67,7 +70,7 @@ enum _PreviewMarketIssue { ctraderDisabled, binanceUnavailable }
 
 class _Preview34ChartState extends State<Preview34ChartScreen>
     with WidgetsBindingObserver {
-  final _api = MarketApi();
+  final _api = Preview34ClosedCandles();
   final _metrics = PreviewOperationMetrics();
   TradeSymbol _symbol = tradeSymbols.firstWhere(
     (item) => item.code == 'BTCUSDT',
@@ -113,6 +116,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
     if (oldWidget.active && !widget.active) {
       _context++;
+      _api.cancel();
       _invalidate();
       _loading = false;
       _fullSynthetic = false;
@@ -173,6 +177,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   Future<void> _market([TradeSymbol? requested]) async {
     final stamp = ++_context;
+    _api.cancel();
     final symbol = requested ?? _symbol;
     final interval = _interval;
     // All callers, including tab reactivation and returning from synthetic
@@ -329,6 +334,46 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
   }
 
+  Future<void> _openBuiltInIndicators() async {
+    final workspace = _workspace;
+    if (workspace == null || !widget.active || _saving ||
+        _fixture?.script != null || _replay != null) return;
+    final stamp = _context;
+    final selected = await showPreviewPanel<PineWorkspaceScript>(
+      context,
+      previewLabel(context, 'مكتبة المؤشرات', 'Indicator library'),
+      Preview34IndicatorLibrary(workspace: workspace),
+    );
+    if (selected == null || !_current(stamp) || !widget.active || _saving ||
+        _fixture?.script != null || _replay != null) return;
+    // An editor visit can retain the managed ID but change its source.
+    // An old library sheet may never overwrite such a user script.
+    final current = _workspace!;
+    var updated = selected;
+    for (final script in current.scripts) {
+      if (script.id != selected.id) continue;
+      if (script.source != selected.source || script.kind != selected.kind ||
+          script.inputs.keys.any((key) => !selected.inputs.containsKey(key))) {
+        return;
+      }
+      // Library settings deliberately alter only the generated parameters and
+      // enable the lane. A user-assigned name is independent.
+      updated = PineWorkspaceScript(
+        id: selected.id, title: script.title, kind: selected.kind,
+        source: selected.source, enabled: selected.enabled, inputs: selected.inputs,
+      );
+    }
+    try {
+      await _store(current.upsert(updated));
+    } on ArgumentError {
+      if (mounted) {
+        setState(() => _status = previewLabel(context,
+            'بلغت حد السكربتات؛ عطّل مسارًا قبل إضافة مؤشر.',
+            'Workspace limit reached; disable a lane before adding an indicator.'));
+      }
+    }
+  }
+
   Future<void> _openScripts() async {
     if (_saving) return;
     setState(() => _saving = true);
@@ -359,6 +404,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       Builder(
         builder: (sheet) => Column(
           children: [
+            if (_fixture?.script == null && _replay == null)
+              PreviewRow(
+                key: const Key('preview34-indicator-library'),
+                title: previewLabel(sheet, 'مكتبة المؤشرات', 'Indicator library'),
+                onTap: () => Navigator.pop(sheet, 'built-in-indicators'),
+              ),
             PreviewRow(
               key: const Key('preview34-add-pine'),
               title: previewLabel(sheet, 'سكربت جديد', 'New script'),
@@ -410,7 +461,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       ),
     );
     if (!mounted || !widget.active) return;
-    if (action == 'new') {
+    if (action == 'built-in-indicators') {
+      await _openBuiltInIndicators();
+    } else if (action == 'new') {
       await _edit(null);
     } else if (action == 'private') {
       await _import();
@@ -438,16 +491,27 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 
   Future<void> _import() async {
-    final selected = await choosePreviewPrivateStrategy(context);
-    if (!mounted || selected == null || !widget.active) return;
     final stamp = _context;
+    final selected = await choosePreview34PrivateStrategy(context);
+    if (selected == null || !_current(stamp)) return;
     try {
       final fixture = await (widget.importLocal?.call(selected) ??
           NativePreview34PineSession.importLocal(selected));
       if (!_current(stamp) || fixture == null || fixture.script == null) return;
+      if (!fixture.script!.enabled) {
+        throw Preview34LoadError(previewLabel(
+          context,
+          'السكربت معطّل في الملف؛ لم يجرِ تشغيله.',
+          'The file disables its script; nothing was run.',
+        ));
+      }
+      // Do not replace the chart with a fixture unless evaluation is possible.
+      await _session();
+      if (!_current(stamp)) return;
       // Keep this tested source/inputs separate from the local Pine library.
       // Entering or leaving a private fixture must not switch library lanes.
       _context++;
+      _api.cancel();
       setState(() {
         _invalidate();
         _fixture = fixture;
@@ -687,6 +751,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     WidgetsBinding.instance.removeObserver(this);
     widget.symbols.removeListener(_chooseFromMarkets);
     _context++;
+    _api.cancel();
     _invalidate();
     if (_native case final native?) unawaited(native.close());
     _api.close();
@@ -791,6 +856,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (action == 'synthetic') {
       setState(() {
         _context++;
+        _api.cancel();
         _invalidate();
         _loading = false;
         _fullSynthetic = true;
@@ -897,6 +963,20 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     );
   }
 
+  Widget _withStudies(Widget plot, List<Preview34Study> studies) {
+    if (studies.isEmpty) return plot;
+    return LayoutBuilder(builder: (context, limits) {
+      if (!limits.hasBoundedHeight || limits.maxHeight < 220) return plot;
+      return Column(children: [
+        Expanded(child: plot),
+        SizedBox(height: _replay != null ? 57 : 106,
+          child: Preview34StudyPane(
+            key: const Key('preview34-study-pane'), studies: studies,
+          )),
+      ]);
+    });
+  }
+
   Widget _plot() {
     final fixture = _fixture;
     if (_marketIssue case final issue?) {
@@ -934,13 +1014,18 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
     if (fixture == null) return const Center(child: Text('تحميل الشارت…'));
     final label = '${fixture.symbol} · ${fixture.timeframe}';
+    final managed = <String, Preview34Indicator>{};
+    for (final script in _activeWorkspace?.enabled ?? const <PineWorkspaceScript>[]) {
+      final study = preview34ManagedStudy(script);
+      if (study != null) managed[script.id] = study;
+    }
     final replay = _replay;
     if (replay != null) {
       final frame = replay.frame;
-      // Entering Replay never paints the untruncated live/historical frame.
+      // Entering Replay never paints the untruncated historical frame.
       if (frame == null || frame.cursor == 0)
         return const Center(child: Text('اختر موضع Replay'));
-      return PineWorkspaceChart.replay(
+      final chart = PineWorkspaceChart.replay(
         key: ValueKey(('replay', _context)),
         playback: frame,
         supplied: fixture.candles,
@@ -949,11 +1034,16 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         drawingWitness: true,
         fullWitnessLabel: label,
         closeLine: _closeLine,
+        hiddenReplayPlotKeys: managed.keys.toSet(),
       );
+      return _withStudies(chart, [
+        for (final study in managed.values)
+          Preview34Study.replay(study, frame, fixture.candles),
+      ]);
     }
-    return PineWorkspaceChart(
+    final chart = PineWorkspaceChart(
       key: ValueKey(('chart', _context)),
-      lanes: _lanes,
+      lanes: [for (final lane in _lanes) if (!managed.containsKey(lane.script.id)) lane],
       historicalCandles: fixture.previewCandles,
       fillAvailableSpace: true,
       navigationWitness: true,
@@ -961,6 +1051,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       fullWitnessLabel: label,
       closeLine: _closeLine,
     );
+    return _withStudies(chart, [
+      for (final lane in _lanes)
+        if (managed[lane.script.id] case final indicator?)
+          Preview34Study.historical(indicator, lane, fixture.previewCandles),
+    ]);
   }
 
   Widget _replayBar(PineReplayPlayback lane, PreviewFixture fixture) {

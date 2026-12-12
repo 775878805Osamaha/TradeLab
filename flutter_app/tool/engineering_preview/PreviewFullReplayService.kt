@@ -20,6 +20,7 @@ class PreviewFullReplayService : Service() {
     private val endpoint = Messenger(Handler(Looper.getMainLooper()) { msg ->
         when (msg.what) {
             START -> { start(msg); true }
+            SAMPLE_PSS -> { samplePss(msg); true }
             STOP -> {
                 val current = claim
                 if (msg.sendingUid == Process.myUid() && current != null &&
@@ -34,6 +35,9 @@ class PreviewFullReplayService : Service() {
     private inner class Claim(val generation: String, val client: Messenger) {
         val death = IBinder.DeathRecipient { main.post { retire(this) }; Unit }
         var retiring = false
+        @Volatile var workerReady = false
+        var samplingPss = false
+        var pssLastStartedMs: Long? = null
     }
 
     private fun messageGeneration(msg: Message): String? =
@@ -72,6 +76,37 @@ class PreviewFullReplayService : Service() {
             acknowledge(next.client, next.generation, false, REJECT_START)
             claim = next
             retire(next)
+        }
+    }
+
+    private fun samplePss(msg: Message) {
+        val owner = claim ?: return
+        if (msg.sendingUid != Process.myUid() || messageGeneration(msg) != owner.generation ||
+            msg.replyTo?.binder != owner.client.binder || owner.retiring || !owner.workerReady ||
+            msg.arg1 <= 0 || owner.samplingPss) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (owner.pssLastStartedMs?.let { now - it < 1500 } == true) return
+        owner.pssLastStartedMs = now
+        owner.samplingPss = true
+        val sequence = msg.arg1
+        try {
+            Thread({
+                // This measures only :full_replay. No PID, timestamp, or
+                // client-supplied process can be exported or sampled.
+                val kib = runCatching { android.os.Debug.getPss() }.getOrDefault(0L)
+                main.post {
+                    owner.samplingPss = false
+                    if (claim !== owner || owner.retiring) return@post
+                    val value = if (kib in 1L..MAX_PSS_KIB.toLong()) kib.toInt() else 0
+                    runCatching {
+                        owner.client.send(Message.obtain(null, PSS_RESULT, sequence, value).apply {
+                            data.putString(GENERATION, owner.generation)
+                        })
+                    }
+                }
+            }, "preview-replay-pss").start()
+        } catch (_: RuntimeException) {
+            owner.samplingPss = false
         }
     }
 
@@ -134,6 +169,7 @@ class PreviewFullReplayService : Service() {
             }
             // Initialize the bridge and lock its authenticated workspace first.
             // A synthetic session still requires a separate validated open.
+            current.workerReady = true
             acknowledged = acknowledge(current.client, current.generation, true)
             stage = WORKER_LOOP
             failure = runFixedSynthetic(acknowledged) != 0
@@ -171,6 +207,9 @@ class PreviewFullReplayService : Service() {
         internal const val START = 1
         internal const val START_ACK = 2
         internal const val STOP = 3
+        internal const val SAMPLE_PSS = 4
+        internal const val PSS_RESULT = 5
+        internal const val MAX_PSS_KIB = 16 * 1024 * 1024
         internal const val REJECT_START = 10
         private const val WORKER_PAYLOAD = 11
         private const val WORKER_DIRECTORY = 12

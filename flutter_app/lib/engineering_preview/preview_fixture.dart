@@ -80,8 +80,9 @@ final class PreviewFixture {
   static final _symbol = RegExp(r'^[A-Za-z0-9_:./-]{1,45}$');
   static final _timeframe = RegExp(r'^[0-9]{0,5}[smhDWM]?$');
 
-  static PreviewFixture decode(String raw) {
-    final data = jsonDecode(raw);
+  static PreviewFixture decode(String raw) => fromJson(jsonDecode(raw));
+
+  static PreviewFixture fromJson(Object? data) {
     if (data is! Map<String, Object?> ||
         data.length != 6 ||
         data['schema'] != 1 ||

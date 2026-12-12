@@ -42,3 +42,49 @@ force-stop/reopen, rapid close/reopen, and corrupted pack/bookmark in an approve
 test fixture only. Show that stale or rejected frames never reach the chart.
 Report Android causal parity, all existing limits and physical timings
 separately from Linux JVM/JNI and static ARM64 ELF checks.
+
+## Reproducible device gate (not executed here)
+
+A failed boot in the chart displays a fixed **Diagnostic stage**. For a
+follow-up capture, copy the label verbatim (plus Preview build number) instead
+of sharing an unrestricted logcat, a screenshot containing quotes/accounts, or
+a state archive. The new host preflight distinguishes `appIdentity`,
+`androidApi`, `androidAbi`, `packagedJni`, `serviceManifest` and a
+closed channel before the native install/Binder transaction. CPython
+configuration, initialization, module import and locked workspace are distinct
+startup phases. `workerTransport` means the stream ended without reaching a
+more specific observable phase; do not infer a root cause from it. Previously
+built previews without the diagnostic protocol can show only their generic
+message.
+
+For a future separately approved **isolated profile** device test, run
+`integration_test/preview34_synthetic_replay_device_test.dart` with both
+`TRADELAB_PREVIEW34_PHYSICAL_QA=true` and `TRADELAB_SYNTH_REPLAY_ANDROID=true`.
+Prepare the existing pinned runtime and the signed isolated Preview 34 host as
+above. Use fresh test storage on an approved test device; do not clear or
+replace the owner's installed package for this test. A pre-existing bookmark
+means the test stops without overwriting it. No network or market credentials
+are needed. This drives the real Android client through launch/authenticated
+open, bounded forward/rewind frames, save, retire/reopen without retry delay,
+authenticated bookmark restoration, actual prepare cancellation at the first
+validated progress event, and post-cancellation seek. The harness exports only
+completed fixed step names and a fixed stage; it does not export frames,
+tokens, IDs, production state or device identifiers. Preserve the distinction
+between this profile run and a manual app/force-stop test. Neither this
+artifact nor host test success establishes display/touch timing or physical
+Android acceptance.
+
+### Optional one-sample worker memory
+
+In an authorized Android synthetic Replay run, tap **Sample worker PSS once**
+after the worker opens. No sampling happens automatically. Android's
+[`Debug.getPss()`](https://developer.android.com/reference/android/os/Debug#getPss())
+runs in the isolated Replay service process, not the Activity. Its result is
+shown as a single worker PSS sample in KiB, not RSS, a peak, a production Pine
+metric or a trend. Sampling has a small cost and can time out; an absent or
+invalid result stays unavailable. Requests and replies are scoped to this
+same-UID Binder lease and a single pending request. No PID or measurements are
+uploaded, persisted, or included in other diagnostics. Leaving or restarting
+the worker invalidates a pending sample and clears the displayed value. Verify
+manually on a separately approved physical-device build; a JVM simulation
+cannot attest to the operating system's PSS number.

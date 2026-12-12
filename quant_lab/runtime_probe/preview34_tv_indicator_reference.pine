@@ -1,0 +1,35 @@
+//@version=6
+indicator("TradeLab public indicator qualification (closed bars)", precision=12)
+
+// Use TradingView's built-ins for the independent reference. Defaults below
+// describe one test configuration, not all variants of each native indicator.
+[macd, macdSignal, macdHist] = ta.macd(close, 12, 26, 9)
+[trend, direction] = ta.supertrend(3.0, 10)
+[positive, negative, strength] = ta.dmi(14, 14)
+[basis, upper, lower] = ta.bb(close, 20, 2.0)
+k = ta.sma(ta.stoch(close, high, low, 14), 3)
+d = ta.sma(k, 3)
+sessionVwap = ta.vwap(hlc3, timeframe.change("1D"))
+
+// Never attest an unclosed realtime bar. Ignore it in the comparison CSV.
+plot(barstate.isconfirmed ? 1 : 0, "confirmed", display=display.data_window)
+plot(barstate.isconfirmed ? ta.ema(close, 20) : na, "ema", display=display.data_window)
+plot(barstate.isconfirmed ? ta.sma(close, 20) : na, "sma", display=display.data_window)
+plot(barstate.isconfirmed ? ta.wma(close, 20) : na, "wma", display=display.data_window)
+plot(barstate.isconfirmed ? ta.rsi(close, 14) : na, "rsi", display=display.data_window)
+plot(barstate.isconfirmed ? macd : na, "macd", display=display.data_window)
+plot(barstate.isconfirmed ? macdSignal : na, "macd_signal", display=display.data_window)
+plot(barstate.isconfirmed ? macdHist : na, "macd_hist", display=display.data_window)
+plot(barstate.isconfirmed ? trend : na, "supertrend", display=display.data_window)
+plot(barstate.isconfirmed ? direction : na, "supertrend_direction", display=display.data_window)
+plot(barstate.isconfirmed ? ta.atr(14) : na, "atr", display=display.data_window)
+plot(barstate.isconfirmed ? strength : na, "adx", display=display.data_window)
+plot(barstate.isconfirmed ? positive : na, "di_plus", display=display.data_window)
+plot(barstate.isconfirmed ? negative : na, "di_minus", display=display.data_window)
+plot(barstate.isconfirmed ? basis : na, "bb_basis", display=display.data_window)
+plot(barstate.isconfirmed ? upper : na, "bb_upper", display=display.data_window)
+plot(barstate.isconfirmed ? lower : na, "bb_lower", display=display.data_window)
+plot(barstate.isconfirmed ? sessionVwap : na, "vwap", display=display.data_window)
+plot(barstate.isconfirmed ? volume : na, "volume_plot", display=display.data_window)
+plot(barstate.isconfirmed ? k : na, "stoch_k", display=display.data_window)
+plot(barstate.isconfirmed ? d : na, "stoch_d", display=display.data_window)

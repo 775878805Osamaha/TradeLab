@@ -45,4 +45,16 @@ void main() {
     addTearDown(quoted.dispose);
     expect(quoted.suggestions, ['myAlpha']);
   });
+
+  test('completes verified engine function names in a partial namespace token',
+      () {
+    final plain = at('plot(ta.supe|oops(3.0, 10))');
+    addTearDown(plain.dispose);
+    expect(plain.suggestions, ['ta.supertrend']);
+    expect(plain.applySuggestion('ta.supertrend'), isTrue);
+    expect(plain.text, 'plot(ta.supertrend(3.0, 10))');
+    final missing = at('plot(ta.adx|)');
+    addTearDown(missing.dispose);
+    expect(missing.suggestions, isEmpty);
+  });
 }

@@ -49,17 +49,31 @@ internal class PreviewFullReplayTransport(private val context: Context,
         var pendingRead: MethodChannel.Result? = null
         var pendingWrite: MethodChannel.Result? = null
         var closeReply: MethodChannel.Result? = null
+        var pendingPss: MethodChannel.Result? = null
+        var pssSequence = 0
+        val pssDeadline = Runnable { finishPss(null) }
+
+        fun finishPss(kib: Int?) {
+            val reply = pendingPss ?: return
+            pendingPss = null
+            main.removeCallbacks(pssDeadline)
+            reply.success(kib)
+        }
         var worker: IBinder? = null
         val death = IBinder.DeathRecipient { main.post { workerDied(this) }; Unit }
         val timeout = Runnable { retire(this) }
         val closeDeadline = Runnable { finishRetirement(this, confirmed = false) }
         val acknowledgement = Messenger(Handler(Looper.getMainLooper()) { reply ->
-            if (current !== this || retiring || reply.what != PreviewFullReplayService.START_ACK ||
-                reply.sendingUid != android.os.Process.myUid() || ready ||
+            if (current !== this || retiring ||
+                reply.sendingUid != android.os.Process.myUid() ||
                 runCatching { reply.data.getString(PreviewFullReplayService.GENERATION) }
                     .getOrNull() != generation) {
                 false
-            } else {
+            } else if (reply.what == PreviewFullReplayService.PSS_RESULT && ready &&
+                pendingPss != null && reply.arg1 == pssSequence) {
+                finishPss(reply.arg2.takeIf { it in 1..PreviewFullReplayService.MAX_PSS_KIB })
+                true
+            } else if (reply.what == PreviewFullReplayService.START_ACK && !ready) {
                 if (reply.arg1 == 1 && reply.arg2 == 0) {
                     ready = true
                     main.removeCallbacks(timeout)
@@ -79,7 +93,7 @@ internal class PreviewFullReplayTransport(private val context: Context,
                     retire(this)
                 }
                 true
-            }
+            } else false
         })
         val connection = object : ServiceConnection {
             override fun onServiceConnected(name: ComponentName, remote: IBinder) {
@@ -155,6 +169,7 @@ internal class PreviewFullReplayTransport(private val context: Context,
         val write = lease.pendingWrite
         lease.pendingRead = null
         lease.pendingWrite = null
+        lease.finishPss(null)
         lease.dropPipes()
         read?.success(null)
         if (write != null) denied(write)
@@ -190,10 +205,17 @@ internal class PreviewFullReplayTransport(private val context: Context,
 
     fun handle(call: MethodCall, reply: MethodChannel.Result) {
         when (call.method) {
-            "available" -> reply.success(call.arguments == null && supported())
+            "available" -> reply.success(call.arguments == null && startupGate() == null)
+            "preflight" -> {
+                // A fixed classification, before any payload install/bind.
+                // Never return actual package names, paths or SDK properties.
+                if (call.arguments != null) denied(reply)
+                else reply.success(startupGate() ?: "ready")
+            }
             "launch" -> launch(call, reply)
             "receive" -> receive(call, reply)
             "send" -> send(call, reply)
+            "sampleWorkerPss" -> sampleWorkerPss(call, reply)
             "close" -> {
                 val lease = current
                 if (lease == null || call.arguments != lease.generation) {
@@ -213,16 +235,23 @@ internal class PreviewFullReplayTransport(private val context: Context,
         }
     }
 
-    private fun supported(): Boolean = !closed && android.os.Build.VERSION.SDK_INT >= 28 &&
-        android.os.Build.SUPPORTED_64_BIT_ABIS.firstOrNull() == "arm64-v8a" &&
-        android.os.Process.is64Bit() &&
-        java.io.File(context.applicationInfo.nativeLibraryDir, "libtl_full_replay_jni.so").isFile &&
-        runCatching {
+    private fun startupGate(): String? {
+        if (closed) return "channel_closed"
+        if (context.packageName != "com.tradelab.engineeringpreview34") return "app_identity"
+        if (android.os.Build.VERSION.SDK_INT < 28) return "android_api"
+        if (android.os.Build.SUPPORTED_64_BIT_ABIS.firstOrNull() != "arm64-v8a" ||
+            !android.os.Process.is64Bit()) return "android_abi"
+        if (!java.io.File(context.applicationInfo.nativeLibraryDir,
+                "libtl_full_replay_jni.so").isFile) return "packaged_jni"
+        val valid = runCatching {
             @Suppress("DEPRECATION")
             val info = context.packageManager.getServiceInfo(
                 ComponentName(context, PreviewFullReplayService::class.java), 0)
-            !info.exported && info.processName == context.packageName + ":full_replay"
+            !info.exported && info.enabled && info.packageName == context.packageName &&
+                info.processName == context.packageName + ":full_replay"
         }.getOrDefault(false)
+        return if (valid) null else "service_manifest"
+    }
 
     private fun liveQuarantine(): Lease? {
         val lease = quarantined ?: return null
@@ -234,7 +263,8 @@ internal class PreviewFullReplayTransport(private val context: Context,
 
     private fun launch(call: MethodCall, reply: MethodChannel.Result) {
         if (current != null || installing || liveQuarantine() != null ||
-            call.arguments != null || !supported()) return denied(reply, "worker_admission")
+            call.arguments != null) return denied(reply, "worker_admission")
+        startupGate()?.let { return denied(reply, it) }
         val lease = try { Lease(reply) } catch (_: Exception) { return denied(reply, "worker_pipes") }
         current = lease
         main.postDelayed(lease.timeout, 15000)
@@ -256,6 +286,25 @@ internal class PreviewFullReplayTransport(private val context: Context,
                 if (!lease.attached) retire(lease)
             }
         }
+    }
+
+    private fun sampleWorkerPss(call: MethodCall, reply: MethodChannel.Result) {
+        val lease = current
+        val worker = lease?.worker
+        if (lease == null || worker == null || call.arguments != lease.generation || !lease.ready ||
+            lease.retiring || lease.pendingPss != null || lease.pssSequence == Int.MAX_VALUE) {
+            reply.success(null)
+            return
+        }
+        lease.pendingPss = reply
+        val sequence = ++lease.pssSequence
+        main.postDelayed(lease.pssDeadline, 1500)
+        runCatching {
+            Messenger(worker).send(Message.obtain(null, PreviewFullReplayService.SAMPLE_PSS, sequence, 0).apply {
+                replyTo = lease.acknowledgement
+                data.putString(PreviewFullReplayService.GENERATION, lease.generation)
+            })
+        }.onFailure { lease.finishPss(null) }
     }
 
     private fun receive(call: MethodCall, reply: MethodChannel.Result) {

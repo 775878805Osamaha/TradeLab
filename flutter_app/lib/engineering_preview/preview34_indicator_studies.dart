@@ -1,0 +1,257 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../pine_runtime/pine_chart_adapter.dart';
+import '../pine_runtime/pine_replay_playback.dart';
+import '../pine_runtime/pine_workspace.dart';
+import 'preview34_indicator_library.dart';
+import 'preview34_ui.dart';
+
+typedef Preview34StudyRow = ({int bar, List<num?> values});
+
+Preview34Indicator? preview34ManagedStudy(PineWorkspaceScript script) {
+  if (!script.enabled || script.kind != PineLaneKind.indicator) return null;
+  for (final item in preview34Indicators) {
+    if (item.panelOnly &&
+        script.id == item.workspaceId &&
+        item.source != null &&
+        script.source == item.source) {
+      return item;
+    }
+  }
+  return null;
+}
+
+final class Preview34Study {
+  const Preview34Study(this.item, this.rows, {this.currentOnly = false});
+  final Preview34Indicator item;
+  final List<Preview34StudyRow> rows;
+  final bool currentOnly;
+
+  static Preview34StudyRow? _row(
+    Object? tick,
+    int bar,
+  ) {
+    if (tick is! Map<String, Object?> ||
+        tick['bar_index'] != bar ||
+        tick['confirmed'] != true ||
+        tick['plots'] is! List<Object?>) return null;
+    final plots = tick['plots'] as List<Object?>;
+    if (plots.isEmpty || plots.length > 3) return null;
+    final values = <num?>[];
+    for (final plot in plots) {
+      if (plot is! List<Object?> || plot.length != 2 || plot[0] is! String)
+        return null;
+      final value = plot[1];
+      if (value != null && (value is! num || !value.isFinite)) return null;
+      values.add(value as num?);
+    }
+    return (bar: bar, values: List.unmodifiable(values));
+  }
+
+  static Preview34Study historical(
+    Preview34Indicator item,
+    PineWorkspaceLane lane,
+    List<PineChartCandle> candles,
+  ) {
+    final run = lane.run;
+    if (run == null || candles.isEmpty || run.revealed.length != candles.length)
+      return Preview34Study(item, const []);
+    final events = run.result.events;
+    if (events.length != candles.length ||
+        run.result.cursor['last_committed_open_ms'] != candles.last.openUtcMs) {
+      return Preview34Study(item, const []);
+    }
+    final out = <Preview34StudyRow>[];
+    for (var index = math.max(0, candles.length - 128);
+        index < candles.length;
+        index++) {
+      final candle = candles[index];
+      final event = events[index];
+      if (!candle.confirmed ||
+          !identical(candle, run.revealed[index]) ||
+          event['time'] != candle.openUtcMs ||
+          event['time_close'] != candle.closeUtcMs) {
+        return Preview34Study(item, const []);
+      }
+      final row = _row(event['tick'], index);
+      if (row == null) return Preview34Study(item, const []);
+      out.add(row);
+    }
+    return Preview34Study(item, List.unmodifiable(out));
+  }
+
+  static Preview34Study replay(
+    Preview34Indicator item,
+    PineReplayPlaybackFrame frame,
+    List<PineChartCandle> candles,
+  ) {
+    final unavailable = Preview34Study(item, const [], currentOnly: true);
+    final index = frame.cursor - 1;
+    if (index < 0 ||
+        index >= candles.length ||
+        !candles[index].confirmed ||
+        frame.frame['time_close'] != candles[index].closeUtcMs)
+      return unavailable;
+    final raw = frame.frame['scripts'];
+    if (raw is! List || raw.length > PineWorkspaceSnapshot.maxEnabled)
+      return unavailable;
+    final selected = raw
+        .whereType<List<Object?>>()
+        .where((result) => result.length == 3 && result[0] == item.workspaceId);
+    if (selected.length != 1) return unavailable;
+    final row = _row(selected.single[1], index);
+    return row == null
+        ? unavailable
+        : Preview34Study(item, [row], currentOnly: true);
+  }
+}
+
+class Preview34StudyPane extends StatefulWidget {
+  const Preview34StudyPane({super.key, required this.studies});
+  final List<Preview34Study> studies;
+
+  @override
+  State<Preview34StudyPane> createState() => _Preview34StudyPaneState();
+}
+
+class _Preview34StudyPaneState extends State<Preview34StudyPane> {
+  String? _selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    if (widget.studies.isEmpty) return const SizedBox.shrink();
+    final data = widget.studies.firstWhere(
+      (entry) => entry.item.id == _selected,
+      orElse: () => widget.studies.first,
+    );
+    final valid = data.rows.isNotEmpty &&
+        data.rows.any((r) => r.values.any((v) => v != null));
+    final latest = valid
+        ? data.rows.last.values
+            .map((value) => value?.toStringAsPrecision(6) ?? '—')
+            .join(' · ')
+        : '—';
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+              child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final study in widget.studies)
+                PreviewAction(
+                  label: study.item.name,
+                  showLabel: true,
+                  size: 34,
+                  selected: data.item.id == study.item.id,
+                  onPressed: () => setState(() => _selected = study.item.id),
+                ),
+            ]),
+          )),
+          Flexible(
+              child: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 10),
+                  child: Text(latest,
+                      textDirection: TextDirection.ltr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.ink, fontSize: 11)))),
+        ]),
+        if (!data.currentOnly && valid)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: CustomPaint(
+                  painter: _StudyPainter(data, p), size: Size.infinite),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(10, 2, 10, 5),
+          child: Text(
+            data.currentOnly
+                ? l('آخر قيمة مؤكدة عند المؤشر فقط',
+                    'Confirmed cursor value only')
+                : valid
+                    ? l('آخر الشموع المغلقة · مقياس مستقل',
+                        'Recent closed bars · independent scale')
+                    : l('انتظار شموع كافية أو نتيجة صالحة',
+                        'Waiting for valid or sufficiently warmed values'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(color: p.muted, fontSize: 10),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _StudyPainter extends CustomPainter {
+  const _StudyPainter(this.data, this.palette);
+  final Preview34Study data;
+  final PreviewPalette palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 2 || size.height <= 2) return;
+    final points = data.rows;
+    final id = data.item.id;
+    final fixed = const {'rsi', 'adx', 'dmi', 'stochastic'}.contains(id);
+    final baseline = id == 'volume' || id == 'macd';
+    final finite = points.expand((point) => point.values).whereType<num>();
+    if (finite.isEmpty) return;
+    var min = fixed || baseline ? 0.0 : finite.first.toDouble();
+    var max = fixed ? 100.0 : min;
+    for (final value in finite) {
+      min = math.min(min, value.toDouble());
+      max = math.max(max, value.toDouble());
+    }
+    final span = max - min;
+    if (!span.isFinite) return;
+    final usable = size.height - 2;
+    double y(num value) =>
+        span > 0 ? 1 + usable * (max - value) / span : size.height / 2;
+    double x(int i) => (i + .5) * size.width / points.length;
+    canvas.clipRect(Offset.zero & size);
+    for (final fraction in const [.2, .5, .8]) {
+      final at = fraction * size.height;
+      canvas.drawLine(
+          Offset(0, at), Offset(size.width, at), Paint()..color = palette.line);
+    }
+    final colors = [palette.accent, const Color(0xffcf7729), palette.muted];
+    for (var series = 0; series < colors.length; series++) {
+      final bars = id == 'volume' || id == 'macd' && series == 2;
+      final ink = Paint()
+        ..color = colors[series]
+        ..strokeWidth =
+            bars ? math.max(1.0, size.width / (2 * points.length)) : 1.25;
+      Offset? prior;
+      for (var i = 0; i < points.length; i++) {
+        final values = points[i].values;
+        final value = series < values.length ? values[series] : null;
+        if (value == null) {
+          prior = null;
+          continue;
+        }
+        final offset = Offset(x(i), y(value));
+        if (bars) {
+          canvas.drawLine(Offset(offset.dx, y(0)), offset, ink);
+        } else if (prior != null) {
+          canvas.drawLine(prior, offset, ink);
+        } else {
+          canvas.drawCircle(offset, 1, ink);
+        }
+        prior = offset;
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StudyPainter oldDelegate) =>
+      oldDelegate.data != data || oldDelegate.palette != palette;
+}

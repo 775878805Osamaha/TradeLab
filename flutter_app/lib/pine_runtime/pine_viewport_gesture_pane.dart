@@ -213,12 +213,19 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   void _updateFling() {
     final start = _flingStart;
     if (start == null) return;
+    final displacement = _fling.value;
     final next = start.pan(
-      deltaX: _fling.value,
+      deltaX: displacement,
       plotWidth: _flingWidth,
       candleCount: _flingCount,
     );
     if (next != _viewport) setState(() => _viewport = next);
+    // FrictionSimulation moves in one direction. Once the existing time
+    // navigation bound clamps it, later ticks cannot change the viewport.
+    if (displacement != 0 &&
+        next.scrollBars != start.scrollBars + displacement / start.barWidth) {
+      _stopFling();
+    }
   }
 
   void _stopFling() {
@@ -236,6 +243,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         !velocity.isFinite ||
         velocity.abs() < 120 ||
         count <= 1) return;
+    // A release already at the bound should not start a no-op ticker.
+    if (_viewport.pan(
+          deltaX: velocity.sign,
+          plotWidth: size.width,
+          candleCount: count,
+        ) ==
+        _viewport) return;
     final epoch = ++_flingEpoch;
     _flingStart = _viewport;
     _flingWidth = size.width;

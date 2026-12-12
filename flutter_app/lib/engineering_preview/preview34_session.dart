@@ -5,7 +5,6 @@ import 'dart:isolate';
 
 import 'package:flutter/services.dart';
 
-import '../data/market_api.dart';
 import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_embedded_replay.dart';
@@ -13,20 +12,12 @@ import '../pine_runtime/pine_embedded_index_report.dart';
 import '../pine_runtime/pine_replay_playback.dart';
 import '../pine_runtime/pine_runtime_service.dart';
 import '../pine_runtime/pine_workspace.dart';
+import 'preview34_closed_candles.dart';
 import 'preview_fixture.dart';
 import 'preview_operation_metrics.dart';
 import 'preview_strategy_intake.dart';
 
-const preview34Timeframes = <String, int>{
-  '1m': 1,
-  '3m': 3,
-  '5m': 5,
-  '15m': 15,
-  '30m': 30,
-  '1h': 60,
-  '4h': 240,
-  '1D': 1440,
-};
+export 'preview34_closed_candles.dart' show preview34Timeframes;
 
 class Preview34LoadError implements Exception {
   const Preview34LoadError(this.message);
@@ -39,21 +30,11 @@ const _platform = MethodChannel('tradelab.engineering33');
 Future<PreviewFixture> preview34LoadMarket(
   TradeSymbol symbol,
   String interval,
-  MarketApi api,
+  Preview34ClosedCandles api,
 ) async {
-  final minutes = preview34Timeframes[interval];
-  if (symbol.source != TradeSource.binance || minutes == null) {
-    throw const MarketDataException('السوق غير متاح في المسار المعزول.');
-  }
+  final rows = await api.load(symbol, interval);
+  final minutes = preview34Timeframes[interval]!;
   final duration = 60000 * minutes;
-  final rows = await api.binanceCandles(
-    symbol: symbol.code,
-    timeframe: interval,
-    limit: 256,
-    exactDurationMs: duration,
-  );
-  if (rows.isEmpty)
-    throw const MarketDataException('لم تصل شموع Binance المغلقة.');
   final candles = List<PineChartCandle>.unmodifiable([
     for (final row in rows)
       PineChartCandle(row.candle, row.timestamp, row.timestamp + duration),
@@ -118,15 +99,14 @@ class NativePreview34PineSession implements Preview34PineSession {
     return Isolate.run(() async {
       final file = File(selected);
       try {
-        final text = await file.readAsString();
-        final verdict = inspectPreviewStrategyFixture(
-          jsonDecode(text),
-          strategy,
-        );
+        // Parse the isolated, size-bounded document only once. Intake and
+        // evaluation must use the same validated object, not a second decode.
+        final data = jsonDecode(await file.readAsString());
+        final verdict = inspectPreviewStrategyFixture(data, strategy);
         if (verdict != PreviewStrategyIntake.admittedForPreview) {
           throw Preview34LoadError(verdict.message);
         }
-        return PreviewFixture.decode(text);
+        return PreviewFixture.fromJson(data);
       } finally {
         await file.delete();
       }
