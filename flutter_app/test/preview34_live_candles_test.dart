@@ -204,6 +204,64 @@ void main() {
     expect(receipt.length, count);
   });
 
+  test('resume uses saved confirmed history but retires the old quote',
+      () async {
+    final first = _Socket();
+    final resumed = _Socket();
+    final sockets = [first, resumed];
+    const interval = 60000;
+    final initial = [_bar(_open - interval)];
+    var now = _open + interval - 1;
+    var loads = 0, upgrades = 0, cancellations = 0;
+    final events = <Preview34LiveState>[];
+    final joined = Completer<void>();
+    final feed = Preview34LiveCandles(
+      pair: _pair,
+      clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+      loadSnapshot: () async => ++loads == 1
+          ? initial
+          : [_bar(_open - interval), _bar(_open)],
+      cancelSnapshot: () => cancellations++,
+      openSocket: (_) async => sockets[upgrades++],
+      retry: const Duration(milliseconds: 1),
+      report: (state) {
+        events.add(state);
+        if (upgrades == 2 &&
+            state.status == Preview34LiveStatus.awaitingTick &&
+            !joined.isCompleted) {
+          joined.complete();
+        }
+      },
+    );
+    addTearDown(() async {
+      feed.stop();
+      for (final socket in sockets) {
+        if (socket.stream.hasListener) await socket.stream.close();
+        else unawaited(socket.stream.close());
+      }
+    });
+    feed.start(verifiedClosed: initial);
+    await Future<void>.delayed(Duration.zero);
+    first.stream.add(_tick(_open, now, finalBar: true));
+    expect(events.last.closed!.last.timestamp, _open);
+    final edge = events.length;
+    feed.pause();
+    expect(first.closed, isTrue);
+    expect(cancellations, 1);
+    first.stream.add(_tick(_open, now, n: 4));
+    expect(events.length, edge, reason: 'The old socket cannot report.');
+    feed.start();
+    await joined.future.timeout(const Duration(seconds: 1));
+    expect(loads, 2, reason: 'The old REST snapshot was rejected.');
+    expect(upgrades, 2);
+    expect(events.skip(edge).where((state) => state.quote != null), isEmpty);
+    expect(events.last.closed!.last.timestamp, _open);
+    now = _open + interval + 5;
+    resumed.stream.add(_tick(_open + interval, now));
+    expect(events.last.status, Preview34LiveStatus.fresh);
+    expect(events.last.quote!.bar.timestamp, _open + interval);
+  });
+
   test('reconnect rejects prior horizons and conflicting closed overlap',
       () async {
     const interval = 60000;

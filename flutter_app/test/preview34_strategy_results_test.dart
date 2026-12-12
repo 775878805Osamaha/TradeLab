@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
@@ -231,7 +232,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('strategy-view-1')));
     await tester.pumpAndSettle();
     expect(find.text('Confirmed closes: 4'), findsOneWidget);
-    expect(find.byKey(const ValueKey('strategy-equity-trace')), findsOneWidget);
+    final trace = find.byKey(const ValueKey('strategy-equity-trace'));
+    final traceBoundary = tester.renderObject<RenderRepaintBoundary>(trace);
+    int tracePaints() => traceBoundary.debugAsymmetricPaintCount +
+        traceBoundary.debugSymmetricPaintCount;
+    final initialPaints = tracePaints();
+    expect(initialPaints, greaterThan(0));
+    final marker = find.byKey(const ValueKey('strategy-equity-marker'));
+    expect(marker, findsNothing);
     final sample = find.byKey(const ValueKey('strategy-equity-sample'));
     expect(sample, findsNothing);
     // A touch in the gap chooses the nearest recorded close by UTC time.
@@ -239,6 +247,8 @@ void main() {
     final graph = find.byKey(const ValueKey('strategy-equity-gesture'));
     await tester.tapAt(tester.getCenter(graph));
     await tester.pumpAndSettle();
+    expect(marker, findsOneWidget);
+    expect(tracePaints(), initialPaints);
     final inspected = PineStrategyReport.fromResult(nativeRun.result)!
         .equity[2];
     String utc(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true)
@@ -249,6 +259,7 @@ void main() {
         findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('strategy-equity-next')));
     await tester.pumpAndSettle();
+    expect(tracePaints(), initialPaints);
     final latest = PineStrategyReport.fromResult(nativeRun.result)!.equity.last;
     expect(find.descendant(of: sample, matching: find.text(utc(latest.timeUtcMs))),
         findsOneWidget);
@@ -292,6 +303,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('strategy-view-1')));
     await tester.pumpAndSettle();
     expect(find.text('Confirmed closes: 2'), findsOneWidget);
+    expect(marker, findsNothing);
     expect(sample, findsNothing);
     await tester.tap(find.byKey(const ValueKey('strategy-equity-next')));
     await tester.pumpAndSettle();

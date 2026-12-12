@@ -51,6 +51,18 @@ List<TradeSymbol> previewFindSymbols(String raw, {InstrumentKind? category}) {
   return List.unmodifiable(matches.map((entry) => entry.symbol));
 }
 
+/// An owned full-height chart route. Results scroll separately from search
+/// controls, so opening the keyboard does not drag the input off-screen.
+Future<TradeSymbol?> showPreviewSymbolPicker(BuildContext context) =>
+    Navigator.of(context).push<TradeSymbol>(
+      PageRouteBuilder<TradeSymbol>(
+        fullscreenDialog: true,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, __, ___) => const Preview34SymbolPicker(),
+      ),
+    );
+
 class Preview34SymbolPicker extends StatefulWidget {
   const Preview34SymbolPicker({super.key});
   @override
@@ -82,53 +94,103 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
     final choices = previewFindSymbols(_query, category: _category);
     final p = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 4),
-          child: PreviewSearch(
-            label: l('ابحث عن رمز أو سوق', 'Search symbol or venue'),
-            onChanged: (value) => setState(() => _query = value),
-            onSubmitted: _submit,
-          ),
+    return Scaffold(
+      resizeToAvoidBottomInset: true,
+      backgroundColor: p.surface,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, room) {
+            // Keep the input and a result viewport on a very short window,
+            // such as a landscape phone with its keyboard open.
+            final showHeading = room.maxHeight >= 184;
+            final showCategories = room.maxHeight >= 232;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (showHeading)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: p.line)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start: 16,
+                            ),
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                l('البحث عن رمز', 'Symbol search'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: p.ink,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        PreviewAction(
+                          label: l('إغلاق', 'Close'),
+                          icon: Icons.close,
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 4),
+                  child: PreviewSearch(
+                    label: l('ابحث عن رمز أو سوق', 'Search symbol or venue'),
+                    onChanged: (value) => setState(() => _query = value),
+                    onSubmitted: _submit,
+                  ),
+                ),
+                if (showCategories)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
+                    child: PreviewMarketFilters(
+                      selected: _category,
+                      onSelect: (kind) => setState(() => _category = kind),
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                Expanded(
+                  child: ListView.builder(
+                    // Switching query/category must start a distinct result
+                    // list at the beginning, not retain the old scroll offset.
+                    key: ValueKey((_query, _category)),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    itemCount: choices.isEmpty ? 1 : choices.length,
+                    itemBuilder: (context, index) {
+                      if (choices.isEmpty) {
+                        return PreviewRow(
+                          title: l('لا توجد نتائج', 'No matches'),
+                          subtitle: l(
+                            'جرّب رمزًا آخر أو غيّر الفئة.',
+                            'Try another symbol or change the category.',
+                          ),
+                        );
+                      }
+                      final symbol = choices[index];
+                      return _SymbolResult(
+                        key: ValueKey('preview34-pick-${symbol.code}'),
+                        symbol: symbol,
+                        onSelect: () => _select(symbol),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            );
+          },
         ),
-        Padding(
-          padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
-          child: PreviewMarketFilters(
-            selected: _category,
-            onSelect: (kind) => setState(() => _category = kind),
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 6),
-          child: Semantics(
-            header: true,
-            child: Text(
-              l('الرمز ومصدر البيانات', 'Symbol and data source'),
-              style: TextStyle(
-                color: p.muted,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-        if (choices.isEmpty)
-          PreviewRow(
-            title: l('لا توجد نتائج', 'No matches'),
-            subtitle: l(
-              'جرّب رمزًا آخر أو غيّر الفئة.',
-              'Try another symbol or change the category.',
-            ),
-          ),
-        for (final symbol in choices)
-          _SymbolResult(
-            key: ValueKey('preview34-pick-${symbol.code}'),
-            symbol: symbol,
-            onSelect: () => _select(symbol),
-          ),
-      ],
+      ),
     );
   }
 }

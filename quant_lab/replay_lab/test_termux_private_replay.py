@@ -63,6 +63,24 @@ class PrivateTermuxDeckTest(unittest.TestCase):
                 self.assertEqual(result["processed_bars"], 6000)
                 self.assertFalse(result["disk_index"])
                 self.assertTrue(result["oracle_match"])
+                self.assertNotIn("diagnostics", result)
+                from pine_runtime import PineRuntime
+                step = PineRuntime.step
+                profiled = launcher._cold(opts, profile=True)
+                self.assertIs(PineRuntime.step, step)
+                self.assertEqual(profiled["processed_bars"], 6000)
+                self.assertTrue(profiled["oracle_match"])
+                timing = profiled["diagnostics"]
+                self.assertEqual(set(timing), {"dataset_and_oracle", "session_initialization",
+                                                "unindexed_seek", "oracle_verification"})
+                init, seek = timing["session_initialization"], timing["unindexed_seek"]
+                self.assertEqual(init["phases"]["compile_pine"]["calls"], 1)
+                self.assertEqual(init["phases"]["initialize_engines"]["calls"], 1)
+                self.assertEqual(seek["phases"]["execution_and_runtime_output"]["calls"], 6000)
+                self.assertEqual(seek["phases"]["graph_validation"]["calls"], 6000)
+                for segment in (init, seek):
+                    self.assertEqual(sum(row["wall_ns"] for row in segment["phases"].values()) +
+                                     segment["unassigned_wall_ns"], segment["wall_ns"])
                 self.assertFalse(opts.store.exists())
                 oracle["expected"]["6000"] = "0" * 64
                 oracle_path.write_text(json.dumps(oracle))
@@ -152,6 +170,10 @@ class PrivateTermuxDeckTest(unittest.TestCase):
                 "memory_checkpoints": 0, "oracle_match": True,
                 "engine_and_seek_wall_seconds": 9.999, "engine_and_seek_cpu_seconds": 8.9,
             })
+            poisoned = dict(c, case="cold-profile")
+            cold.write_text(json.dumps(poisoned))
+            with self.assertRaisesRegex(ValueError, "distinct case receipts"):
+                verify(*paths, manifest, tree, cold=cold)
             cold.write_text(json.dumps(c))
             self.assertIsNone(verify(*paths, manifest, tree, cold=cold)
                               ["original_arm64_latency_targets_met"])

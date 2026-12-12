@@ -65,12 +65,13 @@ class TailProbe:
         return patch.object(owner, attr, timed)
 
     @contextmanager
-    def install(self):
+    def install(self, *, cold=False):
         import pine_replay_checkpoint as checkpoint
         import pine_replay_checkpoint_segments as segments
         import pine_replay_checkpoint_codec as codec
         import pine_replay_session as replay
-        from pine_runtime import PineRuntime
+        import pine_runtime as runtime
+        PineRuntime = runtime.PineRuntime
 
         with ExitStack() as cleanup:
             targets = (
@@ -79,8 +80,23 @@ class TailProbe:
                 (checkpoint, "decode_graph", "graph_reconstruction"),
                 (checkpoint, "_apply", "apply_runtime_state"),
                 (PineRuntime, "step", "execution_and_runtime_output"),
-                (replay, "deepcopy", "final_frame_copy"),
+                (replay, "deepcopy", "replay_deepcopy" if cold else "final_frame_copy"),
             )
+            if cold:
+                targets += (
+                    (replay, "compile_pine", "compile_pine"),
+                    (replay, "_fork_engine", "fork_state"),
+                    (replay.PineReplaySession, "_new_engines", "initialize_engines"),
+                    (replay.PineReplaySession, "_best", "resolve_replay_start"),
+                    (replay.PineReplaySession, "_checkpoint", "checkpoint_guard"),
+                    (runtime, "deepcopy", "runtime_deepcopy"),
+                    (runtime, "indexed_object_graph", "graph_validation"),
+                    (runtime, "object_ids", "graph_validation"),
+                    (runtime, "snapshot_ta", "ta_snapshot"),
+                    (runtime, "snapshot_broker_for_bar", "broker_transaction_copy"),
+                    (runtime.PineBroker, "snapshot", "broker_report_snapshot"),
+                    (runtime.PineBroker, "on_bar_close", "broker_close"),
+                )
             if codec._native_bind_prevalidated is not None:
                 targets += ((codec, "_native_bind_prevalidated", "native_graph_binding"),)
             for owner, attr, phase in targets:

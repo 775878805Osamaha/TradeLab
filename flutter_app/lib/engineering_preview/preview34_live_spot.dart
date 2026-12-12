@@ -65,7 +65,7 @@ class _Preview34LiveSpotState extends State<Preview34LiveSpot>
     if (_foreground == next) return;
     _foreground = next;
     if (!next) {
-      _feed.stop();
+      _feed.pause();
       setState(() => _view = null);
       return;
     }

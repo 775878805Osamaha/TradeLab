@@ -561,13 +561,17 @@ class _Equity extends StatefulWidget {
 
 class _EquityState extends State<_Equity> {
   int? _selected;
+  late _EquityGeometry _geometry = _EquityGeometry.from(points);
   List<PineEquityPoint> get points => widget.points;
 
   @override
   void didUpdateWidget(covariant _Equity oldWidget) {
     super.didUpdateWidget(oldWidget);
     // Do not keep a selection when Replay changes the confirmed prefix.
-    if (!identical(oldWidget.points, points)) _selected = null;
+    if (!identical(oldWidget.points, points)) {
+      _selected = null;
+      _geometry = _EquityGeometry.from(points);
+    }
   }
 
   void _select(int index) {
@@ -643,11 +647,25 @@ class _EquityState extends State<_Equity> {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: SizedBox(
-                  key: const ValueKey('strategy-equity-trace'),
                   width: double.infinity,
                   height: 178,
-                  child: CustomPaint(
-                    painter: _EquityTrace(points, p.accent, p.line, index),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      RepaintBoundary(
+                        key: const ValueKey('strategy-equity-trace'),
+                        child: CustomPaint(
+                          painter: _EquityTrace(_geometry, p.accent, p.line),
+                        ),
+                      ),
+                      if (index != null)
+                        IgnorePointer(
+                          child: CustomPaint(
+                            key: const ValueKey('strategy-equity-marker'),
+                            painter: _EquityMarker(_geometry, p.accent, index),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -897,75 +915,100 @@ class _LedgerPaneState extends State<_LedgerPane> {
   }
 }
 
-class _EquityTrace extends CustomPainter {
-  const _EquityTrace(this.points, this.color, this.grid, this.selected);
+// The receipt is immutable and validated before reaching this pane. Compute
+// the plot domain once per confirmed prefix; cursor changes touch one sample.
+final class _EquityGeometry {
+  _EquityGeometry(this.points, this.values, this.high, this.range, this.divisor)
+      : start = points.first.timeUtcMs,
+        spanTime = points.last.timeUtcMs - points.first.timeUtcMs;
+
+  factory _EquityGeometry.from(List<PineEquityPoint> points) {
+    final values = points.map((point) => double.parse(point.equity)).toList(growable: false);
+    final lo = values.reduce(math.min), hi = values.reduce(math.max);
+    // Scale extreme opposite-signed finite receipts before subtraction.
+    final divisor = (hi - lo).isFinite ? 1.0 : 2.0;
+    return _EquityGeometry(points, values, hi / divisor,
+        hi / divisor - lo / divisor, divisor);
+  }
+
   final List<PineEquityPoint> points;
+  final List<double> values;
+  final double high, range, divisor;
+  final int start, spanTime;
+
+  Offset point(int index, Size size) {
+    const inset = _equityPlotInset;
+    final x = spanTime == 0
+        ? size.width / 2
+        : inset + (points[index].timeUtcMs - start) / spanTime *
+            (size.width - 2 * inset);
+    final y = range == 0
+        ? size.height / 2
+        : inset + (high - values[index] / divisor) / range *
+            (size.height - 2 * inset);
+    return Offset(x, y);
+  }
+}
+
+class _EquityTrace extends CustomPainter {
+  const _EquityTrace(this.geometry, this.color, this.grid);
+  final _EquityGeometry geometry;
   final Color color, grid;
-  final int? selected;
+
   @override
   void paint(Canvas canvas, Size size) {
-    if (size.width <= 16 || size.height <= 16 || points.isEmpty) return;
+    const inset = _equityPlotInset;
+    if (size.width <= 2 * inset || size.height <= 2 * inset) return;
     final guide = Paint()
       ..color = grid
       ..strokeWidth = 1;
     for (var i = 1; i < 4; i++) {
       final y = size.height * i / 4;
-      canvas.drawLine(Offset(8, y), Offset(size.width - 8, y), guide);
-    }
-    final values =
-        points.map((point) => double.tryParse(point.equity)).toList();
-    if (values.any((v) => v == null || !v.isFinite)) return;
-    final numeric = values.cast<double>();
-    final lo = numeric.reduce(math.min), hi = numeric.reduce(math.max);
-    final start = points.first.timeUtcMs;
-    final spanTime = points.last.timeUtcMs - start;
-    // Scale extreme opposite-signed finite receipts before subtraction.
-    final divisor = (hi - lo).isFinite ? 1.0 : 2.0;
-    final range = hi / divisor - lo / divisor;
-    final path = Path();
-    Offset? marker;
-    for (var i = 0; i < points.length; i++) {
-      final x = spanTime == 0
-          ? size.width / 2
-          : _equityPlotInset +
-              (points[i].timeUtcMs - start) / spanTime *
-                  (size.width - 2 * _equityPlotInset);
-      final y = range == 0
-          ? size.height / 2
-          : 8 +
-              (hi / divisor - numeric[i] / divisor) /
-                  range *
-                  (size.height - 16);
-      if (i == selected) marker = Offset(x, y);
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
+      canvas.drawLine(Offset(inset, y), Offset(size.width - inset, y), guide);
     }
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
-    if (points.length == 1) {
-      canvas.drawCircle(Offset(size.width / 2, size.height / 2), 2, paint);
-    } else {
-      canvas.drawPath(path, paint);
+    final first = geometry.point(0, size);
+    if (geometry.points.length == 1) {
+      canvas.drawCircle(first, 2, paint);
+      return;
     }
-    if (marker != null) {
-      canvas.drawLine(
-        Offset(marker.dx, _equityPlotInset),
-        Offset(marker.dx, size.height - _equityPlotInset),
-        guide..color = color.withAlpha(112),
-      );
-      canvas.drawCircle(marker, 4, Paint()..color = color);
+    final path = Path()..moveTo(first.dx, first.dy);
+    for (var i = 1; i < geometry.points.length; i++) {
+      final point = geometry.point(i, size);
+      path.lineTo(point.dx, point.dy);
     }
+    canvas.drawPath(path, paint);
   }
 
   @override
   bool shouldRepaint(covariant _EquityTrace old) =>
-      !identical(old.points, points) ||
-      old.color != color ||
-      old.grid != grid ||
+      !identical(old.geometry, geometry) || old.color != color || old.grid != grid;
+}
+
+class _EquityMarker extends CustomPainter {
+  const _EquityMarker(this.geometry, this.color, this.selected);
+  final _EquityGeometry geometry;
+  final Color color;
+  final int selected;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const inset = _equityPlotInset;
+    if (size.width <= 2 * inset || size.height <= 2 * inset) return;
+    final marker = geometry.point(selected, size);
+    canvas.drawLine(
+      Offset(marker.dx, inset),
+      Offset(marker.dx, size.height - inset),
+      Paint()..color = color.withAlpha(112)..strokeWidth = 1,
+    );
+    canvas.drawCircle(marker, 4, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _EquityMarker old) =>
+      !identical(old.geometry, geometry) || old.color != color ||
       old.selected != selected;
 }

@@ -862,11 +862,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 
   Future<void> _symbols() async {
-    final result = await showPreviewPanel<TradeSymbol>(
-      context,
-      previewLabel(context, 'البحث عن رمز', 'Symbol search'),
-      const Preview34SymbolPicker(),
-    );
+    final result = await showPreviewSymbolPicker(context);
     if (mounted && widget.active && result != null) await _selectSymbol(result);
   }
 

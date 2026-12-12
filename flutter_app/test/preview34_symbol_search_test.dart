@@ -39,9 +39,8 @@ void main() {
         builder: (context, child) => Directionality(
           textDirection: rtl ? TextDirection.rtl : TextDirection.ltr,
           child: MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(rtl ? 1.8 : 1),
-            ),
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(rtl ? 1.8 : 1)),
             child: child!,
           ),
         ),
@@ -49,11 +48,7 @@ void main() {
           builder: (context) => Scaffold(
             body: TextButton(
               onPressed: () async {
-                onSelected(await showPreviewPanel<TradeSymbol>(
-                  context,
-                  'Symbol search',
-                  const Preview34SymbolPicker(),
-                ));
+                onSelected(await showPreviewSymbolPicker(context));
               },
               child: const Text('Open picker'),
             ),
@@ -65,8 +60,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('tapping the venue selects the same row in narrow RTL layout',
-      (tester) async {
+  testWidgets('tapping the venue selects the same row in narrow RTL layout', (
+    tester,
+  ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 760);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -83,6 +79,38 @@ void main() {
     expect(selected?.code, 'XAUUSD');
     expect(selected?.source, TradeSource.ctrader);
     expect(find.text('Open picker'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('keyboard and result scrolling keep query controls visible', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 440);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 170);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetViewInsets);
+    await openPicker(tester, (_) {});
+    final query = find.byType(EditableText);
+    final list = find.byType(ListView);
+    final initialQueryTop = tester.getTopLeft(query).dy;
+    final scrollable = find.descendant(
+      of: list,
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(list, const Offset(0, -120));
+    await tester.pumpAndSettle();
+    expect(
+      tester.state<ScrollableState>(scrollable).position.pixels,
+      greaterThan(0),
+    );
+    expect(tester.getTopLeft(query).dy, initialQueryTop);
+    await tester.enterText(find.byType(TextField), 'xau');
+    await tester.pumpAndSettle();
+    expect(tester.state<ScrollableState>(scrollable).position.pixels, 0);
+    expect(find.text('XAUUSD').hitTestable(), findsOneWidget);
+    expect(tester.getRect(list).bottom, lessThanOrEqualTo(270));
     expect(tester.takeException(), isNull);
   });
 

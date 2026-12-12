@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager, ExitStack
+from contextlib import contextmanager, ExitStack, nullcontext
 import fcntl
 from hashlib import sha256
 import json
@@ -298,11 +298,12 @@ def _seek(settings, directory, pin, context, *, native_graph=False, profile_tail
     }
 
 
-def _cold(settings):
+def _cold(settings, *, profile=False):
     from pine_replay_durable_acceptance import state_sha
     from pine_replay_segment_acceptance import _load_dataset
     from pine_replay_session import PineReplaySession
 
+    load_start, load_cpu = perf_counter(), process_time()
     bars, script, symbol, timeframe, pin = _load_dataset(settings)
     oracle = json.loads(settings.oracle.read_bytes())
     expected = oracle["expected"].get(str(COLD_TARGET))
@@ -310,30 +311,52 @@ def _cold(settings):
             or len(bars) != ROWS or oracle.get("bars") != ROWS
             or type(expected) is not str or not HEX.fullmatch(expected)):
         raise ValueError("COLD_ORACLE_MISMATCH")
-    start, cpu = perf_counter(), process_time()
-    # No disk store, no memory checkpoints and no prior step. Keep default
-    # output semantics. Include fresh engine creation in the measured seek.
-    session = PineReplaySession(bars, [script], symbol=symbol, timeframe=timeframe,
-                                stride=STRIDE, max_checkpoints=0,
-                                checkpoint_cache_bytes=0, checkpoint_store=None)
-    if session.cursor != 0:
-        raise ValueError("COLD_SESSION_NOT_FRESH")
-    frame = session.seek(COLD_TARGET)
-    wall, elapsed_cpu = perf_counter() - start, process_time() - cpu
+    load = _clock_pair(load_start, load_cpu)
+    with ExitStack() as stack:
+        measured_init = measured_seek = None
+        probe = None
+        if profile:
+            from pine_replay_tail_profile import TailProbe
+            probe = stack.enter_context(TailProbe().install(cold=True))
+        start, cpu = perf_counter(), process_time()
+        # No disk store, no memory checkpoints and no prior step. Keep
+        # default output, and include fresh construction in acceptance.
+        with probe.measure() if probe is not None else nullcontext() as measured_init:
+            session = PineReplaySession(bars, [script], symbol=symbol, timeframe=timeframe,
+                                        stride=STRIDE, max_checkpoints=0,
+                                        checkpoint_cache_bytes=0, checkpoint_store=None)
+        if session.cursor != 0:
+            raise ValueError("COLD_SESSION_NOT_FRESH")
+        with probe.measure() if probe is not None else nullcontext() as measured_seek:
+            frame = session.seek(COLD_TARGET)
+        elapsed = _clock_pair(start, cpu)
+    check_start, check_cpu = perf_counter(), process_time()
     if (frame.cursor != COLD_TARGET or frame.processed_bars != COLD_TARGET
             or frame.checkpoint_cursor not in (None, 0)
             or session.checkpoint_restore_status not in (("origin", 0), ("active", 0))
             or state_sha(session, frame, script.key) != expected):
         raise ValueError("COLD_SEEK_PARITY_FAILED")
-    return {"target": COLD_TARGET, "processed_bars": frame.processed_bars,
-            "disk_index": False, "memory_checkpoints": 0,
-            "oracle_match": True, "engine_and_seek_wall_seconds": wall,
-            "engine_and_seek_cpu_seconds": elapsed_cpu}
+    result = {"target": COLD_TARGET, "processed_bars": frame.processed_bars,
+              "disk_index": False, "memory_checkpoints": 0,
+              "oracle_match": True, "engine_and_seek_wall_seconds": elapsed["wall_seconds"],
+              "engine_and_seek_cpu_seconds": elapsed["cpu_seconds"]}
+    if profile:
+        result["diagnostics"] = {
+            "dataset_and_oracle": load,
+            "session_initialization": measured_init,
+            "unindexed_seek": measured_seek,
+            "oracle_verification": _clock_pair(check_start, check_cpu),
+        }
+    return result
+
+
+def _clock_pair(start, cpu):
+    return {"wall_seconds": perf_counter() - start, "cpu_seconds": process_time() - cpu}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("case", choices=("build", "seek", "cold", "host-check"))
+    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "host-check"))
     ap.add_argument("--pin", required=True)
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--native-graph", action="store_true", help="explicit lab-only native graph binding")
@@ -343,7 +366,7 @@ def main():
     args = ap.parse_args()
     if args.native_graph and args.case not in ("seek", "host-check"):
         ap.error("--native-graph only applies to seek or host-check")
-    if args.case == "cold" and args.quiet_intermediate:
+    if args.case in ("cold", "cold-profile") and args.quiet_intermediate:
         ap.error("cold replay requires the reference output path")
     if args.profile_tail and args.case != "seek":
         ap.error("--profile-tail only applies to seek")
@@ -399,8 +422,8 @@ def main():
                         result = oracle | {"loaded_bars": len(bars), "detached_inputs": len(script.options["inputs"]),
                                            "compiled_plain_c": True, "compiled_native_graph": args.native_graph,
                                            "full_index_or_seek_executed": False}
-                    elif args.case == "cold":
-                        result = _cold(settings)
+                    elif args.case in ("cold", "cold-profile"):
+                        result = _cold(settings, profile=args.case == "cold-profile")
                     else:
                         result = (_build(settings, work, args.pin) if args.case == "build"
                                   else _seek(settings, tmp, args.pin, context, native_graph=args.native_graph,

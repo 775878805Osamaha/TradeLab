@@ -312,7 +312,7 @@ final class Preview34LiveCandles {
   bool _owns(int generation) => _active && _generation == generation;
 
   void start({List<MarketBar>? verifiedClosed}) {
-    stop();
+    pause();
     _active = true;
     _failures = 0;
     _recovery.reset();
@@ -353,16 +353,24 @@ final class Preview34LiveCandles {
     if (socket != null) unawaited(_quietClose(socket));
   }
 
-  void stop() {
+  /// Release the transport during an app suspension. Keep only the bounded
+  /// confirmed snapshot of this fixed pair as evidence for the next join.
+  /// Never keep the in-progress candle, the quote, or the old transport.
+  void pause() {
     final wasActive = _active;
     _active = false;
     _generation++;
     _retry?.cancel();
     _retry = null;
     _retire();
-    _confirmed = null;
     if (wasActive) cancelSnapshot?.call();
     _recovery.stop();
+  }
+
+  /// Full shutdown when the chart abandons this symbol/context.
+  void stop() {
+    pause();
+    _confirmed = null;
   }
 
   void _expired(int generation) {
