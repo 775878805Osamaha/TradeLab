@@ -607,6 +607,7 @@ class PineCodeEditor extends StatefulWidget {
     this.diagnostic,
     this.enabled = true,
     this.localizePreviewTools = false,
+    this.compactForKeyboard = false,
   });
 
   final PineSourceController controller;
@@ -616,6 +617,7 @@ class PineCodeEditor extends StatefulWidget {
   /// The opt-in bilingual preview uses its shell locale for editing chrome;
   /// source and existing consumers retain their independent direction.
   final bool localizePreviewTools;
+  final bool compactForKeyboard;
 
   @override
   State<PineCodeEditor> createState() => _PineCodeEditorState();
@@ -784,8 +786,9 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     final palette = Theme.of(context).colorScheme;
     final ink = PreviewPalette.of(context);
     final media = MediaQuery.of(context);
-    final compactKeyboard = media.viewInsets.bottom > 0 &&
-        media.size.height - media.viewInsets.bottom < 400;
+    final compactKeyboard = widget.compactForKeyboard ||
+        (media.viewInsets.bottom > 0 &&
+            media.size.height - media.viewInsets.bottom < 400);
     String l(String ar, String en) =>
         widget.localizePreviewTools ? previewLabel(context, ar, en) : ar;
     // Use one explicit style in both measurement and EditableText.
@@ -824,387 +827,415 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
             : const <TextRange>[];
         final matchIndex = _matchIndex(matches);
         final bracket = widget.controller.matchingBracket();
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: ink.surface,
-                border: Border(bottom: BorderSide(color: ink.line)),
-              ),
-              child: Row(
-                children: [
-                  const SizedBox(width: 10),
-                  const _PineToolIcon(_PineTool.code),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      'Pine Script',
-                      textDirection: TextDirection.ltr,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: ink.ink,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                  PreviewAction(
-                    label: l('بحث واستبدال', 'Find and replace'),
-                    icon: Icons.search,
-                    selected: _searchOpen,
-                    flatSelection: true,
-                    onPressed: _showSearch,
-                  ),
-                  PreviewAction(
-                    key: const ValueKey('pine-matching-bracket'),
-                    label: l(
-                      'انتقل إلى القوس المطابق',
-                      'Go to matching bracket',
-                    ),
-                    visibleLabel: '()',
-                    showLabel: true,
-                    onPressed: bracket == null || !widget.enabled
-                        ? null
-                        : () =>
-                            _reveal(bracket, measured.height, style, scaler),
-                  ),
-                  PreviewAction(
-                    label: l('تراجع', 'Undo'),
-                    icon: Icons.undo,
-                    onPressed: widget.enabled && _undo.value.canUndo
-                        ? _undo.undo
-                        : null,
-                  ),
-                  PreviewAction(
-                    label: l('إعادة', 'Redo'),
-                    icon: Icons.redo,
-                    onPressed: widget.enabled && _undo.value.canRedo
-                        ? _undo.redo
-                        : null,
-                  ),
-                ],
-              ),
-            ),
-            if (_searchOpen)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Column(
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            key: const ValueKey('pine-find'),
-                            controller: _find,
-                            focusNode: _findFocus,
-                            textDirection: TextDirection.ltr,
-                            enableIMEPersonalizedLearning: false,
-                            decoration: previewFieldDecoration(
-                              context,
-                              label: l('بحث حرفي', 'Find literal text'),
-                            ),
-                            onSubmitted: (_) => _moveMatch(
-                              matches,
-                              1,
-                              measured.height,
-                              style,
-                              scaler,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          matchIndex < 0
-                              ? '${matches.length}'
-                              : '${matchIndex + 1}/${matches.length}',
-                        ),
-                        IconButton(
-                          tooltip: l('السابق', 'Previous match'),
-                          icon: const _PineToolIcon(_PineTool.up),
-                          onPressed: matches.isEmpty
-                              ? null
-                              : () => _moveMatch(
-                                    matches,
-                                    -1,
-                                    measured.height,
-                                    style,
-                                    scaler,
-                                  ),
-                        ),
-                        IconButton(
-                          tooltip: l('التالي', 'Next match'),
-                          icon: const _PineToolIcon(_PineTool.down),
-                          onPressed: matches.isEmpty
-                              ? null
-                              : () => _moveMatch(
-                                    matches,
-                                    1,
-                                    measured.height,
-                                    style,
-                                    scaler,
-                                  ),
-                        ),
-                      ],
-                    ),
-                    if (widget.enabled)
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextField(
-                              key: const ValueKey('pine-replacement'),
-                              controller: _replacement,
-                              textDirection: TextDirection.ltr,
-                              enableIMEPersonalizedLearning: false,
-                              decoration: previewFieldDecoration(
-                                context,
-                                label: l('استبدال بـ', 'Replace with'),
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: matches.isEmpty
-                                ? null
-                                : () => _replace(matches, all: false),
-                            child: Text(l('استبدال', 'Replace')),
-                          ),
-                          TextButton(
-                            onPressed: matches.isEmpty
-                                ? null
-                                : () => _replace(matches, all: true),
-                            child: Text(l('الكل', 'All')),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-            Expanded(
-              child: DecoratedBox(
+        return LayoutBuilder(builder: (context, bounds) {
+          final codeWidth = math.max(0.0, bounds.maxWidth - gutterWidth);
+          final sourceWidth = measured.width + 18;
+          // With the IME open, reuse the toolbar caption slot rather than
+          // spending a second row on the horizontal scroller.
+          final inlineRail = compactKeyboard &&
+              bounds.maxWidth >= 300 &&
+              sourceWidth > codeWidth + 1;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DecoratedBox(
                 decoration: BoxDecoration(
                   color: ink.surface,
                   border: Border(bottom: BorderSide(color: ink.line)),
                 ),
-                child: ClipRect(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Row(
-                      textDirection: TextDirection.ltr,
-                      children: [
-                        Container(
-                          width: gutterWidth,
-                          height: double.infinity,
-                          decoration: BoxDecoration(
-                            color: ink.surface,
-                            border: Border(right: BorderSide(color: ink.line)),
-                          ),
-                          child: CustomPaint(
-                            key: const ValueKey('pine-line-gutter'),
-                            painter: _PineLineGutter(
-                              controller: _vertical,
-                              lineCount: widget.controller.lineCount,
-                              lineHeight: measured.height,
-                              activeErrorLine: locationValid ? line : null,
-                              color: palette.onSurfaceVariant,
-                              errorColor: palette.error,
-                              textScaler: scaler,
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: LayoutBuilder(
-                            builder: (context, limits) {
-                              final width = math.max(
-                                  limits.maxWidth, measured.width + 18);
-                              final needsRail = width > limits.maxWidth + 1 &&
-                                  limits.maxHeight > 44;
-                              final railHeight = needsRail ? 24.0 : 0.0;
+                child: Row(
+                  children: [
+                    const SizedBox(width: 10),
+                    const _PineToolIcon(_PineTool.code),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: inlineRail
+                          ? LayoutBuilder(builder: (context, track) {
                               return Directionality(
                                 textDirection: TextDirection.ltr,
-                                child: Column(children: [
-                                  Expanded(
-                                      child: SingleChildScrollView(
-                                    key: const ValueKey('pine-code-horizontal'),
-                                    controller: _horizontal,
-                                    scrollDirection: Axis.horizontal,
-                                    child: SizedBox(
-                                      height: limits.maxHeight - railHeight,
-                                      width: width,
-                                      child: CallbackShortcuts(
-                                        bindings: {
-                                          if (suggestions.isNotEmpty)
-                                            const SingleActivator(
-                                              LogicalKeyboardKey.tab,
-                                            ): () => widget.controller
-                                                    .applySuggestion(
-                                                  suggestions.first,
-                                                ),
-                                        },
-                                        child: TextField(
-                                          key: const ValueKey(
-                                            'pine-code-field',
-                                          ),
-                                          controller: widget.controller,
-                                          focusNode: _focus,
-                                          undoController: _undo,
-                                          inputFormatters: const [
-                                            PineTypingFormatter(),
-                                          ],
-                                          scrollController: _vertical,
-                                          enabled: widget.enabled,
-                                          textDirection: TextDirection.ltr,
-                                          textAlign: TextAlign.left,
-                                          textAlignVertical:
-                                              TextAlignVertical.top,
-                                          style: style.copyWith(
-                                            color: palette.onSurface,
-                                          ),
-                                          strutStyle: strut,
-                                          maxLength: PineSourceController
-                                              .maxSourceLength,
-                                          maxLines: null,
-                                          expands: true,
-                                          autocorrect: false,
-                                          enableSuggestions: false,
-                                          enableIMEPersonalizedLearning: false,
-                                          smartDashesType:
-                                              SmartDashesType.disabled,
-                                          smartQuotesType:
-                                              SmartQuotesType.disabled,
-                                          decoration: const InputDecoration(
-                                            isCollapsed: true,
-                                            counterText: '',
-                                            contentPadding: EdgeInsets.zero,
-                                            border: InputBorder.none,
+                                child: _PineHorizontalRail(
+                                  controller: _horizontal,
+                                  viewportWidth: codeWidth,
+                                  sourceWidth: sourceWidth,
+                                  trackWidth: track.maxWidth,
+                                  height: 44,
+                                  label: l('تمرير الكود أفقيًا',
+                                      'Scroll source horizontally'),
+                                ),
+                              );
+                            })
+                          : Text(
+                              'Pine Script',
+                              textDirection: TextDirection.ltr,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: ink.ink,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
+                            ),
+                    ),
+                    PreviewAction(
+                      label: l('بحث واستبدال', 'Find and replace'),
+                      icon: Icons.search,
+                      selected: _searchOpen,
+                      flatSelection: true,
+                      onPressed: _showSearch,
+                    ),
+                    PreviewAction(
+                      key: const ValueKey('pine-matching-bracket'),
+                      label: l(
+                        'انتقل إلى القوس المطابق',
+                        'Go to matching bracket',
+                      ),
+                      visibleLabel: '()',
+                      showLabel: true,
+                      onPressed: bracket == null || !widget.enabled
+                          ? null
+                          : () =>
+                              _reveal(bracket, measured.height, style, scaler),
+                    ),
+                    PreviewAction(
+                      label: l('تراجع', 'Undo'),
+                      icon: Icons.undo,
+                      onPressed: widget.enabled && _undo.value.canUndo
+                          ? _undo.undo
+                          : null,
+                    ),
+                    PreviewAction(
+                      label: l('إعادة', 'Redo'),
+                      icon: Icons.redo,
+                      onPressed: widget.enabled && _undo.value.canRedo
+                          ? _undo.redo
+                          : null,
+                    ),
+                  ],
+                ),
+              ),
+              if (_searchOpen)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              key: const ValueKey('pine-find'),
+                              controller: _find,
+                              focusNode: _findFocus,
+                              textDirection: TextDirection.ltr,
+                              enableIMEPersonalizedLearning: false,
+                              decoration: previewFieldDecoration(
+                                context,
+                                label: l('بحث حرفي', 'Find literal text'),
+                              ),
+                              onSubmitted: (_) => _moveMatch(
+                                matches,
+                                1,
+                                measured.height,
+                                style,
+                                scaler,
+                              ),
+                            ),
+                          ),
+                          Text(
+                            matchIndex < 0
+                                ? '${matches.length}'
+                                : '${matchIndex + 1}/${matches.length}',
+                          ),
+                          IconButton(
+                            tooltip: l('السابق', 'Previous match'),
+                            icon: const _PineToolIcon(_PineTool.up),
+                            onPressed: matches.isEmpty
+                                ? null
+                                : () => _moveMatch(
+                                      matches,
+                                      -1,
+                                      measured.height,
+                                      style,
+                                      scaler,
+                                    ),
+                          ),
+                          IconButton(
+                            tooltip: l('التالي', 'Next match'),
+                            icon: const _PineToolIcon(_PineTool.down),
+                            onPressed: matches.isEmpty
+                                ? null
+                                : () => _moveMatch(
+                                      matches,
+                                      1,
+                                      measured.height,
+                                      style,
+                                      scaler,
+                                    ),
+                          ),
+                        ],
+                      ),
+                      if (widget.enabled)
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                key: const ValueKey('pine-replacement'),
+                                controller: _replacement,
+                                textDirection: TextDirection.ltr,
+                                enableIMEPersonalizedLearning: false,
+                                decoration: previewFieldDecoration(
+                                  context,
+                                  label: l('استبدال بـ', 'Replace with'),
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: matches.isEmpty
+                                  ? null
+                                  : () => _replace(matches, all: false),
+                              child: Text(l('استبدال', 'Replace')),
+                            ),
+                            TextButton(
+                              onPressed: matches.isEmpty
+                                  ? null
+                                  : () => _replace(matches, all: true),
+                              child: Text(l('الكل', 'All')),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: ink.surface,
+                    border: Border(bottom: BorderSide(color: ink.line)),
+                  ),
+                  child: ClipRect(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Row(
+                        textDirection: TextDirection.ltr,
+                        children: [
+                          Container(
+                            width: gutterWidth,
+                            height: double.infinity,
+                            decoration: BoxDecoration(
+                              color: ink.surface,
+                              border:
+                                  Border(right: BorderSide(color: ink.line)),
+                            ),
+                            child: CustomPaint(
+                              key: const ValueKey('pine-line-gutter'),
+                              painter: _PineLineGutter(
+                                controller: _vertical,
+                                lineCount: widget.controller.lineCount,
+                                lineHeight: measured.height,
+                                activeErrorLine: locationValid ? line : null,
+                                color: palette.onSurfaceVariant,
+                                errorColor: palette.error,
+                                textScaler: scaler,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: LayoutBuilder(
+                              builder: (context, limits) {
+                                final width = math.max(
+                                    limits.maxWidth, measured.width + 18);
+                                final needsRail = !inlineRail &&
+                                    width > limits.maxWidth + 1 &&
+                                    limits.maxHeight > 44;
+                                final railHeight = needsRail ? 24.0 : 0.0;
+                                return Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: Column(children: [
+                                    Expanded(
+                                        child: SingleChildScrollView(
+                                      key: const ValueKey(
+                                          'pine-code-horizontal'),
+                                      controller: _horizontal,
+                                      scrollDirection: Axis.horizontal,
+                                      child: SizedBox(
+                                        height: limits.maxHeight - railHeight,
+                                        width: width,
+                                        child: CallbackShortcuts(
+                                          bindings: {
+                                            if (suggestions.isNotEmpty)
+                                              const SingleActivator(
+                                                LogicalKeyboardKey.tab,
+                                              ): () => widget.controller
+                                                      .applySuggestion(
+                                                    suggestions.first,
+                                                  ),
+                                          },
+                                          child: TextField(
+                                            key: const ValueKey(
+                                              'pine-code-field',
+                                            ),
+                                            controller: widget.controller,
+                                            focusNode: _focus,
+                                            undoController: _undo,
+                                            inputFormatters: const [
+                                              PineTypingFormatter(),
+                                            ],
+                                            scrollController: _vertical,
+                                            enabled: widget.enabled,
+                                            textDirection: TextDirection.ltr,
+                                            textAlign: TextAlign.left,
+                                            textAlignVertical:
+                                                TextAlignVertical.top,
+                                            style: style.copyWith(
+                                              color: palette.onSurface,
+                                            ),
+                                            strutStyle: strut,
+                                            maxLength: PineSourceController
+                                                .maxSourceLength,
+                                            maxLines: null,
+                                            expands: true,
+                                            autocorrect: false,
+                                            enableSuggestions: false,
+                                            enableIMEPersonalizedLearning:
+                                                false,
+                                            smartDashesType:
+                                                SmartDashesType.disabled,
+                                            smartQuotesType:
+                                                SmartQuotesType.disabled,
+                                            decoration: const InputDecoration(
+                                              isCollapsed: true,
+                                              counterText: '',
+                                              contentPadding: EdgeInsets.zero,
+                                              border: InputBorder.none,
+                                            ),
                                           ),
                                         ),
                                       ),
-                                    ),
-                                  )),
-                                  if (needsRail)
-                                    _PineHorizontalRail(
-                                      controller: _horizontal,
-                                      viewportWidth: limits.maxWidth,
-                                      sourceWidth: width,
-                                      label: l('تمرير الكود أفقيًا',
-                                          'Scroll source horizontally'),
-                                    ),
-                                ]),
-                              );
+                                    )),
+                                    if (needsRail)
+                                      _PineHorizontalRail(
+                                        controller: _horizontal,
+                                        viewportWidth: limits.maxWidth,
+                                        sourceWidth: width,
+                                        label: l('تمرير الكود أفقيًا',
+                                            'Scroll source horizontally'),
+                                      ),
+                                  ]),
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (suggestions.isNotEmpty)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    textDirection: TextDirection.ltr,
+                    children: [
+                      for (final item in suggestions)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 3),
+                          child: PreviewAction(
+                            key: ValueKey('pine-completion-' + item),
+                            label: item,
+                            showLabel: true,
+                            onPressed: () {
+                              widget.controller.applySuggestion(item);
+                              _focus.requestFocus();
                             },
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              if (diagnostic != null)
+                Semantics(
+                  liveRegion: true,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: palette.errorContainer.withValues(alpha: .22),
+                      border: Border(
+                        top: BorderSide(
+                          color: palette.error.withValues(alpha: .38),
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        if (locationValid && widget.enabled)
+                          PreviewAction(
+                            key: const ValueKey('pine-jump-to-error'),
+                            label: l('السطر $line', 'Line $line'),
+                            showLabel: true,
+                            onPressed: () => _jump(
+                                diagnostic, measured.height, style, scaler),
+                          ),
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 6,
+                            ),
+                            child: Text(
+                              diagnostic.message,
+                              maxLines: compactKeyboard ? 1 : 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: palette.error,
+                                fontSize: 12,
+                              ),
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
                 ),
-              ),
-            ),
-            if (suggestions.isNotEmpty)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  textDirection: TextDirection.ltr,
-                  children: [
-                    for (final item in suggestions)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        child: PreviewAction(
-                          key: ValueKey('pine-completion-' + item),
-                          label: item,
-                          showLabel: true,
-                          onPressed: () {
-                            widget.controller.applySuggestion(item);
-                            _focus.requestFocus();
-                          },
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            if (diagnostic != null)
-              Semantics(
-                liveRegion: true,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: palette.errorContainer.withValues(alpha: .22),
-                    border: Border(
-                      top: BorderSide(
-                        color: palette.error.withValues(alpha: .38),
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      if (locationValid && widget.enabled)
-                        PreviewAction(
-                          key: const ValueKey('pine-jump-to-error'),
-                          label: l('السطر $line', 'Line $line'),
-                          showLabel: true,
-                          onPressed: () =>
-                              _jump(diagnostic, measured.height, style, scaler),
-                        ),
-                      Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 6,
-                          ),
-                          child: Text(
-                            diagnostic.message,
-                            maxLines: compactKeyboard ? 1 : 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: palette.error,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            if (!compactKeyboard)
-              Builder(
-                builder: (context) {
-                  final offset = widget.controller.selection.extentOffset;
-                  final caret = widget.controller.lineForOffset(offset);
-                  final base = offset.clamp(caret.start, caret.end).toInt();
-                  final column = widget.controller.text
-                          .substring(caret.start, base)
-                          .runes
-                          .length +
-                      1;
-                  return Container(
-                    height: 26,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    color: ink.surface,
-                    child: DefaultTextStyle.merge(
-                      style: TextStyle(color: ink.muted, fontSize: 11),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              l(
-                                'السطر ${caret.number}، العمود $column',
-                                'Ln ${caret.number}, Col $column',
+              if (!compactKeyboard)
+                Builder(
+                  builder: (context) {
+                    final offset = widget.controller.selection.extentOffset;
+                    final caret = widget.controller.lineForOffset(offset);
+                    final base = offset.clamp(caret.start, caret.end).toInt();
+                    final column = widget.controller.text
+                            .substring(caret.start, base)
+                            .runes
+                            .length +
+                        1;
+                    return Container(
+                      height: 26,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      color: ink.surface,
+                      child: DefaultTextStyle.merge(
+                        style: TextStyle(color: ink.muted, fontSize: 11),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                l(
+                                  'السطر ${caret.number}، العمود $column',
+                                  'Ln ${caret.number}, Col $column',
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
-                          ),
-                          const Text(
-                            'Pine · UTF-8',
-                            textDirection: TextDirection.ltr,
-                          ),
-                        ],
+                            const Text(
+                              'Pine · UTF-8',
+                              textDirection: TextDirection.ltr,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  );
-                },
-              ),
-          ],
-        );
+                    );
+                  },
+                ),
+            ],
+          );
+        });
       },
     );
   }
@@ -1231,10 +1262,14 @@ class _PineHorizontalRail extends StatelessWidget {
     required this.viewportWidth,
     required this.sourceWidth,
     required this.label,
+    this.trackWidth,
+    this.height = 24,
   });
 
   final ScrollController controller;
   final double viewportWidth, sourceWidth;
+  final double? trackWidth;
+  final double height;
   final String label;
 
   void _jump(double position) {
@@ -1247,10 +1282,11 @@ class _PineHorizontalRail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = PreviewPalette.of(context);
-    final thumbWidth = (viewportWidth * viewportWidth / sourceWidth)
-        .clamp(math.min(26.0, viewportWidth), viewportWidth)
+    final railWidth = trackWidth ?? viewportWidth;
+    final thumbWidth = (railWidth * viewportWidth / sourceWidth)
+        .clamp(math.min(26.0, railWidth), railWidth)
         .toDouble();
-    final travel = math.max(1.0, viewportWidth - thumbWidth);
+    final travel = math.max(1.0, railWidth - thumbWidth);
     final extent = sourceWidth - viewportWidth;
     return AnimatedBuilder(
       animation: controller,
@@ -1271,13 +1307,16 @@ class _PineHorizontalRail extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTapUp: (event) => _jump(
                 (event.localPosition.dx - thumbWidth / 2) / travel * extent),
-            onHorizontalDragUpdate: (event) =>
-                _jump(controller.offset + event.delta.dx / travel * extent),
+            onHorizontalDragUpdate: (event) {
+              if (controller.hasClients) {
+                _jump(controller.offset + event.delta.dx / travel * extent);
+              }
+            },
             child: ColoredBox(
               color: palette.surface,
               child: SizedBox(
-                height: 24,
-                width: viewportWidth,
+                height: height,
+                width: railWidth,
                 child: Stack(
                   alignment: Alignment.centerLeft,
                   children: [
@@ -1285,7 +1324,7 @@ class _PineHorizontalRail extends StatelessWidget {
                     Positioned(
                       left: fraction * travel,
                       width: thumbWidth,
-                      top: 9,
+                      top: (height - 5) / 2,
                       height: 5,
                       child: DecoratedBox(
                         decoration: BoxDecoration(

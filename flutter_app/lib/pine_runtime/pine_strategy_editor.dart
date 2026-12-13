@@ -831,6 +831,9 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                   controller: _source,
                   diagnostic: _diagnostic,
                   localizePreviewTools: true,
+                  // Scaffold consumes the bottom inset before building its body.
+                  compactForKeyboard: media.viewInsets.bottom > 0 &&
+                      editingSpace < 400,
                 ),
               ),
               if (!focusLayout)
