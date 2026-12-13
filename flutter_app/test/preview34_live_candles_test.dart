@@ -726,7 +726,143 @@ void main() {
     expect(states.every((state) => state.quote == null), isTrue);
   });
 
-  test('gap immediately clears quote, then reconnects against fresh snapshot',
+  test('one missed live close recovers in place; second gap retires transport',
+      () async {
+    final socket = _Socket();
+    final pending = Completer<List<MarketBar>>();
+    final states = <Preview34LiveState>[];
+    var now = _open + 59980, reads = 0, upgrades = 0;
+    final feed = Preview34LiveCandles(
+      pair: _pair,
+      loadSnapshot: () {
+        reads++;
+        return pending.future;
+      },
+      openSocket: (_) async {
+        upgrades++;
+        return socket;
+      },
+      clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+      report: states.add,
+    );
+    addTearDown(() {
+      feed.stop();
+      unawaited(socket.stream.close());
+    });
+    feed.start(verifiedClosed: [_bar(_open - 60000)]);
+    await Future<void>.delayed(Duration.zero);
+    socket.stream.add(_tick(_open, now));
+    expect(states.last.status, Preview34LiveStatus.fresh);
+    now = _open + 60010;
+    socket.stream.add(_tick(_open + 60000, now));
+    expect(states.last.status, Preview34LiveStatus.stale);
+    expect(states.last.quote, isNull);
+    expect(states.last.closed, isNull);
+    expect(socket.closed, isFalse);
+    final triggerTime = now;
+    socket.stream.add(_tick(_open + 60000, triggerTime + 1, n: 10));
+    now += 50;
+    pending.complete([_bar(_open)]);
+    await Future<void>.delayed(Duration.zero);
+    expect(upgrades, 1, reason: 'REST repairs the gap without repeating WSS');
+    expect(reads, 1);
+    expect(states.last.status, Preview34LiveStatus.awaitingTick);
+    expect(states.last.closed!.map((bar) => bar.timestamp),
+        [_open - 60000, _open]);
+    expect(states.last.quote, isNull, reason: 'Never replay a pending tick');
+    // Re-delivery after REST is insufficient: this event predates the proof.
+    socket.stream.add(_tick(_open + 60000, triggerTime + 1, n: 10));
+    expect(states.last.status, Preview34LiveStatus.awaitingTick);
+    now++;
+    socket.stream.add(_tick(_open + 60000, now, n: 4));
+    expect(states.last.status, Preview34LiveStatus.fresh);
+    expect(states.last.quote!.trades, 4);
+    expect(states.last.recoveryMs, isNotNull);
+
+    now = _open + 119980;
+    socket.stream.add(_tick(_open + 60000, now, n: 5));
+    expect(states.last.status, Preview34LiveStatus.fresh);
+    now = _open + 120020;
+    socket.stream.add(_tick(_open + 120000, now));
+    expect(states.last.status, Preview34LiveStatus.stale);
+    expect(states.last.quote, isNull);
+    expect(socket.closed, isTrue);
+    expect(reads, 1, reason: 'At most one in-place repair per socket');
+  });
+
+  test('live gap repair rejects REST that contradicts cumulative evidence',
+      () async {
+    final socket = _Socket();
+    var now = _open + 59980, reads = 0;
+    final states = <Preview34LiveState>[];
+    final feed = Preview34LiveCandles(
+      pair: _pair,
+      loadSnapshot: () async {
+        reads++;
+        return [_bar(_open)];
+      },
+      openSocket: (_) async => socket,
+      clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+      report: states.add,
+    );
+    addTearDown(() {
+      feed.stop();
+      unawaited(socket.stream.close());
+    });
+    feed.start(verifiedClosed: [_bar(_open - 60000)]);
+    await Future<void>.delayed(Duration.zero);
+    socket.stream.add(_tick(_open, now, volume: '9'));
+    expect(states.last.status, Preview34LiveStatus.fresh);
+    final edge = states.length;
+    now = _open + 60010;
+    socket.stream.add(_tick(_open + 60000, now));
+    await Future<void>.delayed(Duration.zero);
+    expect(reads, 1);
+    expect(states.last.status, Preview34LiveStatus.stale);
+    expect(socket.closed, isTrue);
+    expect(states.skip(edge).every((s) => s.quote == null && s.closed == null),
+        isTrue);
+  });
+
+  test('live gap repair cancels a hung REST request at its short budget',
+      () {
+    fakeAsync((zone) {
+      final socket = _Socket();
+      final pending = Completer<List<MarketBar>>();
+      final states = <Preview34LiveState>[];
+      var now = _open + 59980, cancels = 0;
+      final feed = Preview34LiveCandles(
+        pair: _pair,
+        loadSnapshot: () => pending.future,
+        cancelSnapshot: () => cancels++,
+        openSocket: (_) async => socket,
+        clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+        report: states.add,
+        expiry: const Duration(milliseconds: 100),
+      );
+      feed.start(verifiedClosed: [_bar(_open - 60000)]);
+      zone.flushMicrotasks();
+      socket.stream.add(_tick(_open, now));
+      expect(states.last.status, Preview34LiveStatus.fresh);
+      now = _open + 60010;
+      socket.stream.add(_tick(_open + 60000, now));
+      expect(states.last.status, Preview34LiveStatus.stale);
+      expect(socket.closed, isFalse);
+
+      zone.elapse(const Duration(milliseconds: 101));
+      expect(cancels, 1);
+      expect(socket.closed, isTrue);
+      final edge = states.length;
+      pending.complete([_bar(_open)]);
+      zone.flushMicrotasks();
+      expect(states.length, edge, reason: 'Timed-out REST is generation-fenced');
+      feed.stop();
+      unawaited(socket.stream.close());
+      zone.flushMicrotasks();
+    });
+  });
+
+  test('multi-close gap immediately clears quote, then reconnects against fresh snapshot',
       () async {
     final sockets = [_Socket(), _Socket()];
     var index = 0, captured = 0, now = _open + 100;
@@ -737,7 +873,7 @@ void main() {
       openSocket: (_) async => sockets[index++],
       loadSnapshot: () async {
         captured++;
-        return [_bar(_open)];
+        return [_bar(_open + 60000)];
       },
       report: (state) {
         receipt.add(state);
@@ -757,19 +893,19 @@ void main() {
     expect(receipt.last.status, Preview34LiveStatus.fresh);
     expect(receipt.last.quote!.finalBar, isFalse);
     expect(receipt.last.closed, isNull);
-    now = _open + 60100;
-    sockets[0].stream.add(_tick(_open + 60000, now));
+    now = _open + 120100;
+    sockets[0].stream.add(_tick(_open + 120000, now));
     expect(receipt.last.status, Preview34LiveStatus.stale);
     expect(receipt.last.quote, isNull);
     expect(sockets[0].closed, isTrue);
     await newSocket.future.timeout(const Duration(seconds: 1));
-    sockets[1].stream.add(_tick(_open + 60000, now));
+    sockets[1].stream.add(_tick(_open + 120000, now));
     expect(captured, 1);
     expect(receipt.last.status, Preview34LiveStatus.fresh);
     expect(receipt.last.recoveryMs, isNotNull);
     final count = receipt.length;
     feed.stop();
-    sockets[1].stream.add(_tick(_open + 60000, now + 1, n: 4));
+    sockets[1].stream.add(_tick(_open + 120000, now + 1, n: 4));
     expect(receipt.length, count);
   });
 

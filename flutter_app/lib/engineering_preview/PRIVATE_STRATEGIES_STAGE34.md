@@ -50,3 +50,19 @@ does not itself make an over-budget root admissible. The current build
 does not claim successful full owner-reference runs for any of the three
 cards. The synthetic quota test uses eleven disjoint 10,000-element arrays;
 it is not a Forever source or reference run.
+
+## Isolated interactive Replay: sealed companion feeds
+
+The existing embedded Replay worker can now use an owner-local fixture's
+fixed, aligned companion feeds. Interactive seeking uses the existing
+4,096 chart-row limit and wire limits, preserves the full input session,
+and refuses overlaps, normalized duplicate intervals and companion bars
+past the session horizon. One synthetic companion strategy makes a fill
+only when its companion closes; a rewind removes that fill marker, and a
+later companion stays unavailable until its own close. The chart paints
+only the current confirmed receipt, never a historical ledger or a fill
+retained from a previous cursor.
+
+The index-preparation policy and Replay Strategy Tester remain unchanged.
+This does not authorize clipped observed-session data, access to future
+bars, or any full run of the original private sources.

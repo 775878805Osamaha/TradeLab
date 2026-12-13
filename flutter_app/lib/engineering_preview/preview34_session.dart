@@ -117,6 +117,56 @@ PineLogicalCellLimit? preview34PrivateLogicalLimit(
   return error is PineDiagnostic ? error.logicalCellLimit : null;
 }
 
+final _fixedSupplementalFrame = RegExp(r'^([1-9][0-9]{0,3})(S?)$');
+
+/// Build the existing Replay v2 series envelope off the UI isolate. Validate
+/// the full selected session, not the chart's 256-row historical preview.
+/// No companion row is clipped or filled. The Replay worker must still
+/// verify these inputs and only expose rows closed at each confirmed cursor.
+Map<String, Object?> preparePreview34ReplaySeries(PreviewFixture fixture) {
+  if (fixture.candles.isEmpty ||
+      fixture.candles.length > pineEmbeddedMaxRows ||
+      fixture.feeds.length > 8) {
+    throw const FormatException('Replay input outside verified preview scope');
+  }
+  final lastClose = fixture.candles.last.closeUtcMs;
+  final durations = <(String, int)>{};
+  var rows = 0;
+  for (final feed in fixture.feeds) {
+    final frame = _fixedSupplementalFrame.firstMatch(feed.timeframe);
+    if (frame == null) {
+      throw const FormatException('Replay requires fixed companion intervals');
+    }
+    final duration =
+        int.parse(frame[1]!) * (frame[2] == 'S' ? 1000 : 60000);
+    if (!durations.add((feed.symbol, duration))) {
+      throw const FormatException('Duplicate Replay companion interval');
+    }
+    rows += feed.bars.length;
+    if (feed.bars.isEmpty || rows > 100000) {
+      throw const FormatException('Replay companion rows exceed wire limits');
+    }
+    var previousClose = 0;
+    for (final bar in feed.bars) {
+      if (!bar.confirmed ||
+          bar.openUtcMs < previousClose ||
+          bar.openUtcMs % duration != 0 ||
+          bar.closeUtcMs - bar.openUtcMs != duration ||
+          bar.closeUtcMs > lastClose) {
+        throw const FormatException('Replay companion is outside the sealed session');
+      }
+      previousClose = bar.closeUtcMs;
+    }
+  }
+  return <String, Object?>{
+    'symbol': fixture.symbol,
+    'timeframe': fixture.timeframe,
+    'rows': [for (final row in fixture.candles) row.toPineBar().wire()],
+    if (fixture.feeds.isNotEmpty)
+      'feeds': [for (final feed in fixture.feeds) feed.wire()],
+  };
+}
+
 abstract interface class Preview34PineSession {
   Future<PineWorkspaceSnapshot> load();
   Future<void> save(PineWorkspaceSnapshot value);
@@ -200,7 +250,7 @@ class NativePreview34PineSession implements Preview34PineSession {
     PreviewFixture fixture,
     PineWorkspaceSnapshot value,
   ) async {
-    _validateReplayInput(fixture, value);
+    _validateReplayInput(fixture, value, includeSupplemental: true);
     final data = await _replayInput(fixture);
     final worker = await _startReplayWorker();
     try {
@@ -214,23 +264,19 @@ class NativePreview34PineSession implements Preview34PineSession {
 
   void _validateReplayInput(
     PreviewFixture fixture,
-    PineWorkspaceSnapshot value,
-  ) {
-    if (fixture.candles.length > pineEmbeddedMaxRows ||
-        fixture.feeds.isNotEmpty ||
+    PineWorkspaceSnapshot value, {
+    bool includeSupplemental = false,
+  }) {
+    if (fixture.candles.isEmpty ||
+        fixture.candles.length > pineEmbeddedMaxRows ||
+        (!includeSupplemental && fixture.feeds.isNotEmpty) ||
         value.enabled.isEmpty) {
       throw StateError('Replay input outside verified preview scope');
     }
   }
 
   Future<Map<String, Object?>> _replayInput(PreviewFixture fixture) =>
-      Isolate.run(
-        () => <String, Object?>{
-          'symbol': fixture.symbol,
-          'timeframe': fixture.timeframe,
-          'rows': [for (final row in fixture.candles) row.toPineBar().wire()],
-        },
-      );
+      Isolate.run(() => preparePreview34ReplaySeries(fixture));
 
   Future<PineEmbeddedReplay> _startReplayWorker() => PineEmbeddedReplay.start(
     bridgePath: _paths['bridge']!,

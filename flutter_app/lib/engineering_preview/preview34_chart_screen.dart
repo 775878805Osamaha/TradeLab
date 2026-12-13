@@ -682,11 +682,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         workspace == null ||
         session == null ||
         workspace.enabled.isEmpty ||
-        fixture.candles.length > pineEmbeddedMaxRows ||
-        fixture.feeds.isNotEmpty) {
+        fixture.candles.length > pineEmbeddedMaxRows) {
       setState(
-        () => _status =
-            'فعّل سكربتًا على شارت صالح لـ Replay؛ التغذيات التكميلية غير مدعومة هنا.',
+        () => _status = previewLabel(
+          context,
+          'فعّل سكربتًا على شارت ضمن حدود Replay.',
+          'Enable a script on a chart within Replay limits.',
+        ),
       );
       return;
     }
@@ -1266,6 +1268,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         fullWitnessLabel: label,
         closeLine: _closeLine,
         hiddenReplayPlotKeys: managed.keys.toSet(),
+        confirmedBrokerFills: preview34ReplayConfirmedFills(
+          frame,
+          fixture.candles,
+          _activeWorkspace?.enabled ?? const [],
+        ),
       );
       return _withStudies(chart, [
         for (final study in managed.values)

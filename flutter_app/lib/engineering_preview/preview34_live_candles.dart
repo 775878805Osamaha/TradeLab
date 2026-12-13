@@ -443,10 +443,7 @@ final class Preview34LiveCandles {
     if (wasJoining) cancelSnapshot?.call();
     _emit(Preview34LiveStatus.stale);
     if (!_owns(next)) return;
-    if (!_recovery.isRunning) {
-      _recovery.reset();
-      _recovery.start();
-    }
+    _beginRecovery();
     // A long outage cannot cause a request storm. A short-lived connection
     // also preserves the failure streak instead of resetting on one tick.
     final multiplier = 1 << (_failures < 4 ? _failures : 4);
@@ -454,6 +451,13 @@ final class Preview34LiveCandles {
     _retry = Timer(retry * multiplier, () {
       if (_owns(next)) unawaited(_join(next, null));
     });
+  }
+
+  void _beginRecovery() {
+    if (!_recovery.isRunning) {
+      _recovery.reset();
+      _recovery.start();
+    }
   }
 
   void _arm(int generation, Duration duration) {
@@ -567,9 +571,11 @@ final class Preview34LiveCandles {
       var acceptedTick = false;
       var reanchorAttempted = false;
       var reanchorPending = false;
+      int? reanchorProviderFence;
 
       void publish(Preview34LiveTick tick, int now) {
         if (!ledger.add(tick)) return;
+        reanchorProviderFence = null;
         acceptedTick = true;
         if (tick.finalBar) _confirmed = ledger.closed;
         final validForMs = _spotFreshnessMs - (now - tick.providerMs);
@@ -599,9 +605,14 @@ final class Preview34LiveCandles {
         );
       }
 
-      Future<void> reanchor(int missingOpen) async {
+      Future<void> reanchor(int missingOpen, int triggerProviderMs) async {
         try {
-          final remaining = joinDeadline - joinClock.elapsed;
+          final recoveringLive = acceptedTick;
+          final repairClock = recoveringLive ? (Stopwatch()..start()) : joinClock;
+          final repairBudget = recoveringLive && expiry < joinDeadline
+              ? expiry
+              : joinDeadline;
+          final remaining = repairBudget - repairClock.elapsed;
           if (remaining <= Duration.zero) {
             _expired(generation);
             return;
@@ -609,13 +620,21 @@ final class Preview34LiveCandles {
           reanchorAttempted = true;
           reanchorPending = true;
           _joining = true;
-          // The socket is already owned, but no quote has been admitted. An
-          // independently verified REST window may bridge exactly one close
-          // skipped during upgrade. Consume the same original join budget.
+          // Bridge exactly one missing close, once per transport. A gap after
+          // publication invalidates the quote and the stability timer before
+          // any I/O; retain only the already confirmed closed window. Initial
+          // re-anchors keep the original join budget.
+          if (recoveringLive) {
+            _stability?.cancel();
+            _stability = null;
+            _beginRecovery();
+            _emit(Preview34LiveStatus.stale);
+            if (!_owns(generation)) return;
+          }
           _arm(generation, remaining);
           final replacement = Preview34LiveLedger(pair, await loadSnapshot());
           if (!_owns(generation)) return;
-          if (joinClock.elapsed >= joinDeadline) {
+          if (repairClock.elapsed >= repairBudget) {
             _expired(generation);
             return;
           }
@@ -623,6 +642,26 @@ final class Preview34LiveCandles {
           if (replacement.closed.last.timestamp != missingOpen) {
             throw const FormatException('Spot re-anchor did not bridge close');
           }
+          final forming = ledger.forming?.bar.candle;
+          final confirmed = replacement.closed.last.candle;
+          if (forming != null &&
+              (forming.open != confirmed.open ||
+                  forming.high > confirmed.high ||
+                  forming.low < confirmed.low ||
+                  forming.sourceVolume == null ||
+                  confirmed.sourceVolume == null ||
+                  forming.sourceVolume! > confirmed.sourceVolume!)) {
+            throw const FormatException('Spot re-anchor contradicts forming candle');
+          }
+          replacement._lastAcceptedProviderMs = ledger._lastAcceptedProviderMs;
+          final verifiedAt = _clock().millisecondsSinceEpoch;
+          // Reject the gap trigger or an older provider event even if the
+          // transport delivers it again after REST. For an established feed,
+          // additionally require its next live event to post-date recovery
+          // on the same clock used for quote freshness.
+          reanchorProviderFence = recoveringLive && verifiedAt > triggerProviderMs
+              ? verifiedAt
+              : triggerProviderMs;
           ledger = replacement;
           _confirmed = replacement.closed;
           reanchorPending = false;
@@ -644,11 +683,12 @@ final class Preview34LiveCandles {
           final now = _clock().millisecondsSinceEpoch;
           final tick = Preview34LiveTick.decode(event, pair, now);
           if (tick == null) return;
+          final fence = reanchorProviderFence;
+          if (fence != null && tick.providerMs <= fence) return;
           final next = ledger.closed.last.timestamp + pair.durationMs;
-          if (!acceptedTick &&
-              !reanchorAttempted &&
+          if (!reanchorAttempted &&
               tick.bar.timestamp == next + pair.durationMs) {
-            unawaited(reanchor(next));
+            unawaited(reanchor(next, tick.providerMs));
             return;
           }
           publish(tick, now);

@@ -167,6 +167,81 @@ void main() {
     );
   }
 
+  for (final locale in const [Locale('en'), Locale('ar')]) {
+    testWidgets(
+        'quote changes preserve market geometry in ${locale.languageCode}',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 780);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final watch = WatchlistController();
+      addTearDown(watch.dispose);
+      final fresh = DateTime.now().millisecondsSinceEpoch;
+      final quotes = ValueNotifier<Map<String, PreviewMarketStat>>({});
+      addTearDown(quotes.dispose);
+      await tester.pumpWidget(MaterialApp(
+        locale: locale,
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: preview34Theme(Brightness.light),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: const TextScaler.linear(1.25)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: ValueListenableBuilder(
+            valueListenable: quotes,
+            builder: (context, value, _) => Preview34Markets(
+              watch: watch,
+              quotes: value,
+              refreshing: false,
+              onRefresh: () {},
+              onSelected: (_) {},
+            ),
+          ),
+        ),
+      ));
+      Rect box(String id) => tester.getRect(find.byKey(ValueKey(id)));
+      (double, double) edges(String id) {
+        final bounds = box(id);
+        return (bounds.left, bounds.right);
+      }
+
+      final price = edges('preview34-market-column-price');
+      final change = edges('preview34-market-column-change');
+      final favorite = box('preview34-favorite-BTCUSDT');
+      expect(price, isNot(change));
+      expect(favorite.size, const Size(48, 48));
+      void expectStableGeometry() {
+        for (final symbol in ['BTCUSDT', 'ETHUSDT', 'XAUUSD']) {
+          expect(edges('preview34-price-$symbol'), price);
+          expect(edges('preview34-change-$symbol'), change);
+        }
+        expect(box('preview34-favorite-BTCUSDT'), favorite);
+      }
+
+      expectStableGeometry();
+      quotes.value = {
+        'BTCUSDT': PreviewMarketStat('BTCUSDT', 120001.58, -25.78, fresh),
+        'XAUUSD': PreviewMarketStat('XAUUSD', 3300, 1, fresh),
+      };
+      await tester.pump();
+      expectStableGeometry();
+      expect(find.text('120001.58'), findsOneWidget);
+      expect(find.text('-25.78%'), findsOneWidget);
+      expect(find.text('3300.00'), findsNothing); // cTrader is not activated.
+      quotes.value = {
+        'BTCUSDT': PreviewMarketStat('BTCUSDT', 120001.58, -25.78, 1),
+      };
+      await tester.pump();
+      expectStableGeometry();
+      expect(find.text('120001.58'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (locale, brightness) in [
     (const Locale('en'), Brightness.light),
     (const Locale('ar'), Brightness.dark),

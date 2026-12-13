@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'preview34_glyph.dart';
 
@@ -71,6 +72,111 @@ ThemeData preview34Theme(
   );
 }
 
+/// Shared type/spacing for the isolated Preview's top-level, editor and
+/// sheet routes. Components own their tokens instead of inheriting AppBar
+/// styling from Material.
+enum PreviewHeadingSize { page, panel, compact }
+
+class PreviewHeading extends StatelessWidget {
+  const PreviewHeading({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.size = PreviewHeadingSize.panel,
+  });
+
+  final String title;
+  final String? subtitle;
+  final PreviewHeadingSize size;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PreviewPalette.of(context);
+    final compact = size == PreviewHeadingSize.compact;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            maxLines: compact ? 1 : 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: colors.ink,
+              fontSize: size == PreviewHeadingSize.page ? 22 : 16,
+              fontWeight: compact ? FontWeight.w600 : FontWeight.w700,
+              height: 1.18,
+            ),
+          ),
+        ),
+        if (subtitle case final text?) ...[
+          const SizedBox(height: 4),
+          Text(
+            text,
+            style: TextStyle(color: colors.muted, fontSize: 12, height: 1.32),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class PreviewSectionLabel extends StatelessWidget {
+  const PreviewSectionLabel(this.title, {super.key});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 4),
+    child: Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: TextStyle(
+          color: PreviewPalette.of(context).muted,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          height: 1.25,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Retains EditableText's IME, autofill and selection. Only the field chrome
+/// is replaced; focus and error states remain distinguishable without color.
+InputDecoration previewFieldDecoration(
+  BuildContext context, {
+  required String label,
+  String? error,
+}) {
+  final colors = PreviewPalette.of(context);
+  OutlineInputBorder outline(Color color, {double width = 1}) =>
+      OutlineInputBorder(
+        borderSide: BorderSide(color: color, width: width),
+        borderRadius: BorderRadius.circular(6),
+      );
+  final errorColor = Theme.of(context).colorScheme.error;
+  return InputDecoration(
+    labelText: label,
+    errorText: error,
+    counterText: '',
+    filled: true,
+    fillColor: colors.layer,
+    isDense: true,
+    labelStyle: TextStyle(color: colors.muted, fontSize: 13),
+    floatingLabelStyle: TextStyle(color: colors.ink, fontSize: 13),
+    contentPadding: const EdgeInsetsDirectional.fromSTEB(12, 12, 12, 12),
+    border: outline(colors.line),
+    enabledBorder: outline(colors.line),
+    focusedBorder: outline(colors.accent, width: 2),
+    errorBorder: outline(errorColor),
+    focusedErrorBorder: outline(errorColor, width: 2),
+  );
+}
+
 /// Keeps focus, semantics and keyboard activation without a Material surface
 /// or ink ripple. A press state is immediate; no unmeasured animation curve.
 class PreviewAction extends StatefulWidget {
@@ -88,6 +194,9 @@ class PreviewAction extends StatefulWidget {
     this.flatSelection = false,
     this.iconSize = 20,
     this.contentAlignment = Alignment.center,
+    this.labelLines,
+    this.labelAlignment,
+    this.tabIndicator = false,
   });
   final String label;
   final String? visibleLabel;
@@ -98,6 +207,9 @@ class PreviewAction extends StatefulWidget {
   final bool flatSelection;
   final double iconSize;
   final AlignmentGeometry contentAlignment;
+  final int? labelLines;
+  final TextAlign? labelAlignment;
+  final bool tabIndicator;
   final bool? selected;
   final VoidCallback? onPressed;
   final double size;
@@ -124,9 +236,11 @@ class _PreviewActionState extends State<PreviewAction> {
     final caption = widget.showLabel
         ? Text(
             widget.visibleLabel ?? widget.label,
-            maxLines: widget.stacked ? 2 : 1,
+            maxLines: widget.labelLines ?? (widget.stacked ? 2 : 1),
             overflow: TextOverflow.ellipsis,
-            textAlign: widget.stacked ? TextAlign.center : TextAlign.start,
+            textAlign:
+                widget.labelAlignment ??
+                (widget.stacked ? TextAlign.center : TextAlign.start),
             style: TextStyle(
               color: ink,
               fontWeight: FontWeight.w600,
@@ -144,6 +258,10 @@ class _PreviewActionState extends State<PreviewAction> {
         child: FocusableActionDetector(
           enabled: enabled,
           onShowFocusHighlight: (focus) => setState(() => _focused = focus),
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+          },
           actions: {
             ActivateIntent: CallbackAction<ActivateIntent>(
               onInvoke: (_) {
@@ -169,6 +287,13 @@ class _PreviewActionState extends State<PreviewAction> {
                 padding: EdgeInsets.symmetric(
                   horizontal: widget.showLabel ? widget.horizontalPadding : 0,
                 ),
+                foregroundDecoration: widget.tabIndicator && active
+                    ? BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(color: colors.accent, width: 2),
+                        ),
+                      )
+                    : null,
                 decoration: BoxDecoration(
                   color: (_down || (active && !widget.flatSelection)) && enabled
                       ? colors.layer

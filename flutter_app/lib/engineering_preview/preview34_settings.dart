@@ -79,24 +79,16 @@ class Preview34Settings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
-    final p = PreviewPalette.of(context);
     return ListView(
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 9),
-          child: Semantics(
-            header: true,
-            child: Text(
-              l('الإعدادات', 'Settings'),
-              style: TextStyle(
-                color: p.ink,
-                fontWeight: FontWeight.w700,
-                fontSize: 22,
-              ),
-            ),
+          child: PreviewHeading(
+            title: l('الإعدادات', 'Settings'),
+            size: PreviewHeadingSize.page,
           ),
         ),
-        _Group(l('العرض', 'Display')),
+        PreviewSectionLabel(l('العرض', 'Display')),
         _SettingsRoute(
           key: const ValueKey('preview34-theme-choice'),
           icon: dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
@@ -111,7 +103,7 @@ class Preview34Settings extends StatelessWidget {
           subtitle: locale.languageCode == 'ar' ? 'العربية' : 'English',
           onTap: () => unawaited(_language(context)),
         ),
-        _Group(l('البيانات والحساب', 'Data and account')),
+        PreviewSectionLabel(l('البيانات والحساب', 'Data and account')),
         _SettingsRoute(
           key: const ValueKey('preview34-account'),
           icon: Icons.bookmark_border,
@@ -122,7 +114,7 @@ class Preview34Settings extends StatelessWidget {
           ),
           onTap: () => unawaited(showPreview34Account(context)),
         ),
-        _Group(l('متقدم', 'Advanced')),
+        PreviewSectionLabel(l('متقدم', 'Advanced')),
         _SettingsRoute(
           key: const ValueKey('preview34-advanced-diagnostics'),
           icon: Icons.insights_outlined,
@@ -166,7 +158,7 @@ Future<void> showPreview34Account(BuildContext context) async {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _Group(l('الحساب', 'Account')),
+            PreviewSectionLabel(l('الحساب', 'Account')),
             PreviewRow(
               title: l('جلسة محلية', 'Local session'),
               subtitle: l(
@@ -174,7 +166,7 @@ Future<void> showPreview34Account(BuildContext context) async {
                 'Simulation only. No broker orders are submitted.',
               ),
             ),
-            _Group(l('مزودو البيانات', 'Data providers')),
+            PreviewSectionLabel(l('مزودو البيانات', 'Data providers')),
             _ProviderStatus(
               key: const ValueKey('preview34-binance-source'),
               provider: 'Binance',
@@ -285,7 +277,9 @@ class _SettingsRouteState extends State<_SettingsRoute> {
                       ),
                       const SizedBox(width: 10),
                       PreviewGlyph(
-                        Icons.chevron_right,
+                        Directionality.of(context) == TextDirection.rtl
+                            ? Icons.chevron_left
+                            : Icons.chevron_right,
                         color: p.muted,
                         size: 16,
                       ),
@@ -366,27 +360,6 @@ class _ProviderStatus extends StatelessWidget {
       ),
     );
   }
-}
-
-class _Group extends StatelessWidget {
-  const _Group(this.label);
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 3),
-    child: Semantics(
-      header: true,
-      child: Text(
-        label,
-        style: TextStyle(
-          color: PreviewPalette.of(context).muted,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    ),
-  );
 }
 
 class _SettingChoice extends StatelessWidget {

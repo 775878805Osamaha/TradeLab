@@ -482,45 +482,16 @@ class _Preview34MarketsState extends State<Preview34Markets> {
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              // One column map for header and rows; keep both numeric edges
-              // aligned in either writing direction without resizing on quote
-              // updates. At compact widths the identity label alone truncates.
-              final compact = constraints.maxWidth < 350;
-              const badgeWidth = 42.0;
-              const actionWidth = 48.0;
               final scaler = MediaQuery.textScalerOf(context);
-              double measure(String sample, TextStyle style) {
-                final layout = TextPainter(
-                  text: TextSpan(
-                    text: sample,
-                    style: DefaultTextStyle.of(context).style.merge(style),
-                  ),
-                  textScaler: scaler,
-                  textDirection: TextDirection.ltr,
-                  maxLines: 1,
-                )..layout();
-                final width = layout.width.ceilToDouble();
-                layout.dispose();
-                return width;
-              }
-              const metricsStyle = TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                fontFeatures: [FontFeature.tabularFigures()],
+              final columns = _MarketColumns.forWidth(
+                constraints.maxWidth,
+                scaledMetricSize: scaler.scale(12),
               );
-              // Representative widths, not live prices: quote arrivals
-              // must not move columns or switch modes under the user's tap.
-              final priceWidth = math.max(compact ? 80.0 : 96.0,
-                  measure('888888.88', metricsStyle) + 9);
-              final changeWidth = math.max(compact ? 67.0 : 78.0,
-                  measure('+888.88%', metricsStyle) + 9);
-              final identityWidth = measure(
-                'BTCUSDT',
-                const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-              );
-              final stacked = constraints.maxWidth < 290 ||
-                  badgeWidth + identityWidth + priceWidth + changeWidth +
-                      actionWidth + 5 > constraints.maxWidth;
+              final stacked = columns.stacked;
+              const badgeWidth = _MarketColumns.badge;
+              const actionWidth = _MarketColumns.favorite;
+              final priceWidth = columns.price;
+              final changeWidth = columns.change;
               return Column(
                 children: [
                   if (!tightHeight)
@@ -535,11 +506,24 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                             child: _header(
                               l('الرمز', 'Symbol'),
                               PreviewMarketSort.symbol,
+                              sortControl: stacked,
                             ),
                           ),
                           if (stacked) ...[
-                            Expanded(child: _header(l('آخر سعر', 'Last'), PreviewMarketSort.price)),
-                            Expanded(child: _header(l('24س %', '24h %'), PreviewMarketSort.change)),
+                            Expanded(
+                              child: _header(
+                                l('آخر سعر', 'Last'),
+                                PreviewMarketSort.price,
+                                sortControl: true,
+                              ),
+                            ),
+                            Expanded(
+                              child: _header(
+                                l('24س %', '24h %'),
+                                PreviewMarketSort.change,
+                                sortControl: true,
+                              ),
+                            ),
                           ] else ...[
                             SizedBox(
                               width: priceWidth,
@@ -555,7 +539,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                 PreviewMarketSort.change,
                               ),
                             ),
-                            const SizedBox(width: 48),
+                            const SizedBox(width: actionWidth),
                           ],
                         ],
                       ),
@@ -664,50 +648,110 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                               width: badgeWidth,
                               child: _MarketBadge(symbol: symbol),
                             );
-                            final priceKey = ValueKey('preview34-price-${symbol.code}');
-                            final changeKey = ValueKey('preview34-change-${symbol.code}');
+                            final priceKey = ValueKey(
+                              'preview34-price-${symbol.code}',
+                            );
+                            final changeKey = ValueKey(
+                              'preview34-change-${symbol.code}',
+                            );
                             final priceInk = stat == null ? p.muted : p.ink;
                             final content = stacked
                                 ? Column(
-                                    key: ValueKey('preview34-stacked-${symbol.code}'),
+                                    key: ValueKey(
+                                      'preview34-stacked-${symbol.code}',
+                                    ),
                                     mainAxisSize: MainAxisSize.min,
-                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
                                     children: [
-                                      Row(children: [
-                                        badge,
-                                        Expanded(child: identity),
-                                        if (stat == null)
-                                          _metric(value, 28, priceInk, priceKey),
-                                      ]),
-                                      if (stat != null) Padding(
-                                        padding: const EdgeInsetsDirectional.only(
-                                          start: 12,
-                                          bottom: 5,
-                                        ),
-                                        child: LayoutBuilder(
-                                          builder: (context, metricRoom) {
-                                            if (scaler.scale(12) > 15 &&
-                                                metricRoom.maxWidth < priceWidth + changeWidth) {
-                                              return Column(children: [
-                                                _metric(value, double.infinity, priceInk, priceKey),
-                                                _metric(changeText, double.infinity, changeInk, changeKey),
-                                              ]);
-                                            }
-                                            return Row(children: [
-                                              Expanded(flex: 3, child: _metric(value, double.infinity, priceInk, priceKey)),
-                                              Expanded(flex: 2, child: _metric(changeText, double.infinity, changeInk, changeKey)),
-                                            ]);
-                                          },
-                                        ),
+                                      Row(
+                                        children: [
+                                          badge,
+                                          Expanded(child: identity),
+                                          if (stat == null)
+                                            _metric(
+                                              value,
+                                              28,
+                                              priceInk,
+                                              priceKey,
+                                            ),
+                                        ],
                                       ),
+                                      if (stat != null)
+                                        Padding(
+                                          padding:
+                                              const EdgeInsetsDirectional.only(
+                                                start: 12,
+                                                bottom: 5,
+                                              ),
+                                          child: LayoutBuilder(
+                                            builder: (context, metricRoom) {
+                                              if (scaler.scale(12) > 15 &&
+                                                  metricRoom.maxWidth <
+                                                      priceWidth +
+                                                          changeWidth) {
+                                                return Column(
+                                                  children: [
+                                                    _metric(
+                                                      value,
+                                                      double.infinity,
+                                                      priceInk,
+                                                      priceKey,
+                                                    ),
+                                                    _metric(
+                                                      changeText,
+                                                      double.infinity,
+                                                      changeInk,
+                                                      changeKey,
+                                                    ),
+                                                  ],
+                                                );
+                                              }
+                                              return Row(
+                                                children: [
+                                                  Expanded(
+                                                    flex: 3,
+                                                    child: _metric(
+                                                      value,
+                                                      double.infinity,
+                                                      priceInk,
+                                                      priceKey,
+                                                    ),
+                                                  ),
+                                                  Expanded(
+                                                    flex: 2,
+                                                    child: _metric(
+                                                      changeText,
+                                                      double.infinity,
+                                                      changeInk,
+                                                      changeKey,
+                                                    ),
+                                                  ),
+                                                ],
+                                              );
+                                            },
+                                          ),
+                                        ),
                                     ],
                                   )
-                                : Row(children: [
-                                    badge,
-                                    Expanded(child: identity),
-                                    _metric(value, priceWidth, priceInk, priceKey),
-                                    _metric(changeText, changeWidth, changeInk, changeKey),
-                                  ]);
+                                : Row(
+                                    children: [
+                                      badge,
+                                      Expanded(child: identity),
+                                      _metric(
+                                        value,
+                                        priceWidth,
+                                        priceInk,
+                                        priceKey,
+                                      ),
+                                      _metric(
+                                        changeText,
+                                        changeWidth,
+                                        changeInk,
+                                        changeKey,
+                                      ),
+                                    ],
+                                  );
                             return DecoratedBox(
                               key: ValueKey(
                                 'preview34-market-row-${symbol.code}',
@@ -750,7 +794,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                     key: ValueKey(
                                       'preview34-favorite-${symbol.code}',
                                     ),
-                                    size: 48,
+                                    size: actionWidth,
                                     iconSize: 18,
                                     label: favorite
                                         ? l(
@@ -786,15 +830,22 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     );
   }
 
-  Widget _header(String label, PreviewMarketSort id) {
+  Widget _header(
+    String label,
+    PreviewMarketSort id, {
+    bool sortControl = false,
+  }) {
     final active = id == _sort;
     final direction = _descending
         ? previewLabel(context, 'تنازلي', 'Descending')
         : previewLabel(context, 'تصاعدي', 'Ascending');
+    final actionLabel = sortControl
+        ? previewLabel(context, 'فرز حسب $label', 'Sort by $label')
+        : label;
     return PreviewAction(
       key: ValueKey('preview34-market-column-${id.name}'),
       selected: active,
-      label: active ? '$label · $direction' : label,
+      label: active ? '$actionLabel · $direction' : actionLabel,
       visibleLabel: label,
       horizontalPadding: 5,
       flatSelection: true,
@@ -832,6 +883,47 @@ class _Preview34MarketsState extends State<Preview34Markets> {
       ),
     ),
   );
+}
+
+/// Geometry is resolved once for the entire table, including rows without a
+/// quote. Sample text metrics are not a viewport breakpoint: fallback fonts
+/// can have much wider glyphs and must not make a normal 320 dp table silently
+/// switch to an unrelated header and cell geometry.
+final class _MarketColumns {
+  const _MarketColumns(this.price, this.change, {required this.stacked});
+
+  static const badge = 42.0;
+  static const favorite = 48.0;
+  static const _minIdentity = 72.0;
+  static const _minPrice = 80.0;
+  static const _minChange = 67.0;
+  static const _tableMinimum =
+      badge + _minIdentity + _minPrice + _minChange + favorite;
+
+  // Allow metrics more room for accessibility scaling, without pushing the
+  // symbol or favorite off the table. At insufficient width, use two-line
+  // cards with independent sort controls rather than pretending they align.
+  factory _MarketColumns.forWidth(
+    double width, {
+    required double scaledMetricSize,
+  }) {
+    final scale = math.max(1.0, scaledMetricSize / 15.0);
+    final price = math.max(
+      _minPrice,
+      (width >= 350 ? 96.0 : _minPrice) * scale,
+    );
+    final change = math.max(
+      _minChange,
+      (width >= 350 ? 78.0 : _minChange) * scale,
+    );
+    final stack =
+        width < _tableMinimum ||
+        badge + _minIdentity * scale + price + change + favorite > width;
+    return _MarketColumns(price, change, stacked: stack);
+  }
+
+  final double price, change;
+  final bool stacked;
 }
 
 /// TradeLab's own instrument marks. These are initials, not exchange logos.

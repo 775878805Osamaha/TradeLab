@@ -2,7 +2,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_strategy_report.dart';
@@ -134,25 +133,13 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tr('مختبر الاستراتيجية', 'Strategy Tester'),
-                            style: type.titleLarge?.copyWith(
-                              color: p.ink,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            tr(
-                              'محاكاة محلية عند إغلاق الشموع، لا صفقات حقيقية.',
-                              'Local candle-close simulation. No live trades.',
-                            ),
-                            style: type.bodySmall?.copyWith(color: p.muted),
-                          ),
-                        ],
+                      child: PreviewHeading(
+                        title: tr('مختبر الاستراتيجية', 'Strategy Tester'),
+                        subtitle: tr(
+                          'محاكاة محلية عند إغلاق الشموع، لا صفقات حقيقية.',
+                          'Local candle-close simulation. No live trades.',
+                        ),
+                        size: PreviewHeadingSize.page,
                       ),
                     ),
                     if (widget.onDismiss case final dismiss?)
@@ -345,7 +332,7 @@ class _ResultRail extends StatelessWidget {
   }
 }
 
-class _ResultControl extends StatefulWidget {
+class _ResultControl extends StatelessWidget {
   const _ResultControl({
     super.key,
     required this.label,
@@ -353,87 +340,23 @@ class _ResultControl extends StatefulWidget {
     this.labelLines = 1,
     required this.onPressed,
   });
+
   final String label;
   final bool? selected;
   final int labelLines;
   final VoidCallback? onPressed;
 
   @override
-  State<_ResultControl> createState() => _ResultControlState();
-}
-
-class _ResultControlState extends State<_ResultControl> {
-  bool _down = false;
-  bool _focus = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = PreviewPalette.of(context);
-    final enabled = widget.onPressed != null;
-    final active = widget.selected == true;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      selected: widget.selected,
-      label: widget.label,
-      onTap: widget.onPressed,
-      child: ExcludeSemantics(
-        child: FocusableActionDetector(
-          enabled: enabled,
-          onShowFocusHighlight: (value) => setState(() => _focus = value),
-          shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-          },
-          actions: {
-            ActivateIntent: CallbackAction<ActivateIntent>(
-              onInvoke: (_) {
-                widget.onPressed?.call();
-                return null;
-              },
-            ),
-          },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onPressed,
-            onTapDown: enabled ? (_) => setState(() => _down = true) : null,
-            onTapUp: enabled ? (_) => setState(() => _down = false) : null,
-            onTapCancel: enabled ? () => setState(() => _down = false) : null,
-            child: Container(
-              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              decoration: BoxDecoration(
-                color: enabled && (active || _down) ? p.layer : null,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: _focus ? p.accent : Colors.transparent,
-                ),
-              ),
-              child: Center(
-                widthFactor: 1,
-                heightFactor: 1,
-                child: Text(
-                  widget.label,
-                  maxLines: widget.labelLines,
-                  textAlign: TextAlign.center,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: !enabled
-                        ? p.muted
-                        : active
-                        ? p.accent
-                        : p.ink,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => PreviewAction(
+    label: label,
+    showLabel: true,
+    labelLines: labelLines,
+    labelAlignment: TextAlign.center,
+    flatSelection: labelLines == 2,
+    tabIndicator: labelLines == 2,
+    selected: selected,
+    onPressed: onPressed,
+  );
 }
 
 class _ResultTile extends StatelessWidget {

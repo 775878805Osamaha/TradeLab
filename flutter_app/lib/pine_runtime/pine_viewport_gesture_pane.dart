@@ -231,6 +231,22 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   bool _multitouch = false;
   bool _cancelled = false;
   bool _movedHorizontally = false;
+  bool _previewGroupStartedOnRuler = false;
+  Size? _previewGestureGeometry;
+
+  // A previous pointer sequence has coordinates from the old plot. A resize
+  // (safe-area, orientation, tab/keyboard) must not reuse them, including a
+  // running fling whose clamping bounds were derived from the old width.
+  void _syncPreviewGestureGeometry(Size? plot) {
+    if (widget.witnessStyle?.reserveCompactLegend != true) return;
+    final previous = _previewGestureGeometry;
+    _previewGestureGeometry = plot;
+    if (previous != null && previous != plot) {
+      _interruptInput(notify: false);
+      _inspection.value = null;
+    }
+  }
+
   late final _fling = AnimationController.unbounded(vsync: this)
     ..addListener(_updateFling);
 
@@ -1079,6 +1095,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               !timeHeight.isFinite ||
               timeHeight < 16 ||
               timeHeight > 60) {
+            _syncPreviewGestureGeometry(null);
             return const SizedBox.shrink();
           }
           final plotSize = Size(
@@ -1088,7 +1105,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           if (!plotSize.isFinite ||
               plotSize.width < 16 ||
               plotSize.height < 16 ||
-              widget.candles.isEmpty) return const SizedBox.shrink();
+              widget.candles.isEmpty) {
+            _syncPreviewGestureGeometry(null);
+            return const SizedBox.shrink();
+          }
+          _syncPreviewGestureGeometry(plotSize);
           final count = widget.candles.length;
           final edit = widget.drawingWitness && witness?.editDrawings == true;
           final volumes = chrome?.volumesFor(count);
@@ -1319,11 +1340,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               behavior: HitTestBehavior.opaque,
               onPointerDown: (event) {
                 _stopFling();
-                if (_horizontalScale._positions.isEmpty &&
-                    _appInteractive &&
-                    _tickerVisible) {
+                final first = _horizontalScale._positions.isEmpty;
+                final preview = witness?.reserveCompactLegend == true;
+                final onRuler = preview &&
+                    !(Offset.zero & plotSize).contains(event.localPosition);
+                if (first && _appInteractive && _tickerVisible) {
                   _cancelled = false;
                   _multitouch = false;
+                  _previewGroupStartedOnRuler = onRuler;
                   if (edit && !_drawing) {
                     _editingHandle = _drawingHandleAt(
                       event.localPosition,
@@ -1338,10 +1362,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                         ? _drawings[selected]
                         : null;
                   }
+                } else if (preview &&
+                    (_previewGroupStartedOnRuler || onRuler)) {
+                  // Flutter can end and restart a scale recognizer as the
+                  // pointer count changes. Raw pointer ownership still belongs
+                  // to the old mixed group, not its new centroid. Freeze it
+                  // until every contact lifts; preserve completed ruler motion.
+                  _interruptInput();
                 }
-                _plotDown = _horizontalScale._positions.isEmpty
-                    ? event.localPosition
-                    : null;
+                _plotDown = first ? event.localPosition : null;
                 _horizontalScale.track(event.pointer, event.localPosition.dx);
               },
               onPointerPanZoomStart: (_) {

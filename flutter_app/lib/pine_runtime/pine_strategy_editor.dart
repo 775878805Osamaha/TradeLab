@@ -696,7 +696,9 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     // the duplicate metadata/footer without re-creating the code editor.
     final focusLayout = media.viewInsets.bottom > 0 &&
         editingSpace < 360 && !_nameFocus.hasFocus && !_revealName;
-    final compactHeader = focusLayout || media.size.width < 300;
+    final compactHeader = focusLayout ||
+        media.size.width < 300 ||
+        (media.size.width < 380 && media.textScaler.scale(14) > 19.6);
     String l(String ar, String en) => previewLabel(context, ar, en);
     final run = PreviewAction(
       key: const ValueKey('pine-editor-run'),
@@ -725,13 +727,11 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
               Expanded(
                 child: ValueListenableBuilder(
                   valueListenable: _title,
-                  builder: (context, value, _) => Text(
-                    value.text.trim().isEmpty
+                  builder: (context, value, _) => PreviewHeading(
+                    title: value.text.trim().isEmpty
                         ? l('محرر Pine', 'Pine editor')
                         : value.text.trim(),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
+                    size: PreviewHeadingSize.compact,
                   ),
                 ),
               ),
@@ -791,9 +791,9 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                         controller: _title,
                         focusNode: _nameFocus,
                         maxLength: 120,
-                        decoration: InputDecoration(
-                          labelText: l('اسم السكربت', 'Script name'),
-                          counterText: '',
+                        decoration: previewFieldDecoration(
+                          context,
+                          label: l('اسم السكربت', 'Script name'),
                         ),
                       ),
                     ),

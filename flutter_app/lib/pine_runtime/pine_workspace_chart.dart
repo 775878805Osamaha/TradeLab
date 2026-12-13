@@ -39,9 +39,9 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.drawingWitness = false,
     this.fullWitnessLabel,
     this.closeLine = false,
+    this.confirmedBrokerFills = const [],
   })  : confirmedLiveIntervalMs = null,
         lanes = const [],
-        confirmedBrokerFills = const [],
         historicalCandles = const [];
 
   /// Use the parent's bounded height in the integrated isolated experience.
