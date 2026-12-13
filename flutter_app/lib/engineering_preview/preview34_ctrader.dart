@@ -1,0 +1,426 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:app_links/app_links.dart';
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
+
+import '../data/market_api.dart';
+import '../data/tradelab_data.dart';
+import '../pine_runtime/pine_chart_adapter.dart';
+import 'preview_fixture.dart';
+
+enum Preview34CTraderPhase {
+  unavailable,
+  disconnected,
+  checking,
+  authorizing,
+  selecting,
+  ready,
+  rejected,
+}
+
+typedef Preview34CTraderAccount = ({String broker, bool live});
+
+const _prefix = '/auth/ctrader/preview34';
+const _returnPath = '/tradelab-preview34/ctrader-return';
+const _protocol = 'tradelab.preview34.ctrader.v1';
+const _sessionMaximum =
+    Duration(hours: 1); // Maximum in-app lease, not a refresh token.
+const _verifiedLinkChannel = MethodChannel('tradelab.preview.ctraderLink');
+final _tokenShape = RegExp(r'^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$');
+final _hostname = RegExp(r'^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+$');
+
+bool _sealed(Object? value) =>
+    value is String && value.length <= 6144 && _tokenShape.hasMatch(value);
+
+Uri? _dedicatedOrigin(String value) {
+  final uri = Uri.tryParse(value);
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host == 'tradelab-vercel-gateway.vercel.app' ||
+      !_hostname.hasMatch(uri.host) ||
+      uri.path.isNotEmpty ||
+      uri.hasPort ||
+      uri.hasQuery ||
+      uri.hasFragment ||
+      uri.userInfo.isNotEmpty ||
+      uri.origin != value) {
+    return null;
+  }
+  return uri;
+}
+
+/// Prevent leaking app or account material to any auxiliary or redirected
+/// origin. This scope has no mutation endpoints, including for live accounts.
+final class _PinnedPreviewMarketClient extends http.BaseClient {
+  _PinnedPreviewMarketClient(this.origin, this.inner);
+  final Uri origin;
+  final http.Client inner;
+  static const _readRoutes = {
+    '$_prefix/readiness',
+    '/v1/accounts',
+    '/v1/symbols',
+    '/v1/candles',
+  };
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final url = request.url;
+    if (url.scheme != 'https' ||
+        url.origin != origin.origin ||
+        url.userInfo.isNotEmpty ||
+        url.hasFragment ||
+        !(request.method == 'GET' && _readRoutes.contains(url.path) ||
+            request.method == 'POST' && url.path == '$_prefix/redeem')) {
+      throw const FormatException('Unapproved Preview cTrader route');
+    }
+    request.followRedirects = false;
+    final response = await inner.send(request);
+    if (response.headers.containsKey('x-tradelab-session') ||
+        response.statusCode >= 300 && response.statusCode < 400) {
+      // Never follow redirects or production refresh-token behavior.
+      await response.stream.listen((_) {}).cancel();
+      throw const FormatException('Unexpected Preview cTrader response');
+    }
+    const limit = 1024 * 1024;
+    if ((response.contentLength ?? 0) > limit) {
+      await response.stream.listen((_) {}).cancel();
+      throw const FormatException('Preview cTrader response too large');
+    }
+    var bytes = 0;
+    final bounded = response.stream.map((chunk) {
+      bytes += chunk.length;
+      if (bytes > limit)
+        throw const FormatException('Preview response too large');
+      return chunk;
+    });
+    return http.StreamedResponse(
+      bounded,
+      response.statusCode,
+      headers: response.headers,
+      contentLength: response.contentLength,
+      request: request,
+    );
+  }
+
+  @override
+  void close() => inner.close();
+}
+
+/// No production token sharing, persistence or refresh. Configuration is a
+/// build input, not a server URL supplied by a user or an incoming link.
+final class Preview34CTrader extends ChangeNotifier {
+  Preview34CTrader({
+    required String dedicatedOrigin,
+    required Future<bool> Function(String host) verifiedAppLink,
+    required Future<bool> Function(Uri url) launch,
+    http.Client? client,
+    DateTime Function()? clock,
+  })  : _origin = _dedicatedOrigin(dedicatedOrigin),
+        _verifiedLink = verifiedAppLink,
+        _launch = launch,
+        _clock = clock ?? DateTime.now {
+    final origin = _origin;
+    if (origin == null) {
+      client?.close();
+      return;
+    }
+    _client = _PinnedPreviewMarketClient(origin, client ?? http.Client());
+    _market = MarketApi(client: _client, gateway: origin.origin);
+    _phase = Preview34CTraderPhase.disconnected;
+  }
+
+  factory Preview34CTrader.forBuild() {
+    const origin = String.fromEnvironment('TRADELAB_PREVIEW_CTRADER_ORIGIN');
+    final state = Preview34CTrader(
+      dedicatedOrigin: origin,
+      verifiedAppLink: (host) async =>
+          await _verifiedLinkChannel.invokeMethod<bool>('verified', host) ==
+          true,
+      launch: (url) => launchUrl(url, mode: LaunchMode.externalApplication),
+    );
+    if (state._origin != null) {
+      state._links = AppLinks().uriLinkStream.listen(
+            (link) => unawaited(state.acceptReturn(link)),
+            onError: (Object _) {}, // The pending challenge can safely expire.
+          );
+    }
+    return state;
+  }
+
+  final Uri? _origin;
+  final Future<bool> Function(String host) _verifiedLink;
+  final Future<bool> Function(Uri url) _launch;
+  final DateTime Function() _clock;
+  late final http.Client _client;
+  late final MarketApi _market;
+  StreamSubscription<Uri>? _links;
+  Timer? _timer;
+  var _generation = 0;
+  var _closed = false;
+  String? _verifier, _token;
+  DateTime? _flowUntil, _leaseUntil;
+  List<CTraderAccount> _accounts = const [];
+  int? _selected;
+  var _phase = Preview34CTraderPhase.unavailable;
+
+  Preview34CTraderPhase get phase => _phase;
+  List<Preview34CTraderAccount> get accountOptions => List.unmodifiable([
+        for (final account in _accounts)
+          (
+            broker: String.fromCharCodes(account.broker.runes.take(70)),
+            live: account.isLive
+          ),
+      ]);
+  int? get selectedIndex => _selected;
+  int get generation => _generation;
+  bool get canRead =>
+      !_closed &&
+      phase == Preview34CTraderPhase.ready &&
+      _selected != null &&
+      _token != null &&
+      (_leaseUntil?.isAfter(_clock()) ?? false);
+
+  static const _fixedFrames = {
+    '1m': 1,
+    '3m': 3,
+    '5m': 5,
+    '15m': 15,
+    '30m': 30,
+    '1h': 60,
+    '4h': 240,
+  };
+
+  bool supports(TradeSymbol symbol, String interval) =>
+      symbol.source == TradeSource.ctrader &&
+      _fixedFrames.containsKey(interval);
+
+  bool _current(int stamp) => !_closed && stamp == _generation;
+
+  void _clear() {
+    _generation++;
+    _timer?.cancel();
+    _timer = null;
+    _verifier = _token = null;
+    _flowUntil = _leaseUntil = null;
+    _accounts = const [];
+    _selected = null;
+    if (_origin != null) _market.forgetCTraderSymbols();
+  }
+
+  void disconnect() {
+    if (_closed || _origin == null) return;
+    _clear();
+    _phase = Preview34CTraderPhase.disconnected;
+    notifyListeners();
+  }
+
+  void _reject(int stamp) {
+    if (!_current(stamp)) return;
+    _clear();
+    _phase = Preview34CTraderPhase.rejected;
+    notifyListeners();
+  }
+
+  void _status(Preview34CTraderPhase phase) {
+    _phase = phase;
+    notifyListeners();
+  }
+
+  Uri _route(String path) => _origin!.replace(path: path);
+
+  static String _generateVerifier() {
+    final random = Random.secure();
+    return base64Url
+        .encode(List.generate(32, (_) => random.nextInt(256)))
+        .replaceAll('=', '');
+  }
+
+  Future<void> connect() async {
+    final origin = _origin;
+    if (_closed ||
+        origin == null ||
+        !{Preview34CTraderPhase.disconnected, Preview34CTraderPhase.rejected}
+            .contains(phase)) {
+      return;
+    }
+    _clear();
+    final stamp = _generation;
+    _status(Preview34CTraderPhase.checking);
+    try {
+      // A user-selected (unverified) Android association does not qualify.
+      if (!await _verifiedLink(origin.host) || !_current(stamp)) {
+        _reject(stamp);
+        return;
+      }
+      final response = await _client.get(_route('$_prefix/readiness'),
+          headers: {
+            'Accept': 'application/json'
+          }).timeout(const Duration(seconds: 8));
+      if (!_current(stamp)) return;
+      final ready = jsonDecode(response.body);
+      if (response.statusCode != 200 ||
+          ready is! Map<String, Object?> ||
+          ready['enabled'] != true ||
+          ready['protocol'] != _protocol ||
+          ready['scope'] != 'accounts' ||
+          ready['readOnly'] != true) {
+        _reject(stamp);
+        return;
+      }
+      final verifier = _generateVerifier();
+      final challenge = base64Url
+          .encode(sha256.convert(ascii.encode(verifier)).bytes)
+          .replaceAll('=', '');
+      const lifetime = Duration(minutes: 10);
+      _timer = Timer(lifetime, () => _reject(stamp));
+      _flowUntil = _clock().add(lifetime);
+      _verifier = verifier;
+      _status(Preview34CTraderPhase.authorizing);
+      if (!await _launch(_route('$_prefix/start')
+          .replace(queryParameters: {'challenge': challenge}))) {
+        _reject(stamp);
+      }
+    } on Object {
+      _reject(stamp);
+    }
+  }
+
+  Future<void> acceptReturn(Uri link) async {
+    final verifier = _verifier;
+    final stamp = _generation;
+    if (_closed ||
+        phase != Preview34CTraderPhase.authorizing ||
+        verifier == null ||
+        !(_flowUntil?.isAfter(_clock()) ?? false)) {
+      return;
+    }
+    if (link.toString().length > 7000 ||
+        link.scheme != 'https' ||
+        link.host != _origin!.host ||
+        link.hasPort ||
+        link.userInfo.isNotEmpty ||
+        link.path != _returnPath ||
+        link.hasQuery ||
+        !link.hasFragment) {
+      return;
+    }
+    String? ticket;
+    try {
+      // Split/query decode only this one strict field; no fragment aliases.
+      final raw = link.fragment;
+      if (!raw.startsWith('ticket=')) return;
+      ticket = raw.substring(7);
+      if (!_sealed(ticket)) return;
+    } on FormatException {
+      return;
+    }
+    _verifier = null; // Synchronous single-use gate before the first await.
+    _status(Preview34CTraderPhase.checking);
+    try {
+      if (!await _verifiedLink(_origin.host) || !_current(stamp)) {
+        _reject(stamp);
+        return;
+      }
+      final response = await _client
+          .post(_route('$_prefix/redeem'),
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              },
+              body: jsonEncode({'ticket': ticket, 'verifier': verifier}))
+          .timeout(const Duration(seconds: 12));
+      if (!_current(stamp)) return;
+      final lease = jsonDecode(response.body);
+      if (response.statusCode != 200 ||
+          lease is! Map<String, Object?> ||
+          lease.keys.length != 2 ||
+          lease['permission'] != 'read_only' ||
+          !_sealed(lease['sessionToken'])) {
+        _reject(stamp);
+        return;
+      }
+      final token = lease['sessionToken']! as String;
+      final accounts = await _market.accounts(token);
+      if (!_current(stamp)) return;
+      if (accounts.isEmpty ||
+          accounts.length > 32 ||
+          accounts.map((a) => a.id).toSet().length != accounts.length) {
+        _reject(stamp);
+        return;
+      }
+      _timer?.cancel();
+      _leaseUntil = _clock().add(_sessionMaximum);
+      _timer = Timer(_sessionMaximum, disconnect);
+      _token = token;
+      _accounts = List.unmodifiable(accounts);
+      _flowUntil = null;
+      _status(Preview34CTraderPhase.selecting);
+    } on Object {
+      _reject(stamp);
+    }
+  }
+
+  void selectAccount(int index) {
+    if (_closed ||
+        _token == null ||
+        !(_leaseUntil?.isAfter(_clock()) ?? false) ||
+        index < 0 ||
+        index >= _accounts.length ||
+        _selected == index) return;
+    _generation++;
+    _selected = index;
+    _status(Preview34CTraderPhase.ready);
+  }
+
+  Future<PreviewFixture> load(TradeSymbol symbol, String interval) async {
+    if (!canRead || !supports(symbol, interval)) {
+      throw const FormatException('Preview cTrader chart is not ready');
+    }
+    final stamp = _generation;
+    final account = _accounts[_selected!];
+    final now = _clock().toUtc();
+    final minutes = _fixedFrames[interval]!;
+    final width = minutes * 60000;
+    final List<MarketBar> data;
+    try {
+      data = await _market.ctraderCandles(
+        token: _token!,
+        accountId: account.id,
+        symbol: symbol.code,
+        timeframe: interval,
+        before: now,
+      );
+    } on MarketDataException catch (error) {
+      if (error.sessionExpired && _current(stamp)) disconnect();
+      rethrow;
+    }
+    if (!_current(stamp) || !canRead || data.isEmpty) {
+      throw const FormatException('No verified closed cTrader candles');
+    }
+    final recent = data.length <= 256 ? data : data.sublist(data.length - 256);
+    final chart = PineChartPrefix.freeze([
+      for (final row in recent)
+        PineChartCandle(row.candle, row.timestamp, row.timestamp + width),
+    ]);
+    if (chart.last.closeUtcMs > now.millisecondsSinceEpoch) {
+      throw const FormatException('cTrader candle has not closed');
+    }
+    return PreviewFixture('cTrader · شموع مغلقة', 'CTRADER:${symbol.code}',
+        '$minutes', List.unmodifiable(chart), const [], null);
+  }
+
+  @override
+  void dispose() {
+    _closed = true;
+    _clear();
+    unawaited(_links?.cancel());
+    if (_origin != null) _market.close();
+    super.dispose();
+  }
+}

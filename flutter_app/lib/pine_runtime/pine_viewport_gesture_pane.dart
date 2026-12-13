@@ -60,6 +60,8 @@ final class PineViewportGesturePane extends StatefulWidget {
     this.witnessStyle,
     this.seriesIdentity,
     this.confirmedLiveIntervalMs,
+    this.onRequestOlderHistory,
+    this.onCancelOlderHistory,
   });
 
   final List<TradeCandle> candles;
@@ -74,6 +76,12 @@ final class PineViewportGesturePane extends StatefulWidget {
 
   /// Opt-in for the checked Spot close stream, never Replay or local data.
   final int? confirmedLiveIntervalMs;
+
+  /// The owner verifies/pins public historical pages. These callbacks are
+  /// intent signals only; a standalone or Replay pane has no history client.
+  final VoidCallback? onRequestOlderHistory;
+  final VoidCallback? onCancelOlderHistory;
+
   static const priceWidth = 64.0;
   static const timeHeight = 22.0;
 
@@ -232,7 +240,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   bool _cancelled = false;
   bool _movedHorizontally = false;
   bool _previewGroupStartedOnRuler = false;
+  bool _previewPriceRulerDoubleTap = false;
   Size? _previewGestureGeometry;
+  bool get _retainLeadingHistory =>
+      widget.witnessStyle?.reserveCompactLegend == true;
 
   // A previous pointer sequence has coordinates from the old plot. A resize
   // (safe-area, orientation, tab/keyboard) must not reuse them, including a
@@ -247,6 +258,26 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     }
   }
 
+  bool _olderRequestedDuringContact = false;
+  bool _olderRequestInSight = false;
+
+  void _historyIntent(ChartViewport view, double width, int count,
+      {required bool towardOlder}) {
+    final request = widget.onRequestOlderHistory;
+    if (!_retainLeadingHistory || request == null) return;
+    if (towardOlder && !_olderRequestedDuringContact &&
+        view.isNearLeadingHistory(
+            plotWidth: width, candleCount: count, withinBars: 2)) {
+      _olderRequestedDuringContact = _olderRequestInSight = true;
+      request();
+    } else if (_olderRequestInSight &&
+        !view.isNearLeadingHistory(
+            plotWidth: width, candleCount: count, withinBars: 12)) {
+      _olderRequestInSight = false;
+      widget.onCancelOlderHistory?.call();
+    }
+  }
+
   late final _fling = AnimationController.unbounded(vsync: this)
     ..addListener(_updateFling);
 
@@ -258,8 +289,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       deltaX: displacement,
       plotWidth: _flingWidth,
       candleCount: _flingCount,
+      retainLeadingHistory: _retainLeadingHistory,
     );
     if (next != _viewport) setState(() => _viewport = next);
+    _historyIntent(next, _flingWidth, _flingCount,
+        towardOlder: displacement > 0);
     // FrictionSimulation moves in one direction. Once the existing time
     // navigation bound clamps it, later ticks cannot change the viewport.
     if (displacement != 0 &&
@@ -288,6 +322,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           deltaX: velocity.sign,
           plotWidth: size.width,
           candleCount: count,
+          retainLeadingHistory: _retainLeadingHistory,
         ) ==
         _viewport) return;
     final epoch = ++_flingEpoch;
@@ -403,8 +438,29 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               widget.seriesIdentity == oldWidget.seriesIdentity
           ? _verifiedLiveShift(oldWidget.candles, nextTimes, interval)
           : null;
+      final plot = _previewGestureGeometry;
+      final prepended = shift == null &&
+              plot != null &&
+              widget.onRequestOlderHistory != null &&
+              widget.seriesIdentity == oldWidget.seriesIdentity
+          ? _verifiedHistoryPrepend(oldWidget.candles, nextTimes, plot.width)
+          : null;
       _axisTimes = nextTimes;
-      if (shift == null) {
+      if (prepended != null && plot != null) {
+        _viewport = _viewport.afterVerifiedHistoryPrepend(
+            plotWidth: plot.width, oldCount: oldWidget.candles.length,
+            newCount: widget.candles.length, prepended: prepended);
+        _olderRequestInSight = false;
+        _olderRequestedDuringContact = false;
+        _stopFling(); // Its start and clamping bounds belonged to the old list.
+        // A single horizontal contact can keep dragging: the overlap retains
+        // its exact x. Cancel other ownership (drawings, pinch and rulers).
+        if (_kind != _GestureKind.plot || _plotDrag != _PlotDrag.horizontal ||
+            _multitouch || _drawingEditStart != null) {
+          _interruptInput(notify: false);
+        }
+        _inspection.value = null;
+      } else if (shift == null) {
         // Replay cursor changes, gaps, and context replacements still reset.
         _reset();
       } else {
@@ -436,6 +492,26 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     }
   }
 
+  int? _verifiedHistoryPrepend(
+    List<TradeCandle> oldCandles, List<int> nextTimes, double plotWidth,
+  ) {
+    if (!_retainLeadingHistory || _axisTimes.length != oldCandles.length ||
+        _axisTimes.isEmpty || nextTimes.length != widget.candles.length) return null;
+    final prepended = nextTimes.indexOf(_axisTimes.first);
+    if (prepended <= 0) return null;
+    final overlap = nextTimes.length - prepended;
+    if (overlap > _axisTimes.length) return null;
+    for (var i = 0; i < overlap; i++) {
+      if (_axisTimes[i] != nextTimes[i + prepended] ||
+          !identical(oldCandles[i], widget.candles[i + prepended])) return null;
+    }
+    // A stale result after the user moved outside the shared history is not
+    // a basis for claiming that the last view was preserved.
+    final (visibleStart, _) = _viewport.visibleIndices(
+        plotWidth: plotWidth, candleCount: oldCandles.length, overdraw: 0);
+    return visibleStart < overlap ? prepended : null;
+  }
+
   int? _verifiedLiveShift(
     List<TradeCandle> previous,
     List<int> nextTimes,
@@ -459,6 +535,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     // across a rewind or symbol switch. Only a fresh contact may inspect.
     _interruptInput(notify: false);
     _selectedDrawing = null;
+    _olderRequestInSight = false;
+    _olderRequestedDuringContact = false;
     _viewport = widget.initialViewport;
     _manualPrice = widget.witnessStyle?.initialPrice;
     _inspection.value = null;
@@ -799,6 +877,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   Future<void> _choosePriceScale() async {
     final series = widget.seriesIdentity;
     final scaleMode = (_logarithmic, _inverted);
+    final automatic = _manualPrice == null;
     final action = await showPreviewPanel<_PreviewScaleAction>(
       context,
       previewLabel(context, 'مقياس السعر', 'Price scale'),
@@ -809,7 +888,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               _PreviewScaleAction.auto,
               'ملاءمة السعر للعرض',
               'Fit price to view',
-              false
+              automatic
             ),
             (_PreviewScaleAction.regular, 'عادي', 'Regular', !scaleMode.$1),
             (_PreviewScaleAction.log, 'لوغاريتمي', 'Logarithmic', scaleMode.$1),
@@ -1111,6 +1190,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           }
           _syncPreviewGestureGeometry(plotSize);
           final count = widget.candles.length;
+          if (_retainLeadingHistory) {
+            _viewport = _viewport.retainHistoryAfterGeometryChange(
+                plotWidth: plotSize.width, candleCount: count);
+          }
           final edit = widget.drawingWitness && witness?.editDrawings == true;
           final volumes = chrome?.volumesFor(count);
           final colors = Theme.of(context).colorScheme;
@@ -1158,10 +1241,28 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           _drawingLayout = drawingLayout;
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onDoubleTapDown: !_retainLeadingHistory || _drawing
+                ? null
+                : (detail) {
+                    final position = detail.localPosition;
+                    _previewPriceRulerDoubleTap = position.dx >= plotSize.width &&
+                        position.dy >= 0 &&
+                        position.dy < plotSize.height;
+                  },
             onDoubleTap: _drawing
                 ? null
                 : () {
-                    if (_acceptsInput) setState(_reset);
+                    if (!_acceptsInput) return;
+                    if (_retainLeadingHistory && _previewPriceRulerDoubleTap) {
+                      setState(() {
+                        _interruptInput(notify: false);
+                        _manualPrice = null;
+                        _inspection.value = null;
+                      });
+                    } else {
+                      setState(_reset);
+                    }
+                    _previewPriceRulerDoubleTap = false;
                   },
             onTapUp: (details) {
               if (!_acceptsInput) return;
@@ -1267,9 +1368,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   deltaX: vertical ? 0 : delta.dx,
                   plotWidth: plotSize.width,
                   candleCount: count,
+                  retainLeadingHistory: _retainLeadingHistory,
                 );
                 if (gesture.ignoredPointerTransition && !multi)
                   _plotDrag = null;
+                if (!gesture.ignoredPointerTransition) {
+                  _historyIntent(next, plotSize.width, count,
+                      towardOlder: !multi && !vertical && delta.dx > 0 &&
+                          !_drawing);
+                }
                 if (next != _viewport) {
                   _movedHorizontally |= !vertical && !multi && delta.dx != 0;
                   setState(() => _viewport = next);
@@ -1307,7 +1414,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     anchorX: _axisAnchor!.dx,
                     plotWidth: plotSize.width,
                     candleCount: count,
+                    retainLeadingHistory: _retainLeadingHistory,
                   );
+                  _historyIntent(next, plotSize.width, count,
+                      towardOlder: false);
                   if (next != _viewport) setState(() => _viewport = next);
                 }
               } else if (details.pointerCount != 1) {
@@ -1347,6 +1457,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 if (first && _appInteractive && _tickerVisible) {
                   _cancelled = false;
                   _multitouch = false;
+                  _olderRequestedDuringContact = false;
                   _previewGroupStartedOnRuler = onRuler;
                   if (edit && !_drawing) {
                     _editingHandle = _drawingHandleAt(

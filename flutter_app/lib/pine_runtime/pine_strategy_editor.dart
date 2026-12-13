@@ -158,8 +158,8 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   }
 
   Future<void> _confirmExit() async {
-    if (_exitPanelOpen || !mounted ||
-        ModalRoute.of(context)?.isCurrent != true) return;
+    if (_exitPanelOpen || !mounted || ModalRoute.of(context)?.isCurrent != true)
+      return;
     if (!_dirty) {
       Navigator.of(context).pop();
       return;
@@ -658,10 +658,10 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
       previewLabel(context, 'أدوات المحرر', 'Editor tools'),
       Builder(builder: (panel) {
         Widget row(_PineEditorTool tool, String ar, String en) => PreviewRow(
-          key: ValueKey('pine-editor-tool-${tool.name}'),
-          title: previewLabel(panel, ar, en),
-          onTap: () => Navigator.pop(panel, tool),
-        );
+              key: ValueKey('pine-editor-tool-${tool.name}'),
+              title: previewLabel(panel, ar, en),
+              onTap: () => Navigator.pop(panel, tool),
+            );
         return Column(children: [
           row(_PineEditorTool.name, 'اسم السكربت', 'Script name'),
           row(_PineEditorTool.inputs, 'مدخلات السكربت', 'Script inputs'),
@@ -670,7 +670,8 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
         ]);
       }),
     );
-    if (!mounted || _transferringSource ||
+    if (!mounted ||
+        _transferringSource ||
         ModalRoute.of(context)?.isCurrent != true) return;
     switch (action) {
       case _PineEditorTool.name:
@@ -695,7 +696,9 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     // Do not remove a focused name field. During code/Find IME work, recover
     // the duplicate metadata/footer without re-creating the code editor.
     final focusLayout = media.viewInsets.bottom > 0 &&
-        editingSpace < 360 && !_nameFocus.hasFocus && !_revealName;
+        editingSpace < 360 &&
+        !_nameFocus.hasFocus &&
+        !_revealName;
     final compactHeader = focusLayout ||
         media.size.width < 300 ||
         (media.size.width < 380 && media.textScaler.scale(14) > 19.6);
@@ -725,14 +728,9 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                 onPressed: _confirmExit,
               ),
               Expanded(
-                child: ValueListenableBuilder(
-                  valueListenable: _title,
-                  builder: (context, value, _) => PreviewHeading(
-                    title: value.text.trim().isEmpty
-                        ? l('محرر Pine', 'Pine editor')
-                        : value.text.trim(),
-                    size: PreviewHeadingSize.compact,
-                  ),
+                child: PreviewHeading(
+                  title: l('محرر Pine', 'Pine Editor'),
+                  size: PreviewHeadingSize.compact,
                 ),
               ),
               if (compactHeader)
@@ -776,39 +774,47 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
       ),
       body: SafeArea(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(12, focusLayout ? 2 : 8, 12, focusLayout ? 4 : 12),
+          padding: EdgeInsets.fromLTRB(0, focusLayout ? 0 : 8, 0, 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               // Fixed child slots preserve EditableText, IME and undo state
               // across inset changes and title focus restoration.
               if (!focusLayout)
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        key: const ValueKey('pine-editor-title'),
-                        controller: _title,
-                        focusNode: _nameFocus,
-                        maxLength: 120,
-                        decoration: previewFieldDecoration(
-                          context,
-                          label: l('اسم السكربت', 'Script name'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('pine-editor-title'),
+                          controller: _title,
+                          focusNode: _nameFocus,
+                          maxLength: 120,
+                          decoration: previewFieldDecoration(
+                            context,
+                            label: l('اسم السكربت', 'Script name'),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    PreviewAction(
-                      label: _kind == PineLaneKind.indicator
-                          ? l('مؤشر', 'Indicator')
-                          : l('محاكاة ورقية', 'Paper strategy'),
-                      showLabel: true,
-                      onPressed: _transferringSource ? null : _chooseKind,
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      PreviewAction(
+                        label: _kind == PineLaneKind.indicator
+                            ? l('مؤشر', 'Indicator')
+                            : l('محاكاة ورقية', 'Paper strategy'),
+                        icon: _kind == PineLaneKind.indicator
+                            ? Icons.show_chart
+                            : Icons.insights_outlined,
+                        showLabel: !compactHeader,
+                        flatSelection: true,
+                        onPressed: _transferringSource ? null : _chooseKind,
+                      ),
+                    ],
+                  ),
                 ),
               if (_error case final reason?)
-                Text(reason, maxLines: focusLayout ? 1 : 2,
+                Text(reason,
+                    maxLines: focusLayout ? 1 : 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: palette.error)),
               if (!focusLayout) const SizedBox(height: 8),
@@ -821,11 +827,27 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                 ),
               ),
               if (!focusLayout)
-                SizedBox(
-                  height: 46,
-                  child: Align(
-                    alignment: AlignmentDirectional.centerEnd,
-                    child: run,
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: preview.surface,
+                    border: Border(top: BorderSide(color: preview.line)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(12, 2, 10, 2),
+                    child: Row(
+                      children: [
+                        Expanded(
+                            child: Text(
+                          _kind == PineLaneKind.strategy
+                              ? l('تشغيل محاكاة محلية', 'Local simulation')
+                              : l('يُضاف المؤشر إلى الشارت', 'Apply to chart'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: preview.muted, fontSize: 12),
+                        )),
+                        run,
+                      ],
+                    ),
                   ),
                 ),
             ],

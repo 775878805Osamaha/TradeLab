@@ -108,39 +108,16 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (showHeading)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: p.line)),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsetsDirectional.only(
-                              start: 16,
-                            ),
-                            child: Semantics(
-                              header: true,
-                              child: Text(
-                                l('البحث عن رمز', 'Symbol search'),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: p.ink,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        PreviewAction(
-                          label: l('إغلاق', 'Close'),
-                          icon: Icons.close,
-                          onPressed: () => Navigator.of(context).maybePop(),
-                        ),
-                      ],
-                    ),
+                  PreviewChromeBar(
+                    key: const ValueKey('preview34-symbol-search-header'),
+                    title: l('البحث عن رمز', 'Symbol search'),
+                    actions: [
+                      PreviewAction(
+                        label: l('إغلاق', 'Close'),
+                        icon: Icons.close,
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                    ],
                   ),
                 Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 4),
@@ -148,8 +125,10 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
                     children: [
                       Expanded(
                         child: PreviewSearch(
-                          label:
-                              l('ابحث عن رمز أو سوق', 'Search symbol or venue'),
+                          label: l(
+                            'ابحث عن رمز أو سوق',
+                            'Search symbol or venue',
+                          ),
                           onChanged: (value) => setState(() => _query = value),
                           onSubmitted: _submit,
                         ),
@@ -189,6 +168,17 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
                             'جرّب رمزًا آخر أو غيّر الفئة.',
                             'Try another symbol or change the category.',
                           ),
+                          trailing: _category == null
+                              ? null
+                              : PreviewAction(
+                                  key: const ValueKey(
+                                    'preview34-search-clear-category',
+                                  ),
+                                  label: l('كل الفئات', 'All categories'),
+                                  icon: Icons.close,
+                                  onPressed: () =>
+                                      setState(() => _category = null),
+                                ),
                         );
                       }
                       final symbol = choices[index];
@@ -209,7 +199,7 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
   }
 }
 
-class _SymbolResult extends StatefulWidget {
+class _SymbolResult extends StatelessWidget {
   const _SymbolResult({
     super.key,
     required this.symbol,
@@ -219,150 +209,117 @@ class _SymbolResult extends StatefulWidget {
   final VoidCallback onSelect;
 
   @override
-  State<_SymbolResult> createState() => _SymbolResultState();
-}
-
-class _SymbolResultState extends State<_SymbolResult> {
-  bool _focusVisible = false;
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final symbol = widget.symbol;
     final p = PreviewPalette.of(context);
     final venue = previewVenue(symbol);
     final name = previewInstrumentTitle(context, symbol);
     final kind = previewKind(context, symbol.kind);
-    return FocusableActionDetector(
-      onShowFocusHighlight: (value) => setState(() => _focusVisible = value),
-      actions: {
-        ActivateIntent: CallbackAction<ActivateIntent>(
-          onInvoke: (_) {
-            widget.onSelect();
-            return null;
-          },
-        ),
-      },
-      child: Semantics(
-        button: true,
-        label: '${symbol.code} · $name · $venue · $kind',
-        onTap: widget.onSelect,
-        excludeSemantics: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onTapDown: (_) => setState(() => _pressed = true),
-          onTapUp: (_) => setState(() => _pressed = false),
-          onTapCancel: () => setState(() => _pressed = false),
-          onTap: widget.onSelect,
-          child: Container(
-            decoration: BoxDecoration(
-              color: _pressed || _focusVisible ? p.layer : null,
-            ),
-            foregroundDecoration: _focusVisible
-                ? BoxDecoration(border: Border.all(color: p.accent))
-                : null,
-            child: LayoutBuilder(
-              builder: (context, bounds) {
-                final scale = MediaQuery.textScalerOf(context).scale(11) / 11;
-                // Keep identity and venue available on elevated text sizes
-                // instead of letting the subtitle and provider compete.
-                final stacked = bounds.maxWidth < 240 * scale;
-                final venueStyle = TextStyle(
+    return PreviewTapRegion(
+      label: '${symbol.code} · $name · $venue · $kind',
+      onTap: onSelect,
+      child: LayoutBuilder(
+        builder: (context, bounds) {
+          final scale = MediaQuery.textScalerOf(context).scale(11) / 11;
+          // Keep identity and venue available on elevated text sizes
+          // instead of letting the subtitle and provider compete.
+          final stacked = bounds.maxWidth < 240 * scale;
+          final venueStyle = TextStyle(
+            color: p.ink,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          );
+          final kindStyle = TextStyle(color: p.muted, fontSize: 10);
+          final identity = Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                symbol.code,
+                textDirection: TextDirection.ltr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
                   color: p.ink,
-                  fontSize: 11,
+                  fontSize: 14,
                   fontWeight: FontWeight.w600,
-                );
-                final kindStyle = TextStyle(color: p.muted, fontSize: 10);
-                final identity = Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+              ),
+              Text(
+                name,
+                maxLines: stacked ? 2 : 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: p.muted, fontSize: 12),
+              ),
+              if (stacked) ...[
+                const SizedBox(height: 3),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 2,
                   children: [
                     Text(
-                      symbol.code,
+                      venue,
                       textDirection: TextDirection.ltr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: p.ink,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: venueStyle,
                     ),
-                    Text(
-                      name,
-                      maxLines: stacked ? 2 : 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: p.muted, fontSize: 12),
-                    ),
-                    if (stacked) ...[
-                      const SizedBox(height: 3),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 2,
-                        children: [
-                          Text(venue,
-                              textDirection: TextDirection.ltr,
-                              style: venueStyle),
-                          Text(kind, style: kindStyle),
-                        ],
-                      ),
-                    ],
+                    Text(kind, style: kindStyle),
                   ],
-                );
-                return DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: Border(bottom: BorderSide(color: p.line)),
-                  ),
-                  child: ConstrainedBox(
-                    key: ValueKey(stacked
-                        ? 'preview34-symbol-stacked-${symbol.code}'
-                        : 'preview34-symbol-inline-${symbol.code}'),
-                    constraints: const BoxConstraints(minHeight: 52),
-                    child: Padding(
-                      padding:
-                          const EdgeInsetsDirectional.fromSTEB(14, 6, 12, 6),
-                      child: Row(
-                        children: [
-                          Expanded(child: identity),
-                          if (!stacked)
-                            ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth: bounds.maxWidth * .33,
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Text(venue,
-                                      textDirection: TextDirection.ltr,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: venueStyle),
-                                  Text(kind,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: kindStyle),
-                                ],
-                              ),
-                            ),
-                          const SizedBox(width: 8),
-                          PreviewGlyph(
-                            Directionality.of(context) == TextDirection.rtl
-                                ? Icons.chevron_left
-                                : Icons.chevron_right,
-                            color: p.muted,
-                            size: 15,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                );
-              },
+                ),
+              ],
+            ],
+          );
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: p.line)),
             ),
-          ),
-        ),
+            child: ConstrainedBox(
+              key: ValueKey(
+                stacked
+                    ? 'preview34-symbol-stacked-${symbol.code}'
+                    : 'preview34-symbol-inline-${symbol.code}',
+              ),
+              constraints: const BoxConstraints(minHeight: 52),
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 12, 6),
+                child: Row(
+                  children: [
+                    Expanded(child: identity),
+                    if (!stacked)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: bounds.maxWidth * .33,
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              venue,
+                              textDirection: TextDirection.ltr,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: venueStyle,
+                            ),
+                            Text(
+                              kind,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: kindStyle,
+                            ),
+                          ],
+                        ),
+                      ),
+                    const SizedBox(width: 8),
+                    PreviewGlyph(
+                      Icons.chevron_right,
+                      color: p.muted,
+                      size: 15,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

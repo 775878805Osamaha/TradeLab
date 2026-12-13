@@ -385,3 +385,60 @@ plot(signal)
         for code in (b"B\x00", b"L\x00!\x01"):
             with self.assertRaisesRegex(ValueError, "bounded native scalar"):
                 self.native.make_plan(code, ("p",), ())
+
+    def test_v5_certified_integer_division_direct_edge_guards(self):
+        plan = self.native.make_plan(b"L\x00L\x01D\x00", ("lhs", "rhs"), ())
+        for x, y, wanted in ((7, 4, 1), (-7, 4, -1), (7, -4, -1), (-7, -4, 1),
+                             (7, 0, None), (None, 4, None), (7, 4., 1.75),
+                             (-(1 << 63), 3, -3074457345618258602)):
+            self.same(self.native.execute(plan, {"lhs": x, "rhs": y}), wanted)
+        for x, y in ((-(1 << 63), -1), ((1 << 53) + 1, 2.), (True, 2)):
+            self.assertIs(self.native.execute(plan, {"lhs": x, "rhs": y}), NotImplemented)
+        with self.assertRaisesRegex(ValueError, "bounded native scalar"):
+            self.native.make_plan(b"L\x00L\x01D\x01", ("lhs", "rhs"), ())
+
+    def test_v5_certified_division_matches_native_and_python_at_same_sites(self):
+        source = """//@version=5
+indicator("Certificate witness")
+const int fixed = 7
+int modulo = bar_index % 8
+float truncation = (-fixed/4) * 2 + 1
+float fractional = (modulo/4) * 2 + 1
+float mixed = (fixed/4.0) * 2 + 1
+float zero = (fixed/0)*2 + 1
+var float score = 0
+for j=0 to 3
+    int fixed = j + 5
+    float scoped = (fixed/4) * 2 + 1
+    float result = (scoped-truncation)*2 + high - close
+    score += result
+plot(score)
+plot(truncation)
+plot(fractional)
+plot(mixed)
+plot(zero)
+"""
+        bars = tuple(Bar(i*60000, (i+1)*60000, 100., 110., 90., 95. + i % 8, 25.)
+                     for i in range(16))
+
+        def run(proposed):
+            runtime = PineRuntime(source)
+            self.assertEqual(len(runtime.program.v5_constant_divisions), 3)
+            runtime.measure_operations = True
+            with native_scalar_experiment(self.native, use_batches=True, use_control_flow=True,
+                                          use_local_batches=True, use_v5_division=proposed) as counts:
+                rows = []
+                for bar in bars:
+                    for confirmed in (False, False, True):
+                        result = runtime.step(bar, mode="realtime", confirmed=confirmed)
+                        rows.append((encode_binary(encode_graph(
+                            (result, runtime.persistent, runtime.history, runtime.local_history)),
+                            1 << 20), runtime.last_operation_counts["statements_charged"]))
+            return rows, counts
+        old, oc = run(False)
+        new, nc = run(True)
+        self.assertEqual(old, new)
+        self.assertEqual(oc["native_batches"], 0)
+        self.assertEqual(nc["native_local_batches"], 192)
+        self.assertGreater(nc["native_batches"], nc["native_local_batches"])
+        self.assertEqual(nc["batch_fallbacks"], 0)

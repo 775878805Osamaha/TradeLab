@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../pine_runtime/pine_preview_diagnostics.dart';
 import 'preview34_glyph.dart';
+import 'preview34_ctrader.dart';
 import 'preview34_ui.dart';
 
 class Preview34Settings extends StatelessWidget {
@@ -13,12 +14,14 @@ class Preview34Settings extends StatelessWidget {
     required this.locale,
     required this.onDark,
     required this.onLocale,
+    this.cTrader,
   });
 
   final bool dark;
   final Locale locale;
   final ValueChanged<bool> onDark;
   final ValueChanged<Locale> onLocale;
+  final Preview34CTrader? cTrader;
 
   Future<void> _theme(BuildContext context) async {
     final selected = await showPreviewPanel<bool>(
@@ -41,6 +44,7 @@ class Preview34Settings extends StatelessWidget {
           );
         },
       ),
+      fitContent: true,
     );
     if (context.mounted && selected != null && selected != dark)
       onDark(selected);
@@ -68,6 +72,7 @@ class Preview34Settings extends StatelessWidget {
           );
         },
       ),
+      fitContent: true,
     );
     if (context.mounted &&
         selected != null &&
@@ -81,12 +86,9 @@ class Preview34Settings extends StatelessWidget {
     String l(String ar, String en) => previewLabel(context, ar, en);
     return ListView(
       children: [
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 9),
-          child: PreviewHeading(
-            title: l('الإعدادات', 'Settings'),
-            size: PreviewHeadingSize.page,
-          ),
+        PreviewChromeBar(
+          key: const ValueKey('preview34-settings-header'),
+          title: l('الإعدادات', 'Settings'),
         ),
         PreviewSectionLabel(l('العرض', 'Display')),
         _SettingsRoute(
@@ -112,7 +114,7 @@ class Preview34Settings extends StatelessWidget {
             'جلسة محلية · محاكاة فقط',
             'Local session · Simulation only',
           ),
-          onTap: () => unawaited(showPreview34Account(context)),
+          onTap: () => unawaited(showPreview34Account(context, cTrader: cTrader)),
         ),
         PreviewSectionLabel(l('متقدم', 'Advanced')),
         _SettingsRoute(
@@ -148,7 +150,7 @@ class Preview34Settings extends StatelessWidget {
   }
 }
 
-Future<void> showPreview34Account(BuildContext context) async {
+Future<void> showPreview34Account(BuildContext context, {Preview34CTrader? cTrader}) async {
   await showPreviewPanel<void>(
     context,
     previewLabel(context, 'الحساب ومصادر السوق', 'Account & market sources'),
@@ -176,24 +178,91 @@ Future<void> showPreview34Account(BuildContext context) async {
                 'Digital assets · Public spot market; no sign-in',
               ),
             ),
-            _ProviderStatus(
-              key: const ValueKey('preview34-ctrader-source'),
-              provider: 'cTrader',
-              status: l('غير متصل', 'Disconnected'),
-              description: l(
-                'الذهب والعملات · القراءة فقط بعد موافقة منفصلة',
-                'Gold and forex · Read-only after separate approval',
+            if (cTrader == null)
+              const _PreviewCTraderAccountRows()
+            else
+              ListenableBuilder(
+                listenable: cTrader,
+                builder: (_, __) => _PreviewCTraderAccountRows(connection: cTrader),
               ),
-            ),
           ],
         );
       },
     ),
+    fitContent: true,
   );
 }
 
+class _PreviewCTraderAccountRows extends StatelessWidget {
+  const _PreviewCTraderAccountRows({this.connection});
+  final Preview34CTrader? connection;
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final client = connection;
+    final phase = client?.phase ?? Preview34CTraderPhase.unavailable;
+    final title = switch (phase) {
+      Preview34CTraderPhase.unavailable => l('غير متصل', 'Disconnected'),
+      Preview34CTraderPhase.disconnected => l('غير متصل', 'Disconnected'),
+      Preview34CTraderPhase.checking => l('جارٍ التحقق', 'Verifying'),
+      Preview34CTraderPhase.authorizing => l('بانتظار موافقتك', 'Waiting for consent'),
+      Preview34CTraderPhase.selecting => l('اختر حسابًا', 'Select an account'),
+      Preview34CTraderPhase.ready => l('قراءة فقط', 'Read-only'),
+      Preview34CTraderPhase.rejected => l('الربط غير متاح', 'Connection unavailable'),
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ProviderStatus(
+          key: const ValueKey('preview34-ctrader-source'),
+          provider: 'cTrader',
+          status: title,
+          description: switch (phase) {
+            Preview34CTraderPhase.unavailable =>
+              l('الربط المعزول غير مهيأ في هذه النسخة.', 'Isolated authorization is not configured in this build.'),
+            Preview34CTraderPhase.rejected =>
+              l('تعذر التحقق من الربط المعزول أو صلاحية القراءة.', 'The isolated link or read-only permission could not be verified.'),
+            _ => l('بيانات الذهب والعملات فقط. لا أوامر تداول.', 'Gold and forex data only. No broker orders.'),
+          },
+        ),
+        if (client != null &&
+            (phase == Preview34CTraderPhase.disconnected ||
+              phase == Preview34CTraderPhase.rejected))
+          PreviewRow(
+            key: const ValueKey('preview34-ctrader-connect'),
+            title: l('ربط للقراءة فقط', 'Connect read-only'),
+            onTap: () => unawaited(client.connect()),
+          ),
+        if (client != null &&
+            (phase == Preview34CTraderPhase.ready ||
+              phase == Preview34CTraderPhase.selecting))
+          for (final (index, account) in client.accountOptions.indexed)
+            PreviewRow(
+              key: ValueKey('preview34-ctrader-account-$index'),
+              title: l('حساب ${index + 1}', 'Account ${index + 1}'),
+              subtitle: account.live ? l('حقيقي · قراءة فقط', 'Live · Read-only')
+                  : l('تجريبي · قراءة فقط', 'Demo · Read-only'),
+              trailing: client.selectedIndex == index
+                  ? PreviewGlyph(Icons.check, color: PreviewPalette.of(context).accent)
+                  : null,
+              onTap: () => client.selectAccount(index),
+            ),
+        if (client != null &&
+            phase != Preview34CTraderPhase.unavailable &&
+            phase != Preview34CTraderPhase.disconnected &&
+            phase != Preview34CTraderPhase.rejected)
+          PreviewRow(
+            title: l('قطع الاتصال', 'Disconnect'),
+            onTap: client.disconnect,
+          ),
+      ],
+    );
+  }
+}
+
 /// Entire row (including its accessory) is one 52dp-or-larger action.
-class _SettingsRoute extends StatefulWidget {
+class _SettingsRoute extends StatelessWidget {
   const _SettingsRoute({
     super.key,
     required this.icon,
@@ -207,86 +276,52 @@ class _SettingsRoute extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<_SettingsRoute> createState() => _SettingsRouteState();
-}
-
-class _SettingsRouteState extends State<_SettingsRoute> {
-  bool _focused = false;
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
-    return Semantics(
-      button: true,
-      label: widget.title,
-      value: widget.subtitle,
-      onTap: widget.onTap,
-      child: ExcludeSemantics(
-        child: FocusableActionDetector(
-          onShowFocusHighlight: (value) => setState(() => _focused = value),
-          actions: {
-            ActivateIntent: CallbackAction<ActivateIntent>(
-              onInvoke: (_) {
-                widget.onTap();
-                return null;
-              },
-            ),
-          },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (_) => setState(() => _pressed = true),
-            onTapUp: (_) => setState(() => _pressed = false),
-            onTapCancel: () => setState(() => _pressed = false),
-            onTap: widget.onTap,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: _pressed ? p.layer : null,
-                border: Border(
-                  bottom: BorderSide(color: _focused ? p.accent : p.line),
-                ),
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 52),
-                child: Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
-                  child: Row(
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: p.line)),
+      ),
+      child: PreviewTapRegion(
+        label: title,
+        value: subtitle,
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 8),
+            child: Row(
+              children: [
+                PreviewGlyph(icon, color: p.ink, size: 18),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      PreviewGlyph(widget.icon, color: p.ink, size: 18),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              widget.title,
-                              style: TextStyle(
-                                color: p.ink,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              widget.subtitle,
-                              style: TextStyle(color: p.muted, fontSize: 12),
-                            ),
-                          ],
+                      Text(
+                        title,
+                        style: TextStyle(
+                          color: p.ink,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      PreviewGlyph(
-                        Directionality.of(context) == TextDirection.rtl
-                            ? Icons.chevron_left
-                            : Icons.chevron_right,
-                        color: p.muted,
-                        size: 16,
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(color: p.muted, fontSize: 12),
                       ),
                     ],
                   ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                PreviewGlyph(
+                  Icons.chevron_right,
+                  color: p.muted,
+                  size: 16,
+                ),
+              ],
             ),
           ),
         ),
@@ -319,40 +354,39 @@ class _ProviderStatus extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  provider,
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(
-                    color: p.ink,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+            LayoutBuilder(builder: (context, bounds) {
+              final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+              final title = Text(
+                provider,
+                textDirection: TextDirection.ltr,
+                style: TextStyle(
+                    color: p.ink, fontSize: 15, fontWeight: FontWeight.w700),
+              );
+              final state = Text(
+                status,
+                style: TextStyle(
+                    color: p.muted, fontSize: 12, fontWeight: FontWeight.w600),
+              );
+              if (bounds.maxWidth < 190 * scale) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [title, state],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  title,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: state),
                   ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: p.line),
-                    borderRadius: BorderRadius.circular(4),
-                  ),
-                  child: Text(
-                    status,
-                    style: TextStyle(
-                      color: p.muted,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+                ],
+              );
+            }),
             const SizedBox(height: 4),
             Text(description, style: TextStyle(color: p.muted, fontSize: 12)),
           ],
@@ -375,20 +409,20 @@ class _SettingChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    selected: selected,
-    child: PreviewRow(
-      title: label,
-      trailing: selected
-          ? Padding(
-              padding: const EdgeInsetsDirectional.only(end: 16),
-              child: PreviewGlyph(
-                Icons.check,
-                color: PreviewPalette.of(context).accent,
-                size: 17,
-              ),
-            )
-          : null,
-      onTap: onTap,
-    ),
-  );
+        selected: selected,
+        child: PreviewRow(
+          title: label,
+          trailing: selected
+              ? Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 16),
+                  child: PreviewGlyph(
+                    Icons.check,
+                    color: PreviewPalette.of(context).accent,
+                    size: 17,
+                  ),
+                )
+              : null,
+          onTap: onTap,
+        ),
+      );
 }

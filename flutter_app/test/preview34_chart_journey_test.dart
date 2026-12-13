@@ -98,6 +98,37 @@ final class _DelayingPrivateSession implements Preview34PineSession {
   Future<void> close() => delegate.close();
 }
 
+final class _FailingReplaySession implements Preview34PineSession {
+  final opening = Completer<PineReplayPlaybackWorker>();
+  int opens = 0;
+  @override
+  Future<PineWorkspaceSnapshot> load() async => PineWorkspaceSnapshot([
+    PineWorkspaceScript(
+      id: 'device-witness',
+      title: 'EMA witness',
+      kind: PineLaneKind.indicator,
+      source: '//@version=6\nindicator("witness")\nplot(ta.ema(close,20))',
+      inputs: const {},
+      enabled: true,
+    ),
+  ]);
+  @override
+  Future<void> save(PineWorkspaceSnapshot value) async {}
+  @override
+  Future<List<PineWorkspaceLane>> evaluate(PreviewFixture fixture,
+      PineWorkspaceSnapshot value) async => const [];
+  @override
+  Future<PineReplayPlaybackWorker> openReplay(PreviewFixture fixture,
+      PineWorkspaceSnapshot value) {
+    opens++;
+    return opening.future;
+  }
+  @override
+  void invalidate() {}
+  @override
+  Future<void> close() async {}
+}
+
 void main() {
   final env = Platform.environment;
   final hasNative = [
@@ -118,6 +149,88 @@ void main() {
     await expectLater(preview34LoadMarket(gold, '5m', api),
         throwsA(isA<MarketDataException>()));
     expect(requests, 0);
+  });
+
+  testWidgets('BTCUSDT 256 closed bars replay without a Pine runtime', (
+    tester,
+  ) async {
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(symbols.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body:
+      Preview34ChartScreen(
+        active: true,
+        symbols: symbols,
+        onAccount: () {},
+        onImmersive: (_) {},
+        openPine: () async => throw StateError('test disables runtime'),
+        loadMarket: (symbol, interval) async => _fixture(symbol, interval, count: 256),
+      ),
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preview34-replay')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-replay-price-only')), findsOneWidget);
+    expect(find.text('60/256'), findsOneWidget);
+    final chart = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+    expect(chart.playback?.cursor, 60);
+    expect(chart.playback!.drawings, isEmpty);
+    expect(chart.playback!.frame['time_close'], chart.supplied[59].closeUtcMs);
+    await tester.tap(find.byKey(const Key('preview34-replay-previous')));
+    await tester.pumpAndSettle();
+    final rewind = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+    expect(rewind.playback?.cursor, 59);
+    expect(rewind.playback!.frame['time_close'], rewind.supplied[58].closeUtcMs);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('opening failure on 256 candles keeps only the selected prefix', (
+    tester,
+  ) async {
+    final session = _FailingReplaySession();
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(symbols.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body:
+      Preview34ChartScreen(
+        active: true,
+        symbols: symbols,
+        onAccount: () {},
+        onImmersive: (_) {},
+        openPine: () async => session,
+        loadMarket: (symbol, interval) async => _fixture(symbol, interval, count: 256),
+      ),
+    )));
+    await tester.pumpAndSettle();
+    // The library opens the local Pine runtime on demand.
+    await tester.tap(find.byKey(const Key('preview34-pine')));
+    await tester.pumpAndSettle();
+    expect(find.text('EMA witness'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preview34-replay')));
+    await tester.pump();
+    expect(session.opens, 1);
+    PineWorkspaceChart chart() =>
+        tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+    expect(chart().historicalCandles.length, 60);
+    expect(chart().lanes, isEmpty);
+    expect(chart().playback, isNull);
+
+    session.opening.completeError(const PineReplayPlaybackFailure(
+      PineReplayFailureStage.workerOpen,
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Replay session failed to open'), findsOneWidget);
+    expect(find.text('60/256'), findsOneWidget);
+    expect(chart().historicalCandles.length, 60);
+    expect(chart().lanes, isEmpty);
+    await tester.tap(find.byKey(const Key('preview34-replay-fallback-price')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-replay-failure')), findsNothing);
+    expect(find.byKey(const Key('preview34-replay-price-only')), findsOneWidget);
+    expect(chart().playback?.cursor, 60);
+    expect(chart().playback!.drawings, isEmpty);
+    expect(session.opens, 1);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('XAUUSD remains cTrader-only across chart tab reactivation', (
@@ -489,17 +602,29 @@ plot(ta.ema(close,20), "Trend", color=color.red)
 
       await tester.tap(find.byKey(const Key('preview34-replay')));
       await tester.pump();
-      expect(find.text('60/80'), findsNothing);
-      await _waitFor(tester, () => find.text('60/80').evaluate().isNotEmpty);
+      await _waitFor(tester, () {
+        final chart = find.byType(PineWorkspaceChart);
+        return chart.evaluate().isNotEmpty &&
+            tester.widget<PineWorkspaceChart>(chart).playback?.cursor == 60;
+      });
+      expect(find.text('60/80'), findsOneWidget);
       final replay = tester.widget<PineWorkspaceChart>(
         find.byType(PineWorkspaceChart),
       );
       expect(replay.playback!.cursor, 60);
+      final replayCaption = tester.widget<Text>(
+        find.byKey(const Key('preview34-replay-cursor-caption')),
+      );
+      expect(replayCaption.data, endsWith(' UTC'));
+      expect(replayCaption.textDirection, TextDirection.ltr);
       expect(replay.hiddenReplayPlotKeys, contains('preview_builtin_rsi'));
       expect(tester.widget<Preview34StudyPane>(pane).studies.single.rows.single.bar, 59);
       expect(replay.fillAvailableSpace, isTrue);
       await tester.tap(find.byKey(const Key('preview34-replay-previous')));
-      await _waitFor(tester, () => find.text('59/80').evaluate().isNotEmpty);
+      await _waitFor(tester, () =>
+          tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+              .playback?.cursor == 59);
+      expect(find.text('59/80'), findsOneWidget);
       expect(tester.widget<Preview34StudyPane>(pane).studies.single.rows.single.bar, 58);
       await tester.tap(find.byKey(const Key('preview34-replay')));
       await _waitFor(tester, () => find.text('59/80').evaluate().isEmpty);

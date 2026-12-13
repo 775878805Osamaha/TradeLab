@@ -103,6 +103,21 @@ final class PineReplayPlaybackFrame {
   }
 }
 
+/// Closed diagnostic vocabulary, safe for local export and display.
+enum PineReplayFailureStage {
+  input,
+  workerStart,
+  workerOpen,
+  executeSeek,
+  validateFrame,
+  deadline,
+}
+
+final class PineReplayPlaybackFailure implements Exception {
+  const PineReplayPlaybackFailure(this.stage);
+  final PineReplayFailureStage stage;
+}
+
 /// A single visible playback lane, with at most one child and one pending seek.
 /// Context changes, cancellations and a newer scrub supersede old receipts.
 /// Keeps the last successful frame for same-context recovery, never across a
@@ -121,11 +136,14 @@ final class PineReplayPlayback {
   int? _active;
   Future<void> _retired = Future<void>.value();
   PineReplayPlaybackFrame? _frame;
-  bool _failed = false;
+  PineReplayFailureStage? _failureStage;
+  int? _failedTarget;
 
   PineReplayPlaybackFrame? get frame => _frame;
   bool get busy => _busy;
-  bool get failed => _failed;
+  bool get failed => _failureStage != null;
+  PineReplayFailureStage? get failureStage => _failureStage;
+  int? get requestedCursor => _pending ?? _active ?? _failedTarget ?? _frame?.cursor;
   int? get contextLength => _binding?.length;
 
   void setBinding(PineReplayPlaybackBinding binding) {
@@ -143,13 +161,19 @@ final class PineReplayPlayback {
       throw RangeError.value(target, 'cursor');
     }
     if ((_pending ?? _active) == target ||
-        (!_busy && !_failed && _frame?.cursor == target)) {
+        (!_busy && !failed && _frame?.cursor == target)) {
       return;
     }
     _pending = target;
-    _failed = false;
+    _failureStage = null;
+    _failedTarget = null;
     _onChanged();
     if (!_busy) unawaited(_work());
+  }
+
+  void retry() {
+    final target = _failedTarget;
+    if (target != null && !_closed) seek(target);
   }
 
   void cancel() {
@@ -176,7 +200,8 @@ final class PineReplayPlayback {
     _revision++;
     _pending = null;
     _active = null;
-    _failed = false;
+    _failureStage = null;
+    _failedTarget = null;
     final owned = _worker;
     _worker = null;
     // Start actual shutdown now, then fence any replacement until it returns.
@@ -196,6 +221,7 @@ final class PineReplayPlayback {
         final revision = _revision;
         _pending = null;
         _active = target;
+        var phase = PineReplayFailureStage.workerStart;
         try {
           await _retired;
           if (_closed || revision != _revision) continue;
@@ -208,6 +234,7 @@ final class PineReplayPlayback {
             _worker = candidate;
           }
           final worker = _worker!;
+          phase = PineReplayFailureStage.executeSeek;
           final PineReplayPlaybackFrame frame;
           if (worker is PineReplayPreparedFrameWorker) {
             frame = await (worker as PineReplayPreparedFrameWorker).seekFrame(
@@ -217,6 +244,7 @@ final class PineReplayPlayback {
           } else {
             final reply = await worker.seek(target);
             if (_closed || revision != _revision || _pending != null) continue;
+            phase = PineReplayFailureStage.validateFrame;
             frame = PineReplayPlaybackFrame.fromReply(
               target,
               binding.length,
@@ -225,15 +253,23 @@ final class PineReplayPlayback {
           }
           if (_closed || revision != _revision || _pending != null) continue;
           _frame = frame;
-          _failed = false;
+          _failureStage = null;
+          _failedTarget = null;
           _onChanged();
-        } on Object {
+        } on Object catch (error) {
           if (!_closed && revision == _revision) {
             final failed = _worker;
             _worker = null;
             await _quietClose(failed);
             if (!_closed && revision == _revision && _pending == null) {
-              _failed = true;
+              _failedTarget = target;
+              _failureStage = switch (error) {
+                PineReplayPlaybackFailure() => error.stage,
+                TimeoutException() => PineReplayFailureStage.deadline,
+                FormatException() when phase == PineReplayFailureStage.executeSeek =>
+                  PineReplayFailureStage.validateFrame,
+                _ => phase,
+              };
               _onChanged();
             }
           }

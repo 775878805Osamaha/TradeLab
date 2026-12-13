@@ -14,9 +14,18 @@ const preview34Timeframes = <String, int>{
   '15m': 15,
   '30m': 30,
   '1h': 60,
+  // Public Spot UTC klines. All supported hourly buckets divide a UTC day
+  // exactly; do not put calendar-dependent weekly/monthly intervals here.
+  '2h': 120,
   '4h': 240,
+  '6h': 360,
+  '8h': 480,
+  '12h': 720,
   '1D': 1440,
 };
+
+const preview34ClosedCandleLimit = 256;
+const preview34HistoryPageSize = 128;
 
 /// One legitimate interval cutover may be recovered inside the same deadline.
 final class _ClosedWindowAdvanced extends FormatException {
@@ -39,7 +48,6 @@ final class Preview34ClosedCandles {
   final DateTime Function() _clock;
   final Duration timeout;
 
-  static const _limit = 256;
   static const _bytesLimit = 128 * 1024;
 
   Completer<void>? _active;
@@ -58,7 +66,13 @@ final class Preview34ClosedCandles {
     _client.close();
   }
 
-  Future<List<MarketBar>> load(TradeSymbol symbol, String interval) async {
+  /// `beforeUtcMs` pins an older, strictly adjacent closed page. The same
+  /// provider clock, route, candle count and byte caps apply to every page.
+  Future<List<MarketBar>> load(
+    TradeSymbol symbol,
+    String interval, {
+    int? beforeUtcMs,
+  }) async {
     final minutes = preview34Timeframes[interval];
     if (symbol.source != TradeSource.binance ||
         symbol.kind != InstrumentKind.crypto ||
@@ -72,7 +86,7 @@ final class Preview34ClosedCandles {
     try {
       final duration = minutes * 60000;
       final result = await Future.any([
-        _readCurrentWindow(active, symbol, interval, duration),
+        _readCurrentWindow(active, symbol, interval, duration, beforeUtcMs),
         active.future.then<List<MarketBar>>(
           (_) => throw StateError('Preview candle request cancelled'),
         ),
@@ -94,11 +108,18 @@ final class Preview34ClosedCandles {
     TradeSymbol symbol,
     String interval,
     int duration,
+    int? beforeUtcMs,
   ) async {
     // Pin the last known closed boundary at each request start. A valid
     // response for yesterday's horizon cannot become today's snapshot.
     var boundary = _boundary(duration);
     if (boundary <= 0) throw const FormatException('Candle clock invalid');
+    if (beforeUtcMs != null &&
+        (beforeUtcMs <= 0 ||
+            beforeUtcMs >= boundary ||
+            beforeUtcMs % duration != 0)) {
+      throw const FormatException('Historical candle cutoff invalid');
+    }
     for (var attempt = 0; ; attempt++) {
       _requireCurrent(active);
       final request = http.AbortableRequest(
@@ -106,8 +127,8 @@ final class Preview34ClosedCandles {
         Uri.https('api.binance.com', '/api/v3/klines', {
           'symbol': symbol.code,
           'interval': interval == '1D' ? '1d' : interval,
-          'limit': '$_limit',
-          'endTime': '${boundary - 1}',
+          'limit': '${beforeUtcMs == null ? preview34ClosedCandleLimit : preview34HistoryPageSize}',
+          'endTime': '${(beforeUtcMs ?? boundary) - 1}',
         }),
         abortTrigger: active.future,
       )
@@ -115,7 +136,7 @@ final class Preview34ClosedCandles {
         ..headers['accept'] = 'application/json'
         ..headers['cache-control'] = 'no-cache';
       try {
-        return await _read(request, active, duration, boundary);
+        return await _read(request, active, duration, boundary, beforeUtcMs);
       } on _ClosedWindowAdvanced catch (rollover) {
         // At most one re-anchor; neither response may relax the Date/shape
         // rules. The outer deadline and cancellation cover both attempts.
@@ -141,6 +162,7 @@ final class Preview34ClosedCandles {
     Completer<void> active,
     int duration,
     int boundary,
+    int? beforeUtcMs,
   ) async {
     final response = await _client.send(request);
     final stream = response.stream;
@@ -204,11 +226,21 @@ final class Preview34ClosedCandles {
       if (current == boundary + duration) throw _ClosedWindowAdvanced(current);
       throw const FormatException('Candle boundary changed during request');
     }
-    return _decode(jsonDecode(utf8.decode(bytes)), duration, boundary);
+    return _decode(
+      jsonDecode(utf8.decode(bytes)),
+      duration,
+      beforeUtcMs ?? boundary,
+      beforeUtcMs == null ? preview34ClosedCandleLimit : preview34HistoryPageSize,
+    );
   }
 
-  static List<MarketBar> _decode(Object? data, int duration, int boundary) {
-    if (data is! List || data.isEmpty || data.length > _limit) {
+  static List<MarketBar> _decode(
+    Object? data,
+    int duration,
+    int boundary,
+    int limit,
+  ) {
+    if (data is! List || data.isEmpty || data.length > limit) {
       throw const FormatException('Invalid candle batch size');
     }
     final bars = <MarketBar>[];

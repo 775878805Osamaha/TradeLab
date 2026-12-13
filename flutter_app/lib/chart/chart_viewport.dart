@@ -324,12 +324,19 @@ class ChartViewport {
   double get futurePaddingBars => rightMarginBars + math.max(0.0, -scrollBars);
 
   double _boundedScroll(double proposed, double plotWidth, int candleCount,
-      double newWidth) {
+      double newWidth, {bool retainLeadingHistory = false}) {
     final columns = plotWidth / newWidth;
     final paddingRoom = math.max(0.0,
       columns - _minDataColumns - _rightMarginAtCapacity(columns, newWidth));
     final forwardSpace = math.min(math.max(1.0, columns * .68), paddingRoom);
-    final oldest = math.max(0, candleCount - 1).toDouble();
+    // The isolated Preview may stop at the leading edge of its verified
+    // history instead of letting the oldest candle cross the entire plot.
+    // Use exactly the same padding geometry as chartX, including its cap.
+    final lastBarLimit = math.max(0, candleCount - 1).toDouble();
+    final oldest = retainLeadingHistory
+        ? math.min(lastBarLimit, math.max(0.0, candleCount - columns +
+            _rightMarginAtCapacity(columns, newWidth)))
+        : lastBarLimit;
     return proposed.clamp(-forwardSpace, oldest).toDouble();
   }
 
@@ -337,13 +344,15 @@ class ChartViewport {
     required double deltaX,
     required double plotWidth,
     required int candleCount,
+    bool retainLeadingHistory = false,
   }) {
     if (!_canNavigate(plotWidth, candleCount) || !deltaX.isFinite ||
         deltaX == 0) return this;
     return ChartViewport(
       barWidth: barWidth, rightMarginBars: rightMarginBars,
       scrollBars: _boundedScroll(scrollBars + deltaX / barWidth,
-        plotWidth, candleCount, barWidth));
+        plotWidth, candleCount, barWidth,
+        retainLeadingHistory: retainLeadingHistory));
   }
 
   bool _canNavigate(double plotWidth, int candleCount) =>
@@ -359,6 +368,7 @@ class ChartViewport {
     required double currentFocalX,
     required double plotWidth,
     required int candleCount,
+    bool retainLeadingHistory = false,
   }) {
     if (!_canNavigate(plotWidth, candleCount) || !scale.isFinite || scale <= 0 ||
         !initialFocalX.isFinite || !currentFocalX.isFinite) return this;
@@ -367,7 +377,8 @@ class ChartViewport {
     return ChartViewport(
       barWidth: width,
       rightMarginBars: rightMarginBars,
-      scrollBars: _boundedScroll(anchoredScroll, plotWidth, candleCount, width),
+      scrollBars: _boundedScroll(anchoredScroll, plotWidth, candleCount, width,
+          retainLeadingHistory: retainLeadingHistory),
     );
   }
 
@@ -382,14 +393,62 @@ class ChartViewport {
   /// the price scale. The source bar at the initial finger x stays fixed
   /// unless history/whitespace bounds make that position unreachable.
   ChartViewport dragTimeAxis({required double deltaX, required double anchorX,
-      required double plotWidth, required int candleCount}) {
+      required double plotWidth, required int candleCount,
+      bool retainLeadingHistory = false}) {
     if (!deltaX.isFinite || !anchorX.isFinite || !plotWidth.isFinite ||
         plotWidth <= 0 || candleCount <= 0 || !barWidth.isFinite ||
         barWidth <= 0 || deltaX == 0) return this;
     final anchor = anchorX.clamp(0.0, plotWidth).toDouble();
     final factor = math.exp(deltaX.clamp(-120.0, 120.0) / 180);
     return pinch(scale: factor, initialFocalX: anchor,
-      currentFocalX: anchor, plotWidth: plotWidth, candleCount: candleCount);
+      currentFocalX: anchor, plotWidth: plotWidth, candleCount: candleCount,
+      retainLeadingHistory: retainLeadingHistory);
+  }
+
+  /// Reapply the scroll bound if the Preview resized or lost historical rows.
+  /// This does not change bar spacing, the current right padding or data.
+  ChartViewport retainHistoryAfterGeometryChange({
+    required double plotWidth, required int candleCount,
+  }) {
+    if (!_canNavigate(plotWidth, candleCount)) return this;
+    final bounded = _boundedScroll(scrollBars, plotWidth, candleCount, barWidth,
+        retainLeadingHistory: true);
+    return bounded == scrollBars ? this :
+        ChartViewport(barWidth: barWidth, rightMarginBars: rightMarginBars,
+            scrollBars: bounded);
+  }
+
+  /// Deliberate backward browsing can request an older page a few candles
+  /// before the verified edge. This method never schedules a request.
+  bool isNearLeadingHistory({
+    required double plotWidth,
+    required int candleCount,
+    required double withinBars,
+  }) {
+    if (!_canNavigate(plotWidth, candleCount) || !withinBars.isFinite ||
+        withinBars < 0) return false;
+    return chartX(index: 0, candleCount: candleCount, plotWidth: plotWidth) >=
+        -withinBars * barWidth;
+  }
+
+  /// An admitted older page prepends the given count and may evict only
+  /// from the newer suffix. Preserve every surviving candle's x-position
+  /// unless the geometry bound must clamp the resulting anchor.
+  ChartViewport afterVerifiedHistoryPrepend({
+    required double plotWidth,
+    required int oldCount,
+    required int newCount,
+    required int prepended,
+  }) {
+    final overlap = newCount - prepended;
+    if (!_canNavigate(plotWidth, newCount) || prepended < 1 ||
+        overlap < 1 || overlap > oldCount) return this;
+    return ChartViewport(
+      barWidth: barWidth,
+      rightMarginBars: rightMarginBars,
+      scrollBars: _boundedScroll(scrollBars - (oldCount - overlap),
+          plotWidth, newCount, barWidth, retainLeadingHistory: true),
+    );
   }
 
   /// Keep the same historical candle under the same x-coordinate after
@@ -615,6 +674,7 @@ class ChartTouchGesture {
     required double deltaX,
     required double plotWidth,
     required int candleCount,
+    bool retainLeadingHistory = false,
   }) {
     ignoredPointerTransition = false;
     if (pointerCount > 1) {
@@ -678,6 +738,7 @@ class ChartTouchGesture {
         currentFocalX: focalX,
         plotWidth: plotWidth,
         candleCount: candleCount,
+        retainLeadingHistory: retainLeadingHistory,
       );
       _lastPinchResult = next;
       _lastPlotWidth = plotWidth;
@@ -710,6 +771,7 @@ class ChartTouchGesture {
     if (pointerCount != 1 || !deltaX.isFinite) return viewport;
     final next = viewport.pan(
       deltaX: deltaX, plotWidth: plotWidth, candleCount: candleCount,
+      retainLeadingHistory: retainLeadingHistory,
     );
     // The finger may keep moving while the chart is clamped at oldest
     // history or the farthest permitted right whitespace. Counting its

@@ -26,6 +26,8 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.closeLine = false,
     this.confirmedBrokerFills = const [],
     this.confirmedLiveIntervalMs,
+    this.onRequestOlderHistory,
+    this.onCancelOlderHistory,
   })  : hiddenReplayPlotKeys = const {},
         playback = null,
         supplied = const [];
@@ -41,6 +43,8 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.closeLine = false,
     this.confirmedBrokerFills = const [],
   })  : confirmedLiveIntervalMs = null,
+        onRequestOlderHistory = null,
+        onCancelOlderHistory = null,
         lanes = const [],
         historicalCandles = const [];
 
@@ -55,6 +59,8 @@ final class PineWorkspaceChart extends StatelessWidget {
   final bool closeLine;
   final List<PineConfirmedFill> confirmedBrokerFills;
   final int? confirmedLiveIntervalMs;
+  final VoidCallback? onRequestOlderHistory;
+  final VoidCallback? onCancelOlderHistory;
 
   /// Explicit preview chrome only. No symbol lookup or source substitution.
   final String? fullWitnessLabel;
@@ -253,6 +259,8 @@ final class PineWorkspaceChart extends StatelessWidget {
               witnessStyle: style,
               seriesIdentity: enhanced ? fullWitnessLabel : null,
               confirmedLiveIntervalMs: confirmedLiveIntervalMs,
+              onRequestOlderHistory: onRequestOlderHistory,
+              onCancelOlderHistory: onCancelOlderHistory,
               candles: candles,
               drawingWitness: drawingWitness,
               revealedOpenUtcMs: List<int>.unmodifiable(

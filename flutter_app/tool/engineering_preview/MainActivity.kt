@@ -2,6 +2,8 @@ package com.example.tradelab_flutter
 
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.verify.domain.DomainVerificationManager
+import android.content.pm.verify.domain.DomainVerificationUserState
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.system.Os
@@ -67,10 +69,30 @@ class MainActivity : FlutterActivity() {
     private var nativeDiagnosticsListener: Window.OnFrameMetricsAvailableListener? = null
     private val diagnosticsTimeLimit = Runnable { freezeNativeDiagnostics("native_time_limit") }
 
+    private fun hasVerifiedCTraderLink(host: String?): Boolean {
+        if (Build.VERSION.SDK_INT < 31 || host == null || host.length > 253 ||
+            !host.matches(Regex("(?:[a-z0-9-]+\\.)+[a-z][a-z0-9-]+")) ||
+            host == "tradelab-vercel-gateway.vercel.app") return false
+        return try {
+            val manager = getSystemService(DomainVerificationManager::class.java)
+            val state = manager?.getDomainVerificationUserState(packageName)
+            state?.isLinkHandlingAllowed == true &&
+                state.hostToStateMap[host] == DomainVerificationUserState.DOMAIN_STATE_VERIFIED
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         MethodChannel(engine.dartExecutor.binaryMessenger, "tradelab.preview.fullReplay")
             .setMethodCallHandler { call, reply -> fullReplay.handle(call, reply) }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "tradelab.preview.ctraderLink")
+            .setMethodCallHandler { call, reply ->
+                if (call.method == "verified") {
+                    reply.success(hasVerifiedCTraderLink(call.arguments as? String))
+                } else reply.notImplemented()
+            }
         MethodChannel(engine.dartExecutor.binaryMessenger, pineFileChannel)
             .setMethodCallHandler { call, reply ->
                 when (call.method) {

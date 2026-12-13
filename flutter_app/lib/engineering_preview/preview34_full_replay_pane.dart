@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../pine_runtime/pine_workspace_chart.dart';
 import 'preview34_full_replay_ipc.dart';
 import 'preview34_replay_diagnostic.dart';
+import 'preview34_replay_transport.dart';
 import 'preview34_ui.dart';
 
 /// Explicit synthetic mode of the same chart tab; the market/Pine workspace
@@ -39,6 +40,9 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   bool? _diagnosticCopied;
   bool _copyPending = false;
   bool _showWorkerTools = false;
+  Timer? _nextPlaybackBar;
+  bool _playing = false;
+  int _speed = 1;
   bool get _workUnavailable => _busy || _pssPending;
 
   @override
@@ -151,10 +155,12 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     }
   }
 
-  Future<void> _run(Future<void> Function(int) operation) async {
+  Future<void> _run(Future<void> Function(int) operation,
+      {bool continuePlayback = false}) async {
     if (_busy || _pssPending) return;
     final id = ++_generation;
     setState(() {
+      if (!continuePlayback) _pausePlayback();
       _busy = true;
       _failed = false;
       _cancelled = false;
@@ -220,6 +226,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   }
 
   void _clearConnection() {
+    _pausePlayback();
     _client = null;
     _frame = null;
     _request = null;
@@ -321,6 +328,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     final clamped = target.clamp(0, _maxCursor).toInt();
     if (clamped == _cursor) return;
     setState(() {
+      _pausePlayback();
       _cursor = clamped;
       if (_frame?.cursor != clamped) _frame = null;
     });
@@ -328,16 +336,73 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
 
   Future<void> _seek(int generation) => _seekTo(generation, _cursor);
 
+  void _pausePlayback() {
+    _playing = false;
+    _nextPlaybackBar?.cancel();
+    _nextPlaybackBar = null;
+  }
+
+  void _schedulePlayback() {
+    _nextPlaybackBar?.cancel();
+    _nextPlaybackBar = Timer(Duration(milliseconds: 1000 ~/ _speed), () async {
+      _nextPlaybackBar = null;
+      if (!mounted || !_playing || _client == null || _workUnavailable) return;
+      final target = _cursor + 1;
+      if (target > _maxCursor) {
+        setState(_pausePlayback);
+        return;
+      }
+      // Await the single IPC result before scheduling again. Playback never
+      // queues stale seeks and never persists a bookmark for every candle.
+      await _run(
+        (generation) => _seekTo(generation, target, remember: false),
+        continuePlayback: true,
+      );
+      if (!mounted || !_playing) return;
+      if (_failed ||
+          _cancelled ||
+          _frame?.cursor != target ||
+          target == _maxCursor) {
+        setState(_pausePlayback);
+        return;
+      }
+      _schedulePlayback();
+    });
+  }
+
+  void _togglePlayback() {
+    if (_playing) {
+      setState(_pausePlayback);
+    } else if (_frame != null && !_workUnavailable && _cursor < _maxCursor) {
+      setState(() => _playing = true);
+      _schedulePlayback();
+    }
+  }
+
+  void _changeSpeed() {
+    setState(() => _speed = _speed == 4 ? 1 : _speed * 2);
+    if (_playing && !_workUnavailable) _schedulePlayback();
+  }
+
+  void _step(int distance) {
+    final target = _cursor + distance;
+    if (_workUnavailable || target < 0 || target > _maxCursor) return;
+    setState(_pausePlayback);
+    unawaited(_run((generation) => _seekTo(generation, target)));
+  }
+
   Future<void> _seekTo(
     int generation,
     int target, {
     bool resume = false,
+    bool remember = true,
   }) async {
     final client = _client!;
-    // Clear the previous frame even if constructing the new request throws.
+    // A forward request may keep the already verified prefix visible. A
+    // rewind must remove the later prefix before sending any request.
     setState(() {
       _cursor = target;
-      _frame = null;
+      if ((_frame?.cursor ?? 0) > target) _frame = null;
     });
     final frame = await _observe(
       generation,
@@ -357,7 +422,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
       _frame = frame;
     });
     if (frame.restoredFromDisk) _diagnostic.notePublishedDiskRestore();
-    if (client.canBookmark) {
+    if (remember && client.canBookmark) {
       try {
         await _observe(
           generation,
@@ -377,6 +442,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
       return;
     }
     setState(() {
+      _pausePlayback();
       _pssRequested = true;
       _pssPending = true;
       _workerPssKib = null;
@@ -399,7 +465,10 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     final client = _client;
     if (request == null || client == null || _cancelled) return;
     final generation = _generation;
-    setState(() => _cancelled = true);
+    setState(() {
+      _pausePlayback();
+      _cancelled = true;
+    });
     try {
       await _observe(
         generation,
@@ -436,6 +505,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
 
   @override
   void dispose() {
+    _pausePlayback();
     _generation++;
     final client = _client;
     if (client != null) unawaited(client.dispose());
@@ -454,6 +524,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final frame = _frame;
+    final plot = frame?.plot;
     final bookmark = _client?.bookmarkedCursor;
     final palette = PreviewPalette.of(context);
     final connectionNotice = _failed ||
@@ -464,27 +535,63 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     return Column(
       key: const Key('preview34-full-context-pane'),
       children: [
-        PreviewRow(
-          title: l(
-            'Replay الكامل · بيانات اصطناعية',
-            'Full Replay · synthetic data',
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: palette.surface,
+            border: Border(bottom: BorderSide(color: palette.line)),
           ),
-          subtitle: l(
-            'لا أسعار سوق أو استراتيجيات خاصة',
-            'No market quotes or private strategies',
-          ),
-          onTap: null,
-          trailing: PreviewAction(
-            key: const Key('preview34-full-context-exit'),
-            label: l('خروج', 'Exit'),
-            icon: Icons.close,
-            onPressed: widget.onExit,
+          child: Row(
+            children: [
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  l('Replay تجريبي · اصطناعي', 'Replay preview · Synthetic'),
+                  key: const Key('preview34-full-context-mode'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: palette.ink,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (_client != null)
+                PreviewAction(
+                  key: const Key('preview34-full-context-worker-tools'),
+                  label: _showWorkerTools
+                      ? l('إخفاء أدوات العامل', 'Hide worker tools')
+                      : l('أدوات العامل', 'Worker tools'),
+                  icon: Icons.more_horiz,
+                  flatSelection: true,
+                  selected: _showWorkerTools,
+                  onPressed: () =>
+                      setState(() => _showWorkerTools = !_showWorkerTools),
+                ),
+              PreviewAction(
+                key: const Key('preview34-full-context-exit'),
+                label: l('خروج من Replay', 'Exit Replay'),
+                icon: Icons.close,
+                onPressed: widget.onExit,
+              ),
+            ],
           ),
         ),
         if (_busy)
-          LinearProgressIndicator(
-            value: _saved == 0 || _saved == 638 ? null : _saved / 638,
-            minHeight: 2,
+          Semantics(
+            label: l('Replay قيد التنفيذ', 'Replay operation in progress'),
+            child: ColoredBox(
+              color: palette.line,
+              child: SizedBox(
+                height: 2,
+                width: double.infinity,
+                child: FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: _saved > 0 && _saved < 638 ? _saved / 638 : 1,
+                  child: ColoredBox(color: palette.accent),
+                ),
+              ),
+            ),
           ),
         Expanded(
           child: frame == null || frame.candles.isEmpty
@@ -497,7 +604,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
                   ),
                 )
               : PineWorkspaceChart(
-                  key: ValueKey(('synthetic', frame.cursor)),
+                  key: const Key('preview34-full-context-verified-chart'),
                   lanes: const [],
                   historicalCandles: frame.candles,
                   fillAvailableSpace: true,
@@ -505,16 +612,17 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
                   fullWitnessLabel: l('اصطناعي · دقيقة', 'Synthetic · 1 min'),
                 ),
         ),
-        if (frame?.plot case final value?)
-          Text(l('المؤشر الاصطناعي: $value', 'Synthetic indicator: $value')),
-        if (frame != null && frame.rejectedAnchors > 0)
+        if (_showWorkerTools && plot != null)
+          Text(l('المؤشر الاصطناعي: $plot',
+              'Synthetic indicator: $plot')),
+        if (_showWorkerTools && frame != null && frame.rejectedAnchors > 0)
           Text(
             l(
               'تم تجاوز نقطة فهرس غير سليمة',
               'An invalid index anchor was skipped',
             ),
           ),
-        if (_client != null)
+        if (_showWorkerTools && _client != null)
           Text(
             _verified
                 ? l('فهرس موثّق: 638 / 638', 'Verified index: 638 / 638')
@@ -601,76 +709,87 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
             child: Column(
               key: const Key('preview34-full-context-transport'),
               children: [
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      activeTrackColor: palette.accent,
-                      inactiveTrackColor: palette.line,
-                      thumbColor: palette.accent,
-                      trackHeight: 2,
-                      thumbShape: const RoundSliderThumbShape(
-                        enabledThumbRadius: 6,
-                        disabledThumbRadius: 5,
-                      ),
-                      tickMarkShape: SliderTickMarkShape.noTickMark,
-                      showValueIndicator: ShowValueIndicator.never,
-                    ),
-                    child: Slider(
-                      key: const Key('preview34-full-context-position'),
-                      min: 0,
-                      max: _maxCursor.toDouble(),
-                      value: _cursor.toDouble(),
-                      divisions: _maxCursor,
-                      semanticFormatterCallback: (value) => l(
-                        'الموضع ${value.round()}',
-                        'Position ${value.round()}',
-                      ),
-                      onChanged: _workUnavailable
-                          ? null
-                          : (value) => _selectCursor(value.round()),
-                    ),
-                  ),
+                PreviewReplayTimeline(
+                  sliderKey: const Key('preview34-full-context-position'),
+                  length: _maxCursor,
+                  value: _cursor.toDouble(),
+                  onChanged: _workUnavailable
+                      ? null
+                      : (value) => _selectCursor(value.round()),
+                  onChangeEnd:
+                      _workUnavailable ? null : (_) => unawaited(_run(_seek)),
                 ),
                 Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 4),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          frame?.cursor == _cursor
+                              ? l('موضع موثّق', 'Verified position')
+                              : l('الموضع المحدد', 'Selected position'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: palette.muted, fontSize: 12),
+                        ),
+                      ),
+                      Text(
+                        '$_cursor / $_maxCursor',
+                        textDirection: TextDirection.ltr,
+                        style: TextStyle(color: palette.ink, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                Directionality(
+                  textDirection: TextDirection.ltr,
                   child: Row(
                     children: [
                       PreviewAction(
                         key: const Key('preview34-full-context-prev'),
                         label: l('الشمعة السابقة', 'Previous bar'),
-                        icon: Icons.remove,
+                        icon: Icons.skip_previous,
                         onPressed: _workUnavailable || _cursor == 0
                             ? null
-                            : () => _selectCursor(_cursor - 1),
+                            : () => _step(-1),
+                      ),
+                      PreviewAction(
+                        key: const Key('preview34-full-context-play'),
+                        label: _playing
+                            ? l('إيقاف مؤقت', 'Pause')
+                            : l('تشغيل', 'Play'),
+                        icon: _playing ? Icons.pause : Icons.play_arrow,
+                        selected: _playing,
+                        flatSelection: true,
+                        onPressed: _playing ||
+                                (!_workUnavailable &&
+                                    frame != null &&
+                                    _cursor < _maxCursor)
+                            ? _togglePlayback
+                            : null,
                       ),
                       PreviewAction(
                         key: const Key('preview34-full-context-next'),
                         label: l('الشمعة التالية', 'Next bar'),
-                        icon: Icons.add,
+                        icon: Icons.skip_next,
                         onPressed: _workUnavailable || _cursor == _maxCursor
                             ? null
-                            : () => _selectCursor(_cursor + 1),
+                            : () => _step(1),
                       ),
-                      Expanded(
-                        child: Semantics(
-                          label: frame == null
-                              ? l('موضع غير معروض', 'Unrevealed position')
-                              : l('موضع موثّق', 'Verified position'),
-                          child: Text(
-                            '$_cursor / $_maxCursor',
-                            textDirection: TextDirection.ltr,
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
+                      PreviewAction(
+                        key: const Key('preview34-full-context-speed'),
+                        label: l(
+                            'سرعة Replay: $_speed×', 'Replay speed: $_speed×'),
+                        visibleLabel: '$_speed×',
+                        showLabel: true,
+                        flatSelection: true,
+                        onPressed: _changeSpeed,
                       ),
+                      const Spacer(),
                       PreviewAction(
                         key: const Key('preview34-full-context-seek'),
                         label: l('انتقال', 'Seek'),
-                        showLabel: true,
-                        selected: !_workUnavailable,
+                        icon: Icons.chevron_right,
                         onPressed: _workUnavailable
                             ? null
                             : () => unawaited(_run(_seek)),
@@ -712,17 +831,6 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
                             _seekTo(generation, bookmark, resume: true),
                       ),
                     ),
-          ),
-        if (_client != null)
-          PreviewAction(
-            key: const Key('preview34-full-context-worker-tools'),
-            label: _showWorkerTools
-                ? l('إخفاء أدوات العامل', 'Hide worker tools')
-                : l('أدوات العامل', 'Worker tools'),
-            showLabel: true,
-            selected: _showWorkerTools,
-            onPressed: () =>
-                setState(() => _showWorkerTools = !_showWorkerTools),
           ),
         if (_showWorkerTools || _client == null)
           SingleChildScrollView(

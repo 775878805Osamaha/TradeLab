@@ -22,3 +22,15 @@ or realtime parity. AHV10's two native workbook windows, 234 and 238 closes,
 remain distinct from its partial native state reference. The current
 [master acceptance matrix](MASTER_ACCEPTANCE_MATRIX.md) separates these gates
 from unimplemented, externally blocked, and unauthorized work.
+
+## Standard derived price sources
+
+The Python engine implements the standard Pine v5/v6 price series `hl2`,
+`hlc3`, and `ohlc4` from admitted OHLC only. The same selected candle is
+used in normal chart history, sealed requested series and bounded explicit
+live observations. No candle is re-aggregated and no exchange source is
+substituted. The development suite checks named/dynamic history, lookahead
+rejection, failed-future suppression, realtime confirmation, and authenticated
+Replay reopening on public synthetic candles. This does not qualify external
+input sources, default-session VWAP, a private strategy, or full TradingView
+parity. Definitions: [TradingView chart information](https://www.tradingview.com/pine-script-docs/concepts/chart-information/).

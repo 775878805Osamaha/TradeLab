@@ -33,9 +33,10 @@ const _platform = MethodChannel('tradelab.engineering33');
 Future<PreviewFixture> preview34LoadMarket(
   TradeSymbol symbol,
   String interval,
-  Preview34ClosedCandles api,
-) async {
-  final rows = await api.load(symbol, interval);
+  Preview34ClosedCandles api, {
+  int? beforeUtcMs,
+}) async {
+  final rows = await api.load(symbol, interval, beforeUtcMs: beforeUtcMs);
   final minutes = preview34Timeframes[interval]!;
   final duration = 60000 * minutes;
   final candles = List<PineChartCandle>.unmodifiable([
@@ -250,15 +251,28 @@ class NativePreview34PineSession implements Preview34PineSession {
     PreviewFixture fixture,
     PineWorkspaceSnapshot value,
   ) async {
-    _validateReplayInput(fixture, value, includeSupplemental: true);
-    final data = await _replayInput(fixture);
-    final worker = await _startReplayWorker();
+    final Map<String, Object?> data;
+    try {
+      _validateReplayInput(fixture, value, includeSupplemental: true);
+      data = await _replayInput(fixture);
+    } on Object {
+      throw const PineReplayPlaybackFailure(PineReplayFailureStage.input);
+    }
+    final PineEmbeddedReplay worker;
+    try {
+      worker = await _startReplayWorker();
+    } on Object {
+      throw const PineReplayPlaybackFailure(PineReplayFailureStage.workerStart);
+    }
     try {
       await _openReplayWorker(worker, data, value);
       return worker;
-    } catch (_) {
-      await worker.dispose();
-      rethrow;
+    } on TimeoutException {
+      try { await worker.dispose(); } on Object { /* fail closed */ }
+      throw const PineReplayPlaybackFailure(PineReplayFailureStage.deadline);
+    } on Object {
+      try { await worker.dispose(); } on Object { /* fail closed */ }
+      throw const PineReplayPlaybackFailure(PineReplayFailureStage.workerOpen);
     }
   }
 

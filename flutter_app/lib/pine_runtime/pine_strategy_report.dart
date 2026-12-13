@@ -27,12 +27,48 @@ final class PineStrategyReport {
     required List<PineEquityPoint> equity,
     required List<Map<String, Object?>> fills,
     required List<Map<String, Object?>> closed,
-  }) : equity = List.unmodifiable(equity),
-       fills = List.unmodifiable(fills),
-       closed = List.unmodifiable(closed);
+  })  : equity = List.unmodifiable(equity),
+        fills = List.unmodifiable(fills),
+        closed = List.unmodifiable(closed);
 
   final List<PineEquityPoint> equity;
   final List<Map<String, Object?>> fills, closed;
+
+  /// Retain the source decimal strings for both observed extremes.
+  ({String low, String high}) get observedEquityRange {
+    var low = equity.first, high = equity.first;
+    var minimum = _finite(low.equity), maximum = minimum;
+    for (final point in equity.skip(1)) {
+      final value = _finite(point.equity);
+      if (value < minimum) {
+        minimum = value;
+        low = point;
+      }
+      if (value > maximum) {
+        maximum = value;
+        high = point;
+      }
+    }
+    return (low: low.equity, high: high.equity);
+  }
+
+  /// Drawdown amount at each committed close, not an intrabar estimate.
+  Iterable<double> get closeDrawdownAmounts sync* {
+    var peak = _finite(equity.first.equity);
+    for (final point in equity) {
+      final value = _finite(point.equity);
+      peak = math.max(peak, value);
+      yield _drawdown(peak, value);
+    }
+  }
+
+  static double _drawdown(double peak, double value) {
+    final amount = peak - value;
+    if (!amount.isFinite) {
+      throw const FormatException('Overflow in close equity drawdown');
+    }
+    return amount;
+  }
 
   /// Derived from the visible confirmed close prefix only. The first observed
   /// close is the starting peak, not the strategy's unreported initial capital.
@@ -43,10 +79,7 @@ final class PineStrategyReport {
     for (final point in equity) {
       final value = _finite(point.equity);
       peak = math.max(peak, value);
-      final amount = peak - value;
-      if (!amount.isFinite) {
-        throw const FormatException('Overflow in close equity drawdown');
-      }
+      final amount = _drawdown(peak, value);
       maxDrawdown = math.max(maxDrawdown, amount);
       if (peak > 0) {
         final percent = amount / peak * 100;

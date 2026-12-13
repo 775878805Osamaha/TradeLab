@@ -13,7 +13,7 @@ from pine_alerts import ALERT_FREQUENCIES
 from pine_table_point import TABLE_OPERATIONS, TABLE_POINT_CONSTANTS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS
 from pine_tabular_collections import MAP_METHODS, MATRIX_METHODS
 from pine_drawings import DRAWING_CONSTANTS, DRAWING_OPERATIONS
-from pine_primitives import COLOR_CONSTANTS, COLOR_NAMES, INPUT_NAMES, STRING_NAMES, PineColor
+from pine_primitives import COLOR_CONSTANTS, COLOR_NAMES, INPUT_NAMES, PRICE_AVERAGE_FIELDS, REQUEST_BAR_FIELDS, STRING_NAMES, PineColor
 
 
 class PineError(ValueError):
@@ -72,7 +72,7 @@ TOKEN = re.compile(
 PREC = {"or": 1, "and": 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
         "+": 5, "-": 5, "*": 6, "/": 6, "%": 6}
 TYPES = {"int", "float", "bool", "string", "color","line","box","label","table","chart.point"}
-REMOTE_FIELDS = frozenset({"open","high","low","close","volume","time","time_close","bar_index"})
+REMOTE_FIELDS = REQUEST_BAR_FIELDS
 REMOTE_NAMES = {"request.security","request.security_lower_tf"}
 MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
                     for a in ("top","middle","bottom") for b in ("left","center","right")},
@@ -111,7 +111,7 @@ NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_
           "math.min": (2, 64), "math.max": (2, 64), "math.sign": (1, 1), "math.round_to_mintick": (1,1)}
 BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar_index",
             "barstate.isfirst", "barstate.isnew", "barstate.isconfirmed",
-            "barstate.ishistory", "barstate.isrealtime"}
+            "barstate.ishistory", "barstate.isrealtime"} | PRICE_AVERAGE_FIELDS
 
 BUILTINS = BUILTINS | set(VISUAL_CONSTANTS) | {"barstate.islast","barstate.islastconfirmedhistory","chart.right_visible_bar_time"} | STRATEGY_VALUES | set(STRATEGY_CONSTANTS) | set(TABLE_POINT_CONSTANTS) | set(COLOR_CONSTANTS) | set(MODE_CONSTANTS) | set(ALERT_FREQUENCIES) | {"ta.tr","format.mintick"} | set(DRAWING_CONSTANTS) | {
     "line.all","box.all","label.all",

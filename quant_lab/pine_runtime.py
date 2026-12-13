@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 import math
 import operator
 
-from pine_frontend import (MODE_CONSTANTS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS, STRATEGY_GETTER_TYPES,
+from pine_frontend import (MODE_CONSTANTS, REMOTE_FIELDS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS, STRATEGY_GETTER_TYPES,
                            STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, PineError, compile_pine)
 from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS,
                               TABLE_POINT_CONSTANTS, PineTableStore, PineChartPoint,
@@ -17,7 +17,7 @@ from pine_margin import MarginPolicy
 from pine_broker_snapshot import snapshot_broker_for_bar
 from pine_ta_snapshot import snapshot_ta
 from pine_strategy import BrokerSnapshot, PineBroker, PineBrokerError, StrategyConfig
-from pine_primitives import (COLOR_CONSTANTS, COLOR_CONSTANTS_V5, INPUT_NAMES, MISSING, PineColor,
+from pine_primitives import (COLOR_CONSTANTS, COLOR_CONSTANTS_V5, INPUT_NAMES, MISSING, PRICE_AVERAGE_FIELDS, PineColor,
                              bind_args, call_color, call_input, call_string,
                              timeframe_seconds, parse_timestamp)
 from pine_mtf import FixedTimeframeFeed, IncrementalFixedFeed, TimedValue
@@ -119,6 +119,21 @@ class Bar:
     low: float
     close: float
     volume: float
+
+    # Read-only projections of this admitted candle, not separately supplied
+    # series. Remote merge code selects the candle before reading any field.
+    @property
+    def hl2(self):
+        return (self.high + self.low) / 2
+
+    @property
+    def hlc3(self):
+        return (self.high + self.low + self.close) / 3
+
+    @property
+    def ohlc4(self):
+        return (self.open + self.high + self.low + self.close) / 4
+
 
 @dataclass(frozen=True)
 class PineTicker:
@@ -447,17 +462,26 @@ class PineRuntime:
         self._last_request_asof = None
         self.count = 0
         self._depth = {}
+        price_inputs = set()
+
         def collect(e):
+            if e.tag == "name" and e.value in PRICE_AVERAGE_FIELDS:
+                price_inputs.add(e.value)
             if e.tag=="call" and e.value=="max_bars_back":
                 series,length=e.args
                 self._depth[series.value]=max(self._depth.get(series.value,0),int(length.value))
             if e.tag == "history":
                 name, offset = e.value
+                if name in PRICE_AVERAGE_FIELDS:
+                    price_inputs.add(name)
                 self._depth[name] = max(self._depth.get(name, 0), offset)
             elif e.tag == "dynamic_history":
+                if e.value in PRICE_AVERAGE_FIELDS:
+                    price_inputs.add(e.value)
                 self._depth[e.value] = 5000
             for arg in e.args:
                 collect(arg)
+
         def scan(statements):
             for s in statements:
                 collect(s.expr)
@@ -472,6 +496,7 @@ class PineRuntime:
             # Each traversal callback is self-recursive; collect also holds
             # the runtime. Construction must not leave this ownership cycle.
             scan = collect = None
+        self._price_inputs = tuple(sorted(price_inputs))
 
     def step(self, bar, *, mode="historical", confirmed=True, dataset_last=None, last_confirmed_history=None,
              request_context=None, request_observation=None, _collect_output=True):
@@ -535,6 +560,8 @@ class PineRuntime:
         unavailable_requests=[]
         current = dict(open=bar.open, high=bar.high, low=bar.low, close=bar.close,
                        volume=bar.volume, time=bar.time, time_close=bar.time_close, bar_index=self.count)
+        for name in self._price_inputs:
+            current[name] = getattr(bar, name)
         current.update(self.chart_meta)
         def chart_true_range():
             prior = self._prior_chart_close
@@ -890,7 +917,7 @@ class PineRuntime:
                     # Keep observation offsets and fixed alignment identical for
                     # raw and evaluated feeds; do not read arbitrary future rows.
                     if item.tag in {"name","history"} and (
-                            item.value[0] if item.tag=="history" else item.value) in {"open","high","low","close","volume","time","time_close","bar_index"}:
+                            item.value[0] if item.tag=="history" else item.value) in REMOTE_FIELDS:
                         name,offset=item.value if item.tag=="history" else (item.value,0)
                         # Resolve only the matching sealed row (or explicitly enabled
                         # historical lookahead row). Raw fields have no executable
@@ -1747,7 +1774,8 @@ class PineRuntime:
 
         def inferred_expression(e, requested=False):
             fields={"open":"float","high":"float","low":"float","close":"float","volume":"float",
-                    "time":"int","time_close":"int","bar_index":"int"} if requested else {}
+                    "time":"int","time_close":"int","bar_index":"int",
+                    **dict.fromkeys(PRICE_AVERAGE_FIELDS, "float")} if requested else {}
             if e.tag=="name":
                 if e.value in STRATEGY_VALUES:
                     return "int" if e.value in {"strategy.opentrades","strategy.closedtrades"} else "float"
@@ -1930,7 +1958,7 @@ class PineRuntime:
             batch_end = 0
             if (native_batch is not None and (not local or native_batch[2]) and result is None
                     and exact_scalar("int") is int and exact_scalar("float") is float):
-                plan_at = native_batch[0](statements, v5)
+                plan_at = native_batch[0](statements, v5, self.program.v5_constant_divisions)
             frame={} if local else None
             if local:
                 frames.append(frame)

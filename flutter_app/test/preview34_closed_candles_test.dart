@@ -96,6 +96,85 @@ void main() {
     },
   );
 
+  test('older pages pin an adjacent cutoff without expanding the request cap',
+      () async {
+    final calls = <int>[];
+    final api = Preview34ClosedCandles(
+      clock: _fixedClock,
+      client: MockClient((request) async {
+        expect(request.url.host, 'api.binance.com');
+        expect(request.followRedirects, isFalse);
+        final end = int.parse(request.url.queryParameters['endTime']!);
+        expect(request.url.queryParameters['limit'],
+            end == _edge - 1 ? '256' : '128');
+        calls.add(end);
+        return _response([
+          _bar(end + 1 - 2 * _step),
+          _bar(end + 1 - _step),
+        ]);
+      }),
+    );
+    addTearDown(api.close);
+    final latest = await api.load(_btc, '5m');
+    final before = latest.first.timestamp;
+    final older = await api.load(_btc, '5m', beforeUtcMs: before);
+    final olderStill = await api.load(_btc, '5m', beforeUtcMs: older.first.timestamp);
+    expect(calls, [_edge - 1, _edge - 2 * _step - 1, _edge - 4 * _step - 1]);
+    expect(older.last.timestamp + _step, latest.first.timestamp);
+    expect(olderStill.last.timestamp + _step, older.first.timestamp);
+  });
+
+  test('history requests still reject stale provider time and wrong horizons',
+      () async {
+    const before = _edge - 256 * _step;
+    for (final response in [
+      _response([_bar(before - _step)], before),
+      _response([_bar(before)]),
+      _response([_bar(before - 2 * _step)]),
+      _response([_bar(before - 3 * _step), _bar(before - _step)]),
+      _response(List.generate(129, (i) => _bar(before - (129 - i) * _step))),
+    ]) {
+      final api = Preview34ClosedCandles(
+        clock: _fixedClock,
+        client: MockClient((_) async => response),
+      );
+      try {
+        await expectLater(
+          api.load(_btc, '5m', beforeUtcMs: before),
+          throwsFormatException,
+        );
+      } finally {
+        api.close();
+      }
+    }
+    final api = Preview34ClosedCandles(clock: _fixedClock, client: MockClient(
+      (_) async => fail('Misaligned/present history cutoff sent a request'),
+    ));
+    addTearDown(api.close);
+    for (final invalid in [0, before + 1, _edge, _edge + _step]) {
+      await expectLater(api.load(_btc, '5m', beforeUtcMs: invalid),
+          throwsFormatException);
+    }
+  });
+
+  test('freshness rollover must not move an older historical cutoff', () async {
+    var now = _edge + _step - 1;
+    final cutoffs = <String?>[];
+    const before = _edge - 2 * _step;
+    final api = Preview34ClosedCandles(
+      clock: () => _clock(now),
+      client: MockClient((request) async {
+        cutoffs.add(request.url.queryParameters['endTime']);
+        now = _edge + _step;
+        return _response([_bar(before - _step)], now);
+      }),
+    );
+    addTearDown(api.close);
+    final result = await api.load(_btc, '5m', beforeUtcMs: before);
+    expect(result.single.timestamp, before - _step);
+    expect(cutoffs, ['${before - 1}', '${before - 1}']);
+  });
+
   test(
       'rejects stale/gapped/duplicate/developing/misaligned or malformed snapshots',
       () async {

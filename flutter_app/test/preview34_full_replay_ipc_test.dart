@@ -113,14 +113,22 @@ void main() {
       () {
     final trace = PreviewReplayDiagnostic(PreviewReplayDiagnosticHost.android);
     for (final (operation, result) in [
-      (PreviewReplayDiagnosticOperation.seek,
-          PreviewReplayDiagnosticOutcome.acknowledged),
-      (PreviewReplayDiagnosticOperation.resume,
-          PreviewReplayDiagnosticOutcome.acknowledged),
-      (PreviewReplayDiagnosticOperation.seek,
-          PreviewReplayDiagnosticOutcome.resultSuppressed),
-      (PreviewReplayDiagnosticOperation.prepare,
-          PreviewReplayDiagnosticOutcome.acknowledged),
+      (
+        PreviewReplayDiagnosticOperation.seek,
+        PreviewReplayDiagnosticOutcome.acknowledged
+      ),
+      (
+        PreviewReplayDiagnosticOperation.resume,
+        PreviewReplayDiagnosticOutcome.acknowledged
+      ),
+      (
+        PreviewReplayDiagnosticOperation.seek,
+        PreviewReplayDiagnosticOutcome.resultSuppressed
+      ),
+      (
+        PreviewReplayDiagnosticOperation.prepare,
+        PreviewReplayDiagnosticOutcome.acknowledged
+      ),
     ]) {
       trace.add(operation, result, restoredFromDisk: true);
     }
@@ -344,6 +352,7 @@ void main() {
       }
       fail('Worker lifecycle did not settle');
     }
+
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: PreviewFullReplayPane(onExit: () {})),
     ));
@@ -361,7 +370,8 @@ void main() {
     expect(find.byType(PineWorkspaceChart), findsNothing);
     final connect = find.byKey(const Key('preview34-full-context-connect'));
     await until(() => connect.evaluate().isNotEmpty);
-    expect(find.byKey(const Key('preview34-full-context-stop-active')), findsNothing);
+    expect(find.byKey(const Key('preview34-full-context-stop-active')),
+        findsNothing);
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     String? clipboard;
@@ -373,15 +383,18 @@ void main() {
     });
     addTearDown(() =>
         messenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    final copy = find.byKey(const Key('preview34-full-context-copy-diagnostic'));
+    final copy =
+        find.byKey(const Key('preview34-full-context-copy-diagnostic'));
     await tester.ensureVisible(copy);
     await tester.tap(copy);
     await until(() => clipboard != null);
     final report = jsonDecode(clipboard!) as Map;
     final events = report['events'] as List;
     expect(report['observed'], containsPair('worker_close_acknowledged', true));
-    expect(events.any((row) => row['operation'] == 'release' &&
-        row['outcome'] == 'acknowledged'), isTrue);
+    expect(
+        events.any((row) =>
+            row['operation'] == 'release' && row['outcome'] == 'acknowledged'),
+        isTrue);
     expect(find.byType(PineWorkspaceChart), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     expect(tester.takeException(), isNull);
@@ -493,12 +506,46 @@ void main() {
         await until(() => tester.widget<PreviewAction>(next).onPressed != null);
         await tester.tap(next);
         await tester.pump();
-        expect(tester.widget<Slider>(slider).value, 130);
-        expect(find.byType(PineWorkspaceChart), findsNothing);
+        int? lastClose() {
+          final chart = find.byType(PineWorkspaceChart);
+          return chart.evaluate().isEmpty
+              ? null
+              : tester
+                  .widget<PineWorkspaceChart>(chart)
+                  .historicalCandles
+                  .last
+                  .closeUtcMs;
+        }
+
+        // An old authenticated prefix is allowed only while moving forward.
+        expect(lastClose(), anyOf(129 * 60000, 130 * 60000));
+        await until(() => lastClose() == 130 * 60000);
+        await until(() => tester.widget<Slider>(slider).onChanged != null);
         await tester.tap(find.byKey(const Key('preview34-full-context-prev')));
         await tester.pump();
-        expect(tester.widget<Slider>(slider).value, 129);
-        expect(find.byType(PineWorkspaceChart), findsNothing);
+        expect(lastClose(), anyOf(isNull, 129 * 60000));
+        await until(() => lastClose() == 129 * 60000);
+        await until(() => tester.widget<Slider>(slider).onChanged != null);
+
+        final play = find.byKey(const Key('preview34-full-context-play'));
+        final speed = find.byKey(const Key('preview34-full-context-speed'));
+        await tester.tap(speed);
+        await tester.tap(speed);
+        await tester.pump();
+        expect(tester.widget<PreviewAction>(speed).visibleLabel, '4×');
+        await tester.tap(play);
+        await tester.pump(const Duration(milliseconds: 250));
+        for (var i = 0; i < 400 && lastClose() != 130 * 60000; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump();
+        }
+        expect(lastClose(), 130 * 60000);
+        await tester.tap(play);
+        await tester.pump(const Duration(seconds: 1));
+        expect(tester.widget<PreviewAction>(play).selected, isFalse);
+        expect(lastClose(), 130 * 60000);
         await tester.tap(tools);
         await tester.pump();
         expect(

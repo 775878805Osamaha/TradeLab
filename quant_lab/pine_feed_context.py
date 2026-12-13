@@ -2,6 +2,8 @@
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
+from pine_primitives import REQUEST_BAR_FIELDS
+
 _CONTEXT_MODES = frozenset({"historical", "replay", "realtime"})
 _STATES = frozenset({"available", "unavailable", "unknown"})
 _MAX_INTERVALS = 100_000
@@ -114,7 +116,7 @@ def raw_observation(feed, *, field, offset, chart_open, asof, developing=None,
     """
     from bisect import bisect_left, bisect_right
 
-    if field not in {"open","high","low","close","volume","time","time_close","bar_index"}:
+    if field not in REQUEST_BAR_FIELDS:
         raise ValueError("live requested data supports raw fields only")
     if gaps not in ("off","on") or type(offset) is not int or offset<0:
         raise ValueError("invalid live requested gaps or offset")

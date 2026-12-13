@@ -15,9 +15,9 @@ _COMPARISONS = {">": ">", "<": "<", ">=": "g", "<=": "l", "==": "e", "!=": "n"}
 _BRANCHES = frozenset(map(ord, "?~J"))
 
 
-def _lower(root, version, constants, *, minimum=3, control_flow=False, logic=False):
+def _lower(root, version, constants, *, minimum=3, control_flow=False, logic=False, divisions=None):
     if control_flow:
-        return _lower_control(root, version, constants, minimum, logic)
+        return _lower_control(root, version, constants, minimum, logic, divisions)
     bytecode, names, pool = bytearray(), {}, []
     # Explicit work list: limits are relative to the candidate only, never
     # charged against or replacing Pine's own semantic/resource checks.
@@ -81,7 +81,7 @@ def _lower(root, version, constants, *, minimum=3, control_flow=False, logic=Fal
     return bytes(bytecode), tuple(names), tuple(pool)
 
 
-def _lower_control(root, version, constants, minimum, logic=False):
+def _lower_control(root, version, constants, minimum, logic=False, divisions=None):
     """Compile pure expression trees to an acyclic, stack-checked subplan.
 
     Offsets are local instruction numbers. Nothing in an unselected branch is
@@ -147,12 +147,17 @@ def _lower_control(root, version, constants, minimum, logic=False):
             operations += 1
             return
         if tag == "binary" and (value in _OPERATORS or value in _COMPARISONS):
+            op = _COMPARISONS.get(value, value)
             if version == 5 and value == "/":
-                # Literal division has distinct frontend semantics in v5.
-                raise ValueError
+                if divisions is None:
+                    raise ValueError
+                # Only the owning Program's frontend certificate can grant v5
+                # constant integer truncation; other sites remain ordinary division.
+                if (node.token.line, node.token.column) in divisions:
+                    op = "D"
             walk(node.args[0], depth + 1)
             walk(node.args[1], depth + 1)
-            emit(_COMPARISONS.get(value, value))
+            emit(op)
             operations += 1
             return
         if tag == "unary" and value in ("+", "-"):
@@ -182,7 +187,7 @@ def _lower_control(root, version, constants, minimum, logic=False):
     return (bytes(code), tuple(names), tuple(pool)) if operations >= minimum else None
 
 
-def _batch_plans(statements, v5, constants, make_plan, *, control_flow=False, logic=False):
+def _batch_plans(statements, v5, constants, make_plan, *, control_flow=False, logic=False, divisions=None):
     """Tile contiguous unique explicitly typed declarations in one block.
 
     Each shadow value is visible to later expressions in its batch. The VM
@@ -199,7 +204,7 @@ def _batch_plans(statements, v5, constants, make_plan, *, control_flow=False, lo
                     or "." in stmt.name or stmt.name in targets or stmt.name in constants):
                 break
             lowered = _lower(stmt.expr, 5 if v5 else 6, constants, minimum=0,
-                             control_flow=control_flow, logic=logic)
+                             control_flow=control_flow, logic=logic, divisions=divisions)
             if lowered is None:
                 break
             raw, incoming, literals = lowered
@@ -239,11 +244,15 @@ def _batch_plans(statements, v5, constants, make_plan, *, control_flow=False, lo
 
 
 @contextmanager
-def native_scalar_experiment(module, *, use_batches=False, use_control_flow=False, use_local_batches=False):
+def native_scalar_experiment(module, *, use_batches=False, use_control_flow=False,
+                             use_local_batches=False, use_v5_division=False):
     import pine_runtime
 
     if use_control_flow and not use_batches:
         raise ValueError("NATIVE_CONTROL_FLOW_REQUIRES_BATCHES")
+
+    if use_v5_division and not use_control_flow:
+        raise ValueError("NATIVE_V5_DIVISION_REQUIRES_CONTROL_FLOW")
 
     if use_local_batches and not use_batches:
         raise ValueError("NATIVE_LOCAL_BATCHES_REQUIRE_BATCHES")
@@ -286,14 +295,15 @@ def native_scalar_experiment(module, *, use_batches=False, use_control_flow=Fals
             counts["native_operations"] += row[2]
         return result
 
-    def plans(statements, v5):
-        key = id(statements), v5
+    def plans(statements, v5, certified):
+        divisions = certified if v5 and use_v5_division else None
+        key = id(statements), v5, divisions
         record = programs.get(key)
         if record is None:
             if len(programs) >= 64:
                 programs.clear()
             rows = _batch_plans(statements, v5, names[0 if v5 else 1], make_plan,
-                                control_flow=use_control_flow, logic=use_local_batches)
+                                control_flow=use_control_flow, logic=use_local_batches, divisions=divisions)
             counts["batch_plans"] += len(rows)
             record = programs[key] = (statements, rows)
         return record[1]

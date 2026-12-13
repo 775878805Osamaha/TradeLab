@@ -115,7 +115,7 @@ static PyObject *make_plan(PyObject *self, PyObject *args) {
                 depths[index] = depth;
             }
         } else {
-            if (index || !op || !strchr("+-*/%<>glen", op) || depth < 2)
+            if (index || !op || !strchr("+-*/%<>glenD", op) || depth < 2)
                 goto bad;
             depth--;
         }
@@ -197,6 +197,12 @@ static int calculate(unsigned char op, Value a, Value b, Value *out) {
                 z = 0;
                 break;
             }
+            if (op == 'D') {
+                /* Certified Pine v5 const division truncates towards zero.
+                 * Guard INT64_MIN/-1 above and leave overflow to Python. */
+                z = x / y;
+                break;
+            }
             z = x % y;
             if (op == '/') {
                 if (z) {
@@ -220,7 +226,7 @@ static int calculate(unsigned char op, Value a, Value b, Value *out) {
         return 0;
     double x = a.kind == FLOAT ? a.v.f : (double)a.v.i;
     double y = b.kind == FLOAT ? b.v.f : (double)b.v.i;
-    if ((op == '/' || op == '%') && y == 0) {
+    if ((op == 'D' || op == '/' || op == '%') && y == 0) {
         *out = (Value){.kind = NA};
         return 1;
     }
@@ -231,6 +237,7 @@ static int calculate(unsigned char op, Value a, Value b, Value *out) {
     case '+': z = x + y; break;
     case '-': z = x - y; break;
     case '*': z = x * y; break;
+    case 'D':
     case '/': z = x / y; break;
     default: z = fmod(x, y); break;
     }

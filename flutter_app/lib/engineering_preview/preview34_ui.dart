@@ -21,22 +21,22 @@ class PreviewPalette {
       forBrightness(Theme.of(context).brightness);
   static PreviewPalette forBrightness(Brightness brightness) =>
       brightness == Brightness.dark
-      ? const PreviewPalette(
-          Color(0xff0e0f12),
-          Color(0xff191b21),
-          Color(0xff2a2e39),
-          Color(0xfff0f3fa),
-          Color(0xffa0a7b4),
-          Color(0xff82a8ff),
-        )
-      : const PreviewPalette(
-          Color(0xffffffff),
-          Color(0xfff0f3fa),
-          Color(0xffe0e3eb),
-          Color(0xff131722),
-          Color(0xff5d6676),
-          Color(0xff2456d8),
-        );
+          ? const PreviewPalette(
+              Color(0xff0e0f12),
+              Color(0xff191b21),
+              Color(0xff2a2e39),
+              Color(0xfff0f3fa),
+              Color(0xffa0a7b4),
+              Color(0xff82a8ff),
+            )
+          : const PreviewPalette(
+              Color(0xffffffff),
+              Color(0xfff0f3fa),
+              Color(0xffe0e3eb),
+              Color(0xff131722),
+              Color(0xff5d6676),
+              Color(0xff2456d8),
+            );
 }
 
 ThemeData preview34Theme(
@@ -45,22 +45,21 @@ ThemeData preview34Theme(
   List<String>? fontFamilyFallback,
 }) {
   final p = PreviewPalette.forBrightness(brightness);
-  final scheme =
-      ColorScheme.fromSeed(
-        seedColor: p.accent,
-        brightness: brightness,
-      ).copyWith(
-        primary: p.accent,
-        surface: p.surface,
-        onSurface: p.ink,
-        onSurfaceVariant: p.muted,
-        outline: p.line,
-        outlineVariant: p.line,
-        surfaceContainer: p.surface,
-        surfaceContainerLow: p.surface,
-        surfaceContainerHigh: p.layer,
-        surfaceContainerHighest: p.layer,
-      );
+  final scheme = ColorScheme.fromSeed(
+    seedColor: p.accent,
+    brightness: brightness,
+  ).copyWith(
+    primary: p.accent,
+    surface: p.surface,
+    onSurface: p.ink,
+    onSurfaceVariant: p.muted,
+    outline: p.line,
+    outlineVariant: p.line,
+    surfaceContainer: p.surface,
+    surfaceContainerLow: p.surface,
+    surfaceContainerHigh: p.layer,
+    surfaceContainerHighest: p.layer,
+  );
   return ThemeData(
     brightness: brightness,
     colorScheme: scheme,
@@ -123,26 +122,149 @@ class PreviewHeading extends StatelessWidget {
   }
 }
 
+/// Compact app-owned header used by market discovery and settings. The
+/// controls keep separate 44dp targets; only the title can ellipsize.
+class PreviewChromeBar extends StatelessWidget {
+  const PreviewChromeBar({
+    super.key,
+    required this.title,
+    this.actions = const [],
+    this.drawDivider = true,
+    this.allowTwoTitleLines = false,
+  });
+
+  final String title;
+  final List<Widget> actions;
+  final bool drawDivider;
+  final bool allowTwoTitleLines;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.surface,
+        border: drawDivider ? Border(bottom: BorderSide(color: p.line)) : null,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 14, end: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: PreviewHeading(
+                  title: title,
+                  size: allowTwoTitleLines
+                      ? PreviewHeadingSize.panel
+                      : PreviewHeadingSize.compact,
+                ),
+              ),
+              ...actions,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shared focus, keyboard, pointer and accessibility behavior for full rows.
+/// Keep independent row accessories outside this action to avoid accidental
+/// navigation when the user toggles a favorite.
+class PreviewTapRegion extends StatefulWidget {
+  const PreviewTapRegion({
+    super.key,
+    required this.label,
+    this.value,
+    this.selected,
+    this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final String? value;
+  final bool? selected;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  State<PreviewTapRegion> createState() => _PreviewTapRegionState();
+}
+
+class _PreviewTapRegionState extends State<PreviewTapRegion> {
+  bool _focused = false;
+  bool _down = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    final enabled = widget.onTap != null;
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      value: widget.value,
+      selected: widget.selected,
+      onTap: widget.onTap,
+      child: ExcludeSemantics(
+        child: FocusableActionDetector(
+          enabled: enabled,
+          onShowFocusHighlight: (focus) => setState(() => _focused = focus),
+          shortcuts: const {
+            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+          },
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                widget.onTap?.call();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapDown: enabled ? (_) => setState(() => _down = true) : null,
+            onTapUp: enabled ? (_) => setState(() => _down = false) : null,
+            onTapCancel: enabled ? () => setState(() => _down = false) : null,
+            onTap: widget.onTap,
+            child: Container(
+              decoration: BoxDecoration(
+                color: enabled && _down ? p.layer : null,
+              ),
+              foregroundDecoration: _focused
+                  ? BoxDecoration(border: Border.all(color: p.accent))
+                  : const BoxDecoration(),
+              child: widget.child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PreviewSectionLabel extends StatelessWidget {
   const PreviewSectionLabel(this.title, {super.key});
   final String title;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 4),
-    child: Semantics(
-      header: true,
-      child: Text(
-        title,
-        style: TextStyle(
-          color: PreviewPalette.of(context).muted,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          height: 1.25,
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 4),
+        child: Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: TextStyle(
+              color: PreviewPalette.of(context).muted,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
 }
 
 /// Retains EditableText's IME, autofill and selection. Only the field chrome
@@ -197,6 +319,7 @@ class PreviewAction extends StatefulWidget {
     this.labelLines,
     this.labelAlignment,
     this.tabIndicator = false,
+    this.indicatorAtTop = false,
   });
   final String label;
   final String? visibleLabel;
@@ -210,6 +333,7 @@ class PreviewAction extends StatefulWidget {
   final int? labelLines;
   final TextAlign? labelAlignment;
   final bool tabIndicator;
+  final bool indicatorAtTop;
   final bool? selected;
   final VoidCallback? onPressed;
   final double size;
@@ -228,8 +352,8 @@ class _PreviewActionState extends State<PreviewAction> {
     final ink = !enabled
         ? colors.muted
         : active
-        ? colors.accent
-        : colors.ink;
+            ? colors.accent
+            : colors.ink;
     final symbol = widget.icon == null
         ? null
         : PreviewGlyph(widget.icon!, color: ink, size: widget.iconSize);
@@ -238,8 +362,7 @@ class _PreviewActionState extends State<PreviewAction> {
             widget.visibleLabel ?? widget.label,
             maxLines: widget.labelLines ?? (widget.stacked ? 2 : 1),
             overflow: TextOverflow.ellipsis,
-            textAlign:
-                widget.labelAlignment ??
+            textAlign: widget.labelAlignment ??
                 (widget.stacked ? TextAlign.center : TextAlign.start),
             style: TextStyle(
               color: ink,
@@ -290,7 +413,12 @@ class _PreviewActionState extends State<PreviewAction> {
                 foregroundDecoration: widget.tabIndicator && active
                     ? BoxDecoration(
                         border: Border(
-                          bottom: BorderSide(color: colors.accent, width: 2),
+                          top: widget.indicatorAtTop
+                              ? BorderSide(color: colors.accent, width: 2)
+                              : BorderSide.none,
+                          bottom: !widget.indicatorAtTop
+                              ? BorderSide(color: colors.accent, width: 2)
+                              : BorderSide.none,
                         ),
                       )
                     : null,
@@ -417,34 +545,35 @@ class _PreviewRowActionState extends State<_PreviewRowAction> {
 
   @override
   Widget build(BuildContext context) => FocusableActionDetector(
-    onShowFocusHighlight: (value) => setState(() => _focusHighlight = value),
-    actions: {
-      ActivateIntent: CallbackAction<ActivateIntent>(
-        onInvoke: (_) {
-          widget.onTap();
-          return null;
-        },
-      ),
-    },
-    child: Semantics(
-      button: true,
-      onTap: widget.onTap,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        excludeFromSemantics: true,
-        onTap: widget.onTap,
-        child: DecoratedBox(
-          position: DecorationPosition.foreground,
-          decoration: BoxDecoration(
-            border: _focusHighlight
-                ? Border.all(color: PreviewPalette.of(context).accent)
-                : null,
+        onShowFocusHighlight: (value) =>
+            setState(() => _focusHighlight = value),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
           ),
-          child: widget.child,
+        },
+        child: Semantics(
+          button: true,
+          onTap: widget.onTap,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: widget.onTap,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: _focusHighlight
+                    ? Border.all(color: PreviewPalette.of(context).accent)
+                    : null,
+              ),
+              child: widget.child,
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
 }
 
 /// Owned sheet chrome. Flutter supplies focus, back and accessibility only.
@@ -453,6 +582,7 @@ Future<T?> showPreviewPanel<T>(
   String title,
   Widget child, {
   bool compact = false,
+  bool fitContent = false,
 }) {
   final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
   final barrier = MaterialLocalizations.of(context).modalBarrierDismissLabel;
@@ -463,6 +593,7 @@ Future<T?> showPreviewPanel<T>(
       barrier: barrier,
       reducedMotion: reduced,
       compact: compact,
+      fitContent: fitContent,
     ),
   );
 }
@@ -474,10 +605,11 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
     required this.barrier,
     required this.reducedMotion,
     required this.compact,
+    required this.fitContent,
   });
   final String title, barrier;
   final Widget child;
-  final bool reducedMotion, compact;
+  final bool reducedMotion, compact, fitContent;
 
   @override
   bool get barrierDismissible => true;
@@ -497,16 +629,17 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => reducedMotion
-      ? child
-      : SlideTransition(
-          position: animation
-              .drive(CurveTween(curve: Curves.easeOutCubic))
-              .drive(
-                Tween<Offset>(begin: const Offset(0, .8), end: Offset.zero),
-              ),
-          child: child,
-        );
+  ) =>
+      reducedMotion
+          ? child
+          : SlideTransition(
+              position: animation
+                  .drive(CurveTween(curve: Curves.easeOutCubic))
+                  .drive(
+                    Tween<Offset>(begin: const Offset(0, .8), end: Offset.zero),
+                  ),
+              child: child,
+            );
 
   @override
   Widget buildPage(
@@ -514,121 +647,109 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) {
-    final p = PreviewPalette.of(context);
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
-        ),
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
         child: Align(
           alignment: Alignment.bottomCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 540),
-            child: DraggableScrollableSheet(
-              expand: false,
-              initialChildSize: compact ? .36 : .62,
-              minChildSize: .36,
-              maxChildSize: .94,
-              snap: !reducedMotion,
-              snapSizes: const [.62],
-              shouldCloseOnMinExtent: false,
-              builder: (panel, scroll) => Semantics(
-                scopesRoute: true,
-                explicitChildNodes: true,
-                namesRoute: true,
-                label: title,
-                child: DecoratedBox(
-                  key: const ValueKey('preview34-panel-frame'),
-                  decoration: BoxDecoration(
-                    color: p.surface,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(14),
-                    ),
-                    border: Border(top: BorderSide(color: p.line)),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(14),
-                    ),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: SafeArea(
-                        top: false,
-                        child: CustomScrollView(
-                          controller: scroll,
+            child: fitContent
+                ? LayoutBuilder(
+                    builder: (context, bounds) => ConstrainedBox(
+                      constraints:
+                          BoxConstraints(maxHeight: bounds.maxHeight * .94),
+                      child: _frame(
+                        context,
+                        SingleChildScrollView(
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
-                          slivers: [
-                            SliverToBoxAdapter(
-                              child: Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: 9,
-                                    bottom: 3,
-                                  ),
-                                  child: SizedBox(
-                                    width: 38,
-                                    height: 4,
-                                    child: DecoratedBox(
-                                      decoration: BoxDecoration(
-                                        color: p.muted.withAlpha(117),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SliverToBoxAdapter(
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  border: Border(
-                                    bottom: BorderSide(color: p.line),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Padding(
-                                        padding:
-                                            const EdgeInsetsDirectional.only(
-                                              start: 16,
-                                            ),
-                                        child: Text(
-                                          title,
-                                          maxLines: 2,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w700,
-                                            color: p.ink,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    PreviewAction(
-                                      label: previewLabel(
-                                        panel,
-                                        'إغلاق',
-                                        'Close',
-                                      ),
-                                      icon: Icons.close,
-                                      onPressed: () => Navigator.pop(panel),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            SliverToBoxAdapter(child: this.child),
-                          ],
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [_header(context), child],
+                          ),
                         ),
                       ),
                     ),
+                  )
+                : DraggableScrollableSheet(
+                    expand: false,
+                    initialChildSize: compact ? .36 : .62,
+                    minChildSize: .36,
+                    maxChildSize: .94,
+                    snap: !reducedMotion,
+                    snapSizes: const [.62],
+                    shouldCloseOnMinExtent: false,
+                    builder: (panel, scroll) => _frame(
+                      panel,
+                      CustomScrollView(
+                        controller: scroll,
+                        keyboardDismissBehavior:
+                            ScrollViewKeyboardDismissBehavior.onDrag,
+                        slivers: [
+                          SliverToBoxAdapter(child: _gripper(panel)),
+                          SliverToBoxAdapter(child: _header(panel)),
+                          SliverToBoxAdapter(child: child),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _gripper(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 9, bottom: 3),
+          child: SizedBox(
+            width: 38,
+            height: 4,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: PreviewPalette.of(context).muted.withAlpha(117),
+                borderRadius: BorderRadius.circular(4),
               ),
             ),
+          ),
+        ),
+      );
+
+  Widget _header(BuildContext context) => PreviewChromeBar(
+        title: title,
+        actions: [
+          PreviewAction(
+            label: previewLabel(context, 'إغلاق', 'Close'),
+            icon: Icons.close,
+            onPressed: () => Navigator.pop(context),
+          ),
+        ],
+      );
+
+  Widget _frame(BuildContext context, Widget scroll) {
+    final p = PreviewPalette.of(context);
+    const radius = BorderRadius.vertical(top: Radius.circular(14));
+    return Semantics(
+      scopesRoute: true,
+      explicitChildNodes: true,
+      namesRoute: true,
+      label: title,
+      child: DecoratedBox(
+        key: const ValueKey('preview34-panel-frame'),
+        decoration: BoxDecoration(
+          color: p.surface,
+          borderRadius: radius,
+          border: Border(top: BorderSide(color: p.line)),
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Material(
+            type: MaterialType.transparency,
+            child: SafeArea(top: false, child: scroll),
           ),
         ),
       ),

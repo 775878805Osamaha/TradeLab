@@ -8,6 +8,10 @@ import re
 
 from pine_collections import PineArray
 
+PRICE_AVERAGE_FIELDS = frozenset({"hl2", "hlc3", "ohlc4"})
+REQUEST_BAR_FIELDS = frozenset({"open", "high", "low", "close", "volume",
+                                "time", "time_close", "bar_index"}) | PRICE_AVERAGE_FIELDS
+
 MAX_STRING = 4096
 NUMERIC = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 SESSION = re.compile(r"(?:[0-9]{4}-[0-9]{4})(?:,[0-9]{4}-[0-9]{4})*(?::[1-7]+)?")

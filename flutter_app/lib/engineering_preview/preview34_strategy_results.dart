@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:ui' show FontFeature;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 
@@ -12,21 +15,22 @@ import 'preview34_ui.dart';
 Future<void> showPreview34StrategyResults(
   BuildContext context,
   List<PineWorkspaceLane> lanes,
-) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: false,
-  backgroundColor: Colors.transparent,
-  elevation: 0,
-  useSafeArea: true,
-  isScrollControlled: true,
-  builder: (sheetContext) => FractionallySizedBox(
-    heightFactor: .88,
-    child: Preview34StrategyResults(
-      lanes: lanes,
-      onDismiss: () => Navigator.of(sheetContext).pop(),
-    ),
-  ),
-);
+) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: false,
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => FractionallySizedBox(
+        heightFactor: .88,
+        child: Preview34StrategyResults(
+          lanes: lanes,
+          onDismiss: () => Navigator.of(sheetContext).pop(),
+        ),
+      ),
+    );
 
 class Preview34StrategyResults extends StatefulWidget {
   const Preview34StrategyResults({
@@ -45,27 +49,65 @@ class Preview34StrategyResults extends StatefulWidget {
 typedef _VerifiedReport = ({
   PineStrategyReport report,
   PineCloseMetrics metrics,
+  ({String low, String high}) equityRange,
   List<PineChartCandle> candles,
+  String symbol,
+  String timeframe,
 });
 
 String _label(BuildContext context, String ar, String en) =>
     Localizations.localeOf(context).languageCode == 'ar' ? ar : en;
 
-String _display(double value) =>
-    value == 0 ? '0' : value.toStringAsPrecision(8);
+String _display(double value) {
+  if (value == 0) return '0';
+  final raw = value.toStringAsPrecision(8);
+  final parts = raw.split('e');
+  final head = parts.first;
+  final amount = head.contains('.')
+      ? head.replaceFirst(RegExp(r'0+$'), '').replaceFirst(RegExp(r'\.$'), '')
+      : head;
+  return parts.length == 1 ? amount : '${amount}e${parts.last}';
+}
 
-Text _sourceText(String value, {TextStyle? style}) =>
-    Text(value, textDirection: TextDirection.ltr, style: style);
+String _metric(double value) {
+  if (!value.isFinite) return '—';
+  if (value != 0 && value.abs() < 0.005) return _display(value);
+  return value.toStringAsFixed(2);
+}
+
+Text _sourceText(String value, {TextStyle? style}) => Text(
+      value,
+      textDirection: TextDirection.ltr,
+      style: (style ?? const TextStyle()).copyWith(
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+
+Color _pnlColor(BuildContext context, String source) {
+  final p = PreviewPalette.of(context);
+  final value = double.tryParse(source);
+  if (value == null || !value.isFinite || value == 0) return p.ink;
+  final dark = Theme.of(context).brightness == Brightness.dark;
+  return value > 0
+      ? (dark ? const Color(0xff52ceb3) : const Color(0xff086d5b))
+      : (dark ? const Color(0xffff858b) : const Color(0xffb52432));
+}
 
 class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
   final _cache = Expando<_VerifiedReport>('validated strategy result');
+  final _sourcePins = Expando<String>('immutable strategy source');
   String? _selectedId;
   int _page = 0;
   bool _picker = false;
 
   _VerifiedReport? _verified(PineWorkspaceLane lane) {
     final run = lane.run;
-    if (run == null || lane.error != null) return null;
+    if (run == null || lane.error != null || !lane.script.enabled) return null;
+    // A complete broker receipt from another script is still the wrong
+    // result for this lane, even if candle timestamps match exactly.
+    final pin = _sourcePins[lane.script] ??=
+        sha256.convert(utf8.encode(lane.script.source)).toString();
+    if (run.result.sourceSha256 != pin) return null;
     final stored = _cache[run];
     if (stored != null) return stored;
     try {
@@ -80,7 +122,10 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
       return _cache[run] = (
         report: report,
         metrics: report.closeMetrics,
+        equityRange: report.observedEquityRange,
         candles: run.revealed,
+        symbol: run.symbol,
+        timeframe: run.timeframe,
       );
     } on FormatException {
       return null;
@@ -97,7 +142,7 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
         .toList(growable: false);
     final selected =
         lanes.where((lane) => lane.script.id == _selectedId).firstOrNull ??
-        lanes.firstOrNull;
+            lanes.firstOrNull;
     final verified = selected == null ? null : _verified(selected);
     String tr(String ar, String en) => _label(context, ar, en);
     final p = PreviewPalette.of(context);
@@ -176,8 +221,7 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
                                     for (final lane in lanes)
                                       _ResultControl(
                                         label: lane.script.title,
-                                        selected:
-                                            lane.script.id ==
+                                        selected: lane.script.id ==
                                             selected.script.id,
                                         onPressed: () => setState(() {
                                           _selectedId = lane.script.id;
@@ -268,28 +312,28 @@ class _ResultPagesState extends State<_ResultPages> {
   }
 
   Widget _page(int index) => switch (index) {
-    0 => _Summary(widget.report),
-    1 => _Equity(widget.report.report.equity),
-    _ => _LedgerPane(
-      report: widget.report.report,
-      candles: widget.report.candles,
-    ),
-  };
+        0 => _Summary(widget.report),
+        1 => _Equity(widget.report.report),
+        _ => _LedgerPane(
+            report: widget.report.report,
+            candles: widget.report.candles,
+          ),
+      };
 
   @override
   Widget build(BuildContext context) => Stack(
-    fit: StackFit.expand,
-    children: [
-      for (var i = 0; i < 3; i++)
-        if (_visited.contains(i))
-          Visibility(
-            key: ValueKey(i),
-            visible: i == widget.selected,
-            maintainState: true,
-            child: _page(i),
-          ),
-    ],
-  );
+        fit: StackFit.expand,
+        children: [
+          for (var i = 0; i < 3; i++)
+            if (_visited.contains(i))
+              Visibility(
+                key: ValueKey(i),
+                visible: i == widget.selected,
+                maintainState: true,
+                child: _page(i),
+              ),
+        ],
+      );
 }
 
 class _ResultRail extends StatelessWidget {
@@ -348,15 +392,15 @@ class _ResultControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PreviewAction(
-    label: label,
-    showLabel: true,
-    labelLines: labelLines,
-    labelAlignment: TextAlign.center,
-    flatSelection: labelLines == 2,
-    tabIndicator: labelLines == 2,
-    selected: selected,
-    onPressed: onPressed,
-  );
+        label: label,
+        showLabel: true,
+        labelLines: labelLines,
+        labelAlignment: TextAlign.center,
+        flatSelection: labelLines == 2,
+        tabIndicator: labelLines == 2,
+        selected: selected,
+        onPressed: onPressed,
+      );
 }
 
 class _ResultTile extends StatelessWidget {
@@ -449,7 +493,6 @@ class _Summary extends StatelessWidget {
     final finalPoint = report.equity.last;
     final fields = [
       (tr('حقوق الحساب', 'Equity'), finalPoint.equity),
-      (tr('صافي الربح المحقق', 'Realized net profit'), finalPoint.netProfit),
       (tr('ربح المراكز المفتوحة', 'Open profit'), finalPoint.openProfit),
       (tr('الصفقات المغلقة', 'Closed trades'), '${report.closed.length}'),
       (tr('تنفيذات الأوامر', 'Order fills'), '${report.fills.length}'),
@@ -467,16 +510,16 @@ class _Summary extends StatelessWidget {
         tr('معامل الربح الصافي للصفقات', 'Closed-trade net profit factor'),
         metrics.netProfitFactor == null
             ? '—'
-            : _display(metrics.netProfitFactor!),
+            : _metric(metrics.netProfitFactor!),
       ),
       (
         tr('أقصى تراجع عند الإغلاق', 'Maximum close drawdown'),
-        _display(metrics.amount),
+        _metric(metrics.amount),
       ),
       if (metrics.percent case final percent?)
         (
           tr('أقصى نسبة تراجع عند الإغلاق', 'Maximum close drawdown %'),
-          '${_display(percent)}%',
+          '${_metric(percent)}%',
         ),
     ];
     final theme = Theme.of(context);
@@ -484,14 +527,74 @@ class _Summary extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Container(
+          key: const ValueKey('strategy-verified-overview'),
+          decoration: BoxDecoration(
+            border: BorderDirectional(
+              start: BorderSide(color: p.accent, width: 3),
+              bottom: BorderSide(color: p.line),
+            ),
+          ),
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 2, 6, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sourceText(
+                '${verified.symbol} · ${verified.timeframe}',
+                style: theme.textTheme.labelMedium?.copyWith(color: p.muted),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                tr('صافي الربح المحقق', 'Realized net profit'),
+                style: theme.textTheme.labelLarge?.copyWith(color: p.muted),
+              ),
+              _sourceText(
+                finalPoint.netProfit,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  color: _pnlColor(context, finalPoint.netProfit),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Text(
+                tr(
+                  'محاكاة · ${report.equity.length} شمعة مؤكدة',
+                  'Simulation · ${report.equity.length} confirmed closes',
+                ),
+                style: theme.textTheme.labelSmall?.copyWith(color: p.muted),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: _MetricCell(
+                label: tr('أدنى حقوق حساب', 'Lowest equity'),
+                value: verified.equityRange.low,
+                key: const ValueKey('strategy-low-equity'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _MetricCell(
+                label: tr('أعلى حقوق حساب', 'Highest equity'),
+                value: verified.equityRange.high,
+                key: const ValueKey('strategy-high-equity'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
         LayoutBuilder(
           builder: (context, constraints) {
             final width = constraints.maxWidth;
             final columns = width >= 740
                 ? 3
                 : width >= 300
-                ? 2
-                : 1;
+                    ? 2
+                    : 1;
             final tile = (width - 8 * (columns - 1)) / columns;
             return Wrap(
               spacing: 8,
@@ -500,34 +603,10 @@ class _Summary extends StatelessWidget {
                 for (final (label, value) in fields)
                   SizedBox(
                     width: tile,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: p.layer,
-                        border: Border.all(color: p.line),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              label,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: p.muted,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            _sourceText(
-                              value,
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                color: p.ink,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                    child: _MetricCell(
+                      label: label,
+                      value: value,
+                      horizontal: columns == 1,
                     ),
                   ),
               ],
@@ -547,11 +626,64 @@ class _Summary extends StatelessWidget {
   }
 }
 
+class _MetricCell extends StatelessWidget {
+  const _MetricCell({
+    super.key,
+    required this.label,
+    required this.value,
+    this.horizontal = false,
+  });
+  final String label, value;
+  final bool horizontal;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    final type = Theme.of(context).textTheme;
+    final caption = Text(
+      label,
+      style: type.labelMedium?.copyWith(color: p.muted),
+    );
+    final number = _sourceText(
+      value,
+      style: type.titleSmall?.copyWith(
+        color: p.ink,
+        fontWeight: FontWeight.w600,
+      ),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: p.line)),
+      ),
+      padding: const EdgeInsetsDirectional.fromSTEB(0, 7, 0, 4),
+      child: horizontal
+          ? Row(
+              children: [
+                Expanded(flex: 3, child: caption),
+                const SizedBox(width: 6),
+                Expanded(
+                  flex: 2,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: number,
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [caption, const SizedBox(height: 4), number],
+            ),
+    );
+  }
+}
+
 const _equityPlotInset = 8.0;
 
 class _Equity extends StatefulWidget {
-  const _Equity(this.points);
-  final List<PineEquityPoint> points;
+  const _Equity(this.report);
+  final PineStrategyReport report;
+  List<PineEquityPoint> get points => report.equity;
 
   @override
   State<_Equity> createState() => _EquityState();
@@ -559,7 +691,17 @@ class _Equity extends StatefulWidget {
 
 class _EquityState extends State<_Equity> {
   int? _selected;
-  late _EquityGeometry _geometry = _EquityGeometry.from(points);
+  bool _drawdown = false;
+  late _EquityGeometry _equityGeometry = _EquityGeometry.from(points);
+  _EquityGeometry? _drawdownGeometry;
+  _EquityGeometry get _geometry => _drawdown
+      ? _drawdownGeometry ??= _EquityGeometry.from(
+          points,
+          values: widget.report.closeDrawdownAmounts
+              .map((amount) => -amount)
+              .toList(),
+        )
+      : _equityGeometry;
   List<PineEquityPoint> get points => widget.points;
 
   @override
@@ -568,7 +710,9 @@ class _EquityState extends State<_Equity> {
     // Do not keep a selection when Replay changes the confirmed prefix.
     if (!identical(oldWidget.points, points)) {
       _selected = null;
-      _geometry = _EquityGeometry.from(points);
+      _drawdown = false;
+      _equityGeometry = _EquityGeometry.from(points);
+      _drawdownGeometry = null;
     }
   }
 
@@ -615,11 +759,25 @@ class _EquityState extends State<_Equity> {
     final p = PreviewPalette.of(context);
     final index = _selected;
     final selected = index == null ? null : points[index];
+    final geometry = _geometry;
+    final traceColor = _drawdown ? _pnlColor(context, '-1') : p.accent;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        _ResultRail(
+          labels: [
+            tr('حقوق الحساب', 'Equity'),
+            tr('التراجع عند الإغلاق', 'Close drawdown'),
+          ],
+          selected: _drawdown ? 1 : 0,
+          keyPrefix: 'strategy-curve',
+          onSelected: (view) => setState(() => _drawdown = view == 1),
+        ),
+        const SizedBox(height: 8),
         Text(
-          tr('منحنى حقوق الحساب عند الإغلاق', 'Equity at candle close'),
+          _drawdown
+              ? tr('التراجع من القمة المرصودة', 'Drawdown from observed peak')
+              : tr('منحنى حقوق الحساب عند الإغلاق', 'Equity at candle close'),
           style: theme.textTheme.titleMedium,
         ),
         Text(
@@ -630,10 +788,13 @@ class _EquityState extends State<_Equity> {
         ),
         const SizedBox(height: 8),
         Semantics(
-          label: tr(
-            'منحنى حقوق الحساب عند إغلاق الشمعة',
-            'Confirmed candle-close equity curve',
-          ),
+          label: _drawdown
+              ? tr(
+                  'منحنى التراجع عند الإغلاق', 'Confirmed close drawdown curve')
+              : tr(
+                  'منحنى حقوق الحساب عند إغلاق الشمعة',
+                  'Confirmed candle-close equity curve',
+                ),
           child: LayoutBuilder(
             builder: (context, box) => GestureDetector(
               key: const ValueKey('strategy-equity-gesture'),
@@ -660,7 +821,7 @@ class _EquityState extends State<_Equity> {
                       RepaintBoundary(
                         key: const ValueKey('strategy-equity-trace'),
                         child: CustomPaint(
-                          painter: _EquityTrace(_geometry, p.accent, p.line),
+                          painter: _EquityTrace(geometry, traceColor, p.line),
                         ),
                       ),
                       // Keep the composited layer present even when empty;
@@ -669,7 +830,7 @@ class _EquityState extends State<_Equity> {
                         child: RepaintBoundary(
                           child: CustomPaint(
                             key: const ValueKey('strategy-equity-marker'),
-                            painter: _EquityMarker(_geometry, p.accent, index),
+                            painter: _EquityMarker(geometry, traceColor, index),
                           ),
                         ),
                       ),
@@ -689,7 +850,7 @@ class _EquityState extends State<_Equity> {
               onPressed: index == 0
                   ? null
                   : () =>
-                        _select(index == null ? points.length - 1 : index - 1),
+                      _select(index == null ? points.length - 1 : index - 1),
             ),
             _ResultControl(
               key: const ValueKey('strategy-equity-next'),
@@ -721,7 +882,11 @@ class _EquityState extends State<_Equity> {
                   ),
                 ],
               ),
-              trailing: _sourceText(selected.equity),
+              trailing: _sourceText(
+                _drawdown
+                    ? _metric(geometry.values[index!].abs())
+                    : selected.equity,
+              ),
             ),
           ),
         _ResultTile(
@@ -753,22 +918,40 @@ class _LedgerPaneState extends State<_LedgerPane> {
   bool _closed = true;
   int _page = 0;
   int? _expandedRow;
+  int _filter = 0;
+
+  bool _accepts(Map<String, Object?> row) {
+    if (_filter == 0) return true;
+    if (!_closed) return row['side'] == (_filter == 1 ? 'buy' : 'sell');
+    final value = double.tryParse(row['net_profit'] as String);
+    return switch (_filter) {
+      1 => value != null && value > 0,
+      2 => value != null && value < 0,
+      3 => value == 0,
+      _ => false,
+    };
+  }
 
   void _select(bool closed) => setState(() {
-    _closed = closed;
-    _page = 0;
-    _expandedRow = null;
-  });
+        _closed = closed;
+        _filter = 0;
+        _page = 0;
+        _expandedRow = null;
+      });
 
   @override
   Widget build(BuildContext context) {
     String tr(String ar, String en) => _label(context, ar, en);
     final rows = _closed ? widget.report.closed : widget.report.fills;
-    final count = rows.length;
+    final indices = [
+      for (var i = rows.length - 1; i >= 0; i--)
+        if (_accepts(rows[i])) i,
+    ];
+    final count = indices.length;
     final start = _page * pageSize;
     final end = math.min(count, start + pageSize);
     return ListView(
-      key: ValueKey(('strategy-ledger', _closed, _page)),
+      key: ValueKey(('strategy-ledger', _closed, _filter, _page)),
       padding: const EdgeInsets.all(16),
       children: [
         _ResultRail(
@@ -780,18 +963,39 @@ class _LedgerPaneState extends State<_LedgerPane> {
           keyPrefix: 'strategy-ledger-kind',
           onSelected: (i) => _select(i == 0),
         ),
+        if (rows.isNotEmpty)
+          _ResultRail(
+            labels: _closed
+                ? [
+                    tr('الكل', 'All'),
+                    tr('رابحة', 'Winners'),
+                    tr('خاسرة', 'Losers'),
+                    tr('متعادلة', 'Flat'),
+                  ]
+                : [tr('الكل', 'All'), tr('شراء', 'Buy'), tr('بيع', 'Sell')],
+            selected: _filter,
+            keyPrefix: 'strategy-ledger-filter',
+            onSelected: (filter) => setState(() {
+              _filter = filter;
+              _page = 0;
+              _expandedRow = null;
+            }),
+          ),
         if (count == 0) ...[
           const SizedBox(height: 12),
           _Notice(
-            _closed
-                ? tr(
-                    'لا توجد صفقات مغلقة في هذا النطاق.',
-                    'No closed trades in this range.',
-                  )
-                : tr(
-                    'لا توجد تنفيذات في هذا النطاق.',
-                    'No order fills in this range.',
-                  ),
+            _filter != 0
+                ? tr('لا توجد نتائج لهذا الفلتر.',
+                    'No results match this filter.')
+                : _closed
+                    ? tr(
+                        'لا توجد صفقات مغلقة في هذا النطاق.',
+                        'No closed trades in this range.',
+                      )
+                    : tr(
+                        'لا توجد تنفيذات في هذا النطاق.',
+                        'No order fills in this range.',
+                      ),
           ),
         ] else ...[
           Wrap(
@@ -803,9 +1007,9 @@ class _LedgerPaneState extends State<_LedgerPane> {
                 onPressed: _page == 0
                     ? null
                     : () => setState(() {
-                        _page--;
-                        _expandedRow = null;
-                      }),
+                          _page--;
+                          _expandedRow = null;
+                        }),
               ),
               _sourceText('${start + 1}–$end / $count'),
               _ResultControl(
@@ -813,14 +1017,14 @@ class _LedgerPaneState extends State<_LedgerPane> {
                 onPressed: end == count
                     ? null
                     : () => setState(() {
-                        _page++;
-                        _expandedRow = null;
-                      }),
+                          _page++;
+                          _expandedRow = null;
+                        }),
               ),
             ],
           ),
           for (var i = start; i < end; i++)
-            _row(context, rows[count - i - 1], count - i),
+            _row(context, rows[indices[i]], indices[i] + 1),
         ],
       ],
     );
@@ -829,21 +1033,21 @@ class _LedgerPaneState extends State<_LedgerPane> {
   Widget _row(BuildContext context, Map<String, Object?> row, int index) {
     String tr(String ar, String en) => _label(context, ar, en);
     String field(String key) => switch (row[key]) {
-      String value when value.isNotEmpty => value,
-      int value => value.toString(),
-      _ => '—',
-    };
+          String value when value.isNotEmpty => value,
+          int value => value.toString(),
+          _ => '—',
+        };
     String val(String v) => '\u2066$v\u2069';
     String label(String key) => switch (field(key)) {
-      'long' => tr('شراء', 'Long'),
-      'short' => tr('بيع', 'Short'),
-      'buy' => tr('شراء', 'Buy'),
-      'sell' => tr('بيع', 'Sell'),
-      'entry' => tr('دخول', 'Entry'),
-      'close' => tr('إغلاق', 'Close'),
-      'exit' => tr('خروج', 'Exit'),
-      final value => val(value),
-    };
+          'long' => tr('شراء', 'Long'),
+          'short' => tr('بيع', 'Short'),
+          'buy' => tr('شراء', 'Buy'),
+          'sell' => tr('بيع', 'Sell'),
+          'entry' => tr('دخول', 'Entry'),
+          'close' => tr('إغلاق', 'Close'),
+          'exit' => tr('خروج', 'Exit'),
+          final value => val(value),
+        };
     // Timestamps denote candle opens, not unobserved exact intrabar fill times.
     String barUtc(String key) {
       final bar = row[key] as int;
@@ -855,34 +1059,46 @@ class _LedgerPaneState extends State<_LedgerPane> {
 
     final expanded = _expandedRow == index;
     Widget detail(Widget summary, List<(String, String)> fields) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        summary,
-        _ResultControl(
-          key: ValueKey(('strategy-ledger-detail', _closed, index)),
-          label: expanded
-              ? tr('إخفاء التفاصيل', 'Hide details')
-              : tr('عرض التفاصيل', 'View details'),
-          selected: expanded,
-          onPressed: () =>
-              setState(() => _expandedRow = expanded ? null : index),
-        ),
-        if (expanded)
-          for (final (title, value) in fields)
-            Text('$title: \u2066$value\u2069'),
-      ],
-    );
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            summary,
+            _ResultControl(
+              key: ValueKey(('strategy-ledger-detail', _closed, index)),
+              label: expanded
+                  ? tr('إخفاء التفاصيل', 'Hide details')
+                  : tr('عرض التفاصيل', 'View details'),
+              selected: expanded,
+              onPressed: () =>
+                  setState(() => _expandedRow = expanded ? null : index),
+            ),
+            if (expanded)
+              for (final (title, value) in fields)
+                Text('$title: \u2066$value\u2069'),
+          ],
+        );
     if (_closed) {
       return _ResultTile(
         title: _sourceText(
           '#$index  ${field('entry_id')} -> ${field('exit_id')}',
+        ),
+        trailing: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              tr('صافي الربح', 'Net profit'),
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+            _sourceText(
+              field('net_profit'),
+              style: TextStyle(color: _pnlColor(context, field('net_profit'))),
+            ),
+          ],
         ),
         body: detail(
           Text(
             '${label('direction')} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))}\n'
             '${tr('دخول', 'Entry')}: ${val(field('entry_price'))} · '
             '${tr('خروج', 'Exit')}: ${val(field('exit_price'))}\n'
-            '${tr('صافي الربح', 'Net profit')}: ${val(field('net_profit'))} · '
             '${tr('شمعة الخروج', 'Exit bar')}: ${val(field('exit_bar'))}',
           ),
           [
@@ -934,19 +1150,21 @@ class _LedgerPaneState extends State<_LedgerPane> {
 // the plot domain once per confirmed prefix; cursor changes touch one sample.
 final class _EquityGeometry {
   _EquityGeometry(this.points, this.values, this.high, this.range, this.divisor)
-    : start = points.first.timeUtcMs,
-      spanTime = points.last.timeUtcMs - points.first.timeUtcMs;
+      : start = points.first.timeUtcMs,
+        spanTime = points.last.timeUtcMs - points.first.timeUtcMs;
 
-  factory _EquityGeometry.from(List<PineEquityPoint> points) {
-    final values = points
-        .map((point) => double.parse(point.equity))
-        .toList(growable: false);
-    final lo = values.reduce(math.min), hi = values.reduce(math.max);
+  factory _EquityGeometry.from(List<PineEquityPoint> points,
+      {List<double>? values}) {
+    final series = values ??
+        points
+            .map((point) => double.parse(point.equity))
+            .toList(growable: false);
+    final lo = series.reduce(math.min), hi = series.reduce(math.max);
     // Scale extreme opposite-signed finite receipts before subtraction.
     final divisor = (hi - lo).isFinite ? 1.0 : 2.0;
     return _EquityGeometry(
       points,
-      values,
+      series,
       hi / divisor,
       hi / divisor - lo / divisor,
       divisor,
@@ -982,15 +1200,15 @@ final class _EquityGeometry {
     final x = spanTime == 0
         ? size.width / 2
         : inset +
-              (points[index].timeUtcMs - start) /
-                  spanTime *
-                  (size.width - 2 * inset);
+            (points[index].timeUtcMs - start) /
+                spanTime *
+                (size.width - 2 * inset);
     final y = range == 0
         ? size.height / 2
         : inset +
-              (high - values[index] / divisor) /
-                  range *
-                  (size.height - 2 * inset);
+            (high - values[index] / divisor) /
+                range *
+                (size.height - 2 * inset);
     return Offset(x, y);
   }
 }
