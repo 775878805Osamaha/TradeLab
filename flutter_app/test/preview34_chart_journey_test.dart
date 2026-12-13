@@ -271,7 +271,11 @@ plot(ta.ema(close,20), "Trend", color=color.red)
       await tester.enterText(find.byKey(const Key('preview34-indicator-input-Length')), '9');
       await tester.tap(find.byKey(const Key('preview34-indicator-add')));
       await _waitFor(tester, () {
-        final rendered = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+        final chart = find.byType(PineWorkspaceChart);
+        // The full-screen picker can still be popping. Wait until the chart
+        // is onstage again, then check the actual native result as before.
+        if (chart.evaluate().length != 1) return false;
+        final rendered = tester.widget<PineWorkspaceChart>(chart);
         return rendered.lanes.any((lane) => lane.script.id == 'preview_builtin_ema' &&
             lane.run?.result.events.length == 80);
       });
