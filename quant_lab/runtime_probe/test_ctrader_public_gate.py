@@ -26,6 +26,19 @@ class ReadOnlyPublicGate(TestCase):
         self.assertEqual(self.paths,[ORIGIN+"/.well-known/assetlinks.json",
                                     ORIGIN+"/auth/ctrader/preview34/readiness"])
 
+    def test_staging_association_can_be_verified_without_claiming_oauth_readiness(self):
+        stage = "https://tradelab-ctrader-preview-ro.vercel.app"
+        association = host.verify_app_links(stage, SIGN, fetch=self.fetch)
+        self.assertTrue(association["verified_public_association"])
+        self.assertFalse(association["provider_readiness_checked"])
+        self.assertFalse(association["owner_authorization_attempted"])
+        self.assertEqual(self.paths, [stage+"/.well-known/assetlinks.json"])
+        self.association[0]["target"]["package_name"] = "com.tradelab.integratedpreview"
+        with self.assertRaisesRegex(ValueError,"Android domain"):
+            host.verify_app_links(stage, SIGN, fetch=self.fetch)
+        with self.assertRaisesRegex(ValueError,"staging"):
+            host.verify_public_gate(stage,SIGN,fetch=self.fetch)
+
     def test_staging_broader_scope_or_wrong_signer_cannot_open_consent(self):
         with self.assertRaisesRegex(ValueError,"staging"):
             host.verify_public_gate("https://tradelab-ctrader-preview-ro.vercel.app",SIGN,fetch=self.fetch)

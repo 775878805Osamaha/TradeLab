@@ -122,11 +122,7 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def verify_public_gate(origin, signer, *, fetch=None):
-    """Verify public evidence only. Never initiate OAuth, login or account use."""
-    host = identity(origin, signer)
-    if host.endswith((".vercel.app", ".example")):
-        raise ValueError("the staging origin cannot authorize a broker account")
+def _public_reader(origin, fetch):
     if fetch is None:
         opener = build_opener(_NoRedirect())
         def fetch(url):
@@ -150,11 +146,32 @@ def verify_public_gate(origin, signer, *, fetch=None):
             return checked
         return json.loads(data,object_pairs_hook=unique)
 
+    return payload
+
+
+def _verify_association(payload, signer):
     expected = [{"relation":["delegate_permission/common.handle_all_urls"],"target":{
         "namespace":"android_app","package_name":PACKAGE,
         "sha256_cert_fingerprints":[signer]}}]
     if payload("/.well-known/assetlinks.json") != expected:
         raise ValueError("Android domain and signer association is not exact")
+
+
+def verify_app_links(origin, signer, *, fetch=None):
+    """Check the exact public association even on an OAuth-disabled staging origin."""
+    identity(origin, signer)
+    _verify_association(_public_reader(origin, fetch), signer)
+    return {"origin":origin, "package":PACKAGE, "verified_public_association":True,
+            "owner_authorization_attempted":False, "provider_readiness_checked":False}
+
+
+def verify_public_gate(origin, signer, *, fetch=None):
+    """Verify public evidence only. Never initiate OAuth, login or account use."""
+    host = identity(origin, signer)
+    if host.endswith((".vercel.app", ".example")):
+        raise ValueError("the staging origin cannot authorize a broker account")
+    payload = _public_reader(origin, fetch)
+    _verify_association(payload, signer)
     ready = payload("/auth/ctrader/preview34/readiness")
     if (not isinstance(ready,dict) or
             ready != {"protocol":"tradelab.preview34.ctrader.v1","enabled":True,
@@ -173,6 +190,7 @@ def main():
     prep = command.add_parser("prepare")
     prep.add_argument("--generated-flutter-app", required=True, type=Path)
     command.add_parser("public-gate")
+    command.add_parser("app-links")
     attest = command.add_parser("attest")
     attest.add_argument("--apk", required=True, type=Path)
     attest.add_argument("--android-build-tools", required=True, type=Path)
@@ -180,6 +198,8 @@ def main():
     identity(args.origin, args.signer_sha256)
     if args.command == "prepare":
         print(json.dumps(prepare(args.generated_flutter_app, args.origin, args.signer_sha256), indent=2))
+    elif args.command == "app-links":
+        print(json.dumps(verify_app_links(args.origin,args.signer_sha256)))
     elif args.command == "public-gate":
         print(json.dumps(verify_public_gate(args.origin,args.signer_sha256)))
     else:

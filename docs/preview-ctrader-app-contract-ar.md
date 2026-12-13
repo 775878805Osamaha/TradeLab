@@ -67,3 +67,33 @@ OAuth أو وصول لحساب أو مصدر سوق حتى بعد خدمة مل�
 `https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback`.
 صلاحية `accounts` فقط، وقد تُستخدم بعد قبول Spotware رسميًا وتحقق App Links
 واعتماد خطوات التشغيل المتبقية. لم تُحوّل إعدادات Vercel ولم يُرسل تسجيل.
+
+### استخدام التطبيق المعتمد الحالي
+
+أفاد المالك بأن تطبيق **TradeLab Osamah** رقم **46509** نشط وأنه حفظ
+عنوان العودة التالي دون إنشاء تطبيق جديد:
+
+`https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback`
+
+هذا هو عنوان تبادل رمز التفويض لدى الخادم؛ ليس مسار Android
+`/tradelab-preview34/ctrader-return`. يحافظ التطبيق على عناوين العودة القديمة
+ولا يرسل أسرارًا إلى APK. أسماء المتغيرات الحساسة في مشروع Vercel القديم
+ليست إثباتًا أن بياناته تخص هذا التطبيق؛ لا تُنسخ قيم أو تُفك تشفيرها.
+تُطابق **هوية OAuth الفعلية** أولًا من إعدادات الاعتماد الموثقة؛ لا يُستخدم
+رقم سجل التطبيق مكانها بلا تحقق.
+
+للتحقق من الشهادة العامة على نطاق Vercel الحالي بعد نشرها في staging، من دون
+تفويض حساب أو إتاحة أي عملية سوق:
+
+```bash
+python flutter_app/tool/engineering_preview/preview_ctrader_android.py \
+  --origin https://tradelab-ctrader-preview-ro.vercel.app \
+  --signer-sha256 'VERIFIED_SHA256_FINGERPRINT' app-links
+```
+
+هذا الفحص يقرأ `assetlinks.json` فقط ويرفض التحويل والرابطة غير المطابقة؛
+نجاحه لا يجعل رابط تفويض الحساب جاهزًا. يظل فحص `public-gate` منفصلًا
+وسياسته دون تغيير. يلزم إثبات توقيع نسخة cTrader المعزولة، وفصل هوية
+البوابة القديمة عن هوية المعاينة وفق السياسة الحالية، وتحقق `state`
+و`SCOPE_VIEW` والسجل الذري قبل إرسال رابط الموافقة. لا تختبر بأسرار
+قديمة أو رموز تفويض حقيقية من صفحة لا تزال تعرض `enabled:false`.
