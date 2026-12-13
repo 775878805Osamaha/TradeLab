@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -929,7 +928,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         timeframe: fixture.timeframe,
         length: fixture.candles.length,
         openWorker: () async {
-          if (priceRoute || workspace == null) return priceSource;
+          if (priceRoute) return priceSource;
           if (session == null) {
             throw const PineReplayPlaybackFailure(PineReplayFailureStage.workerStart);
           }
