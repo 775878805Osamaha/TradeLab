@@ -353,7 +353,10 @@ void main() {
     expect(sockets.first.closed, isTrue);
     await rejoined.future.timeout(const Duration(seconds: 1));
     expect(loads, 1);
-    expect(states.last.closed!.single.timestamp, _open);
+    // Contiguous verified history is retained; the conflicting final is
+    // replaced only by the independently recovered snapshot.
+    expect(states.last.closed!.map((bar) => bar.timestamp).toList(),
+        [_open - interval, _open]);
     expect(states.last.quote, isNull);
     now++;
     sockets.last.stream.add(_tick(_open + interval, now));
