@@ -17,6 +17,7 @@ import 'preview34_session.dart';
 import 'preview34_closed_candles.dart' show Preview34ClosedCandles;
 import 'preview34_closed_bar_replay.dart';
 import 'preview34_history_window.dart';
+import 'preview34_history_jump.dart';
 import 'preview34_ctrader.dart';
 import 'preview34_strategy_results.dart';
 import 'preview34_broker_markers.dart';
@@ -413,6 +414,66 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     });
   }
 
+  Future<void> _jumpHistory() async {
+    final initial = _fixture;
+    final symbol = _symbol;
+    final interval = _interval;
+    final stamp = _context;
+    if (!_hasMarketHistory(initial) ||
+        _loadingHistory ||
+        _privatePreview != null ||
+        widget.loadMarket != null ||
+        !preview34SupportsHistoryJump(symbol, interval)) return;
+    final target = await showPreview34HistoryJump(context, interval: interval);
+    if (target == null ||
+        !_current(stamp) ||
+        !identical(_fixture, initial) ||
+        !_hasMarketHistory(initial) ||
+        _loadingHistory ||
+        _privatePreview != null) return;
+    final request = _PreviewHistoryRequest(false);
+    bool owns() => _current(stamp) &&
+        identical(_historyRequest, request) &&
+        identical(_fixture, initial) &&
+        _hasMarketHistory(initial);
+    setState(() {
+      _historyRequest = request;
+      _status = null;
+    });
+    try {
+      final selected = await _metrics.measure(
+        'binance_history_date',
+        () => loadPreview34BinanceHistoryJump(
+          symbol, interval, _api, target, current: initial,
+        ),
+      );
+      if (!owns()) return;
+      setState(() {
+        // A disjoint window resets navigation through changed timestamps,
+        // not a new widget identity. UTC drawings and script settings belong
+        // to the same source/symbol/interval and stay attached.
+        _invalidate();
+        _fixture = selected;
+        _historicalPage = true;
+        _historyRequest = null;
+        _olderHistoryAttempted = null;
+      });
+      await _evaluate();
+    } on Object {
+      if (owns()) {
+        setState(() => _status = previewLabel(
+          context,
+          'تعذّر التحقق من الشمعة المطلوبة. بقيت النافذة الحالية.',
+          'The requested candle could not be verified. Current window kept.',
+        ));
+      }
+    } finally {
+      if (identical(_historyRequest, request) && _current(stamp)) {
+        setState(() => _historyRequest = null);
+      }
+    }
+  }
+
   Widget _historyNavigation(PreviewFixture fixture) {
     final firstDate = DateTime.fromMillisecondsSinceEpoch(
       fixture.candles.first.openUtcMs,
@@ -441,6 +502,16 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 ? null
                 : _loadOlder,
           ),
+          if (widget.loadMarket == null &&
+              preview34SupportsHistoryJump(_symbol, _interval))
+            PreviewAction(
+              key: const Key('preview34-history-date'),
+              label: previewLabel(context, 'تاريخ سابق', 'Go to date'),
+              icon: Icons.calendar_today_outlined,
+              onPressed: _loadingHistory || _privatePreview != null
+                  ? null
+                  : _jumpHistory,
+            ),
           if (_historicalPage)
             PreviewAction(
               key: const Key('preview34-history-newest'),

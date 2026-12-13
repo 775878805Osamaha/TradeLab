@@ -12,11 +12,14 @@ import '../pine_runtime/pine_strategy_report.dart';
 import '../pine_runtime/pine_workspace.dart';
 import 'preview34_broker_prefix.dart';
 import 'preview34_ui.dart';
+import 'preview_deep_backtest.dart';
 
 Future<void> showPreview34StrategyResults(
   BuildContext context,
-  List<PineWorkspaceLane> lanes,
-) =>
+  List<PineWorkspaceLane> lanes, {
+  PreviewDeepDriver? Function(PineWorkspaceScript script)? deepDriverFor,
+  ValueChanged<PreviewDeepReceipt>? onDeepVerified,
+}) =>
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: false,
@@ -28,6 +31,8 @@ Future<void> showPreview34StrategyResults(
         heightFactor: .88,
         child: Preview34StrategyResults(
           lanes: lanes,
+          deepDriverFor: deepDriverFor,
+          onDeepVerified: onDeepVerified,
           onDismiss: () => Navigator.of(sheetContext).pop(),
         ),
       ),
@@ -38,9 +43,13 @@ class Preview34StrategyResults extends StatefulWidget {
     super.key,
     required this.lanes,
     this.onDismiss,
+    this.deepDriverFor,
+    this.onDeepVerified,
   });
   final List<PineWorkspaceLane> lanes;
   final VoidCallback? onDismiss;
+  final PreviewDeepDriver? Function(PineWorkspaceScript script)? deepDriverFor;
+  final ValueChanged<PreviewDeepReceipt>? onDeepVerified;
 
   @override
   State<Preview34StrategyResults> createState() =>
@@ -192,6 +201,19 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
                           'Local candle-close simulation. No live trades.',
                         ),
                         size: PreviewHeadingSize.page,
+                      ),
+                    ),
+                    PreviewAction(
+                      key: const ValueKey('strategy-deep-backtest'),
+                      label: tr('الاختبار التاريخي الموسّع', 'Deep Backtesting'),
+                      icon: Icons.history,
+                      onPressed: () => showPreviewDeepBacktest(
+                        context,
+                        driver: selected == null
+                            ? null
+                            : widget.deepDriverFor?.call(selected.script),
+                        strategyTitle: selected?.script.title,
+                        onVerified: widget.onDeepVerified,
                       ),
                     ),
                     if (widget.onDismiss case final dismiss?)

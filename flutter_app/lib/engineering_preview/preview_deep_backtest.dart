@@ -1,0 +1,604 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import 'preview34_ui.dart';
+
+enum PreviewDeepPeriod {
+  oneMonth(1, 'شهر', '1 month'),
+  threeMonths(3, '3 أشهر', '3 months'),
+  sixMonths(6, '6 أشهر', '6 months'),
+  oneYear(12, 'سنة', '1 year'),
+  twoYears(24, 'سنتان', '2 years'),
+  fiveYears(60, '5 سنوات', '5 years'),
+  tenYears(120, '10 سنوات', '10 years'),
+  all(null, 'كل الأرشيف', 'All mounted'),
+  custom(null, 'مخصص', 'Custom');
+
+  const PreviewDeepPeriod(this.months, this.arabic, this.english);
+  final int? months;
+  final String arabic, english;
+}
+
+typedef PreviewDeepWindow = ({DateTime start, DateTime end});
+
+/// Metadata is injected only by the authenticated owner archive adapter.
+/// The end is an exclusive close frontier, not a latest/real-time quote.
+final class PreviewDeepCoverage {
+  PreviewDeepCoverage({
+    required this.symbol,
+    required this.timeframe,
+    required this.firstUtc,
+    required this.endUtc,
+    required this.interval,
+    required this.candles,
+    required this.maxRunBars,
+  }) {
+    final span = endUtc.difference(firstUtc).inMilliseconds;
+    if (!firstUtc.isUtc ||
+        !endUtc.isUtc ||
+        firstUtc.microsecond != 0 ||
+        endUtc.microsecond != 0 ||
+        symbol.isEmpty ||
+        timeframe.isEmpty ||
+        interval.inMilliseconds <= 0 ||
+        interval.inMicroseconds % 1000 != 0 ||
+        span <= 0 ||
+        span % interval.inMilliseconds != 0 ||
+        candles != span ~/ interval.inMilliseconds ||
+        maxRunBars <= 0) {
+      throw const FormatException('Invalid verified archive coverage');
+    }
+  }
+
+  final String symbol, timeframe;
+  final DateTime firstUtc, endUtc;
+  final Duration interval;
+  final int candles, maxRunBars;
+
+  int? barsIn(PreviewDeepWindow window) {
+    final start = window.start.difference(firstUtc).inMilliseconds;
+    final end = window.end.difference(firstUtc).inMilliseconds;
+    final stride = interval.inMilliseconds;
+    if (!window.start.isUtc ||
+        !window.end.isUtc ||
+        start < 0 ||
+        window.end.isAfter(endUtc) ||
+        end <= start ||
+        start % stride != 0 ||
+        end % stride != 0) {
+      return null;
+    }
+    return (end - start) ~/ stride;
+  }
+
+  PreviewDeepWindow? forPeriod(
+    PreviewDeepPeriod period, {
+    String from = '',
+    String until = '',
+  }) {
+    if (period == PreviewDeepPeriod.all) return (start: firstUtc, end: endUtc);
+    if (period == PreviewDeepPeriod.custom) {
+      final start = previewDeepUtcDay(from);
+      final end = previewDeepUtcDay(until);
+      return start == null || end == null || !start.isBefore(end)
+          ? null
+          : (start: start, end: end);
+    }
+    final end = endUtc;
+    final targetMonth = DateTime.utc(end.year, end.month - period.months!);
+    final lastDay = DateTime.utc(
+      targetMonth.year,
+      targetMonth.month + 1,
+      0,
+    ).day;
+    final start = DateTime.utc(
+      targetMonth.year,
+      targetMonth.month,
+      end.day <= lastDay ? end.day : lastDay,
+      end.hour,
+      end.minute,
+      end.second,
+      end.millisecond,
+      end.microsecond,
+    );
+    // Do not silently clamp to the archive. For non-daily custom grids the
+    // requested calendar start is rounded up to its first admitted candle.
+    final stride = interval.inMilliseconds;
+    final mod = start.difference(firstUtc).inMilliseconds % stride;
+    final snapped =
+        mod == 0 ? start : start.add(Duration(milliseconds: stride - mod));
+    return (start: snapped, end: end);
+  }
+}
+
+DateTime? previewDeepUtcDay(String raw) {
+  final match = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$').firstMatch(raw.trim());
+  if (match == null) return null;
+  final year = int.parse(match[1]!);
+  final month = int.parse(match[2]!);
+  final day = int.parse(match[3]!);
+  if (year < 1900 || year > 9999) return null;
+  final parsed = DateTime.utc(year, month, day);
+  return parsed.year == year && parsed.month == month && parsed.day == day
+      ? parsed
+      : null;
+}
+
+enum PreviewDeepFailureKind { budget, coverage, cancelled, engine }
+
+final class PreviewDeepFailure implements Exception {
+  const PreviewDeepFailure(this.kind);
+  final PreviewDeepFailureKind kind;
+}
+
+/// A terminal attestation from the mounted driver. No partial broker result
+/// may be passed through this surface. The owner adapter validates the
+/// underlying receipt/authentication; this checks the UI's selected scope.
+final class PreviewDeepReceipt {
+  const PreviewDeepReceipt({
+    required this.window,
+    required this.processed,
+    required this.sha256,
+  });
+
+  final PreviewDeepWindow window;
+  final int processed;
+  final String sha256;
+}
+
+final class PreviewDeepCancellation {
+  final _requested = Completer<void>();
+  bool get requested => _requested.isCompleted;
+  Future<void> get signal => _requested.future;
+  void cancel() {
+    if (!requested) _requested.complete();
+  }
+}
+
+/// The wiring layer owns archive authentication, strategy source, engine and
+/// broker attestation; the panel owns period selection and result fencing.
+abstract interface class PreviewDeepDriver {
+  PreviewDeepCoverage get coverage;
+  Future<PreviewDeepReceipt> run(
+    PreviewDeepWindow window, {
+    required PreviewDeepCancellation cancellation,
+    required ValueChanged<int> onProcessed,
+  });
+}
+
+Future<void> showPreviewDeepBacktest(
+  BuildContext context, {
+  PreviewDeepDriver? driver,
+  String? strategyTitle,
+  ValueChanged<PreviewDeepReceipt>? onVerified,
+}) =>
+    Navigator.of(context).push<void>(
+      PageRouteBuilder<void>(
+        fullscreenDialog: true,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, __, ___) => PreviewDeepBacktest(
+          driver: driver,
+          strategyTitle: strategyTitle,
+          onVerified: onVerified,
+        ),
+      ),
+    );
+
+class PreviewDeepBacktest extends StatefulWidget {
+  const PreviewDeepBacktest({
+    super.key,
+    this.driver,
+    this.strategyTitle,
+    this.onVerified,
+  });
+
+  final PreviewDeepDriver? driver;
+  final String? strategyTitle;
+  final ValueChanged<PreviewDeepReceipt>? onVerified;
+
+  @override
+  State<PreviewDeepBacktest> createState() => _PreviewDeepBacktestState();
+}
+
+enum _Run {
+  idle,
+  running,
+  cancelling,
+  complete,
+  cancelled,
+  budget,
+  coverage,
+  failed,
+}
+
+class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
+  final _from = TextEditingController();
+  final _until = TextEditingController();
+  PreviewDeepPeriod _period = PreviewDeepPeriod.oneYear;
+  _Run _state = _Run.idle;
+  int _processed = 0, _target = 0, _epoch = 0;
+  PreviewDeepCancellation? _cancellation;
+  bool get _busy => _cancellation != null;
+
+  @override
+  void didUpdateWidget(covariant PreviewDeepBacktest oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.driver, widget.driver)) {
+      _epoch++;
+      if (_cancellation case final previous?) {
+        previous.cancel();
+        _state = _Run.cancelling;
+      } else {
+        _reset();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _epoch++;
+    _cancellation?.cancel();
+    _from.dispose();
+    _until.dispose();
+    super.dispose();
+  }
+
+  void _reset() {
+    _state = _Run.idle;
+    _processed = _target = 0;
+  }
+
+  void _cancel() {
+    _cancellation?.cancel();
+    if (mounted && _busy) setState(() => _state = _Run.cancelling);
+  }
+
+  Future<void> _run(PreviewDeepWindow window, int count) async {
+    final driver = widget.driver;
+    if (driver == null ||
+        _busy ||
+        driver.coverage.barsIn(window) != count ||
+        count > driver.coverage.maxRunBars) {
+      return;
+    }
+    final epoch = ++_epoch;
+    final cancellation = PreviewDeepCancellation();
+    setState(() {
+      _state = _Run.running;
+      _cancellation = cancellation;
+      _processed = 0;
+      _target = count;
+    });
+    bool current() => mounted && _epoch == epoch;
+    var malformedProgress = false;
+    PreviewDeepReceipt? verified;
+    _Run terminal;
+    try {
+      final report = await driver.run(
+        window,
+        cancellation: cancellation,
+        onProcessed: (next) {
+          if (!current() || !identical(_cancellation, cancellation)) return;
+          if (next < _processed || next > count) {
+            malformedProgress = true;
+            cancellation.cancel();
+            return;
+          }
+          if (!cancellation.requested && next != _processed) {
+            setState(() => _processed = next);
+          }
+        },
+      );
+      if (malformedProgress) {
+        terminal = _Run.failed;
+      } else if (cancellation.requested) {
+        terminal = _Run.cancelled;
+      } else if (report.window == window &&
+          report.processed == count &&
+          RegExp(r'^[0-9a-f]{64}$').hasMatch(report.sha256)) {
+        terminal = _Run.complete;
+        verified = report;
+      } else {
+        terminal = _Run.failed;
+      }
+    } on PreviewDeepFailure catch (error) {
+      terminal = malformedProgress
+          ? _Run.failed
+          : switch (error.kind) {
+              PreviewDeepFailureKind.budget => _Run.budget,
+              PreviewDeepFailureKind.coverage => _Run.coverage,
+              PreviewDeepFailureKind.cancelled => _Run.cancelled,
+              PreviewDeepFailureKind.engine => _Run.failed,
+            };
+    } on Object {
+      terminal = _Run.failed;
+    }
+    if (!current()) {
+      // Driver replacement fences the result immediately, but does not
+      // admit a second worker while this job is still releasing itself.
+      if (mounted && identical(_cancellation, cancellation)) {
+        setState(() {
+          _cancellation = null;
+          _reset();
+        });
+      }
+      return;
+    }
+    setState(() {
+      _cancellation = null;
+      _state = terminal;
+      if (verified != null) _processed = count;
+    });
+    if (verified != null) widget.onVerified?.call(verified);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PreviewPalette.of(context);
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    String iso(DateTime value) =>
+        value.toIso8601String().replaceFirst('T', ' ');
+    final coverage = widget.driver?.coverage;
+    final requested = coverage?.forPeriod(
+      _period,
+      from: _from.text,
+      until: _until.text,
+    );
+    final count = requested == null ? null : coverage!.barsIn(requested);
+    final admission = switch ((coverage, requested, count)) {
+      (null, _, _) => l(
+          'لا يوجد أرشيف محلي موثّق ومحمّل. التشغيل غير متاح.',
+          'No verified local archive is mounted. Run is unavailable.',
+        ),
+      (_, null, _) => l(
+          'أدخل تاريخين صحيحين بترتيب البداية ثم النهاية.',
+          'Enter two valid dates, with the start before the end.',
+        ),
+      (_, _, null) => l(
+          'الفترة خارج التغطية أو لا تتوافق مع فواصل الشموع.',
+          'The period is outside coverage or not aligned to the candle grid.',
+        ),
+      (final mounted?, _, final bars?) when bars > mounted.maxRunBars => l(
+          'تتجاوز الفترة ميزانية التشغيل: ${mounted.maxRunBars} شمعة.',
+          'The period exceeds the run budget: ${mounted.maxRunBars} candles.',
+        ),
+      _ => null,
+    };
+    final status = switch (_state) {
+      _Run.idle => null,
+      _Run.running => l('تشغيل', 'Running'),
+      _Run.cancelling => l(
+          'طلب الإلغاء؛ بانتظار المحرك',
+          'Cancellation requested; waiting for engine',
+        ),
+      _Run.complete => l(
+          'اكتمل بقرينة متحققة',
+          'Completed with a verified receipt',
+        ),
+      _Run.cancelled => l(
+          'أُلغي التشغيل، ولم يُنشر تقرير',
+          'Canceled; no report published',
+        ),
+      _Run.budget => l(
+          'توقّف عند حد الموارد، ولم يُنشر تقرير',
+          'Resource budget exceeded; no report published',
+        ),
+      _Run.coverage => l(
+          'فشلت تغطية البيانات، ولم يُنشر تقرير',
+          'Coverage rejected; no report published',
+        ),
+      _Run.failed => l(
+          'فشل التشغيل، ولم يُنشر تقرير',
+          'Run failed; no report published',
+        ),
+    };
+    return PopScope(
+      canPop: !_busy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _busy) _cancel();
+      },
+      child: Scaffold(
+        backgroundColor: colors.surface,
+        body: SafeArea(
+          child: Column(
+            children: [
+              PreviewChromeBar(
+                title: l('الاختبار التاريخي الموسّع', 'Deep Backtesting'),
+                allowTwoTitleLines: true,
+                actions: [
+                  PreviewAction(
+                    label: l('رجوع', 'Back'),
+                    icon: Icons.arrow_back,
+                    onPressed: () {
+                      if (_busy) {
+                        _cancel();
+                      } else {
+                        Navigator.of(context).maybePop();
+                      }
+                    },
+                  ),
+                ],
+              ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 16),
+                  children: [
+                    if (widget.strategyTitle case final title?)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: PreviewHeading(title: title),
+                      ),
+                    PreviewRow(
+                      title:
+                          l('تغطية الأرشيف الفعلية', 'Actual archive coverage'),
+                      subtitle: coverage == null
+                          ? l('غير محمّل', 'Not mounted')
+                          : '${coverage.symbol} · ${coverage.timeframe}\n'
+                              '${l('شموع مغلقة', 'Closed candles')}: ${coverage.candles}',
+                    ),
+                    if (coverage != null)
+                      _DateRange(
+                        start: iso(coverage.firstUtc),
+                        end: iso(coverage.endUtc),
+                        ink: colors.muted,
+                      ),
+                    const SizedBox(height: 6),
+                    PreviewHeading(title: l('الفترة', 'Period')),
+                    const SizedBox(height: 4),
+                    LayoutBuilder(
+                      builder: (context, size) {
+                        final scale =
+                            MediaQuery.textScalerOf(context).scale(13);
+                        final columns = size.maxWidth < 240 || scale > 26
+                            ? 1
+                            : size.maxWidth < 320 || scale > 18
+                                ? 2
+                                : 3;
+                        final width =
+                            (size.maxWidth - (columns - 1) * 4) / columns;
+                        return Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            for (final period in PreviewDeepPeriod.values)
+                              SizedBox(
+                                width: width,
+                                child: PreviewAction(
+                                  key: ValueKey('deep-period-${period.name}'),
+                                  label: l(period.arabic, period.english),
+                                  showLabel: true,
+                                  labelLines: 2,
+                                  flatSelection: true,
+                                  tabIndicator: true,
+                                  selected: _period == period,
+                                  onPressed: _busy
+                                      ? null
+                                      : () => setState(() {
+                                            _period = period;
+                                            _reset();
+                                          }),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                    ),
+                    if (_period == PreviewDeepPeriod.custom) ...[
+                      const SizedBox(height: 10),
+                      for (final (label, controller, key) in [
+                        (l('البداية UTC', 'Start date UTC'), _from, 'start'),
+                        (
+                          l('النهاية غير مشمولة UTC', 'Exclusive end date UTC'),
+                          _until,
+                          'end',
+                        ),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: TextField(
+                            key: ValueKey('deep-custom-$key'),
+                            controller: controller,
+                            enabled: !_busy,
+                            textDirection: TextDirection.ltr,
+                            keyboardType: TextInputType.datetime,
+                            decoration: previewFieldDecoration(
+                              context,
+                              label: label,
+                            ).copyWith(hintText: 'YYYY-MM-DD'),
+                            onChanged: (_) => setState(_reset),
+                          ),
+                        ),
+                    ],
+                    if (requested != null) ...[
+                      PreviewRow(
+                        title: l('النطاق المحدد', 'Requested window'),
+                        subtitle: count == null
+                            ? null
+                            : '${l('الشموع المطلوبة', 'Requested candles')}: $count',
+                      ),
+                      _DateRange(
+                        start: iso(requested.start),
+                        end: iso(requested.end),
+                        ink: colors.muted,
+                      ),
+                    ],
+                    if (admission != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          admission,
+                          key: const ValueKey('deep-admission'),
+                          style: TextStyle(color: colors.muted, fontSize: 13),
+                        ),
+                      ),
+                    if (status != null) ...[
+                      PreviewRow(
+                        key: const ValueKey('deep-run-status'),
+                        title: status,
+                        subtitle:
+                            '${l('المعالَج', 'Processed')}: $_processed / $_target',
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: colors.line)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (_busy)
+                      PreviewAction(
+                        key: const ValueKey('deep-cancel'),
+                        label: l('إلغاء التشغيل', 'Cancel run'),
+                        showLabel: true,
+                        onPressed: _state == _Run.cancelling ? null : _cancel,
+                      )
+                    else
+                      PreviewAction(
+                        key: const ValueKey('deep-run'),
+                        label: l('تشغيل المحاكاة', 'Run simulation'),
+                        showLabel: true,
+                        icon: Icons.play_arrow,
+                        onPressed: admission == null &&
+                                requested != null &&
+                                count != null
+                            ? () => unawaited(_run(requested, count))
+                            : null,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DateRange extends StatelessWidget {
+  const _DateRange({required this.start, required this.end, required this.ink});
+  final String start, end;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(start,
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: ink, fontSize: 12)),
+            Text(end,
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: ink, fontSize: 12)),
+          ],
+        ),
+      );
+}

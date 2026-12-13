@@ -1,0 +1,152 @@
+import contextlib
+from hashlib import sha256
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+
+from history_engine.store import (BUCKET_ROWS, DB_BYTES, PAGE_BYTES, Candle, HistoryError,
+                                  HistoryStore, SeriesKey)
+
+
+STEP = 60000
+KEY = SeriesKey("binance","BTCUSDT",STEP)
+
+def rows(start,stop):
+    return (Candle(i*STEP,(i+1)*STEP,"0.0000000000012345","0.0000000000012347",
+                   "0.0000000000012344","0.0000000000012346","0.123456789012345678901")
+            for i in range(start,stop))
+
+def pin(string):
+    return sha256(string.encode()).hexdigest()
+
+
+class HistoryStoreTests(TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name)/"history.db"
+        self.store = HistoryStore(self.path)
+        self.addCleanup(self.store.close)
+
+    def add(self,start,stop,edition="sample",*,allow_gaps=False,key=KEY):
+        return self.store.ingest(key,rows(start,stop),provenance_id=edition,
+                                 sha256=pin(edition),allow_gaps=allow_gaps)
+
+    def test_exact_precision_series_identity_and_causal_exclusive_paging(self):
+        self.assertEqual(self.add(0,350).inserted,350)
+        other = SeriesKey("ctrader","XAUUSD",STEP,"broker-one")
+        self.add(0,20,key=other)
+        self.assertFalse(self.store.read_page(SeriesKey("ctrader","XAUUSD",STEP,"broker-two")).rows)
+        self.assertEqual(len(self.store.read_page(other).rows),20)
+        page = self.store.read_page(KEY,limit=128,closed_at_ms=299*STEP+1)
+        self.assertEqual(page.rows,tuple(rows(171,299)))
+        self.assertEqual(page.next_before_open_ms,171*STEP)
+        self.assertTrue(all(row.end_ms <= 299*STEP+1 for row in page.rows))
+        older = self.store.read_page(KEY,before_open_ms=page.next_before_open_ms)
+        self.assertEqual(older.rows,tuple(rows(43,171)))
+        oldest = self.store.read_page(KEY,before_open_ms=older.next_before_open_ms)
+        self.assertEqual(oldest.rows,tuple(rows(0,43)))
+        self.assertIsNone(oldest.next_before_open_ms)
+        self.assertFalse(oldest.has_more)
+        with contextlib.closing(self.store.iter_rows(KEY,from_open_ms=153*STEP,
+                                                    before_open_ms=155*STEP,
+                                                    closed_at_ms=154*STEP)) as it:
+            self.assertEqual(tuple(it),tuple(rows(153,154)))
+        self.assertFalse(self.store.read_page(KEY,closed_at_ms=STEP-1).rows)
+
+    def test_matching_overlap_is_idempotent_and_changed_editions_rejected(self):
+        self.add(120,200,"monthly")
+        self.assertEqual(self.add(100,140,"daily")[:2],(20,20))
+        self.assertEqual(self.add(120,130,"monthly")[:2],(0,10))
+        with self.assertRaisesRegex(HistoryError,"edition_changed"):
+            self.store.ingest(KEY,rows(199,220),provenance_id="monthly",sha256=pin("modified"))
+        with self.assertRaisesRegex(HistoryError,"conflicting_candle"):
+            poisoned = tuple(rows(197,199))+(next(rows(199,200))._replace(volume="5"),)+tuple(rows(200,220))
+            self.store.ingest(KEY,poisoned,provenance_id="new-day",sha256=pin("new-day"))
+        self.assertEqual(tuple(self.store.iter_rows(KEY)),tuple(rows(100,200)))
+        self.assertEqual(self.add(200,220,"new-day").inserted,20)
+
+    def test_cross_partition_ingest_conflict_rolls_back_already_written_partitions(self):
+        self.add(128,150,"seed")
+        bad = (*rows(110,128),next(rows(128,129))._replace(volume="2"))
+        with self.assertRaisesRegex(HistoryError,"conflicting_candle"):
+            self.store.ingest(KEY,bad,provenance_id="conflict",sha256=pin("conflict"))
+        self.assertEqual(tuple(self.store.iter_rows(KEY)),tuple(rows(128,150)))
+        self.assertEqual(self.store.ingest(KEY,rows(110,129),provenance_id="conflict",
+                                          sha256=pin("different")).inserted,18)
+
+    def test_discontinuity_must_be_explicit_is_not_filled_and_can_later_close(self):
+        self.add(0,4)
+        with self.assertRaisesRegex(HistoryError,"gap_not_acknowledged"):
+            self.add(6,9,"gap")
+        self.assertEqual(tuple(self.store.iter_rows(KEY)),tuple(rows(0,4)))
+        result = self.add(6,9,"gap",allow_gaps=True)
+        self.assertEqual((result.gap_count,result.gaps),(1,((4*STEP,6*STEP),)))
+        self.assertEqual(tuple(self.store.iter_rows(KEY)),(*rows(0,4),*rows(6,9)))
+        self.assertEqual(self.add(4,6,"repair").gaps,())
+        self.assertEqual(tuple(self.store.iter_rows(KEY)),tuple(rows(0,9)))
+
+    def test_validation_limit_alignment_and_no_loss_to_rounding(self):
+        for provider,symbol,frame,venue in (("Binance","BTCUSDT",STEP,"spot"),
+                                             ("binance","btcUSDT",STEP,"spot"),
+                                             ("ctrader","XAUUSD",STEP,"spot"),
+                                             ("binance","BTCUSDT",STEP+1,"spot")):
+            with self.assertRaises(HistoryError):
+                SeriesKey(provider,symbol,frame,venue)
+        original = next(rows(0,1))
+        cases = [original._replace(open="01"),original._replace(open="1e-12"),
+                 original._replace(open="1.0"),original._replace(high=original.low),
+                 original._replace(volume="-1"),original._replace(volume=True),
+                 original._replace(end_ms=STEP-1),original._replace(open_ms=True)]
+        for bad in cases:
+            with self.assertRaises(HistoryError):
+                self.store.ingest(KEY,[bad],provenance_id="bad",sha256=pin("bad"))
+        for bad in ([original,original],rows(0,1001)):
+            with self.assertRaises(HistoryError):
+                self.store.ingest(KEY,bad,provenance_id="bad",sha256=pin("bad"))
+        with self.assertRaisesRegex(HistoryError,"page_limit"):
+            self.store.read_page(KEY,limit=129)
+        self.assertFalse(self.store.read_page(KEY).rows)
+        self.assertEqual(self.store._conn.execute("PRAGMA max_page_count").fetchone()[0],
+                         DB_BYTES//PAGE_BYTES)
+        self.assertEqual(self.path.stat().st_mode & 0o777,0o600)
+
+    def test_indexed_reads_do_not_touch_an_unrelated_corrupt_partition(self):
+        self.add(0,BUCKET_ROWS*3)
+        with sqlite3.connect(self.path) as db:
+            db.execute("UPDATE partitions SET payload=X'00' WHERE bucket=0")
+        self.assertEqual(self.store.read_page(KEY,limit=2).rows,tuple(rows(BUCKET_ROWS*3-2,BUCKET_ROWS*3)))
+        with self.assertRaisesRegex(HistoryError,"partition_digest"):
+            self.store.read_page(KEY,before_open_ms=BUCKET_ROWS*STEP,limit=1)
+
+    def test_reopen_private_store_and_reject_external_symlink(self):
+        self.add(0,9)
+        with HistoryStore(self.path) as second:
+            self.assertEqual(second.read_page(KEY).rows,tuple(rows(0,9)))
+        link = self.path.with_name("redirect")
+        link.symlink_to(self.path)
+        with self.assertRaisesRegex(HistoryError,"permissions"):
+            HistoryStore(link)
+
+    def test_complete_edition_cannot_skip_partial_or_lost_coverage(self):
+        from history_engine.store import update_row_digest
+        self.add(0,128,"monthly")
+        check = sha256()
+        for row in rows(0,200):
+            update_row_digest(check,row)
+        options = dict(first_open_ms=0,end_ms=200*STEP,row_count=200,row_sha256=check.hexdigest())
+        self.assertIsNone(self.store.part_digest(KEY,"monthly"))
+        with self.assertRaisesRegex(HistoryError,"coverage_changed"):
+            self.store.complete_part(KEY,"monthly",pin("monthly"),**options)
+        self.assertIsNone(self.store.part_digest(KEY,"monthly"))
+        self.add(128,200,"monthly")
+        with self.assertRaisesRegex(HistoryError,"coverage_changed"):
+            self.store.complete_part(KEY,"monthly",pin("monthly"),**dict(options,row_sha256=pin("edited")))
+        self.store.complete_part(KEY,"monthly",pin("monthly"),**options)
+        self.store.complete_part(KEY,"monthly",pin("monthly"),**options)
+        self.assertEqual(self.store.part_digest(KEY,"monthly"),pin("monthly"))
+        with sqlite3.connect(self.path) as db:
+            db.execute("DELETE FROM partitions WHERE bucket=1")
+        with self.assertRaisesRegex(HistoryError,"coverage_changed"):
+            self.store.part_digest(KEY,"monthly")

@@ -1,0 +1,131 @@
+"""Orchestrate bounded archive resume and exact-range local Pine evaluation."""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from hashlib import sha256
+from itertools import islice
+
+from runtime_probe.contract import MAX_ROWS
+
+from .backtest import BacktestScope, run_backtest
+from .binance_archive import BinanceArchiveKey, INTERVAL_MS, download_binance_archive
+from .store import Candle, SeriesKey, update_row_digest
+
+# Small transfer pages aren't an increase to the Preview or native limits.
+WRITE_BATCH = 256
+
+
+class HistoryJobCancelled(RuntimeError):
+    pass
+
+
+def _check(cancelled):
+    if cancelled is not None and cancelled():
+        raise HistoryJobCancelled("historical archive job was cancelled")
+
+
+@dataclass(frozen=True, slots=True)
+class ArchiveJobReceipt:
+    published: tuple[str, ...]
+    resumed: tuple[str, ...]
+    newly_verified_rows: int
+
+
+def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
+                          cancelled=None, downloader=download_binance_archive):
+    """Resume at immutable provider partition boundaries.
+
+    The journal is the same verified store. Killing the worker mid-part never
+    marks that part complete. The next run re-verifies that part from the
+    source and resumes by replaying idempotent exact-overlap insertions. No
+    Range-resuming unauthenticated temporary bytes or mixing providers.
+    """
+    if key.provider != "binance" or key.venue != "spot":
+        raise ValueError("Binance archive cannot populate another source")
+    interval = next((name for name, span in INTERVAL_MS.items()
+                     if span == key.timeframe_ms), None)
+    if interval is None:
+        raise ValueError("series interval has no supported Binance archive")
+    now = datetime.now(timezone.utc)
+    published, resumed, processed = [], [], 0
+    seen = set()
+    for period in periods:
+        _check(cancelled)
+        archive_key = BinanceArchiveKey(key.symbol, interval, bucket, period)
+        archive_key.require_closed(now)
+        part_id = archive_key.provenance_id
+        if part_id in seen or len(seen) >= 3660:
+            raise ValueError("duplicate or oversized historical job plan")
+        seen.add(part_id)
+        expected = (pins or {}).get(period)
+        digest = store.part_digest(key, part_id)
+        if digest is not None:
+            if expected is not None and expected != digest:
+                raise ValueError("committed archive edition differs from expected SHA-256")
+            resumed.append(part_id)
+            continue
+        with downloader(archive_key, expected_sha256=expected, now=now,
+                        check_cancelled=lambda: _check(cancelled)) as archive:
+            if archive.key != archive_key:
+                raise ValueError("downloaded archive is not the requested source")
+            if expected is not None and archive.sha256 != expected:
+                raise ValueError("downloaded archive edition differs from expected SHA-256")
+            cursor = iter(archive.iter_rows(check_cancelled=lambda: _check(cancelled)))
+            count = 0
+            first = end = None
+            checksum = sha256()
+            while True:
+                _check(cancelled)
+                batch = tuple(Candle(*row) for row in islice(cursor, WRITE_BATCH))
+                if not batch:
+                    break
+                _check(cancelled)
+                if first is None:
+                    first = batch[0].open_ms
+                end = batch[-1].end_ms
+                for row in batch:
+                    update_row_digest(checksum, row)
+                store.ingest(key, batch, provenance_id=part_id,
+                             sha256=archive.sha256, allow_gaps=True)
+                count += len(batch)
+            if not count or archive.row_count != count:
+                raise ValueError("archive row receipt does not match persisted stream")
+            _check(cancelled)
+            store.complete_part(key, part_id, archive.sha256, first_open_ms=first,
+                                end_ms=end, row_count=count, row_sha256=checksum.hexdigest())
+            processed += count
+            published.append(part_id)
+    return ArchiveJobReceipt(tuple(published), tuple(resumed), processed)
+
+
+@dataclass(frozen=True, slots=True)
+class IndexedBacktestResult:
+    series: SeriesKey
+    receipt: object
+
+
+def backtest_indexed(store, key, source, *, start_ms, end_ms, closed_at_ms,
+                     inputs=None, symbol_mintick=None, cancelled=None):
+    """One Pine and broker state, one pinned input stream, no visible-chart dependency.
+
+    The current native execution gate remains in place. Temporary storage
+    can hold more candles than the strategy job is allowed to execute.
+    """
+    scope = BacktestScope(key.provider, key.symbol, key.timeframe_ms, start_ms,
+                          end_ms, closed_at_ms, MAX_ROWS, symbol_mintick)
+    scope.expected_bars()  # Reject before the history is opened or evaluated.
+    if key.provider != "binance" or key.venue != "spot":
+        raise ValueError("Deep Backtesting requires an audited market-session calendar")
+    rows = iter(store.iter_rows(key, from_open_ms=start_ms, before_open_ms=end_ms,
+                               closed_at_ms=end_ms))
+    def chunks():
+        while page := tuple(islice(rows, WRITE_BATCH)):
+            yield page
+    try:
+        receipt = run_backtest(source, scope, chunks(), inputs=inputs, cancelled=cancelled)
+    finally:
+        close = getattr(rows, "close", None)
+        if close is not None:
+            close()
+    return IndexedBacktestResult(key, receipt)

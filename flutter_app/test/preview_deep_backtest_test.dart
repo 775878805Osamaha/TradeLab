@@ -1,0 +1,223 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_strategy_results.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_deep_backtest.dart';
+
+Finder k(String value) => find.byKey(ValueKey(value));
+
+PreviewDeepCoverage mounted({int budget = 1000}) => PreviewDeepCoverage(
+      symbol: 'BINANCE:BTCUSDT',
+      timeframe: '1D',
+      firstUtc: DateTime.utc(2025, 3, 31),
+      endUtc: DateTime.utc(2026, 3, 31),
+      interval: const Duration(days: 1),
+      candles: 365,
+      maxRunBars: budget,
+    );
+
+class _Driver implements PreviewDeepDriver {
+  _Driver(this.coverage);
+  @override
+  final PreviewDeepCoverage coverage;
+  late PreviewDeepWindow request;
+  late PreviewDeepCancellation cancellation;
+  late ValueChanged<int> processed;
+  final result = Completer<PreviewDeepReceipt>();
+  int starts = 0;
+
+  @override
+  Future<PreviewDeepReceipt> run(
+    PreviewDeepWindow window, {
+    required PreviewDeepCancellation cancellation,
+    required ValueChanged<int> onProcessed,
+  }) {
+    request = window;
+    this.cancellation = cancellation;
+    processed = onProcessed;
+    starts++;
+    return result.future;
+  }
+
+  void finish({int? bars}) => result.complete(
+        PreviewDeepReceipt(
+          window: request,
+          processed: bars ?? coverage.barsIn(request)!,
+          sha256: 'a' * 64,
+        ),
+      );
+}
+
+Future<void> pump(
+  WidgetTester tester, {
+  PreviewDeepDriver? driver,
+  ValueChanged<PreviewDeepReceipt>? onVerified,
+}) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(420, 1050);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+  await tester.pumpWidget(MaterialApp(
+    theme: preview34Theme(Brightness.light),
+    home: PreviewDeepBacktest(driver: driver, onVerified: onVerified),
+  ));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  test('UTC preserves month ends and rejects out-of-coverage or invalid dates',
+      () {
+    final c = mounted();
+    final month = c.forPeriod(PreviewDeepPeriod.oneMonth)!;
+    expect(month.start, DateTime.utc(2026, 2, 28));
+    expect(c.barsIn(month), 31);
+    expect(c.barsIn(c.forPeriod(PreviewDeepPeriod.oneYear)!), 365);
+    expect(c.barsIn(c.forPeriod(PreviewDeepPeriod.tenYears)!), isNull);
+    expect(c.barsIn(c.forPeriod(PreviewDeepPeriod.all)!), 365);
+    expect(previewDeepUtcDay('2024-02-29'), DateTime.utc(2024, 2, 29));
+    expect(previewDeepUtcDay('2025-02-29'), isNull);
+    expect(
+      c.forPeriod(PreviewDeepPeriod.custom,
+          from: '2026-01-01', until: '2025-01-01'),
+      isNull,
+    );
+    expect(
+      () => PreviewDeepCoverage(
+        symbol: 'X',
+        timeframe: '1D',
+        firstUtc: DateTime.utc(2026, 1, 1),
+        endUtc: DateTime.utc(2026, 1, 3),
+        interval: const Duration(days: 1),
+        candles: 1,
+        maxRunBars: 10,
+      ),
+      throwsFormatException,
+    );
+  });
+
+  testWidgets('Strategy Tester opens honest no-archive route', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: const Scaffold(body: Preview34StrategyResults(lanes: [])),
+    ));
+    await tester.tap(k('strategy-deep-backtest'));
+    await tester.pumpAndSettle();
+    expect(find.text('Deep Backtesting'), findsOneWidget);
+    expect(find.textContaining('No verified local archive is mounted'),
+        findsOneWidget);
+    expect(tester.widget<PreviewAction>(k('deep-run')).onPressed, isNull);
+  });
+
+  testWidgets('unsupported horizon and budget do not dispatch; custom UTC does',
+      (tester) async {
+    final driver = _Driver(mounted(budget: 50));
+    final receipts = <PreviewDeepReceipt>[];
+    await pump(tester, driver: driver, onVerified: receipts.add);
+    expect(find.textContaining('Closed candles: 365'), findsOneWidget);
+    expect(find.textContaining('exceeds the run budget'), findsOneWidget);
+    expect(tester.widget<PreviewAction>(k('deep-run')).onPressed, isNull);
+    await tester.tap(k('deep-period-tenYears'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('outside coverage'), findsOneWidget);
+    expect(driver.starts, 0);
+    await tester.tap(k('deep-period-custom'));
+    await tester.pumpAndSettle();
+    await tester.enterText(k('deep-custom-start'), '2026-02-28');
+    await tester.enterText(k('deep-custom-end'), '2026-03-02');
+    await tester.pumpAndSettle();
+    expect(tester.widget<PreviewAction>(k('deep-run')).onPressed, isNotNull);
+    await tester.tap(k('deep-run'));
+    await tester.pumpAndSettle();
+    expect(driver.request,
+        (start: DateTime.utc(2026, 2, 28), end: DateTime.utc(2026, 3, 2)));
+    driver.processed(1);
+    await tester.pumpAndSettle();
+    expect(find.text('Processed: 1 / 2'), findsOneWidget);
+    driver.finish();
+    await tester.pumpAndSettle();
+    expect(find.text('Completed with a verified receipt'), findsOneWidget);
+    expect(receipts.single.processed, 2);
+  });
+
+  testWidgets('cancellation waits and drops late terminal reports',
+      (tester) async {
+    final driver = _Driver(mounted());
+    final receipts = <PreviewDeepReceipt>[];
+    await pump(tester, driver: driver, onVerified: receipts.add);
+    await tester.tap(k('deep-run'));
+    await tester.pumpAndSettle();
+    driver.processed(3);
+    await tester.tap(k('deep-cancel'));
+    await tester.pumpAndSettle();
+    expect(driver.cancellation.requested, true);
+    expect(find.textContaining('waiting for engine'), findsOneWidget);
+    expect(receipts, isEmpty);
+    driver.finish();
+    await tester.pumpAndSettle();
+    expect(find.text('Canceled; no report published'), findsOneWidget);
+    expect(receipts, isEmpty);
+  });
+
+  testWidgets('a replaced archive cancels before another worker can start',
+      (tester) async {
+    final first = _Driver(mounted());
+    final second = _Driver(mounted());
+    final visible = ValueNotifier<PreviewDeepDriver>(first);
+    final receipts = <PreviewDeepReceipt>[];
+    addTearDown(visible.dispose);
+    await tester.pumpWidget(MaterialApp(
+      home: ValueListenableBuilder(
+        valueListenable: visible,
+        builder: (context, driver, _) => PreviewDeepBacktest(
+          driver: driver,
+          onVerified: receipts.add,
+        ),
+      ),
+    ));
+    await tester.tap(k('deep-run'));
+    await tester.pumpAndSettle();
+    visible.value = second;
+    await tester.pumpAndSettle();
+    expect(first.cancellation.requested, isTrue);
+    expect(k('deep-run'), findsNothing);
+    expect(second.starts, 0);
+    first.finish();
+    await tester.pumpAndSettle();
+    expect(receipts, isEmpty);
+    await tester.tap(k('deep-run'));
+    await tester.pumpAndSettle();
+    expect(second.starts, 1);
+    second.finish();
+    await tester.pumpAndSettle();
+    expect(receipts, hasLength(1));
+  });
+
+  testWidgets('runtime budget failure is not a partial report', (tester) async {
+    final driver = _Driver(mounted());
+    final receipts = <PreviewDeepReceipt>[];
+    await pump(tester, driver: driver, onVerified: receipts.add);
+    await tester.tap(k('deep-run'));
+    driver.processed(7);
+    driver.result
+        .completeError(const PreviewDeepFailure(PreviewDeepFailureKind.budget));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Resource budget exceeded'), findsOneWidget);
+    expect(find.text('Processed: 7 / 365'), findsOneWidget);
+    expect(receipts, isEmpty);
+  });
+
+  testWidgets('incomplete terminal count and corrupt progress fail closed',
+      (tester) async {
+    final driver = _Driver(mounted());
+    final receipts = <PreviewDeepReceipt>[];
+    await pump(tester, driver: driver, onVerified: receipts.add);
+    await tester.tap(k('deep-run'));
+    driver.processed(366);
+    expect(driver.cancellation.requested, true);
+    driver.finish(bars: 364);
+    await tester.pumpAndSettle();
+    expect(find.text('Run failed; no report published'), findsOneWidget);
+    expect(receipts, isEmpty);
+  });
+}

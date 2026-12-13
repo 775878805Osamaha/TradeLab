@@ -1,0 +1,187 @@
+"""Bounded, candle-only Deep Replay above a selected read-only history source.
+
+A UTC cutoff is a *closed-candle* boundary, not a license to mint a candle
+or recompute a Pine script on a partial window. Script-state restoration stays
+in the authenticated PineReplaySession and is intentionally not inferred here.
+"""
+from dataclasses import dataclass, field
+from itertools import islice
+from typing import Any, Callable
+
+
+_MAX_VISIBLE_ROWS = 128
+_MAX_UTC_MS = 253_402_300_799_999  # Last ms of year 9999.
+
+
+class DeepReplayError(ValueError):
+    """Closed public reasons; never include raw history, paths or exceptions."""
+
+
+class DeepReplayCancelled(DeepReplayError):
+    pass
+
+
+def _time(value: int) -> int:
+    if type(value) is not int or not 0 <= value <= _MAX_UTC_MS:
+        raise DeepReplayError("invalid Replay UTC boundary")
+    return value
+
+
+def _poll(cancelled: Callable[[], bool] | None) -> None:
+    if cancelled is not None and cancelled():
+        raise DeepReplayCancelled("Replay lookup cancelled")
+
+
+@dataclass(frozen=True, slots=True)
+class DeepReplayWindow:
+    requested_close_ms: int
+    causal_cutoff_ms: int
+    last_confirmed_close_ms: int | None
+    # Tuples contain only validated source candles in the declared UTC prefix.
+    rows: tuple[Any, ...]
+    next_before_open_ms: int | None
+    has_more_before: bool
+    _context: object = field(repr=False, compare=False)
+
+    @property
+    def exact_close(self) -> bool:
+        return self.last_confirmed_close_ms == self.requested_close_ms
+
+    @property
+    def outside_sealed_coverage(self) -> bool:
+        return self.requested_close_ms != self.causal_cutoff_ms
+
+
+class DeepReplayTimeline:
+    """Keeps neither a full price prefix nor a timestamp array in memory.
+
+    Constructed by the trusted host with one immutable SeriesKey and the
+    admitted upper close boundary. Never accept a pathname, credential, source
+    override, or app-supplied graph checkpoint from the Replay request.
+    """
+
+    __slots__ = ("_store", "_key", "_covered_through", "_context")
+
+    def __init__(self, store, key, *, covered_through_ms: int):
+        self._store = store
+        self._key = key
+        self._covered_through = _time(covered_through_ms)
+        self._context = object()
+
+    def seek(
+        self,
+        close_ms: int,
+        *,
+        limit: int = 128,
+        before_open_ms: int | None = None,
+        cancelled: Callable[[], bool] | None = None,
+    ) -> DeepReplayWindow:
+        """Return a bounded latest confirmed window, or an older exclusive page."""
+        requested = _time(close_ms)
+        cutoff = min(requested, self._covered_through)
+        if type(limit) is not int or not 1 <= limit <= _MAX_VISIBLE_ROWS:
+            raise DeepReplayError("invalid Replay visible page size")
+        if before_open_ms is not None:
+            _time(before_open_ms)
+            if before_open_ms > cutoff:
+                raise DeepReplayError("Replay page cursor exceeds causal cutoff")
+        _poll(cancelled)
+        try:
+            page = self._store.read_page(
+                self._key, before_open_ms=before_open_ms,
+                limit=limit, closed_at_ms=cutoff,
+            )
+            rows = tuple(islice(page.rows, limit + 1))
+            has_more, following = page.has_more, page.next_before_open_ms
+        except DeepReplayCancelled:
+            raise
+        except Exception:
+            raise DeepReplayError("authoritative history page unavailable") from None
+        _poll(cancelled)
+        if len(rows) > limit or type(has_more) is not bool:
+            raise DeepReplayError("invalid Replay page bounds")
+        latest = None
+        first_open = None
+        for row in rows:
+            opened, closed = self._bounds(row)
+            if (closed > cutoff or (before_open_ms is not None and opened >= before_open_ms)
+                    or (latest is not None and opened < latest)):
+                raise DeepReplayError("Replay page failed closed-prefix validation")
+            if first_open is None:
+                first_open = opened
+            latest = closed
+        if has_more and (not rows or type(following) is not int or following != first_open):
+            raise DeepReplayError("invalid exclusive Replay paging cursor")
+        # A store may provide the oldest-row cursor on its final page; never
+        # expose a misleading continuation to callers if there is no next page.
+        if not has_more and following is not None and (
+                type(following) is not int or following != first_open):
+            raise DeepReplayError("invalid exclusive Replay paging cursor")
+        return DeepReplayWindow(
+            requested, cutoff, latest, rows, following if has_more else None, has_more,
+            self._context,
+        )
+
+    def previous(self, current: DeepReplayWindow, **options) -> DeepReplayWindow:
+        """Rewind one real revealed bar, not one nominal interval in a gap."""
+        self._check_context(current)
+        if not current.rows:
+            raise DeepReplayError("no prior revealed Replay position")
+        opened, closed = self._bounds(current.rows[-1])
+        if closed != current.last_confirmed_close_ms or closed > self._covered_through:
+            raise DeepReplayError("invalid Replay rewind position")
+        return self.seek(opened, **options)
+
+    def next(self, current: DeepReplayWindow, *, limit=128, cancelled=None):
+        """Reveal exactly the following source candle, if covered; no fabricated bars."""
+        self._check_context(current)
+        if not current.rows:
+            raise DeepReplayError("choose a confirmed Replay start before advancing")
+        _opened, closed = self._bounds(current.rows[-1])
+        if closed != current.last_confirmed_close_ms or closed > self._covered_through:
+            raise DeepReplayError("invalid Replay advance position")
+        if closed == self._covered_through:
+            return None
+        _poll(cancelled)
+        try:
+            iterator = iter(self._store.iter_rows(
+                self._key,
+                from_open_ms=closed,
+                before_open_ms=None,
+                closed_at_ms=self._covered_through,
+            ))
+            try:
+                candidate = next(iterator, None)
+            finally:
+                close_iterator = getattr(iterator, "close", None)
+                if close_iterator is not None:
+                    close_iterator()
+        except DeepReplayCancelled:
+            raise
+        except Exception:
+            raise DeepReplayError("authoritative history page unavailable") from None
+        _poll(cancelled)
+        if candidate is None:
+            return None
+        opened, next_close = self._bounds(candidate)
+        if opened < closed or next_close > self._covered_through:
+            raise DeepReplayError("Replay step failed closed-prefix validation")
+        window = self.seek(next_close, limit=limit, cancelled=cancelled)
+        # A new import must not splice a different candle into an in-flight step.
+        if not window.exact_close or window.rows[-1] != candidate:
+            raise DeepReplayError("history changed during Replay step")
+        return window
+
+    def _check_context(self, current: DeepReplayWindow) -> None:
+        if type(current) is not DeepReplayWindow or current._context is not self._context:
+            raise DeepReplayError("Replay position belongs to another session")
+
+    @staticmethod
+    def _bounds(row) -> tuple[int, int]:
+        try:
+            opened, closed = _time(row.open_ms), _time(row.end_ms)
+        except Exception:
+            raise DeepReplayError("invalid Replay candle boundary") from None
+        if closed <= opened:
+            raise DeepReplayError("invalid Replay candle boundary")
+        return opened, closed

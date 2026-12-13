@@ -430,6 +430,33 @@ class PineReplaySession:
         seeds, rows = self._checkpoints[anchor]
         return anchor, tuple((key, _fork_engine(engine)) for key, engine in seeds), rows, anchor, ("memory", rejected)
 
+    def cursor_at_closed_utc(self, cutoff_ms):
+        """Latest admitted bar whose actual close is not after cutoff.
+
+        Search the already frozen series directly, without duplicating the
+        timestamp vector or using an interval approximation through gaps.
+        """
+        if type(cutoff_ms) is not int or not 0 <= cutoff_ms <= 253_402_300_799_999:
+            raise PineError("invalid Replay UTC boundary")
+        left, right = 0, len(self._bars)
+        while left < right:
+            middle = (left + right) // 2
+            if self._bars[middle].time_close <= cutoff_ms:
+                left = middle + 1
+            else:
+                right = middle
+        return left
+
+    def seek_at_closed_utc(self, cutoff_ms, *, cancelled=None, validate_result=None):
+        """Use the existing authenticated checkpoint path for this UTC cutoff.
+
+        The session must have been opened with the exact bounded causal inputs.
+        Neither passing a timestamp nor finding an older chart page authorizes
+        replaying Pine with missing warm-up or companion state.
+        """
+        target = self.cursor_at_closed_utc(cutoff_ms)
+        return self.seek(target, cancelled=cancelled, validate_result=validate_result)
+
     def seek(self, target, *, cancelled=None, validate_result=None):
         """Commit cursor, output, and admitted checkpoints only after result validation."""
         if type(target) is not int or not 0 <= target <= self.length:

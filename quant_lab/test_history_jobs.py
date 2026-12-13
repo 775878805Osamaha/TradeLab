@@ -1,0 +1,93 @@
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+from history_engine.backtest import BacktestError
+from history_engine.jobs import HistoryJobCancelled, backtest_indexed, sync_binance_archives
+from history_engine.store import Candle, HistoryStore, SeriesKey
+from runtime_probe.contract import MAX_ROWS
+
+
+START = int(datetime(2025, 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+FRAME = 60000
+PIN = "a" * 64
+TEST = """//@version=6
+strategy("Continuity witness", initial_capital=10000, process_orders_on_close=true)
+var int count = 0
+count += 1
+if count == 255
+    strategy.entry("L", strategy.long)
+if count == 300
+    strategy.close("L")
+plot(count)
+"""
+
+
+class HistoryJobsTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.store = HistoryStore(Path(temp.name) / "history.sqlite")
+        self.addCleanup(self.store.close)
+        self.key = SeriesKey("binance", "BTCUSDT", FRAME)
+        self.rows = tuple(
+            Candle(START+i*FRAME, START+(i+1)*FRAME, "100", "104", "98",
+                   str(100+i%4), "1.00000000001")
+            for i in range(600))
+        self.network = []
+
+    @contextmanager
+    def download(self, key, **_):
+        self.network.append(key.provenance_id)
+        yield SimpleNamespace(key=key, sha256=PIN, row_count=len(self.rows),
+                              iter_rows=lambda **_: iter(self.rows))
+
+    def test_cancel_then_resume_reverifies_partial_and_skips_only_finished(self):
+        original = self.store.ingest
+        ingested = 0
+        def record(*args, **kwargs):
+            nonlocal ingested
+            receipt = original(*args, **kwargs)
+            ingested += receipt.inserted
+            return receipt
+        self.store.ingest = record
+        with self.assertRaises(HistoryJobCancelled):
+            sync_binance_archives(self.store, self.key, ["2025-01"],
+                                  downloader=self.download, cancelled=lambda: ingested >= 256)
+        self.assertEqual(ingested, 256)
+        self.assertIsNone(self.store.part_digest(self.key, self.network[0]))
+        receipt = sync_binance_archives(self.store, self.key, ["2025-01"], downloader=self.download)
+        self.assertEqual(receipt.newly_verified_rows, 600)
+        self.assertEqual(ingested, 600)  # Already hashed overlap wasn't duplicated.
+        resumed = sync_binance_archives(self.store, self.key, ["2025-01"], downloader=self.download)
+        self.assertEqual(resumed.resumed, receipt.published)
+        self.assertEqual(len(self.network), 2)
+        with self.assertRaisesRegex(ValueError, "edition"):
+            sync_binance_archives(self.store, self.key, ["2025-01"], downloader=self.download,
+                                  pins={"2025-01": "b" * 64})
+
+    def test_runs_verified_range_and_keeps_broker_across_paged_rows(self):
+        sync_binance_archives(self.store, self.key, ["2025-01"], downloader=self.download)
+        end = START + 600 * FRAME
+        report = backtest_indexed(self.store, self.key, TEST, start_ms=START, end_ms=end,
+                                  closed_at_ms=end)
+        self.assertEqual(report.series, self.key)
+        self.assertEqual(report.receipt.bars, 600)
+        self.assertEqual(report.receipt.closed_trades, 1)
+        self.assertEqual(report.receipt.fills, 2)
+
+    def test_existing_native_limit_rejected_before_read(self):
+        class NoRead:
+            def iter_rows(self, *_a, **_kw):
+                raise AssertionError("must not pull candles beyond the gate")
+        end = START + (MAX_ROWS+1) * FRAME
+        with self.assertRaisesRegex(BacktestError, "approved job bar budget"):
+            backtest_indexed(NoRead(), self.key, TEST, start_ms=START, end_ms=end,
+                             closed_at_ms=end)
+
+
+if __name__ == "__main__":
+    unittest.main()
