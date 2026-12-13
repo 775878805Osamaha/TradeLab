@@ -1,0 +1,196 @@
+"""Restore real Pine state on a closed prefix of a trusted immutable archive.
+
+No chart-page warm-up, provider fetch, future rows handed to Pine, or partial
+publication. Compressed edge blocks are authenticated as a unit by SealedHistory.
+"""
+from decimal import DecimalException
+from hashlib import sha256
+from pathlib import Path
+from time import monotonic
+import json
+import math
+
+from pine_feed_context import RequestContext
+from pine_replay_checkpoint import capture, provenance, restore
+from pine_replay_checkpoint_codec import CheckpointCancelled, CheckpointError
+from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
+from pine_replay_checkpoint_store import ReplayCheckpointStore
+from pine_replay_session import ReplayCancelled
+from pine_runtime import PineRuntime
+from runtime_probe.contract import MAX_MESSAGE, MAX_ROWS, MAX_SOURCE, encode, require, to_wire
+
+from .backtest import BacktestScope, _bar, _price
+
+_REPLAY_KEY = "archive"
+_VISIBLE_ROWS = 128
+_CONTEXT_LIMIT = 4
+_CACHE_ERRORS = (OSError, ValueError, TypeError, AttributeError, RecursionError, DecimalException)
+
+
+def _json(data):
+    return json.dumps(data, ensure_ascii=True, separators=(",", ":"), sort_keys=True,
+                      allow_nan=False).encode("ascii")
+
+
+def _commitment(history, first, end, series, timeframe, source, inputs, *, cancelled):
+    # Existing engine fingerprint plus archive pin, true origin/end, source,
+    # settings and independent adapter version. No old index is reinterpreted.
+    config = [(_REPLAY_KEY, source, {
+        "inputs": inputs,
+        "statement_budget": 10_000,
+        "symbol_mintick": history.symbol_mintick,
+    })]
+    engine = provenance((), config, series, timeframe, None, cancelled=cancelled)
+    identity = [history.archive_sha256, first, end, history.timeframe_ms,
+                history.closed_at_ms, engine, sha256(Path(__file__).read_bytes()).hexdigest()]
+    return sha256(b"TradeLab sealed origin replay v1\0" + _json(identity)).hexdigest()
+
+
+def _iter_bars(lease, first, end, period, check):
+    rows = iter(lease.iter_rows(first, end))
+    opening = first
+    try:
+        while opening < end:
+            check()
+            row = next(rows, None)
+            require(row is not None, "sealed Replay data is incomplete")
+            bar = _bar(row, opening, period)
+            require(bar.time_close <= end, "sealed Replay close exceeds the cursor")
+            yield row, bar
+            opening += period
+        check()
+        require(next(rows, None) is None, "sealed Replay lease returned a future row")
+    finally:
+        close = getattr(rows, "close", None)
+        if close is not None:
+            close()
+
+
+def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelled=None):
+    """Only a trusted worker can supply the mount, cache and cancellation."""
+    begin = monotonic()
+
+    def expired():
+        return (monotonic() - begin >= history.wall_budget_seconds or
+                (cancelled is not None and cancelled()))
+
+    def check():
+        if expired():
+            raise ReplayCancelled("sealed Replay cancelled")
+
+    scope = request["scope"]
+    identity = {"provider": "binance", "venue": "spot", "symbol": history.symbol,
+                "timeframe_ms": history.timeframe_ms}
+    require(type(scope) is dict and scope.keys() == set(identity) | {"close_ms"} and
+            all(type(scope[key]) is type(value) and scope[key] == value
+                for key, value in identity.items()), "sealed Replay series not authorized")
+    target = scope["close_ms"]
+    require(type(target) is int and 0 < target <= history.closed_at_ms and
+            target % history.timeframe_ms == 0, "invalid sealed Replay close")
+    source, inputs, persist = request["source"], request["inputs"], request["persist"]
+    require(type(source) is str and 0 < len(source.encode("utf-8")) <= MAX_SOURCE,
+            "invalid Replay source")
+    require(type(inputs) is dict and len(inputs) <= 128 and all(
+        type(k) is str and 0 < len(k) <= 256 and
+        (type(v) in (str, bool, int) or type(v) is float and math.isfinite(v))
+        for k, v in inputs.items()), "invalid Replay inputs")
+    require(type(persist) is bool and (checkpoint_store is None or
+            type(checkpoint_store) in (ReplayCheckpointStore, ReplayCheckpointSegmentStore)),
+            "invalid sealed Replay checkpoint grant")
+    require(not persist or checkpoint_store is not None, "sealed Replay checkpoint store unavailable")
+    check()
+    payload = None
+    try:
+        with history.open_history(check) as lease:
+            first, end, period = lease.first_open_ms, lease.end_ms, history.timeframe_ms
+            require(type(first) is int and type(end) is int and
+                    0 <= first < target <= end <= history.closed_at_ms and first % period == end % period == 0,
+                    "sealed Replay does not cover the requested close")
+            # Scope always starts at the verified immutable archive origin;
+            # requests cannot substitute a last-128 or arbitrary warm-up cutoff.
+            model = BacktestScope("binance", history.symbol, period, first, target, end, MAX_ROWS)
+            cursor = model.expected_bars()
+            ticker, timeframe = f"BINANCE:{history.symbol}", model.pine_timeframe()
+            route = _commitment(history, first, end, ticker, timeframe, source, inputs, cancelled=expired)
+            context = RequestContext("replay", session_id=route, panel_id="sealed-archive",
+                                     chart_ticker_id=ticker)
+            def seed():
+                return ((_REPLAY_KEY, PineRuntime(
+                    source, inputs=inputs, chart_symbol=ticker, chart_timeframe=timeframe,
+                    chart_standard=True, allow_future=False, audit_strategy=True,
+                    symbol_mintick=float(_price(history.symbol_mintick)), statement_budget=10_000,
+                )),)
+            engines, rows, anchor = None, (), 0
+            if checkpoint_store is not None:
+                try:
+                    candidates = checkpoint_store.candidates(route, cursor, cancelled=expired,
+                                                             limit=_CONTEXT_LIMIT)
+                except CheckpointCancelled:
+                    raise
+                except _CACHE_ERRORS:
+                    candidates = ()
+                for saved in candidates:
+                    check()
+                    try:
+                        require(type(saved) is int and 0 < saved <= cursor, "invalid sealed Replay anchor")
+                        opening = first + (saved - 1) * period
+                        item, = _iter_bars(lease, opening, opening + period, period, check)
+                        candidate = checkpoint_store.get(route, saved, cancelled=expired)
+                        engines, rows = restore(candidate, saved, seed(), item[1], context=context,
+                                                cancelled=expired)
+                        anchor = saved
+                        break
+                    except (CheckpointCancelled, ReplayCancelled):
+                        raise
+                    except _CACHE_ERRORS:
+                        # Corrupt checkpoint is never a substitute for exact
+                        # clean-origin evaluation (nor an excuse to skip data).
+                        continue
+            if engines is None:
+                engines = seed()
+            runtime = engines[0][1]
+            for _candle, bar in _iter_bars(lease, first + anchor * period, target, period, check):
+                runtime.chart_meta["chart.right_visible_bar_time"] = bar.time
+                tick = runtime.step(bar, mode="replay", dataset_last=bar.time_close == end,
+                                    request_context=context)
+                rows = ((_REPLAY_KEY, tick, runtime.last_strategy_receipt),)
+            require(runtime.count == cursor and runtime.last_close == target and len(rows) == 1,
+                    "unverified sealed Replay state")
+            visible = [row for row, _ in _iter_bars(
+                lease, max(first, target - _VISIBLE_ROWS * period), target, period, check,
+            )]
+            frame = identity | {
+                "cursor": cursor, "close_ms": target, "archive_sha256": history.archive_sha256,
+                "source_sha256": sha256(source.encode("utf-8")).hexdigest(),
+                "rows": to_wire(visible),
+                "tick": to_wire(rows[0][1]),
+                "strategy_step": to_wire(rows[0][2]),
+            }
+            frame["frame_sha256"] = sha256(_json(frame)).hexdigest()
+            frame["checkpoint_cursor"] = anchor or None
+            frame["processed"] = cursor - anchor
+            if persist and anchor != cursor:
+                try:
+                    payload = capture(cursor, engines, rows, cancelled=expired)
+                except CheckpointCancelled:
+                    raise
+                except _CACHE_ERRORS:
+                    # A valid frame may be intrinsically too large to cache.
+                    payload = None
+            require(len(encode(frame)) <= MAX_MESSAGE, "sealed Replay frame too large")
+        # The trusted lease re-authenticates after reading, before any result
+        # or checkpoint is published. No unverified partial result escapes.
+        check()
+        if payload is not None:
+            try:
+                frame["checkpoint_saved"] = checkpoint_store.put(route, cursor, payload, cancelled=expired) > 0
+            except CheckpointCancelled:
+                raise
+            except _CACHE_ERRORS:
+                frame["checkpoint_saved"] = False
+        else:
+            frame["checkpoint_saved"] = anchor == cursor
+        check()
+        return {"sealed_frame": frame}
+    except CheckpointCancelled as exc:
+        raise ReplayCancelled("sealed Replay cancelled") from exc

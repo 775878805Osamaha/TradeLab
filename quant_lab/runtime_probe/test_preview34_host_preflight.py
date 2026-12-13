@@ -32,6 +32,9 @@ class HostPreflightTests(unittest.TestCase):
         for name in gate._HOST_SOURCES:
             source = gate._REPO / "flutter_app/tool/engineering_preview" / name
             (self.kotlin / name).write_bytes(source.read_bytes())
+        self.java = self.root / "src/main/java/com/example/tradelab_flutter/PreviewHistoryAdmission.java"
+        self.java.parent.mkdir(parents=True)
+        self.java.write_bytes((gate._REPO / "flutter_app/tool/engineering_preview" / self.java.name).read_bytes())
         self._make_zip()
 
     def _make_zip(self, extra=(), exclude=(), replaced=()):
@@ -100,6 +103,15 @@ class HostPreflightTests(unittest.TestCase):
         self._make_zip(exclude=[gate._STDLIB+"os.py"])
         with self.assertRaisesRegex(ValueError, "standard library"):
             gate.audit(self.root)
+
+    def test_reject_unapproved_history_importer_or_trust_anchor(self):
+        self.java.write_bytes(self.java.read_bytes() + b"// changed")
+        with self.assertRaisesRegex(ValueError, "host source differs"):
+            gate._host_sources(self.root)
+        self.java.write_bytes((gate._REPO / "flutter_app/tool/engineering_preview" / self.java.name).read_bytes())
+        (self.assets / "tl_history_owner_spki.der").write_bytes(b"unapproved")
+        with self.assertRaisesRegex(ValueError, "unexpected Preview history trust anchor"):
+            gate._host_sources(self.root)
 
     def test_reject_modified_worker_or_extra_activity(self):
         path = self.kotlin / "PreviewFullReplayService.kt"

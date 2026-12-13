@@ -129,6 +129,61 @@ void main() {
         DateTime.utc(2026, 12, 13, 13, 40).millisecondsSinceEpoch);
   });
 
+  testWidgets('calendar and clock set a draft without loading a candle',
+      (tester) async {
+    Preview34HistoryTarget? selected;
+    await tester.binding.setSurfaceSize(const Size(360, 540));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+      builder: (context) => TextButton(
+        child: const Text('Open calendar'),
+        onPressed: () async => selected = await showPreview34HistoryJump(
+            context,
+            interval: '5m',
+            clock: clock),
+      ),
+    ))));
+    await tester.tap(find.text('Open calendar'));
+    await tester.pumpAndSettle();
+    Finder by(String value) => find.byKey(ValueKey(value));
+
+    await tester.tap(by('preview34-history-calendar'));
+    await tester.pumpAndSettle();
+    final future = by('preview34-calendar-day-2026-12-14');
+    expect(tester.widget<PreviewAction>(future).onPressed, isNull);
+    await tester.tap(by('preview34-calendar-month--1'));
+    await tester.pumpAndSettle();
+    expect(find.text('November 2026'), findsOneWidget);
+    final day = by('preview34-calendar-day-2026-11-21');
+    await tester.ensureVisible(day);
+    await tester.tap(day);
+    await tester.pumpAndSettle();
+    expect(selected, isNull);
+    expect(find.text('2026-11-21 13:35 UTC · 5m'), findsOneWidget);
+
+    await tester.tap(by('preview34-history-choose-time'));
+    await tester.pumpAndSettle();
+    await tester.enterText(by('preview34-history-calendar-hour'), '12');
+    await tester.enterText(by('preview34-history-calendar-minute'), '61');
+    await tester.tap(by('preview34-history-calendar-time-accept'));
+    await tester.pumpAndSettle();
+    expect(
+        find.text('Enter a valid time for a closed candle.'), findsOneWidget);
+    await tester.enterText(by('preview34-history-calendar-minute'), '17');
+    await tester.tap(by('preview34-history-calendar-time-accept'));
+    await tester.pumpAndSettle();
+    expect(selected, isNull);
+    expect(find.text('2026-11-21 12:15 UTC · 5m'), findsOneWidget);
+    await tester.ensureVisible(by('preview34-history-date-submit'));
+    await tester.tap(by('preview34-history-date-submit'));
+    await tester.pumpAndSettle();
+    expect(selected?.closeUtcMs,
+        DateTime.utc(2026, 11, 21, 12, 20).millisecondsSinceEpoch);
+    expect(tester.takeException(), isNull);
+  });
+
   test('loaded matching closed prefix reuses exact rows, never later bars',
       () async {
     final target = Preview34HistoryTarget.parse('2026-12-13 12:17',

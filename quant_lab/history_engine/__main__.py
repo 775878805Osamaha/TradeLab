@@ -8,11 +8,12 @@ import json
 from pathlib import Path
 import sys
 
-from .binance_archive import INTERVAL_MS, download_binance_archive
+from .binance_archive import BinanceArchiveKey, INTERVAL_MS, download_binance_archive
 from .binance_keepalive import download_binance_keepalive
 from .deep_replay import DeepReplayTimeline
 from .exchange import export_part, import_part
 from .jobs import backtest_indexed, sync_binance_archives
+from .reconcile import audit_daily_replacement
 from .store import HistoryStore, INGEST_ROWS, SeriesKey
 
 
@@ -68,6 +69,14 @@ def main(argv=None):
     sync.add_argument("--bucket", choices=("daily", "monthly"), default="monthly")
     sync.add_argument("--keepalive", action="store_true",
                       help="reuse one canonical HTTPS tunnel for checksum and ZIP (curl required)")
+    repair = command.add_parser("audit-daily",
+                                help="verify daily replacement for a quarantined official month")
+    repair.add_argument("--month", required=True, help="YYYY-MM")
+    repair.add_argument("--rejected-month-sha256", required=True)
+    repair.add_argument("--daily-pins-json", required=True, type=_path,
+                        help="official digest per UTC day, local JSON object")
+    repair.add_argument("--publish-verified", action="store_true",
+                        help="admit exact complete daily coverage; default is audit only")
     navigate = command.add_parser("seek")
     navigate.add_argument("--through", required=True, type=_utc)
     runner = command.add_parser("backtest")
@@ -93,6 +102,21 @@ def main(argv=None):
                 store, key, _periods(args.first, args.end_exclusive, args.bucket),
                 bucket=args.bucket, downloader=(download_binance_keepalive if args.keepalive
                                                 else download_binance_archive)))
+        elif args.command == "audit-daily":
+            with args.daily_pins_json.open("rb") as raw:
+                packet = raw.read(4097)
+                if len(packet) > 4096:
+                    raise ValueError("daily checksum map exceeds fixed bounds")
+            def unique(items):
+                data = dict(items)
+                if len(data) != len(items):
+                    raise ValueError("duplicate daily checksum key")
+                return data
+            pins = json.loads(packet, object_pairs_hook=unique)
+            month = BinanceArchiveKey(args.symbol,args.interval,"monthly",args.month)
+            payload = asdict(audit_daily_replacement(
+                store,key,month,rejected_month_sha256=args.rejected_month_sha256,daily_pins=pins,
+                downloader=download_binance_keepalive,publish=args.publish_verified))
         elif args.command == "seek":
             newest = store.read_page(key, limit=1)
             covered = newest.rows[-1].end_ms if newest.rows else 0

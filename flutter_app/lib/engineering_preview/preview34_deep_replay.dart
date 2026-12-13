@@ -32,7 +32,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
   int _generation = 0;
   bool _busy = false, _failed = false, _visible = false, _choosing = false;
 
-  Future<void> _seek(int closeUtcMs) async {
+  Future<void> _seek(int closeUtcMs, {bool persist = false}) async {
     final driver = widget.driver;
     final stamp = ++_generation;
     driver.cancel();
@@ -43,7 +43,9 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
       _target = closeUtcMs;
     });
     try {
-      final result = await driver.read(closeUtcMs);
+      final result = driver is Preview34VerifiedStrategyReplayDriver
+          ? await driver.readVerified(closeUtcMs, persist: persist)
+          : await driver.read(closeUtcMs);
       final rows = verifyPreview34DeepReplayPage(
         result,
         closeUtcMs: closeUtcMs,
@@ -128,6 +130,9 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
     final driver = widget.driver;
     String l(String ar, String en) => previewLabel(context, ar, en);
     final position = _target;
+    final strategy =
+        driver is Preview34VerifiedStrategyReplayDriver ? driver : null;
+    final verified = _visible ? strategy?.outcome : null;
     final step = driver.durationMs;
     final canStep = _visible && !_busy;
     return ColoredBox(
@@ -135,12 +140,14 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
       child: Column(
         children: [
           PreviewRow(
-            title:
-                l('Replay التاريخي · Binance', 'Historical Replay · Binance'),
-            subtitle: l(
-              'شموع Binance مغلقة فقط · دون نتائج استراتيجيات',
-              'Closed Binance candles only · no strategy results',
-            ),
+            title: strategy == null
+                ? l('Replay التاريخي · Binance', 'Historical Replay · Binance')
+                : l('Replay الاستراتيجية الموثّق',
+                    'Verified archive strategy Replay'),
+            subtitle: strategy == null
+                ? l('شموع Binance مغلقة فقط · دون نتائج استراتيجيات',
+                    'Closed Binance candles only · no strategy results')
+                : strategy.strategyTitle,
             trailing: PreviewAction(
               key: const Key('preview34-deep-replay-exit'),
               label: l('إغلاق Replay التاريخي', 'Exit historical Replay'),
@@ -182,6 +189,17 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
               ],
             ),
           ),
+          if (verified != null)
+            PreviewRow(
+              title: l('حقوق المحاكاة عند الإغلاق', 'Paper equity at close'),
+              subtitle: verified.equity,
+              trailing: Text(
+                verified.anchor == null
+                    ? l('من بداية الأرشيف', 'From archive start')
+                    : l('من نقطة محفوظة', 'From checkpoint'),
+                key: const Key('preview34-strategy-replay-anchor'),
+              ),
+            ),
           if (position != null)
             Text(
               '${DateTime.fromMillisecondsSinceEpoch(position, isUtc: true).toIso8601String().substring(0, 16).replaceFirst('T', ' ')} UTC',
@@ -215,6 +233,18 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
                     ? () => unawaited(_seek(position + step))
                     : null,
               ),
+              if (strategy != null && _visible && position != null)
+                PreviewAction(
+                  key: const Key('preview34-strategy-replay-save'),
+                  icon: verified?.checkpointSaved == true
+                      ? Icons.check
+                      : Icons.save_outlined,
+                  label: l('احفظ نقطة Replay ضمن حدود التخزين',
+                      'Save Replay point within cache limits'),
+                  onPressed: verified?.checkpointSaved == true
+                      ? null
+                      : () => unawaited(_seek(position, persist: true)),
+                ),
               if (_busy)
                 PreviewAction(
                   key: const Key('preview34-deep-replay-cancel'),

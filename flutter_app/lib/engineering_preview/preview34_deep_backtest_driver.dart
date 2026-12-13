@@ -3,7 +3,11 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 
+import '../data/tradelab_data.dart';
+import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_workspace.dart';
+import 'preview34_closed_candles.dart';
+import 'preview34_deep_replay_driver.dart';
 import 'preview_deep_backtest.dart';
 import 'preview_replay_worker_lease.dart';
 
@@ -19,6 +23,15 @@ abstract interface class PreviewDeepHistoryWorker {
     required Map<String, Object?> inputs,
   });
   Future<void> dispose();
+}
+
+abstract interface class PreviewDeepReplayWorker {
+  Future<Map<String, Object?>> deepReplaySeek(
+    Map<String, Object?> series, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required bool persist,
+  });
 }
 
 typedef PreviewDeepWorkerFactory = Future<PreviewDeepHistoryWorker> Function();
@@ -64,12 +77,14 @@ Map<String, Object?> _payload(Map<String, Object?> reply, String field) {
     final message = error is Map ? error['message'] : null;
     throw PreviewDeepFailure(switch ((type, message)) {
       ('BacktestCancelled', _) ||
-      ('ReplayCancelled', _) => PreviewDeepFailureKind.cancelled,
+      ('ReplayCancelled', _) =>
+        PreviewDeepFailureKind.cancelled,
       ('HistoryError', _) ||
       (
         'ContractError',
         'trusted Android history is not mounted',
-      ) => PreviewDeepFailureKind.coverage,
+      ) =>
+        PreviewDeepFailureKind.coverage,
       ('BacktestError', 'history exceeds the approved job bar budget') =>
         PreviewDeepFailureKind.budget,
       _ => PreviewDeepFailureKind.engine,
@@ -90,7 +105,8 @@ Map<String, Object?> _payload(Map<String, Object?> reply, String field) {
 /// Offers work only for independently pinned Binance Spot history. This does
 /// not expose a storage mount, manufacture archive authority or connect to an
 /// exchange. The signed worker, not the visible chart, attests the archive.
-final class Preview34DeepBacktestDriver implements PreviewDeepDriver {
+final class Preview34DeepBacktestDriver
+    implements PreviewDeepDriver, PreviewDeepArchiveReplaySource {
   Preview34DeepBacktestDriver._(
     this.coverage,
     this._scope,
@@ -194,6 +210,19 @@ final class Preview34DeepBacktestDriver implements PreviewDeepDriver {
       // An unavailable or rejected archive is not a demo price feed.
       return null;
     }
+  }
+
+  @override
+  Preview34DeepReplayDriver? createSealedReplay() {
+    if (_running || !_current()) return null;
+    final interval = preview34Timeframes.entries
+        .where(
+            (entry) => entry.value * 60000 == coverage.interval.inMilliseconds)
+        .firstOrNull
+        ?.key;
+    return interval == null
+        ? null
+        : _VerifiedArchiveReplayDriver(this, interval);
   }
 
   @override
@@ -303,5 +332,162 @@ final class Preview34DeepBacktestDriver implements PreviewDeepDriver {
     } finally {
       _running = false;
     }
+  }
+}
+
+/// Opt-in view over the already admitted archive, not a new mount or a
+/// strategy evaluated from the chart's limited price window.
+final class _VerifiedArchiveReplayDriver
+    implements Preview34VerifiedStrategyReplayDriver {
+  _VerifiedArchiveReplayDriver(this._owner, this.interval);
+  final Preview34DeepBacktestDriver _owner;
+  @override
+  final String interval;
+  PreviewDeepCancellation? _request;
+  bool _closed = false;
+  @override
+  ({int cursor, int? anchor, bool checkpointSaved, String equity})? outcome;
+  @override
+  String get strategyTitle => _owner._script.title;
+  @override
+  String get seriesIdentity => '${_owner.coverage.symbol} · $interval';
+  @override
+  int get durationMs => _owner.coverage.interval.inMilliseconds;
+  @override
+  int get sealedThroughMs {
+    final approved = _owner.coverage.firstUtc.millisecondsSinceEpoch +
+        _owner.coverage.maxRunBars * durationMs;
+    final end = _owner.coverage.endUtc.millisecondsSinceEpoch;
+    return approved < end ? approved : end;
+  }
+
+  @override
+  Future<List<PineChartCandle>> read(int closeUtcMs) =>
+      readVerified(closeUtcMs, persist: false);
+
+  @override
+  Future<List<PineChartCandle>> readVerified(int closeUtcMs,
+      {required bool persist}) async {
+    final first = _owner.coverage.firstUtc.millisecondsSinceEpoch;
+    final cursor = (closeUtcMs - first) ~/ durationMs;
+    if (_closed ||
+        !_owner._current() ||
+        _request != null ||
+        closeUtcMs <= first ||
+        closeUtcMs > sealedThroughMs ||
+        closeUtcMs % durationMs != 0 ||
+        cursor <= 0) {
+      throw const PreviewDeepFailure(PreviewDeepFailureKind.coverage);
+    }
+    outcome = null;
+    final cancellation = _request = PreviewDeepCancellation();
+    final scope = {..._owner._scope, 'close_ms': closeUtcMs};
+    try {
+      final reply = await runPreviewReplayWorker(
+        acquire: (_) => _owner._worker(),
+        use: (worker, checkActive) async {
+          checkActive();
+          if (worker is! PreviewDeepReplayWorker) {
+            throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+          }
+          return (worker as PreviewDeepReplayWorker).deepReplaySeek(scope,
+              source: _owner._script.source,
+              inputs: _owner._script.inputs,
+              persist: persist);
+        },
+        retire: (worker) => worker.dispose(),
+        cancelled: cancellation.signal,
+      );
+      if (_closed || cancellation.requested || !_owner._current()) {
+        throw const PreviewDeepFailure(PreviewDeepFailureKind.cancelled);
+      }
+      final frame = _payload(reply, 'sealed_frame');
+      final anchor = frame['checkpoint_cursor'];
+      final saved = frame['checkpoint_saved'];
+      final tick = frame['tick'];
+      final step = frame['strategy_step'];
+      final values = frame['rows'];
+      if (!_exact(frame, {
+            ...scope.keys,
+            'cursor',
+            'archive_sha256',
+            'source_sha256',
+            'rows',
+            'tick',
+            'strategy_step',
+            'frame_sha256',
+            'checkpoint_cursor',
+            'checkpoint_saved',
+            'processed',
+          }) ||
+          scope.entries.any((entry) => frame[entry.key] != entry.value) ||
+          frame['cursor'] != cursor ||
+          frame['cursor'] is! int ||
+          (anchor != null &&
+              (anchor is! int || anchor <= 0 || anchor > cursor)) ||
+          saved is! bool ||
+          frame['processed'] != cursor - (anchor as int? ?? 0) ||
+          _digest(frame['archive_sha256']) != _owner._archiveSha ||
+          _digest(frame['source_sha256']) !=
+              sha256.convert(utf8.encode(_owner._script.source)).toString() ||
+          tick is! Map ||
+          tick['confirmed'] != true ||
+          tick['bar_index'] != cursor - 1 ||
+          step is! Map ||
+          step['time'] != closeUtcMs - durationMs ||
+          step['time_close'] != closeUtcMs ||
+          values is! List ||
+          values.length !=
+              (cursor < preview34DeepReplayRows
+                  ? cursor
+                  : preview34DeepReplayRows)) {
+        throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+      }
+      _digest(frame['frame_sha256']);
+      final book = step['post_fill'];
+      final equity = _metric(book is Map ? book['equity'] : null);
+      final bars = <PineChartCandle>[];
+      for (final raw in values) {
+        if (raw is! List ||
+            raw.length != 7 ||
+            raw[0] is! int ||
+            raw[1] is! int) {
+          throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+        }
+        double price(int index) =>
+            double.parse(_metric(raw[index], nonNegative: true));
+        bars.add(PineChartCandle(
+          TradeCandle(price(2), price(3), price(4), price(5),
+              sourceVolume: price(6)),
+          raw[0] as int,
+          raw[1] as int,
+        ));
+      }
+      final verified = verifyPreview34DeepReplayPage(bars,
+          closeUtcMs: closeUtcMs,
+          durationMs: durationMs,
+          sealedThroughMs: sealedThroughMs);
+      outcome = (
+        cursor: cursor,
+        anchor: anchor,
+        checkpointSaved: saved,
+        equity: equity
+      );
+      return verified;
+    } finally {
+      if (identical(_request, cancellation)) _request = null;
+    }
+  }
+
+  @override
+  void cancel() {
+    _request?.cancel();
+    outcome = null;
+  }
+
+  @override
+  void close() {
+    _closed = true;
+    cancel();
   }
 }

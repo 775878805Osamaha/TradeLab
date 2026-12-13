@@ -57,6 +57,35 @@ class MainActivity : FlutterActivity() {
     private val pineFileMaxBytes = 65536
     private var pineFileAwaitingPicker = false
 
+    private val historyPicker = 735
+    private val historyKey by lazy {
+        try {
+            assets.open("tl_history_owner_spki.der").use {
+                val bounded = ByteArray(257)
+                val input = java.io.DataInputStream(it)
+                var count = 0
+                while (count < bounded.size) {
+                    val n = input.read(bounded, count, bounded.size - count)
+                    if (n < 0) break
+                    require(n > 0)
+                    count += n
+                }
+                PreviewHistoryAdmission.readKey(bounded.copyOf(count))
+            }
+        } catch (_: Exception) { null }
+    }
+    private class HistoryImport(val reply: MethodChannel.Result) {
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val descriptorCancellation = android.os.CancellationSignal()
+        fun cancel(): Boolean {
+            if (!cancelled.compareAndSet(false, true)) return false
+            descriptorCancellation.cancel()
+            return true
+        }
+    }
+    private var historyImport: HistoryImport? = null
+    private var receivingHistory = false
+
     private val fullReplay by lazy { PreviewFullReplayTransport(applicationContext) { install(); Unit } }
 
     private val channelName = "tradelab.engineering33"
@@ -94,6 +123,40 @@ class MainActivity : FlutterActivity() {
                     reply.success(hasVerifiedCTraderLink(call.arguments as? String))
                 } else reply.notImplemented()
             }
+        MethodChannel(engine.dartExecutor.binaryMessenger, "tradelab.preview.ownerHistory")
+            .setMethodCallHandler { call, reply ->
+                if (call.arguments != null) {
+                    reply.error("PREVIEW_HISTORY_INVALID_REQUEST", null, null)
+                    return@setMethodCallHandler
+                }
+                when (call.method) {
+                    "available" -> reply.success(android.os.Build.VERSION.SDK_INT >= 26 && historyKey != null)
+                    "installed" -> reply.success(historyKey != null &&
+                        File(noBackupFilesDir, "engineering33/${PreviewHistoryAdmission.STORE}/approved.meta").isFile)
+                    "import" -> {
+                        if (android.os.Build.VERSION.SDK_INT < 26 || historyKey == null) {
+                            reply.error("PREVIEW_HISTORY_NOT_AUTHORIZED", null, null)
+                        } else if (historyImport != null || picker != null || pineFile != null) {
+                            reply.error("PREVIEW_PICKER_BUSY", null, null)
+                        } else {
+                            historyImport = HistoryImport(reply)
+                            receivingHistory = false
+                            try {
+                                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                                    addCategory(Intent.CATEGORY_OPENABLE)
+                                    putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+                                    type = "application/octet-stream"
+                                }, historyPicker)
+                            } catch (_: Exception) {
+                                historyImport = null
+                                reply.error("PREVIEW_HISTORY_PICKER_UNAVAILABLE", null, null)
+                            }
+                        }
+                    }
+                    "cancel" -> reply.success(historyImport?.cancel() == true)
+                    else -> reply.notImplemented()
+                }
+            }
         MethodChannel(engine.dartExecutor.binaryMessenger, pineFileChannel)
             .setMethodCallHandler { call, reply ->
                 when (call.method) {
@@ -129,7 +192,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "localFixture" -> {
-                    if (picker != null || pineFile != null) {
+                    if (picker != null || pineFile != null || historyImport != null) {
                         reply.error("PREVIEW_PICKER_BUSY", null, null)
                     } else {
                         picker = reply
@@ -285,6 +348,8 @@ class MainActivity : FlutterActivity() {
         pineFile = null
         pineFileAwaitingPicker = false
         pendingPine?.result?.error("PINE_PICKER_UNAVAILABLE", null, null)
+        historyImport?.cancel()
+        historyImport = null
         fullReplay.close()
         super.onDestroy()
     }
@@ -482,7 +547,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun openPineChooser(reply: MethodChannel.Result, bytes: ByteArray?) {
-        if (picker != null || pineFile != null) {
+        if (picker != null || pineFile != null || historyImport != null) {
             reply.error("PINE_PICKER_BUSY", null, null)
             return
         }
@@ -591,6 +656,44 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == historyPicker) {
+            val pending = historyImport ?: return
+            if (receivingHistory) return
+            val uri = data?.data
+            val key = historyKey
+            if (resultCode != Activity.RESULT_OK || uri == null || key == null || pending.cancelled.get()) {
+                historyImport = null
+                pending.reply.success(null)
+                return
+            }
+            receivingHistory = true
+            worker.execute {
+                val installed = try {
+                    val root = File(noBackupFilesDir, "engineering33")
+                    require(root.isDirectory || root.mkdirs())
+                    val fd = contentResolver.openFileDescriptor(uri, "r", pending.descriptorCancellation)
+                        ?: error("archive not readable")
+                    android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { input ->
+                        require(android.system.OsConstants.S_ISREG(Os.fstat(fd.fileDescriptor).st_mode))
+                        PreviewHistoryAdmission.install(root.toPath(), input, key) { pending.cancelled.get() }
+                    }
+                    true
+                } catch (_: Exception) { false }
+                runOnUiThread {
+                    if (historyImport === pending) {
+                        historyImport = null
+                        receivingHistory = false
+                        when {
+                            // A late cancellation after atomically installing cannot undo publication.
+                            installed -> pending.reply.success("installed_relaunch")
+                            pending.cancelled.get() -> pending.reply.success(null)
+                            else -> pending.reply.error("PREVIEW_HISTORY_ADMISSION_FAILED", null, null)
+                        }
+                    }
+                }
+            }
+            return
+        }
         if (requestCode == pineFileRequestCode) {
             finishPineChooser(resultCode, data?.data)
             return

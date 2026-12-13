@@ -165,6 +165,19 @@ final class PineEmbeddedReplay
         'inputs': inputs,
       })).reply;
 
+  Future<Map<String, Object?>> deepReplaySeek(
+    Map<String, Object?> series, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required bool persist,
+  }) async =>
+      (await _submit('deep_replay_seek', {
+        'scope': series,
+        'source': source,
+        'inputs': inputs,
+        'persist': persist,
+      })).reply;
+
   @override
   Future<Map<String, Object?>> seek(int cursor) async =>
       (await _submit('seek', {'cursor': cursor})).reply;

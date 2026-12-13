@@ -84,6 +84,11 @@ class PreviewHistory:
         return cls(series.symbol, series.timeframe_ms, closed_at_ms, manifest_sha256,
                    opening, symbol_mintick, wall_budget_seconds)
 
+    def seek_strategy(self, request, *, checkpoint_store=None, cancelled=None):
+        from .strategy_replay import execute_strategy_replay
+
+        return execute_strategy_replay(self, request, checkpoint_store=checkpoint_store, cancelled=cancelled)
+
     def execute(self, command, request, *, cancelled=None):
         start_time = monotonic()
 

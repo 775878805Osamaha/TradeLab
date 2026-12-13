@@ -16,6 +16,15 @@ abstract interface class Preview34DeepReplayDriver {
   void close();
 }
 
+/// A distinct signed-archive mode, never a proxy for the online price page.
+abstract interface class Preview34VerifiedStrategyReplayDriver
+    implements Preview34DeepReplayDriver {
+  String get strategyTitle;
+  ({int cursor, int? anchor, bool checkpointSaved, String equity})? get outcome;
+  Future<List<PineChartCandle>> readVerified(int closeUtcMs,
+      {required bool persist});
+}
+
 /// This driver is online Binance closed history, not the native archive.
 /// It never requests a page extending past the exact session cursor.
 final class Preview34BinanceDeepReplayDriver

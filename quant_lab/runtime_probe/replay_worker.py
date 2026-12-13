@@ -27,7 +27,11 @@ class ReplayProtocol:
         "prepare_index": {"targets"}, "inspect_index": set(), "verify_index": set(),
     }
 
-    _HISTORY_FIELDS = {"deep_backtest_coverage": {"scope"}, "deep_backtest_run": {"scope", "source", "inputs"}}
+    _HISTORY_FIELDS = {
+        "deep_backtest_coverage": {"scope"},
+        "deep_backtest_run": {"scope", "source", "inputs"},
+        "deep_replay_seek": {"scope", "source", "inputs", "persist"},
+    }
 
     def __init__(self, *, checkpoint_store=None, index_authorization=None, history_provider=None):
         if index_authorization is not None:
@@ -91,7 +95,11 @@ class ReplayProtocol:
                 raise ReplayCancelled("Replay command cancelled")
             if cmd in self._HISTORY_FIELDS:
                 require(self._history_provider is not None, "trusted Android history is not mounted")
-                result = self._history_provider.execute(cmd, request, cancelled=cancelled)
+                if cmd == "deep_replay_seek":
+                    result = self._history_provider.seek_strategy(
+                        request, checkpoint_store=self._checkpoint_store, cancelled=cancelled)
+                else:
+                    result = self._history_provider.execute(cmd, request, cancelled=cancelled)
                 result = {"version": 1, "ok": True, "generation": self.generation,
                           "cursor": self.session.cursor if self.session else None,
                           "length": self.session.length if self.session else None,

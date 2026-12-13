@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../pine_runtime/pine_preview_diagnostics.dart';
 import 'preview34_glyph.dart';
 import 'preview34_ctrader.dart';
+import 'preview34_history_archive.dart';
 import 'preview34_ui.dart';
 
 class Preview34Settings extends StatelessWidget {
@@ -116,6 +117,7 @@ class Preview34Settings extends StatelessWidget {
           ),
           onTap: () => unawaited(showPreview34Account(context, cTrader: cTrader)),
         ),
+        const _OwnerHistorySettingsRoute(),
         PreviewSectionLabel(l('متقدم', 'Advanced')),
         _SettingsRoute(
           key: const ValueKey('preview34-advanced-diagnostics'),
@@ -428,4 +430,43 @@ class _SettingChoice extends StatelessWidget {
           onTap: onTap,
         ),
       );
+}
+
+/// Lives with Settings, so closing/reopening a sheet cannot forget an active
+/// native import or submit a second one.
+class _OwnerHistorySettingsRoute extends StatefulWidget {
+  const _OwnerHistorySettingsRoute();
+  @override
+  State<_OwnerHistorySettingsRoute> createState() =>
+      _OwnerHistorySettingsRouteState();
+}
+
+class _OwnerHistorySettingsRouteState extends State<_OwnerHistorySettingsRoute>
+    with AutomaticKeepAliveClientMixin<_OwnerHistorySettingsRoute> {
+  final _controller = PreviewArchiveController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return _SettingsRoute(
+      key: const ValueKey('preview34-owner-history'),
+      icon: Icons.archive_outlined,
+      title: previewLabel(context, 'أرشيف السجل', 'History archive'),
+      subtitle: previewLabel(
+        context,
+        'استيراد خاص من ملف محلي',
+        'Private import from a local file',
+      ),
+      onTap: () => unawaited(showPreviewArchive(context, _controller)),
+    );
+  }
 }

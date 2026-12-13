@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import subprocess
 from urllib.parse import urlsplit
+from urllib.request import build_opener, HTTPRedirectHandler, Request
 from xml.etree import ElementTree as ET
 
 PACKAGE = "com.tradelab.integratedpreview.ctrader"
@@ -116,6 +117,54 @@ def assert_attestation(badging, certificate_report, signer):
         raise ValueError("generated APK does not match the isolated Android 13 ARM64 signing contract")
 
 
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def verify_public_gate(origin, signer, *, fetch=None):
+    """Verify public evidence only. Never initiate OAuth, login or account use."""
+    host = identity(origin, signer)
+    if host.endswith((".vercel.app", ".example")):
+        raise ValueError("the staging origin cannot authorize a broker account")
+    if fetch is None:
+        opener = build_opener(_NoRedirect())
+        def fetch(url):
+            request = Request(url, headers={"Accept":"application/json",
+                                            "Accept-Encoding":"identity"})
+            with opener.open(request,timeout=8.0) as response:
+                if (response.status != 200 or response.geturl() != url or
+                        response.headers.get_content_type() != "application/json" or
+                        response.headers.get("Content-Encoding","identity") != "identity"):
+                    raise ValueError("public association or readiness was not verified")
+                return response.read(8193)
+
+    def payload(path):
+        data = fetch(origin + path)
+        if type(data) is not bytes or not 1 <= len(data) <= 8192:
+            raise ValueError("public broker gate response exceeded limits")
+        def unique(items):
+            checked = dict(items)
+            if len(checked) != len(items):
+                raise ValueError("ambiguous public broker metadata")
+            return checked
+        return json.loads(data,object_pairs_hook=unique)
+
+    expected = [{"relation":["delegate_permission/common.handle_all_urls"],"target":{
+        "namespace":"android_app","package_name":PACKAGE,
+        "sha256_cert_fingerprints":[signer]}}]
+    if payload("/.well-known/assetlinks.json") != expected:
+        raise ValueError("Android domain and signer association is not exact")
+    ready = payload("/auth/ctrader/preview34/readiness")
+    if (not isinstance(ready,dict) or
+            ready != {"protocol":"tradelab.preview34.ctrader.v1","enabled":True,
+                      "scope":"accounts","readOnly":True} or
+            ready.get("enabled") is not True or ready.get("readOnly") is not True):
+        raise ValueError("read-only provider readiness is not live")
+    return {"origin":origin,"package":PACKAGE,"scope":"accounts",
+            "verified_public_gate":True,"owner_authorization_attempted":False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", required=True)
@@ -123,6 +172,7 @@ def main():
     command = parser.add_subparsers(dest="command", required=True)
     prep = command.add_parser("prepare")
     prep.add_argument("--generated-flutter-app", required=True, type=Path)
+    command.add_parser("public-gate")
     attest = command.add_parser("attest")
     attest.add_argument("--apk", required=True, type=Path)
     attest.add_argument("--android-build-tools", required=True, type=Path)
@@ -130,6 +180,8 @@ def main():
     identity(args.origin, args.signer_sha256)
     if args.command == "prepare":
         print(json.dumps(prepare(args.generated_flutter_app, args.origin, args.signer_sha256), indent=2))
+    elif args.command == "public-gate":
+        print(json.dumps(verify_public_gate(args.origin,args.signer_sha256)))
     else:
         def inspect(tool, *arguments):
             return subprocess.check_output(

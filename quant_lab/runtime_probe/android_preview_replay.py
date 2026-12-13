@@ -73,6 +73,36 @@ def _private_directory():
     return directory
 
 
+def _approved_history(root):
+    # The fixed app-private directory can only be published after Android's
+    # checked-in public key verifies the independent owner signature.
+    # Recheck the private archive and pinned HMAC at each requested lease.
+    directory = root / "trusted-history-v1"
+    try:
+        with Path(__file__).with_name("tl_history_owner_sha256").open("rb") as stream:
+            anchor = stream.read(33)
+        if len(anchor) != 32:
+            return None
+        with (directory / "approved.meta").open("rb") as stream:
+            raw = stream.read(1058)
+        if not 33 < len(raw) <= 1057 or raw[-33] != 10 or raw[-32:] != anchor:
+            return None
+        magic, symbol, timeframe, closed, mintick, pin, key, _, size = raw[:-33].decode("ascii").split("\n")
+        if magic != "TLANDROID1" or symbol not in {"BTCUSDT", "ETHUSDT"}:
+            return None
+        archive = directory / "archive.tlh"
+        if archive.stat().st_size != int(size):
+            return None
+        from history_engine.preview import PreviewHistory
+        from history_engine.schema import SeriesKey
+        return PreviewHistory.from_sealed(archive, secret=bytes.fromhex(key),
+            series=SeriesKey("binance", symbol, int(timeframe)), manifest_sha256=pin,
+            closed_at_ms=int(closed), symbol_mintick=mintick)
+    except (OSError, ValueError, ImportError, RuntimeError):
+        # Preserve ordinary Replay and never provide unverified history.
+        return None
+
+
 def android_replay():
     if sys.platform != "android":
         raise RuntimeError("The signed Android host is required")
@@ -87,7 +117,7 @@ def android_replay():
     except Exception:
         raise AndroidReplayBootstrapError(AndroidReplayBootstrapStage.PRIVATE_DIRECTORY) from None
     try:
-        protocol = PreviewReplayProtocol(directory)
+        protocol = PreviewReplayProtocol(directory, history_provider=_approved_history(directory.parent))
     except Exception:
         raise AndroidReplayBootstrapError(AndroidReplayBootstrapStage.CHECKPOINT_STORE) from None
     # Commit the hooks only once all admission checks have succeeded. A

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'preview34_ui.dart';
+import 'preview34_deep_replay.dart';
 
 enum PreviewDeepPeriod {
   oneMonth(1, 'شهر', '1 month'),
@@ -106,9 +107,8 @@ final class PreviewDeepCoverage {
     // requested calendar start is rounded up to its first admitted candle.
     final stride = interval.inMilliseconds;
     final mod = start.difference(firstUtc).inMilliseconds % stride;
-    final snapped = mod == 0
-        ? start
-        : start.add(Duration(milliseconds: stride - mod));
+    final snapped =
+        mod == 0 ? start : start.add(Duration(milliseconds: stride - mod));
     return (start: snapped, end: end);
   }
 }
@@ -184,6 +184,10 @@ abstract interface class PreviewDeepDriver {
   });
 }
 
+abstract interface class PreviewDeepArchiveReplaySource {
+  Preview34DeepReplayDriver? createSealedReplay();
+}
+
 typedef PreviewDeepDriverDiscovery = Future<PreviewDeepDriver?> Function(
   PreviewDeepCancellation cancellation,
 );
@@ -194,19 +198,20 @@ Future<void> showPreviewDeepBacktest(
   PreviewDeepDriverDiscovery? discoverDriver,
   String? strategyTitle,
   ValueChanged<PreviewDeepReceipt>? onVerified,
-}) => Navigator.of(context).push<void>(
-  PageRouteBuilder<void>(
-    fullscreenDialog: true,
-    transitionDuration: Duration.zero,
-    reverseTransitionDuration: Duration.zero,
-    pageBuilder: (_, __, ___) => PreviewDeepBacktest(
-      driver: driver,
-      discoverDriver: discoverDriver,
-      strategyTitle: strategyTitle,
-      onVerified: onVerified,
-    ),
-  ),
-);
+}) =>
+    Navigator.of(context).push<void>(
+      PageRouteBuilder<void>(
+        fullscreenDialog: true,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, __, ___) => PreviewDeepBacktest(
+          driver: driver,
+          discoverDriver: discoverDriver,
+          strategyTitle: strategyTitle,
+          onVerified: onVerified,
+        ),
+      ),
+    );
 
 class PreviewDeepBacktest extends StatefulWidget {
   const PreviewDeepBacktest({
@@ -243,6 +248,9 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   PreviewDeepPeriod _period = PreviewDeepPeriod.oneYear;
   _Run _state = _Run.idle;
   int _processed = 0, _target = 0, _epoch = 0;
+  bool _observedProgress = false;
+  final _clock = Stopwatch();
+  Timer? _ticks;
   PreviewDeepCancellation? _cancellation;
   PreviewDeepCancellation? _mount;
   PreviewDeepDriver? _mountedDriver;
@@ -300,14 +308,24 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     _epoch++;
     _cancellation?.cancel();
     _mount?.cancel();
+    _stopTimer();
     _from.dispose();
     _until.dispose();
     super.dispose();
   }
 
+  void _stopTimer() {
+    _ticks?.cancel();
+    _ticks = null;
+    _clock.stop();
+  }
+
   void _reset() {
+    _stopTimer();
+    _clock.reset();
     _state = _Run.idle;
     _processed = _target = 0;
+    _observedProgress = false;
     _receipt = null;
   }
 
@@ -331,7 +349,14 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
       _receipt = null;
       _cancellation = cancellation;
       _processed = 0;
+      _observedProgress = false;
       _target = count;
+      _clock
+        ..reset()
+        ..start();
+    });
+    _ticks = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && identical(_cancellation, cancellation)) setState(() {});
     });
     bool current() => mounted && _epoch == epoch;
     var malformedProgress = false;
@@ -348,8 +373,12 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
             cancellation.cancel();
             return;
           }
-          if (!cancellation.requested && next != _processed) {
-            setState(() => _processed = next);
+          if (!cancellation.requested &&
+              (!_observedProgress || next != _processed)) {
+            setState(() {
+              _observedProgress = true;
+              _processed = next;
+            });
           }
         },
       );
@@ -377,6 +406,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     } on Object {
       terminal = _Run.failed;
     }
+    if (identical(_cancellation, cancellation)) _stopTimer();
     if (!current()) {
       // Driver replacement fences the result immediately, but does not
       // admit a second worker while this job is still releasing itself.
@@ -392,7 +422,10 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
       _cancellation = null;
       _state = terminal;
       _receipt = verified;
-      if (verified != null) _processed = count;
+      if (verified != null) {
+        _processed = count;
+        _observedProgress = true;
+      }
     });
     if (verified != null) widget.onVerified?.call(verified);
   }
@@ -412,54 +445,54 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     final count = requested == null ? null : coverage!.barsIn(requested);
     final admission = switch ((coverage, requested, count)) {
       (null, _, _) when _mount != null => l(
-        'جارٍ فحص الأرشيف المحلي الموثّق…',
-        'Checking the verified local archive…',
-      ),
+          'جارٍ فحص الأرشيف المحلي الموثّق…',
+          'Checking the verified local archive…',
+        ),
       (null, _, _) => l(
-        'لا يوجد أرشيف محلي موثّق ومحمّل. التشغيل غير متاح.',
-        'No verified local archive is mounted. Run is unavailable.',
-      ),
+          'لا يوجد أرشيف محلي موثّق ومحمّل. التشغيل غير متاح.',
+          'No verified local archive is mounted. Run is unavailable.',
+        ),
       (_, null, _) => l(
-        'أدخل تاريخين صحيحين بترتيب البداية ثم النهاية.',
-        'Enter two valid dates, with the start before the end.',
-      ),
+          'أدخل تاريخين صحيحين بترتيب البداية ثم النهاية.',
+          'Enter two valid dates, with the start before the end.',
+        ),
       (_, _, null) => l(
-        'الفترة خارج التغطية أو لا تتوافق مع فواصل الشموع.',
-        'The period is outside coverage or not aligned to the candle grid.',
-      ),
+          'الفترة خارج التغطية أو لا تتوافق مع فواصل الشموع.',
+          'The period is outside coverage or not aligned to the candle grid.',
+        ),
       (final mounted?, _, final bars?) when bars > mounted.maxRunBars => l(
-        'تتجاوز الفترة ميزانية التشغيل: ${mounted.maxRunBars} شمعة.',
-        'The period exceeds the run budget: ${mounted.maxRunBars} candles.',
-      ),
+          'تتجاوز الفترة ميزانية التشغيل: ${mounted.maxRunBars} شمعة.',
+          'The period exceeds the run budget: ${mounted.maxRunBars} candles.',
+        ),
       _ => null,
     };
     final status = switch (_state) {
       _Run.idle => null,
       _Run.running => l('تشغيل', 'Running'),
       _Run.cancelling => l(
-        'طلب الإلغاء؛ بانتظار المحرك',
-        'Cancellation requested; waiting for engine',
-      ),
+          'طلب الإلغاء؛ بانتظار المحرك',
+          'Cancellation requested; waiting for engine',
+        ),
       _Run.complete => l(
-        'اكتمل بقرينة متحققة',
-        'Completed with a verified receipt',
-      ),
+          'اكتمل بقرينة متحققة',
+          'Completed with a verified receipt',
+        ),
       _Run.cancelled => l(
-        'أُلغي التشغيل، ولم يُنشر تقرير',
-        'Canceled; no report published',
-      ),
+          'أُلغي التشغيل، ولم يُنشر تقرير',
+          'Canceled; no report published',
+        ),
       _Run.budget => l(
-        'توقّف عند حد الموارد، ولم يُنشر تقرير',
-        'Resource budget exceeded; no report published',
-      ),
+          'توقّف عند حد الموارد، ولم يُنشر تقرير',
+          'Resource budget exceeded; no report published',
+        ),
       _Run.coverage => l(
-        'فشلت تغطية البيانات، ولم يُنشر تقرير',
-        'Coverage rejected; no report published',
-      ),
+          'فشلت تغطية البيانات، ولم يُنشر تقرير',
+          'Coverage rejected; no report published',
+        ),
       _Run.failed => l(
-        'فشل التشغيل، ولم يُنشر تقرير',
-        'Run failed; no report published',
-      ),
+          'فشل التشغيل، ولم يُنشر تقرير',
+          'Run failed; no report published',
+        ),
     };
     return PopScope(
       canPop: !_busy,
@@ -505,7 +538,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                       subtitle: coverage == null
                           ? l('غير محمّل', 'Not mounted')
                           : '${coverage.symbol} · ${coverage.timeframe}\n'
-                                '${l('شموع مغلقة', 'Closed candles')}: ${coverage.candles}',
+                              '${l('شموع مغلقة', 'Closed candles')}: ${coverage.candles}',
                     ),
                     if (coverage != null)
                       _DateRange(
@@ -513,18 +546,43 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         end: iso(coverage.endUtc),
                         ink: colors.muted,
                       ),
+                    if (_driver
+                        case final PreviewDeepArchiveReplaySource replay)
+                      PreviewRow(
+                        key: const Key('deep-archive-strategy-replay'),
+                        title: l('Replay الاستراتيجية من الأرشيف',
+                            'Replay strategy from archive'),
+                        subtitle: l('محاكاة من بداية الأرشيف أو نقطة موثّقة',
+                            'Simulation from archive start or a verified checkpoint'),
+                        onTap: _busy
+                            ? null
+                            : () {
+                                final driver = replay.createSealedReplay();
+                                if (driver == null) return;
+                                Navigator.of(context)
+                                    .push<void>(PageRouteBuilder<void>(
+                                  pageBuilder: (page, _, __) => Scaffold(
+                                    body: SafeArea(
+                                        child: Preview34DeepReplayPane(
+                                      driver: driver,
+                                      onExit: () => Navigator.of(page).pop(),
+                                    )),
+                                  ),
+                                ));
+                              },
+                      ),
                     const SizedBox(height: 6),
                     PreviewHeading(title: l('الفترة', 'Period')),
                     const SizedBox(height: 4),
                     LayoutBuilder(
                       builder: (context, size) {
-                        final scale = MediaQuery.textScalerOf(context)
-                            .scale(13);
+                        final scale =
+                            MediaQuery.textScalerOf(context).scale(13);
                         final columns = size.maxWidth < 240 || scale > 26
                             ? 1
                             : size.maxWidth < 320 || scale > 18
-                            ? 2
-                            : 3;
+                                ? 2
+                                : 3;
                         final width =
                             (size.maxWidth - (columns - 1) * 4) / columns;
                         return Wrap(
@@ -545,9 +603,9 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                                   onPressed: _busy
                                       ? null
                                       : () => setState(() {
-                                          _period = period;
-                                          _reset();
-                                        }),
+                                            _period = period;
+                                            _reset();
+                                          }),
                                 ),
                               ),
                           ],
@@ -606,9 +664,23 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                       PreviewRow(
                         key: const ValueKey('deep-run-status'),
                         title: status,
-                        subtitle:
-                            '${l('المعالَج', 'Processed')}: $_processed / $_target',
+                        subtitle: _observedProgress
+                            ? '${l('المعالَج', 'Processed')}: $_processed / $_target'
+                            : l('لم يُرسل العامل عدادًا موثّقًا بعد.',
+                                'No verified count reported by the worker yet.'),
                       ),
+                      PreviewRow(
+                        key: const ValueKey('deep-run-time'),
+                        title: l('زمن التشغيل', 'Elapsed time'),
+                        subtitle: '${_clock.elapsed.inSeconds} s',
+                      ),
+                      if (_observedProgress && _target > 0)
+                        PreviewRow(
+                          key: const ValueKey('deep-run-progress'),
+                          title: l('نسبة الشموع المعالَجة', 'Processed share'),
+                          subtitle:
+                              '${(_processed * 100 ~/ _target).clamp(0, 100)}%',
+                        ),
                     ],
                     if (_receipt?.broker case final broker?) ...[
                       PreviewHeading(
@@ -650,8 +722,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         label: l('تشغيل المحاكاة', 'Run simulation'),
                         showLabel: true,
                         icon: Icons.play_arrow,
-                        onPressed:
-                            admission == null &&
+                        onPressed: admission == null &&
                                 requested != null &&
                                 count != null
                             ? () => unawaited(_run(requested, count))
@@ -675,21 +746,21 @@ class _DateRange extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 6),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          start,
-          textDirection: TextDirection.ltr,
-          style: TextStyle(color: ink, fontSize: 12),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              start,
+              textDirection: TextDirection.ltr,
+              style: TextStyle(color: ink, fontSize: 12),
+            ),
+            Text(
+              end,
+              textDirection: TextDirection.ltr,
+              style: TextStyle(color: ink, fontSize: 12),
+            ),
+          ],
         ),
-        Text(
-          end,
-          textDirection: TextDirection.ltr,
-          style: TextStyle(color: ink, fontSize: 12),
-        ),
-      ],
-    ),
-  );
+      );
 }

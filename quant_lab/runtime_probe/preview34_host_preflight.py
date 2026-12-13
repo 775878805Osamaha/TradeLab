@@ -92,7 +92,7 @@ def _expected_modules():
     sources = {f"modules/{name}": q / name for name in local_sources(q)}
     for name in ("replay_worker.py", "android_preview_replay.py"):
         sources[f"modules/runtime_probe/{name}"] = q / "runtime_probe" / name
-    for name in ("__init__.py", "schema.py", "sealed.py", "backtest.py", "preview.py"):
+    for name in ("__init__.py", "schema.py", "sealed.py", "backtest.py", "preview.py", "strategy_replay.py"):
         sources[f"modules/history_engine/{name}"] = q / "history_engine" / name
     for path in sorted(q.glob("pine_*.py")):
         if not any(label in path.name for label in ("acceptance", "native_sources")) and path.is_file():
@@ -101,6 +101,10 @@ def _expected_modules():
         sources[name] = (q / name.removeprefix("modules/") if name.startswith("modules/replay_lab/") else
                          _REPO / "flutter_app/tool/engineering_preview/full_replay_runtime_fingerprint.py")
     modules = {name: _source_digest(path) for name, path in sources.items()}
+    anchor = _REPO / "flutter_app/tool/engineering_preview/tl_history_owner_spki.der"
+    if anchor.is_file():
+        key = _file(anchor, 256).read_bytes()
+        modules["modules/runtime_probe/tl_history_owner_sha256"] = hashlib.sha256(hashlib.sha256(key).digest()).hexdigest()
     modules["modules/tzdata/__init__.py"] = hashlib.sha256(b"").hexdigest()
     for zone in _ZONES:
         parent = PurePosixPath("modules/tzdata/zoneinfo") / zone
@@ -124,6 +128,17 @@ def _host_sources(root):
     for name in _HOST_SOURCES:
         if _sha_file(_file(generated / name, 512 << 10)) != _source_digest(approved / name):
             raise ValueError("Preview native host source differs from audited checkout")
+
+    java = root / "src/main/java/com/example/tradelab_flutter/PreviewHistoryAdmission.java"
+    if _sha_file(_file(java, 512 << 10)) != _source_digest(approved / java.name):
+        raise ValueError("Preview native host source differs from audited checkout")
+    pinned = approved / "tl_history_owner_spki.der"
+    staged = root / "src/main/assets" / pinned.name
+    if pinned.is_file():
+        if _sha_file(_file(pinned, 256)) != _sha_file(_file(staged, 256)):
+            raise ValueError("Preview history trust anchor differs from audited source")
+    elif staged.exists() or staged.is_symlink():
+        raise ValueError("unexpected Preview history trust anchor")
 
 
 def _archive(root):

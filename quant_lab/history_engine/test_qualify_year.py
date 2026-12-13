@@ -1,0 +1,69 @@
+"""Scope and verification checks for the separate owner-local fixture command."""
+from hashlib import sha256
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import patch
+
+from history_engine.backtest import BacktestCancelled, BacktestError, BacktestScope
+from history_engine.qualify_year import KEY, FIRST, LAST, YEAR_ROWS, _pages, _read_manifest, _store, utc
+from history_engine.schema import update_row_digest
+from history_engine.store import HistoryStore
+from runtime_probe.contract import MAX_ROWS
+
+
+class OfflineYearFixtureTest(unittest.TestCase):
+    def test_only_approved_fixture_scope_extends_local_range(self):
+        self.assertEqual((LAST-FIRST)//KEY.timeframe_ms, YEAR_ROWS)
+        self.assertEqual(MAX_ROWS,100_000)
+        with self.assertRaisesRegex(BacktestError,"approved job bar budget"):
+            BacktestScope("binance",KEY.symbol,KEY.timeframe_ms,FIRST,LAST,LAST,MAX_ROWS).expected_bars()
+
+    def test_manifest_requires_independent_pin_and_all_unchanged_editions(self):
+        stamp="a"*64
+        parts = [{"period":f"2025-{month:02}",
+                   "rows":(utc(month+1)-utc(month))//KEY.timeframe_ms,
+                   "expected":(utc(month+1)-utc(month))//KEY.timeframe_ms,
+                   "archive_sha256":stamp,"rows_sha256":stamp} for month in range(1,13)]
+        doc = dict(interval="1m",verified_rows=YEAR_ROWS,expected_rows=YEAR_ROWS,
+                   provider_missing_rows=0,actual_archive_gaps=[],unacquired_partitions=[],
+                   verified_partitions=parts,rows_sha256=stamp)
+        with TemporaryDirectory() as work:
+            p = Path(work)/"source.json"
+            b = json.dumps(doc).encode()
+            p.write_bytes(b)
+            self.assertEqual(_read_manifest(p,sha256(b).hexdigest()),doc)
+            with self.assertRaisesRegex(ValueError,"pin mismatch"):
+                _read_manifest(p,"0"*64)
+            parts[-1]["rows"] -= 1
+            b = json.dumps(doc).encode()
+            p.write_bytes(b)
+            with self.assertRaisesRegex(ValueError,"month receipt differs"):
+                _read_manifest(p,sha256(b).hexdigest())
+
+    def test_real_sqlite_readonly_and_partition_digest_before_completion(self):
+        with TemporaryDirectory() as work:
+            path = Path(work)/"month.sqlite"
+            frame = KEY.timeframe_ms
+            row = (0,frame,"4","5","3","4","10")
+            label = "binance-spot-klines/monthly/BTCUSDT-1m-2025-01"
+            digest = sha256()
+            update_row_digest(digest,row)
+            archive_sha = "b"*64
+            with HistoryStore(path) as original:
+                original.ingest(KEY,[row],provenance_id=label,sha256=archive_sha)
+                original.complete_part(KEY,label,archive_sha,first_open_ms=0,end_ms=frame,row_count=1,
+                                       row_sha256=digest.hexdigest())
+            unchanged = sha256(path.read_bytes()).hexdigest()
+            part = dict(period="2025-01",rows=1,rows_sha256=digest.hexdigest(),archive_sha256=archive_sha)
+            data = dict(verified_partitions=[part],rows_sha256=digest.hexdigest())
+            with patch("history_engine.qualify_year.utc",side_effect=lambda month: (month-1)*frame),                  patch("history_engine.qualify_year.YEAR_ROWS",1):
+                with _store(path) as snapshot:
+                    self.assertEqual(list(_pages(snapshot,data,lambda:False,lambda _:None)),[(row,)])
+                    with self.assertRaises(BacktestCancelled):
+                        list(_pages(snapshot,data,lambda:True,lambda _:None))
+                    with self.assertRaisesRegex(ValueError,"month provenance"):
+                        part["archive_sha256"]="c"*64
+                        list(_pages(snapshot,data,lambda:False,lambda _:None))
+            self.assertEqual(sha256(path.read_bytes()).hexdigest(),unchanged)

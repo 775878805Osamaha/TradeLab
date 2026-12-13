@@ -24,3 +24,23 @@ requests, plus fail-closed future target and future response. A focused
 Flutter widget test covers chart entry, date selection, cancellation and
 position fencing; physical device behavior, live Binance connectivity,
 native offline state restoration, and TradingView parity are not inferred.
+
+## Authenticated archive strategy Replay (distinct)
+
+After a verified archive is discovered in **Strategy Tester → Deep
+Backtesting**, its **Replay strategy from archive** entry opens a separate
+chart surface for the selected local strategy. The native worker validates
+the exact series, archive edition, script and inputs; it reads from the true
+sealed origin or restores an authenticated checkpoint for that context.
+It never treats the visible 128 candles as the Pine warm-up or the requested
+cursor as the dataset's last bar. Pine can only see the admitted closed
+prefix. Neither candle nor calculation limits are raised. Compressed blocks
+straddling the cursor are authenticated atomically; an unrevealed row is
+never yielded for evaluation or sent to Flutter.
+
+The chart projects up to 128 confirmed candles and the verified **paper
+equity at that close**. This is not a ledger export or synthetic price
+fallback. Normal seeks are read-only; use the explicit **Save Replay point**
+button to write a checkpoint under the existing bounded cache policy.
+A restored state is accepted only if it proves the source/inputs/edition
+and exact earlier bar. Aborted or unauthenticated work is not shown.

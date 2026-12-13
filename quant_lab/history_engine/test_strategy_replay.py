@@ -1,0 +1,170 @@
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from dataclasses import replace
+from contextlib import contextmanager
+
+from history_engine.preview import PreviewHistory
+from history_engine.schema import SeriesKey
+from history_engine.sealed import seal_rows
+from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
+from pine_replay_session import PineReplaySession, ReplayScript
+from pine_runtime import Bar
+from runtime_probe.contract import to_wire
+from runtime_probe.replay_worker import ReplayProtocol
+
+PERIOD = 60_000
+N = 400
+FIRST = 1_800_000_000_000
+SERIES = SeriesKey("binance", "BTCUSDT", PERIOD)
+SECRET = b"x" * 32
+SOURCE = """//@version=6
+strategy("Archive origin restoration")
+var accum = 0.0
+accum := accum + close
+if bar_index % 40 == 0
+    strategy.entry("long", strategy.long, qty=1)
+if bar_index % 40 == 20
+    strategy.close("long")
+plot(accum, title="origin accumulation")
+plot(barstate.islast ? 1 : 0, title="actual dataset end")
+"""
+
+
+class SealedStrategyReplayTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.directory = Path(self.temp.name)
+        self.checkpoints = self.directory / "checkpoints"
+        self.checkpoints.mkdir(mode=0o700)
+        self.rows = [
+            (FIRST + n * PERIOD, FIRST + (n + 1) * PERIOD,
+             str(100 + n % 17), str(101 + n % 17), str(99 + n % 17), str(100 + n % 17), "2")
+            for n in range(N)
+        ]
+        self.history = self.archive("prices", self.rows)
+
+    def archive(self, name, rows):
+        path = self.directory / name
+        coverage = seal_rows(path, secret=SECRET, series=SERIES, rows=iter(rows),
+                             source_receipt_sha256="f" * 64)
+        return PreviewHistory.from_sealed(path, secret=SECRET, series=SERIES,
+            manifest_sha256=coverage.manifest_sha256, closed_at_ms=FIRST + N * PERIOD,
+            symbol_mintick="0.01")
+
+    def command(self, cursor, *, persist=False, source=SOURCE, generation=0):
+        return {
+            "version": 1, "command": "deep_replay_seek", "generation": generation,
+            "scope": {"provider": "binance", "venue": "spot", "symbol": "BTCUSDT",
+                      "timeframe_ms": PERIOD, "close_ms": FIRST + cursor * PERIOD},
+            "source": source, "inputs": {}, "persist": persist,
+        }
+
+    def result(self, worker, cursor, **options):
+        reply = worker.handle(self.command(cursor, **options))
+        self.assertTrue(reply["ok"], reply)
+        frame = reply["sealed_frame"]
+        self.assertEqual(frame["cursor"], cursor)
+        self.assertEqual(frame["close_ms"], FIRST + PERIOD * cursor)
+        self.assertEqual(frame["rows"], [list(r) for r in self.rows[max(0, cursor - 128):cursor]])
+        return frame
+
+    def test_real_pine_and_broker_restore_then_rewind_without_partial_warmup(self):
+        oracle = PineReplaySession(
+            [Bar(t, end, *map(float, fields)) for t, end, *fields in self.rows],
+            [ReplayScript("archive", SOURCE, {"symbol_mintick": 0.01})],
+            symbol="BINANCE:BTCUSDT", timeframe="1",
+        )
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            first = self.result(ReplayProtocol(history_provider=self.history,
+                                               checkpoint_store=store), 220, persist=True)
+        self.assertEqual(first["processed"], 220)
+        self.assertTrue(first["checkpoint_saved"])
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as fresh:
+            worker = ReplayProtocol(history_provider=self.history, checkpoint_store=fresh)
+            resumed = self.result(worker, 220)
+            self.assertEqual(resumed["processed"], 0)
+            self.assertEqual(resumed["checkpoint_cursor"], 220)
+            self.assertEqual(resumed["frame_sha256"], first["frame_sha256"])
+            for at, processed in [(241, 21), (175, 175), (400, 180)]:
+                frame = self.result(worker, at)
+                _key, tick, strategy = oracle.seek(at).scripts[0]
+                self.assertEqual(frame["processed"], processed)
+                self.assertEqual(frame["tick"], to_wire(tick))
+                self.assertEqual(frame["strategy_step"], to_wire(strategy))
+                self.assertEqual(frame["close_ms"], FIRST + PERIOD * at)
+            changed = self.result(worker, 220, source=SOURCE.replace("qty=1", "qty=2"))
+            self.assertIsNone(changed["checkpoint_cursor"])
+            self.assertNotEqual(changed["frame_sha256"], first["frame_sha256"])
+
+    def test_worker_never_requests_a_row_after_the_exact_reveal(self):
+        observed = []
+        authenticated = self.history
+
+        @contextmanager
+        def tracked(check):
+            with authenticated.open_history(check) as lease:
+                exact = lease.iter_rows
+
+                def monitored(first, end):
+                    observed.append((first, end))
+                    for row in exact(first, end):
+                        self.assertLessEqual(row.end_ms, FIRST + 139 * PERIOD)
+                        yield row
+
+                lease.iter_rows = monitored
+                yield lease
+
+        worker = ReplayProtocol(history_provider=replace(authenticated, open_history=tracked))
+        frame = self.result(worker, 139)
+        self.assertEqual(frame["processed"], 139)
+        self.assertEqual(observed, [
+            (FIRST, FIRST + 139 * PERIOD),
+            (FIRST + 11 * PERIOD, FIRST + 139 * PERIOD),
+        ])
+
+    def test_no_mounted_authority_gaps_or_future_publish_nothing(self):
+        commands = [
+            (ReplayProtocol(), self.command(10)),
+            (ReplayProtocol(history_provider=self.history), self.command(N + 1)),
+            (ReplayProtocol(history_provider=self.history), self.command(20, generation=3)),
+            (ReplayProtocol(history_provider=self.history), self.command(20, persist=True)),
+            (ReplayProtocol(history_provider=self.archive("gap", self.rows[:17] + self.rows[18:])),
+             self.command(139)),
+        ]
+        for worker, request in commands:
+            reply = worker.handle(request)
+            self.assertFalse(reply["ok"], reply)
+            self.assertNotIn("sealed_frame", reply)
+
+    def test_rejected_lease_and_cancel_never_write_or_publish(self):
+        authenticated = self.history
+
+        @contextmanager
+        def loses_grant(check):
+            with authenticated.open_history(check) as lease:
+                yield lease
+            raise ValueError("owner authentication lost")
+
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128) as store:
+            worker = ReplayProtocol(history_provider=replace(authenticated, open_history=loses_grant),
+                                    checkpoint_store=store)
+            rejected = worker.handle(self.command(139, persist=True))
+            self.assertFalse(rejected["ok"])
+            self.assertNotIn("sealed_frame", rejected)
+            self.assertFalse(list(self.checkpoints.glob("*.tlp")))
+            worker = ReplayProtocol(history_provider=authenticated, checkpoint_store=store)
+            polls = 0
+
+            def cancel():
+                nonlocal polls
+                polls += 1
+                return polls > 10
+
+            rejected = worker.handle(self.command(139, persist=True), cancelled=cancel)
+            self.assertFalse(rejected["ok"])
+            self.assertNotIn("sealed_frame", rejected)
+            self.assertFalse(list(self.checkpoints.glob("*.tlp")))

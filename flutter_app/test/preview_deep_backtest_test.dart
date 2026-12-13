@@ -131,12 +131,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(driver.request,
         (start: DateTime.utc(2026, 2, 28), end: DateTime.utc(2026, 3, 2)));
+    expect(k('deep-run-time'), findsOneWidget);
+    expect(k('deep-run-progress'), findsNothing); // Never invent progress.
     driver.processed(1);
     await tester.pumpAndSettle();
     expect(find.text('Processed: 1 / 2'), findsOneWidget);
+    expect(find.text('50%'), findsOneWidget);
     driver.finish();
     await tester.pumpAndSettle();
     expect(find.text('Completed with a verified receipt'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget);
     expect(receipts.single.processed, 2);
   });
 

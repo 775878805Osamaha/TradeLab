@@ -67,6 +67,20 @@ def host(app, *, full_replay=False, device_policy_test=False):
     for name in ("PreviewFullReplayService.kt", "PreviewFullReplayTransport.kt", "PreviewReplayDirectory.kt"):
         shutil.copyfile(Path(__file__).with_name(name), kt.with_name(name))
 
+    java = (android / "src/main/java/com/example/tradelab_flutter/PreviewHistoryAdmission.java")
+    java.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(Path(__file__).with_name(java.name), java)
+    # No production key by default. Only an owner-approved public trust anchor
+    # checked into the isolated build configuration can enable the import.
+    trust_key = Path(__file__).with_name("tl_history_owner_spki.der")
+    if full_replay and trust_key.is_file():
+        key_bytes = trust_key.read_bytes()
+        if not 0 < len(key_bytes) <= 256:
+            raise ValueError("invalid history owner trust key")
+        assets = android / "src/main/assets"
+        assets.mkdir(parents=True, exist_ok=True)
+        (assets / trust_key.name).write_bytes(key_bytes)
+
 
 def binary(prefix, products, android, repo, *, full_replay=False):
     sys.path.insert(0, str(repo / "quant_lab"))
@@ -126,8 +140,11 @@ def binary(prefix, products, android, repo, *, full_replay=False):
         # Read-only sealed history uses hashlib/HMAC/zlib, not the excluded
         # upstream Android SQLite binary. Source only: no database, secret,
         # archive, strategy fixture, or owner provisioning is embedded.
-        for module in ("__init__.py", "schema.py", "sealed.py", "backtest.py", "preview.py"):
+        for module in ("__init__.py", "schema.py", "sealed.py", "backtest.py", "preview.py", "strategy_replay.py"):
             mapping["modules/history_engine/" + module] = (q / "history_engine" / module).read_bytes()
+        trust_key = assets / "tl_history_owner_spki.der"
+        if trust_key.is_file():
+            mapping["modules/runtime_probe/tl_history_owner_sha256"] = hashlib.sha256(trust_key.read_bytes()).digest()
     for path in sorted(q.glob("pine_*.py")):
         if not any(label in path.name for label in ("acceptance", "native_sources")) and path.is_file():
             mapping["modules/" + path.name] = path.read_bytes()

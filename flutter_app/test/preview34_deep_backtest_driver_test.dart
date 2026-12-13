@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_deep_backtest_driver.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_deep_replay_driver.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_deep_backtest.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 
@@ -30,14 +31,14 @@ final _window = (
   end: DateTime.fromMillisecondsSinceEpoch(_end, isUtc: true),
 );
 Map<String, Object?> _ack(String field, Object payload) => {
-  'version': 1,
-  'ok': true,
-  'generation': 0,
-  'cursor': null,
-  'length': null,
-  'running': false,
-  field: payload,
-};
+      'version': 1,
+      'ok': true,
+      'generation': 0,
+      'cursor': null,
+      'length': null,
+      'running': false,
+      field: payload,
+    };
 Map<String, Object?> _coverage({String symbol = 'BTCUSDT', int max = 100000}) =>
     _ack('coverage', {
       ..._scope,
@@ -52,29 +53,55 @@ Map<String, Object?> _receipt({
   String? archiveSha,
   String? sourceSha,
   int processed = 3,
-}) => _ack('receipt', {
-  ..._scope,
-  'start_ms': _first,
-  'end_ms': _end,
-  'processed': processed,
-  'sha256': _digest,
-  'source_sha256': sourceSha ?? _sourceSha,
-  'input_sha256': _digest,
-  'market_sha256': _digest,
-  'archive_sha256': archiveSha ?? _pin,
-  'fills': 2,
-  'closed_trades': 1,
-  'final_equity': '100.02',
-  'final_net_profit': '0.01',
-  'final_open_profit': '0.01',
-  'max_drawdown': '0.12',
-});
+}) =>
+    _ack('receipt', {
+      ..._scope,
+      'start_ms': _first,
+      'end_ms': _end,
+      'processed': processed,
+      'sha256': _digest,
+      'source_sha256': sourceSha ?? _sourceSha,
+      'input_sha256': _digest,
+      'market_sha256': _digest,
+      'archive_sha256': archiveSha ?? _pin,
+      'fills': 2,
+      'closed_trades': 1,
+      'final_equity': '100.02',
+      'final_net_profit': '0.01',
+      'final_open_profit': '0.01',
+      'max_drawdown': '0.12',
+    });
 
-class _Worker implements PreviewDeepHistoryWorker {
-  _Worker({this.coverage, this.terminal, this.retirement});
+Map<String, Object?> _replayFrame({bool future = false}) =>
+    _ack('sealed_frame', {
+      ..._scope,
+      'close_ms': _frame * 2,
+      'cursor': 2,
+      'archive_sha256': _pin,
+      'source_sha256': _sourceSha,
+      'frame_sha256': _digest,
+      'checkpoint_cursor': 1,
+      'checkpoint_saved': false,
+      'processed': 1,
+      'rows': [
+        [0, _frame, '100', '101', '99', '100', '1'],
+        [_frame, _frame * (future ? 3 : 2), '100', '101', '99', '100', '1'],
+      ],
+      'tick': {'bar_index': 1, 'confirmed': true},
+      'strategy_step': {
+        'time': _frame,
+        'time_close': _frame * 2,
+        'post_fill': {'equity': '100.02'},
+      },
+    });
+
+class _Worker implements PreviewDeepHistoryWorker, PreviewDeepReplayWorker {
+  _Worker({this.coverage, this.terminal, this.retirement, this.archiveReplay});
   final Map<String, Object?>? coverage;
   final Future<Map<String, Object?>>? terminal;
   final Completer<void>? retirement;
+  final Map<String, Object?>? archiveReplay;
+  bool? requestedPersist;
   Map<String, Object?>? query;
   String? submittedSource;
   var disposals = 0;
@@ -99,6 +126,19 @@ class _Worker implements PreviewDeepHistoryWorker {
   }
 
   @override
+  Future<Map<String, Object?>> deepReplaySeek(
+    Map<String, Object?> scope, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required bool persist,
+  }) async {
+    query = scope;
+    submittedSource = source;
+    requestedPersist = persist;
+    return archiveReplay ?? _replayFrame();
+  }
+
+  @override
   Future<void> dispose() async {
     disposals++;
     await retirement?.future;
@@ -106,7 +146,43 @@ class _Worker implements PreviewDeepHistoryWorker {
 }
 
 void main() {
-  test('real driver boundary binds mounted identity, scope, source and archive edition', () async {
+  test(
+      'strategy replay uses the mounted scope, explicit persist and verified broker point',
+      () async {
+    final mounted = _Worker();
+    final current = _Worker();
+    final future = _Worker(archiveReplay: _replayFrame(future: true));
+    final pool = [mounted, current, future].iterator;
+    final backtest = (await Preview34DeepBacktestDriver.discover(
+      spotSymbol: 'BTCUSDT',
+      timeframeMs: _frame,
+      script: _script,
+      worker: () async {
+        if (!pool.moveNext()) throw StateError('unexpected worker acquire');
+        return pool.current;
+      },
+      cancellation: PreviewDeepCancellation(),
+      current: () => true,
+    ))!;
+    final driver =
+        backtest.createSealedReplay()! as Preview34VerifiedStrategyReplayDriver;
+    final visible = await driver.readVerified(_frame * 2, persist: true);
+    expect(visible.last.closeUtcMs, _frame * 2);
+    expect(driver.outcome?.anchor, 1);
+    expect(driver.outcome?.equity, '100.02');
+    expect(current.requestedPersist, isTrue);
+    expect(current.query, {..._scope, 'close_ms': _frame * 2});
+    expect(current.query, isNot(contains('rows')));
+    await expectLater(driver.read(_frame * 2), throwsFormatException);
+    expect(future.requestedPersist, isFalse);
+    expect(driver.outcome, isNull);
+    expect(future.disposals, 1);
+    driver.close();
+  });
+
+  test(
+      'real driver boundary binds mounted identity, scope, source and archive edition',
+      () async {
     final mount = _Worker(), run = _Worker();
     var acquired = 0;
     final driver = await Preview34DeepBacktestDriver.discover(
@@ -180,7 +256,9 @@ void main() {
     },
   );
 
-  test('changed archive, changed private source, and partial result publish nothing', () async {
+  test(
+      'changed archive, changed private source, and partial result publish nothing',
+      () async {
     for (final result in [
       _receipt(archiveSha: _digest),
       _receipt(sourceSha: _digest),
@@ -216,7 +294,9 @@ void main() {
     }
   });
 
-  test('cancellation suppresses late success and holds worker lease through retirement', () async {
+  test(
+      'cancellation suppresses late success and holds worker lease through retirement',
+      () async {
     final terminal = Completer<Map<String, Object?>>();
     final retirement = Completer<void>();
     final run = _Worker(terminal: terminal.future, retirement: retirement);
