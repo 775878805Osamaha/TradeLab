@@ -247,8 +247,15 @@ final class Preview34LiveLedger {
     if (t > expected) throw const FormatException('Missed Spot candle close');
     final previous = _forming;
     if (previous != null) {
-      if (tick.providerMs < previous.providerMs ||
-          tick.trades < previous.trades) {
+      if (tick.providerMs < previous.providerMs) return false;
+      if (tick.trades < previous.trades) {
+        // A stale forming fragment can be ignored, but a chronologically
+        // current final cannot close a candle with fewer accumulated trades.
+        // Retire the quote immediately; waiting for expiry can display a
+        // forming candle that the transport claims is already final.
+        if (tick.finalBar) {
+          throw const FormatException('Spot final regressed cumulative trades');
+        }
         return false;
       }
       // The wire kline is cumulative, including its closing update. An

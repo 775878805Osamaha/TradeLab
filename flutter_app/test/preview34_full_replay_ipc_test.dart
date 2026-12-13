@@ -172,6 +172,26 @@ void main() {
     );
   });
 
+  test('confirmed release retains only the old worker manual PSS sample', () {
+    const historical = 'last_manual_pss_before_confirmed_release_kib';
+    final trace = PreviewReplayDiagnostic(PreviewReplayDiagnosticHost.android);
+    Map report({int? current}) =>
+        jsonDecode(trace.toJson(workerPssKib: current)) as Map;
+    expect(report(current: 100)['worker_pss_kib'], 100);
+    expect(report(current: 100)[historical], isNull);
+    trace.noteExplicitWorkerRelease(lastManualPssKib: 100);
+    expect(report()['worker_pss_kib'], isNull);
+    expect(report()[historical], 100);
+    expect(report(current: 200)['worker_pss_kib'], 200);
+    expect(report(current: 200)[historical], 100);
+    trace.noteExplicitWorkerRelease(lastManualPssKib: -1);
+    expect(report()[historical], isNull);
+    final linux = PreviewReplayDiagnostic(PreviewReplayDiagnosticHost.linux)
+      ..noteExplicitWorkerRelease(lastManualPssKib: 100);
+    expect((jsonDecode(linux.toJson(workerPssKib: 200)) as Map)[historical],
+        isNull);
+  });
+
   test('Replay failure exposes only an allowlisted public stage', () {
     expect(PreviewReplayStage.fromAndroid('python_import'),
         PreviewReplayStage.pythonImport);

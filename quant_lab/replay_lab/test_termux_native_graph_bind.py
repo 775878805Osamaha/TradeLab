@@ -68,6 +68,22 @@ class BindTest(unittest.TestCase):
                 with self.assertRaises(ref.CheckpointError) as b:
                     self.expedited(doc)
                 self.assertEqual(str(a.exception),str(b.exception))
+    def test_orphan_immutable_nodes_charge_edges_and_validate_nested_tokens(self):
+        # The engine audits every wire node, including ones not reached by
+        # the returned root. Eager native resolution must count the same
+        # implicit owner reference as read([i]) in the reference binder.
+        doc = [None, [['tuple', [[1], 7]], ['tuple', [21]]]]
+        with patch.object(ref, "_MAX_EDGES", 5):
+            self.assertEqual(self.both(doc), (None, None))
+        with patch.object(ref, "_MAX_EDGES", 4):
+            for decode in (ref.decode_graph, self.expedited):
+                with self.assertRaisesRegex(ref.CheckpointError, "graph edge limit"):
+                    decode(doc)
+        invalid = [None, [['tuple', [[1]]], ['tuple', [[999]]]]]
+        for decode in (ref.decode_graph, self.expedited):
+            with self.assertRaisesRegex(ref.CheckpointError, "out of bounds"):
+                decode(invalid)
+
     def test_cancellation_uses_reference_resolver(self):
         def forbidden(*_):
             self.fail("C binder must not run with cancellation callback")

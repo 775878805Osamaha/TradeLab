@@ -1,4 +1,5 @@
 import errno
+from contextlib import closing
 
 from pathlib import Path
 from random import Random
@@ -59,6 +60,43 @@ class PackedCheckpointTests(unittest.TestCase):
                 self.assertEqual(meta.get(ROUTE, 16), a)
                 self.assertEqual(meta.get(ROUTE, 64), a)
 
+
+    def test_streaming_audit_authenticates_each_record_and_reuses_one_base_per_pack(self):
+        import pine_replay_checkpoint_segments as segments
+        from pine_replay_checkpoint_binary import encode_binary
+
+        rng = Random(47)
+        base = [rng.randrange(1_000_000) for _ in range(16_000)]
+        points = (16, 32, 48, 80, 96, 112)
+        options = dict(segment_span=64, binary_payload=True)
+        with TemporaryDirectory() as tmp, ReplayCheckpointSegmentStore(tmp, **options) as store:
+            expected = {}
+            for point in points:
+                changed = base[:]
+                changed[2000] = point
+                store.put(ROUTE, point, changed)
+                expected[point] = encode_binary(changed, store.max_raw_bytes)
+            with patch.object(segments, "_inflate", wraps=segments._inflate) as inflate:
+                with closing(store._audit_binary_tapes(ROUTE, points)) as stream:
+                    self.assertEqual(dict(stream), expected)
+                self.assertEqual(inflate.call_count, len(points))
+            with self.assertRaisesRegex(CheckpointError, "complete pack"):
+                with closing(store._audit_binary_tapes(ROUTE, (16,))) as stream:
+                    list(stream)
+            killed = False
+            with closing(store._audit_binary_tapes(ROUTE, points, cancelled=lambda: killed)) as stream:
+                self.assertEqual(next(stream), (16, expected[16]))
+                killed = True
+                with self.assertRaises(CheckpointCancelled):
+                    next(stream)
+            first, _ = sorted(Path(tmp).glob("*.tlp"))
+            # Tamper with an individual dependent without changing the manifest.
+            original = first.read_bytes()
+            first.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+            with self.assertRaisesRegex(CheckpointError, "unauthenticated"):
+                with closing(store._audit_binary_tapes(ROUTE, points)) as stream:
+                    list(stream)
+            self.assertNotEqual(first.read_bytes(), original)
 
     def test_writer_reuses_only_the_same_sealed_independent_base(self):
         from pine_replay_checkpoint_segments import _index_base_chunks

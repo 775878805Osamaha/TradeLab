@@ -972,6 +972,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       label: _fixture?.symbol.split(':').last ?? _symbol.code,
       icon: Icons.search,
       showLabel: true,
+      contentAlignment: Directionality.of(context) == TextDirection.rtl
+          ? Alignment.centerRight
+          : Alignment.centerLeft,
       onPressed: _symbols,
     );
     final tools = [
@@ -1028,35 +1031,54 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           const toolWidth = 44.0;
           const symbolMinimum = 84.0;
           final resolvedMin = tools.length * toolWidth + symbolMinimum;
-          final row = Row(
+          final chooser = Directionality(
+            textDirection: TextDirection.ltr,
+            child: symbol,
+          );
+          final interval = SizedBox(
+            width: toolWidth,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: tools.first,
+            ),
+          );
+          if (bounds.maxWidth >= resolvedMin) {
+            return Row(
+              children: [
+                Expanded(child: chooser),
+                interval,
+                for (final tool in tools.skip(1))
+                  SizedBox(width: toolWidth, child: tool),
+              ],
+            );
+          }
+          // A compact viewport may not fit every action in a single row.
+          // Keep the primary controls visible instead of hiding Replay and
+          // More offscreen. Instrument and interval occupy a separate row;
+          // both market tokens remain LTR inside an RTL application.
+          final commandWidth = (tools.length - 1) * toolWidth;
+          final commands = Row(
             children: [
-              Expanded(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: symbol,
-                  ),
-                ),
-              ),
-              for (final tool in tools)
-                SizedBox(
-                  width: toolWidth,
-                  child: tool.key == const Key('preview34-interval')
-                      ? Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: tool,
-                        )
-                      : tool,
-                ),
+              for (final tool in tools.skip(1)) Expanded(child: tool),
             ],
           );
-          if (bounds.maxWidth >= resolvedMin) return row;
-          // Compact split-screen widths still have a scroll path without
-          // shrinking any button's hit target.
-          return SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: SizedBox(width: resolvedMin, child: row),
+          return Column(
+            key: const Key('preview34-chart-toolbar-compact'),
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(children: [Expanded(child: chooser), interval]),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: p.line)),
+                ),
+                child: bounds.maxWidth >= commandWidth
+                    ? commands
+                    : SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: SizedBox(width: commandWidth, child: commands),
+                      ),
+              ),
+            ],
           );
         },
       ),

@@ -28,6 +28,28 @@ static int cancel(Binder *b) {
 
 static PyObject *read_token(Binder *, PyObject *);
 
+static int charge_edge(Binder *b) {
+    if (++b->edges > b->max_edges) {
+        fail(b, "Replay checkpoint graph edge limit exceeded");
+        return -1;
+    }
+    return b->cancelled != Py_None && !(b->edges & 1023) ? cancel(b) : 0;
+}
+
+static PyObject *read_tuple(Binder *b, PyObject *values) {
+    if (!PyList_CheckExact(values))
+        return fail(b, "invalid Replay checkpoint collection");
+    Py_ssize_t n = PyList_GET_SIZE(values);
+    PyObject *parts = PyTuple_New(n);
+    if (!parts) return NULL;
+    for (Py_ssize_t k = 0; k < n; k++) {
+        PyObject *p = read_token(b, PyList_GET_ITEM(values, k));
+        if (!p) { Py_DECREF(parts); return NULL; }
+        PyTuple_SET_ITEM(parts, k, p);
+    }
+    return parts;
+}
+
 static PyObject *read_list(Binder *b, PyObject *values) {
     if (!PyList_CheckExact(values))
         return fail(b, "invalid Replay checkpoint collection");
@@ -42,11 +64,36 @@ static PyObject *read_list(Binder *b, PyObject *values) {
     return parts;
 }
 
+static PyObject *resolve_node(Binder *b, Py_ssize_t i) {
+    PyObject *object = PyList_GET_ITEM(b->objects, i);
+    if (object != b->absent) return Py_NewRef(object);
+    if (b->busy[i] || b->immutable_depth >= b->max_chain)
+        return fail(b, "invalid immutable Replay checkpoint cycle/depth");
+    b->busy[i] = 1;
+    ++b->immutable_depth;
+    PyObject *node = PyList_GET_ITEM(b->nodes, i);
+    PyObject *items = PyList_GET_ITEM(node, 1);
+    if (PyUnicode_READ_CHAR(PyList_GET_ITEM(node, 0), 0) == 't') {
+        object = read_tuple(b, items);
+    } else {
+        PyObject *parts = read_list(b, items);
+        if (!parts) goto done;
+        object = PyFrozenSet_New(parts);
+        Py_DECREF(parts);
+    }
+    if (!object) goto done;
+    if (PyList_SetItem(b->objects, i, object) < 0) goto done;
+    b->busy[i] = 0;
+    --b->immutable_depth;
+    return Py_NewRef(object);
+done:
+    b->busy[i] = 0;
+    --b->immutable_depth;
+    return NULL;
+}
+
 static PyObject *read_token(Binder *b, PyObject *token) {
-    if (++b->edges > b->max_edges)
-        return fail(b, "Replay checkpoint graph edge limit exceeded");
-    if (b->cancelled != Py_None && !(b->edges & 1023) && cancel(b) < 0)
-        return NULL;
+    if (charge_edge(b) < 0) return NULL;
     if (!PyList_CheckExact(token)) {
         if (token == Py_None || PyBool_Check(token)) return Py_NewRef(token);
         if (PyFloat_CheckExact(token) && isfinite(PyFloat_AS_DOUBLE(token))) return Py_NewRef(token);
@@ -75,29 +122,7 @@ static PyObject *read_token(Binder *b, PyObject *token) {
         if (PyErr_Occurred()) return NULL;
         return fail(b, "Replay checkpoint reference out of bounds");
     }
-    PyObject *object = PyList_GET_ITEM(b->objects, i);
-    if (object != b->absent) return Py_NewRef(object);
-    if (b->busy[i] || b->immutable_depth >= b->max_chain)
-        return fail(b, "invalid immutable Replay checkpoint cycle/depth");
-    b->busy[i] = 1;
-    ++b->immutable_depth;
-    PyObject *node = PyList_GET_ITEM(b->nodes, i);
-    PyObject *parts = read_list(b, PyList_GET_ITEM(node, 1));
-    if (!parts) goto done;
-    if (PyUnicode_READ_CHAR(PyList_GET_ITEM(node, 0), 0) == 't')
-        object = PyList_AsTuple(parts);
-    else
-        object = PyFrozenSet_New(parts);
-    Py_DECREF(parts);
-    if (!object) goto done;
-    if (PyList_SetItem(b->objects, i, object) < 0) goto done;
-    b->busy[i] = 0;
-    --b->immutable_depth;
-    return Py_NewRef(object);
-done:
-    b->busy[i] = 0;
-    --b->immutable_depth;
-    return NULL;
+    return resolve_node(b, i);
 }
 
 static int bind_mapping(Binder *b, PyObject *destination, PyObject *pairs) {
@@ -276,10 +301,10 @@ static PyObject *bind(PyObject *Py_UNUSED(self), PyObject *args) {
             if (bind_mapping(&b, object, PyList_GET_ITEM(node, 1)) < 0)
                 goto done;
         } else if ((initial == 't' || initial == 'f') && object == b.absent) {
-            PyObject *token = Py_BuildValue("[n]", i);
-            if (!token) goto done;
-            PyObject *value = read_token(&b, token);
-            Py_DECREF(token);
+            /* Preserve the implicit reference's edge charge without boxing
+               a private list/token merely to extract this validated index. */
+            if (charge_edge(&b) < 0) goto done;
+            PyObject *value = resolve_node(&b, i);
             if (!value) goto done;
             Py_DECREF(value);
         }

@@ -53,11 +53,28 @@ final class PreviewReplayDiagnostic {
   bool _cancelAcknowledged = false;
   bool _operationCancelled = false;
   bool _workerCloseAcknowledged = false;
+  int? _historicalWorkerPssKib;
 
   // These fixed facts survive eviction from the rolling event window. They
   // belong to this pane lifetime only and do not identify a worker or request.
   void notePublishedDiskRestore() => _publishedDiskRestore = true;
   void noteWorkerCloseAcknowledged() => _workerCloseAcknowledged = true;
+
+  /// Keep the last confirmed explicit release sample as historical evidence.
+  /// This is the last manual PSS of that worker, not freed memory or a
+  /// measurement of its replacement. Never retain unsupported host values.
+  void noteExplicitWorkerRelease({int? lastManualPssKib}) {
+    noteWorkerCloseAcknowledged();
+    _historicalWorkerPssKib = _androidPss(lastManualPssKib);
+  }
+
+  int? _androidPss(int? value) =>
+      host == PreviewReplayDiagnosticHost.android &&
+              value != null &&
+              value > 0 &&
+              value <= maxWorkerPssKib
+          ? value
+          : null;
 
   void add(
     PreviewReplayDiagnosticOperation operation,
@@ -108,13 +125,9 @@ final class PreviewReplayDiagnostic {
     'host': host.name,
     'dataset': 'fixedSynthetic',
     'truncated': _truncated,
-    'worker_pss_kib':
-        host == PreviewReplayDiagnosticHost.android &&
-            workerPssKib != null &&
-            workerPssKib > 0 &&
-            workerPssKib <= maxWorkerPssKib
-        ? workerPssKib
-        : null,
+    'worker_pss_kib': _androidPss(workerPssKib),
+    if (_historicalWorkerPssKib != null)
+      'last_manual_pss_before_confirmed_release_kib': _historicalWorkerPssKib,
     if (_publishedDiskRestore ||
         _cancelAcknowledged ||
         _operationCancelled ||

@@ -227,6 +227,63 @@ void main() {
     expect(states.last.recoveryMs, isNotNull);
   });
 
+  test('final trade-count rewind retires quote before independently reloading',
+      () async {
+    const interval = 60000;
+    final sockets = [_Socket(), _Socket()];
+    final initial = [_bar(_open - interval)];
+    var now = _open + interval - 2;
+    var opened = 0, loads = 0;
+    final states = <Preview34LiveState>[];
+    final rejoined = Completer<void>();
+    final feed = Preview34LiveCandles(
+      pair: _pair,
+      clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+      loadSnapshot: () async {
+        loads++;
+        return [_bar(_open)];
+      },
+      openSocket: (_) async => sockets[opened++],
+      report: (state) {
+        states.add(state);
+        if (opened == 2 &&
+            state.status == Preview34LiveStatus.awaitingTick &&
+            !rejoined.isCompleted) {
+          rejoined.complete();
+        }
+      },
+      retry: const Duration(milliseconds: 1),
+    );
+    addTearDown(() {
+      feed.stop();
+      for (final socket in sockets) {
+        unawaited(socket.stream.close());
+      }
+    });
+    feed.start(verifiedClosed: initial);
+    await Future<void>.delayed(Duration.zero);
+    sockets.first.stream.add(_tick(_open, now, n: 8));
+    expect(states.last.status, Preview34LiveStatus.fresh);
+    // An old forming fragment is ignored; the new final is a contradiction.
+    final count = states.length;
+    sockets.first.stream.add(_tick(_open, now - 1, n: 7));
+    expect(states.length, count);
+    now = _open + interval;
+    sockets.first.stream.add(_tick(_open, now, n: 7, finalBar: true));
+    expect(states.last.status, Preview34LiveStatus.stale);
+    expect(states.last.quote, isNull);
+    expect(states.last.closed, isNull);
+    expect(sockets.first.closed, isTrue);
+    await rejoined.future.timeout(const Duration(seconds: 1));
+    expect(loads, 1);
+    expect(states.last.closed!.single.timestamp, _open);
+    expect(states.last.quote, isNull);
+    now++;
+    sockets.last.stream.add(_tick(_open + interval, now));
+    expect(states.last.status, Preview34LiveStatus.fresh);
+    expect(states.last.recoveryMs, isNotNull);
+  });
+
   test('gap immediately clears quote, then reconnects against fresh snapshot',
       () async {
     final sockets = [_Socket(), _Socket()];

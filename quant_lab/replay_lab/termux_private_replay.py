@@ -432,7 +432,8 @@ def main():
                             result = _cold(settings)
                         if calls[0] != COLD_TARGET:
                             raise ValueError("COLD_NATIVE_BROKER_COVERAGE_MISMATCH")
-                        result.update(native_broker_snapshot_calls=calls[0], experimental=True)
+                        result.update(native_broker_snapshot_calls=calls[0],
+                                      native_broker_snapshot_prefix_cache=True, experimental=True)
                     elif args.case in ("cold", "cold-profile"):
                         result = _cold(settings, profile=args.case == "cold-profile")
                     else:

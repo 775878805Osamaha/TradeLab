@@ -120,6 +120,74 @@ plot(strategy.position_size)
         resumed = native_snapshot(self.native, b)
         self.assertIs(resumed._fills[-1], b._fills[-1])
 
+    def test_cache_isolation_and_exact_prefix_or_full_rebuild(self):
+        b = PineBroker(StrategyConfig(process_orders_on_close=True))
+        b.on_bar_open(0, 100)
+        b.entry("L", "long", qty=1)
+        b.on_bar_close(0, 100)
+        old = b._fills[0]
+        b.owner_alias = {"broker": b, "ledger": b._fills, "old": old}
+        def run(previous=None):
+            return self.native.ledger_memo_cached(
+                b._fills, b._closed, Fill, ClosedTrade, Decimal, previous)
+        memo, first = run()
+        memo.clear()  # no visibility into the cache's row-only memo
+        memo, reused = run(first)
+        self.assertIs(first, reused)
+        self.assertIs(memo[id(old)], old)
+        c = deepcopy(b, memo)
+        self.assertIs(c.owner_alias["broker"], c)
+        self.assertIs(c.owner_alias["ledger"], c._fills)
+        self.assertIs(c.owner_alias["old"], c._fills[0])
+        self.assertIsNot(c._fills, b._fills)
+        b._fills.append(old)
+        memo, extended = run(first)
+        self.assertIsNot(first, extended)
+        self.assertIs(memo[id(old)], old)
+        self.assertEqual(memo[id(b._fills)], b._fills)
+        self.assertIsNot(memo[id(b._fills)], b._fills)
+        # Same-size replacement and time-reversal/truncation invalidate old
+        # identity prefixes. Detached aliases must be regular deep copies.
+        new = Fill("replacement", old.action, old.submitted_bar, old.filled_bar,
+                   old.phase, old.side, old.quantity, old.price, old.fee)
+        b._fills[:] = [new]
+        memo, replaced = run(extended)
+        self.assertIsNot(replaced, extended)
+        self.assertNotIn(id(old), memo)
+        self.assertIs(memo[id(new)], new)
+        c = deepcopy(b, memo)
+        self.assertIsNot(c.owner_alias["old"], old)
+        b._fills.clear()
+        memo, cleared = run(replaced)
+        self.assertIsNot(cleared, replaced)
+        self.assertNotIn(id(new), memo)
+
+    def test_cached_prefix_revalidates_shape_hooks_and_bound(self):
+        b = PineBroker(StrategyConfig(process_orders_on_close=True))
+        b.on_bar_open(0, 100)
+        b.entry("L", "long", qty=1)
+        b.on_bar_close(0, 100)
+        row = b._fills[0]
+        args = b._fills, b._closed, Fill, ClosedTrade, Decimal
+        _, token = self.native.ledger_memo_cached(*args, None)
+        row.__dict__["new_field"] = []
+        self.assertIsNone(self.native.ledger_memo_cached(*args, token))
+        del row.__dict__["new_field"]
+        ordinary = Fill.__getattribute__
+
+        def custom(self, name):
+            if name == "__dict__":
+                raise ValueError("custom lookup must remain observable")
+            return ordinary(self, name)
+
+        with patch.object(Fill, "__getattribute__", custom):
+            self.assertIsNone(self.native.ledger_memo_cached(*args, token))
+            with self.assertRaisesRegex(ValueError, "custom lookup"):
+                native_snapshot(self.native, b)
+        b._fills[:] = [row] * 4097
+        self.assertIsNone(self.native.ledger_memo_cached(*args, token))
+        self.assertEqual(len(native_snapshot(self.native, b)._fills), 4097)
+
     def test_subclass_keeps_regular_deepcopy(self):
         class BrokerSubclass(PineBroker):
             pass

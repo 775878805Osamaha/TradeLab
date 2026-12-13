@@ -122,11 +122,20 @@ class Channel {
     this.connecting=(async()=>{
       const socket = await new Promise((resolve,reject)=>{
         const ws = this.socketFactory(HOSTS[this.mode],{handshakeTimeout:10000,maxPayload:4*1024*1024});
+        const failed=()=>reject(new Error('ctrader_socket_connection_failed'));
+        // A closed handshake must settle the shared connect promise even if
+        // the transport delivers no error. A later caller may open a new socket.
         ws.once('open',()=>resolve(ws));
-        ws.once('error',()=>reject(new Error('ctrader_socket_connection_failed')));
+        ws.once('close',failed);
+        ws.once('error',failed);
       });
+      if(socket.readyState!==WebSocket.OPEN)
+        throw new Error('ctrader_socket_connection_failed');
       this.socket=socket;
       socket.on('message', data=>{
+        // Dispatch only from the currently owned transport. A delayed quote
+        // from a retired connection must never reach a replacement listener.
+        if(this.socket!==socket || socket.readyState!==WebSocket.OPEN)return;
         let packet;
         try { packet=JSON.parse(data.toString('utf8')); } catch { return; }
         if (packet.payloadType===2131) {
@@ -320,9 +329,14 @@ class Channel {
   }
   // Both trend bars and tick history share the broker's 5 historical calls/s limit.
   async queueHistory(type,payload) {
+    const socket=this.socket;
     const job=this.historyQueue.then(async()=>{
       const wait=Math.max(0,this.nextHistoryAt-Date.now());
       if(wait) await new Promise(resolve=>setTimeout(resolve,wait));
+      // Account authorization belongs to the socket that admitted this job.
+      // Never transmit a queued request on the replacement connection.
+      if(!socket || this.socket!==socket || socket.readyState!==WebSocket.OPEN)
+        throw new Error('cTrader connection closed');
       this.nextHistoryAt=Date.now()+250;
       return this.send(type,payload);
     });

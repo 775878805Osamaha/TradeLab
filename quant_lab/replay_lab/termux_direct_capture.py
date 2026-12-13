@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from collections import deque
+from contextlib import closing
 from decimal import Decimal
 from hashlib import sha256
 import importlib.util
@@ -70,17 +71,12 @@ def _stage_engine(bundle, destination, pin, runner):
 
 def _audit(path, report, native, *, expected_positions, digest=CANONICAL, raw_bytes=CANONICAL_BYTES):
     import pine_replay_checkpoint_segments as segments
-    from pine_replay_checkpoint_codec import CheckpointError, check_cancelled
+    from pine_replay_checkpoint_codec import CheckpointError
     from pine_replay_segment_acceptance import _layout
 
     start, cpu = perf_counter(), process_time()
-    total, record = 0, []
+    total = 0
     ordered = sha256()
-    def decode(raw, *, cancelled=None):
-        record.append((len(raw), sha256(raw).digest()))
-        return native.decode(raw if type(raw) is bytes else bytes(raw), CheckpointError,
-                             None if cancelled is None else lambda: check_cancelled(cancelled))
-
     def no_write(*_args, **_kwargs):
         raise ValueError("AUDIT_CANNOT_WRITE")
 
@@ -94,21 +90,25 @@ def _audit(path, report, native, *, expected_positions, digest=CANONICAL, raw_by
     before = inventory()
     # Audit the normal authenticated reader, one retained bounded record at a
     # time. No unauthenticated bytes reach the pinned decoder.
-    with (patch.object(segments, "decode_binary", decode),
-          patch.object(segments.ReplayCheckpointSegmentStore, "_write_atomic", no_write),
+    with (patch.object(segments.ReplayCheckpointSegmentStore, "_write_atomic", no_write),
           _layout(path, report["bars"], report.get("mode", "binary-dense")) as pack):
         if tuple(sorted(pack.candidates(report["route"], report["bars"]))) != expected_positions:
             raise ValueError("AUTHENTICATED_ANCHORS_MISMATCH")
-        for ordinal, point in enumerate(expected_positions, 1):
-            record.clear()
-            if pack.get(report["route"], point) is None or len(record) != 1:
-                raise ValueError("AUTHENTICATED_RECORD_MISSING")
-            count, witness = record[0]
-            total += count
-            ordered.update(struct.pack(">II", point, count))
-            ordered.update(witness)
-            if ordinal % 100 == 0 or ordinal == len(expected_positions):
-                print(f"Authenticated {ordinal}/{len(expected_positions)} checkpoints.", flush=True)
+        with closing(pack._audit_binary_tapes(report["route"], expected_positions)) as tapes:
+            for ordinal, (point, raw) in enumerate(tapes, 1):
+                # Match the reference path: decode every authenticated tape
+                # before accepting its canonical wire hash.
+                if type(raw) is not bytes:
+                    raw = bytes(raw)
+                if native.decode(raw, CheckpointError, None) is None:
+                    raise ValueError("AUTHENTICATED_RECORD_MISSING")
+                count = len(raw)
+                total += count
+                ordered.update(struct.pack(">II", point, count))
+                ordered.update(sha256(raw).digest())
+                del raw
+                if ordinal % 100 == 0 or ordinal == len(expected_positions):
+                    print(f"Authenticated {ordinal}/{len(expected_positions)} checkpoints.", flush=True)
     if before != inventory() or ordered.hexdigest() != digest or total != raw_bytes:
         raise ValueError("CANONICAL_CHECKPOINT_BYTES_MISMATCH")
     return {"authenticated_records": len(expected_positions), "canonical_raw_bytes": total,

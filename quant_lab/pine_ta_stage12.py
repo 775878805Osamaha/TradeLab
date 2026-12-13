@@ -123,48 +123,71 @@ class TAStage12Call:
         if self._bands not in (None, bands):
             raise ValueError("VWAP overload cannot change at one call site")
         mult = _number(multiplier[0]) if bands else None
-        self._bands = bands
+        anchored = self._anchored or anchor
         if anchor:
-            self._anchored = True
-            self._weight = self._mean = self._m2 = 0.0
-            self._price_mass = self._square_mass = 0.0
-            self._samples = 0
-        if self._anchored and source is not None and volume:
-            # Weighted Welford avoids subtracting two large, near-equal
-            # second moments. Form a candidate state before assigning it.
-            weight = self._weight + volume
-            delta = source - self._mean
-            mean = self._mean + (volume / weight) * delta
-            m2 = self._m2 + volume * delta * (source - mean)
+            weight = mean = m2 = price_mass = square_mass = 0.0
+            samples = 0
+        else:
+            weight, mean, m2 = self._weight, self._mean, self._m2
+            price_mass, square_mass, samples = self._price_mass, self._square_mass, self._samples
+        if anchored and source is not None and volume:
+            if not weight:
+                # A single sample has exactly zero central moment. The
+                # usual formula can multiply an overflowing product by zero.
+                weight, mean = float(volume), mean + float(source)
+            else:
+                weight += volume
+                delta = source - mean
+                mean += (volume / weight) * delta
+                m2 += volume * delta * (source - mean)
             if not all(map(isfinite, (weight, mean, m2))):
                 raise ValueError("VWAP accumulator overflow")
-            self._weight, self._mean, self._m2 = weight, mean, m2
-            # Sequential weighted raw moments reproduce the observed native
-            # evaluation order. Retain stable central moments for cases where
-            # subtracting near-equal moments would lose the variance.
-            self._price_mass += source * volume
-            self._square_mass += source * source * volume
-            self._samples += 1
-        if not self._weight:
-            return (None, None, None) if bands else None
-        basis_raw = self._price_mass / self._weight
-        basis = basis_raw if isfinite(basis_raw) else self._mean
-        if not bands:
-            return basis
-        if mult is None:
-            return basis, None, None
-        square = self._square_mass / self._weight
-        basis_square = basis * basis
-        variance = self._m2 / self._weight
-        if isfinite(square) and isfinite(basis_square):
-            raw_variance = square - basis_square
-            # Incoming terms and both accumulations round before subtraction.
-            # Refuse the raw estimate when its scale is comparable to that
-            # rounding envelope; this does not change comparison tolerance.
-            roundoff = 8 * self._samples * ulp(max(abs(square), basis_square))
-            if raw_variance > roundoff:
-                variance = raw_variance
-        offset = mult * sqrt(max(0.0, variance))
-        if not isfinite(offset):
-            raise ValueError("VWAP band overflow")
-        return basis, basis + offset, basis - offset
+            # Preserve sequential raw moments for the native-evidenced
+            # ordinary range and keep central moments as the finite fallback.
+            if price_mass is not None:
+                try:
+                    candidate_mass = price_mass + source * volume
+                    price_mass = candidate_mass if isfinite(candidate_mass) else None
+                except OverflowError:
+                    price_mass = None
+            if square_mass is not None:
+                try:
+                    candidate_square = square_mass + source * source * volume
+                    square_mass = candidate_square if isfinite(candidate_square) else None
+                except OverflowError:
+                    square_mass = None
+            # None denotes an unusable raw moment until the next anchor.
+            # Unlike infinity it can be stored in a durable checkpoint.
+            samples += 1
+        if not weight:
+            result = (None, None, None) if bands else None
+        else:
+            basis_raw = None if price_mass is None else price_mass / weight
+            basis = basis_raw if basis_raw is not None and isfinite(basis_raw) else mean
+            if not bands:
+                result = basis
+            elif mult is None:
+                result = (basis, None, None)
+            else:
+                square = None if square_mass is None else square_mass / weight
+                basis_square = basis * basis
+                variance = m2 / weight
+                if square is not None and isfinite(square) and isfinite(basis_square):
+                    raw_variance = square - basis_square
+                    # Prefer the native-observed order only when the
+                    # subtraction is safely outside the rounding envelope.
+                    roundoff = 8 * samples * ulp(max(abs(square), basis_square))
+                    if raw_variance > roundoff:
+                        variance = raw_variance
+                offset = mult * sqrt(max(0.0, variance))
+                upper, lower = basis + offset, basis - offset
+                if not all(map(isfinite, (offset, upper, lower))):
+                    raise ValueError("VWAP band overflow")
+                result = (basis, upper, lower)
+
+        # A rejected observation must not change the checkpoint, anchor, or
+        # overload shape. No new persistent fields or budget units are needed.
+        self._bands, self._anchored = bands, anchored
+        self._weight, self._mean, self._m2 = weight, mean, m2
+        self._price_mass, self._square_mass, self._samples = price_mass, square_mass, samples
+        return result

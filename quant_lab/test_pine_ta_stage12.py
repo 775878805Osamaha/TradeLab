@@ -91,6 +91,65 @@ class Stage12TATests(unittest.TestCase):
         assert call.update(p + 8, True, 1, None) == (p + 8, None, None)
     
     
+    def test_vwap_first_sample_does_not_form_infinite_times_zero(self):
+        call = TAStage12Call("vwap")
+        self.assertEqual(call.update(1e200, True, 1e200, 2), (1e200,) * 3)
+        # Optional raw accumulators cannot enter the checkpoint as infinity.
+        from pine_replay_checkpoint_codec import decode_graph, encode_graph
+        resume = decode_graph(encode_graph(call))
+        self.assertEqual(vars(resume), vars(call))
+        self.assertEqual(resume.update(1e200, False, 1e100, 2), (1e200,) * 3)
+        # Reset clears both the raw and central accumulators exactly.
+        self.assertEqual(resume.update(11, True, 2, 2), (11, 11, 11))
+
+    def test_vwap_failed_update_preserves_state_including_overload(self):
+        call = TAStage12Call("vwap")
+        call.update(1, True, 1e308, 1)
+        before = dict(vars(call))
+        # Weighted sum overflow after a first valid, enormous weight.
+        with self.assertRaisesRegex(ValueError, "accumulator overflow"):
+            call.update(1, False, 1e308, 1)
+        self.assertEqual(vars(call), before)
+        # A second input can make the running moment nonrepresentable.
+        call.update(0, True, 1, 1)
+        before = dict(vars(call))
+        with self.assertRaisesRegex(ValueError, "accumulator overflow"):
+            call.update(1e300, False, 1, 1)
+        self.assertEqual(vars(call), before)
+        self.assertEqual(call.update(2, False, 1, 1), (1, 2, 0))
+        fresh = TAStage12Call("vwap")
+        # A malformed multiplier fails before attaching this kernel to the
+        # three-output overload. The subsequent scalar anchor is legal.
+        with self.assertRaises(ValueError):
+            fresh.update(3, True, 1, inf)
+        self.assertEqual(fresh.update(3, True, 1), 3)
+
+    def test_vwap_rejects_overflowed_offset_without_commit(self):
+        call = TAStage12Call("vwap")
+        call.update(0, True, 1, 2)
+        before = dict(vars(call))
+        with self.assertRaisesRegex(ValueError, "band overflow"):
+            call.update(4, False, 1, 1e308)
+        self.assertEqual(vars(call), before)
+        self.assertEqual(call.update(2, False, 1, 1), (1, 2, 0))
+
+    def test_vwap_rejects_overflowed_band_without_commit(self):
+        call = TAStage12Call("vwap")
+        price = 1e307
+        self.assertEqual(call.update(price, True, 1, 1), (price,) * 3)
+        before = deepcopy(call)
+        source = 1.00000000000001e307
+        weight = 1e-300
+        # The spread is finite, but adding 1e307 to it is not. Preserve
+        # the old accumulator instead of publishing inf or adding the row.
+        sigma = (weight * (source - price) * (source - price)) ** .5
+        mult = 1.75e308 / sigma
+        with self.assertRaisesRegex(ValueError, "band overflow"):
+            call.update(source, False, weight, mult)
+        self.assertEqual(vars(call), vars(before))
+        self.assertEqual(call.update(source, False, weight, 1),
+                         before.update(source, False, weight, 1))
+
     def test_bad_argument_rejected(self):
         for name, args in [
             ("vwap", (1, 1, 2)), ("vwap", (1, True, nan)), ("vwap", (1, True, 1, inf)),

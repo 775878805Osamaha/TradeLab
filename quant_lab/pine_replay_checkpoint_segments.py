@@ -7,6 +7,7 @@ Disk quota, pack count and per-file bounds are inherited unchanged.
 """
 import errno
 from hashlib import sha256
+from itertools import groupby
 import hmac
 import json
 import os
@@ -237,7 +238,7 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
         body = _BODY.pack(self._record_magic, bytes.fromhex(route), cursor, base_cursor, raw_len, delta_len, base_sha) + content
         return body + self._mac(body)
 
-    def _read_record(self, fd, positions, route, cursor, cancelled):
+    def _read_record(self, fd, positions, route, cursor, cancelled, *, verified_base=None):
         if cursor not in positions:
             raise CheckpointError("packed checkpoint is unavailable")
         value = self._read_at(fd, *positions[cursor], cancelled)
@@ -256,12 +257,70 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
             content = _inflate(body[_BODY.size:], delta_len or raw_len, cancelled)
             if not base:
                 return bytes(content), False
-            base_data, is_delta = self._read_record(fd, {base: positions[base]}, route, base, cancelled)
-            if is_delta or not hmac.compare_digest(base_sha, sha256(base_data).digest()):
+            if verified_base is None:
+                base_data, is_delta = self._read_record(fd, {base: positions[base]}, route, base, cancelled)
+                digest = sha256(base_data).digest()
+            else:
+                base_data, digest = verified_base
+                is_delta = False
+            if is_delta or not hmac.compare_digest(base_sha, digest):
                 raise CheckpointError("Replay checkpoint delta base was replaced or is not independent")
             return restore_delta(base_data, content, raw_len, cancelled), True
         except zlib.error:
             raise CheckpointError("invalid packed checkpoint compressed state") from None
+
+    def _audit_binary_tapes(self, provenance, positions, *, cancelled=None):
+        """Stream authenticated wire tapes, retaining only the current pack's base.
+
+        This is for a full, ordered binary audit with separate directory
+        inventory checks. Individual seeks still independently authenticate
+        and restore their base. No graph is exposed or mutated here.
+        """
+        if not self.binary_payload:
+            raise CheckpointError("packed tape audit requires a binary store")
+        last = 0
+        for bucket, points in groupby(positions, key=self._bucket):
+            first = next(points)
+            _valid_id(provenance, first)
+            if first <= last:
+                raise CheckpointError("packed tape audit requires ascending positions")
+            with self._locked(cancelled):
+                fd = self._open_pack(self._name(provenance, first))
+            try:
+                initial = os.fstat(fd)
+                index = self._manifest(fd, provenance, bucket, cancelled)
+                base = next(iter(index))
+                # Reject partial-pack lists rather than reading an unselected base.
+                if first != base:
+                    raise CheckpointError("packed tape audit requires a complete pack")
+                raw, nested = self._read_record(fd, index, provenance, base, cancelled)
+                if nested:
+                    raise CheckpointError("packed checkpoint base is not independent")
+                verified_base = raw, sha256(raw).digest()
+                last = base
+                count = 1
+                yield base, raw
+                del raw
+                for point in points:
+                    _valid_id(provenance, point)
+                    if point <= last:
+                        raise CheckpointError("packed tape audit requires ascending positions")
+                    raw, _ = self._read_record(
+                        fd, index, provenance, point, cancelled, verified_base=verified_base)
+                    last = point
+                    count += 1
+                    yield point, raw
+                    del raw
+                if count != len(index):
+                    raise CheckpointError("packed tape audit requires a complete pack")
+                final = os.fstat(fd)
+                if (initial.st_size, initial.st_mtime_ns, initial.st_ctime_ns) != (
+                        final.st_size, final.st_mtime_ns, final.st_ctime_ns):
+                    raise CheckpointError("packed checkpoint changed during tape audit")
+            finally:
+                os.close(fd)
+                # Do not hold two independent pack bases during group transitions.
+                verified_base = None
 
     def get(self, provenance, cursor, *, cancelled=None):
         _valid_id(provenance, cursor)

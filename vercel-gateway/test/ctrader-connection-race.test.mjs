@@ -174,3 +174,87 @@ test('a symbol-list response cannot be relabeled as another cTrader account',asy
     assert.deepEqual(await channel.symbols(12345,'read-only-test-token'),[]);
   } finally {socket.close();}
 });
+
+test('a close-only handshake rejects and a later read reconnects', {timeout:1000}, async()=>{
+  const sockets=[];
+  const gateway=new CTraderGateway('unused','unused',{socketFactory:()=>{
+    if(sockets.length===0){
+      const closed=new EventEmitter();
+      closed.readyState=0;
+      queueMicrotask(()=>{closed.readyState=3;closed.emit('close');});
+      sockets.push(closed);
+      return closed;
+    }
+    const open=new FakeBrokerSocket();
+    sockets.push(open);
+    return open;
+  }});
+  const channel=gateway.channel(false);
+  // Bound this witness independently of the transport's timeout so the old
+  // behavior fails with an assertion rather than leaving a pending test.
+  let timer;
+  try {
+    await assert.rejects(Promise.race([
+      channel.request(2149,{accessToken:'synthetic'}),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('still_pending')),150);})
+    ]), /ctrader_socket_connection_failed/);
+    const result=await channel.request(2149,{accessToken:'synthetic'});
+    assert.deepEqual(result.ctidTraderAccount,[]);
+    assert.deepEqual(sockets[1].packets,[2100,2149]);
+  } finally {
+    clearTimeout(timer);
+    sockets[1]?.close();
+  }
+});
+
+test('retired socket cannot dispatch a queued quote to a new subscription', async()=>{
+  const sockets=[];
+  const gateway=new CTraderGateway('unused','unused',{socketFactory:()=>{
+    const socket=new FakeBrokerSocket();
+    sockets.push(socket);
+    return socket;
+  }});
+  const channel=gateway.channel(false);
+  const received=[];
+  const emit=(socket,bid)=>socket.emit('message',Buffer.from(JSON.stringify({
+    payloadType:2131,payload:{ctidTraderAccountId:12345,symbolId:987,bid}
+  })));
+  try {
+    const stopPrevious=await channel.subscribe(12345,'old-test-token',987,()=>{});
+    sockets[0].close();
+    const stopCurrent=await channel.subscribe(12345,'new-test-token',987,p=>received.push(p.bid));
+    stopPrevious();
+    emit(sockets[0],890);
+    emit(sockets[1],990);
+    assert.deepEqual(received,[990]);
+    stopCurrent();
+  } finally {sockets.forEach(s=>s.close());}
+});
+
+test('history queued on an old authenticated socket never moves to another socket', async()=>{
+  const sockets=[];
+  const gateway=new CTraderGateway('unused','unused',{socketFactory:()=>{
+    const socket=new FakeBrokerSocket();
+    sockets.push(socket);
+    return socket;
+  }});
+  const channel=gateway.channel(false);
+  const payload={ctidTraderAccountId:12345,symbolId:987,period:3,fromTimestamp:0,toTimestamp:18000000,count:1};
+  let release;
+  try {
+    await channel.account(12345,'old-test-token');
+    channel.historyQueue=new Promise(resolve=>{release=resolve;});
+    const old=channel.queueHistory(2137,payload);
+    // Attach the outcome observer immediately; release the queue only when
+    // the replacement transport is already open and has app authentication.
+    const outcome=old.then(()=> 'success',error=>error.message);
+    sockets[0].close();
+    await channel.account(12345,'new-test-token');
+    release();
+    assert.equal(await outcome,'cTrader connection closed');
+    assert.equal(sockets[1].packets.includes(2137),false);
+    const fresh=await channel.queueHistory(2137,payload);
+    assert.equal(fresh.ctidTraderAccountId,12345);
+    assert.equal(sockets[1].packets.filter(type=>type===2137).length,1);
+  } finally {release?.();sockets.forEach(s=>s.close());}
+});

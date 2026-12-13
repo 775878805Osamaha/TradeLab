@@ -254,6 +254,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
 
   Future<void> _release(int generation) async {
     final old = _client!;
+    final lastManualPssKib = _workerPssKib;
     // Keep the pane and report open for inspection, but suppress every frame
     // from this client before waiting on transport retirement.
     setState(() {
@@ -268,7 +269,11 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
         if (!old.transportCloseAcknowledged) {
           throw const PreviewReplayFailure(PreviewReplayStage.workerTransport);
         }
-        if (_current(generation)) _diagnostic.noteWorkerCloseAcknowledged();
+        if (_current(generation)) {
+          _diagnostic.noteExplicitWorkerRelease(
+            lastManualPssKib: lastManualPssKib,
+          );
+        }
       },
       fallback: PreviewReplayStage.workerTransport,
     );
