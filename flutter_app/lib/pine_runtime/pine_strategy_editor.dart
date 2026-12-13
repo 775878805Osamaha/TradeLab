@@ -707,6 +707,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
       key: const ValueKey('pine-editor-run'),
       icon: Icons.play_arrow,
       label: l('شغّل وأضف للشارت', 'Run and add to chart'),
+      visibleLabel: compactHeader ? l('تشغيل', 'Run') : null,
       selected: true,
       showLabel: !focusLayout,
       onPressed: _transferringSource ? null : () => _apply(run: true),
@@ -728,9 +729,15 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                 onPressed: _confirmExit,
               ),
               Expanded(
-                child: PreviewHeading(
-                  title: l('محرر Pine', 'Pine Editor'),
-                  size: PreviewHeadingSize.compact,
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _title,
+                  builder: (context, value, _) {
+                    final name = value.text.trim();
+                    return PreviewHeading(
+                      title: name.isEmpty ? l('محرر Pine', 'Pine Editor') : name,
+                      size: PreviewHeadingSize.compact,
+                    );
+                  },
                 ),
               ),
               if (compactHeader)
@@ -845,7 +852,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(color: preview.muted, fontSize: 12),
                         )),
-                        run,
+                        Flexible(child: run),
                       ],
                     ),
                   ),
