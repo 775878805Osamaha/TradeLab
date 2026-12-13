@@ -131,6 +131,10 @@ void main() {
       await tester.tap(find.byKey(const Key('preview34-chart-more')));
       await tester.pumpAndSettle();
       expect(find.text(mode.languageCode == 'ar' ? 'خط الإغلاق' : 'Close line'), findsOneWidget);
+      // Drain the font/route relayout frame before the harness resets
+      // the surface. This also checks disposal of the open panel.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
   }

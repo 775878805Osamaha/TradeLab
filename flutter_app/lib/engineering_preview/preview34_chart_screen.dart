@@ -1166,6 +1166,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               for (final (title, suffix) in groups)
                 _ChartChoiceGroup(
                   title: title,
+                  compact: true,
                   options: [
                     for (final interval in preview34Timeframes.keys)
                       if (interval.endsWith(suffix))
@@ -1880,14 +1881,24 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 /// Shared layout for actual chart state choices. Width is negotiated by Wrap,
 /// not forced into columns whose labels could be clipped at larger text sizes.
 class _ChartChoiceGroup extends StatelessWidget {
-  const _ChartChoiceGroup({required this.title, required this.options});
+  const _ChartChoiceGroup({
+    required this.title,
+    required this.options,
+    this.compact = false,
+  });
 
   final String title;
   final List<Widget> options;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 10),
+    padding: EdgeInsetsDirectional.fromSTEB(
+      compact ? 8 : 16,
+      6,
+      compact ? 8 : 16,
+      10,
+    ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1903,7 +1914,7 @@ class _ChartChoiceGroup extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 6),
-        Wrap(spacing: 6, runSpacing: 6, children: options),
+        Wrap(spacing: compact ? 3 : 6, runSpacing: 6, children: options),
       ],
     ),
   );
@@ -1937,7 +1948,9 @@ class _ChartChoice extends StatelessWidget {
         selected: selected,
         showLabel: true,
         size: 48,
-        horizontalPadding: 12,
+        // Terse interval labels need less space than icon-and-text
+        // choices. Keep the same 48dp touch target and text scale.
+        horizontalPadding: ltr ? 4 : 12,
         icon: icon,
         onPressed: onTap,
       ),
