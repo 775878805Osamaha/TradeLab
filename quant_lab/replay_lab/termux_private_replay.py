@@ -266,11 +266,21 @@ def _seek(settings, directory, pin, context, *, native_graph=False, profile_tail
                              None if cancelled is None else lambda: check_cancelled(cancelled))
 
     codec, graph_calls = (None, [0])
+    native_delta_calls = 0
+    def native_delta(base, data, raw_size, error):
+        nonlocal native_delta_calls
+        native_delta_calls += 1
+        return native.restore_delta(base, data, raw_size, error)
+    old_delta = segments._native_restore_delta
+    if old_delta is not None:
+        raise ValueError("DELTA_RESTORE_ALREADY_ACTIVE")
     if native_graph:
         codec, graph_calls = _install_graph_binding(
             directory, host_smoke=context["execution"] == "linux_host_smoke_not_android")
     old = segments.decode_binary
     segments.decode_binary = decode
+    if native_graph:
+        segments._native_restore_delta = native_delta
     try:
         with ExitStack() as stack:
             if profile_tail:
@@ -281,6 +291,7 @@ def _seek(settings, directory, pin, context, *, native_graph=False, profile_tail
             result = seek(settings)
     finally:
         segments.decode_binary = old
+        segments._native_restore_delta = old_delta
         if codec is not None:
             codec._native_bind_prevalidated = None
     if native_graph and graph_calls[0] != calls:
@@ -295,6 +306,7 @@ def _seek(settings, directory, pin, context, *, native_graph=False, profile_tail
     return {k: result[k] for k in fields} | {
         "plain_c_decoder_calls": calls,
         "native_graph_bind_calls": graph_calls[0],
+        "native_delta_restore_calls": native_delta_calls,
         "graph_binding": "opt_in_c" if native_graph else "reference_python",
         "profiled_tail": profile_tail,
         "intermediate_output_omitted": getattr(settings, "omit_intermediate_output", False),
@@ -388,7 +400,7 @@ def _clock_pair(start, cpu):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "cold-native", "cold-native-ta", "cold-native-scalar", "host-check"))
+    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "cold-native", "cold-native-ta", "cold-native-scalar", "cold-native-batch", "host-check"))
     ap.add_argument("--pin", required=True)
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--native-graph", action="store_true", help="explicit lab-only native graph binding")
@@ -398,7 +410,7 @@ def main():
     args = ap.parse_args()
     if args.native_graph and args.case not in ("seek", "host-check"):
         ap.error("--native-graph only applies to seek or host-check")
-    if args.case in ("cold", "cold-profile", "cold-native", "cold-native-ta", "cold-native-scalar") and args.quiet_intermediate:
+    if args.case.startswith("cold") and args.quiet_intermediate:
         ap.error("cold replay requires the reference output path")
     if args.profile_tail and args.case != "seek":
         ap.error("--profile-tail only applies to seek")
@@ -473,13 +485,20 @@ def main():
                         with native_extrema_experiment(native) as counts:
                             result = _cold(settings)
                         result.update(native_ta_extrema=counts, experimental=True)
-                    elif args.case == "cold-native-scalar":
+                    elif args.case in ("cold-native-scalar", "cold-native-batch"):
                         from pine_scalar_experiment import native_scalar_experiment
                         native = _compile(tmp / "engine" / "replay_lab" / "native_pine_scalar.c", tmp,
                                           host_smoke=context["execution"] == "linux_host_smoke_not_android",
                                           module_name="_tl_pine_scalar")
-                        with native_scalar_experiment(native) as counts:
+                        with native_scalar_experiment(
+                            native, use_batches=args.case == "cold-native-batch",
+                        ) as counts:
                             result = _cold(settings)
+                        if args.case == "cold-native-scalar":
+                            counts = {key: counts[key] for key in (
+                                "plans", "native_blocks", "native_operations",
+                                "value_fallbacks", "uncompiled_shapes",
+                            )}
                         result.update(native_scalar=counts, experimental=True)
                     elif args.case in ("cold", "cold-profile"):
                         result = _cold(settings, profile=args.case == "cold-profile")

@@ -56,6 +56,7 @@ _SCALAR_TYPE_NAMES = {int: "int", float: "float", bool: "bool", str: "string", P
 _NAME_STRATEGY = object()
 _NAME_TRUE_RANGE = object()
 _native_scalar = None  # Isolated opt-in diagnostic only.
+_native_scalar_batch = None
 
 
 def _expression_names(palette):
@@ -1840,7 +1841,7 @@ class PineRuntime:
                 return result[0]
             return evaluate(s.expr)
 
-        def assignment(s, local=False):
+        def assignment(s, local=False, prepared=MISSING):
             key, mode, token = s.name, s.mode, s.token
             if "." in key:
                 base,field=key.rsplit(".",1)
@@ -1867,7 +1868,8 @@ class PineRuntime:
             if mode in {"=", "var", "varip", "const"}:
                 cache=("local",tuple(callsites),token.line,token.column) if local else key
                 bank = persistent if mode == "var" else intrabar
-                value=bank[cache] if mode in {"var","varip"} and cache in bank else right(s)
+                value=bank[cache] if mode in {"var","varip"} and cache in bank else (
+                    right(s) if prepared is MISSING else prepared)
                 if local:
                     local_binding(key)
                     local_keys[key]=cache
@@ -1906,12 +1908,31 @@ class PineRuntime:
             elif binding_mode == "varip":
                 intrabar[bank_keys[key]] = value
 
+        native_batch = _native_scalar_batch
+
         def block(statements, local=False, result=None):
+            plan_at = None
+            batch_end = 0
+            if (native_batch is not None and not local and result is None
+                    and exact_scalar("int") is int and exact_scalar("float") is float):
+                plan_at = native_batch[0](statements, v5)
             frame={} if local else None
             if local:
                 frames.append(frame)
             try:
                 for ix,stmt in enumerate(statements):
+                    if plan_at:
+                        if ix < batch_end:
+                            continue
+                        candidate = plan_at.get(ix)
+                        if candidate is not None:
+                            outputs = native_batch[1](candidate, current, types, remaining)
+                            if outputs is not NotImplemented:
+                                batch_end = candidate[0]
+                                for member, value in zip(statements[ix:batch_end], outputs):
+                                    spend(member)
+                                    assignment(member, prepared=value)
+                                continue
                     spend(stmt)
                     mode = stmt.mode
                     if mode in _ASSIGNMENT_MODES:

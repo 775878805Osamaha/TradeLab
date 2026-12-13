@@ -197,6 +197,76 @@ static PyObject *decode_graph_tape(PyObject *self, PyObject *args) {
     (void)self;
     return decode_impl(args,1);
 }
+/* Authenticated pack delta -> one immutable tape buffer. The segment reader
+ * authenticates the record and the exact independent base before this call.
+ * This is the existing big-endian length/offset grammar, not a new wire. */
+static uint32_t word_be(const unsigned char *p) {
+    return (uint32_t)p[0]<<24 | (uint32_t)p[1]<<16 |
+           (uint32_t)p[2]<<8 | (uint32_t)p[3];
+}
+
+static PyObject *restore_delta(PyObject *Py_UNUSED(self), PyObject *args) {
+    enum { MAX_RAW_DELTA_OUTPUT = 64 * 1024 * 1024, MAX_DELTA_COMMANDS = 65536 };
+    PyObject *base, *delta, *error;
+    Py_ssize_t expected;
+    if (!PyArg_ParseTuple(args, "OOnO:restore_delta", &base, &delta, &expected, &error))
+        return NULL;
+    if (!PyBytes_CheckExact(base) || !PyBytes_CheckExact(delta) || !PyExceptionClass_Check(error)) {
+        PyErr_SetString(PyExc_TypeError, "expected exact authenticated byte buffers and exception class");
+        return NULL;
+    }
+    const unsigned char *src = (const unsigned char *)PyBytes_AS_STRING(base);
+    const unsigned char *ops = (const unsigned char *)PyBytes_AS_STRING(delta);
+    const size_t src_size = (size_t)PyBytes_GET_SIZE(base), ops_size = (size_t)PyBytes_GET_SIZE(delta);
+    if (expected < 0 || expected > MAX_RAW_DELTA_OUTPUT || src_size > MAX_RAW_DELTA_OUTPUT ||
+        ops_size > MAX_RAW_DELTA_OUTPUT + 8u * MAX_DELTA_COMMANDS) {
+        PyErr_SetString(error, "invalid checkpoint delta output bounds");
+        return NULL;
+    }
+    size_t pos = 0, copied = 0;
+    unsigned commands = 0;
+    const size_t limit = (size_t)expected;
+    PyObject *out = PyBytes_FromStringAndSize(NULL, expected);
+    if (!out) return NULL;
+    char *buffer = PyBytes_AS_STRING(out);
+    const char *message;
+    while (pos < ops_size) {
+        if (++commands > MAX_DELTA_COMMANDS || ops_size - pos < 8u) {
+            message = "invalid checkpoint delta command length";
+            goto invalid;
+        }
+        const uint32_t offset = word_be(ops + pos), length = word_be(ops + pos + 4);
+        pos += 8;
+        if (!length || length > limit - copied) {
+            message = "invalid checkpoint delta output bounds";
+            goto invalid;
+        }
+        if (offset) {
+            const size_t start = (size_t)offset - 1u;
+            if (start > src_size || length > src_size - start) {
+                message = "invalid checkpoint delta base bounds";
+                goto invalid;
+            }
+            memcpy(buffer + copied, src + start, length);
+        } else {
+            if (length > ops_size - pos) {
+                message = "invalid checkpoint delta literal bounds";
+                goto invalid;
+            }
+            memcpy(buffer + copied, ops + pos, length);
+            pos += length;
+        }
+        copied += length;
+    }
+    if (copied == limit)
+        return out;
+    message = "incomplete checkpoint delta output";
+invalid:
+    Py_DECREF(out);
+    PyErr_SetString(error, message);
+    return NULL;
+}
+
 /* Trusted graph -> existing TLRBN002 wire. Nothing is read from disk here. */
 typedef struct { unsigned char *p; size_t n, cap; } Lane;
 typedef struct {
@@ -708,6 +778,8 @@ static PyMethodDef methods[]={
     {"capture_binary",capture_binary,METH_VARARGS,"Capture the local closed graph into TLRBN002."},
     {"encode",encode,METH_VARARGS,"Encode the data-only TLRBN002 token tape."},
     {"decode",decode,METH_VARARGS,NULL},
+    {"restore_delta",restore_delta,METH_VARARGS,
+       "Restore an authenticated packed delta against its authenticated base."},
     {"decode_graph_tape",decode_graph_tape,METH_VARARGS,
        "Decode an authenticated tape for immediate read-only graph restoration."},
     {NULL,NULL,0,NULL}

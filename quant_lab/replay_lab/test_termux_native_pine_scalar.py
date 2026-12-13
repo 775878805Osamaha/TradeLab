@@ -133,3 +133,81 @@ plot((ta.cum(close)*0.1 + 1) - 2)
                 raise ValueError("stop")
         with native_scalar_experiment(self.native):
             pass
+
+    def test_batched_slots_cast_and_fail_atomically_without_python_mutation(self):
+        vm = self.native.make_plan(b"L\x00C\x00+\x00F\x01L\x01C\x01*\x00F\x02",
+                                   ("a", "b", "c"), (2, 7))
+        current = {"a": 3, "b": 999., "c": -18.}
+        self.assertEqual(self.native.execute(vm, current), (5., 35.))
+        self.assertEqual(current, {"a": 3, "b": 999., "c": -18.})
+        self.assertIs(self.native.execute(vm, {"a": (1 << 53) + 7}), NotImplemented)
+        invalid_type = self.native.make_plan(b"L\x00F\x01L\x01I\x02", ("a", "b", "c"), ())
+        self.assertIs(self.native.execute(invalid_type, current), NotImplemented)
+        self.assertEqual(current, {"a": 3, "b": 999., "c": -18.})
+        for invalid in (
+            b"L\x00F\x01",  # one store is not a batch
+            b"L\x00F\x01L\x00F\x01",  # duplicate store
+            b"L\x00F\x01L\x02",  # stack cannot escape a batch
+            b"F\x01L\x00F\x02",  # first store underflows
+        ):
+            with self.assertRaisesRegex(ValueError, "bounded native scalar"):
+                self.native.make_plan(invalid, ("a", "b", "c"), ())
+
+    def test_batches_match_expression_vm_v5_v6_and_charge_identical_statements(self):
+        source = """//@version={}
+indicator("Typed pipeline")
+float a = (close-open)*2+(high-low)
+int n = (bar_index%7)*6-3
+float b = (a*1.25 + n*2) - (close-open)
+float missing = n == -3 ? na : close
+float c = ((missing-low)*2 + b*3)-a
+float d = (c*0.25 + (a - open)*0.4) + 0.0
+plot(d)
+plot(n[1])
+plot(ta.cum(b))
+"""
+        bars = tuple(Bar(i*60000, (i+1)*60000, 100., 110., 90., 95.+i%8, 25.)
+                     for i in range(45))
+        for version in (5, 6):
+            def run(use_batches):
+                runtime = PineRuntime(source.format(version))
+                runtime.measure_operations = True
+                steps = []
+                with native_scalar_experiment(self.native, use_batches=use_batches) as counts:
+                    for bar in bars:
+                        for confirmed in (False, False, True):
+                            tick = runtime.step(bar, mode="realtime", confirmed=confirmed)
+                            steps.append((encode_binary(encode_graph(
+                                (tick, runtime.history, runtime.ta, runtime.persistent)), 1 << 20),
+                                runtime.last_operation_counts["statements_charged"]))
+                return steps, counts
+            a, ac = run(False)
+            b, bc = run(True)
+            self.assertEqual(a, b)
+            self.assertEqual(ac["native_batches"], 0)
+            self.assertGreater(bc["native_batches"], 0)
+            self.assertGreater(bc["native_statements"], 200)
+            self.assertLess(bc["native_blocks"], ac["native_blocks"])
+            self.assertEqual(bc["batch_fallbacks"], 0)
+
+    def test_batch_overflow_and_budgets_preserve_python_error_tokens(self):
+        cases = (
+            'int a = (bar_index + 1)*2 - 1\nint b = (a*9223372036854775807 + 1)*3',
+            'for j=0 to 498\n    k=j\nfloat a = (close-open)*2 + high\nfloat b = a*3 + low',
+            'float a = (close-open)*2 + high\nint b = a*3 + low',
+        )
+        bar = Bar(0, 60_000, 100, 102, 98, 100, 10)
+        for body in cases:
+            errors = []
+            for use_batches in (False, True):
+                runtime = PineRuntime('//@version=6\nindicator("Rollback")\n'+body, statement_budget=1000)
+                with native_scalar_experiment(self.native, use_batches=use_batches) as counts:
+                    with self.assertRaises(PineError) as info:
+                        runtime.step(bar)
+                    errors.append(str(info.exception))
+                self.assertEqual(runtime.count, 0)
+                self.assertEqual(runtime.history, {})
+                if use_batches:
+                    self.assertEqual(counts["native_batches"], 0)
+                    self.assertEqual(counts["batch_fallbacks"], 1)
+            self.assertEqual(errors[0], errors[1])

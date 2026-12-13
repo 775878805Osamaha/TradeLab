@@ -129,3 +129,11 @@ the phone test receipt. It is a diagnostic sample, **not** a 4,170-request
 performance benchmark, a cold-transition receipt, or a display/latency
 trace. Record separate reference workloads before deciding the Android
 p99 or cold-start gate.
+
+Stage49 makes the manual PSS sample exclusive of timed Replay operations
+from this pane. The bounded report keeps two separate timing facts across
+event-window truncation: last confirmed idle close and last confirmed close
+requested while a job was outstanding. Neither fact measures bytes freed
+or proves cooperative cancellation. Only the worker's terminal cancellation
+response marks operation_cancelled. These fields are collected only on demand
+and are not Android device evidence until an authorized phone test runs.

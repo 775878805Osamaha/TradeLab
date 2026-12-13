@@ -494,7 +494,8 @@ final class Preview34LiveCandles {
       // One budget covers both REST and the upgrade, even when an injected
       // loader stalls and fails to honor its own cancellation.
       _arm(generation, joinDeadline);
-      final ledger = Preview34LiveLedger(
+      final joinClock = Stopwatch()..start();
+      var ledger = Preview34LiveLedger(
         pair,
         verifiedClosed ?? await loadSnapshot(),
       );
@@ -518,38 +519,93 @@ final class Preview34LiveCandles {
       _emit(Preview34LiveStatus.awaitingTick, closed: ledger.closed);
       if (!_owns(generation)) return;
       _arm(generation, expiry);
+      var acceptedTick = false;
+      var reanchorAttempted = false;
+      var reanchorPending = false;
+
+      void publish(Preview34LiveTick tick, int now) {
+        if (!ledger.add(tick)) return;
+        acceptedTick = true;
+        if (tick.finalBar) _confirmed = ledger.closed;
+        final validForMs = _spotFreshnessMs - (now - tick.providerMs);
+        final validFor = Duration(milliseconds: validForMs);
+        _arm(generation, validFor < expiry ? validFor : expiry);
+        int? recoveryMs;
+        if (_recovery.isRunning) {
+          _recovery.stop();
+          recoveryMs = _recovery.elapsedMilliseconds;
+        }
+        // A single tick can be genuine even on a flapping connection.
+        // Publish it while fresh, but require one full freshness window
+        // without a disconnect, gap or expiry before resetting backoff.
+        if (_failures > 0 && _stability == null) {
+          _stability = Timer(const Duration(milliseconds: _spotFreshnessMs), () {
+            if (_owns(generation)) {
+              _failures = 0;
+              _stability = null;
+            }
+          });
+        }
+        _emit(
+          Preview34LiveStatus.fresh,
+          closed: tick.finalBar ? ledger.closed : null,
+          quote: tick,
+          recoveryMs: recoveryMs,
+        );
+      }
+
+      Future<void> reanchor(int missingOpen) async {
+        try {
+          final remaining = joinDeadline - joinClock.elapsed;
+          if (remaining <= Duration.zero) {
+            _expired(generation);
+            return;
+          }
+          reanchorAttempted = true;
+          reanchorPending = true;
+          _joining = true;
+          // The socket is already owned, but no quote has been admitted. An
+          // independently verified REST window may bridge exactly one close
+          // skipped during upgrade. Consume the same original join budget.
+          _arm(generation, remaining);
+          final replacement = Preview34LiveLedger(pair, await loadSnapshot());
+          if (!_owns(generation)) return;
+          if (joinClock.elapsed >= joinDeadline) {
+            _expired(generation);
+            return;
+          }
+          _requireConsistentSnapshot(replacement.closed);
+          if (replacement.closed.last.timestamp != missingOpen) {
+            throw const FormatException('Spot re-anchor did not bridge close');
+          }
+          ledger = replacement;
+          _confirmed = replacement.closed;
+          reanchorPending = false;
+          _joining = false;
+          _emit(Preview34LiveStatus.awaitingTick, closed: replacement.closed);
+          if (!_owns(generation)) return;
+          // No buffered/triggering packet can become the first quote. Its
+          // exchange age may have expired while REST was in progress; wait
+          // for a newly arriving independently validated event instead.
+          _arm(generation, expiry);
+        } on Object {
+          _expired(generation);
+        }
+      }
+
       _subscription = socket.messages.listen((event) {
-        if (!_owns(generation)) return;
+        if (!_owns(generation) || reanchorPending) return;
         try {
           final now = _clock().millisecondsSinceEpoch;
           final tick = Preview34LiveTick.decode(event, pair, now);
-          if (tick == null || !ledger.add(tick)) return;
-          if (tick.finalBar) _confirmed = ledger.closed;
-          final validForMs = _spotFreshnessMs - (now - tick.providerMs);
-          final validFor = Duration(milliseconds: validForMs);
-          _arm(generation, validFor < expiry ? validFor : expiry);
-          int? recoveryMs;
-          if (_recovery.isRunning) {
-            _recovery.stop();
-            recoveryMs = _recovery.elapsedMilliseconds;
+          if (tick == null) return;
+          final next = ledger.closed.last.timestamp + pair.durationMs;
+          if (!acceptedTick && !reanchorAttempted &&
+              tick.bar.timestamp == next + pair.durationMs) {
+            unawaited(reanchor(next));
+            return;
           }
-          // A single tick can be genuine even on a flapping connection.
-          // Publish it while fresh, but require one full freshness window
-          // without a disconnect, gap or expiry before resetting backoff.
-          if (_failures > 0 && _stability == null) {
-            _stability = Timer(const Duration(milliseconds: _spotFreshnessMs), () {
-              if (_owns(generation)) {
-                _failures = 0;
-                _stability = null;
-              }
-            });
-          }
-          _emit(
-            Preview34LiveStatus.fresh,
-            closed: tick.finalBar ? ledger.closed : null,
-            quote: tick,
-            recoveryMs: recoveryMs,
-          );
+          publish(tick, now);
         } on Object {
           _expired(generation);
         }

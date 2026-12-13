@@ -16,6 +16,7 @@ enum PreviewReplayDiagnosticOperation {
   resume,
   bookmarkSave,
   cancel,
+  workerPss,
   workerConnection,
 }
 
@@ -54,6 +55,20 @@ final class PreviewReplayDiagnostic {
   bool _operationCancelled = false;
   bool _workerCloseAcknowledged = false;
   int? _historicalWorkerPssKib;
+  int? _lastConfirmedIdleReleaseMs, _lastConfirmedActiveReleaseMs;
+  bool _workerPssSampleObserved = false;
+
+  void noteWorkerPssAttempt(int? kib, {required int elapsedMs}) {
+    final observed = _androidPss(kib) != null;
+    _workerPssSampleObserved |= observed;
+    add(
+      PreviewReplayDiagnosticOperation.workerPss,
+      observed
+          ? PreviewReplayDiagnosticOutcome.acknowledged
+          : PreviewReplayDiagnosticOutcome.failed,
+      elapsedMs: elapsedMs,
+    );
+  }
 
   // These fixed facts survive eviction from the rolling event window. They
   // belong to this pane lifetime only and do not identify a worker or request.
@@ -63,18 +78,28 @@ final class PreviewReplayDiagnostic {
   /// Keep the last confirmed explicit release sample as historical evidence.
   /// This is the last manual PSS of that worker, not freed memory or a
   /// measurement of its replacement. Never retain unsupported host values.
-  void noteExplicitWorkerRelease({int? lastManualPssKib}) {
+  void noteExplicitWorkerRelease({
+    int? lastManualPssKib,
+    int? elapsedMs,
+    bool interruptedActiveOperation = false,
+  }) {
     noteWorkerCloseAcknowledged();
     _historicalWorkerPssKib = _androidPss(lastManualPssKib);
+    if (elapsedMs != null && elapsedMs >= 0 && elapsedMs <= maxElapsedMs) {
+      if (interruptedActiveOperation) {
+        _lastConfirmedActiveReleaseMs = elapsedMs;
+      } else {
+        _lastConfirmedIdleReleaseMs = elapsedMs;
+      }
+    }
   }
 
-  int? _androidPss(int? value) =>
-      host == PreviewReplayDiagnosticHost.android &&
-              value != null &&
-              value > 0 &&
-              value <= maxWorkerPssKib
-          ? value
-          : null;
+  int? _androidPss(int? value) => host == PreviewReplayDiagnosticHost.android &&
+          value != null &&
+          value > 0 &&
+          value <= maxWorkerPssKib
+      ? value
+      : null;
 
   void add(
     PreviewReplayDiagnosticOperation operation,
@@ -112,8 +137,7 @@ final class PreviewReplayDiagnostic {
       outcome: outcome,
       stage: stage,
       elapsedMs: timingAllowed ? elapsedMs : null,
-      restoredFromDisk:
-          restoredFromDisk &&
+      restoredFromDisk: restoredFromDisk &&
           outcome == PreviewReplayDiagnosticOutcome.acknowledged &&
           (operation == PreviewReplayDiagnosticOperation.seek ||
               operation == PreviewReplayDiagnosticOperation.resume),
@@ -121,32 +145,44 @@ final class PreviewReplayDiagnostic {
   }
 
   String toJson({int? workerPssKib}) => jsonEncode({
-    'schema': 'tradelab.preview34.synthetic-replay-diagnostic.v1',
-    'host': host.name,
-    'dataset': 'fixedSynthetic',
-    'truncated': _truncated,
-    'worker_pss_kib': _androidPss(workerPssKib),
-    if (_historicalWorkerPssKib != null)
-      'last_manual_pss_before_confirmed_release_kib': _historicalWorkerPssKib,
-    if (_publishedDiskRestore ||
-        _cancelAcknowledged ||
-        _operationCancelled ||
-        _workerCloseAcknowledged)
-      'observed': {
-        if (_publishedDiskRestore) 'authenticated_disk_restore': true,
-        if (_cancelAcknowledged) 'cancel_acknowledged': true,
-        if (_operationCancelled) 'operation_cancelled': true,
-        if (_workerCloseAcknowledged) 'worker_close_acknowledged': true,
-      },
-    'events': [
-      for (final event in _events)
-        {
-          'operation': event.operation.name,
-          'outcome': event.outcome.name,
-          if (event.stage != null) 'stage': event.stage!.name,
-          if (event.elapsedMs != null) 'elapsed_ms': event.elapsedMs,
-          if (event.restoredFromDisk) 'authenticated_disk_restore': true,
-        },
-    ],
-  });
+        'schema': 'tradelab.preview34.synthetic-replay-diagnostic.v1',
+        'host': host.name,
+        'dataset': 'fixedSynthetic',
+        'truncated': _truncated,
+        'worker_pss_kib': _androidPss(workerPssKib),
+        if (_historicalWorkerPssKib != null)
+          'last_manual_pss_before_confirmed_release_kib':
+              _historicalWorkerPssKib,
+        if (_publishedDiskRestore ||
+            _cancelAcknowledged ||
+            _operationCancelled ||
+            _workerCloseAcknowledged)
+          'observed': {
+            if (_publishedDiskRestore) 'authenticated_disk_restore': true,
+            if (_cancelAcknowledged) 'cancel_acknowledged': true,
+            if (_operationCancelled) 'operation_cancelled': true,
+            if (_workerCloseAcknowledged) 'worker_close_acknowledged': true,
+          },
+        if (_lastConfirmedIdleReleaseMs != null ||
+            _lastConfirmedActiveReleaseMs != null ||
+            _workerPssSampleObserved)
+          'worker_lifecycle': {
+            if (_lastConfirmedIdleReleaseMs != null)
+              'last_confirmed_idle_close_ms': _lastConfirmedIdleReleaseMs,
+            if (_lastConfirmedActiveReleaseMs != null)
+              'last_confirmed_close_during_request_ms':
+                  _lastConfirmedActiveReleaseMs,
+            if (_workerPssSampleObserved) 'manual_pss_sample_observed': true,
+          },
+        'events': [
+          for (final event in _events)
+            {
+              'operation': event.operation.name,
+              'outcome': event.outcome.name,
+              if (event.stage != null) 'stage': event.stage!.name,
+              if (event.elapsedMs != null) 'elapsed_ms': event.elapsedMs,
+              if (event.restoredFromDisk) 'authenticated_disk_restore': true,
+            },
+        ],
+      });
 }

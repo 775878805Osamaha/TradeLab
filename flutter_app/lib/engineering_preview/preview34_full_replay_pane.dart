@@ -39,6 +39,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   bool? _diagnosticCopied;
   bool _copyPending = false;
   bool _showWorkerTools = false;
+  bool get _workUnavailable => _busy || _pssPending;
 
   @override
   void initState() {
@@ -151,7 +152,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   }
 
   Future<void> _run(Future<void> Function(int) operation) async {
-    if (_busy) return;
+    if (_busy || _pssPending) return;
     final id = ++_generation;
     setState(() {
       _busy = true;
@@ -253,7 +254,10 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     );
   }
 
-  Future<void> _release(int generation) async {
+  Future<void> _release(
+    int generation, {
+    bool interruptedActiveOperation = false,
+  }) async {
     final old = _client!;
     final lastManualPssKib = _workerPssKib;
     // Keep the pane and report open for inspection, but suppress every frame
@@ -266,6 +270,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
       generation,
       PreviewReplayDiagnosticOperation.release,
       () async {
+        final elapsed = Stopwatch()..start();
         await old.dispose();
         if (!old.transportCloseAcknowledged) {
           throw const PreviewReplayFailure(PreviewReplayStage.workerTransport);
@@ -273,6 +278,8 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
         if (_current(generation)) {
           _diagnostic.noteExplicitWorkerRelease(
             lastManualPssKib: lastManualPssKib,
+            elapsedMs: elapsed.elapsedMilliseconds,
+            interruptedActiveOperation: interruptedActiveOperation,
           );
         }
       },
@@ -292,7 +299,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
       _diagnosticCopied = null;
     });
     try {
-      await _release(generation);
+      await _release(generation, interruptedActiveOperation: true);
     } on Object catch (error) {
       if (_current(generation)) {
         setState(() {
@@ -366,17 +373,22 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
 
   Future<void> _sampleWorkerPss() async {
     final client = _client;
-    if (client == null || !client.canSampleWorkerPss || _pssPending) return;
+    if (client == null || !client.canSampleWorkerPss || _busy || _pssPending) {
+      return;
+    }
     setState(() {
       _pssRequested = true;
       _pssPending = true;
       _workerPssKib = null;
     });
+    final elapsed = Stopwatch()..start();
     final value = await client.sampleWorkerPssKib();
     if (!mounted || !identical(_client, client) || client.isClosed) return;
     setState(() {
       _pssPending = false;
       _workerPssKib = value;
+      _diagnostic.noteWorkerPssAttempt(value,
+          elapsedMs: elapsed.elapsedMilliseconds);
     });
   }
 
@@ -564,7 +576,8 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
             key: const Key('preview34-full-context-worker-pss'),
             label: l('قياس PSS للعامل مرة واحدة', 'Sample worker PSS once'),
             showLabel: true,
-            onPressed: _pssPending ? null : () => unawaited(_sampleWorkerPss()),
+            onPressed:
+                _workUnavailable ? null : () => unawaited(_sampleWorkerPss()),
           ),
         if (_showWorkerTools && _pssRequested)
           Text(
@@ -611,7 +624,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
                         'الموضع ${value.round()}',
                         'Position ${value.round()}',
                       ),
-                      onChanged: _busy
+                      onChanged: _workUnavailable
                           ? null
                           : (value) => _selectCursor(value.round()),
                     ),
@@ -625,7 +638,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
                         key: const Key('preview34-full-context-prev'),
                         label: l('الشمعة السابقة', 'Previous bar'),
                         icon: Icons.remove,
-                        onPressed: _busy || _cursor == 0
+                        onPressed: _workUnavailable || _cursor == 0
                             ? null
                             : () => _selectCursor(_cursor - 1),
                       ),
@@ -633,7 +646,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
                         key: const Key('preview34-full-context-next'),
                         label: l('الشمعة التالية', 'Next bar'),
                         icon: Icons.add,
-                        onPressed: _busy || _cursor == _maxCursor
+                        onPressed: _workUnavailable || _cursor == _maxCursor
                             ? null
                             : () => _selectCursor(_cursor + 1),
                       ),
@@ -655,8 +668,10 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
                         key: const Key('preview34-full-context-seek'),
                         label: l('انتقال', 'Seek'),
                         showLabel: true,
-                        selected: !_busy,
-                        onPressed: _busy ? null : () => unawaited(_run(_seek)),
+                        selected: !_workUnavailable,
+                        onPressed: _workUnavailable
+                            ? null
+                            : () => unawaited(_run(_seek)),
                       ),
                     ],
                   ),
@@ -687,7 +702,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
             key: const Key('preview34-full-context-resume'),
             label: l('استئناف من $bookmark', 'Resume at $bookmark'),
             showLabel: true,
-            onPressed: _busy
+            onPressed: _workUnavailable
                 ? null
                 : () => unawaited(
                       _run(
@@ -724,21 +739,27 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
                     key: const Key('preview34-full-context-prepare'),
                     label: l('بناء أو استئناف الفهرس', 'Build or resume index'),
                     showLabel: true,
-                    onPressed: _busy ? null : () => unawaited(_run(_prepare)),
+                    onPressed: _workUnavailable
+                        ? null
+                        : () => unawaited(_run(_prepare)),
                   ),
                 if (_client?.canBookmark == true)
                   PreviewAction(
                     key: const Key('preview34-full-context-restart'),
                     label: l('إعادة تشغيل العامل', 'Restart worker'),
                     showLabel: true,
-                    onPressed: _busy ? null : () => unawaited(_run(_restart)),
+                    onPressed: _workUnavailable
+                        ? null
+                        : () => unawaited(_run(_restart)),
                   ),
                 if (_client != null)
                   PreviewAction(
                     key: const Key('preview34-full-context-release'),
                     label: l('إيقاف العامل', 'Release worker'),
                     showLabel: true,
-                    onPressed: _busy ? null : () => unawaited(_run(_release)),
+                    onPressed: _workUnavailable
+                        ? null
+                        : () => unawaited(_run(_release)),
                   ),
                 if (!connectionNotice) _copyDiagnosticAction(l),
               ],

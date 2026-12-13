@@ -25,6 +25,7 @@ import 'preview34_ui.dart';
 import 'preview34_symbol_picker.dart';
 import 'preview34_full_replay_ipc.dart';
 import 'preview34_full_replay_pane.dart';
+import 'preview34_glyph.dart';
 import 'preview34_indicator_library.dart';
 import 'preview34_indicator_studies.dart';
 import 'preview34_study_frame.dart';
@@ -76,6 +77,10 @@ class Preview34ChartScreen extends StatefulWidget {
 
 enum _PreviewMarketIssue { ctraderDisabled, binanceUnavailable }
 
+final class _PrivatePreviewAttempt {
+  bool evaluating = false;
+}
+
 class _Preview34ChartState extends State<Preview34ChartScreen>
     with WidgetsBindingObserver {
   final _api = Preview34ClosedCandles();
@@ -92,6 +97,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   List<PineWorkspaceLane> _lanes = const [];
   PineReplayPlayback? _replay;
   Completer<void>? _indexCancel;
+  _PrivatePreviewAttempt? _privatePreview;
   int _context = 0;
   int _calculation = 0;
   bool _fullSynthetic = false;
@@ -163,6 +169,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   void _invalidate() {
     _calculation++;
     _calculating = false;
+    _privatePreview = null;
     _native?.invalidate();
     _lanes = const [];
     _discardReplay();
@@ -323,6 +330,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         workspace == null ||
         fixture == null ||
         workspace.enabled.isEmpty ||
+        _privatePreview?.evaluating == true ||
         _replay != null) return;
     final stamp = _context;
     final run = ++_calculation;
@@ -574,41 +582,86 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
   }
 
+  void _cancelPrivatePreview() {
+    final attempt = _privatePreview;
+    if (attempt == null) return;
+    if (attempt.evaluating) {
+      _calculation++;
+      _native?.invalidate();
+    }
+    _privatePreview = null;
+  }
+
   Future<void> _import() async {
+    if (_privatePreview != null || _replay != null || _fullSynthetic) return;
     final stamp = _context;
+    final invalidSelection = previewLabel(
+      context,
+      'الملف لا يحتوي السكربت المفعّل المحدد؛ لم تتغيّر المعاينة.',
+      'The file does not contain the selected enabled script; preview unchanged.',
+    );
+    final unfinished = previewLabel(
+      context,
+      'لم يكتمل تشغيل الملف ضمن حدود المعاينة، وبقي الشارت السابق.',
+      'The file did not finish within preview limits. The previous chart was kept.',
+    );
+    final unavailable = previewLabel(
+      context,
+      'تعذّر فتح الملف المحلي بهذا النطاق، وبقي الشارت السابق.',
+      'Could not open the local file in this scope. The previous chart was kept.',
+    );
     final selected = await choosePreview34PrivateStrategy(context);
-    if (selected == null || !_current(stamp)) return;
+    if (selected == null || !_current(stamp) || _privatePreview != null ||
+        _replay != null || _fullSynthetic) {
+      return;
+    }
+    final attempt = _PrivatePreviewAttempt();
+    bool current() => _current(stamp) && identical(_privatePreview, attempt);
+    setState(() => _privatePreview = attempt);
     try {
       final fixture = await (widget.importLocal?.call(selected) ??
           NativePreview34PineSession.importLocal(selected));
-      if (!_current(stamp) || fixture == null || fixture.script == null) return;
-      if (!fixture.script!.enabled) {
-        throw Preview34LoadError(previewLabel(
-          context,
-          'السكربت معطّل في الملف؛ لم يجرِ تشغيله.',
-          'The file disables its script; nothing was run.',
-        ));
+      if (!current() || fixture == null) return;
+      final script = fixture.script;
+      if (script == null || !script.enabled ||
+          script.id != selected.fixtureId || script.kind.name != selected.kind) {
+        throw Preview34LoadError(invalidSelection);
       }
-      // Do not replace the chart with a fixture unless evaluation is possible.
-      await _session();
-      if (!_current(stamp)) return;
-      // Keep this tested source/inputs separate from the local Pine library.
-      // Entering or leaving a private fixture must not switch library lanes.
+      final session = await _session();
+      if (!current()) return;
+      // Keep the original chart and its last good result until execution
+      // succeeds. Never add this temporary source to the saved script list.
+      final run = ++_calculation;
+      setState(() {
+        attempt.evaluating = true;
+        _calculating = false;
+      });
+      final lanes = await _metrics.measure(
+        'pine_chart_evaluate',
+        () => session.evaluate(fixture, PineWorkspaceSnapshot([script])),
+      );
+      if (!current() || run != _calculation) return;
+      if (!isCompletedPrivatePreview(fixture, lanes)) {
+        throw Preview34LoadError(unfinished);
+      }
       _context++;
       _api.cancel();
       setState(() {
         _invalidate();
         _fixture = fixture;
+        _lanes = List.unmodifiable(lanes);
         _loading = false;
         _marketIssue = null;
         _status = null;
       });
-      await _evaluate();
+    } on PineCancelled {
+      // A newer generation or explicit Cancel owns publication now.
     } on Preview34LoadError catch (error) {
-      if (_current(stamp)) setState(() => _status = error.message);
+      if (current()) setState(() => _status = error.message);
     } on Object {
-      if (_current(stamp))
-        setState(() => _status = 'تعذّر فتح الملف المحلي بهذا النطاق.');
+      if (current()) setState(() => _status = unavailable);
+    } finally {
+      if (current()) setState(() => _privatePreview = null);
     }
   }
 
@@ -826,8 +879,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed && _playing && mounted) {
-      setState(_stopPlaying);
+    if (state != AppLifecycleState.resumed &&
+        mounted && (_playing || _privatePreview?.evaluating == true)) {
+      setState(() {
+        _stopPlaying();
+        if (_privatePreview?.evaluating == true) _cancelPrivatePreview();
+      });
     }
   }
 
@@ -853,15 +910,39 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       context,
       previewLabel(context, 'الإطار الزمني', 'Time interval'),
       Builder(
-        builder: (panel) => Column(
-          children: [
-            for (final interval in preview34Timeframes.keys)
-              PreviewRow(
-                title: interval == _interval ? '$interval ✓' : interval,
-                onTap: () => Navigator.pop(panel, interval),
-              ),
-          ],
-        ),
+        builder: (panel) {
+          final labels = (
+            previewLabel(panel, 'دقائق', 'Minutes'),
+            previewLabel(panel, 'ساعات', 'Hours'),
+            previewLabel(panel, 'أيام', 'Days'),
+          );
+          final groups = <(String, String)>[
+            (labels.$1, 'm'),
+            (labels.$2, 'h'),
+            (labels.$3, 'D'),
+          ];
+          return Column(
+            key: const Key('preview34-interval-groups'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (title, suffix) in groups)
+                _ChartChoiceGroup(
+                  title: title,
+                  options: [
+                    for (final interval in preview34Timeframes.keys)
+                      if (interval.endsWith(suffix))
+                        _ChartChoice(
+                          key: Key('preview34-interval-option-$interval'),
+                          label: interval,
+                          selected: interval == _interval,
+                          ltr: true,
+                          onTap: () => Navigator.pop(panel, interval),
+                        ),
+                  ],
+                ),
+            ],
+          );
+        },
       ),
     );
     if (!mounted || !widget.active || result == null || result == _interval)
@@ -875,16 +956,26 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         context,
         previewLabel(context, 'نوع الشارت', 'Chart type'),
         Builder(
-            builder: (panel) => Column(children: [
-                  PreviewRow(
-                      key: const Key('preview34-type-candles'),
-                      title: previewLabel(panel, 'شموع', 'Candles'),
-                      onTap: () => Navigator.pop(panel, false)),
-                  PreviewRow(
-                      key: const Key('preview34-type-line'),
-                      title: previewLabel(panel, 'خط الإغلاق', 'Close line'),
-                      onTap: () => Navigator.pop(panel, true)),
-                ])),
+          builder: (panel) => _ChartChoiceGroup(
+            title: previewLabel(panel, 'عرض السعر', 'Price display'),
+            options: [
+              _ChartChoice(
+                key: const Key('preview34-type-candles'),
+                label: previewLabel(panel, 'شموع', 'Candles'),
+                icon: Icons.candlestick_chart,
+                selected: !_closeLine,
+                onTap: () => Navigator.pop(panel, false),
+              ),
+              _ChartChoice(
+                key: const Key('preview34-type-line'),
+                label: previewLabel(panel, 'خط الإغلاق', 'Close line'),
+                icon: Icons.show_chart,
+                selected: _closeLine,
+                onTap: () => Navigator.pop(panel, true),
+              ),
+            ],
+          ),
+        ),
         compact: true);
     if (mounted && widget.active && line != null)
       setState(() => _closeLine = line);
@@ -906,6 +997,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             PreviewRow(
                 key: const Key('preview34-chart-type-row'),
                 title: previewLabel(panel, 'نوع الشارت', 'Chart type'),
+                trailing: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 16),
+                  child: PreviewGlyph(
+                    _closeLine ? Icons.show_chart : Icons.candlestick_chart,
+                    color: PreviewPalette.of(panel).muted,
+                  ),
+                ),
                 subtitle: _closeLine
                     ? previewLabel(panel, 'خط الإغلاق', 'Close line')
                     : previewLabel(panel, 'شموع', 'Candles'),
@@ -1311,9 +1409,21 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         children: [
           if (_loading ||
               _calculating ||
+              _privatePreview != null ||
               lane?.busy == true ||
               _indexCancel != null)
             const LinearProgressIndicator(minHeight: 2),
+          if (_privatePreview?.evaluating == true)
+            PreviewRow(
+              title: previewLabel(context, 'فحص الملف الخاص محليًا',
+                  'Checking the private file locally'),
+              trailing: PreviewAction(
+                key: const Key('preview34-cancel-private-preview'),
+                onPressed: () => setState(_cancelPrivatePreview),
+                label: previewLabel(context, 'إلغاء الفحص', 'Cancel check'),
+                showLabel: true,
+              ),
+            ),
           if (_fixture case final fixture?)
             Align(
               alignment: AlignmentDirectional.centerStart,
@@ -1366,5 +1476,78 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         ],
       ),
     );
+  }
+}
+
+
+/// Shared layout for actual chart state choices. Width is negotiated by Wrap,
+/// not forced into columns whose labels could be clipped at larger text sizes.
+class _ChartChoiceGroup extends StatelessWidget {
+  const _ChartChoiceGroup({required this.title, required this.options});
+
+  final String title;
+  final List<Widget> options;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 10),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            style: TextStyle(
+              color: PreviewPalette.of(context).muted,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: options),
+      ],
+    ),
+  );
+}
+
+class _ChartChoice extends StatelessWidget {
+  const _ChartChoice({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.icon,
+    this.ltr = false,
+  });
+
+  final String label;
+  final bool selected, ltr;
+  final IconData? icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PreviewPalette.of(context);
+    final control = DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: selected ? colors.accent : colors.line),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: PreviewAction(
+        label: label,
+        selected: selected,
+        showLabel: true,
+        size: 48,
+        horizontalPadding: 12,
+        icon: icon,
+        onPressed: onTap,
+      ),
+    );
+    final compact = IntrinsicWidth(child: control);
+    return ltr
+        ? Directionality(textDirection: TextDirection.ltr, child: compact)
+        : compact;
   }
 }

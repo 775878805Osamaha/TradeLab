@@ -34,6 +34,7 @@ _SUFFIX = re.compile(r"([0-9a-f]{64})\.([0-9]{6})\.tlp\Z")
 _MAX_PER_PACK = 32
 _JSON_MARKER = re.compile(rb'[\[\]{}"\\]')
 _MAX_DELTA_OVERHEAD = 8 * 65_536
+_native_restore_delta = None  # owner-local native Graph preview only
 
 
 def _bounded_json(data, cancelled):
@@ -290,6 +291,9 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
                 is_delta = False
             if is_delta or not hmac.compare_digest(base_sha, digest):
                 raise CheckpointError("Replay checkpoint delta base was replaced or is not independent")
+            if (self.binary_payload and cancelled is None and _native_restore_delta is not None
+                    and type(base_data) is bytes and type(content) is bytes):
+                return _native_restore_delta(base_data, content, raw_len, CheckpointError), True
             return restore_delta(base_data, content, raw_len, cancelled), True
         except zlib.error:
             raise CheckpointError("invalid packed checkpoint compressed state") from None

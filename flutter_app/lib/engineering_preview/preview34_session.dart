@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 
 import '../data/tradelab_data.dart';
@@ -48,6 +49,55 @@ Future<PreviewFixture> preview34LoadMarket(
     const [],
     null,
   );
+}
+
+/// A privately selected document is only an execution candidate. Bind the
+/// first published result to the actual local script, mode and closed prefix;
+/// file admission alone cannot replace a usable chart.
+bool isCompletedPrivatePreview(
+  PreviewFixture expected,
+  List<PineWorkspaceLane> lanes,
+) {
+  final source = expected.script;
+  final candles = expected.previewCandles;
+  if (source == null || candles.isEmpty || lanes.length != 1) return false;
+  final lane = lanes.single;
+  final run = lane.run;
+  if (!identical(lane.script, source) ||
+      !source.enabled ||
+      lane.error != null ||
+      run == null ||
+      run.symbol != expected.symbol ||
+      run.timeframe != expected.timeframe ||
+      run.revealed.length != candles.length) {
+    return false;
+  }
+  final result = run.result;
+  final cursor = result.cursor;
+  if (result.sourceSha256 != sha256.convert(utf8.encode(source.source)).toString() ||
+      cursor['mode'] != 'historical' ||
+      cursor['confirmed'] != true ||
+      cursor['bar_index'] != candles.length - 1 ||
+      cursor['last_committed_open_ms'] != candles.last.openUtcMs ||
+      cursor['updates'] != candles.length ||
+      result.events.length != candles.length) {
+    return false;
+  }
+  for (var i = 0; i < candles.length; i++) {
+    final candle = candles[i];
+    final event = result.events[i];
+    final tick = event['tick'];
+    if (!candle.confirmed ||
+        !identical(run.revealed[i], candle) ||
+        event['time'] != candle.openUtcMs ||
+        event['time_close'] != candle.closeUtcMs ||
+        tick is! Map<String, Object?> ||
+        tick['confirmed'] != true ||
+        tick['bar_index'] != i) {
+      return false;
+    }
+  }
+  return true;
 }
 
 abstract interface class Preview34PineSession {

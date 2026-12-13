@@ -13,6 +13,7 @@ import 'package:tradelab_flutter/engineering_preview/preview34_closed_candles.da
 import 'package:tradelab_flutter/engineering_preview/preview34_indicator_studies.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_replay_playback.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 
@@ -54,6 +55,46 @@ Future<void> _waitFor(WidgetTester tester, bool Function() ready) async {
     await tester.pump(const Duration(milliseconds: 20));
   }
   fail('Expected integrated preview state was not reached');
+}
+
+final class _DelayingPrivateSession implements Preview34PineSession {
+  _DelayingPrivateSession(this.delegate);
+  final Preview34PineSession delegate;
+  Completer<void>? holdResult;
+  bool deferredReady = false;
+  int calls = 0;
+  int invalidations = 0;
+
+  @override
+  Future<List<PineWorkspaceLane>> evaluate(
+    PreviewFixture fixture, PineWorkspaceSnapshot value,
+  ) async {
+    calls++;
+    final hold = holdResult;
+    final result = await delegate.evaluate(fixture, value);
+    if (hold != null) {
+      deferredReady = true;
+      await hold.future;
+    }
+    return result;
+  }
+
+  @override
+  Future<PineWorkspaceSnapshot> load() => delegate.load();
+  @override
+  Future<void> save(PineWorkspaceSnapshot value) => delegate.save(value);
+  @override
+  Future<PineReplayPlaybackWorker> openReplay(
+    PreviewFixture fixture, PineWorkspaceSnapshot value,
+  ) => delegate.openReplay(fixture, value);
+  @override
+  void invalidate() {
+    invalidations++;
+    delegate.invalidate();
+  }
+
+  @override
+  Future<void> close() => delegate.close();
 }
 
 void main() {
@@ -164,6 +205,114 @@ void main() {
     expect(chart.fillAvailableSpace, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('private preflight keeps the previous chart on failure or cancel',
+      (tester) async {
+    final temp = Directory.systemTemp.createTempSync('trade-private-synthetic-');
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(_host, (call) async => <String, String>{
+      'bridge': env['TRADELAB_PINE_BRIDGE']!,
+      'python': env['TRADELAB_PY_HOME']!,
+      'modules': env['TRADELAB_PINE_MODULES']!,
+      'work': temp.path,
+    });
+    addTearDown(() {
+      symbols.dispose();
+      messenger.setMockMethodCallHandler(_host, null);
+      temp.deleteSync(recursive: true);
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 780);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    late _DelayingPrivateSession session;
+    var failSource = true;
+    final synthetic = _fixture(
+      tradeSymbols.firstWhere((symbol) => symbol.code == 'BTCUSDT'),
+      '5m', count: 300,
+    );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Preview34ChartScreen(
+      active: true, symbols: symbols,
+      onAccount: () {}, onImmersive: (_) {},
+      loadMarket: (item, interval) async => _fixture(item, interval),
+      openPine: () async => session =
+          _DelayingPrivateSession(await NativePreview34PineSession.start()),
+      importLocal: (_) async => PreviewFixture(
+        'Synthetic private file', 'TEST:LOCAL', synthetic.timeframe,
+        synthetic.candles, const [], PineWorkspaceScript(
+          id: 'ahv10', title: 'Synthetic local strategy', kind: PineLaneKind.strategy,
+          source: failSource ? 'unsupported syntax' : '''//@version=6
+strategy("Synthetic preview", process_orders_on_close=true)
+if bar_index==0
+    strategy.entry("L",strategy.long,qty=1)
+if bar_index==2
+    strategy.close("L")
+plot(close)
+''',
+        ),
+      ),
+    ))));
+    final chart = find.byType(PineWorkspaceChart);
+    await _waitFor(tester, () => chart.evaluate().isNotEmpty);
+    Future<void> openFixture() async {
+      await tester.tap(find.byKey(const Key('preview34-pine')));
+      final library = find.text('Private script library');
+      await _waitFor(tester, () => library.evaluate().isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 320));
+      await tester.ensureVisible(library);
+      await tester.tap(library);
+      final file = find.byKey(const ValueKey('preview34-open-local-ahv10'));
+      await _waitFor(tester, () => file.evaluate().isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 320));
+      await tester.ensureVisible(file);
+      await tester.tap(file);
+      await tester.pump(const Duration(milliseconds: 320));
+    }
+
+    await openFixture();
+    await _waitFor(tester, () =>
+        find.textContaining('previous chart was kept').evaluate().isNotEmpty);
+    expect(tester.widget<PineWorkspaceChart>(chart).fullWitnessLabel,
+        contains('BINANCE:BTCUSDT'));
+    expect(session.calls, 1);
+    failSource = false;
+    final hold = Completer<void>();
+    session.holdResult = hold;
+    await openFixture();
+    final cancel = find.byKey(const Key('preview34-cancel-private-preview'));
+    await _waitFor(tester, () =>
+        cancel.evaluate().isNotEmpty && session.deferredReady);
+    expect(tester.widget<PineWorkspaceChart>(chart).fullWitnessLabel,
+        contains('BINANCE:BTCUSDT'));
+    final before = session.invalidations;
+    await tester.tap(cancel);
+    await tester.pump();
+    expect(session.invalidations, before + 1);
+    hold.complete();
+    for (var i = 0; i < 8; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(tester.widget<PineWorkspaceChart>(chart).fullWitnessLabel,
+        contains('BINANCE:BTCUSDT'));
+    session.holdResult = null;
+    await openFixture();
+    await _waitFor(tester, () => chart.evaluate().isNotEmpty &&
+        (tester.widget<PineWorkspaceChart>(chart).fullWitnessLabel ?? '')
+            .contains('TEST:LOCAL'));
+    final complete = tester.widget<PineWorkspaceChart>(chart);
+    expect(complete.historicalCandles, hasLength(256));
+    expect(complete.lanes.single.run!.result.events, hasLength(256));
+    expect(complete.lanes.single.run!.result.events.any(
+        (event) => event['strategy'] != null), true);
+    expect(session.calls, 3);
+    expect(File('${temp.path}/editor.json').existsSync(), false);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+  }, skip: !hasNative);
 
   testWidgets(
     'chart tab writes a Pine strategy and uses real C Python Replay',

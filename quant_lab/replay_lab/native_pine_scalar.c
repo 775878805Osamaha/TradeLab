@@ -10,6 +10,7 @@
 #define MAX_OPS 96
 #define MAX_STACK 32
 #define POOL 48
+#define MAX_STORES 8
 #define LIMIT_DOUBLE_INT INT64_C(9007199254740992)
 
 typedef enum {NA, INT, FLOAT} Kind;
@@ -17,6 +18,7 @@ typedef struct {Kind kind; union {int64_t i; double f;} v;} Value;
 typedef struct {
     PyObject *names;
     Py_ssize_t count;
+    int stores;
     unsigned char op[MAX_OPS][2];
     Value constants[POOL];
 } Plan;
@@ -67,12 +69,19 @@ static PyObject *make_plan(PyObject *self, PyObject *args) {
         if (!PyUnicode_CheckExact(PyTuple_GET_ITEM(names, i)))
             goto bad;
     const unsigned char *raw = (const unsigned char *)PyBytes_AS_STRING(code);
-    int depth = 0;
+    int depth = 0, stores = 0;
+    uint64_t assigned = 0;
     for (Py_ssize_t i = 0; i < size; i += 2) {
         unsigned char op = raw[i], index = raw[i + 1];
         if (op == 'L' || op == 'C') {
             if (index >= (op == 'L' ? n : c) || ++depth > MAX_STACK)
                 goto bad;
+        } else if (op == 'I' || op == 'F') {
+            if (index >= n || depth != 1 || ++stores > MAX_STORES ||
+                (assigned & (UINT64_C(1) << index)))
+                goto bad;
+            assigned |= UINT64_C(1) << index;
+            depth = 0;
         } else {
             if (index || !(op == '+' || op == '-' || op == '*' || op == '/' || op == '%') ||
                 depth < 2)
@@ -80,7 +89,7 @@ static PyObject *make_plan(PyObject *self, PyObject *args) {
             depth--;
         }
     }
-    if (depth != 1)
+    if ((!stores && depth != 1) || (stores && (depth || stores < 2)))
         goto bad;
     Value values[POOL];
     for (Py_ssize_t i = 0; i < c; i++)
@@ -91,6 +100,7 @@ static PyObject *make_plan(PyObject *self, PyObject *args) {
         return PyErr_NoMemory();
     plan->names = Py_NewRef(names);
     plan->count = size / 2;
+    plan->stores = stores;
     memcpy(plan->op, raw, (size_t)size);
     memcpy(plan->constants, values, (size_t)c * sizeof(Value));
     PyObject *result = PyCapsule_New(plan, TAG, release);
@@ -175,6 +185,12 @@ static int calculate(unsigned char op, Value a, Value b, Value *out) {
     return 1;
 }
 
+static PyObject *box(Value value) {
+    if (value.kind == NA) Py_RETURN_NONE;
+    if (value.kind == INT) return PyLong_FromLongLong(value.v.i);
+    return PyFloat_FromDouble(value.v.f);
+}
+
 static PyObject *execute(PyObject *self, PyObject *args) {
     (void)self;
     PyObject *capsule, *current;
@@ -185,9 +201,9 @@ static PyObject *execute(PyObject *self, PyObject *args) {
         return NULL;
     if (!PyDict_CheckExact(current))
         Py_RETURN_NOTIMPLEMENTED;
-    Value stack[MAX_STACK], loaded[POOL];
+    Value stack[MAX_STACK], loaded[POOL], results[MAX_STORES];
     uint64_t seen = 0;
-    int depth = 0;
+    int depth = 0, stores = 0;
     for (Py_ssize_t i = 0; i < p->count; i++) {
         unsigned char op = p->op[i][0], index = p->op[i][1];
         if (op == 'C') {
@@ -204,16 +220,41 @@ static PyObject *execute(PyObject *self, PyObject *args) {
                 seen |= bit;
             }
             stack[depth++] = loaded[index];
+        } else if (op == 'I' || op == 'F') {
+            /* Virtual typed locals never write to the Python dictionary.
+             * A later guard failure discards the entire plan, outputs too. */
+            Value value = stack[--depth];
+            if (op == 'I' && value.kind == FLOAT)
+                Py_RETURN_NOTIMPLEMENTED;
+            if (op == 'F' && value.kind == INT) {
+                if (!fits_double(value.v.i))
+                    Py_RETURN_NOTIMPLEMENTED;
+                const double converted = (double)value.v.i;
+                value.kind = FLOAT;
+                value.v.f = converted;
+            }
+            loaded[index] = results[stores++] = value;
+            seen |= UINT64_C(1) << index;
         } else {
             Value b = stack[--depth];
             if (!calculate(op, stack[depth - 1], b, &stack[depth - 1]))
                 Py_RETURN_NOTIMPLEMENTED;
         }
     }
-    Value result = stack[0];
-    if (result.kind == NA) Py_RETURN_NONE;
-    if (result.kind == INT) return PyLong_FromLongLong(result.v.i);
-    return PyFloat_FromDouble(result.v.f);
+    if (!p->stores)
+        return box(stack[0]);
+    PyObject *out = PyTuple_New(p->stores);
+    if (out == NULL)
+        return NULL;
+    for (int i = 0; i < p->stores; i++) {
+        PyObject *item = box(results[i]);
+        if (item == NULL) {
+            Py_DECREF(out);
+            return NULL;
+        }
+        PyTuple_SET_ITEM(out, i, item);
+    }
+    return out;
 }
 
 static PyMethodDef methods[] = {

@@ -25,6 +25,7 @@ class PreviewGlyph extends StatelessWidget {
     Icons.bookmark_border,
     Icons.folder_open_outlined,
     Icons.show_chart,
+    Icons.candlestick_chart,
     Icons.settings_outlined,
     Icons.more_horiz,
     Icons.refresh,
@@ -114,6 +115,12 @@ class _GlyphPainter extends CustomPainter {
     switch (icon) {
       case Icons.bookmark_border:
         p([6, 4, 18, 4, 18, 21, 12, 17, 6, 21], close: true);
+      case Icons.candlestick_chart:
+        for (final (x, y) in [(6.0, 11.0), (12.0, 14.0), (18.0, 8.0)]) {
+          p([x, y - 6, x, y - 3]);
+          p([x, y + 3, x, y + 6]);
+          p([x - 1.75, y - 3, x + 1.75, y - 3, x + 1.75, y + 3, x - 1.75, y + 3], close: true);
+        }
       case Icons.show_chart:
         p([3, 18, 8.5, 12.5, 13, 15, 20.5, 6.5]);
         p([16, 6.5, 20.5, 6.5, 20.5, 11]);

@@ -454,6 +454,124 @@ void main() {
     });
   });
 
+  test('first-tick one-close gap reanchors without reopening or replaying quotes',
+      () async {
+    final socket = _Socket();
+    final pending = Completer<List<MarketBar>>();
+    final states = <Preview34LiveState>[];
+    var opened = 0, reads = 0, now = _open + 60100;
+    final feed = Preview34LiveCandles(
+      pair: _pair,
+      loadSnapshot: () {
+        reads++;
+        return pending.future;
+      },
+      openSocket: (_) async {
+        opened++;
+        return socket;
+      },
+      clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+      report: states.add,
+    );
+    addTearDown(() {
+      feed.stop();
+      unawaited(socket.stream.close());
+    });
+    feed.start(verifiedClosed: [_bar(_open - 60000)]);
+    await Future<void>.delayed(Duration.zero);
+    expect(states.last.status, Preview34LiveStatus.awaitingTick);
+    socket.stream.add(_tick(_open + 60000, now));
+    expect(reads, 1);
+    final stateCount = states.length;
+    socket.stream.add(_tick(_open + 60000, now, n: 4));
+    expect(states.length, stateCount);
+    expect(states.every((state) => state.quote == null), isTrue);
+    pending.complete([_bar(_open - 60000), _bar(_open)]);
+    await Future<void>.delayed(Duration.zero);
+    expect(states.last.status, Preview34LiveStatus.awaitingTick);
+    expect(states.last.closed!.last.timestamp, _open);
+    expect(states.last.quote, isNull);
+    expect(socket.closed, isFalse);
+    now++;
+    socket.stream.add(_tick(_open + 60000, now, n: 5));
+    expect(states.last.status, Preview34LiveStatus.fresh);
+    expect(states.last.quote!.trades, 5);
+    expect(opened, 1);
+    expect(reads, 1);
+  });
+
+  test('contradictory bridged close never publishes and retires the socket',
+      () async {
+    final socket = _Socket();
+    final states = <Preview34LiveState>[];
+    const now = _open + 60100;
+    var reads = 0;
+    final feed = Preview34LiveCandles(
+      pair: _pair,
+      loadSnapshot: () async {
+        reads++;
+        return [
+          const MarketBar(
+            _open - 60000, TradeCandle(2, 3, 1, 2.5, sourceVolume: 4),
+          ),
+          _bar(_open),
+        ];
+      },
+      openSocket: (_) async => socket,
+      clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+      report: states.add,
+    );
+    addTearDown(() {
+      feed.stop();
+      unawaited(socket.stream.close());
+    });
+    feed.start(verifiedClosed: [_bar(_open - 60000)]);
+    await Future<void>.delayed(Duration.zero);
+    socket.stream.add(_tick(_open + 60000, now));
+    await Future<void>.delayed(Duration.zero);
+    expect(reads, 1);
+    expect(states.last.status, Preview34LiveStatus.stale);
+    expect(states.last.quote, isNull);
+    expect(states.last.closed, isNull);
+    expect(socket.closed, isTrue);
+  });
+
+  test('pausing a one-close re-anchor aborts and fences its late REST completion',
+      () async {
+    final socket = _Socket();
+    final pending = Completer<List<MarketBar>>();
+    final states = <Preview34LiveState>[];
+    const now = _open + 60100;
+    var reads = 0, cancels = 0;
+    final feed = Preview34LiveCandles(
+      pair: _pair,
+      loadSnapshot: () {
+        reads++;
+        return pending.future;
+      },
+      cancelSnapshot: () => cancels++,
+      openSocket: (_) async => socket,
+      clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+      report: states.add,
+    );
+    addTearDown(() {
+      feed.stop();
+      unawaited(socket.stream.close());
+    });
+    feed.start(verifiedClosed: [_bar(_open - 60000)]);
+    await Future<void>.delayed(Duration.zero);
+    socket.stream.add(_tick(_open + 60000, now));
+    expect(reads, 1);
+    final count = states.length;
+    feed.pause();
+    expect(cancels, 1);
+    expect(socket.closed, isTrue);
+    pending.complete([_bar(_open - 60000), _bar(_open)]);
+    await Future<void>.delayed(Duration.zero);
+    expect(states.length, count);
+    expect(states.every((state) => state.quote == null), isTrue);
+  });
+
   test('gap immediately clears quote, then reconnects against fresh snapshot',
       () async {
     final sockets = [_Socket(), _Socket()];

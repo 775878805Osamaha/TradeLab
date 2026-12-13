@@ -29,6 +29,10 @@ case "$scenario" in
     baseline=ba17ef80e693ff302fe67e9bb1a0bd020e202aa6
     witness=test/preview34_narrow_watchlist_evidence_test.dart
     comparer=preview48_watchlist_pixel_diff.py ;;
+  chart-choices)
+    baseline=2705c45c92e3f5d4bcf185d6ad9e0ee42201c137
+    witness=test/preview34_chart_choices_evidence_test.dart
+    comparer=preview49_chart_choices_pixel_diff.py ;;
   *) echo "Unknown capture scenario: $scenario" >&2; exit 2 ;;
 esac
 
@@ -50,12 +54,16 @@ fi
 git -C "$root" worktree add --detach "$scratch/before" "$baseline"
 git -C "$root" worktree add --detach "$scratch/after" "$candidate"
 cp -- "$scratch/after/flutter_app/$witness" "$scratch/before/flutter_app/$witness"
+witness_sha="$(sha256sum "$scratch/after/flutter_app/$witness" | cut -d ' ' -f 1)"
+font_sha=unbundled
 
-if [ "$scenario" = editor ] || [ "$scenario" = watchlist ]; then
+if [ "$scenario" = editor ] || [ "$scenario" = watchlist ] || [ "$scenario" = chart-choices ]; then
   font="$(fc-match 'DejaVu Sans' -f '%{file}')"
   test -s "$font"
+  font_sha="$(sha256sum "$font" | cut -d ' ' -f 1)"
   export TRADELAB_STAGE47_EDITOR_FONT="$font"
   export TRADELAB_STAGE48_WATCHLIST_FONT="$font"
+  export TRADELAB_STAGE49_VISUAL_FONT="$font"
 fi
 
 for side in before after; do
@@ -94,6 +102,9 @@ for side in before after; do
       watchlist)
         TRADELAB_STAGE48_EXPECT_BASELINE="$flag" \
         TRADELAB_STAGE48_WATCHLIST_RENDER="$output/$side" flutter test --no-pub "$witness" ;;
+      chart-choices)
+        TRADELAB_STAGE49_BASELINE="$flag" \
+        TRADELAB_STAGE49_CHART_RENDER="$output/$side" flutter test --no-pub "$witness" ;;
     esac
     git diff --exit-code -- lib pubspec.yaml ../quant_lab
   )
@@ -102,6 +113,7 @@ done
 python "$scratch/after/flutter_app/tool/$comparer" "$output"
 (
   cd "$output"
-  printf 'before=%s\nafter=%s\nfixture=synthetic Flutter Linux (%s)\n' "$baseline" "$candidate" "$scenario" > SOURCE.txt
+  printf 'before=%s\nafter=%s\nfixture=synthetic Flutter Linux (%s)\nwitness=%s\nwitness_sha256=%s\nfont_sha256=%s\n' \
+    "$baseline" "$candidate" "$scenario" "$witness" "$witness_sha" "$font_sha" > SOURCE.txt
   find . -type f ! -name SHA256SUMS -printf '%P\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
 )
