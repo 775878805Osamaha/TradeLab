@@ -147,9 +147,19 @@ void main() {
           expect(tester.getSize(symbol).width, greaterThanOrEqualTo(44));
           expect(tool.hitTestable(), findsOneWidget);
         } else if (picker) {
+          final result = find.descendant(
+            of: by('preview34-pick-BTCUSDT'),
+            matching: find.text('BTCUSDT'),
+          );
+          if (!baseline && fontPath == null && result.evaluate().isEmpty) {
+            // In a plain Flutter test, Ahem can give the earlier rows
+            // wider glyphs. Exercise discovery through the actual search
+            // field without weakening the pinned-font viewport witness.
+            await tester.enterText(find.byType(TextField), 'BTCUSDT');
+            await tester.pumpAndSettle();
+          }
           final selector = by('preview34-symbol-stacked-BTCUSDT');
           expect(selector, baseline ? findsNothing : findsOneWidget);
-          final result = find.text('BTCUSDT');
           if (baseline && result.evaluate().isEmpty) {
             // The unmodified picker can put this row outside the realized
             // initial list at elevated text sizes. Preserve that viewport.
