@@ -202,7 +202,10 @@ with HistoryStore(sys.argv[1]) as store:
             store.ingest(key,rows,provenance_id="interrupted",sha256="a"*64)
         os._exit(71)
 """
+        # unittest discovery adjusts only the parent's import path. Launch
+        # the isolated writer from the package root in CI and locally.
         result = subprocess.run([sys.executable, "-c", child, str(self.path)],
+                                cwd=Path(__file__).resolve().parents[1],
                                 capture_output=True, timeout=10, check=False)
         self.assertEqual(result.returncode,71,result.stderr.decode())
         self.assertEqual(tuple(self.store.iter_rows(KEY)),tuple(rows(0,9)))
