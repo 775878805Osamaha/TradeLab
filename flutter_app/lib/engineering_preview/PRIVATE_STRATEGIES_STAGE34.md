@@ -66,3 +66,16 @@ retained from a previous cursor.
 The index-preparation policy and Replay Strategy Tester remain unchanged.
 This does not authorize clipped observed-session data, access to future
 bars, or any full run of the original private sources.
+
+## Exact local coverage and receipt binding
+
+The tester reports the number of confirmed closes actually run and how many
+were available in the selected file, plus admitted versus supplied companion
+candles when present. It does not treat the visible 256-event prefix as the
+full owner reference. In particular a companion beginning after the visible
+close is not silently counted as admitted. A returned result must have the
+selected script SHA and identical typed overrides, even when the code bytes
+and candle timestamps are unchanged. The private publishing boundary also
+matches the exact validated companion envelope and full-file counts; any
+reopened or replaced envelope needs a new execution. These checks do not
+change the broker, request lookahead, parsing or resource limits.

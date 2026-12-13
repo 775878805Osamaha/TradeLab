@@ -214,7 +214,14 @@ class MarketApi {
     required String timeframe,
     required DateTime before,
     int? fromTimestampMs,
+    int maxBars = 900,
+    bool olderPage = false,
   }) async {
+    if (maxBars < 1 ||
+        maxBars > (olderPage ? 128 : 900) ||
+        (olderPage && fromTimestampMs != null)) {
+      throw const MarketDataException('عدد شموع cTrader المطلوب غير صالح.');
+    }
     final period = switch (timeframe) {
       '1m' => 'M1', '2m' => 'M2', '3m' => 'M3',
       '5m' => 'M5', '15m' => 'M15', '30m' => 'M30',
@@ -247,7 +254,8 @@ class MarketApi {
     }
     final data = await _json(_gateway('/v1/candles', {
       'accountId': accountId, 'symbolId': '$id', 'period': period,
-      'from': '$startMs', 'to': '$endMs', 'count': '900',
+      'from': '$startMs', 'to': '$endMs', 'count': '$maxBars',
+      if (olderPage) 'page': 'older',
     }), token: token);
     if (data['source'] != 'ctrader' || data['period'] != period ||
         '${data['symbolId']}' != '$id' ||
@@ -263,7 +271,8 @@ class MarketApi {
     // weekend/holiday candles can then precede our requested lower bound.
     // The gateway explicitly marks that fallback; all broker provenance,
     // strict chronological order and the upper time limit still apply.
-    if (data['queryMode'] != null && data['queryMode'] != 'count_back') {
+    if ((olderPage || data['queryMode'] != null) &&
+        data['queryMode'] != 'count_back') {
       throw const MarketDataException('صيغة صفحة شموع cTrader غير معروفة.');
     }
     final bars = parseVerifiedBars(data['candles'],
@@ -276,7 +285,7 @@ class MarketApi {
     // Keep these genuine verified candles visible without claiming the whole
     // requested interval is complete. Never accept an empty truncated page:
     // it has no cursor with which the chart could recover older history.
-    if (data['hasMore'] == true && bars.isEmpty) {
+    if (bars.length > maxBars || (data['hasMore'] == true && bars.isEmpty)) {
       throw const MarketDataException(
           'صفحة cTrader غير مكتملة ولا تحتوي شموعًا للتحقق منها.');
     }

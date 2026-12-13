@@ -39,6 +39,7 @@ class NativeRuntimeTest(unittest.TestCase):
         cls.library = folder / "libtradelab_pine.so"
         subprocess.run(["cc", "-std=c11", "-shared", "-fPIC", "-fvisibility=hidden",
                         "-Wall", "-Wextra", "-Werror", "-pthread", "-O2",
+                        "-DTL_ENABLE_EMBEDDED_REPLAY=1",
                         "-I" + include, str(HERE / "native.c"),
                         "-Wl,-rpath," + libdir, str(Path(libdir) / linked_python),
                         "-o", str(cls.library)], check=True, timeout=30)
@@ -52,6 +53,10 @@ class NativeRuntimeTest(unittest.TestCase):
             "tl_job_cancel": (c.c_int, [p]),
             "tl_job_run": (c.c_int, [p, c.c_char_p, c.c_size_t, c.POINTER(p), c.POINTER(c.c_size_t)]),
             "tl_job_free": (None, [p]),
+            "tl_replay_new": (p, []),
+            "tl_replay_run": (c.c_int, [p, p, c.c_char_p, c.c_size_t,
+                                       c.POINTER(p), c.POINTER(c.c_size_t)]),
+            "tl_replay_free": (None, [p]),
         }
         for name, (out, args) in signatures.items():
             fn = getattr(cls.abi, name)
@@ -130,6 +135,55 @@ class NativeRuntimeTest(unittest.TestCase):
         with patch.object(native_wire, "handle", side_effect=RuntimeError("fake transport failure")):
             self.assertEqual(self.run_job(self.job(), encode(req)), (3, None))
         self.assertTrue(self.run_job(self.job(), encode(example(2, "historical")))[1]["ok"])
+
+    def test_embedded_replay_bootstrap_codes_do_not_expose_a_buffer(self):
+        def run(replay, job):
+            payload = b'{"version":1,"command":"seek","generation":0,"cursor":0}'
+            out, size = c.c_void_p(1), c.c_size_t(1)
+            code = self.abi.tl_replay_run(replay, job, payload, len(payload),
+                                          c.byref(out), c.byref(size))
+            self.assertFalse(out.value)
+            self.assertEqual(size.value, 0)
+            return code
+
+        replay = self.abi.tl_replay_new()
+        self.assertTrue(replay)
+        self.addCleanup(self.abi.tl_replay_free, replay)
+        for simulated, expected in ((5, 5), (6, 6), (7, 7), (999, 5),
+                                    (True, 5), (0, 5)):
+            with self.subTest(simulated), patch.object(
+                    native_wire, "new_replay_checked", return_value=(None, simulated)):
+                self.assertEqual(run(replay, self.job()), expected)
+        with patch.object(native_wire, "handle_replay",
+                          side_effect=RuntimeError("/private/DO_NOT_EXPORT")):
+            self.assertEqual(run(replay, self.job()), 8)
+        job = self.job()
+        self.assertEqual(self.abi.tl_job_cancel(job), 0)
+        self.assertEqual(run(replay, job), 2)
+
+    def test_releasing_embedded_replay_retires_verified_store(self):
+        from .test_android_preview_replay_stage33 import scope
+        from .android_preview_replay import PreviewReplayProtocol
+        with tempfile.TemporaryDirectory() as folder:
+            bootstrap = PreviewReplayProtocol(Path(folder))
+            directory_fd = bootstrap._preview_store._fd
+            reply = encode(dict(version=1, command="open", generation=0, **scope()))
+            replay = self.abi.tl_replay_new()
+            self.assertTrue(replay)
+            try:
+                out, size = c.c_void_p(), c.c_size_t()
+                with patch.object(native_wire, "new_replay_checked",
+                                  new=lambda: (bootstrap, 0)):
+                    result = self.abi.tl_replay_run(replay, self.job(), reply, len(reply),
+                                                   c.byref(out), c.byref(size))
+                    self.assertEqual(result, 0)
+                    self.assertTrue(json.loads(c.string_at(out, size.value))["ok"])
+                del bootstrap
+                self.assertTrue(os.fstat(directory_fd))
+            finally:
+                self.abi.tl_replay_free(replay)
+            with self.assertRaises(OSError):
+                os.fstat(directory_fd)
 
     def test_standalone_interpreter_initialization(self):
         # An OS process with no ambient Python runtime checks the embedding branch.

@@ -3,10 +3,12 @@
 import { createHash } from 'node:crypto';
 import { randomToken, hash, constantTimeMatch, sealedCodec } from './session.mjs';
 
-const pkg = 'com.tradelab.engineeringpreview34';
+const profiles = Object.freeze({
+  legacy: Object.freeze({pkg:'com.tradelab.engineeringpreview34', audience:'tradelab.preview34.ctrader'}),
+  integrated: Object.freeze({pkg:'com.tradelab.integratedpreview.ctrader', audience:'tradelab.integratedpreview.ctrader'}),
+});
 const WEB_CALLBACK = '/auth/ctrader/preview34/callback';
 const APP_RETURN = '/tradelab-preview34/ctrader-return';
-const audience = 'tradelab.preview34.ctrader';
 const flowMs = 10 * 60 * 1000;
 const handoffMs = 2 * 60 * 1000;
 const maxSessionMs = 60 * 60 * 1000;
@@ -35,7 +37,7 @@ const fields = {
   session:new Set(['v','aud','type','scope','nonce','issued','expires','access']),
 };
 
-function shape(item, type, now, maxAge) {
+function shape(item, type, now, maxAge, audience) {
   if (!item || Object.keys(item).length !== fields[type].size ||
       Object.keys(item).some(key=>!fields[type].has(key)) || item.v !== 1 || item.aud !== audience || item.type !== type ||
       item.scope !== 'accounts' || !validNonce(item.nonce) ||
@@ -61,6 +63,9 @@ function brokerLease(value, now) {
 export function createPreview34OAuth(config, services) {
   if (config?.enabled !== true) throw new Error('preview_oauth_disabled');
   const { clientId, signer } = config;
+  const profile = config.profile === undefined ? 'legacy' : config.profile;
+  if (profile !== 'legacy' && profile !== 'integrated') throw new Error('invalid_preview_configuration');
+  const {pkg, audience} = profiles[profile];
   const origin = requireDedicatedOrigin(config.origin);
   const productionOrigin = requireDedicatedOrigin(config.productionOrigin);
   if (origin === productionOrigin ||
@@ -92,7 +97,7 @@ export function createPreview34OAuth(config, services) {
     if (!validSealed(token)) fail();
     let decoded;
     try { decoded = codec.open(token); } catch { fail(); }
-    return shape(decoded, type, at, maxAge);
+    return shape(decoded, type, at, maxAge, audience);
   }
   async function reserve(type, item) {
     if (await claimOnce(audience + '.' + type, item.nonce, item.expires) !== true) fail();

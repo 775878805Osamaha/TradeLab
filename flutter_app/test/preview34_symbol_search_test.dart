@@ -114,6 +114,55 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('compact picker keeps category and typed query independently', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(300, 470);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 242);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetViewInsets);
+    TradeSymbol? selected;
+    await openPicker(tester, (value) => selected = value, rtl: true);
+    final category =
+        find.byKey(const ValueKey('preview34-search-compact-category'));
+    final field = find.byType(TextField);
+    final gold = find.byKey(const ValueKey('preview34-pick-XAUUSD'));
+    final goldTicker = find.descendant(of: gold, matching: find.text('XAUUSD'));
+    await tester.enterText(field, 'cTrader:XAU/USD');
+    await tester.pumpAndSettle();
+    expect(goldTicker.hitTestable(), findsOneWidget);
+    expect(tester.getSize(category).width, greaterThanOrEqualTo(44));
+    Future<void> choose(String label) async {
+      await tester.tap(category);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey('preview34-search-option-$label')));
+      await tester.pumpAndSettle();
+    }
+
+    await choose('crypto');
+    expect(gold, findsNothing);
+    expect(tester.widget<TextField>(field).controller!.text, 'cTrader:XAU/USD');
+    await tester.tap(category);
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+      of: find.byKey(const ValueKey('preview34-panel-frame')),
+      matching: find.byTooltip('Close'),
+    ));
+    await tester.pumpAndSettle();
+    expect(gold, findsNothing);
+    await choose('all');
+    expect(goldTicker.hitTestable(), findsOneWidget);
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(selected?.code, 'XAUUSD');
+    expect(selected?.source, TradeSource.ctrader);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('IME search opens only a single nonblank match', (tester) async {
     TradeSymbol? selected;
     await openPicker(tester, (value) => selected = value);

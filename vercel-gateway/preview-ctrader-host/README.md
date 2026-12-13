@@ -1,0 +1,45 @@
+# Standalone TradeLab Integrated Preview cTrader gateway
+
+Not mounted in the production API and not deployed by existing Vercel settings.
+The separate process defaults to loopback and OAuth disabled. There are no
+order, trade, refresh, WebSocket push or legacy-scheme endpoints.
+
+Run offline tests from the gateway directory:
+
+    node --test preview-ctrader-host/host.test.mjs test/ctrader-preview-oauth.test.mjs
+
+Activation is separate from development and review. Before enabling:
+
+- Verify ownership and TLS for a dedicated production-distinct HTTPS custom
+  domain, dedicated hosting and rate limiting without callback, token, or
+  credential logging. No shared production route or secret.
+- Register an independent cTrader Open API application with exact callback
+  https://<verified-host>/auth/ctrader/preview34/callback. Use an approved staging
+  test to confirm the provider returns unchanged OAuth state and explicitly
+  confirms SCOPE_VIEW (enum 0) in its account-list response. Missing scope,
+  missing state and trading scope deliberately fail; do not guess.
+- Obtain and independently verify the stable APK signer and Android 13 verified
+  App Link for com.tradelab.integratedpreview.ctrader, exact path
+  /tradelab-preview34/ctrader-return. Verify old and new packages side-by-side.
+- Provide an independently approved durable, dedicated, cross-instance claim
+  store without eviction of live claim keys. Redis SET NX PX is atomic; it
+  stores nonce digests only. Simulated tests do not attest live persistence.
+  Do not provision or purchase a provider without approval; an independently
+  audited claim implementation may be injected instead.
+
+Server configuration is set exclusively in the independent runtime. The
+start.mjs file lists the PREVIEW_CTRADER_ variables. ENABLE, ORIGIN_VERIFIED,
+SIGNER_VERIFIED and PROVIDER_VERIFIED are explicit operator assertions after
+review, not automatic verification. CLIENT_SECRET and ENCRYPTION_SALT never
+belong in an APK, repo, CI output, or browser. Activation remains off.
+
+Only scoped accounts, symbols, and bounded candles are available. Older
+pages require page=older, count at most 128, and broker queryMode=count_back;
+the host forwards the exact requested time cutoff and verifies page metadata.
+No synthetic candles or credential rotation headers are generated.
+
+Primary references:
+[cTrader account authentication](https://help.ctrader.com/open-api/account-authentication/),
+[Open API account list](https://help.ctrader.com/open-api/messages/#protooagetaccountlistbyaccesstokenres),
+[Android verified App Links](https://developer.android.com/training/app-links/verify-applinks),
+[Upstash REST API](https://upstash.com/docs/redis/features/restapi).

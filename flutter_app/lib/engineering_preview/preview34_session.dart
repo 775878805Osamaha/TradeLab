@@ -72,6 +72,9 @@ bool isCompletedPrivatePreview(
       run == null ||
       run.symbol != expected.symbol ||
       run.timeframe != expected.timeframe ||
+      run.ownerCoverage != expected.ownerCoverage ||
+      !run.matchesInputs(source.inputs) ||
+      !run.matchesFeeds(expected.previewFeeds) ||
       run.revealed.length != candles.length) {
     return false;
   }
@@ -239,6 +242,7 @@ class NativePreview34PineSession implements Preview34PineSession {
     timeframe: fixture.timeframe,
     candles: fixture.previewCandles,
     feeds: fixture.previewFeeds,
+    ownerCoverage: fixture.ownerCoverage,
   );
 
   @override
@@ -267,6 +271,9 @@ class NativePreview34PineSession implements Preview34PineSession {
     try {
       await _openReplayWorker(worker, data, value);
       return worker;
+    } on PineReplayPlaybackFailure {
+      try { await worker.dispose(); } on Object { /* fail closed */ }
+      rethrow;
     } on TimeoutException {
       try { await worker.dispose(); } on Object { /* fail closed */ }
       throw const PineReplayPlaybackFailure(PineReplayFailureStage.deadline);

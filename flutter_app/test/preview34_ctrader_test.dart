@@ -62,6 +62,8 @@ void main() {
     var requestCount = 0;
     final calls = <String>[];
     Uri? browser;
+    final pageQuery = <Map<String, String>>[];
+    Completer<http.Response>? olderPending;
     final c = Preview34CTrader(
       dedicatedOrigin: _root,
       verifiedAppLink: (host) async {
@@ -107,22 +109,39 @@ void main() {
           return _json({
             'accountId': '7',
             'symbols': [
-              {'symbolName': 'XAU/USD', 'symbolId': 42}
+              {'symbolName': 'XAU/USD', 'symbolId': 42},
+              {'symbolName': 'US500', 'symbolId': 81},
+              {'symbolName': 'US100', 'symbolId': 83},
+              {'symbolName': 'US100', 'symbolId': 84},
+              {'symbolName': 'DE40', 'symbolId': 85, 'archived': true},
+              {'symbolName': 'JP225.cash', 'symbolId': 88}
             ],
           });
         }
         expect(request.url.path, '/v1/candles');
         expect(request.url.queryParameters['symbolId'], '42');
         expect(request.url.queryParameters['period'], 'M5');
-        return _json({
+        final parameters = request.url.queryParameters;
+        pageQuery.add(parameters);
+        final older = parameters['count'] == '128';
+        final anchor = _now.millisecondsSinceEpoch - 300000;
+        if (older) {
+          expect(parameters['to'], '${anchor - 1}');
+          expect(parameters['page'], 'older');
+        } else {
+          expect(parameters['page'], isNull);
+        }
+        final response = _json({
           'accountId': '7',
           'source': 'ctrader',
           'symbolId': '42',
           'period': 'M5',
           'hasMore': false,
+          if (older) 'queryMode': 'count_back',
           'candles': [
             {
-              'timestamp': _now.millisecondsSinceEpoch - 300000,
+              // Broker gaps need not be session closures; don't invent rows.
+              'timestamp': older ? anchor - 900000 : anchor,
               'open': 2200,
               'high': 2204,
               'low': 2199,
@@ -131,6 +150,9 @@ void main() {
             }
           ],
         });
+        final held = olderPending;
+        if (older && held != null) return held.future;
+        return response;
       }),
     );
     addTearDown(c.dispose);
@@ -153,6 +175,10 @@ void main() {
     expect(c.canRead, false);
     c.selectAccount(0);
     expect(c.canRead, true);
+    final indices = await c.supportedIndices();
+    expect(indices.map((symbol) => symbol.code), ['US500']);
+    expect(indices.single.kind, InstrumentKind.equityIndex);
+    expect(indices.single.source, TradeSource.ctrader);
     await expectLater(c.load(_btc, '5m'), throwsFormatException);
     await expectLater(c.load(_gold, '1D'), throwsFormatException);
     final fixture = await c.load(_gold, '5m');
@@ -167,7 +193,32 @@ void main() {
       '/v1/symbols',
       '/v1/candles',
     ]);
+    final anchor = fixture.candles.first.openUtcMs;
+    final older = await c.load(_gold, '5m', beforeUtcMs: anchor);
+    expect(older.symbol, fixture.symbol);
+    expect(older.candles.single.closeUtcMs, anchor - 600000);
+    expect(pageQuery.map((entry) => entry['count']), ['900', '128']);
+    await expectLater(
+      c.load(_gold, '5m', beforeUtcMs: anchor + 1), throwsFormatException,
+    );
+    expect(pageQuery, hasLength(2));
+
+    final deferredPage = Completer<http.Response>();
+    olderPending = deferredPage;
+    final pending = c.load(_gold, '5m', beforeUtcMs: anchor);
+    final failure = expectLater(pending, throwsFormatException);
+    await Future<void>.delayed(Duration.zero);
+    expect(pageQuery, hasLength(3));
     c.disconnect();
+    deferredPage.complete(_json({
+      'accountId': '7', 'source': 'ctrader', 'symbolId': '42',
+      'period': 'M5', 'hasMore': false, 'queryMode': 'count_back',
+      'candles': [{
+        'timestamp': anchor - 900000,
+        'open': 2200, 'high': 2204, 'low': 2199, 'close': 2203, 'volume': 13,
+      }],
+    }));
+    await failure;
     expect(c.canRead, false);
     expect(c.accountOptions, isEmpty);
     await expectLater(c.load(_gold, '5m'), throwsFormatException);
@@ -235,9 +286,20 @@ void main() {
   });
 
   testWidgets(
-      'selected read-only account drives only the gold chart and disconnect blanks it',
+      'gold chart pages on the read-only account, never Binance or a retired lease',
       (tester) async {
     final calls = <String>[];
+    final oldCutoffs = <int>[];
+    final deferred = Completer<http.Response>();
+    final firstOpen = _now.millisecondsSinceEpoch - 300000;
+    http.Response olderPage(int timestamp) => _json({
+          'accountId': '7', 'source': 'ctrader', 'symbolId': '42',
+          'period': 'M5', 'hasMore': false, 'queryMode': 'count_back',
+          'candles': [{
+            'timestamp': timestamp,
+            'open': 2192, 'high': 2195, 'low': 2189, 'close': 2190,
+          }],
+        });
     final client = Preview34CTrader(
       dedicatedOrigin: _root,
       verifiedAppLink: (_) async => true,
@@ -245,6 +307,19 @@ void main() {
       clock: () => _now,
       client: MockClient((request) async {
         calls.add(request.url.path);
+        if (request.url.path == '/v1/candles' &&
+            request.url.queryParameters['page'] == 'older') {
+          final args = request.url.queryParameters;
+          expect(args['accountId'], '7');
+          expect(args['symbolId'], '42');
+          expect(args['period'], 'M5');
+          expect(args['count'], '128');
+          expect(request.headers['authorization'], 'Bearer $_session');
+          oldCutoffs.add(int.parse(args['to']!));
+          return oldCutoffs.length == 1
+              ? olderPage(firstOpen - 900000)
+              : deferred.future;
+        }
         return switch (request.url.path) {
           '$_prefix/readiness' => _ready(),
           '$_prefix/redeem' =>
@@ -326,7 +401,37 @@ void main() {
     expect(chart.fullWitnessLabel, contains('CTRADER:XAUUSD'));
     expect(chart.historicalCandles.single.candle.close, 2203);
     expect(requestedBinance, ['BTCUSDT']);
+    final latestRow = chart.historicalCandles.single;
+    await tester.runAsync(() async {
+      chart.onRequestOlderHistory!();
+      chart.onRequestOlderHistory!();
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    });
+    for (var i = 0; i < 20; i++) {
+      await tester.pump();
+      final latest = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+      if (latest.historicalCandles.length == 2) break;
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    }
+    final paged = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+    expect(oldCutoffs, [firstOpen - 1]);
+    expect(paged.historicalCandles.first.openUtcMs, firstOpen - 900000);
+    expect(paged.historicalCandles.first.candle.close, 2190);
+    expect(paged.historicalCandles.last, same(latestRow));
+    expect(paged.confirmedLiveIntervalMs, isNull);
+    expect(requestedBinance, ['BTCUSDT']);
+
+    await tester.runAsync(() async {
+      paged.onRequestOlderHistory!();
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    });
+    expect(oldCutoffs, [firstOpen - 1, firstOpen - 900001]);
     client.disconnect();
+    await tester.pump();
+    await tester.runAsync(() async {
+      deferred.complete(olderPage(firstOpen - 1800000));
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    });
     await tester.pump();
     expect(find.byType(PineWorkspaceChart), findsNothing);
     expect(find.textContaining('Select a verified read-only account'),

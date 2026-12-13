@@ -615,8 +615,16 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                     .isEmpty,
                           );
                         }
+                        // The quote feed can reorder a sorted watchlist
+                        // without any gesture. Preserve the focused row by
+                        // instrument identity, never by the replacing index.
+                        final positions = {
+                          for (final (index, row) in visible.indexed)
+                            ValueKey('preview34-market-row-${row.symbol.code}'): index,
+                        };
                         return ListView.builder(
                           key: const Key('preview34-market-rows'),
+                          findChildIndexCallback: (key) => positions[key],
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
                           itemCount: visible.length,

@@ -257,11 +257,19 @@ class Channel {
       throw Error('invalid_symbol_metadata');
     return {symbolId:String(symbolId),digits:symbol.digits,pipPosition:symbol.pipPosition};
   }
-  async history(accountId,accessToken,symbolId,period,from,to,count) {
+  async history(accountId,accessToken,symbolId,period,from,to,count,{older=false}={}) {
     if(!Number.isSafeInteger(from) || !Number.isSafeInteger(to) ||
-        from<0 || to<from || !Number.isInteger(count) || count<1 || count>1000)
-      throw Error('invalid_trendbar_window');
+        from<0 || to<from || !Number.isInteger(count) || count<1 ||
+        count>(older?128:1000))throw Error('invalid_trendbar_window');
     await this.account(accountId,accessToken);
+    if(older) {
+      // Search backward in broker bars, not wall-clock slots. A weekend or
+      // another unclassified absence of ticks cannot masquerade as the end
+      // of history. Keep the exact upper cursor and the agreed count cap.
+      const page=await this.trendbarSlice(accountId,symbolId,period,from,to,
+        count,{countBack:true});
+      return {...page,queryMode:'count_back'};
+    }
     try {
       const page=await this.trendbarSlice(accountId,symbolId,period,from,to,count);
       if(page.candles.length>0 || !page.hasMore)return page;
@@ -325,7 +333,11 @@ class Channel {
       }
       candles.push(bar);
     }
-    return {candles,hasMore:result.hasMore===true};
+    // Keep the newest requested rows if a broker over-delivers. Preserve
+    // the continuation condition so a bounded client can seek the older edge.
+    const overDelivered=candles.length>count;
+    return {candles:overDelivered ? candles.slice(-count) : candles,
+      hasMore:result.hasMore===true || overDelivered};
   }
   // Both trend bars and tick history share the broker's 5 historical calls/s limit.
   async queueHistory(type,payload) {

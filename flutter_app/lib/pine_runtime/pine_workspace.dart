@@ -190,6 +190,7 @@ final class PineWorkspaceManager {
     PineMode mode = PineMode.historical,
     int? cursorExclusive,
     List<PineFeed> feeds = const [],
+    PineRunCoverage? ownerCoverage,
   }) async {
     if (_closed) throw StateError('Local Pine manager is closed');
     invalidate();
@@ -223,6 +224,7 @@ final class PineWorkspaceManager {
             mode: mode,
             cursorExclusive: cursorExclusive,
             feeds: ownedFeeds,
+            ownerCoverage: ownerCoverage,
           ),
       ]);
       if (_closed || generation != _generation) throw const PineCancelled();
@@ -244,6 +246,7 @@ final class PineWorkspaceManager {
     required PineMode mode,
     required int? cursorExclusive,
     required List<PineFeed> feeds,
+    required PineRunCoverage? ownerCoverage,
   }) async {
     try {
       final run = await session.evaluate(
@@ -254,6 +257,7 @@ final class PineWorkspaceManager {
         cursorExclusive: cursorExclusive,
         inputs: script.inputs,
         feeds: feeds,
+        ownerCoverage: ownerCoverage,
       );
       final hasStrategy = run.result.events.any(
         (event) => event['strategy'] != null,

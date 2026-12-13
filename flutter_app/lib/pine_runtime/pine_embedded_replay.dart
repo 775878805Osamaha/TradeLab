@@ -46,6 +46,14 @@ ReplayDecodeResult _execute(_ReplayRequest request) {
     input: payload,
   ));
   if (raw.status == tlCancelled) throw StateError('Embedded Replay cancelled');
+  final nativeStage = switch (raw.status) {
+    tlReplayNativeImport => PineReplayFailureStage.replayNativeImport,
+    tlReplayPrivateDirectory => PineReplayFailureStage.replayDirectory,
+    tlReplayStore => PineReplayFailureStage.replayStore,
+    tlReplayDispatch => PineReplayFailureStage.replayDispatch,
+    _ => null,
+  };
+  if (nativeStage != null) throw PineReplayPlaybackFailure(nativeStage);
   if (raw.status != tlOk || raw.output is! Map<String, Object?>) {
     throw StateError('Embedded Replay worker failed');
   }

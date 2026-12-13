@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/material.dart';
 
 import '../pine_runtime/pine_chart_adapter.dart';
+import '../pine_runtime/pine_chart_session.dart';
 import '../pine_runtime/pine_strategy_report.dart';
 import '../pine_runtime/pine_workspace.dart';
 import 'preview34_broker_prefix.dart';
@@ -53,6 +54,8 @@ typedef _VerifiedReport = ({
   List<PineChartCandle> candles,
   String symbol,
   String timeframe,
+  PineRunCoverage? ownerCoverage,
+  int companionRows,
 });
 
 String _label(BuildContext context, String ar, String en) =>
@@ -107,7 +110,9 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
     // result for this lane, even if candle timestamps match exactly.
     final pin = _sourcePins[lane.script] ??=
         sha256.convert(utf8.encode(lane.script.source)).toString();
-    if (run.result.sourceSha256 != pin) return null;
+    if (run.result.sourceSha256 != pin || !run.matchesInputs(lane.script.inputs)) {
+      return null;
+    }
     final stored = _cache[run];
     if (stored != null) return stored;
     try {
@@ -126,6 +131,8 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
         candles: run.revealed,
         symbol: run.symbol,
         timeframe: run.timeframe,
+        ownerCoverage: run.ownerCoverage,
+        companionRows: run.companionRows,
       );
     } on FormatException {
       return null;
@@ -490,6 +497,8 @@ class _Summary extends StatelessWidget {
     String tr(String ar, String en) => _label(context, ar, en);
     final report = verified.report;
     final metrics = verified.metrics;
+    final owner = verified.ownerCoverage;
+    final confirmedRows = report.equity.length;
     final finalPoint = report.equity.last;
     final fields = [
       (tr('حقوق الحساب', 'Equity'), finalPoint.equity),
@@ -557,12 +566,27 @@ class _Summary extends StatelessWidget {
               ),
               const SizedBox(height: 5),
               Text(
-                tr(
-                  'محاكاة · ${report.equity.length} شمعة مؤكدة',
-                  'Simulation · ${report.equity.length} confirmed closes',
-                ),
+                owner == null
+                    ? tr(
+                        'محاكاة · $confirmedRows شمعة مؤكدة',
+                        'Simulation · $confirmedRows confirmed closes',
+                      )
+                    : tr(
+                        'معاينة الملف · $confirmedRows من ${owner.chartRows} شمعة مؤكدة',
+                        'Local preview · $confirmedRows of ${owner.chartRows} confirmed closes',
+                      ),
+                key: const ValueKey('strategy-preview-coverage'),
                 style: theme.textTheme.labelSmall?.copyWith(color: p.muted),
               ),
+              if (owner != null && owner.companionRows != 0)
+                Text(
+                  tr(
+                    'شموع التغذيات التكميلية المستخدمة: ${verified.companionRows} من ${owner.companionRows}',
+                    'Companion candles admitted: ${verified.companionRows} of ${owner.companionRows}',
+                  ),
+                  key: const ValueKey('strategy-companion-coverage'),
+                  style: theme.textTheme.labelSmall?.copyWith(color: p.muted),
+                ),
             ],
           ),
         ),

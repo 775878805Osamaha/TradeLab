@@ -180,6 +180,34 @@ void main() {
     final rewind = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
     expect(rewind.playback?.cursor, 59);
     expect(rewind.playback!.frame['time_close'], rewind.supplied[58].closeUtcMs);
+
+    final speed = find.byKey(const Key('preview34-replay-speed'));
+    await tester.tap(speed);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preview-replay-speed-choice-4')));
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: speed, matching: find.text('4×')), findsOneWidget);
+    expect(find.text('59/256'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('preview34-replay-date')));
+    await tester.pumpAndSettle();
+    final date = find.byKey(const Key('preview34-replay-date-entry'));
+    final confirm = find.byKey(const Key('preview34-replay-date-confirm'));
+    await tester.enterText(date, '2023-11-14 99:30');
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(date, findsOneWidget);
+    await tester.enterText(date, '2023-11-14 22:13');
+    await tester.pumpAndSettle();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(find.text('1/256'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('preview34-replay-previous')));
+    await tester.pumpAndSettle();
+    final first = tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+    expect(first.playback?.cursor, 1);
+    expect(first.playback!.frame['time_close'], first.supplied.first.closeUtcMs);
     expect(tester.takeException(), isNull);
   });
 

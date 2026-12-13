@@ -19,6 +19,7 @@ List<PineConfirmedFill> preview34ConfirmedFills(
         lane.script.kind != PineLaneKind.strategy ||
         lane.error != null ||
         run == null ||
+        !run.matchesInputs(lane.script.inputs) ||
         run.revealed.length != candles.length) continue;
     if (!Iterable<int>.generate(candles.length)
         .every((i) => identical(candles[i], run.revealed[i]))) continue;

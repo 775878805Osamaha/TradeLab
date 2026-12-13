@@ -1,4 +1,5 @@
 """Application-private Android lab Replay. Only the signed host chooses its store."""
+from enum import IntEnum
 from pathlib import Path
 import sys
 
@@ -37,11 +38,20 @@ class PreviewReplayProtocol(ReplayProtocol):
             self._preview_store.close()
 
 
-def android_replay():
-    if sys.platform != "android":
-        raise RuntimeError("The signed Android host is required")
-    # Native modules are symlinked by the signed Kotlin host to its own
-    # package-installed ELF objects, never selected by scripts or market data.
+class AndroidReplayBootstrapStage(IntEnum):
+    # Must agree with the closed diagnostic status vocabulary in native.h.
+    NATIVE_IMPORT = 5
+    PRIVATE_DIRECTORY = 6
+    CHECKPOINT_STORE = 7
+
+
+class AndroidReplayBootstrapError(RuntimeError):
+    def __init__(self, stage):
+        self.stage = stage
+        super().__init__("Android Replay bootstrap failed")
+
+
+def _native_bindings():
     import _tradelab_replay_tape as tape
     import _tl_checkpoint_bind as binding
     import pine_replay_checkpoint_codec as codec
@@ -51,9 +61,37 @@ def android_replay():
         checker = None if cancelled is None else lambda: check_cancelled(cancelled)
         return tape.decode(raw if type(raw) is bytes else bytes(raw), CheckpointError, checker)
 
-    codec._native_bind_prevalidated = binding.bind
-    segments.decode_binary = decode
+    if not callable(tape.decode) or not callable(binding.bind):
+        raise ImportError("missing Android Replay extension ABI")
+    return codec, segments, binding.bind, decode
+
+
+def _private_directory():
     root = Path(__file__).resolve(strict=True).parents[3]
     directory = root / "replay-packs"
     directory.mkdir(mode=0o700, exist_ok=True)
-    return PreviewReplayProtocol(directory)
+    return directory
+
+
+def android_replay():
+    if sys.platform != "android":
+        raise RuntimeError("The signed Android host is required")
+    # The signed Kotlin host symlinks only its packaged ELF extensions. This
+    # path and its store are fixed, never set by a market input or script.
+    try:
+        codec, segments, bind, decode = _native_bindings()
+    except Exception:
+        raise AndroidReplayBootstrapError(AndroidReplayBootstrapStage.NATIVE_IMPORT) from None
+    try:
+        directory = _private_directory()
+    except Exception:
+        raise AndroidReplayBootstrapError(AndroidReplayBootstrapStage.PRIVATE_DIRECTORY) from None
+    try:
+        protocol = PreviewReplayProtocol(directory)
+    except Exception:
+        raise AndroidReplayBootstrapError(AndroidReplayBootstrapStage.CHECKPOINT_STORE) from None
+    # Commit the hooks only once all admission checks have succeeded. A
+    # rejected store must not alter native bindings for existing sessions.
+    codec._native_bind_prevalidated = bind
+    segments.decode_binary = decode
+    return protocol

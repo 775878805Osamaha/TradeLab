@@ -379,8 +379,17 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     }
   }
 
-  void _changeSpeed() {
-    setState(() => _speed = _speed == 4 ? 1 : _speed * 2);
+  Future<void> _changeSpeed() async {
+    final owner = _client;
+    final generation = _generation;
+    final selected = await showPreviewReplaySpeed(context, _speed);
+    if (!_current(generation) ||
+        !identical(_client, owner) ||
+        selected == null ||
+        selected == _speed) {
+      return;
+    }
+    setState(() => _speed = selected);
     if (_playing && !_workUnavailable) _schedulePlayback();
   }
 

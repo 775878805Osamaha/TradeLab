@@ -11,6 +11,8 @@ import 'package:tradelab_flutter/engineering_preview/preview34_broker_prefix.dar
 import 'package:tradelab_flutter/engineering_preview/preview34_broker_markers.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_confirmed_fill_overlay.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_strategy_results.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_strategy_report.dart';
@@ -508,6 +510,117 @@ void main() {
       find.descendant(of: sample, matching: find.text(utc(latest.timeUtcMs))),
       findsNothing,
     );
+    expect(tester.takeException(), isNull);
+  }, skip: !hasNative);
+
+  testWidgets(
+      'owner-only scope and typed input binding fence same-source stale receipts',
+      (
+    tester,
+  ) async {
+    final service = (await tester.runAsync(
+      () => PineRuntimeService.start(
+        directJsonWire: true,
+        bridgePath: env['TRADELAB_PINE_BRIDGE']!,
+        pythonHome: env['TRADELAB_PY_HOME']!,
+        modulesPath: env['TRADELAB_PINE_MODULES']!,
+      ),
+    ))!;
+    final manager = PineWorkspaceManager(service);
+    addTearDown(service.close);
+    addTearDown(manager.close);
+
+    const minute = 60000;
+    PineBar peer(int first) => PineBar(
+          openUtcMs: first * minute,
+          closeUtcMs: (first + 2) * minute,
+          open: 111,
+          high: 112,
+          low: 110,
+          close: 111,
+          volume: 1,
+        );
+    final bars = List<PineChartCandle>.unmodifiable([
+      for (var i = 0; i < 300; i++)
+        PineChartCandle(
+          TradeCandle(100 + i.toDouble(), 102 + i.toDouble(), 99 + i.toDouble(),
+              101 + i.toDouble(),
+              sourceVolume: 2),
+          i * minute,
+          (i + 1) * minute,
+        ),
+    ]);
+    final script = PineWorkspaceScript(
+      id: 'ahv10',
+      title: 'Synthetic owner-input strategy',
+      kind: PineLaneKind.strategy,
+      inputs: const {'Quantity': 2},
+      source: """
+//@version=6
+strategy("Synthetic typed inputs", process_orders_on_close=true)
+amount = input.int(1, "Quantity")
+sealed = request.security("TEST:PEER", "2", close)
+if bar_index == 2 and sealed == 111
+    strategy.entry("L", strategy.long, qty=amount)
+if bar_index == 4
+    strategy.close("L")
+plot(sealed)
+""",
+    );
+    final feeds = [
+      PineFeed(symbol: 'TEST:PEER', timeframe: '2', bars: [peer(0), peer(260)]),
+      PineFeed(symbol: 'TEST:LATE', timeframe: '2', bars: [peer(280)]),
+    ];
+    PreviewFixture fixture(PineWorkspaceScript source) => PreviewFixture(
+        'Public synthetic', 'TEST:OWNER', '1', bars, feeds, source);
+    final local = fixture(script);
+    expect(local.previewFeeds.single.bars, hasLength(1));
+    final lanes = (await tester.runAsync(() => manager.evaluate(
+          workspace: PineWorkspaceSnapshot([script]),
+          symbol: local.symbol,
+          timeframe: local.timeframe,
+          candles: local.previewCandles,
+          feeds: local.previewFeeds,
+          ownerCoverage: local.ownerCoverage,
+        )))!;
+    final run = lanes.single.run!;
+    expect(isCompletedPrivatePreview(local, lanes), true);
+    expect(
+      isCompletedPrivatePreview(fixture(script), lanes),
+      false,
+      reason:
+          'Equal source and candles do not authorize a replaced companion envelope',
+    );
+    expect(run.matchesInputs(const {'Quantity': 2}), true);
+    expect(run.matchesInputs(const {'Quantity': 2.0}), false);
+    final report = PineStrategyReport.fromResult(run.result)!;
+    expect(report.fills.first['quantity'], '2');
+
+    await tester.pumpWidget(_subject(lanes));
+    await tester.pumpAndSettle();
+    expect(find.text('Local preview · 256 of 300 confirmed closes'),
+        findsOneWidget);
+    expect(find.text('Companion candles admitted: 1 of 3'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('strategy-view-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('1–1 / 1'), findsOneWidget);
+
+    final stale = PineWorkspaceScript(
+      id: script.id,
+      title: script.title,
+      kind: script.kind,
+      source: script.source,
+      inputs: const {'Quantity': 3},
+    );
+    final wrongLane = PineWorkspaceLane(stale, run: run);
+    expect(preview34ConfirmedFills([wrongLane], local.previewCandles), isEmpty);
+    await tester.pumpWidget(_subject([wrongLane]));
+    await tester.pumpAndSettle();
+    expect(
+        find.text('No confirmed simulation results to show.'), findsOneWidget);
+    expect(find.text('1–1 / 1'), findsNothing);
+    expect(
+        find.text('Local preview · 256 of 300 confirmed closes'), findsNothing);
     expect(tester.takeException(), isNull);
   }, skip: !hasNative);
 }

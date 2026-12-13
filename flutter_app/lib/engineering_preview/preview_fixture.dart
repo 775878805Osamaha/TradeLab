@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
+import '../pine_runtime/pine_chart_session.dart';
 import '../pine_runtime/pine_models.dart';
 import '../pine_runtime/pine_workspace.dart';
 
@@ -36,6 +37,15 @@ final class PreviewFixture {
           ),
         ),
   ]);
+
+  /// The full local envelope is distinct from the admitted chart prefix.
+  /// These are bounded counts only and do not change the runtime request.
+  late final PineRunCoverage? ownerCoverage = script == null
+      ? null
+      : (
+          chartRows: candles.length,
+          companionRows: feeds.fold<int>(0, (n, feed) => n + feed.bars.length),
+        );
 
   static List<PineChartCandle> _candles(Object? raw, {int limit = 14000}) {
     if (raw is! List || raw.isEmpty || raw.length > limit) {

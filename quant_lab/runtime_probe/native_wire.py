@@ -15,14 +15,18 @@ def handle(payload, cancelled):
 
 
 
-def new_replay():
+def new_replay_checked():
+    """C ABI bootstrap: one protocol or a bounded stage code, no raw exception."""
     import sys
     if sys.platform == "android":
-        from .android_preview_replay import android_replay
-        return android_replay()
+        from .android_preview_replay import AndroidReplayBootstrapError, android_replay
+        try:
+            return android_replay(), 0
+        except AndroidReplayBootstrapError as error:
+            return None, int(error.stage)
     # The SDK-only Linux smoke keeps the independent no-disk test path.
     from .replay_worker import ReplayProtocol
-    return ReplayProtocol()
+    return ReplayProtocol(), 0
 
 
 def handle_replay(protocol, payload, cancelled):

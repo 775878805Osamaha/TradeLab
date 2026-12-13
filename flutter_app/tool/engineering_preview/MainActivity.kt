@@ -70,7 +70,8 @@ class MainActivity : FlutterActivity() {
     private val diagnosticsTimeLimit = Runnable { freezeNativeDiagnostics("native_time_limit") }
 
     private fun hasVerifiedCTraderLink(host: String?): Boolean {
-        if (Build.VERSION.SDK_INT < 31 || host == null || host.length > 253 ||
+        if (packageName != "com.tradelab.integratedpreview.ctrader" ||
+            Build.VERSION.SDK_INT < 31 || host == null || host.length > 253 ||
             !host.matches(Regex("(?:[a-z0-9-]+\\.)+[a-z][a-z0-9-]+")) ||
             host == "tradelab-vercel-gateway.vercel.app") return false
         return try {

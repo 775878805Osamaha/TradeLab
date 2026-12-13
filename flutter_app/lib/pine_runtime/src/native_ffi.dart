@@ -7,6 +7,10 @@ import 'dart:typed_data';
 const maxFrame = 16 * 1024 * 1024;
 const tlOk = 0;
 const tlCancelled = 2;
+const tlReplayNativeImport = 5;
+const tlReplayPrivateDirectory = 6;
+const tlReplayStore = 7;
+const tlReplayDispatch = 8;
 
 final class Job extends Opaque {}
 

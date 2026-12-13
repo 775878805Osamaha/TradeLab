@@ -21,7 +21,12 @@ enum tl_status {
     TL_INVALID = 1,    /* Bad argument or repeated run. */
     TL_CANCELLED = 2,  /* No response was published. */
     TL_RUNTIME = 3,    /* Interpreter initialization or transport failed. */
-    TL_NOMEM = 4
+    TL_NOMEM = 4,
+    /* Embedded Replay only. No output buffer is published on these failures. */
+    TL_REPLAY_NATIVE_IMPORT = 5,
+    TL_REPLAY_PRIVATE_DIRECTORY = 6,
+    TL_REPLAY_STORE = 7,
+    TL_REPLAY_DISPATCH = 8
 };
 
 /* Call once before creating jobs, on trusted host-provided installation paths.

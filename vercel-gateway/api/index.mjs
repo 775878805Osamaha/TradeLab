@@ -249,7 +249,12 @@ async function handler(req,res){
             to=intArg(url,'to',from,2147483646000),
             count=intArg(url,'count',1,1000);
       if(to-from>90*86400000)return fail(res,400,'date_window_too_wide');
-      const data=await stage('candles',()=>upstream.channel(entry.isLive).history(id,session.access,symbolId,period,from,to,count));
+      const modes=url.searchParams.getAll('page');
+      const older=modes.length===1 && modes[0]==='older';
+      if((modes.length!==0 && !older) || (older && count>128))
+        return fail(res,400,'invalid_candle_page');
+      const data=await stage('candles',()=>upstream.channel(entry.isLive)
+        .history(id,session.access,symbolId,period,from,to,count,{older}));
       // Carry the authenticated broker account identity through to Flutter.
       // A source label alone cannot prove that the selected XAUUSD feed
       // belongs to the currently selected cTrader broker account.

@@ -10,7 +10,11 @@ final _querySeparators = RegExp(r'[\s:/. _-]+');
 
 /// Accepts familiar pasted forms such as XAU/USD and venue:code. The venue
 /// qualifier only narrows the approved catalog; it never creates a provider.
-List<TradeSymbol> previewFindSymbols(String raw, {InstrumentKind? category}) {
+List<TradeSymbol> previewFindSymbols(
+  String raw, {
+  InstrumentKind? category,
+  List<TradeSymbol> extra = const [],
+}) {
   final query = raw.toLowerCase().trim();
   final split = query.split(':');
   if (split.length > 2 || (split.length == 2 && split.first.trim().isEmpty)) {
@@ -21,7 +25,7 @@ List<TradeSymbol> previewFindSymbols(String raw, {InstrumentKind? category}) {
   final compact = name.replaceAll(_symbolSeparators, '');
   final words = name.split(_querySeparators).where((word) => word.isNotEmpty);
   final matches = <({TradeSymbol symbol, int rank, int order})>[];
-  for (final (order, symbol) in tradeSymbols.indexed) {
+  for (final (order, symbol) in [...tradeSymbols, ...extra].indexed) {
     if (category != null && symbol.kind != category) continue;
     if (qualifier != null) {
       final venue = previewVenue(symbol).toLowerCase();
@@ -53,18 +57,23 @@ List<TradeSymbol> previewFindSymbols(String raw, {InstrumentKind? category}) {
 
 /// An owned full-height chart route. Results scroll separately from search
 /// controls, so opening the keyboard does not drag the input off-screen.
-Future<TradeSymbol?> showPreviewSymbolPicker(BuildContext context) =>
+Future<TradeSymbol?> showPreviewSymbolPicker(
+  BuildContext context, {
+  Future<List<TradeSymbol>>? brokerIndices,
+}) =>
     Navigator.of(context).push<TradeSymbol>(
       PageRouteBuilder<TradeSymbol>(
         fullscreenDialog: true,
         transitionDuration: Duration.zero,
         reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, __, ___) => const Preview34SymbolPicker(),
+        pageBuilder: (_, __, ___) =>
+            Preview34SymbolPicker(brokerIndices: brokerIndices),
       ),
     );
 
 class Preview34SymbolPicker extends StatefulWidget {
-  const Preview34SymbolPicker({super.key});
+  const Preview34SymbolPicker({super.key, this.brokerIndices});
+  final Future<List<TradeSymbol>>? brokerIndices;
   @override
   State<Preview34SymbolPicker> createState() => _Preview34SymbolPickerState();
 }
@@ -73,6 +82,15 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
   String _query = '';
   InstrumentKind? _category;
   bool _didSelect = false;
+  List<TradeSymbol> _extra = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    widget.brokerIndices?.then((symbols) {
+      if (mounted) setState(() => _extra = symbols);
+    });
+  }
 
   void _select(TradeSymbol symbol) {
     // A rapid second activation must not pop the underlying chart route.
@@ -85,13 +103,76 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
     // Do not pick on a blank or provider-only search, even if the category
     // or catalog currently contains just one symbol.
     if (raw.split(':').last.replaceAll(_symbolSeparators, '').isEmpty) return;
-    final choices = previewFindSymbols(raw, category: _category);
+    final choices = previewFindSymbols(raw, category: _category, extra: _extra);
     if (choices.length == 1) _select(choices.single);
   }
 
+  Future<void> _chooseCategory() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    // The selected All item (kind:null) is distinct from dismissing the sheet.
+    final selected = await showPreviewPanel<({InstrumentKind? kind})>(
+      context,
+      previewLabel(context, 'فئات الأصول', 'Asset categories'),
+      Builder(
+        builder: (panel) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final kind in <InstrumentKind?>[
+              null,
+              InstrumentKind.crypto,
+              InstrumentKind.forex,
+              InstrumentKind.gold,
+              if (_extra.isNotEmpty) InstrumentKind.equityIndex,
+            ])
+              Semantics(
+                selected: _category == kind,
+                child: PreviewRow(
+                  key: ValueKey(
+                    'preview34-search-option-${kind?.name ?? 'all'}',
+                  ),
+                  title: previewKind(panel, kind),
+                  trailing: _category == kind
+                      ? Padding(
+                          padding: const EdgeInsetsDirectional.only(end: 14),
+                          child: PreviewGlyph(
+                            Icons.check,
+                            size: 16,
+                            color: PreviewPalette.of(panel).accent,
+                          ),
+                        )
+                      : null,
+                  onTap: () => Navigator.pop(panel, (kind: kind)),
+                ),
+              ),
+          ],
+        ),
+      ),
+      fitContent: true,
+    );
+    if (mounted &&
+        selected != null &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      setState(() => _category = selected.kind);
+    }
+  }
+
+  Widget _compactCategory(BuildContext context) => PreviewAction(
+    key: const ValueKey('preview34-search-compact-category'),
+    label: previewLabel(
+      context,
+      'فئة الأصول: ${previewKind(context, _category)}',
+      'Asset category: ${previewKind(context, _category)}',
+    ),
+    icon: Icons.tune,
+    selected: _category != null,
+    flatSelection: true,
+    tabIndicator: true,
+    onPressed: _chooseCategory,
+  );
+
   @override
   Widget build(BuildContext context) {
-    final choices = previewFindSymbols(_query, category: _category);
+    final choices = previewFindSymbols(_query, category: _category, extra: _extra);
     final p = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
     return Scaffold(
@@ -103,7 +184,10 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
             // Keep the input and a result viewport on a very short window,
             // such as a landscape phone with its keyboard open.
             final showHeading = room.maxHeight >= 184;
-            final showCategories = room.maxHeight >= 232;
+            final largeText = MediaQuery.textScalerOf(context).scale(13) > 20;
+            final showCategories =
+                room.maxHeight >= 232 &&
+                room.maxWidth >= (largeText ? 360 : 285);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -112,6 +196,7 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
                     key: const ValueKey('preview34-symbol-search-header'),
                     title: l('البحث عن رمز', 'Symbol search'),
                     actions: [
+                      if (!showCategories) _compactCategory(context),
                       PreviewAction(
                         label: l('إغلاق', 'Close'),
                         icon: Icons.close,
@@ -133,6 +218,8 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
                           onSubmitted: _submit,
                         ),
                       ),
+                      if (!showHeading && !showCategories)
+                        _compactCategory(context),
                       if (!showHeading)
                         PreviewAction(
                           key: const Key('preview34-symbol-compact-close'),
@@ -309,11 +396,7 @@ class _SymbolResult extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(width: 8),
-                    PreviewGlyph(
-                      Icons.chevron_right,
-                      color: p.muted,
-                      size: 15,
-                    ),
+                    PreviewGlyph(Icons.chevron_right, color: p.muted, size: 15),
                   ],
                 ),
               ),

@@ -160,16 +160,34 @@ static int job_run(struct tl_replay *replay, struct tl_job *job,
     if (!atomic_compare_exchange_strong(&job->phase, &expected, RUNNING))
         return expected == CANCELLED ? TL_CANCELLED : TL_INVALID;
 
-    int rc = TL_RUNTIME;
+    int rc = replay ? TL_REPLAY_NATIVE_IMPORT : TL_RUNTIME;
     uint8_t *buffer = NULL;
     Py_ssize_t count = 0;
     PyGILState_STATE state = PyGILState_Ensure();
     PyObject *module = PyImport_ImportModule("runtime_probe.native_wire");
     if (module && replay && !replay->protocol) {
-        PyObject *create = PyObject_GetAttrString(module, "new_replay");
-        replay->protocol = create ? PyObject_CallNoArgs(create) : NULL;
+        PyObject *create = PyObject_GetAttrString(module, "new_replay_checked");
+        PyObject *bootstrap = create ? PyObject_CallNoArgs(create) : NULL;
+        if (bootstrap && PyTuple_CheckExact(bootstrap) &&
+            PyTuple_Size(bootstrap) == 2) {
+            PyObject *protocol = PyTuple_GetItem(bootstrap, 0);
+            PyObject *status = PyTuple_GetItem(bootstrap, 1);
+            if (PyLong_CheckExact(status)) {
+                long code = PyLong_AsLong(status);
+                if (code == TL_OK && protocol != Py_None) {
+                    replay->protocol = Py_NewRef(protocol);
+                } else if (protocol == Py_None &&
+                           (code == TL_REPLAY_NATIVE_IMPORT ||
+                            code == TL_REPLAY_PRIVATE_DIRECTORY ||
+                            code == TL_REPLAY_STORE)) {
+                    rc = (int)code;
+                }
+            }
+        }
+        Py_XDECREF(bootstrap);
         Py_XDECREF(create);
     }
+    if (replay && replay->protocol) rc = TL_REPLAY_DISPATCH;
     PyObject *run = module && (!replay || replay->protocol)
         ? PyObject_GetAttrString(module, replay ? "handle_replay" : "handle") : NULL;
     PyObject *data = run ? PyBytes_FromStringAndSize((const char *)request, (Py_ssize_t)size) : NULL;

@@ -198,6 +198,7 @@ String previewKind(BuildContext context, InstrumentKind? category) =>
       InstrumentKind.crypto => previewLabel(context, 'عملات رقمية', 'Crypto'),
       InstrumentKind.forex => previewLabel(context, 'عملات', 'Forex'),
       InstrumentKind.gold => previewLabel(context, 'معادن', 'Metals'),
+      InstrumentKind.equityIndex => previewLabel(context, 'مؤشرات', 'Indices'),
     };
 
 bool previewMatches(TradeSymbol symbol, String query) {
@@ -215,7 +216,9 @@ class PreviewMarketFilters extends StatelessWidget {
     super.key,
     required this.selected,
     required this.onSelect,
+    this.includeIndices = false,
   });
+  final bool includeIndices;
   final InstrumentKind? selected;
   final ValueChanged<InstrumentKind?> onSelect;
   @override
@@ -228,6 +231,7 @@ class PreviewMarketFilters extends StatelessWidget {
           InstrumentKind.crypto,
           InstrumentKind.forex,
           InstrumentKind.gold,
+          if (includeIndices) InstrumentKind.equityIndex,
         ])
           PreviewAction(
             key: ValueKey('market-filter-${kind?.name ?? 'all'}'),

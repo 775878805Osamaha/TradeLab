@@ -8,6 +8,7 @@ output="${2:?absolute evidence directory required}"
 [[ "$output" = /* ]] || { echo "Absolute evidence directory required" >&2; exit 2; }
 root="$(git rev-parse --show-toplevel)"
 candidate="$(git rev-parse --verify HEAD^{commit})"
+witness_revision=""
 case "$scenario" in
   toolbar)
     baseline=9d745ff9e0d4727572b4a4ea8658bf14def4c771
@@ -36,6 +37,10 @@ case "$scenario" in
   strategy-tester)
     baseline=43130f1954ef68eb6bb2b2764491beabef2fa7d5
     witness=test/preview34_strategy_results_test.dart
+    # The live acceptance suite now calls newer report and fixture APIs
+    # absent from the baseline. Pin the previously shared visual witness,
+    # not either worktree's library modules or dependencies.
+    witness_revision=20c311865314d54342b13bd4e7988448802c9378
     comparer=preview50_tester_pixel_diff.py ;;
   responsive-shell)
     baseline=20c311865314d54342b13bd4e7988448802c9378
@@ -61,6 +66,16 @@ if ! git -C "$root" cat-file -e "$baseline^{commit}" 2>/dev/null; then
 fi
 git -C "$root" worktree add --detach "$scratch/before" "$baseline"
 git -C "$root" worktree add --detach "$scratch/after" "$candidate"
+if [[ -n "$witness_revision" ]]; then
+  if ! git -C "$root" cat-file -e "$witness_revision^{commit}" 2>/dev/null; then
+    git -C "$root" fetch --no-tags --depth=1 origin "$witness_revision"
+  fi
+  # Use a dedicated test path so the normal candidate acceptance suite
+  # still runs unchanged against candidate-only APIs in the regular job.
+  witness_source="$witness"
+  witness="test/preview_strategy_tester_pinned_visual_witness_test.dart"
+  git -C "$root" show "$witness_revision:flutter_app/$witness_source" > "$scratch/after/flutter_app/$witness"
+fi
 cp -- "$scratch/after/flutter_app/$witness" "$scratch/before/flutter_app/$witness"
 witness_sha="$(sha256sum "$scratch/after/flutter_app/$witness" | cut -d ' ' -f 1)"
 font_sha=unbundled
@@ -141,7 +156,7 @@ done
 python "$scratch/after/flutter_app/tool/$comparer" "$output"
 (
   cd "$output"
-  printf 'before=%s\nafter=%s\nfixture=synthetic Flutter Linux (%s)\nwitness=%s\nwitness_sha256=%s\nfont_sha256=%s\n' \
-    "$baseline" "$candidate" "$scenario" "$witness" "$witness_sha" "$font_sha" > SOURCE.txt
+  printf 'before=%s\nafter=%s\nfixture=synthetic Flutter Linux (%s)\nwitness=%s\nwitness_sha256=%s\nfont_sha256=%s\nwitness_commit=%s\n' \
+    "$baseline" "$candidate" "$scenario" "$witness" "$witness_sha" "$font_sha" "${witness_revision:-$candidate}" > SOURCE.txt
   find . -type f ! -name SHA256SUMS -printf '%P\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
 )

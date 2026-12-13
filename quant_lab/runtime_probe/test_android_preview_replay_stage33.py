@@ -2,8 +2,12 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
+from . import android_preview_replay as host
 from .android_preview_replay import PreviewReplayProtocol, android_replay
+from .native_wire import new_replay_checked
 
 
 def scope(symbol="SYNTH:PRIMARY"):
@@ -50,6 +54,34 @@ class AndroidPreviewReplayTest(unittest.TestCase):
             self.assertEqual((prepared["cursor"], prepared["length"], prepared["indexed_targets"]), (0, 21, 3))
             self.assertEqual(invoke(local, "verify_index")["index_audit"], {"checked": 3, "rejected": 0})
             self.assertEqual(local.session.cursor, 0)
+
+    def test_stage_classification_redacts_local_paths(self):
+        for name, expected in (("_native_bindings", 5), ("_private_directory", 6),
+                               ("PreviewReplayProtocol", 7)):
+            with self.subTest(name), patch.object(host.sys, "platform", "android"), \
+                    patch.object(host, "_native_bindings", return_value=(None,) * 4), \
+                    patch.object(host, "_private_directory", return_value=None), \
+                    patch.object(host, name,
+                                 side_effect=PermissionError("/private/DO_NOT_EXPORT")):
+                self.assertEqual(new_replay_checked(), (None, expected))
+
+    def test_bad_store_never_installs_global_runtime_hooks(self):
+        with TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "replay-packs"
+            directory.mkdir(0o755)
+            # Mode is explicitly broad even if the harness umask is restrictive.
+            directory.chmod(0o755)
+            codec = SimpleNamespace(_native_bind_prevalidated=None)
+            segments = SimpleNamespace(decode_binary=None)
+            with patch.object(host.sys, "platform", "android"), \
+                    patch.object(host, "_private_directory", return_value=directory), \
+                    patch.object(host, "_native_bindings",
+                                 return_value=(codec, segments, object(), object())):
+                self.assertEqual(new_replay_checked(), (None, 7))
+            self.assertIsNone(codec._native_bind_prevalidated)
+            self.assertIsNone(segments.decode_binary)
+            self.assertFalse((directory / ".seal").exists())
+            self.assertEqual(directory.stat().st_mode & 0o777, 0o755)
 
     def test_desktop_cannot_activate_android_host_store(self):
         with self.assertRaises(RuntimeError):

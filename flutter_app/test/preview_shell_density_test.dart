@@ -11,6 +11,57 @@ import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 Finder by(String key) => find.byKey(ValueKey(key));
 
 void main() {
+  testWidgets('live quote sorting preserves the focused instrument identity', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 720);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final watch = WatchlistController();
+    addTearDown(watch.dispose);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final prices = ValueNotifier((bitcoin: 40000.0, ether: 1000.0));
+    addTearDown(prices.dispose);
+    final selected = <String>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ValueListenableBuilder(
+          valueListenable: prices,
+          builder: (context, value, _) => Preview34Markets(
+            watch: watch,
+            quotes: {
+              'BTCUSDT': PreviewMarketStat('BTCUSDT', value.bitcoin, 0, now),
+              'ETHUSDT': PreviewMarketStat('ETHUSDT', value.ether, 0, now),
+            },
+            refreshing: false,
+            onRefresh: () {},
+            onSelected: (symbol) => selected.add(symbol.code),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(by('preview34-market-column-price'));
+    await tester.pumpAndSettle();
+    final bitcoin = by('preview34-market-row-BTCUSDT');
+    final ether = by('preview34-market-row-ETHUSDT');
+    expect(
+        tester.getTopLeft(bitcoin).dy, lessThan(tester.getTopLeft(ether).dy));
+    final symbol = find.descendant(of: bitcoin, matching: find.text('BTCUSDT'));
+    final focus = Focus.of(tester.element(symbol));
+    focus.requestFocus();
+    await tester.pumpAndSettle();
+    expect(focus.hasPrimaryFocus, isTrue);
+    prices.value = (bitcoin: 100.0, ether: 1000.0);
+    await tester.pumpAndSettle();
+    expect(
+        tester.getTopLeft(ether).dy, lessThan(tester.getTopLeft(bitcoin).dy));
+    expect(Focus.of(tester.element(symbol)), same(focus));
+    expect(focus.hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(selected, ['BTCUSDT']);
+  });
+
   for (final locale in const [Locale('en'), Locale('ar')]) {
     final ar = locale.languageCode == 'ar';
     testWidgets(

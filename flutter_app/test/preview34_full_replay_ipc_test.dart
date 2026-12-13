@@ -530,8 +530,9 @@ void main() {
         final play = find.byKey(const Key('preview34-full-context-play'));
         final speed = find.byKey(const Key('preview34-full-context-speed'));
         await tester.tap(speed);
-        await tester.tap(speed);
-        await tester.pump();
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('preview-replay-speed-choice-4')));
+        await tester.pumpAndSettle();
         expect(tester.widget<PreviewAction>(speed).visibleLabel, '4×');
         await tester.tap(play);
         await tester.pump(const Duration(milliseconds: 250));

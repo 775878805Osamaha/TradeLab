@@ -12,6 +12,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/market_api.dart';
 import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
+import 'preview34_closed_candles.dart'
+    show preview34ClosedCandleLimit, preview34HistoryPageSize;
 import 'preview_fixture.dart';
 
 enum Preview34CTraderPhase {
@@ -378,7 +380,43 @@ final class Preview34CTrader extends ChangeNotifier {
     _status(Preview34CTraderPhase.ready);
   }
 
-  Future<PreviewFixture> load(TradeSymbol symbol, String interval) async {
+  /// Only show index codes the selected broker's catalog resolves exactly.
+  /// Do not infer suffix aliases, share picks across accounts, or read prices
+  /// to decide whether a symbol exists.
+  Future<List<TradeSymbol>> supportedIndices() async {
+    if (!canRead) return const [];
+    final stamp = _generation;
+    final token = _token!;
+    final account = _accounts[_selected!].id;
+    const candidates = [
+      TradeSymbol('US500', 'مؤشر أسهم أمريكا 500', InstrumentKind.equityIndex, TradeSource.ctrader),
+      TradeSymbol('US30', 'مؤشر أسهم أمريكا 30', InstrumentKind.equityIndex, TradeSource.ctrader),
+      TradeSymbol('USTEC', 'مؤشر التقنية الأمريكي', InstrumentKind.equityIndex, TradeSource.ctrader),
+      TradeSymbol('US100', 'مؤشر أسهم أمريكا 100', InstrumentKind.equityIndex, TradeSource.ctrader),
+      TradeSymbol('DE40', 'مؤشر أسهم ألمانيا 40', InstrumentKind.equityIndex, TradeSource.ctrader),
+      TradeSymbol('UK100', 'مؤشر أسهم بريطانيا 100', InstrumentKind.equityIndex, TradeSource.ctrader),
+      TradeSymbol('JP225', 'مؤشر أسهم اليابان 225', InstrumentKind.equityIndex, TradeSource.ctrader),
+    ];
+    final resolved = await Future.wait(candidates.map((symbol) async {
+      try {
+        await _market.symbolId(token: token, accountId: account, symbol: symbol.code);
+        return symbol;
+      } on Object {
+        return null;
+      }
+    }));
+    if (!_current(stamp) || !canRead) return const [];
+    return List.unmodifiable(resolved.whereType<TradeSymbol>());
+  }
+
+  /// An older page is scoped to the same verified account and excludes the
+  /// first open of the displayed page. Market closures are allowed; they
+  /// remain gaps rather than being filled with fabricated candles.
+  Future<PreviewFixture> load(
+    TradeSymbol symbol,
+    String interval, {
+    int? beforeUtcMs,
+  }) async {
     if (!canRead || !supports(symbol, interval)) {
       throw const FormatException('Preview cTrader chart is not ready');
     }
@@ -387,6 +425,14 @@ final class Preview34CTrader extends ChangeNotifier {
     final now = _clock().toUtc();
     final minutes = _fixedFrames[interval]!;
     final width = minutes * 60000;
+    final nowMs = now.millisecondsSinceEpoch;
+    if (beforeUtcMs != null &&
+        (beforeUtcMs < width ||
+            beforeUtcMs % width != 0 ||
+            beforeUtcMs > nowMs - width)) {
+      throw const FormatException('Invalid cTrader history cutoff');
+    }
+    final upperClose = beforeUtcMs ?? nowMs;
     final List<MarketBar> data;
     try {
       data = await _market.ctraderCandles(
@@ -394,7 +440,11 @@ final class Preview34CTrader extends ChangeNotifier {
         accountId: account.id,
         symbol: symbol.code,
         timeframe: interval,
-        before: now,
+        before: beforeUtcMs == null
+            ? now
+            : DateTime.fromMillisecondsSinceEpoch(beforeUtcMs - 1, isUtc: true),
+        maxBars: beforeUtcMs == null ? 900 : preview34HistoryPageSize,
+        olderPage: beforeUtcMs != null,
       );
     } on MarketDataException catch (error) {
       if (error.sessionExpired && _current(stamp)) disconnect();
@@ -403,12 +453,14 @@ final class Preview34CTrader extends ChangeNotifier {
     if (!_current(stamp) || !canRead || data.isEmpty) {
       throw const FormatException('No verified closed cTrader candles');
     }
-    final recent = data.length <= 256 ? data : data.sublist(data.length - 256);
+    final retained = data.length <= preview34ClosedCandleLimit
+        ? data
+        : data.sublist(data.length - preview34ClosedCandleLimit);
     final chart = PineChartPrefix.freeze([
-      for (final row in recent)
+      for (final row in retained)
         PineChartCandle(row.candle, row.timestamp, row.timestamp + width),
     ]);
-    if (chart.last.closeUtcMs > now.millisecondsSinceEpoch) {
+    if (chart.last.closeUtcMs > upperClose) {
       throw const FormatException('cTrader candle has not closed');
     }
     return PreviewFixture('cTrader · شموع مغلقة', 'CTRADER:${symbol.code}',

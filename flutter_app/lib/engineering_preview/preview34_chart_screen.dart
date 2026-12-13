@@ -156,6 +156,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _invalidate();
         _fixture = null;
         _loading = false;
+        _historyRequest = null;
+        _historicalPage = false;
+        _olderHistoryAttempted = null;
         _marketIssue = _PreviewMarketIssue.ctraderDisabled;
       });
     }
@@ -303,15 +306,23 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
   }
 
-  bool _hasMarketHistory(PreviewFixture? fixture) =>
-      widget.active &&
-      _replay == null &&
-      _symbol.source == TradeSource.binance &&
-      fixture != null &&
-      fixture.script == null &&
-      fixture.symbol == 'BINANCE:${_symbol.code}' &&
-      fixture.candles.isNotEmpty &&
-      (widget.loadMarket == null || widget.loadOlderMarket != null);
+  bool _hasMarketHistory(PreviewFixture? fixture) {
+    if (!widget.active ||
+        _replay != null ||
+        _fullSynthetic ||
+        fixture == null ||
+        fixture.script != null ||
+        fixture.candles.isEmpty) return false;
+    if (_symbol.source == TradeSource.binance) {
+      return fixture.symbol == 'BINANCE:${_symbol.code}' &&
+          (widget.loadMarket == null || widget.loadOlderMarket != null);
+    }
+    final connection = widget.cTrader;
+    return fixture.symbol == 'CTRADER:${_symbol.code}' &&
+        connection != null &&
+        connection.canRead &&
+        connection.supports(_symbol, _interval);
+  }
 
   Future<void> _loadOlder({bool automatic = false}) async {
     final previous = _fixture;
@@ -325,11 +336,17 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (automatic && _olderHistoryAttempted == first) return;
     final symbol = _symbol;
     final interval = _interval;
+    final broker = symbol.source == TradeSource.ctrader ? widget.cTrader : null;
+    final brokerGeneration = broker?.generation;
     final request = _PreviewHistoryRequest(automatic);
     bool ownsRequest() =>
         _current(stamp) &&
         identical(_historyRequest, request) &&
-        identical(_fixture, previous);
+        identical(_fixture, previous) &&
+        (broker == null ||
+            (identical(widget.cTrader, broker) &&
+                broker.canRead &&
+                broker.generation == brokerGeneration));
     setState(() {
       _historyRequest = request;
       _olderHistoryAttempted = first;
@@ -337,10 +354,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     });
     try {
       final page = await _metrics.measure(
-        'binance_history',
-        () =>
-            widget.loadOlderMarket?.call(symbol, interval, first) ??
-            preview34LoadMarket(symbol, interval, _api, beforeUtcMs: first),
+        broker == null ? 'binance_history' : 'ctrader_history',
+        () => broker != null
+            ? broker.load(symbol, interval, beforeUtcMs: first)
+            : (widget.loadOlderMarket?.call(symbol, interval, first) ??
+                preview34LoadMarket(symbol, interval, _api, beforeUtcMs: first)),
       );
       if (!ownsRequest() || !_hasMarketHistory(previous)) {
         return;
@@ -355,6 +373,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         current: previous.candles,
         older: page.candles,
         durationMs: preview34Timeframes[interval]! * 60000,
+        allowClosedSessionGaps: broker != null,
       );
       setState(() {
         // Preserve the chart identity. The retained prefix objects are the
@@ -888,7 +907,6 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   void _enterReplay({bool priceOnly = false, int? start}) {
     final fixture = _fixture;
     final workspace = _activeWorkspace;
-    final session = _native;
     if (_loadingHistory) return;
     if (fixture == null) {
       setState(() => _status = previewLabel(
@@ -929,8 +947,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         length: fixture.candles.length,
         openWorker: () async {
           if (priceRoute) return priceSource;
-          if (session == null) {
-            throw const PineReplayPlaybackFailure(PineReplayFailureStage.workerStart);
+          // A fixture can have an enabled script before the native
+          // session has opened. Attempt the real single-flight startup.
+          final session = await _session();
+          if (!mounted || !widget.active || !identical(_replay, lane)) {
+            throw const PineCancelled();
           }
           return PreviewMeasuredReplay(
             await session.openReplay(fixture, workspace),
@@ -939,7 +960,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         },
       ),
     );
-    lane.seek((start ?? 60).clamp(0, fixture.candles.length).toInt());
+    lane.seek((start ?? 60).clamp(1, fixture.candles.length).toInt());
   }
 
   void _stopPlaying() {
@@ -981,18 +1002,27 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       previewLabel(context, 'بداية Replay بتوقيت UTC', 'Replay start in UTC'),
       StatefulBuilder(
         builder: (panel, update) {
-          final date = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(input)
-              ? DateTime.tryParse('${input}T00:00:00Z')
-              : null;
-          final validDate =
-              date != null && date.toIso8601String().startsWith(input);
+          final raw = input.trim();
+          final match = RegExp(
+            r'^(\d{4}-\d{2}-\d{2})(?: (\d{2}):(\d{2}))?$',
+          ).firstMatch(raw);
+          final day = match?.group(1);
+          final start = day == null ? null : DateTime.tryParse('${day}T00:00:00Z');
+          final hour = int.tryParse(match?.group(2) ?? '') ?? 0;
+          final minute = int.tryParse(match?.group(3) ?? '') ?? 0;
           var position = -1;
-          if (validDate) {
+          if (start != null &&
+              start.toIso8601String().startsWith(day!) &&
+              hour < 24 &&
+              minute < 60) {
+            final lower = start.add(Duration(hours: hour, minutes: minute));
+            final upper = match?.group(2) == null
+                ? start.add(const Duration(days: 1))
+                : lower.add(const Duration(minutes: 1));
             position = fixture.candles.indexWhere(
-              (bar) =>
-                  bar.openUtcMs >= date.millisecondsSinceEpoch &&
-                  bar.openUtcMs <
-                      date.add(const Duration(days: 1)).millisecondsSinceEpoch,
+              (bar) => bar.confirmed &&
+                  bar.openUtcMs >= lower.millisecondsSinceEpoch &&
+                  bar.openUtcMs < upper.millisecondsSinceEpoch,
             );
           }
           return Padding(
@@ -1000,22 +1030,27 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             child: Column(
               children: [
                 TextField(
-                  keyboardType: TextInputType.datetime,
+                  key: const Key('preview34-replay-date-entry'),
+                  keyboardType: TextInputType.text,
+                  autocorrect: false,
                   textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(labelText: 'YYYY-MM-DD'),
+                  decoration: previewFieldDecoration(
+                    panel, label: 'YYYY-MM-DD [HH:MM] UTC',
+                  ),
                   onChanged: (value) => update(() => input = value),
                 ),
                 PreviewRow(
+                  key: const Key('preview34-replay-date-confirm'),
                   title: previewLabel(
                     panel,
-                    'الانتقال إلى أول شمعة في هذا اليوم',
-                    'Go to first candle on this date',
+                    'الانتقال إلى الشمعة المحددة',
+                    'Go to the selected candle',
                   ),
                   subtitle: position < 0
                       ? previewLabel(
                           panel,
-                          'اختر تاريخًا ضمن البيانات المحمّلة.',
-                          'Choose a date in the loaded range.',
+                          'اختر يومًا محمّلًا، أو أدخل وقت افتتاح شمعة مغلقة.',
+                          'Choose a loaded date or enter a closed candle’s opening time.',
                         )
                       : null,
                   onTap: position < 0
@@ -1139,8 +1174,18 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 
   Future<void> _symbols() async {
-    final result = await showPreviewSymbolPicker(context);
-    if (mounted && widget.active && result != null) await _selectSymbol(result);
+    final broker = widget.cTrader;
+    final generation = broker?.generation;
+    final result = await showPreviewSymbolPicker(
+      context, brokerIndices: broker?.supportedIndices(),
+    );
+    if (!mounted || !widget.active || result == null) return;
+    if (result.kind == InstrumentKind.equityIndex &&
+        (!identical(broker, widget.cTrader) ||
+            broker?.generation != generation || broker?.canRead != true)) {
+      return; // Never carry catalog selections between broker accounts.
+    }
+    await _selectSymbol(result);
   }
 
   Future<void> _timeframe() async {
@@ -1587,6 +1632,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         l('تعذّر بدء محرك Replay', 'Replay engine failed to start'),
       PineReplayFailureStage.workerOpen =>
         l('تعذّر فتح جلسة Replay', 'Replay session failed to open'),
+      PineReplayFailureStage.replayNativeImport =>
+        l('تعذّر تحميل مكوّن Replay الأصلي', 'Native Replay component failed to load'),
+      PineReplayFailureStage.replayDirectory =>
+        l('تعذّر فتح التخزين الخاص بـ Replay', 'Replay private storage unavailable'),
+      PineReplayFailureStage.replayStore =>
+        l('لم يجتز مخزن Replay التحقق', 'Replay checkpoint store was rejected'),
+      PineReplayFailureStage.replayDispatch =>
+        l('تعذّرت معالجة طلب Replay', 'Replay worker failed to process the request'),
       PineReplayFailureStage.executeSeek =>
         l('تعذّر تنفيذ الانتقال', 'Replay seek failed'),
       PineReplayFailureStage.validateFrame =>
@@ -1628,6 +1681,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         PreviewReplayTimeline(
           sliderKey: const Key('preview34-replay-slider'),
           length: length,
+          minimumCursor: 1,
           value: _scrub ?? selected.toDouble(),
           onChangeStart: (_) => setState(_stopPlaying),
           onChanged: (value) => setState(() => _scrub = value),
@@ -1679,7 +1733,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           key: const Key('preview34-replay-previous'),
           label: l('الشمعة السابقة', 'Previous candle'),
           icon: Icons.skip_previous,
-          onPressed: cursor == 0
+          onPressed: cursor <= 1
               ? null
               : () {
                   setState(_stopPlaying);
@@ -1713,13 +1767,18 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           visibleLabel: '${_playSpeed}×',
           showLabel: true,
           flatSelection: true,
-          onPressed: () {
+          onPressed: () async {
+            final speed = await showPreviewReplaySpeed(context, _playSpeed);
+            if (!mounted || !identical(_replay, lane) ||
+                speed == null || speed == _playSpeed) return;
             final wasPlaying = _playing;
             setState(() {
               _stopPlaying();
-              _playSpeed = _playSpeed == 4 ? 1 : _playSpeed * 2;
+              _playSpeed = speed;
             });
-            if (wasPlaying) _play(lane, length);
+            if (wasPlaying && (lane.frame?.cursor ?? length) < length) {
+              _play(lane, length);
+            }
           },
         ),
         if (lane.busy || lane.failed)
