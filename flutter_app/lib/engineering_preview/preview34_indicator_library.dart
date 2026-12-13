@@ -39,12 +39,13 @@ final class Preview34Indicator {
     this.arabic,
     this.category, {
     this.body,
+    this.legacyBody,
     this.panelPlots = const [],
     this.inputs = const [],
   });
   final String id, name, arabic;
   final Preview34IndicatorCategory category;
-  final String? body;
+  final String? body, legacyBody;
 
   /// Ordered native plot receipt titles for renderable study series.
   final List<String> panelPlots;
@@ -55,20 +56,28 @@ final class Preview34Indicator {
   bool get attachable => body != null;
 
   /// Immutable public Pine; user settings are scalar bindings, never code.
-  String? get source => body == null
+  String? _source(String? content) => content == null
       ? null
       : '//@version=6\n'
-          'indicator("$name", overlay=${!panelOnly})\n$body';
+          'indicator("$name", overlay=${!panelOnly})\n$content';
+
+  String? get source => _source(body);
+  String? get legacySource => _source(legacyBody);
+
+  bool owns(PineWorkspaceScript script) =>
+      attachable &&
+      script.id == workspaceId &&
+      script.kind == PineLaneKind.indicator &&
+      (script.source == source || script.source == legacySource);
 
   /// Editing a catalog instance only changes its settings; visibility is
   /// managed separately. New instances start visible, as before.
-  PineWorkspaceScript bind(Map<String, num> values,
-      {PineWorkspaceScript? existing}) {
+  PineWorkspaceScript bind(
+    Map<String, num> values, {
+    PineWorkspaceScript? existing,
+  }) {
     if (!attachable ||
-        (existing != null &&
-            (existing.id != workspaceId ||
-                existing.kind != PineLaneKind.indicator ||
-                existing.source != source)) ||
+        (existing != null && !owns(existing)) ||
         values.length != inputs.length ||
         inputs.any((spec) {
           final value = values[spec.name];
@@ -144,10 +153,24 @@ const preview34Indicators = [
       body: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
           'plot(ta.rsi(close, n), "RSI")\n'),
   Preview34Indicator(
-      'macd', 'MACD', 'ماكد', Preview34IndicatorCategory.momentum,
-      panelPlots: ['MACD', 'Signal', 'Histogram'],
-      body: '[macd, signal, hist] = ta.macd(close, 12, 26, 9)\n'
-          'plot(macd, "MACD")\nplot(signal, "Signal")\nplot(hist, "Histogram")\n'),
+    'macd',
+    'MACD',
+    'ماكد',
+    Preview34IndicatorCategory.momentum,
+    panelPlots: ['MACD', 'Signal', 'Histogram'],
+    inputs: [
+      Preview34IndicatorInput('Fast', 'السريع', 12, 250),
+      Preview34IndicatorInput('Slow', 'البطيء', 26, 250),
+      Preview34IndicatorInput('Signal', 'الإشارة', 9, 250),
+    ],
+    legacyBody: '[macd, signal, hist] = ta.macd(close, 12, 26, 9)\n'
+        'plot(macd, "MACD")\nplot(signal, "Signal")\nplot(hist, "Histogram")\n',
+    body: 'fast = input.int(12, "Fast", minval=1, maxval=250)\n'
+        'slow = input.int(26, "Slow", minval=1, maxval=250)\n'
+        'smooth = input.int(9, "Signal", minval=1, maxval=250)\n'
+        '[macd, signal, hist] = ta.macd(close, fast, slow, smooth)\n'
+        'plot(macd, "MACD")\nplot(signal, "Signal")\nplot(hist, "Histogram")\n',
+  ),
   Preview34Indicator(
       'adx', 'ADX', 'قوة الاتجاه', Preview34IndicatorCategory.trend,
       panelPlots: ['ADX'],
@@ -169,20 +192,87 @@ const preview34Indicators = [
       inputs: [_length14],
       body:
           'n = input.int(14, "Length", minval=1, maxval=250)\nplot(ta.atr(n), "ATR")\n'),
-  Preview34Indicator('stochastic', 'Stochastic', 'ستوكاستك',
-      Preview34IndicatorCategory.momentum,
-      panelPlots: ['%K', '%D'],
-      inputs: [_length14],
-      body: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
-          'lo = ta.lowest(low, n)\nhi = ta.highest(high, n)\n'
-          'raw = hi == lo ? na : 100.0 * (close - lo) / (hi - lo)\n'
-          'plot(ta.sma(raw, 3), "%K")\nplot(ta.sma(ta.sma(raw, 3), 3), "%D")\n'),
+  Preview34Indicator(
+    'stochastic',
+    'Stochastic',
+    'ستوكاستك',
+    Preview34IndicatorCategory.momentum,
+    panelPlots: ['%K', '%D'],
+    inputs: [
+      _length14,
+      Preview34IndicatorInput('%K smoothing', 'تنعيم %K', 3, 250),
+      Preview34IndicatorInput('%D smoothing', 'تنعيم %D', 3, 250),
+    ],
+    legacyBody: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
+        'lo = ta.lowest(low, n)\nhi = ta.highest(high, n)\n'
+        'raw = hi == lo ? na : 100.0 * (close - lo) / (hi - lo)\n'
+        'plot(ta.sma(raw, 3), "%K")\nplot(ta.sma(ta.sma(raw, 3), 3), "%D")\n',
+    body: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
+        'smoothK = input.int(3, "%K smoothing", minval=1, maxval=250)\n'
+        'smoothD = input.int(3, "%D smoothing", minval=1, maxval=250)\n'
+        'lo = ta.lowest(low, n)\nhi = ta.highest(high, n)\n'
+        'raw = hi == lo ? na : 100.0 * (close - lo) / (hi - lo)\n'
+        'k = ta.sma(raw, smoothK)\n'
+        'plot(k, "%K")\nplot(ta.sma(k, smoothD), "%D")\n',
+  ),
   Preview34Indicator(
       'volume', 'Volume', 'الحجم', Preview34IndicatorCategory.volume,
       panelPlots: ['Volume'], body: 'plot(volume, "Volume")\n'),
   Preview34Indicator(
       'vwap', 'VWAP', 'متوسط مرجح بالحجم', Preview34IndicatorCategory.volume),
 ];
+
+/// Apply library settings only to an unchanged owned script. A concurrent
+/// rename or visibility toggle is independent; newer source/inputs win.
+PineWorkspaceScript? mergePreviewIndicatorSelection(
+  PineWorkspaceSnapshot atOpen,
+  PineWorkspaceSnapshot current,
+  PineWorkspaceScript selection,
+) {
+  Preview34Indicator? managed;
+  for (final item in preview34Indicators) {
+    if (item.owns(selection) && selection.source == item.source) {
+      managed = item;
+      break;
+    }
+  }
+  if (managed == null) return null;
+  PineWorkspaceScript? find(PineWorkspaceSnapshot workspace) {
+    for (final script in workspace.scripts) {
+      if (script.id == selection.id) return script;
+    }
+    return null;
+  }
+
+  final opened = find(atOpen);
+  final saved = find(current);
+  if ((opened == null) != (saved == null)) return null;
+  if (opened != null && saved != null) {
+    if (!managed.owns(opened) ||
+        !managed.owns(saved) ||
+        opened.source != saved.source ||
+        opened.inputs.length != saved.inputs.length ||
+        opened.inputs.entries.any(
+          (entry) =>
+              saved.inputs[entry.key].runtimeType != entry.value.runtimeType ||
+              saved.inputs[entry.key] != entry.value,
+        ) ||
+        saved.inputs.keys.any((key) => !selection.inputs.containsKey(key))) {
+      return null;
+    }
+  }
+  final values = <String, num>{};
+  for (final entry in selection.inputs.entries) {
+    final value = entry.value;
+    if (value is! num) return null;
+    values[entry.key] = value;
+  }
+  try {
+    return managed.bind(values, existing: saved);
+  } on ArgumentError {
+    return null;
+  }
+}
 
 /// Owned full-height discovery route. Keeps a separately scrollable catalog
 /// usable when Android offers only a short viewport above the keyboard.
@@ -307,9 +397,7 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
   }
 
   bool _customized(Preview34Indicator item, PineWorkspaceScript? existing) =>
-      existing != null &&
-      (existing.source != item.source ||
-          existing.kind != PineLaneKind.indicator);
+      existing != null && !item.owns(existing);
 
   List<Preview34Indicator> _results(String raw) {
     final words = _searchable(raw)

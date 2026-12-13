@@ -68,8 +68,18 @@ def _bounded_json(data, cancelled):
 
 
 def _inflate(data, total, cancelled):
-    result = bytearray()
     decompressor = zlib.decompressobj()
+    if cancelled is None:
+        # Bound output even without a callback. A single native invocation
+        # avoids incrementally recopying the result and has the same strict
+        # limits and envelope validation as the cancellable reader below.
+        result = decompressor.decompress(data, total + 1)
+        if len(result) > total or decompressor.unused_data:
+            raise CheckpointError("invalid packed checkpoint compressed bounds")
+        if len(result) != total or not decompressor.eof or decompressor.unconsumed_tail:
+            raise CheckpointError("invalid packed checkpoint compressed envelope")
+        return result
+    result = bytearray()
     for start in range(0, len(data), _BLOCK):
         part = data[start:start + _BLOCK]
         while part:
@@ -172,15 +182,23 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
             os.close(fd)
             raise
 
-    def _read_at(self, fd, pos, length, cancelled):
-        value = bytearray()
+    def _read_at(self, fd, pos, length, cancelled, *, private_buffer=False):
+        if length == 0:
+            return b""
+        check_cancelled(cancelled)
+        first = os.pread(fd, min(_BLOCK, length), pos)
+        if len(first) == length:
+            return first
+        if not first:
+            raise CheckpointError("truncated packed checkpoint")
+        value = bytearray(first)
         while len(value) < length:
             check_cancelled(cancelled)
             part = os.pread(fd, min(_BLOCK, length - len(value)), pos + len(value))
             if not part:
                 raise CheckpointError("truncated packed checkpoint")
             value.extend(part)
-        return bytes(value)
+        return value if private_buffer else bytes(value)
 
     def _mac(self, data):
         return hmac.new(self._key, data, sha256).digest()
@@ -241,9 +259,13 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
     def _read_record(self, fd, positions, route, cursor, cancelled, *, verified_base=None):
         if cursor not in positions:
             raise CheckpointError("packed checkpoint is unavailable")
-        value = self._read_at(fd, *positions[cursor], cancelled)
-        body, tag = value[:-_TAG], value[-_TAG:]
-        if not hmac.compare_digest(tag, self._mac(body)):
+        # Read into process-owned bytes, never views of a mutable file. The
+        # exact captured body authenticated here is also the decompressor's
+        # input, so zero-copy slices do not introduce a file data race.
+        value = memoryview(self._read_at(fd, *positions[cursor], cancelled,
+                                         private_buffer=True)).toreadonly()
+        body = value[:-_TAG]
+        if not hmac.compare_digest(value[-_TAG:], self._mac(body)):
             raise CheckpointError("unauthenticated packed checkpoint record")
         magic, record, index, base, raw_len, delta_len, base_sha = _BODY.unpack_from(body)
         if (magic != self._record_magic or record.hex() != route or index != cursor or
@@ -255,6 +277,9 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
             raise CheckpointError("invalid packed checkpoint record provenance or bounds")
         try:
             content = _inflate(body[_BODY.size:], delta_len or raw_len, cancelled)
+            # Drop the sealed record before restoring an independent base so
+            # a dependent read doesn't keep both compressed records live.
+            del value, body
             if not base:
                 return bytes(content), False
             if verified_base is None:

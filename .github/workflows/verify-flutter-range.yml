@@ -206,6 +206,37 @@ jobs:
           path: ${{ runner.temp }}/preview-indicators-stage46/
           if-no-files-found: error
           retention-days: 14
+      - name: Render compact Pine editor before and after
+        env:
+          PINE_EDITOR_EVIDENCE: ${{ runner.temp }}/preview-pine-editor-stage47
+        run: |
+          set -euo pipefail
+          baseline=5d2b88c9283b585f0c0b0fe32b9e657c3bcd166a
+          strategy=lib/pine_runtime/pine_strategy_editor.dart
+          code=lib/pine_runtime/pine_code_editor.dart
+          font="$(fc-match 'DejaVu Sans' -f '%{file}')"
+          test -s "$font"
+          export TRADELAB_STAGE47_EDITOR_FONT="$font"
+          saved=$(mktemp -d)
+          cp "$strategy" "$saved/strategy.dart"
+          cp "$code" "$saved/code.dart"
+          trap 'cp "$saved/strategy.dart" "$strategy"; cp "$saved/code.dart" "$code"; rm -rf "$saved"' EXIT
+          git fetch --no-tags --depth=1 origin "$baseline"
+          TRADELAB_STAGE47_EDITOR_RENDER="$PINE_EDITOR_EVIDENCE/after" \
+            flutter test test/preview34_pine_focus_evidence_test.dart
+          git show "$baseline:flutter_app/$strategy" > "$strategy"
+          git show "$baseline:flutter_app/$code" > "$code"
+          TRADELAB_STAGE47_EXPECT_BASELINE=1 TRADELAB_STAGE47_EDITOR_RENDER="$PINE_EDITOR_EVIDENCE/before" \
+            flutter test test/preview34_pine_focus_evidence_test.dart
+          python tool/preview47_pine_pixel_diff.py "$PINE_EDITOR_EVIDENCE"
+          (cd "$PINE_EDITOR_EVIDENCE" && sha256sum before/*.png after/*.png ./*.png pixel-diff.json > SHA256SUMS)
+      - name: Publish compact Pine editor evidence (synthetic Linux only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-pine-editor-stage47
+          path: ${{ runner.temp }}/preview-pine-editor-stage47/
+          if-no-files-found: error
+          retention-days: 14
       # The old drawing golden files were never committed. Reconstruct
       # them from the immutable PRE-upgrade main source in a separate
       # worktree, never from the PR under test. This checks regression

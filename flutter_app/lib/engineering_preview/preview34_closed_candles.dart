@@ -18,6 +18,14 @@ const preview34Timeframes = <String, int>{
   '1D': 1440,
 };
 
+/// One legitimate interval cutover may be recovered inside the same deadline.
+final class _ClosedWindowAdvanced extends FormatException {
+  const _ClosedWindowAdvanced(this.boundary)
+      : super('Candle boundary changed during request');
+
+  final int boundary;
+}
+
 /// Closed historical snapshot for the isolated chart, never a live quote.
 final class Preview34ClosedCandles {
   Preview34ClosedCandles({
@@ -62,12 +70,37 @@ final class Preview34ClosedCandles {
     cancel();
     final active = _active = Completer<void>();
     try {
-      // Pin the last known closed boundary at request start. This avoids
-      // asking for (or accidentally accepting) the developing candle.
       final duration = minutes * 60000;
-      final start = _clock().millisecondsSinceEpoch;
-      final boundary = (start ~/ duration) * duration;
-      if (boundary <= 0) throw const FormatException('Candle clock invalid');
+      final result = await Future.any([
+        _readCurrentWindow(active, symbol, interval, duration),
+        active.future.then<List<MarketBar>>(
+          (_) => throw StateError('Preview candle request cancelled'),
+        ),
+      ]).timeout(timeout);
+      _requireCurrent(active);
+      return result;
+    } finally {
+      if (identical(_active, active)) cancel();
+    }
+  }
+
+  int _boundary(int duration) {
+    final stamp = _clock().millisecondsSinceEpoch;
+    return (stamp ~/ duration) * duration;
+  }
+
+  Future<List<MarketBar>> _readCurrentWindow(
+    Completer<void> active,
+    TradeSymbol symbol,
+    String interval,
+    int duration,
+  ) async {
+    // Pin the last known closed boundary at each request start. A valid
+    // response for yesterday's horizon cannot become today's snapshot.
+    var boundary = _boundary(duration);
+    if (boundary <= 0) throw const FormatException('Candle clock invalid');
+    for (var attempt = 0; ; attempt++) {
+      _requireCurrent(active);
       final request = http.AbortableRequest(
         'GET',
         Uri.https('api.binance.com', '/api/v3/klines', {
@@ -81,16 +114,19 @@ final class Preview34ClosedCandles {
         ..followRedirects = false
         ..headers['accept'] = 'application/json'
         ..headers['cache-control'] = 'no-cache';
-      final result = await Future.any([
-        _read(request, active, duration, boundary),
-        active.future.then<List<MarketBar>>(
-          (_) => throw StateError('Preview candle request cancelled'),
-        ),
-      ]).timeout(timeout);
-      _requireCurrent(active);
-      return result;
-    } finally {
-      if (identical(_active, active)) cancel();
+      try {
+        return await _read(request, active, duration, boundary);
+      } on _ClosedWindowAdvanced catch (rollover) {
+        // At most one re-anchor; neither response may relax the Date/shape
+        // rules. The outer deadline and cancellation cover both attempts.
+        // Network errors, ordinary stale caches, and provider failures never
+        // enter this path.
+        if (attempt != 0 || rollover.boundary != boundary + duration ||
+            _boundary(duration) != rollover.boundary) {
+          rethrow;
+        }
+        boundary = rollover.boundary;
+      }
     }
   }
 
@@ -129,10 +165,17 @@ final class Preview34ClosedCandles {
         // Same for an HTTP-date parsing failure.
       }
     }
-    if (providerTime == null ||
-        providerTime < boundary ||
-        providerTime - boundary >= duration) {
+    if (providerTime == null || providerTime < boundary) {
       await stream.listen(null).cancel();
+      throw const FormatException('No matching provider clock witness');
+    }
+    if (providerTime - boundary >= duration) {
+      await stream.listen(null).cancel();
+      final current = _boundary(duration);
+      if (current == boundary + duration &&
+          providerTime >= current && providerTime - current < duration) {
+        throw _ClosedWindowAdvanced(current);
+      }
       throw const FormatException('No matching provider clock witness');
     }
     final bytes = <int>[];
@@ -154,10 +197,11 @@ final class Preview34ClosedCandles {
       await body.cancel();
     }
     _requireCurrent(active);
-    final end = _clock().millisecondsSinceEpoch;
-    if (end < boundary || end - boundary >= duration) {
-      // An interval rollover makes even a previously valid snapshot stale for
-      // this chart. An explicit refresh will obtain the new closed horizon.
+    final current = _boundary(duration);
+    if (current != boundary) {
+      // Re-anchor only one interval forward. Larger jumps or a backwards
+      // clock are not a valid recovery witness.
+      if (current == boundary + duration) throw _ClosedWindowAdvanced(current);
       throw const FormatException('Candle boundary changed during request');
     }
     return _decode(jsonDecode(utf8.decode(bytes)), duration, boundary);

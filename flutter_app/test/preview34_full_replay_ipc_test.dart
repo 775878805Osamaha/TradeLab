@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_full_replay_ipc.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_full_replay_pane.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_replay_diagnostic.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
@@ -329,6 +330,62 @@ void main() {
       await client.dispose();
     }
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  testWidgets('active worker can be retired while preparing the index',
+      (tester) async {
+    if (!PreviewFullReplayClient.enabled) return;
+    Future<void> until(bool Function() done) async {
+      for (var i = 0; i < 650; i++) {
+        if (done()) return;
+        await tester.runAsync(() => Future<void>.delayed(
+              const Duration(milliseconds: 20),
+            ));
+        await tester.pump(const Duration(milliseconds: 25));
+      }
+      fail('Worker lifecycle did not settle');
+    }
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: PreviewFullReplayPane(onExit: () {})),
+    ));
+    const tools = Key('preview34-full-context-worker-tools');
+    await until(() => find.byKey(tools).evaluate().isNotEmpty);
+    await tester.tap(find.byKey(tools));
+    await tester.pump();
+    final prepare = find.byKey(const Key('preview34-full-context-prepare'));
+    tester.widget<PreviewAction>(prepare).onPressed!();
+    await tester.pump();
+    final stop = find.byKey(const Key('preview34-full-context-stop-active'));
+    expect(stop, findsOneWidget);
+    await tester.tap(stop);
+    await tester.pump();
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    final connect = find.byKey(const Key('preview34-full-context-connect'));
+    await until(() => connect.evaluate().isNotEmpty);
+    expect(find.byKey(const Key('preview34-full-context-stop-active')), findsNothing);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    String? clipboard;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard = (call.arguments as Map)['text'] as String?;
+      }
+      return null;
+    });
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final copy = find.byKey(const Key('preview34-full-context-copy-diagnostic'));
+    await tester.ensureVisible(copy);
+    await tester.tap(copy);
+    await until(() => clipboard != null);
+    final report = jsonDecode(clipboard!) as Map;
+    final events = report['events'] as List;
+    expect(report['observed'], containsPair('worker_close_acknowledged', true));
+    expect(events.any((row) => row['operation'] == 'release' &&
+        row['outcome'] == 'acknowledged'), isTrue);
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'isolated chart enters real stdio Replay and reveals a bounded prefix',

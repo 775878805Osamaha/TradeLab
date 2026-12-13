@@ -280,6 +280,33 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     );
   }
 
+  Future<void> _stopActiveWorker() async {
+    if (!_busy || _request == null || _client == null) return;
+    // Retire the request generation before closing the transport. A delayed
+    // success/ack from this worker cannot render bars or reopen its controls.
+    final generation = ++_generation;
+    setState(() {
+      _cancelled = false;
+      _failed = false;
+      _failureStage = null;
+      _diagnosticCopied = null;
+    });
+    try {
+      await _release(generation);
+    } on Object catch (error) {
+      if (_current(generation)) {
+        setState(() {
+          _failed = true;
+          _failureStage = error is PreviewReplayFailure
+              ? error.stage
+              : PreviewReplayStage.workerTransport;
+        });
+      }
+    } finally {
+      if (_current(generation)) setState(() => _busy = false);
+    }
+  }
+
   static const _maxCursor = 11481;
 
   void _selectCursor(int target) {
@@ -638,11 +665,22 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
             ),
           ),
         if (_request != null)
-          PreviewAction(
-            key: const Key('preview34-full-context-cancel'),
-            label: l('إلغاء العملية', 'Cancel operation'),
-            showLabel: true,
-            onPressed: _cancelled ? null : () => unawaited(_cancel()),
+          Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              PreviewAction(
+                key: const Key('preview34-full-context-cancel'),
+                label: l('إلغاء العملية', 'Cancel operation'),
+                showLabel: true,
+                onPressed: _cancelled ? null : () => unawaited(_cancel()),
+              ),
+              PreviewAction(
+                key: const Key('preview34-full-context-stop-active'),
+                label: l('إيقاف العامل الآن', 'Stop worker now'),
+                showLabel: true,
+                onPressed: () => unawaited(_stopActiveWorker()),
+              ),
+            ],
           ),
         if (bookmark != null && frame == null)
           PreviewAction(

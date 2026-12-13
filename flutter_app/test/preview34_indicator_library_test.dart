@@ -164,6 +164,73 @@ void main() {
     }
   });
 
+  test('legacy MACD settings migrate only the exact owned source', () {
+    final macd = preview34Indicators.singleWhere((item) => item.id == 'macd');
+    PineWorkspaceScript legacy({String? source, String title = 'Old name'}) =>
+        PineWorkspaceScript(
+          id: macd.workspaceId,
+          title: title,
+          kind: PineLaneKind.indicator,
+          enabled: false,
+          source: source ?? macd.legacySource!,
+        );
+    final old = legacy();
+    final renamed = legacy(title: 'Latest name');
+    final values = {'Fast': 8, 'Slow': 21, 'Signal': 5};
+    final edited = macd.bind(values, existing: old);
+    final result = mergePreviewIndicatorSelection(
+      PineWorkspaceSnapshot([old]),
+      PineWorkspaceSnapshot([renamed]),
+      edited,
+    );
+    expect(result?.source, macd.source);
+    expect(result?.inputs, values);
+    expect(result?.title, 'Latest name');
+    expect(result?.enabled, false);
+    final stale = PineWorkspaceSnapshot([edited]);
+    expect(
+      mergePreviewIndicatorSelection(
+        PineWorkspaceSnapshot([old]),
+        stale,
+        edited,
+      ),
+      isNull,
+    );
+    expect(
+      mergePreviewIndicatorSelection(stale, PineWorkspaceSnapshot([]), edited),
+      isNull,
+    );
+    final custom = legacy(source: '${macd.legacySource}\n// personal edit');
+    expect(macd.owns(custom), false);
+    expect(() => macd.bind(values, existing: custom), throwsArgumentError);
+    expect(
+      mergePreviewIndicatorSelection(
+        stale,
+        PineWorkspaceSnapshot([custom]),
+        edited,
+      ),
+      isNull,
+    );
+  });
+
+  test('stale Stochastic settings cannot overwrite newly saved parameters', () {
+    final item = preview34Indicators.singleWhere(
+      (entry) => entry.id == 'stochastic',
+    );
+    const saved = {'Length': 14, '%K smoothing': 3, '%D smoothing': 3};
+    final before = item.bind(saved);
+    final oldSheet = item.bind({...saved, 'Length': 12});
+    final newer = item.bind({...saved, '%K smoothing': 5});
+    expect(
+      mergePreviewIndicatorSelection(
+        PineWorkspaceSnapshot([before]),
+        PineWorkspaceSnapshot([newer]),
+        oldSheet,
+      ),
+      isNull,
+    );
+  });
+
   testWidgets('editing a hidden study preserves visibility at the active cap',
       (tester) async {
     FlutterSecureStorage.setMockInitialValues({});

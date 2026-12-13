@@ -10,6 +10,7 @@ import sys
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 import unittest
+import zlib
 
 from pine_replay_checkpoint_codec import CheckpointCancelled, CheckpointError
 from pine_replay_checkpoint_delta import create_delta, restore_delta
@@ -98,6 +99,62 @@ class PackedCheckpointTests(unittest.TestCase):
                 with closing(store._audit_binary_tapes(ROUTE, points)) as stream:
                     list(stream)
             self.assertNotEqual(first.read_bytes(), original)
+
+    def test_fast_inflate_has_same_bounds_and_strict_compressed_envelope(self):
+        from pine_replay_checkpoint_segments import _inflate
+
+        source = bytes(range(256)) * 4096
+        packed = zlib.compress(source, 3)
+        self.assertEqual(_inflate(memoryview(packed), len(source), None),
+                         _inflate(memoryview(packed), len(source), lambda: False))
+        for compressed, expected in (
+            (packed, len(source) - 1), (packed, len(source) + 1),
+            (packed[:-1], len(source)), (packed + b"x", len(source)),
+            (packed + packed, len(source)), (zlib.compress(source * 2), len(source)),
+        ):
+            for cancelled in (None, lambda: False):
+                with self.subTest(expected=expected, len_wire=len(compressed), cancelled=cancelled),                         self.assertRaises(CheckpointError):
+                    _inflate(memoryview(compressed), expected, cancelled)
+
+    def test_verified_record_reads_keep_exact_snapshot_and_cancellation_bound(self):
+        import pine_replay_checkpoint_segments as segments
+        from pine_replay_checkpoint_codec import decode_graph, encode_graph
+        from pine_replay_checkpoint_store import _BLOCK
+
+        rng = Random(47)
+        shared = [rng.randrange(1_000_000_000) for _ in range(140_000)]
+        base = [shared, shared, 1]
+        next_state = [shared, shared, 2]
+        with TemporaryDirectory() as tmp, ReplayCheckpointSegmentStore(
+                tmp, segment_span=32, binary_payload=True, compact_binary_delta=True) as store:
+            store.put(ROUTE, 1, encode_graph(base))
+            store.put(ROUTE, 2, encode_graph(next_state))
+            self.assertGreater(store.last_put["copied_bytes"], 0)
+            pread = os.pread
+            events = []
+            def short(fd, count, offset):
+                events.append(count)
+                return pread(fd, min(count, 8191), offset)
+            with patch("pine_replay_checkpoint_segments.os.pread", side_effect=short):
+                result = decode_graph(store.get(ROUTE, 2))
+            self.assertEqual(result, next_state)
+            self.assertIs(result[0], result[1])
+            self.assertLessEqual(max(events), _BLOCK)
+            events.clear()
+            with patch("pine_replay_checkpoint_segments.os.pread", side_effect=short):
+                with self.assertRaises(CheckpointCancelled):
+                    store.get(ROUTE, 2, cancelled=lambda: len(events) >= 8)
+
+            pack, = Path(tmp).glob("*.tlp")
+            with pack.open("r+b") as stream:
+                stream.seek(-1, os.SEEK_END)
+                byte = stream.read(1)
+                stream.seek(-1, os.SEEK_END)
+                stream.write(bytes([byte[0] ^ 1]))
+            with patch.object(segments, "_inflate", wraps=segments._inflate) as unpack:
+                with self.assertRaisesRegex(CheckpointError, "unauthenticated"):
+                    store.get(ROUTE, 2)
+                unpack.assert_not_called()
 
     def test_writer_reuses_only_the_same_sealed_independent_base(self):
         from pine_replay_checkpoint_segments import _index_base_chunks

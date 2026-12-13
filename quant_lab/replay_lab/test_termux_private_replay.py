@@ -40,6 +40,16 @@ class PrivateTermuxDeckTest(unittest.TestCase):
             with self.assertRaises((ValueError, OSError)):
                 launcher._local_bytes(root, 10)
 
+    def test_pss_rollup_is_bounded_optional_and_uses_only_total(self):
+        valid = b"012-345 [rollup]\nRss: 997 kB\nPss: 439 kB\nPss_Dirty: 121 kB\n"
+        self.assertEqual(launcher._parse_pss_rollup(valid), 439)
+        for invalid in (b"", b"Pss_Dirty: 439 kB\n", valid + b"Pss: 1 kB\n",
+                        b"Pss: 0 kB\n", b"Pss: 999999999 kB\n",
+                        b"Pss: 439 bytes\n", valid + bytes(16384)):
+            self.assertIsNone(launcher._parse_pss_rollup(invalid))
+        with patch("builtins.open", side_effect=PermissionError):
+            self.assertIsNone(launcher._self_pss_kib())
+
     def test_cold_runs_fresh_pine_session_without_a_store_and_checks_oracle(self):
         from pine_replay_durable_acceptance import state_sha
         from pine_replay_session import PineReplaySession, ReplayScript
@@ -66,7 +76,14 @@ class PrivateTermuxDeckTest(unittest.TestCase):
                 self.assertNotIn("diagnostics", result)
                 from pine_runtime import PineRuntime
                 step = PineRuntime.step
-                profiled = launcher._cold(opts, profile=True)
+                with patch.object(launcher, "_self_pss_kib", side_effect=[123, None]):
+                    profiled = launcher._cold(opts, profile=True)
+                self.assertNotIn("diagnostic_memory", result)
+                self.assertEqual(profiled["diagnostic_memory"], {
+                    "scope": "local_cpython_process_pss_not_flutter_or_peak",
+                    "before_engine_init_kib": 123,
+                    "after_unindexed_seek_kib": None,
+                })
                 self.assertIs(PineRuntime.step, step)
                 self.assertEqual(profiled["processed_bars"], 6000)
                 self.assertTrue(profiled["oracle_match"])

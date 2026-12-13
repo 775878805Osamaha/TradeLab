@@ -216,6 +216,41 @@ void main() {
       final result = Preview34Study.historical(item, lane, bars);
       expect(result.rows, hasLength(80), reason: item.id);
       expect(result.rows.last.values.first, isNotNull, reason: item.id);
+      if (item.legacySource case final source?) {
+        final legacy = PineWorkspaceScript(
+          id: item.workspaceId,
+          title: item.name,
+          kind: PineLaneKind.indicator,
+          source: source,
+        );
+        Future<List<Preview34StudyRow>> rows(PineWorkspaceScript entry) async {
+          final lanes = await manager.evaluate(
+            workspace: PineWorkspaceSnapshot([entry]),
+            symbol: 'TEST:PAIR',
+            timeframe: '1',
+            candles: bars,
+          );
+          expect(lanes.single.error, isNull, reason: item.id);
+          return Preview34Study.historical(item, lanes.single, bars).rows;
+        }
+
+        final original = await rows(legacy);
+        expect(original, hasLength(80));
+        expect(
+          original.map((row) => row.values),
+          result.rows.map((row) => row.values),
+        );
+        final settings = {
+          for (final field in item.inputs) field.name: field.initial,
+        };
+        settings[item.id == 'macd' ? 'Fast' : '%K smoothing'] = 6;
+        final changed = await rows(item.bind(settings));
+        expect(changed, hasLength(80));
+        expect(
+          changed.map((row) => row.values),
+          isNot(equals(original.map((row) => row.values))),
+        );
+      }
       final errored = PineWorkspaceLane(script, run: lane.run, error: 'failed');
       expect(Preview34Study.historical(item, errored, bars).rows, isEmpty);
       final otherScript = PineWorkspaceScript(

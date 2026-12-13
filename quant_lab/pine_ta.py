@@ -8,6 +8,7 @@ not been verified. Documentation: TradingView Pine Script v6 reference.
 """
 from collections import deque
 from copy import deepcopy
+from itertools import islice
 from math import fsum, isfinite
 
 
@@ -19,6 +20,23 @@ _ARITY = {
 }
 TA_NAMES = frozenset(_ARITY)
 _MAX_LOOKBACK = 10_000
+_native_recent_extrema = None  # Only installed by an isolated explicit experiment.
+
+
+def recent_extrema(window, length, high, report_offset, *, fixed=False):
+    native = _native_recent_extrema
+    if native is not None and (not fixed or len(window) == length):
+        best = native(window, length, high, report_offset)
+        if best is not NotImplemented:
+            return best
+    source = reversed(window)
+    if not fixed:
+        source = islice(source, length)
+    values = ((value, -offset) for offset, value in enumerate(source) if value is not None)
+    choose = max if high else min
+    best = choose(values, key=lambda pair: pair[0], default=None)
+    return None if best is None else best[1 if report_offset else 0]
+
 
 
 def _sample(value, *, allow_bool=False):
@@ -188,8 +206,4 @@ class TACall:
         self._values.append(sample)
         if len(self._values) < length:
             return None
-        values = ((value, -offset) for offset, value in enumerate(reversed(self._values))
-                  if value is not None)
-        choose = max if name.startswith("highest") else min
-        best = choose(values, key=lambda pair: pair[0], default=None)
-        return None if best is None else best[1 if name.endswith("bars") else 0]
+        return recent_extrema(self._values, length, name.startswith("highest"), name.endswith("bars"), fixed=True)

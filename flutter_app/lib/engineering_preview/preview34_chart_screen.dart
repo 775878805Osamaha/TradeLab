@@ -415,23 +415,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final selected = await showPreviewIndicatorLibrary(context, workspace);
     if (selected == null || !_current(stamp) || !widget.active || _saving ||
         _fixture?.script != null || _replay != null) return;
-    // An editor visit can retain the managed ID but change its source.
-    // An old library sheet may never overwrite such a user script.
     final current = _workspace!;
-    var updated = selected;
-    for (final script in current.scripts) {
-      if (script.id != selected.id) continue;
-      if (script.source != selected.source || script.kind != selected.kind ||
-          script.inputs.keys.any((key) => !selected.inputs.containsKey(key))) {
-        return;
-      }
-      // Update only generated parameters. Preserve the latest assigned name
-      // and visibility, not a stale state carried by the settings sheet.
-      updated = PineWorkspaceScript(
-        id: selected.id, title: script.title, kind: selected.kind,
-        source: selected.source, enabled: script.enabled, inputs: selected.inputs,
-      );
-    }
+    final updated = mergePreviewIndicatorSelection(workspace, current, selected);
+    if (updated == null) return;
     try {
       await _store(current.upsert(updated));
     } on ArgumentError {

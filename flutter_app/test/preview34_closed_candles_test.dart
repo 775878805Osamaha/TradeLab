@@ -126,26 +126,81 @@ void main() {
     }
   });
 
-  test(
-    'rollover rejects stale completion; explicit refresh can recover',
-    () async {
-      var now = _edge + _step - 1;
-      var calls = 0;
-      final api = Preview34ClosedCandles(
-        clock: () => _clock(now),
-        client: MockClient((_) async {
-          final row = calls++ == 0 ? (_edge - _step) : _edge;
-          now = _edge + _step;
-          return _response([_bar(row)], now);
-        }),
-      );
-      addTearDown(api.close);
-      await expectLater(api.load(_btc, '5m'), throwsFormatException);
-      final fresh = await api.load(_btc, '5m');
-      expect(fresh.single.timestamp, _edge);
-      expect(calls, 2);
-    },
-  );
+  test('one same-route re-anchor crosses a verified 5m rollover', () async {
+    var now = _edge + _step - 1;
+    final cutoffs = <String?>[];
+    final api = Preview34ClosedCandles(
+      clock: () => _clock(now),
+      client: MockClient((request) async {
+        cutoffs.add(request.url.queryParameters['endTime']);
+        expect(request.url.host, 'api.binance.com');
+        expect(request.followRedirects, isFalse);
+        final row = cutoffs.length == 1 ? (_edge - _step) : _edge;
+        now = _edge + _step;
+        return _response([_bar(row)], now);
+      }),
+    );
+    addTearDown(api.close);
+    final fresh = await api.load(_btc, '5m');
+    expect(fresh.single.timestamp, _edge);
+    expect(cutoffs, ['${_edge - 1}', '${_edge + _step - 1}']);
+  });
+
+  test('a repeated rollover is not allowed a third request', () async {
+    var now = _edge + _step - 1;
+    var calls = 0;
+    final api = Preview34ClosedCandles(
+      clock: () => _clock(now),
+      client: MockClient((_) async {
+        calls++;
+        now = _edge + calls * _step;
+        return _response([_bar(_edge - _step)], now);
+      }),
+    );
+    addTearDown(api.close);
+    await expectLater(api.load(_btc, '5m'), throwsFormatException);
+    expect(calls, 2);
+  });
+
+  test('a cache with an old Date on re-anchor cannot publish a snapshot',
+      () async {
+    var now = _edge + _step - 1;
+    var calls = 0;
+    final api = Preview34ClosedCandles(
+      clock: () => _clock(now),
+      client: MockClient((_) async {
+        now = _edge + _step;
+        final date = calls++ == 0 ? now : _edge;
+        return _response([_bar(_edge - _step)], date);
+      }),
+    );
+    addTearDown(api.close);
+    await expectLater(api.load(_btc, '5m'), throwsFormatException);
+    expect(calls, 2);
+  });
+
+  test('one timeout covers both attempts and cancels a hanging retry', () async {
+    var now = _edge + _step - 1;
+    final client = _PendingClient();
+    final api = Preview34ClosedCandles(
+      clock: () => _clock(now),
+      client: client,
+      timeout: const Duration(milliseconds: 35),
+    );
+    addTearDown(api.close);
+    final operation = expectLater(api.load(_btc, '5m'),
+        throwsA(isA<TimeoutException>()));
+    now = _edge + _step;
+    client.headers.first.complete(http.StreamedResponse(
+      Stream.value(utf8.encode(jsonEncode([_bar(_edge - _step)]))),
+      200,
+      headers: _date(now),
+    ));
+    await operation;
+    await Future<void>.delayed(Duration.zero);
+    expect(client.headers, hasLength(2));
+    expect(client.aborts, [0, 1]);
+  });
 
   test('late transport is fenced following a symbol change', () async {
     final client = _PendingClient();

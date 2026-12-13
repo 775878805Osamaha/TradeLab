@@ -53,6 +53,8 @@ enum _PineSourceTransfer { paste, copy, openFile, createFile }
 
 enum _PineDraftExit { save, discard }
 
+enum _PineEditorTool { name, inputs, starters, transfer }
+
 enum _PineStarter { ema, emaCross, atrChannel, rangeBreakout }
 
 /// Local examples, not private strategies or parity-qualified presets.
@@ -111,6 +113,8 @@ class _PineStrategyEditorPage extends StatefulWidget {
 class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   late final _title = TextEditingController(text: widget.initial?.title ?? '');
   late final _source = PineSourceController(text: widget.initial?.source ?? '');
+  final _nameFocus = FocusNode();
+  bool _revealName = false;
   late PineLaneKind _kind = widget.initial?.kind ?? PineLaneKind.indicator;
   late bool _enabled = widget.initial?.enabled ?? false;
   late Map<String, Object> _inputs = widget.initial?.inputs ?? {};
@@ -142,6 +146,7 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
   void initState() {
     super.initState();
     _source.addListener(_onDraftChanged);
+    _nameFocus.addListener(_nameFocusChanged);
   }
 
   void _onDraftChanged() {
@@ -635,28 +640,90 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     if (mounted && kind != null) setState(() => _kind = kind);
   }
 
+  void _nameFocusChanged() {
+    if (mounted) setState(() => _revealName = false);
+  }
+
+  void _focusName() {
+    if (!mounted) return;
+    setState(() => _revealName = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _nameFocus.requestFocus();
+    });
+  }
+
+  Future<void> _editorTools() async {
+    final action = await showPreviewPanel<_PineEditorTool>(
+      context,
+      previewLabel(context, 'أدوات المحرر', 'Editor tools'),
+      Builder(builder: (panel) {
+        Widget row(_PineEditorTool tool, String ar, String en) => PreviewRow(
+          key: ValueKey('pine-editor-tool-${tool.name}'),
+          title: previewLabel(panel, ar, en),
+          onTap: () => Navigator.pop(panel, tool),
+        );
+        return Column(children: [
+          row(_PineEditorTool.name, 'اسم السكربت', 'Script name'),
+          row(_PineEditorTool.inputs, 'مدخلات السكربت', 'Script inputs'),
+          row(_PineEditorTool.starters, 'قوالب البدء', 'Starter templates'),
+          row(_PineEditorTool.transfer, 'نقل كود Pine', 'Transfer Pine source'),
+        ]);
+      }),
+    );
+    if (!mounted || _transferringSource ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    switch (action) {
+      case _PineEditorTool.name:
+        _focusName();
+      case _PineEditorTool.inputs:
+        await _editInputs();
+      case _PineEditorTool.starters:
+        await _chooseStarter();
+      case _PineEditorTool.transfer:
+        await _sourceTransferMenu();
+      case null:
+        return;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).colorScheme;
+    final preview = PreviewPalette.of(context);
+    final media = MediaQuery.of(context);
+    final editingSpace = media.size.height - media.viewInsets.bottom;
+    // Do not remove a focused name field. During code/Find IME work, recover
+    // the duplicate metadata/footer without re-creating the code editor.
+    final focusLayout = media.viewInsets.bottom > 0 &&
+        editingSpace < 360 && !_nameFocus.hasFocus && !_revealName;
+    final compactHeader = focusLayout || media.size.width < 300;
     String l(String ar, String en) => previewLabel(context, ar, en);
+    final run = PreviewAction(
+      key: const ValueKey('pine-editor-run'),
+      icon: Icons.play_arrow,
+      label: l('شغّل وأضف للشارت', 'Run and add to chart'),
+      selected: true,
+      showLabel: !focusLayout,
+      onPressed: _transferringSource ? null : () => _apply(run: true),
+    );
     final page = Scaffold(
       appBar: PreferredSize(
         preferredSize: const Size.fromHeight(52),
         child: SafeArea(
-            bottom: false,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                  color: palette.surface,
-                  border: Border(
-                      bottom:
-                          BorderSide(color: PreviewPalette.of(context).line))),
-              child: Row(children: [
-                PreviewAction(
-                    label: l('رجوع', 'Back'),
-                    icon: Icons.close,
-                    onPressed: _confirmExit),
-                Expanded(
-                    child: ValueListenableBuilder(
+          bottom: false,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: palette.surface,
+              border: Border(bottom: BorderSide(color: preview.line)),
+            ),
+            child: Row(children: [
+              PreviewAction(
+                label: l('رجوع', 'Back'),
+                icon: Icons.close,
+                onPressed: _confirmExit,
+              ),
+              Expanded(
+                child: ValueListenableBuilder(
                   valueListenable: _title,
                   builder: (context, value, _) => Text(
                     value.text.trim().isEmpty
@@ -666,85 +733,101 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
-                )),
+                ),
+              ),
+              if (compactHeader)
                 PreviewAction(
-                    key: const ValueKey('pine-source-transfer'),
-                    label: l('نقل كود Pine', 'Transfer Pine source'),
-                    icon: Icons.swap_vert,
-                    onPressed:
-                        _transferringSource ? null : _sourceTransferMenu),
+                  key: const ValueKey('pine-editor-more'),
+                  label: l('أدوات المحرر', 'Editor tools'),
+                  icon: Icons.more_horiz,
+                  onPressed: _transferringSource ? null : _editorTools,
+                )
+              else ...[
                 PreviewAction(
-                    key: const ValueKey('pine-inputs-open'),
-                    label: l('مدخلات السكربت', 'Script inputs'),
-                    icon: Icons.tune,
-                    onPressed: _transferringSource ? null : _editInputs),
+                  key: const ValueKey('pine-source-transfer'),
+                  label: l('نقل كود Pine', 'Transfer Pine source'),
+                  icon: Icons.swap_vert,
+                  onPressed: _transferringSource ? null : _sourceTransferMenu,
+                ),
                 PreviewAction(
-                    key: const ValueKey('pine-editor-starters'),
-                    label: l('قوالب البدء', 'Starter templates'),
-                    icon: Icons.add,
-                    onPressed: _transferringSource ? null : _chooseStarter),
+                  key: const ValueKey('pine-inputs-open'),
+                  label: l('مدخلات السكربت', 'Script inputs'),
+                  icon: Icons.tune,
+                  onPressed: _transferringSource ? null : _editInputs,
+                ),
                 PreviewAction(
-                    key: const ValueKey('pine-editor-apply'),
-                    label: l('حفظ', 'Save'),
-                    showLabel: true,
-                    onPressed: _transferringSource ? null : () => _apply()),
-              ]),
-            )),
+                  key: const ValueKey('pine-editor-starters'),
+                  label: l('قوالب البدء', 'Starter templates'),
+                  icon: Icons.add,
+                  onPressed: _transferringSource ? null : _chooseStarter,
+                ),
+              ],
+              PreviewAction(
+                key: const ValueKey('pine-editor-apply'),
+                label: l('حفظ', 'Save'),
+                icon: compactHeader ? Icons.save_outlined : null,
+                showLabel: !compactHeader,
+                onPressed: _transferringSource ? null : () => _apply(),
+              ),
+              if (focusLayout) run,
+            ]),
+          ),
+        ),
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+          padding: EdgeInsets.fromLTRB(12, focusLayout ? 2 : 8, 12, focusLayout ? 4 : 12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey('pine-editor-title'),
-                      controller: _title,
-                      maxLength: 120,
-                      decoration: InputDecoration(
-                        labelText: l('اسم السكربت', 'Script name'),
-                        counterText: '',
+              // Fixed child slots preserve EditableText, IME and undo state
+              // across inset changes and title focus restoration.
+              if (!focusLayout)
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('pine-editor-title'),
+                        controller: _title,
+                        focusNode: _nameFocus,
+                        maxLength: 120,
+                        decoration: InputDecoration(
+                          labelText: l('اسم السكربت', 'Script name'),
+                          counterText: '',
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  PreviewAction(
-                    label: _kind == PineLaneKind.indicator
-                        ? l('مؤشر', 'Indicator')
-                        : l('محاكاة ورقية', 'Paper strategy'),
-                    showLabel: true,
-                    onPressed: _transferringSource ? null : _chooseKind,
-                  ),
-                ],
-              ),
+                    const SizedBox(width: 8),
+                    PreviewAction(
+                      label: _kind == PineLaneKind.indicator
+                          ? l('مؤشر', 'Indicator')
+                          : l('محاكاة ورقية', 'Paper strategy'),
+                      showLabel: true,
+                      onPressed: _transferringSource ? null : _chooseKind,
+                    ),
+                  ],
+                ),
               if (_error case final reason?)
-                Text(reason, style: TextStyle(color: palette.error)),
-              const SizedBox(height: 8),
+                Text(reason, maxLines: focusLayout ? 1 : 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: palette.error)),
+              if (!focusLayout) const SizedBox(height: 8),
               Expanded(
+                key: const ValueKey('pine-editor-code-slot'),
                 child: PineCodeEditor(
                   controller: _source,
                   diagnostic: _diagnostic,
+                  localizePreviewTools: true,
                 ),
               ),
-              SizedBox(
-                height: 46,
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: PreviewAction(
-                    key: const ValueKey('pine-editor-run'),
-                    icon: Icons.play_arrow,
-                    label: l('شغّل وأضف للشارت', 'Run and add to chart'),
-                    selected: true,
-                    showLabel: true,
-                    onPressed: _transferringSource
-                        ? null
-                        : () => _apply(run: true),
+              if (!focusLayout)
+                SizedBox(
+                  height: 46,
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: run,
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -766,6 +849,8 @@ class _PineStrategyEditorPageState extends State<_PineStrategyEditorPage> {
     _source.removeListener(_onDraftChanged);
     _source.dispose();
     _title.dispose();
+    _nameFocus.removeListener(_nameFocusChanged);
+    _nameFocus.dispose();
     super.dispose();
   }
 }

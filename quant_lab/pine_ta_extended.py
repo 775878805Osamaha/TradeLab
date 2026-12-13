@@ -7,6 +7,7 @@ and https://www.tradingview.com/support/solutions/43000634738-supertrend/.
 Sparse/na Supertrend behavior is an explicit local policy, not native parity.
 """
 from pine_ta_window import TAScalarWindow
+from pine_ta import recent_extrema
 from math import fsum, isfinite
 
 
@@ -138,11 +139,8 @@ class DynamicExtremaCall:
         self.values.append(sample)
         if len(self.values)<length:
             return None
-        from itertools import islice
-        vals=((v,-i) for i,v in enumerate(islice(reversed(self.values),length)) if v is not None)
-        fn=max if self.name.startswith("highest") else min
-        best=fn(vals,key=lambda x:x[0],default=None)
-        return None if best is None else best[1 if self.name.endswith("bars") else 0]
+        return recent_extrema(self.values, length, self.name.startswith("highest"),
+                              self.name.endswith("bars"))
 
 
 def make_ta_call(name, *, dynamic=False):

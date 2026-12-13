@@ -13,10 +13,7 @@ typedef Preview34StudyRow = ({int bar, List<num?> values});
 Preview34Indicator? preview34ManagedStudy(PineWorkspaceScript script) {
   if (!script.enabled || script.kind != PineLaneKind.indicator) return null;
   for (final item in preview34Indicators) {
-    if (item.panelOnly &&
-        script.id == item.workspaceId &&
-        item.source != null &&
-        script.source == item.source) {
+    if (item.panelOnly && item.owns(script)) {
       return item;
     }
   }

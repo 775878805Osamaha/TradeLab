@@ -588,11 +588,16 @@ class PineCodeEditor extends StatefulWidget {
     required this.controller,
     this.diagnostic,
     this.enabled = true,
+    this.localizePreviewTools = false,
   });
 
   final PineSourceController controller;
   final PineDiagnostic? diagnostic;
   final bool enabled;
+
+  /// The opt-in bilingual preview uses its shell locale for editing chrome;
+  /// source and existing consumers retain their independent direction.
+  final bool localizePreviewTools;
 
   @override
   State<PineCodeEditor> createState() => _PineCodeEditorState();
@@ -763,6 +768,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
   @override
   Widget build(BuildContext context) {
     final palette = Theme.of(context).colorScheme;
+    String l(String ar, String en) =>
+        widget.localizePreviewTools ? previewLabel(context, ar, en) : ar;
     // Use one explicit style in both measurement and EditableText.
     // Inherited Material letter spacing can otherwise wrap long source lines
     // in the field even while the gutter counts them as one logical line.
@@ -815,7 +822,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: 'بحث واستبدال',
+                    tooltip: l('بحث واستبدال', 'Find and replace'),
                     icon: const _PineToolIcon(_PineTool.search),
                     onPressed: _showSearch,
                   ),
@@ -842,7 +849,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: 'تراجع',
+                    tooltip: l('تراجع', 'Undo'),
                     icon: const _PineToolIcon(_PineTool.undo),
                     onPressed: widget.enabled && _undo.value.canUndo
                         ? _undo.undo
@@ -850,7 +857,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                   ),
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip: 'إعادة',
+                    tooltip: l('إعادة', 'Redo'),
                     icon: const _PineToolIcon(_PineTool.redo),
                     onPressed: widget.enabled && _undo.value.canRedo
                         ? _undo.redo
@@ -873,8 +880,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                             focusNode: _findFocus,
                             textDirection: TextDirection.ltr,
                             enableIMEPersonalizedLearning: false,
-                            decoration: const InputDecoration(
-                              labelText: 'بحث حرفي',
+                            decoration: InputDecoration(
+                              labelText: l('بحث حرفي', 'Find literal text'),
                               isDense: true,
                             ),
                             onSubmitted: (_) =>
@@ -887,14 +894,14 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                               : '${matchIndex + 1}/${matches.length}',
                         ),
                         IconButton(
-                          tooltip: 'السابق',
+                          tooltip: l('السابق', 'Previous match'),
                           icon: const _PineToolIcon(_PineTool.up),
                           onPressed: matches.isEmpty
                               ? null
                               : () => _moveMatch(matches, -1, measured.height),
                         ),
                         IconButton(
-                          tooltip: 'التالي',
+                          tooltip: l('التالي', 'Next match'),
                           icon: const _PineToolIcon(_PineTool.down),
                           onPressed: matches.isEmpty
                               ? null
@@ -911,8 +918,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                               controller: _replacement,
                               textDirection: TextDirection.ltr,
                               enableIMEPersonalizedLearning: false,
-                              decoration: const InputDecoration(
-                                labelText: 'استبدال بـ',
+                              decoration: InputDecoration(
+                                labelText: l('استبدال بـ', 'Replace with'),
                                 isDense: true,
                               ),
                             ),
@@ -921,13 +928,13 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                             onPressed: matches.isEmpty
                                 ? null
                                 : () => _replace(matches, all: false),
-                            child: const Text('استبدال'),
+                            child: Text(l('استبدال', 'Replace')),
                           ),
                           TextButton(
                             onPressed: matches.isEmpty
                                 ? null
                                 : () => _replace(matches, all: true),
-                            child: const Text('الكل'),
+                            child: Text(l('الكل', 'All')),
                           ),
                         ],
                       ),
@@ -1049,7 +1056,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                     TextButton(
                       key: const ValueKey('pine-jump-to-error'),
                       onPressed: () => _jump(diagnostic, measured.height),
-                      child: Text('السطر ' + line.toString()),
+                      child: Text(l('السطر $line', 'Line $line')),
                     ),
                   Expanded(
                     child: Text(

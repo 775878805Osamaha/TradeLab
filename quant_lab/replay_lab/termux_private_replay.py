@@ -58,6 +58,7 @@ def _relative_allowed(rel):
         "engine/ahv10_native_extension.pine", "engine/replay_lab/native_tape.c",
         "engine/replay_lab/native_graph_bind.c", "engine/pine_replay_tail_profile.py",
         "engine/replay_lab/native_broker_snapshot.c",
+        "engine/replay_lab/native_ta_extrema.c",
         "engine/runtime_probe/__init__.py", "engine/runtime_probe/contract.py",
     } or re.fullmatch(r"engine/(?:pine|ahv10|ict)_[a-z0-9_]+\.py", rel)
 
@@ -299,6 +300,26 @@ def _seek(settings, directory, pin, context, *, native_graph=False, profile_tail
     }
 
 
+def _parse_pss_rollup(raw):
+    # Only the total Pss field, not private mappings, paths or pid content.
+    if len(raw) > 16 << 10:
+        return None
+    matches = re.findall(rb"^Pss:[ \t]+([0-9]{1,9})[ \t]+kB[ \t]*$", raw, re.MULTILINE)
+    if len(matches) != 1:
+        return None
+    value = int(matches[0])
+    return value if 0 < value <= (16 << 20) else None
+
+
+def _self_pss_kib():
+    """One bounded, best-effort sample of this process; no external probe."""
+    try:
+        with open("/proc/self/smaps_rollup", "rb") as source:
+            return _parse_pss_rollup(source.read((16 << 10) + 1))
+    except OSError:
+        return None
+
+
 def _cold(settings, *, profile=False):
     from pine_replay_durable_acceptance import state_sha
     from pine_replay_segment_acceptance import _load_dataset
@@ -313,6 +334,7 @@ def _cold(settings, *, profile=False):
             or type(expected) is not str or not HEX.fullmatch(expected)):
         raise ValueError("COLD_ORACLE_MISMATCH")
     load = _clock_pair(load_start, load_cpu)
+    pss_before = _self_pss_kib() if profile else None
     with ExitStack() as stack:
         measured_init = measured_seek = None
         probe = None
@@ -331,6 +353,7 @@ def _cold(settings, *, profile=False):
         with probe.measure() if probe is not None else nullcontext() as measured_seek:
             frame = session.seek(COLD_TARGET)
         elapsed = _clock_pair(start, cpu)
+    pss_after = _self_pss_kib() if profile else None
     check_start, check_cpu = perf_counter(), process_time()
     if (frame.cursor != COLD_TARGET or frame.processed_bars != COLD_TARGET
             or frame.checkpoint_cursor not in (None, 0)
@@ -342,6 +365,13 @@ def _cold(settings, *, profile=False):
               "oracle_match": True, "engine_and_seek_wall_seconds": elapsed["wall_seconds"],
               "engine_and_seek_cpu_seconds": elapsed["cpu_seconds"]}
     if profile:
+        # Excluded from both measured phases and the acceptance receipt. These
+        # samples are NOT peak memory or a verification of allocator release.
+        result["diagnostic_memory"] = {
+            "scope": "local_cpython_process_pss_not_flutter_or_peak",
+            "before_engine_init_kib": pss_before,
+            "after_unindexed_seek_kib": pss_after,
+        }
         result["diagnostics"] = {
             "dataset_and_oracle": load,
             "session_initialization": measured_init,
@@ -357,7 +387,7 @@ def _clock_pair(start, cpu):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "cold-native", "host-check"))
+    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "cold-native", "cold-native-ta", "host-check"))
     ap.add_argument("--pin", required=True)
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--native-graph", action="store_true", help="explicit lab-only native graph binding")
@@ -367,7 +397,7 @@ def main():
     args = ap.parse_args()
     if args.native_graph and args.case not in ("seek", "host-check"):
         ap.error("--native-graph only applies to seek or host-check")
-    if args.case in ("cold", "cold-profile", "cold-native") and args.quiet_intermediate:
+    if args.case in ("cold", "cold-profile", "cold-native", "cold-native-ta") and args.quiet_intermediate:
         ap.error("cold replay requires the reference output path")
     if args.profile_tail and args.case != "seek":
         ap.error("--profile-tail only applies to seek")
@@ -434,6 +464,14 @@ def main():
                             raise ValueError("COLD_NATIVE_BROKER_COVERAGE_MISMATCH")
                         result.update(native_broker_snapshot_calls=calls[0],
                                       native_broker_snapshot_prefix_cache=True, experimental=True)
+                    elif args.case == "cold-native-ta":
+                        from pine_ta_extrema_experiment import native_extrema_experiment
+                        native = _compile(tmp / "engine" / "replay_lab" / "native_ta_extrema.c", tmp,
+                                          host_smoke=context["execution"] == "linux_host_smoke_not_android",
+                                          module_name="_tl_ta_extrema")
+                        with native_extrema_experiment(native) as counts:
+                            result = _cold(settings)
+                        result.update(native_ta_extrema=counts, experimental=True)
                     elif args.case in ("cold", "cold-profile"):
                         result = _cold(settings, profile=args.case == "cold-profile")
                     else:
