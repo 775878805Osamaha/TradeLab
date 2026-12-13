@@ -77,6 +77,9 @@ def main(argv=None):
                         help="official digest per UTC day, local JSON object")
     repair.add_argument("--publish-verified", action="store_true",
                         help="admit exact complete daily coverage; default is audit only")
+    coverage = command.add_parser("coverage", help="show exact local slots and gap ranges")
+    coverage.add_argument("--first", required=True, type=_utc)
+    coverage.add_argument("--end-exclusive", required=True, type=_utc)
     navigate = command.add_parser("seek")
     navigate.add_argument("--through", required=True, type=_utc)
     runner = command.add_parser("backtest")
@@ -117,6 +120,11 @@ def main(argv=None):
             payload = asdict(audit_daily_replacement(
                 store,key,month,rejected_month_sha256=args.rejected_month_sha256,daily_pins=pins,
                 downloader=download_binance_keepalive,publish=args.publish_verified))
+        elif args.command == "coverage":
+            report = store.coverage(key, start_ms=args.first, end_ms=args.end_exclusive)
+            payload = {"scope": "local_store_only", "start_ms": args.first,
+                       "end_ms": args.end_exclusive, **report._asdict(),
+                       "gap_preview_truncated": report.gap_ranges > len(report.gap_preview)}
         elif args.command == "seek":
             newest = store.read_page(key, limit=1)
             covered = newest.rows[-1].end_ms if newest.rows else 0

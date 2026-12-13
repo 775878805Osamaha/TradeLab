@@ -184,6 +184,66 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('calendar reaches 2017 directly and respects archive origin',
+      (tester) async {
+    Preview34HistoryTarget? selected;
+    final first = DateTime.utc(2017, 8, 17, 4).millisecondsSinceEpoch;
+    await tester.binding.setSurfaceSize(const Size(320, 550));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Builder(
+      builder: (context) => TextButton(
+        child: const Text('Open archive calendar'),
+        onPressed: () async => selected = await showPreview34HistoryJump(
+          context,
+          interval: '5m',
+          clock: clock,
+          firstOpenUtcMs: first,
+          initialOpenUtcMs: DateTime.utc(2025, 12).millisecondsSinceEpoch,
+        ),
+      ),
+    ))));
+    await tester.tap(find.text('Open archive calendar'));
+    await tester.pumpAndSettle();
+    Finder by(String value) => find.byKey(ValueKey(value));
+    final input = by('preview34-history-date-input');
+    expect(
+        tester.widget<TextField>(input).controller!.text, '2025-12-01 00:00');
+    await tester.enterText(input, '2017-08-17 03:59');
+    await tester.pumpAndSettle();
+    expect(find.text('This position is before the admitted archive.'),
+        findsOneWidget);
+    await tester.tap(by('preview34-history-calendar'));
+    await tester.pumpAndSettle();
+    await tester.tap(by('preview34-calendar-month-label'));
+    await tester.pumpAndSettle();
+    await tester.tap(by('preview34-calendar-year-2017'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<PreviewAction>(by('preview34-calendar-pick-month-7'))
+            .onPressed,
+        isNull);
+    await tester.tap(by('preview34-calendar-pick-month-8'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<PreviewAction>(by('preview34-calendar-day-2017-8-16'))
+            .onPressed,
+        isNull);
+    await tester.ensureVisible(by('preview34-calendar-day-2017-8-17'));
+    await tester.tap(by('preview34-calendar-day-2017-8-17'));
+    await tester.pumpAndSettle();
+    expect(
+        tester.widget<TextField>(input).controller!.text, '2017-08-17 04:00');
+    await tester.ensureVisible(by('preview34-history-date-submit'));
+    await tester.tap(by('preview34-history-date-submit'));
+    await tester.pumpAndSettle();
+    expect(selected?.openUtcMs, first);
+    expect(tester.takeException(), isNull);
+  });
+
   test('loaded matching closed prefix reuses exact rows, never later bars',
       () async {
     final target = Preview34HistoryTarget.parse('2026-12-13 12:17',

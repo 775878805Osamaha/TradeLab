@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -64,6 +65,45 @@ String _metric(Object? value, {bool nonNegative = false}) {
   return value;
 }
 
+List<PreviewDeepEquityPoint> _equityCurve(
+  Object? raw, {
+  required int start,
+  required int end,
+  required int timeframe,
+  required String finalEquity,
+}) {
+  if (raw is! List || raw.isEmpty || raw.length > 256) {
+    throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+  }
+  final points = <PreviewDeepEquityPoint>[];
+  var previous = start - 1;
+  for (final point in raw) {
+    if (point is! Map<String, Object?> ||
+        !_exact(point, {'open_ms', 'equity'})) {
+      throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+    }
+    final time = point['open_ms'];
+    final equity = _metric(point['equity']);
+    final parsed = double.tryParse(equity);
+    if (time is! int ||
+        time < start ||
+        time >= end ||
+        time <= previous ||
+        (time - start) % timeframe != 0 ||
+        parsed == null ||
+        !parsed.isFinite ||
+        (time == end - timeframe && equity != finalEquity)) {
+      throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+    }
+    points.add((openMs: time, equity: parsed));
+    previous = time;
+  }
+  if (points.first.openMs != start || points.last.openMs != end - timeframe) {
+    throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+  }
+  return List.unmodifiable(points);
+}
+
 Map<String, Object?> _payload(Map<String, Object?> reply, String field) {
   if (reply['version'] is! int ||
       reply['version'] != 1 ||
@@ -87,6 +127,8 @@ Map<String, Object?> _payload(Map<String, Object?> reply, String field) {
         PreviewDeepFailureKind.coverage,
       ('BacktestError', 'history exceeds the approved job bar budget') =>
         PreviewDeepFailureKind.budget,
+      ('BacktestDeadline', 'history worker time budget exceeded') =>
+        PreviewDeepFailureKind.deadline,
       _ => PreviewDeepFailureKind.engine,
     });
   }
@@ -217,7 +259,8 @@ final class Preview34DeepBacktestDriver
     if (_running || !_current()) return null;
     final interval = preview34Timeframes.entries
         .where(
-            (entry) => entry.value * 60000 == coverage.interval.inMilliseconds)
+          (entry) => entry.value * 60000 == coverage.interval.inMilliseconds,
+        )
         .firstOrNull
         ?.key;
     return interval == null
@@ -282,6 +325,7 @@ final class Preview34DeepBacktestDriver
             'final_net_profit',
             'final_open_profit',
             'max_drawdown',
+            if (result.containsKey('equity_curve')) 'equity_curve',
           }) ||
           result['timeframe_ms'] is! int ||
           result['start_ms'] is! int ||
@@ -303,6 +347,7 @@ final class Preview34DeepBacktestDriver
       // schema validation does not independently rehash market rows in Dart.
       _digest(result['input_sha256']);
       _digest(result['market_sha256']);
+      final equity = _metric(result['final_equity']);
       final receipt = PreviewDeepReceipt(
         window: window,
         processed: count,
@@ -310,7 +355,16 @@ final class Preview34DeepBacktestDriver
         broker: PreviewDeepBrokerSummary(
           fills: fills,
           closedTrades: closed,
-          equity: _metric(result['final_equity']),
+          equity: equity,
+          equityCurve: result.containsKey('equity_curve')
+              ? _equityCurve(
+                  result['equity_curve'],
+                  start: window.start.millisecondsSinceEpoch,
+                  end: window.end.millisecondsSinceEpoch,
+                  timeframe: coverage.interval.inMilliseconds,
+                  finalEquity: equity,
+                )
+              : const [],
           netProfit: _metric(result['final_net_profit']),
           openProfit: _metric(result['final_open_profit']),
           maxDrawdown: _metric(result['max_drawdown'], nonNegative: true),
@@ -328,7 +382,9 @@ final class Preview34DeepBacktestDriver
         throw const PreviewDeepFailure(PreviewDeepFailureKind.cancelled);
       }
       if (error is PreviewDeepFailure) rethrow;
-      throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+      throw PreviewDeepFailure(error is TimeoutException
+          ? PreviewDeepFailureKind.deadline
+          : PreviewDeepFailureKind.engine);
     } finally {
       _running = false;
     }
@@ -338,7 +394,9 @@ final class Preview34DeepBacktestDriver
 /// Opt-in view over the already admitted archive, not a new mount or a
 /// strategy evaluated from the chart's limited price window.
 final class _VerifiedArchiveReplayDriver
-    implements Preview34VerifiedStrategyReplayDriver {
+    implements
+        Preview34VerifiedStrategyReplayDriver,
+        Preview34BoundedDeepReplayDriver {
   _VerifiedArchiveReplayDriver(this._owner, this.interval);
   final Preview34DeepBacktestDriver _owner;
   @override
@@ -354,6 +412,8 @@ final class _VerifiedArchiveReplayDriver
   @override
   int get durationMs => _owner.coverage.interval.inMilliseconds;
   @override
+  int get firstOpenUtcMs => _owner.coverage.firstUtc.millisecondsSinceEpoch;
+  @override
   int get sealedThroughMs {
     final approved = _owner.coverage.firstUtc.millisecondsSinceEpoch +
         _owner.coverage.maxRunBars * durationMs;
@@ -366,8 +426,10 @@ final class _VerifiedArchiveReplayDriver
       readVerified(closeUtcMs, persist: false);
 
   @override
-  Future<List<PineChartCandle>> readVerified(int closeUtcMs,
-      {required bool persist}) async {
+  Future<List<PineChartCandle>> readVerified(
+    int closeUtcMs, {
+    required bool persist,
+  }) async {
     final first = _owner.coverage.firstUtc.millisecondsSinceEpoch;
     final cursor = (closeUtcMs - first) ~/ durationMs;
     if (_closed ||
@@ -390,10 +452,12 @@ final class _VerifiedArchiveReplayDriver
           if (worker is! PreviewDeepReplayWorker) {
             throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
           }
-          return (worker as PreviewDeepReplayWorker).deepReplaySeek(scope,
-              source: _owner._script.source,
-              inputs: _owner._script.inputs,
-              persist: persist);
+          return (worker as PreviewDeepReplayWorker).deepReplaySeek(
+            scope,
+            source: _owner._script.source,
+            inputs: _owner._script.inputs,
+            persist: persist,
+          );
         },
         retire: (worker) => worker.dispose(),
         cancelled: cancellation.signal,
@@ -456,22 +520,31 @@ final class _VerifiedArchiveReplayDriver
         }
         double price(int index) =>
             double.parse(_metric(raw[index], nonNegative: true));
-        bars.add(PineChartCandle(
-          TradeCandle(price(2), price(3), price(4), price(5),
-              sourceVolume: price(6)),
-          raw[0] as int,
-          raw[1] as int,
-        ));
+        bars.add(
+          PineChartCandle(
+            TradeCandle(
+              price(2),
+              price(3),
+              price(4),
+              price(5),
+              sourceVolume: price(6),
+            ),
+            raw[0] as int,
+            raw[1] as int,
+          ),
+        );
       }
-      final verified = verifyPreview34DeepReplayPage(bars,
-          closeUtcMs: closeUtcMs,
-          durationMs: durationMs,
-          sealedThroughMs: sealedThroughMs);
+      final verified = verifyPreview34DeepReplayPage(
+        bars,
+        closeUtcMs: closeUtcMs,
+        durationMs: durationMs,
+        sealedThroughMs: sealedThroughMs,
+      );
       outcome = (
         cursor: cursor,
         anchor: anchor,
         checkpointSaved: saved,
-        equity: equity
+        equity: equity,
       );
       return verified;
     } finally {

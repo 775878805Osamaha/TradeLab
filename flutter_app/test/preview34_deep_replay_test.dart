@@ -11,6 +11,7 @@ import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart
 import 'package:tradelab_flutter/engineering_preview/preview34_closed_candles.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_deep_replay.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 
@@ -171,12 +172,19 @@ void main() {
     await tester.pump();
     expect(find.byType(PineWorkspaceChart), findsNothing);
     expect(driver.requests.last.$1, stop - step);
-    await tester.tap(find.byKey(const Key('preview34-deep-replay-cancel')));
+    final cancel = find.byKey(const Key('preview34-deep-replay-cancel'));
+    final cancelAction = tester.widget<PreviewAction>(cancel).onPressed!;
+    cancelAction();
+    cancelAction(); // duplicate delivery before rebuild is harmless
     await tester.pump();
+    final retry = find.byKey(const Key('preview34-deep-replay-retry'));
+    expect(tester.widget<PreviewAction>(retry).onPressed, isNull);
+    expect(find.text('Waiting for Replay to stop…'), findsOneWidget);
+    expect(driver.requests, hasLength(2));
     driver.requests.last.$2.complete([bar(stop - step)]);
     await tester.pumpAndSettle();
     expect(find.byType(PineWorkspaceChart), findsNothing);
-    await tester.tap(find.byKey(const Key('preview34-deep-replay-retry')));
+    await tester.tap(retry);
     await tester.pump();
     driver.requests.last.$2.complete([bar(stop - step)]);
     await tester.pumpAndSettle();
@@ -191,5 +199,85 @@ void main() {
     await tester.tap(find.byKey(const Key('preview34-deep-replay-exit')));
     await tester.pumpAndSettle();
     expect(driver.closed, 1);
+  });
+
+  testWidgets('playback serializes verified candles and stops at gaps',
+      (tester) async {
+    final driver = Driver();
+    await tester.binding.setSurfaceSize(const Size(320, 620));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+          body: Preview34DeepReplayPane(driver: driver, onExit: () {})),
+    ));
+    Finder by(String value) => find.byKey(ValueKey(value));
+    Future<void> tap(String value) => tester.tap(by(value));
+    await tap('preview34-deep-replay-date');
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        by('preview34-history-date-input'), '2026-12-13 13:20');
+    await tester.pumpAndSettle();
+    await tap('preview34-history-date-submit');
+    await tester.pumpAndSettle();
+    final first = stop - 3 * step;
+    expect(driver.requests.single.$1, first);
+    driver.requests.single.$2.complete([bar(first)]);
+    await tester.pumpAndSettle();
+    final chart = find.byType(PineWorkspaceChart);
+    final chartRect = tester.getRect(chart);
+    await tap('preview34-deep-replay-play');
+    await tester.pump(const Duration(milliseconds: 100));
+    await tap('preview34-deep-replay-play');
+    await tester.pump(const Duration(seconds: 2));
+    expect(driver.requests, hasLength(1));
+    await tap('preview34-deep-replay-speed');
+    await tap('preview34-deep-replay-speed');
+    await tap('preview34-deep-replay-play');
+    await tester.pump(const Duration(milliseconds: 249));
+    expect(driver.requests, hasLength(1));
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(driver.requests.last.$1, first + step);
+    await tester.pump(const Duration(seconds: 3));
+    expect(driver.requests, hasLength(2));
+    expect(tester.getRect(chart), chartRect);
+    expect(
+      tester
+          .widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+          .historicalCandles
+          .last
+          .closeUtcMs,
+      first,
+    );
+    driver.requests.last.$2.complete([bar(first + step)]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(driver.requests.last.$1, first + 2 * step);
+    driver.requests.last.$2.complete(const []);
+    await tester.pumpAndSettle();
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    expect(
+        find.text('Position could not be verified. No fallback candles shown.'),
+        findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    expect(driver.requests, hasLength(3));
+    await tap('preview34-deep-replay-retry');
+    await tester.pumpAndSettle();
+    expect(driver.requests.last.$1, first + 2 * step);
+    driver.requests.last.$2.complete([bar(first + 2 * step)]);
+    await tester.pumpAndSettle();
+    await tap('preview34-deep-replay-play');
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(driver.requests.last.$1, stop);
+    driver.requests.last.$2.complete([bar(stop)]);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 2));
+    expect(driver.requests.map((request) => request.$1),
+        [first, first + step, first + 2 * step, first + 2 * step, stop]);
+    expect(
+        tester
+            .widget<PreviewAction>(by('preview34-deep-replay-play'))
+            .onPressed,
+        isNull);
+    expect(tester.takeException(), isNull);
   });
 }

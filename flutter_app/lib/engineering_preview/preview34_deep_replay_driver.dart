@@ -16,6 +16,13 @@ abstract interface class Preview34DeepReplayDriver {
   void close();
 }
 
+/// A driver that knows the earliest candle in its admitted archive. The
+/// public HTTP driver does not guess a listing date or assert coverage.
+abstract interface class Preview34BoundedDeepReplayDriver
+    implements Preview34DeepReplayDriver {
+  int get firstOpenUtcMs;
+}
+
 /// A distinct signed-archive mode, never a proxy for the online price page.
 abstract interface class Preview34VerifiedStrategyReplayDriver
     implements Preview34DeepReplayDriver {

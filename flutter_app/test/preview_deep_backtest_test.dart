@@ -41,11 +41,12 @@ class _Driver implements PreviewDeepDriver {
     return result.future;
   }
 
-  void finish({int? bars}) => result.complete(
+  void finish({int? bars, PreviewDeepBrokerSummary? broker}) => result.complete(
         PreviewDeepReceipt(
           window: request,
           processed: bars ?? coverage.barsIn(request)!,
           sha256: 'a' * 64,
+          broker: broker,
         ),
       );
 }
@@ -95,6 +96,44 @@ void main() {
       ),
       throwsFormatException,
     );
+  });
+
+  testWidgets('only a verified result presents 100% and its equity plot',
+      (tester) async {
+    final driver = _Driver(mounted());
+    await pump(tester, driver: driver);
+    await tester.tap(k('deep-run'));
+    await tester.pumpAndSettle();
+    final count = driver.coverage.barsIn(driver.request)!;
+    driver.processed(count);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(k('deep-run-progress'), 180);
+    expect(find.text('Awaiting the final receipt'), findsOneWidget);
+    expect(k('deep-equity-curve'), findsNothing);
+    driver.finish(
+        broker: PreviewDeepBrokerSummary(
+      fills: 5,
+      closedTrades: 2,
+      equity: '103',
+      netProfit: '3',
+      openProfit: '0',
+      maxDrawdown: '1',
+      equityCurve: [
+        (openMs: driver.request.start.millisecondsSinceEpoch, equity: 100),
+        (
+          openMs: driver.request.end
+              .subtract(driver.coverage.interval)
+              .millisecondsSinceEpoch,
+          equity: 103
+        ),
+      ],
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('100%'), findsOneWidget);
+    await tester.scrollUntilVisible(k('deep-equity-curve'), 160);
+    expect(k('deep-equity-curve'), findsOneWidget);
+    expect(find.text('Samples from the completed run · UTC'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Strategy Tester opens honest no-archive route', (tester) async {

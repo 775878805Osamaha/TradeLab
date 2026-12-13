@@ -11,7 +11,8 @@ import 'preview34_ui.dart';
 export 'preview34_deep_replay_driver.dart';
 
 /// Keeps geometry and drawings attached to one series between UTC seeks.
-/// An older target blanks the previous chart before any I/O commits.
+/// A manual target hides the old frame before I/O; sequential playback may
+/// retain only the previously verified, strictly older frame until commit.
 final class Preview34DeepReplayPane extends StatefulWidget {
   const Preview34DeepReplayPane({
     super.key,
@@ -29,15 +30,81 @@ final class Preview34DeepReplayPane extends StatefulWidget {
 class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
   List<PineChartCandle> _rows = const [];
   int? _target;
+  ({int cursor, int? anchor, bool checkpointSaved, String equity})? _outcome;
   int _generation = 0;
   bool _busy = false, _failed = false, _visible = false, _choosing = false;
 
-  Future<void> _seek(int closeUtcMs, {bool persist = false}) async {
+  bool _retiring = false;
+  Timer? _playbackTimer;
+  bool _playing = false;
+  int _speed = 1;
+  static const _speeds = [1, 2, 4];
+
+  void _stopPlayback() {
+    _playbackTimer?.cancel();
+    _playbackTimer = null;
+    _playing = false;
+  }
+
+  void _schedulePlayback() {
+    _playbackTimer?.cancel();
+    _playbackTimer = null;
+    final position = _target;
+    final driver = widget.driver;
+    if (!_playing || _busy || !_visible || position == null) return;
+    final next = position + driver.durationMs;
+    if (next > driver.sealedThroughMs) {
+      setState(_stopPlayback);
+      return;
+    }
+    final generation = _generation;
+    _playbackTimer = Timer(Duration(milliseconds: 1000 ~/ _speed), () {
+      _playbackTimer = null;
+      if (!mounted ||
+          !_playing ||
+          _busy ||
+          generation != _generation ||
+          !identical(driver, widget.driver)) {
+        return;
+      }
+      // Schedule only after the previous verified seek has finished. Never
+      // skip ahead to make up for a slow read, failed page, or archive gap.
+      unawaited(_seek(next, fromPlayback: true));
+    });
+  }
+
+  void _togglePlayback() {
+    if (_playing) {
+      setState(_stopPlayback);
+      return;
+    }
+    setState(() => _playing = true);
+    _schedulePlayback();
+  }
+
+  void _changeSpeed() {
+    setState(
+      () => _speed = _speeds[(_speeds.indexOf(_speed) + 1) % _speeds.length],
+    );
+    _schedulePlayback();
+  }
+
+  Future<void> _seek(
+    int closeUtcMs, {
+    bool persist = false,
+    bool fromPlayback = false,
+  }) async {
+    if (_busy || _retiring) return;
     final driver = widget.driver;
     final stamp = ++_generation;
     driver.cancel();
     setState(() {
-      _visible = false;
+      if (!fromPlayback) _stopPlayback();
+      // A forward playback read can retain the last verified prefix. A
+      // manual seek may rewind, so it must hide those candles immediately.
+      if (!fromPlayback || !_visible || _rows.last.closeUtcMs >= closeUtcMs) {
+        _visible = false;
+      }
       _busy = true;
       _failed = false;
       _target = closeUtcMs;
@@ -59,37 +126,61 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
       }
       setState(() {
         _rows = rows;
+        _outcome = driver is Preview34VerifiedStrategyReplayDriver
+            ? driver.outcome
+            : null;
         _visible = true;
         _busy = false;
       });
+      _schedulePlayback();
     } catch (_) {
       if (mounted && stamp == _generation && identical(driver, widget.driver)) {
         setState(() {
+          _stopPlayback();
+          _visible = false;
           _busy = false;
           _failed = true;
         });
+      }
+    } finally {
+      if (mounted &&
+          _retiring &&
+          stamp + 1 == _generation &&
+          identical(driver, widget.driver)) {
+        setState(() => _retiring = false);
       }
     }
   }
 
   void _cancel() {
+    if (!_busy) return;
     _generation++;
     widget.driver.cancel();
     setState(() {
+      _stopPlayback();
+      _visible = false;
       _busy = false;
+      // The native worker may still hold the session until its outstanding
+      // call retires. Do not let a new seek race that disposal.
+      _retiring = true;
       _failed = false;
     });
   }
 
   Future<void> _pickDate() async {
-    if (_choosing) return;
+    if (_choosing || _busy || _retiring) return;
     final driver = widget.driver;
     final generation = _generation;
+    if (_playing) setState(_stopPlayback);
     _choosing = true;
     try {
       final target = await showPreview34HistoryJump(
         context,
         interval: driver.interval,
+        initialOpenUtcMs: _visible ? _rows.last.openUtcMs : null,
+        firstOpenUtcMs: driver is Preview34BoundedDeepReplayDriver
+            ? driver.firstOpenUtcMs
+            : null,
         clock: () => DateTime.fromMillisecondsSinceEpoch(
           driver.sealedThroughMs,
           isUtc: true,
@@ -111,16 +202,19 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.driver, widget.driver)) {
       _generation++;
+      _stopPlayback();
       oldWidget.driver.close();
       _rows = const [];
+      _outcome = null;
       _target = null;
-      _busy = _failed = _visible = false;
+      _retiring = _busy = _failed = _visible = false;
     }
   }
 
   @override
   void dispose() {
     _generation++;
+    _stopPlayback();
     widget.driver.close();
     super.dispose();
   }
@@ -132,9 +226,16 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
     final position = _target;
     final strategy =
         driver is Preview34VerifiedStrategyReplayDriver ? driver : null;
-    final verified = _visible ? strategy?.outcome : null;
+    final verified = _visible ? _outcome : null;
     final step = driver.durationMs;
-    final canStep = _visible && !_busy;
+    final firstOpen =
+        driver is Preview34BoundedDeepReplayDriver ? driver.firstOpenUtcMs : 0;
+    final canStep = _visible && !_busy && !_playing;
+    final canPlay = _visible &&
+        !_busy &&
+        position != null &&
+        position + step <= driver.sealedThroughMs;
+    final shownPosition = _visible ? _rows.last.closeUtcMs : position;
     return ColoredBox(
       color: Theme.of(context).colorScheme.surface,
       child: Column(
@@ -142,11 +243,15 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
           PreviewRow(
             title: strategy == null
                 ? l('Replay التاريخي · Binance', 'Historical Replay · Binance')
-                : l('Replay الاستراتيجية الموثّق',
-                    'Verified archive strategy Replay'),
+                : l(
+                    'Replay الاستراتيجية الموثّق',
+                    'Verified archive strategy Replay',
+                  ),
             subtitle: strategy == null
-                ? l('شموع Binance مغلقة فقط · دون نتائج استراتيجيات',
-                    'Closed Binance candles only · no strategy results')
+                ? l(
+                    'شموع Binance مغلقة فقط · دون نتائج استراتيجيات',
+                    'Closed Binance candles only · no strategy results',
+                  )
                 : strategy.strategyTitle,
             trailing: PreviewAction(
               key: const Key('preview34-deep-replay-exit'),
@@ -159,8 +264,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Keep a drawing-owning subtree mounted but not rendered,
-                // exposed to semantics, or interactive during a pending seek.
+                // Keep the drawing subtree mounted. Hide it if a seek can
+                // no longer display its previously verified causal prefix.
                 Offstage(
                   offstage: !_visible,
                   child: PineWorkspaceChart(
@@ -176,13 +281,20 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
                 if (!_visible)
                   Center(
                     child: Text(
-                      _busy
-                          ? l('التحقق من الشموع المغلقة…',
-                              'Verifying closed candles…')
-                          : _failed
-                              ? l('تعذر التحقق من الموضع. لم تُعرض شموع بديلة.',
-                                  'Position could not be verified. No fallback candles shown.')
-                              : l('اختر بداية UTC', 'Choose a UTC start'),
+                      _retiring
+                          ? l('بانتظار إغلاق طلب Replay…',
+                              'Waiting for Replay to stop…')
+                          : _busy
+                              ? l(
+                                  'التحقق من الشموع المغلقة…',
+                                  'Verifying closed candles…',
+                                )
+                              : _failed
+                                  ? l(
+                                      'تعذر التحقق من الموضع. لم تُعرض شموع بديلة.',
+                                      'Position could not be verified. No fallback candles shown.',
+                                    )
+                                  : l('اختر بداية UTC', 'Choose a UTC start'),
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -200,26 +312,28 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
                 key: const Key('preview34-strategy-replay-anchor'),
               ),
             ),
-          if (position != null)
+          if (shownPosition != null)
             Text(
-              '${DateTime.fromMillisecondsSinceEpoch(position, isUtc: true).toIso8601String().substring(0, 16).replaceFirst('T', ' ')} UTC',
+              '${DateTime.fromMillisecondsSinceEpoch(shownPosition, isUtc: true).toIso8601String().substring(0, 16).replaceFirst('T', ' ')} UTC',
               key: const Key('preview34-deep-replay-close'),
               textDirection: TextDirection.ltr,
             ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
+          LayoutBuilder(builder: (context, constraints) {
+            final controls = <Widget>[
               PreviewAction(
                 key: const Key('preview34-deep-replay-date'),
                 icon: Icons.calendar_today_outlined,
                 label: l('اختر تاريخ Replay', 'Choose Replay date'),
-                onPressed: _busy ? null : () => unawaited(_pickDate()),
+                onPressed:
+                    _busy || _retiring ? null : () => unawaited(_pickDate()),
               ),
               PreviewAction(
                 key: const Key('preview34-deep-replay-back'),
                 icon: Icons.skip_previous,
                 label: l('الشمعة السابقة', 'Previous candle'),
-                onPressed: canStep && position != null && position >= step * 2
+                onPressed: canStep &&
+                        position != null &&
+                        position >= firstOpen + step * 2
                     ? () => unawaited(_seek(position - step))
                     : null,
               ),
@@ -233,34 +347,68 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
                     ? () => unawaited(_seek(position + step))
                     : null,
               ),
-              if (strategy != null && _visible && position != null)
-                PreviewAction(
-                  key: const Key('preview34-strategy-replay-save'),
-                  icon: verified?.checkpointSaved == true
-                      ? Icons.check
-                      : Icons.save_outlined,
-                  label: l('احفظ نقطة Replay ضمن حدود التخزين',
-                      'Save Replay point within cache limits'),
-                  onPressed: verified?.checkpointSaved == true
-                      ? null
-                      : () => unawaited(_seek(position, persist: true)),
+              PreviewAction(
+                key: const Key('preview34-deep-replay-play'),
+                icon: _playing ? Icons.pause : Icons.play_arrow,
+                label: _playing
+                    ? l('إيقاف التشغيل مؤقتًا', 'Pause playback')
+                    : l('تشغيل Replay', 'Play Replay'),
+                onPressed: _playing || canPlay ? _togglePlayback : null,
+              ),
+              PreviewAction(
+                key: const Key('preview34-deep-replay-speed'),
+                label: l(
+                  'سرعة التشغيل $_speed×',
+                  'Playback speed $_speed×',
                 ),
-              if (_busy)
-                PreviewAction(
-                  key: const Key('preview34-deep-replay-cancel'),
-                  icon: Icons.close,
-                  label: l('إلغاء الانتقال', 'Cancel seek'),
-                  onPressed: _cancel,
-                )
-              else if (!_visible && position != null)
-                PreviewAction(
-                  key: const Key('preview34-deep-replay-retry'),
-                  icon: Icons.refresh,
-                  label: l('إعادة المحاولة', 'Retry seek'),
-                  onPressed: () => unawaited(_seek(position)),
-                ),
-            ],
-          ),
+                visibleLabel: '$_speed×',
+                showLabel: true,
+                onPressed: _changeSpeed,
+              ),
+            ];
+            final extra = _busy
+                ? PreviewAction(
+                    key: const Key('preview34-deep-replay-cancel'),
+                    icon: Icons.close,
+                    label: l('إلغاء الانتقال', 'Cancel seek'),
+                    onPressed: _cancel,
+                  )
+                : !_visible && position != null
+                    ? PreviewAction(
+                        key: const Key('preview34-deep-replay-retry'),
+                        icon: Icons.refresh,
+                        label: l('إعادة المحاولة', 'Retry seek'),
+                        onPressed:
+                            _retiring ? null : () => unawaited(_seek(position)),
+                      )
+                    : strategy != null && canStep && position != null
+                        ? PreviewAction(
+                            key: const Key('preview34-strategy-replay-save'),
+                            icon: verified?.checkpointSaved == true
+                                ? Icons.check
+                                : Icons.save_outlined,
+                            label: l(
+                              'احفظ نقطة Replay ضمن حدود التخزين',
+                              'Save Replay point within cache limits',
+                            ),
+                            onPressed: verified?.checkpointSaved == true
+                                ? null
+                                : () =>
+                                    unawaited(_seek(position, persist: true)),
+                          )
+                        : const SizedBox(width: 44, height: 44);
+            final narrow = constraints.maxWidth < 280;
+            return Column(mainAxisSize: MainAxisSize.min, children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  ...controls,
+                  if (!narrow) extra,
+                ],
+              ),
+              if (narrow) Center(child: extra),
+            ]);
+          }),
         ],
       ),
     );

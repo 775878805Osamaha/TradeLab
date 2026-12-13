@@ -61,6 +61,14 @@ class HistoryPage(NamedTuple):
     has_more: bool
 
 
+class LocalCoverage(NamedTuple):
+    expected_slots: int
+    stored_rows: int
+    unstored_slots: int
+    gap_ranges: int
+    gap_preview: tuple[tuple[int,int], ...]
+
+
 class IngestResult(NamedTuple):
     inserted: int
     duplicate: int

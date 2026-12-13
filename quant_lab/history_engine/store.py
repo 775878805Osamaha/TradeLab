@@ -3,7 +3,7 @@
 Only verified callers may ingest edition bytes. SHA-256 pins detect changed
 editions and corrupt stored partitions; they do not authenticate a provider.
 """
-from contextlib import closing
+from contextlib import closing, contextmanager
 from hashlib import sha256 as digest
 import json
 from itertools import chain, islice
@@ -25,7 +25,7 @@ PARTITION_BYTES = 64 * 1024
 MAX_MS = 253402300799999  # last representable UTC millisecond in year 9999
 APP_ID = 0x544C4831
 from .schema import (
-    Candle, HistoryError, HistoryPage, IngestResult, SeriesKey, SHA, EDITION,
+    Candle, HistoryError, HistoryPage, IngestResult, LocalCoverage, SeriesKey, SHA, EDITION,
     _bound, _row, require, update_row_digest,
 )
 
@@ -104,6 +104,44 @@ class HistoryStore:
             self._conn.close()
             raise
 
+    @contextmanager
+    def atomic_archive(self):
+        """Publish one provider partition without exposing an incomplete prefix.
+
+        Keep the existing SQLite page cap and DELETE journal. No second store,
+        unbounded staging table, or in-memory materialization is required.
+        The caller must verify provider bytes before taking this writer lock.
+        """
+        db = self._conn
+        require(not db.in_transaction, "history_nested_archive")
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            yield
+            db.execute("COMMIT")
+        except BaseException:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+
+    @contextmanager
+    def _write(self):
+        db = self._conn
+        if not db.in_transaction:
+            with self.atomic_archive():
+                yield
+            return
+        # Roll back a failed individual write even if its caller catches it.
+        # SQLITE_FULL can roll back the outer transaction automatically.
+        db.execute("SAVEPOINT history_batch")
+        try:
+            yield
+            db.execute("RELEASE history_batch")
+        except BaseException:
+            if db.in_transaction:
+                db.execute("ROLLBACK TO history_batch")
+                db.execute("RELEASE history_batch")
+            raise
+
     def __enter__(self):
         return self
 
@@ -172,6 +210,38 @@ class HistoryStore:
         ordered = tuple(reversed(rows[:limit]))
         return HistoryPage(ordered,ordered[0].open_ms if more else None,more)
 
+    def coverage(self,key,*,start_ms,end_ms,gap_limit=PAGE_ROWS):
+        """Report indexed local coverage, never infer an exchange-wide outage.
+
+        Exact counts include every absent slot. Return only a bounded preview
+        of gap ranges, so sparse multi-year windows do not allocate per bar.
+        A gap may be unmounted, unvalidated, or genuinely absent upstream.
+        """
+        require(type(key) is SeriesKey,"history_key")
+        first,end = map(_bound,(start_ms,end_ms))
+        frame = key.timeframe_ms
+        require(first is not None and end is not None and first < end
+                and first % frame == end % frame == 0,"history_coverage_range")
+        require(type(gap_limit) is int and 1 <= gap_limit <= PAGE_ROWS,
+                "history_page_limit")
+        next_open = first
+        observed = gap_ranges = 0
+        gaps = []
+        def gap(start,stop):
+            nonlocal gap_ranges
+            if stop > start:
+                gap_ranges += 1
+                if len(gaps) < gap_limit:
+                    gaps.append((start,stop))
+        with closing(self._rows(key,first,end)) as rows:
+            for row in rows:
+                gap(next_open,row.open_ms)
+                next_open = row.end_ms
+                observed += 1
+        gap(next_open,end)
+        expected = (end-first)//frame
+        return LocalCoverage(expected,observed,expected-observed,gap_ranges,tuple(gaps))
+
     def _neighbor(self,key,start,end,reverse=False):
         with closing(self._rows(key,start,end,reverse=reverse)) as it:
             return next(it,None)
@@ -209,8 +279,7 @@ class HistoryStore:
         identity = (*key.identity(),provenance_id)
         expected = (first_open_ms,end_ms,row_count,row_sha256)
         db = self._conn
-        db.execute("BEGIN IMMEDIATE")
-        try:
+        with self._write():
             pinned = db.execute("SELECT sha FROM editions WHERE "+WHERE+" AND logical_id=?",identity).fetchone()
             require(pinned is not None and pinned[0] == sha256,"history_edition_missing_or_changed")
             completed = db.execute("SELECT first_open,end,rows,row_sha FROM completed_parts WHERE "
@@ -219,11 +288,6 @@ class HistoryStore:
             self._verify_part(key,*expected)
             if completed is None:
                 db.execute("INSERT INTO completed_parts VALUES(?,?,?,?,?,?,?,?,?)",(*identity,*expected))
-            db.execute("COMMIT")
-        except BaseException:
-            if db.in_transaction:
-                db.execute("ROLLBACK")
-            raise
 
     def part_digest(self,key,provenance_id):
         """Return the pinned source digest only for verified, complete coverage."""
@@ -250,8 +314,7 @@ class HistoryStore:
         require(end-start <= 10000*frame,"history_ingest_span")
         db = self._conn
         identity = key.identity()
-        db.execute("BEGIN IMMEDIATE")
-        try:
+        with self._write():
             old = db.execute("SELECT sha FROM editions WHERE "+WHERE+" AND logical_id=?",
                              (*identity,provenance_id)).fetchone()
             require(old is None or old[0] == sha256,"history_edition_changed")
@@ -294,9 +357,4 @@ class HistoryStore:
                         if len(gaps) < PAGE_ROWS:
                             gaps.append((prev.end_ms,row.open_ms))
                     prev = row
-            db.execute("COMMIT")
             return IngestResult(inserted,len(incoming)-inserted,gap_count,tuple(gaps))
-        except BaseException:
-            if db.in_transaction:
-                db.execute("ROLLBACK")
-            raise

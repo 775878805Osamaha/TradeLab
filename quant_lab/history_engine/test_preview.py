@@ -1,12 +1,16 @@
 """No archives or Android hardware: exercise the actual worker protocol and broker."""
 from contextlib import contextmanager
+from copy import deepcopy
+from decimal import Decimal
 from hashlib import sha256
 from tempfile import TemporaryDirectory
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from history_engine.backtest import BacktestScope, run_backtest
+from history_engine.backtest import (BacktestError, BacktestScope, MAX_EQUITY_SAMPLES,
+                                     _HistoricalLedger, run_backtest)
+from pine_strategy import Fill
 from history_engine.preview import PreviewHistory
 from runtime_probe.contract import MAX_ROWS, to_wire
 from runtime_probe.android_preview_replay import PreviewReplayProtocol
@@ -101,8 +105,63 @@ class TestDeepBacktestProtocol(unittest.TestCase):
         self.assertEqual(got["receipt"]["final_equity"], to_wire(expected.final_equity))
         self.assertEqual(got["receipt"]["closed_trades"], expected.closed_trades)
         self.assertGreater(expected.closed_trades, 0)
+        curve = got["receipt"]["equity_curve"]
+        self.assertEqual(len(curve), MAX_EQUITY_SAMPLES)
+        self.assertEqual([item["open_ms"] for item in curve],
+                         [i*619//255*FRAME for i in range(MAX_EQUITY_SAMPLES)])
+        self.assertEqual(curve[-1]["equity"], got["receipt"]["final_equity"])
         self.assertEqual(lease.consumed, 620)
         self.assertTrue(lease.closed)
+
+    def test_one_bar_curve_and_no_leak_of_partial_samples(self):
+        p = self.protocol(TestLease(1))
+        one = self.run_request(p, 1)
+        self.assertTrue(one["ok"], one)
+        receipt = one["receipt"]
+        self.assertEqual(receipt["equity_curve"], [{"open_ms": 0, "equity": receipt["final_equity"]}])
+
+        out = []
+        short = [tuple(candles(12))]
+        with self.assertRaisesRegex(BacktestError, "incomplete"):
+            run_backtest(SOURCE, BacktestScope("binance","BTCUSDT",FRAME,0,14*FRAME,
+                                              14*FRAME,MAX_ROWS), short, collect_equity=out)
+        self.assertEqual(out, [])
+
+    def test_compact_ledger_matches_legacy_through_multiple_blocks(self):
+        n = 2600
+        actual = self.run_request(self.protocol(TestLease(n)), n)
+        self.assertTrue(actual["ok"], actual)
+        expected = run_backtest(SOURCE, BacktestScope("binance","BTCUSDT",FRAME,0,n*FRAME,
+                                                     n*FRAME,MAX_ROWS,"0.01"), (candles(n),), inputs={})
+        receipt = actual["receipt"]
+        self.assertGreater(expected.closed_trades, 128)
+        self.assertGreater(expected.fills, 256)
+        self.assertEqual(receipt["sha256"], expected.strategy_sha256)
+        self.assertEqual(receipt["market_sha256"], expected.market_sha256)
+        self.assertEqual(receipt["final_equity"], to_wire(expected.final_equity))
+
+    def test_copy_on_write_ledger_detaches_suffix_and_rejects_mutable_rows(self):
+        fill = lambda i: Fill(str(i), "entry", i, i, "close", "long", Decimal(1), Decimal(10), Decimal(0))
+        expected = [fill(i) for i in range(195)]
+        original = _HistoricalLedger(Fill)
+        original.extend(expected)
+        candidate = deepcopy(original)
+        self.assertIs(candidate._blocks, original._blocks)
+        self.assertIs(candidate._tail, original._tail)
+        for n in (194, 192, 191, 130, 128, 127, 64, 63, 0):
+            with self.subTest(n=n):
+                del candidate[n:]
+                self.assertEqual(list(candidate), expected[:n])
+                self.assertEqual(list(reversed(candidate)), expected[:n][::-1])
+                self.assertEqual(candidate[-7:], expected[:n][-7:])
+                self.assertEqual(list(original), expected)
+        candidate.append(fill(900))
+        self.assertEqual(candidate[0].order_id, "900")
+        invalid = fill(1000)
+        object.__setattr__(invalid, "order_id", [])
+        with self.assertRaisesRegex(BacktestError, "mutable"):
+            candidate.append(invalid)
+        self.assertEqual(len(candidate), 1)
 
     def test_rejects_100001_before_opening_data_and_stale_generation(self):
         lease = TestLease(MAX_ROWS+1)
@@ -125,6 +184,7 @@ class TestDeepBacktestProtocol(unittest.TestCase):
             result = self.run_request(self.protocol(lease, wall=1))
         self.assertFalse(result["ok"])
         self.assertNotIn("receipt",result)
+        self.assertEqual(result["error"]["message"], "history worker time budget exceeded")
         self.assertEqual(lease.consumed, 256)
         self.assertTrue(lease.closed)
 

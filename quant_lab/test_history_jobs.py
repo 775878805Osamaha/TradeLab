@@ -45,7 +45,7 @@ class HistoryJobsTest(unittest.TestCase):
         yield SimpleNamespace(key=key, sha256=PIN, row_count=len(self.rows),
                               iter_rows=lambda **_: iter(self.rows))
 
-    def test_cancel_then_resume_reverifies_partial_and_skips_only_finished(self):
+    def test_cancel_rolls_back_partial_then_reverifies_before_resuming(self):
         original = self.store.ingest
         ingested = 0
         def record(*args, **kwargs):
@@ -59,15 +59,25 @@ class HistoryJobsTest(unittest.TestCase):
                                   downloader=self.download, cancelled=lambda: ingested >= 256)
         self.assertEqual(ingested, 256)
         self.assertIsNone(self.store.part_digest(self.key, self.network[0]))
+        self.assertEqual(tuple(self.store.iter_rows(self.key)), ())
         receipt = sync_binance_archives(self.store, self.key, ["2025-01"], downloader=self.download)
         self.assertEqual(receipt.newly_verified_rows, 600)
-        self.assertEqual(ingested, 600)  # Already hashed overlap wasn't duplicated.
+        self.assertEqual(ingested, 856)  # File verification restarted; failed prefix was invisible.
         resumed = sync_binance_archives(self.store, self.key, ["2025-01"], downloader=self.download)
         self.assertEqual(resumed.resumed, receipt.published)
         self.assertEqual(len(self.network), 2)
         with self.assertRaisesRegex(ValueError, "edition"):
             sync_binance_archives(self.store, self.key, ["2025-01"], downloader=self.download,
                                   pins={"2025-01": "b" * 64})
+
+    def test_altered_receipt_cannot_publish_any_uncommitted_rows(self):
+        @contextmanager
+        def damaged(key, **_):
+            yield SimpleNamespace(key=key, sha256=PIN, row_count=len(self.rows)+1,
+                                  iter_rows=lambda **_: iter(self.rows))
+        with self.assertRaisesRegex(ValueError, "archive row receipt"):
+            sync_binance_archives(self.store, self.key, ["2025-01"], downloader=damaged)
+        self.assertEqual(tuple(self.store.iter_rows(self.key)), ())
 
     def test_runs_verified_range_and_keeps_broker_across_paged_rows(self):
         sync_binance_archives(self.store, self.key, ["2025-01"], downloader=self.download)

@@ -131,11 +131,12 @@ def audit_daily_replacement(store, series, month, *, rejected_month_sha256, dail
                         close()
                 stage.seek(0)
                 rows = (Candle(*json.loads(line)) for line in stage)
-                while batch := tuple(islice(rows,WRITE_BATCH)):
+                with store.atomic_archive():
+                    while batch := tuple(islice(rows,WRITE_BATCH)):
+                        _check(cancelled)
+                        store.ingest(series,batch,provenance_id=part_id,sha256=fingerprint,allow_gaps=True)
                     _check(cancelled)
-                    store.ingest(series,batch,provenance_id=part_id,sha256=fingerprint,allow_gaps=True)
-                _check(cancelled)
-                store.complete_part(series,part_id,fingerprint,first_open_ms=first,end_ms=end,
-                                    row_count=count,row_sha256=digest)
+                    store.complete_part(series,part_id,fingerprint,first_open_ms=first,end_ms=end,
+                                        row_count=count,row_sha256=digest)
     return DailyReplacementReceipt(series.identity(),month.period,rejected_month_sha256,
                                    len(keys),count,digest,fingerprint,publish)

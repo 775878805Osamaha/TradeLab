@@ -14,7 +14,7 @@ import re
 
 from runtime_probe.contract import MAX_ROWS, MAX_SOURCE, require, to_wire
 
-from .backtest import BacktestCancelled, BacktestScope, run_backtest
+from .backtest import BacktestCancelled, BacktestDeadline, BacktestScope, run_backtest
 
 _IDENTITY = {"provider", "venue", "symbol", "timeframe_ms"}
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
@@ -92,12 +92,16 @@ class PreviewHistory:
     def execute(self, command, request, *, cancelled=None):
         start_time = monotonic()
 
-        def expired():
-            return monotonic() - start_time >= self.wall_budget_seconds or (cancelled is not None and cancelled())
+        def interrupted():
+            if cancelled is not None and cancelled():
+                return True
+            if monotonic() - start_time >= self.wall_budget_seconds:
+                raise BacktestDeadline("history worker time budget exceeded")
+            return False
 
         def check():
-            if expired():
-                raise BacktestCancelled("history worker deadline or cancellation; no result")
+            if interrupted():
+                raise BacktestCancelled("history worker cancelled; no result")
 
         check()
         scope = request["scope"]
@@ -140,8 +144,10 @@ class PreviewHistory:
                             break
                         yield page
 
+                equity = []
                 try:
-                    receipt = run_backtest(source, bound, pages(), inputs=inputs, cancelled=expired)
+                    receipt = run_backtest(source, bound, pages(), inputs=inputs, cancelled=interrupted,
+                                           collect_equity=equity, compact_ledger=True)
                 finally:
                     close = getattr(rows, "close", None)
                     if close is not None:
@@ -149,6 +155,7 @@ class PreviewHistory:
                 summary = asdict(receipt)
                 del summary["scope"]
                 summary["processed"] = summary.pop("bars")
+                summary["equity_curve"] = [{"open_ms": opened, "equity": value} for opened, value in equity]
                 summary["sha256"] = summary.pop("strategy_sha256")
                 result = {"receipt": identity | to_wire(summary) | {
                     "start_ms": start, "end_ms": end, "archive_sha256": self.archive_sha256}}

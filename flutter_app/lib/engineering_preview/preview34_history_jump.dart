@@ -14,21 +14,34 @@ Future<Preview34HistoryTarget?> showPreview34HistoryJump(
   BuildContext context, {
   required String interval,
   DateTime Function()? clock,
+  int? firstOpenUtcMs,
+  int? initialOpenUtcMs,
 }) {
   return showPreviewPanel<Preview34HistoryTarget>(
     context,
     previewLabel(context, 'الانتقال إلى تاريخ UTC', 'Go to UTC date'),
-    _Preview34HistoryDateForm(interval: interval, now: clock ?? DateTime.now),
+    _Preview34HistoryDateForm(
+      interval: interval,
+      now: clock ?? DateTime.now,
+      firstOpenUtcMs: firstOpenUtcMs,
+      initialOpenUtcMs: initialOpenUtcMs,
+    ),
     compact: true,
     fitContent: true,
   );
 }
 
 class _Preview34HistoryDateForm extends StatefulWidget {
-  const _Preview34HistoryDateForm({required this.interval, required this.now});
+  const _Preview34HistoryDateForm({
+    required this.interval,
+    required this.now,
+    this.firstOpenUtcMs,
+    this.initialOpenUtcMs,
+  });
 
   final String interval;
   final DateTime Function() now;
+  final int? firstOpenUtcMs, initialOpenUtcMs;
 
   @override
   State<_Preview34HistoryDateForm> createState() =>
@@ -41,6 +54,24 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
   final _hours = TextEditingController();
   final _minutes = TextEditingController();
   String? _timeError;
+
+  bool _covered(Preview34HistoryTarget? target) =>
+      target != null && target.openUtcMs >= (widget.firstOpenUtcMs ?? 0);
+
+  Preview34HistoryTarget? _parse(String value) => Preview34HistoryTarget.parse(
+        value,
+        interval: widget.interval,
+        nowUtc: widget.now(),
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    final opening = widget.initialOpenUtcMs;
+    if (opening == null) return;
+    final draft = preview34HistoryUtcMinute(opening);
+    if (_covered(_parse(draft))) _input.text = draft;
+  }
 
   void _setDraft(String value) {
     _input.value = TextEditingValue(
@@ -82,11 +113,15 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
   Future<void> _chooseDate() async {
     final latest = _latest();
     if (latest == null) return;
+    final first = widget.firstOpenUtcMs;
+    final earliest = first == null
+        ? DateTime.utc(1971)
+        : DateTime.fromMillisecondsSinceEpoch(first, isUtc: true);
     final draft = _draft() ?? latest;
     final chosen = await showPreviewPanel<DateTime>(
       context,
       previewLabel(context, 'اختيار التاريخ · UTC', 'Choose date · UTC'),
-      _Preview34DateCalendar(draft: draft, latest: latest),
+      _Preview34DateCalendar(draft: draft, earliest: earliest, latest: latest),
       compact: true,
       fitContent: true,
     );
@@ -94,15 +129,10 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
     final sameTime = DateTime.utc(
         chosen.year, chosen.month, chosen.day, draft.hour, draft.minute);
     final value = preview34HistoryUtcMinute(sameTime.millisecondsSinceEpoch);
-    final valid = Preview34HistoryTarget.parse(
-          value,
-          interval: widget.interval,
-          nowUtc: widget.now(),
-        ) !=
-        null;
-    _setDraft(valid
+    final fallback = chosen.isBefore(earliest) ? earliest : chosen;
+    _setDraft(_covered(_parse(value))
         ? value
-        : preview34HistoryUtcMinute(chosen.millisecondsSinceEpoch));
+        : preview34HistoryUtcMinute(fallback.millisecondsSinceEpoch));
   }
 
   Future<void> _chooseTime() async {
@@ -123,17 +153,16 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
               '$date ${_hours.text.trim().padLeft(2, '0')}:${_minutes.text.trim().padLeft(2, '0')}';
           if (_hours.text.trim().isEmpty ||
               _minutes.text.trim().isEmpty ||
-              Preview34HistoryTarget.parse(value,
-                      interval: widget.interval, nowUtc: widget.now()) ==
-                  null) {
+              !_covered(_parse(value))) {
             refresh(() => _timeError = label(
                   'أدخل وقتًا صالحًا لشمعة مغلقة.',
                   'Enter a valid time for a closed candle.',
                 ));
             return;
           }
-          if (ModalRoute.of(panel)?.isCurrent == true)
+          if (ModalRoute.of(panel)?.isCurrent == true) {
             Navigator.pop(panel, value);
+          }
         }
 
         Widget digits(TextEditingController controller, String name, Key key) =>
@@ -192,7 +221,7 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
       nowUtc: widget.now(),
       daysAgo: days,
     );
-    if (value == null) return;
+    if (value == null || !_covered(_parse(value))) return;
     FocusScope.of(context).unfocus();
     _setDraft(value);
   }
@@ -204,7 +233,7 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
       interval: widget.interval,
       nowUtc: widget.now(),
     );
-    if (target == null) {
+    if (target == null || !_covered(target)) {
       setState(() {});
       return;
     }
@@ -219,21 +248,27 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
       interval: widget.interval,
       nowUtc: widget.now(),
     );
-    final selected = validation.target;
+    final selected = _covered(validation.target) ? validation.target : null;
     final palette = PreviewPalette.of(context);
     String label(String ar, String en) => previewLabel(context, ar, en);
-    final guidance = switch (validation.issue) {
-      Preview34HistoryInputIssue.format => label(
-          'استخدم الصيغة المبينة. الوقت اختياري وبتوقيت UTC.',
-          'Use the format shown. Time is optional and in UTC.'),
-      Preview34HistoryInputIssue.calendar => label(
-          'هذا التاريخ أو الوقت غير صالح.', 'This date or time is not valid.'),
-      Preview34HistoryInputIssue.openOrFuture =>
-        label('هذه الشمعة لم تُغلق بعد.', 'This candle has not closed yet.'),
-      Preview34HistoryInputIssue.unsupported => label(
-          'هذا الإطار الزمني غير مدعوم.', 'This timeframe is not supported.'),
-      _ => label('الوقت اختياري وبتوقيت UTC.', 'Time is optional and in UTC.'),
-    };
+    final guidance = validation.target != null && selected == null
+        ? label('هذا الموضع أقدم من بداية الأرشيف المعتمد.',
+            'This position is before the admitted archive.')
+        : switch (validation.issue) {
+            Preview34HistoryInputIssue.format => label(
+                'استخدم الصيغة المبينة. الوقت اختياري وبتوقيت UTC.',
+                'Use the format shown. Time is optional and in UTC.'),
+            Preview34HistoryInputIssue.calendar => label(
+                'هذا التاريخ أو الوقت غير صالح.',
+                'This date or time is not valid.'),
+            Preview34HistoryInputIssue.openOrFuture => label(
+                'هذه الشمعة لم تُغلق بعد.', 'This candle has not closed yet.'),
+            Preview34HistoryInputIssue.unsupported => label(
+                'هذا الإطار الزمني غير مدعوم.',
+                'This timeframe is not supported.'),
+            _ => label(
+                'الوقت اختياري وبتوقيت UTC.', 'Time is optional and in UTC.'),
+          };
 
     Widget preset(int days, String name) => IntrinsicWidth(
           child: PreviewAction(
@@ -246,7 +281,11 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
                   daysAgo: days,
                 ) ==
                 _input.text,
-            onPressed: preview34Timeframes.containsKey(widget.interval)
+            onPressed: _covered(_parse(preview34HistoryPreset(
+                        interval: widget.interval,
+                        nowUtc: widget.now(),
+                        daysAgo: days) ??
+                    ''))
                 ? () => _selectPreset(days)
                 : null,
           ),
@@ -331,9 +370,13 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
 }
 
 class _Preview34DateCalendar extends StatefulWidget {
-  const _Preview34DateCalendar({required this.draft, required this.latest});
+  const _Preview34DateCalendar({
+    required this.draft,
+    required this.earliest,
+    required this.latest,
+  });
 
-  final DateTime draft, latest;
+  final DateTime draft, earliest, latest;
 
   @override
   State<_Preview34DateCalendar> createState() => _Preview34DateCalendarState();
@@ -341,13 +384,29 @@ class _Preview34DateCalendar extends StatefulWidget {
 
 class _Preview34DateCalendarState extends State<_Preview34DateCalendar> {
   late DateTime _month;
+  late int _yearWindowEnd;
+  int? _pickingYear;
+  bool _yearMode = false;
+  static const _yearPage = 12;
+
+  DateTime get _earliestMonth =>
+      DateTime.utc(widget.earliest.year, widget.earliest.month);
+  DateTime get _latestMonth =>
+      DateTime.utc(widget.latest.year, widget.latest.month);
+
+  bool _inRange(DateTime month) =>
+      !month.isBefore(_earliestMonth) && !month.isAfter(_latestMonth);
 
   @override
   void initState() {
     super.initState();
-    final initial =
-        widget.draft.isAfter(widget.latest) ? widget.latest : widget.draft;
+    final initial = widget.draft.isAfter(widget.latest)
+        ? widget.latest
+        : widget.draft.isBefore(widget.earliest)
+            ? widget.earliest
+            : widget.draft;
     _month = DateTime.utc(initial.year, initial.month);
+    _yearWindowEnd = widget.latest.year;
   }
 
   @override
@@ -358,7 +417,7 @@ class _Preview34DateCalendarState extends State<_Preview34DateCalendar> {
     final rows = <Widget>[];
     final start = (current.weekday % 7 - local.firstDayOfWeekIndex + 7) % 7;
     final count = DateTime.utc(current.year, current.month + 1, 0).day;
-    final latestMonth = DateTime.utc(widget.latest.year, widget.latest.month);
+    if (_yearMode) return _yearMonthPicker(context, local);
     Widget change(int months, String ar, String en, String visible) {
       final target = DateTime.utc(current.year, current.month + months);
       return PreviewAction(
@@ -366,9 +425,8 @@ class _Preview34DateCalendarState extends State<_Preview34DateCalendar> {
         label: previewLabel(context, ar, en),
         visibleLabel: visible,
         showLabel: true,
-        onPressed: target.year > 1970 && !target.isAfter(latestMonth)
-            ? () => setState(() => _month = target)
-            : null,
+        onPressed:
+            _inRange(target) ? () => setState(() => _month = target) : null,
       );
     }
 
@@ -396,9 +454,20 @@ class _Preview34DateCalendarState extends State<_Preview34DateCalendar> {
           Expanded(
               child: Semantics(
             liveRegion: true,
-            child: Text(local.formatMonthYear(current),
-                key: const Key('preview34-calendar-month-label'),
-                textAlign: TextAlign.center),
+            child: PreviewAction(
+              key: const Key('preview34-calendar-month-label'),
+              label: previewLabel(
+                  context, 'اختيار الشهر والسنة', 'Choose month and year'),
+              visibleLabel: local.formatMonthYear(current),
+              showLabel: true,
+              onPressed: () => setState(() {
+                _yearMode = true;
+                _pickingYear = null;
+                final span = widget.latest.year - current.year;
+                _yearWindowEnd =
+                    widget.latest.year - span ~/ _yearPage * _yearPage;
+              }),
+            ),
           )),
           change(1, 'الشهر التالي', 'Next month',
               Directionality.of(context) == TextDirection.rtl ? '‹' : '›'),
@@ -414,9 +483,95 @@ class _Preview34DateCalendarState extends State<_Preview34DateCalendar> {
     );
   }
 
+  Widget _yearMonthPicker(BuildContext context, MaterialLocalizations local) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final start = _yearWindowEnd - _yearPage + 1;
+    final year = _pickingYear;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(10, 0, 10, 8),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Row(children: [
+          PreviewAction(
+            key: const Key('preview34-calendar-older-years'),
+            label: l('سنوات أقدم', 'Earlier years'),
+            icon: Icons.keyboard_arrow_left,
+            onPressed: year == null && start > widget.earliest.year
+                ? () => setState(() => _yearWindowEnd -= _yearPage)
+                : null,
+          ),
+          Expanded(
+              child: PreviewAction(
+            key: const Key('preview34-calendar-picker-back'),
+            label: year == null
+                ? l('العودة للأيام', 'Back to days')
+                : l('اختيار سنة أخرى', 'Choose another year'),
+            visibleLabel: year == null
+                ? l('السنة', 'Year')
+                : local.formatYear(DateTime.utc(year)),
+            showLabel: true,
+            onPressed: () => setState(() {
+              if (year == null) _yearMode = false;
+              _pickingYear = null;
+            }),
+          )),
+          PreviewAction(
+            key: const Key('preview34-calendar-newer-years'),
+            label: l('سنوات أحدث', 'Later years'),
+            icon: Icons.keyboard_arrow_right,
+            onPressed: year == null && _yearWindowEnd < widget.latest.year
+                ? () => setState(() => _yearWindowEnd += _yearPage)
+                : null,
+          ),
+        ]),
+        for (var row = 0; row < 4; row++)
+          Row(children: [
+            for (var column = 0; column < 3; column++)
+              Expanded(
+                child: year == null
+                    ? _yearChoice(context, local, start + row * 3 + column)
+                    : _monthChoice(context, local, year, 1 + row * 3 + column),
+              ),
+          ]),
+      ]),
+    );
+  }
+
+  Widget _yearChoice(
+      BuildContext context, MaterialLocalizations local, int year) {
+    final caption = local.formatYear(DateTime.utc(year));
+    return PreviewAction(
+      key: ValueKey('preview34-calendar-year-$year'),
+      label: caption,
+      showLabel: true,
+      onPressed: year >= widget.earliest.year && year <= widget.latest.year
+          ? () => setState(() => _pickingYear = year)
+          : null,
+    );
+  }
+
+  Widget _monthChoice(
+      BuildContext context, MaterialLocalizations local, int year, int month) {
+    final date = DateTime.utc(year, month);
+    return PreviewAction(
+      key: ValueKey('preview34-calendar-pick-month-$month'),
+      label: local.formatMonthYear(date),
+      visibleLabel: local.formatDecimal(month),
+      showLabel: true,
+      onPressed: _inRange(date)
+          ? () => setState(() {
+                _month = date;
+                _pickingYear = null;
+                _yearMode = false;
+              })
+          : null,
+    );
+  }
+
   Widget day(int number, int count, MaterialLocalizations local) {
     if (number < 1 || number > count) return const SizedBox(height: 44);
     final date = DateTime.utc(_month.year, _month.month, number);
+    final earliestDay = DateTime.utc(
+        widget.earliest.year, widget.earliest.month, widget.earliest.day);
     final selected = date.year == widget.draft.year &&
         date.month == widget.draft.month &&
         date.day == widget.draft.day;
@@ -428,11 +583,12 @@ class _Preview34DateCalendarState extends State<_Preview34DateCalendar> {
       showLabel: true,
       selected: selected,
       horizontalPadding: 0,
-      onPressed: date.isAfter(widget.latest)
+      onPressed: date.isBefore(earliestDay) || date.isAfter(widget.latest)
           ? null
           : () {
-              if (ModalRoute.of(context)?.isCurrent == true)
+              if (ModalRoute.of(context)?.isCurrent == true) {
                 Navigator.pop(context, date);
+              }
             },
     );
   }

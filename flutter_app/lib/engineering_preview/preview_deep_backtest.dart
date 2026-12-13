@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -63,6 +64,8 @@ final class PreviewDeepCoverage {
     final stride = interval.inMilliseconds;
     if (!window.start.isUtc ||
         !window.end.isUtc ||
+        window.start.microsecond != 0 ||
+        window.end.microsecond != 0 ||
         start < 0 ||
         window.end.isAfter(endUtc) ||
         end <= start ||
@@ -126,7 +129,7 @@ DateTime? previewDeepUtcDay(String raw) {
       : null;
 }
 
-enum PreviewDeepFailureKind { budget, coverage, cancelled, engine }
+enum PreviewDeepFailureKind { budget, deadline, coverage, cancelled, engine }
 
 final class PreviewDeepFailure implements Exception {
   const PreviewDeepFailure(this.kind);
@@ -158,11 +161,15 @@ final class PreviewDeepBrokerSummary {
     required this.netProfit,
     required this.openProfit,
     required this.maxDrawdown,
+    this.equityCurve = const [],
   });
 
   final int fills, closedTrades;
   final String equity, netProfit, openProfit, maxDrawdown;
+  final List<PreviewDeepEquityPoint> equityCurve;
 }
+
+typedef PreviewDeepEquityPoint = ({int openMs, double equity});
 
 final class PreviewDeepCancellation {
   final _requested = Completer<void>();
@@ -238,6 +245,7 @@ enum _Run {
   complete,
   cancelled,
   budget,
+  deadline,
   coverage,
   failed,
 }
@@ -399,6 +407,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
           ? _Run.failed
           : switch (error.kind) {
               PreviewDeepFailureKind.budget => _Run.budget,
+              PreviewDeepFailureKind.deadline => _Run.deadline,
               PreviewDeepFailureKind.coverage => _Run.coverage,
               PreviewDeepFailureKind.cancelled => _Run.cancelled,
               PreviewDeepFailureKind.engine => _Run.failed,
@@ -485,6 +494,10 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
           'توقّف عند حد الموارد، ولم يُنشر تقرير',
           'Resource budget exceeded; no report published',
         ),
+      _Run.deadline => l(
+          'انتهت مهلة التشغيل، ولم يُنشر تقرير',
+          'Run deadline exceeded; no report published',
+        ),
       _Run.coverage => l(
           'فشلت تغطية البيانات، ولم يُنشر تقرير',
           'Coverage rejected; no report published',
@@ -550,25 +563,32 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         case final PreviewDeepArchiveReplaySource replay)
                       PreviewRow(
                         key: const Key('deep-archive-strategy-replay'),
-                        title: l('Replay الاستراتيجية من الأرشيف',
-                            'Replay strategy from archive'),
-                        subtitle: l('محاكاة من بداية الأرشيف أو نقطة موثّقة',
-                            'Simulation from archive start or a verified checkpoint'),
+                        title: l(
+                          'Replay الاستراتيجية من الأرشيف',
+                          'Replay strategy from archive',
+                        ),
+                        subtitle: l(
+                          'محاكاة من بداية الأرشيف أو نقطة موثّقة',
+                          'Simulation from archive start or a verified checkpoint',
+                        ),
                         onTap: _busy
                             ? null
                             : () {
                                 final driver = replay.createSealedReplay();
                                 if (driver == null) return;
-                                Navigator.of(context)
-                                    .push<void>(PageRouteBuilder<void>(
-                                  pageBuilder: (page, _, __) => Scaffold(
-                                    body: SafeArea(
+                                Navigator.of(context).push<void>(
+                                  PageRouteBuilder<void>(
+                                    pageBuilder: (page, _, __) => Scaffold(
+                                      body: SafeArea(
                                         child: Preview34DeepReplayPane(
-                                      driver: driver,
-                                      onExit: () => Navigator.of(page).pop(),
-                                    )),
+                                          driver: driver,
+                                          onExit: () =>
+                                              Navigator.of(page).pop(),
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ));
+                                );
                               },
                       ),
                     const SizedBox(height: 6),
@@ -661,13 +681,18 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         ),
                       ),
                     if (status != null) ...[
-                      PreviewRow(
-                        key: const ValueKey('deep-run-status'),
-                        title: status,
-                        subtitle: _observedProgress
-                            ? '${l('المعالَج', 'Processed')}: $_processed / $_target'
-                            : l('لم يُرسل العامل عدادًا موثّقًا بعد.',
-                                'No verified count reported by the worker yet.'),
+                      Semantics(
+                        liveRegion: true,
+                        child: PreviewRow(
+                          key: const ValueKey('deep-run-status'),
+                          title: status,
+                          subtitle: _observedProgress
+                              ? '${l('المعالَج', 'Processed')}: $_processed / $_target'
+                              : l(
+                                  'لم يُرسل العامل عدادًا موثّقًا بعد.',
+                                  'No verified count reported by the worker yet.',
+                                ),
+                        ),
                       ),
                       PreviewRow(
                         key: const ValueKey('deep-run-time'),
@@ -678,14 +703,20 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         PreviewRow(
                           key: const ValueKey('deep-run-progress'),
                           title: l('نسبة الشموع المعالَجة', 'Processed share'),
-                          subtitle:
-                              '${(_processed * 100 ~/ _target).clamp(0, 100)}%',
+                          subtitle: _state == _Run.complete
+                              ? '100%'
+                              : _processed == _target
+                                  ? l('بانتظار النتيجة النهائية',
+                                      'Awaiting the final receipt')
+                                  : '${_processed * 100 ~/ _target}%',
                         ),
                     ],
                     if (_receipt?.broker case final broker?) ...[
                       PreviewHeading(
                         title: l('نتائج المحاكاة', 'Simulation results'),
                       ),
+                      if (broker.equityCurve.isNotEmpty)
+                        _EquityCurve(points: broker.equityCurve),
                       for (final (label, value) in [
                         (
                           l('الصفقات المغلقة', 'Closed trades'),
@@ -763,4 +794,140 @@ class _DateRange extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// Only completed worker samples can enter the result view. Their timestamps,
+/// not their list offsets, place them on the time axis.
+class _EquityCurve extends StatelessWidget {
+  const _EquityCurve({required this.points});
+
+  final List<PreviewDeepEquityPoint> points;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = PreviewPalette.of(context);
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    String day(int ms) => DateTime.fromMillisecondsSinceEpoch(
+          ms,
+          isUtc: true,
+        ).toIso8601String().substring(0, 10);
+    final title = l('منحنى رصيد المحاكاة', 'Simulated equity curve');
+    final detail = l(
+      'عينات من التشغيل المكتمل · UTC',
+      'Samples from the completed run · UTC',
+    );
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 14, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PreviewHeading(title: title),
+          const SizedBox(height: 4),
+          Text(detail, style: TextStyle(color: colors.muted, fontSize: 12)),
+          const SizedBox(height: 8),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Column(
+              children: [
+                Semantics(
+                  image: true,
+                  label: '$title · $detail',
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 112,
+                    child: CustomPaint(
+                      key: const Key('deep-equity-curve'),
+                      painter: _EquityPainter(
+                        points,
+                        colors.accent,
+                        colors.line,
+                      ),
+                    ),
+                  ),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      day(points.first.openMs),
+                      key: const Key('deep-equity-first'),
+                      style: TextStyle(color: colors.muted, fontSize: 11),
+                    ),
+                    if (points.last.openMs != points.first.openMs)
+                      Text(
+                        day(points.last.openMs),
+                        key: const Key('deep-equity-last'),
+                        style: TextStyle(color: colors.muted, fontSize: 11),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EquityPainter extends CustomPainter {
+  const _EquityPainter(this.points, this.ink, this.grid);
+  final List<PreviewDeepEquityPoint> points;
+  final Color ink, grid;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.width <= 12 || size.height <= 12) return;
+    final rect = Rect.fromLTWH(6, 6, size.width - 12, size.height - 12);
+    final guide = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
+    for (var line = 0; line < 3; line++) {
+      final y = rect.top + rect.height * line / 2;
+      canvas.drawLine(Offset(rect.left, y), Offset(rect.right, y), guide);
+    }
+    var min = points.first.equity;
+    var max = min;
+    var norm = 1.0;
+    for (final point in points) {
+      min = math.min(min, point.equity);
+      max = math.max(max, point.equity);
+      norm = math.max(norm, point.equity.abs());
+    }
+    final spread = max / norm - min / norm;
+    final first = points.first.openMs;
+    final span = points.last.openMs - first;
+    Offset at(PreviewDeepEquityPoint point) => Offset(
+          span == 0
+              ? rect.center.dx
+              : rect.left + rect.width * (point.openMs - first) / span,
+          spread == 0
+              ? rect.center.dy
+              : rect.bottom -
+                  rect.height * ((point.equity / norm - min / norm) / spread),
+        );
+    final pen = Paint()
+      ..color = ink
+      ..strokeWidth = 1.5
+      ..isAntiAlias = true;
+    final last = at(points.last);
+    if (points.length > 1) {
+      final start = at(points.first);
+      final path = Path()..moveTo(start.dx, start.dy);
+      for (final point in points.skip(1)) {
+        final next = at(point);
+        path.lineTo(next.dx, next.dy);
+      }
+      pen.style = PaintingStyle.stroke;
+      canvas.drawPath(path, pen);
+    }
+    pen.style = PaintingStyle.fill;
+    canvas.drawCircle(last, 2.5, pen);
+  }
+
+  @override
+  bool shouldRepaint(_EquityPainter oldDelegate) =>
+      !identical(points, oldDelegate.points) ||
+      ink != oldDelegate.ink ||
+      grid != oldDelegate.grid;
 }

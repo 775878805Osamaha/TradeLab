@@ -146,6 +146,100 @@ class _Worker implements PreviewDeepHistoryWorker, PreviewDeepReplayWorker {
 }
 
 void main() {
+  test('a transport deadline is not a user cancellation', () async {
+    final pending = Completer<Map<String, Object?>>();
+    final mount = _Worker();
+    final run = _Worker(terminal: pending.future);
+    var acquired = 0;
+    final driver = (await Preview34DeepBacktestDriver.discover(
+      spotSymbol: 'BTCUSDT',
+      timeframeMs: _frame,
+      script: _script,
+      worker: () async => acquired++ == 0 ? mount : run,
+      cancellation: PreviewDeepCancellation(),
+      current: () => true,
+    ))!;
+    final result = driver.run(
+      _window,
+      cancellation: PreviewDeepCancellation(),
+      onProcessed: (_) => fail('timeout reported progress'),
+    );
+    final checked = expectLater(
+        result,
+        throwsA(isA<PreviewDeepFailure>()
+            .having((e) => e.kind, 'kind', PreviewDeepFailureKind.deadline)));
+    await Future<void>.delayed(Duration.zero);
+    pending.completeError(TimeoutException('internal'));
+    await checked;
+    expect(run.disposals, 1);
+  });
+
+  test('qualifies complete bounded equity samples only', () async {
+    Future<PreviewDeepReceipt> evaluate(Object? curve) async {
+      final raw = _receipt();
+      (raw['receipt']! as Map<String, Object?>)['equity_curve'] = curve;
+      final mount = _Worker();
+      final run = _Worker(terminal: Future.value(raw));
+      var acquired = 0;
+      final driver = (await Preview34DeepBacktestDriver.discover(
+        spotSymbol: 'BTCUSDT',
+        timeframeMs: _frame,
+        script: _script,
+        worker: () async => acquired++ == 0 ? mount : run,
+        cancellation: PreviewDeepCancellation(),
+        current: () => true,
+      ))!;
+      return driver.run(
+        _window,
+        cancellation: PreviewDeepCancellation(),
+        onProcessed: (_) {},
+      );
+    }
+
+    final points = [
+      {'open_ms': 0, 'equity': '100.01'},
+      {'open_ms': _frame * 2, 'equity': '100.02'},
+    ];
+    final confirmed = await evaluate(points);
+    expect(confirmed.broker!.equityCurve, [
+      (openMs: 0, equity: 100.01),
+      (openMs: _frame * 2, equity: 100.02),
+    ]);
+    expect(() => confirmed.broker!.equityCurve.clear(), throwsUnsupportedError);
+    for (final bad in [
+      null,
+      [],
+      [points.first],
+      [points.last],
+      [points.last, points.first],
+      [points.first, points.first, points.last],
+      [
+        points.first,
+        {'open_ms': 2, 'equity': '100.02'},
+        points.last
+      ],
+      [
+        points.first,
+        points.last,
+        {'open_ms': _end, 'equity': '100.02'}
+      ],
+      [
+        points.first,
+        {'open_ms': _frame * 2, 'equity': '100.020'}
+      ],
+      [
+        {'open_ms': 0, 'equity': '1e1000'},
+        points.last
+      ],
+      List.filled(257, points.first),
+    ]) {
+      await expectLater(
+          evaluate(bad),
+          throwsA(isA<PreviewDeepFailure>()
+              .having((e) => e.kind, 'kind', PreviewDeepFailureKind.engine)));
+    }
+  });
+
   test(
       'strategy replay uses the mounted scope, explicit persist and verified broker point',
       () async {

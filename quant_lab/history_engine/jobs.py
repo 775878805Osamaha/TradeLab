@@ -37,9 +37,9 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
     """Resume at immutable provider partition boundaries.
 
     The journal is the same verified store. Killing the worker mid-part never
-    marks that part complete. The next run re-verifies that part from the
-    source and resumes by replaying idempotent exact-overlap insertions. No
-    Range-resuming unauthenticated temporary bytes or mixing providers.
+    leaves that part visible. The next run re-verifies that part from the
+    source; exact overlaps with already admitted editions stay idempotent.
+    No Range-resuming unauthenticated temporary bytes or mixing providers.
     """
     if key.provider != "binance" or key.venue != "spot":
         raise ValueError("Binance archive cannot populate another source")
@@ -75,25 +75,26 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
             count = 0
             first = end = None
             checksum = sha256()
-            while True:
+            with store.atomic_archive():
+                while True:
+                    _check(cancelled)
+                    batch = tuple(Candle(*row) for row in islice(cursor, WRITE_BATCH))
+                    if not batch:
+                        break
+                    _check(cancelled)
+                    if first is None:
+                        first = batch[0].open_ms
+                    end = batch[-1].end_ms
+                    for row in batch:
+                        update_row_digest(checksum, row)
+                    store.ingest(key, batch, provenance_id=part_id,
+                                 sha256=archive.sha256, allow_gaps=True)
+                    count += len(batch)
+                if not count or archive.row_count != count:
+                    raise ValueError("archive row receipt does not match persisted stream")
                 _check(cancelled)
-                batch = tuple(Candle(*row) for row in islice(cursor, WRITE_BATCH))
-                if not batch:
-                    break
-                _check(cancelled)
-                if first is None:
-                    first = batch[0].open_ms
-                end = batch[-1].end_ms
-                for row in batch:
-                    update_row_digest(checksum, row)
-                store.ingest(key, batch, provenance_id=part_id,
-                             sha256=archive.sha256, allow_gaps=True)
-                count += len(batch)
-            if not count or archive.row_count != count:
-                raise ValueError("archive row receipt does not match persisted stream")
-            _check(cancelled)
-            store.complete_part(key, part_id, archive.sha256, first_open_ms=first,
-                                end_ms=end, row_count=count, row_sha256=checksum.hexdigest())
+                store.complete_part(key, part_id, archive.sha256, first_open_ms=first,
+                                    end_ms=end, row_count=count, row_sha256=checksum.hexdigest())
             processed += count
             published.append(part_id)
     return ArchiveJobReceipt(tuple(published), tuple(resumed), processed)

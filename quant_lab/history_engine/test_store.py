@@ -1,6 +1,8 @@
 import contextlib
 from hashlib import sha256
 from pathlib import Path
+import subprocess
+import sys
 import sqlite3
 from tempfile import TemporaryDirectory
 from unittest import TestCase
@@ -150,3 +152,59 @@ class HistoryStoreTests(TestCase):
             db.execute("DELETE FROM partitions WHERE bucket=1")
         with self.assertRaisesRegex(HistoryError,"coverage_changed"):
             self.store.part_digest(KEY,"monthly")
+
+
+    def test_coverage_has_exact_counts_and_bounded_preview_across_internal_and_edge_gaps(self):
+        for i in (2,3,6,8):
+            self.add(i,i+1,allow_gaps=True)
+        r = self.store.coverage(KEY,start_ms=0,end_ms=10*STEP,gap_limit=2)
+        self.assertEqual(r[:4],(10,4,6,4))
+        self.assertEqual(r.gap_preview,((0,2*STEP),(4*STEP,6*STEP)))
+        self.assertEqual(self.store.coverage(KEY,start_ms=3*STEP,end_ms=4*STEP)[:4],(1,1,0,0))
+        self.assertEqual(self.store.coverage(KEY,start_ms=50*STEP,end_ms=70*STEP)[:4],(20,0,20,1))
+        with self.assertRaisesRegex(HistoryError,"coverage_range"):
+            self.store.coverage(KEY,start_ms=1,end_ms=10*STEP)
+        with self.assertRaisesRegex(HistoryError,"page_limit"):
+            self.store.coverage(KEY,start_ms=0,end_ms=10*STEP,gap_limit=129)
+
+    def test_archive_transaction_only_exposes_committed_history_to_other_readers(self):
+        self.add(0,9)
+        with HistoryStore(self.path) as reader:
+            with self.store.atomic_archive():
+                self.add(9,100)
+                self.add(100,256)
+                self.assertEqual(len(tuple(self.store.iter_rows(KEY))),256)
+                self.assertEqual(tuple(reader.iter_rows(KEY)),tuple(rows(0,9)))
+            self.assertEqual(len(tuple(reader.iter_rows(KEY))),256)
+
+    def test_failed_inner_batch_does_not_poison_prior_archive_rows(self):
+        self.add(128,150,"seed")
+        with self.store.atomic_archive():
+            self.add(110,120,"archive",allow_gaps=True)
+            bad = (*rows(120,128),next(rows(128,129))._replace(volume="2"))
+            with self.assertRaisesRegex(HistoryError,"conflicting_candle"):
+                self.store.ingest(KEY,bad,provenance_id="conflict",sha256=pin("bad"))
+        self.assertEqual(tuple(self.store.iter_rows(KEY)),(*rows(110,120),*rows(128,150)))
+
+
+    def test_killed_writer_never_leaves_visible_archive_prefix(self):
+        self.add(0,9)
+        child = """
+import os, sys
+from history_engine.store import Candle, HistoryStore, SeriesKey
+with HistoryStore(sys.argv[1]) as store:
+    frame = 60000
+    key = SeriesKey("binance", "BTCUSDT", frame)
+    with store.atomic_archive():
+        for lo, hi in ((9,128), (128,500)):
+            rows = (Candle(i*frame,(i+1)*frame,"100","110","90","105","1")
+                    for i in range(lo,hi))
+            store.ingest(key,rows,provenance_id="interrupted",sha256="a"*64)
+        os._exit(71)
+"""
+        result = subprocess.run([sys.executable, "-c", child, str(self.path)],
+                                capture_output=True, timeout=10, check=False)
+        self.assertEqual(result.returncode,71,result.stderr.decode())
+        self.assertEqual(tuple(self.store.iter_rows(KEY)),tuple(rows(0,9)))
+        self.assertIsNone(self.store.part_digest(KEY,"interrupted"))
+        self.add(9,10,"interrupted")

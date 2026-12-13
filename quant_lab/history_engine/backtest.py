@@ -1,16 +1,94 @@
 """Source-only closed history backtest. Not a Preview transport or data importer."""
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass
 from decimal import Decimal
 from hashlib import sha256
 import json
+from operator import index
 import re
 
 from pine_runtime import Bar, PineRuntime, number, valid_bar
+from pine_strategy import ClosedTrade, Fill
 
 MAX_PARTITION_ROWS = 4096
+MAX_EQUITY_SAMPLES = 256
+_LEDGER_BLOCK = 64
+_LEDGER_SCALARS = frozenset((str, int, bool, Decimal, type(None)))
+
+
+class _HistoricalLedger(Sequence):
+    """Copy-on-write append ledger for a private, synchronous historical run.
+
+    A broker clones its state at each bar before evaluating anything. The fills
+    and closed trades remain deeply immutable; share complete frozen blocks
+    between clones, never mutable container state. Index/slice order and
+    transactional suffix deletion follow list semantics. This representation
+    is not exported to a script, checkpoint, authenticated wire or Replay.
+    """
+
+    __slots__ = ("_row_type", "_blocks", "_tail")
+
+    def __init__(self, row_type, blocks=(), tail=()):
+        self._row_type = row_type
+        self._blocks = blocks
+        self._tail = tail
+
+    def __len__(self):
+        return len(self._blocks) * _LEDGER_BLOCK + len(self._tail)
+
+    def __iter__(self):
+        for block in self._blocks:
+            yield from block
+        yield from self._tail
+
+    def __reversed__(self):
+        yield from reversed(self._tail)
+        for block in reversed(self._blocks):
+            yield from reversed(block)
+
+    def __getitem__(self, key):
+        if isinstance(key, slice):
+            return [self[i] for i in range(*key.indices(len(self)))]
+        i = index(key)
+        if i < 0:
+            i += len(self)
+        if not 0 <= i < len(self):
+            raise IndexError("historical ledger index out of range")
+        block, offset = divmod(i, _LEDGER_BLOCK)
+        return self._blocks[block][offset] if block < len(self._blocks) else self._tail[offset]
+
+    def __delitem__(self, key):
+        if type(key) is not slice or key.stop is not None or key.step is not None:
+            raise TypeError("historical transaction can only delete a ledger suffix")
+        start, _, _ = key.indices(len(self))
+        full, tail = divmod(start, _LEDGER_BLOCK)
+        if full == len(self._blocks):
+            self._tail = self._tail[:tail]
+        else:
+            self._tail = self._blocks[full][:tail]
+            self._blocks = self._blocks[:full]
+
+    def __deepcopy__(self, memo):
+        clone = type(self)(self._row_type, self._blocks, self._tail)
+        memo[id(self)] = clone
+        return clone
+
+    def append(self, row):
+        if type(row) is not self._row_type or not _LEDGER_SCALARS.issuperset(map(type, vars(row).values())):
+            raise BacktestError("unexpected mutable historical ledger row")
+        tail = self._tail + (row,)
+        if len(tail) == _LEDGER_BLOCK:
+            self._blocks += (tail,)
+            self._tail = ()
+        else:
+            self._tail = tail
+
+    def extend(self, rows):
+        for row in rows:
+            self.append(row)
+
 _DECIMAL = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?\Z")
 
 
@@ -19,6 +97,10 @@ class BacktestError(ValueError):
 
 
 class BacktestCancelled(BacktestError):
+    pass
+
+
+class BacktestDeadline(BacktestError):
     pass
 
 
@@ -123,14 +205,21 @@ def _bar(row, expected_open, period):
 
 def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterable[tuple]],
                  *, inputs: Mapping | None = None,
-                 cancelled: Callable[[], bool] | None = None) -> BacktestReceipt:
+                 cancelled: Callable[[], bool] | None = None,
+                 collect_equity: list[tuple[int, Decimal]] | None = None,
+                 compact_ledger: bool = False) -> BacktestReceipt:
     """Run legacy Pine semantics once across ascending partitions.
 
     Consumes no future candle ahead of the current evaluation. The agreed
     range gives Pine its only real last-bar flag. No per-page output or
     reusable runtime escapes on cancellation, data error, or resource failure.
     Provider/source authorization and trust in the immutable feed's provenance
-    belong to the owner of this adapter, not to this pure evaluator.
+    belong to the owner of this adapter, not to this pure evaluator. If an
+    empty output list is supplied, it receives at most 256 uniformly spaced
+    equity samples only after evaluation succeeds. Transport admission and
+    archive re-verification still precede publication by the caller. The
+    history worker may use a chunked ledger for copy-on-write broker steps;
+    the caller must not export the worker-local broker to a checkpoint.
     """
     def check_cancel():
         if cancelled is not None and cancelled():
@@ -138,6 +227,11 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
 
     check_cancel()
     expected = scope.expected_bars()
+    if collect_equity is not None and (type(collect_equity) is not list or collect_equity):
+        raise BacktestError("expected empty equity output list")
+    samples = [] if collect_equity is not None else None
+    sample_count = min(expected, MAX_EQUITY_SAMPLES)
+    next_sample = 0
     frozen_inputs = None if inputs is None else dict(inputs)
     input_hash = sha256()
     _digest(input_hash, frozen_inputs)
@@ -152,6 +246,9 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                           audit_strategy=True)
     if runtime.broker is None:
         raise BacktestError("Deep Backtesting requires a strategy")
+    if compact_ledger:
+        runtime.broker._fills = _HistoricalLedger(Fill)
+        runtime.broker._closed = _HistoricalLedger(ClosedTrade)
     markets, results = sha256(b"historical-candle-v1\n"), sha256(b"pine-strategy-v1\n")
     _digest(markets, (scope.provider, scope.symbol, scope.timeframe_ms))
     count = fills = 0
@@ -191,6 +288,10 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
             snapshot = statement.post_fill
             _digest(markets, row)
             _digest(results, (output.bar_index, output.plots, statement))
+            if samples is not None and count == next_sample:
+                samples.append((row[0], snapshot.equity))
+                if len(samples) < sample_count:
+                    next_sample = len(samples) * (expected - 1) // (sample_count - 1)
             count += 1
             fills += len(snapshot.fills)
             peak = max(peak, snapshot.equity)
@@ -200,7 +301,10 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
     check_cancel()
     if count != expected:
         raise BacktestError("incomplete closed history coverage")
-    return BacktestReceipt(scope, count, sha256(source.encode("utf-8")).hexdigest(),
+    receipt = BacktestReceipt(scope, count, sha256(source.encode("utf-8")).hexdigest(),
                            input_hash.hexdigest(), markets.hexdigest(), results.hexdigest(),
                            fills, snapshot.closed_count, snapshot.equity, snapshot.netprofit,
                            snapshot.openprofit, drawdown)
+    if samples is not None:
+        collect_equity.extend(samples)
+    return receipt
