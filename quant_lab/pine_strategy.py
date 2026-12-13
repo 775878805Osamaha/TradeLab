@@ -265,6 +265,18 @@ class PineBroker:
     def closed_trades(self):
         return tuple(self._closed)
 
+    @property
+    def closed_trade_count(self):
+        return len(self._closed)
+
+    def count_closed_by_profit(self, *, winning):
+        # Use the private ledger directly; the public tuple is for callers
+        # who need an immutable snapshot of all rows.
+        ledger = self._closed if type(self) is PineBroker else self.closed_trades
+        if winning:
+            return sum(trade.net_profit > 0 for trade in ledger)
+        return sum(trade.net_profit < 0 for trade in ledger)
+
     def open_trade_at(self, index):
         """Immutable per-entry observation; never expose the mutable lot."""
         if type(index) is not int or not 0 <= index < self.open_trade_count:
@@ -313,11 +325,18 @@ class PineBroker:
                 or type(fills_from) is not int or not 0 <= fills_from <= len(self._fills)):
             raise PineBrokerError("invalid strategy snapshot cursor")
         p = self._position
-        state = None if p is None else OpenTradeState(p.id, p.bar, p.direction*p.quantity,
-                                                       p.price, p.entry_fee, self.openprofit)
-        return BrokerSnapshot(len(self._closed), state, self.netprofit, self.openprofit, self.equity,
-                              tuple(self._closed[closed_from:]), tuple(self._fills[fills_from:]),
-                              self.pending_orders,self.margin_state,self._bar_margin_events)
+        # One Decimal valuation for the whole receipt. Keep custom broker
+        # overrides on the original observation path.
+        pnl = self.openprofit if type(self) is PineBroker else None
+        state = None if p is None else OpenTradeState(
+            p.id, p.bar, p.direction*p.quantity, p.price, p.entry_fee,
+            self.openprofit if pnl is None else pnl)
+        return BrokerSnapshot(
+            len(self._closed), state, self.netprofit,
+            self.openprofit if pnl is None else pnl,
+            self.equity if pnl is None else self.config.initial_capital + self.netprofit + pnl,
+            tuple(self._closed[closed_from:]), tuple(self._fills[fills_from:]),
+            self.pending_orders,self.margin_state,self._bar_margin_events)
 
     def _margin_state(self, mark):
         p=self._position

@@ -518,26 +518,48 @@ final class Preview34LiveCandles {
       // loader stalls and fails to honor its own cancellation.
       _arm(generation, joinDeadline);
       final joinClock = Stopwatch()..start();
-      var ledger = Preview34LiveLedger(
-        pair,
-        verifiedClosed ?? await loadSnapshot(),
-      );
-      if (!_owns(generation)) return;
-      _reconcileSnapshot(ledger);
-      final stopUpgrade = Completer<void>();
-      _pendingUpgrade = stopUpgrade;
-      final open = openSocket;
-      final socket = await (open == null
-          ? openPreview34LiveSocket(pair, cancel: stopUpgrade.future)
-          : open(pair));
-      if (!_owns(generation)) {
-        await _quietClose(socket);
-        return;
+      late Preview34LiveLedger ledger;
+      // Start the public REST verification and the exact WebSocket upgrade
+      // together. Install the socket listener as soon as the transport exists,
+      // but discard pre-verification packets without buffering or parsing them.
+      void Function(Object?)? ingest;
+      Future<void> attachTransport() async {
+        final stopUpgrade = Completer<void>();
+        _pendingUpgrade = stopUpgrade;
+        final open = openSocket;
+        final socket = await (open == null
+            ? openPreview34LiveSocket(pair, cancel: stopUpgrade.future)
+            : open(pair));
+        if (!_owns(generation)) {
+          await _quietClose(socket);
+          return;
+        }
+        _pendingUpgrade = null;
+        stopUpgrade.complete();
+        _socket = socket;
+        _subscription = socket.messages.listen(
+          (event) => ingest?.call(event),
+          onError: (Object _) => _expired(generation),
+          onDone: () => _expired(generation),
+        );
       }
-      _pendingUpgrade = null;
-      stopUpgrade.complete();
+
+      Future<void> verifySnapshot() async {
+        final candidate = Preview34LiveLedger(
+          pair,
+          verifiedClosed ?? await loadSnapshot(),
+        );
+        if (!_owns(generation)) return;
+        _reconcileSnapshot(candidate);
+        ledger = candidate;
+      }
+
+      await Future.wait<void>([
+        verifySnapshot(),
+        attachTransport(),
+      ], eagerError: true);
+      if (!_owns(generation)) return;
       _joining = false;
-      _socket = socket;
       _confirmed = ledger.closed;
       _emit(Preview34LiveStatus.awaitingTick, closed: ledger.closed);
       if (!_owns(generation)) return;
@@ -616,14 +638,15 @@ final class Preview34LiveCandles {
         }
       }
 
-      _subscription = socket.messages.listen((event) {
+      ingest = (event) {
         if (!_owns(generation) || reanchorPending) return;
         try {
           final now = _clock().millisecondsSinceEpoch;
           final tick = Preview34LiveTick.decode(event, pair, now);
           if (tick == null) return;
           final next = ledger.closed.last.timestamp + pair.durationMs;
-          if (!acceptedTick && !reanchorAttempted &&
+          if (!acceptedTick &&
+              !reanchorAttempted &&
               tick.bar.timestamp == next + pair.durationMs) {
             unawaited(reanchor(next));
             return;
@@ -632,9 +655,7 @@ final class Preview34LiveCandles {
         } on Object {
           _expired(generation);
         }
-      },
-          onError: (Object _) => _expired(generation),
-          onDone: () => _expired(generation));
+      };
     } on Object {
       _expired(generation);
     }

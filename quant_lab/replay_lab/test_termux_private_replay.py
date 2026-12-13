@@ -98,6 +98,17 @@ class PrivateTermuxDeckTest(unittest.TestCase):
                 for segment in (init, seek):
                     self.assertEqual(sum(row["wall_ns"] for row in segment["phases"].values()) +
                                      segment["unassigned_wall_ns"], segment["wall_ns"])
+                variance = launcher._cold(opts, variance=True)
+                seek = variance["diagnostics"]["unindexed_seek"]
+                windows = seek["step_windows"]
+                self.assertEqual(len(windows), 12)
+                self.assertEqual([w["after_bar"] for w in windows],
+                                 list(range(500, 6001, 500)))
+                self.assertTrue(all(w["bars"] == 500 for w in windows))
+                self.assertTrue(all(w["off_cpu_ns"] == max(0, w["wall_ns"] - w["thread_cpu_ns"])
+                                    for w in windows))
+                self.assertLessEqual(sum(w["thread_cpu_ns"] for w in windows), seek["thread_cpu_ns"])
+                self.assertTrue(variance["oracle_match"])
                 self.assertFalse(opts.store.exists())
                 oracle["expected"]["6000"] = "0" * 64
                 oracle_path.write_text(json.dumps(oracle))

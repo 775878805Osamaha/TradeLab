@@ -144,10 +144,24 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
                   ),
                 Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 4),
-                  child: PreviewSearch(
-                    label: l('ابحث عن رمز أو سوق', 'Search symbol or venue'),
-                    onChanged: (value) => setState(() => _query = value),
-                    onSubmitted: _submit,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: PreviewSearch(
+                          label:
+                              l('ابحث عن رمز أو سوق', 'Search symbol or venue'),
+                          onChanged: (value) => setState(() => _query = value),
+                          onSubmitted: _submit,
+                        ),
+                      ),
+                      if (!showHeading)
+                        PreviewAction(
+                          key: const Key('preview34-symbol-compact-close'),
+                          label: l('إغلاق', 'Close'),
+                          icon: Icons.close,
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                    ],
                   ),
                 ),
                 if (showCategories)
@@ -249,52 +263,103 @@ class _SymbolResultState extends State<_SymbolResult> {
                 ? BoxDecoration(border: Border.all(color: p.accent))
                 : null,
             child: LayoutBuilder(
-              builder: (context, bounds) => PreviewRow(
-                title: symbol.code,
-                titleDirection: TextDirection.ltr,
-                subtitle: name,
-                trailing: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: bounds.maxWidth * .45),
-                  child: Padding(
-                    padding: const EdgeInsetsDirectional.only(end: 14),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Flexible(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                venue,
-                                textDirection: TextDirection.ltr,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: p.ink,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
+              builder: (context, bounds) {
+                final scale = MediaQuery.textScalerOf(context).scale(11) / 11;
+                // Keep identity and venue available on elevated text sizes
+                // instead of letting the subtitle and provider compete.
+                final stacked = bounds.maxWidth < 240 * scale;
+                final venueStyle = TextStyle(
+                  color: p.ink,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                );
+                final kindStyle = TextStyle(color: p.muted, fontSize: 10);
+                final identity = Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      symbol.code,
+                      textDirection: TextDirection.ltr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: p.ink,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      name,
+                      maxLines: stacked ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: p.muted, fontSize: 12),
+                    ),
+                    if (stacked) ...[
+                      const SizedBox(height: 3),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 2,
+                        children: [
+                          Text(venue,
+                              textDirection: TextDirection.ltr,
+                              style: venueStyle),
+                          Text(kind, style: kindStyle),
+                        ],
+                      ),
+                    ],
+                  ],
+                );
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: p.line)),
+                  ),
+                  child: ConstrainedBox(
+                    key: ValueKey(stacked
+                        ? 'preview34-symbol-stacked-${symbol.code}'
+                        : 'preview34-symbol-inline-${symbol.code}'),
+                    constraints: const BoxConstraints(minHeight: 52),
+                    child: Padding(
+                      padding:
+                          const EdgeInsetsDirectional.fromSTEB(14, 6, 12, 6),
+                      child: Row(
+                        children: [
+                          Expanded(child: identity),
+                          if (!stacked)
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxWidth: bounds.maxWidth * .33,
                               ),
-                              Text(
-                                kind,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: p.muted, fontSize: 10),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(venue,
+                                      textDirection: TextDirection.ltr,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: venueStyle),
+                                  Text(kind,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: kindStyle),
+                                ],
                               ),
-                            ],
+                            ),
+                          const SizedBox(width: 8),
+                          PreviewGlyph(
+                            Directionality.of(context) == TextDirection.rtl
+                                ? Icons.chevron_left
+                                : Icons.chevron_right,
+                            color: p.muted,
+                            size: 15,
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        PreviewGlyph(
-                          Icons.chevron_right,
-                          color: p.muted,
-                          size: 15,
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
         ),

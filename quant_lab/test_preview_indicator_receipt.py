@@ -9,7 +9,7 @@ import unittest
 
 from pine_runtime import Bar, PineRuntime
 from preview_indicator_receipt import (
-    COLUMNS, CORE_END, FIELDS, GROUPS, PROBE_SHA256, Scope, compare,
+    COLUMNS, CORE_END, FIELDS, GROUPS, PROBE_SHA256, SESSION_PROBE_SHA256, Scope, compare,
 )
 
 PATH = Path(__file__).with_name("pine") / "conformance" / "preview_indicator_reference_stage48.pine"
@@ -37,7 +37,7 @@ class IndicatorReceiptTests(unittest.TestCase):
                          for i in range(64, 96)]
 
     def run_comparison(self, mode="synthetic_control", **overrides):
-        if mode == "synthetic_control":
+        if mode in ("synthetic_control", "operator_transcription"):
             raw = "\n".join(self.messages).encode()
         elif mode == "exported_logs_csv":
             raw = _csv((("Date", "Message"), *(("display time", row) for row in self.messages)))
@@ -103,6 +103,72 @@ class IndicatorReceiptTests(unittest.TestCase):
         for bad in (self.feed[1:], self.feed[:20] + self.feed[21:], self.feed[:-1]):
             with self.assertRaises(ValueError):
                 self.run_comparison(bars=_csv((COLUMNS, *bad)))
+
+
+class SessionIndicatorReceiptTests(IndicatorReceiptTests):
+    def setUp(self):
+        width = 60 * WIDTH
+        self.scope = Scope("BINANCE:BTCUSDT", 60, T, T + 64*width, T + 96*width)
+        self.feed = [(str(T + i*width), str(T + (i+1)*width), "10", "13", "9", "10",
+                      "0" if i == 72 else "2") for i in range(96)]
+        self.messages = []
+        for i in range(64, 96):
+            # Flat close, range=4, hlc3=32/3; when the first new-day bar has zero
+            # volume the old day's accumulation must not leak across midnight.
+            v = self.feed[i][-1]
+            vwap = "NaN" if i == 72 else "10.6666666667"
+            outputs = ("10", "10", "10", "23", "1", "10", "10", "10", "NaN",
+                       "0", "0", "0", "0", "0", "0", "4", "25", "25", v, "10", vwap)
+            self.messages.append("|".join(("OMXPI51", "BINANCE:BTCUSDT", "60", str(T),
+                                           *self.feed[i][:2], str(i),
+                                           "true" if i % 32 == 2 else "false",
+                                           *self.feed[i][2:], *outputs,
+                                           "true" if i == 72 else "false", vwap, "true", "Etc/UTC")))
+
+    def run_comparison(self, mode="synthetic_control", **overrides):
+        return super().run_comparison(
+            mode, **(dict(probe=PATH.with_name("preview_indicator_reference_stage51.pine").read_bytes())
+                     | overrides))
+
+    def test_closed_form_control_matches_each_plot_without_native_claim(self):
+        for mode in ("synthetic_control", "exported_logs_csv", "operator_transcription"):
+            r = self.run_comparison(mode)
+            self.assertTrue(r["matches"], r["first_divergence"])
+            self.assertEqual(r["sha256"]["probe"], SESSION_PROBE_SHA256)
+            self.assertEqual(r["matched_by_field"], dict.fromkeys(
+                (*FIELDS, "UtcDailyVWAP", "TradingViewDefaultSessionVWAP"), 32))
+            self.assertTrue(r["group_matches"]["continuous UTC session VWAP"])
+            self.assertFalse(r["provenance_attested"])
+            self.assertFalse(r["tradingview_equivalence_qualified"])
+
+    def test_session_missing_or_wrong_anchor_chart_timezone_and_non_crossing_fail_closed(self):
+        original = self.messages[72-64]
+        for column, data in ((-4, "false"), (-2, "false"), (-1, "America/New_York")):
+            self.messages[8] = self.mutate(8, column, data)
+            with self.subTest(column=column), self.assertRaisesRegex(ValueError, "anchor"):
+                self.run_comparison()
+            self.messages[8] = original
+        with self.assertRaisesRegex(ValueError, "BINANCE:BTCUSDT"):
+            self.run_comparison(scope=replace(self.scope, symbol="TEST:OTHER"))
+        scope = Scope("BINANCE:BTCUSDT", 60, T, T + 48*60*WIDTH + 23*60*WIDTH,
+                      T + 103*60*WIDTH)
+        with self.assertRaisesRegex(ValueError, "midnight"):
+            self.run_comparison(scope=scope)
+
+    def test_previous_session_must_not_leak_and_native_default_compared_separately(self):
+        self.messages[8] = self.mutate(8, -3, "10.6666666667")
+        r = self.run_comparison()
+        self.assertFalse(r["group_matches"]["continuous UTC session VWAP"])
+        self.assertTrue(r["group_matches"]["explicit-anchor VWAP"])
+        self.assertEqual(r["first_divergence"]["field"], "TradingViewDefaultSessionVWAP")
+        self.assertEqual(r["first_divergence"]["kind"], "na-mask")
+
+    def test_source_hashes_origin_and_na_ohlcv_fail_closed(self):
+        # Parent includes Stage48-specific origin/timeframe assumptions.
+        for delta in (dict(logs_sha256="0"*64), dict(bars_sha256="0"*64),
+                      dict(probe=PATH.with_name("preview_indicator_reference_stage51.pine").read_bytes()+b"\n")):
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                self.run_comparison(**delta)
 
 
 class AppDefaultAlignmentTests(unittest.TestCase):

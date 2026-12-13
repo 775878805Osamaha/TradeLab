@@ -119,6 +119,23 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   PineWitnessTrend? _translationStart;
   PineWitnessAnchor? _pending, _pendingSecond;
   List<PineWitnessTrend> _drawings = const [];
+  PineWitnessDrawingLayout? _drawingLayout;
+
+  bool get _usesPreviewDrawingLayout =>
+      widget.witnessStyle?.reserveCompactLegend == true &&
+      widget.witnessStyle?.editDrawings == true &&
+      widget.drawingWitness;
+
+  PineWitnessDrawingProjection? _drawingProjection(
+      PineWitnessTrend line, Size plot, ChartPriceScale scale) {
+    final layout = _drawingLayout;
+    if (_usesPreviewDrawingLayout &&
+        layout != null &&
+        layout.matches(_axisTimes, _viewport, scale, plot) &&
+        layout.contains(line)) return layout.forDrawing(line);
+    return PineWitnessDrawingProjection._legacy(
+        line, _axisTimes, _viewport, scale, plot);
+  }
   final _undoDrawings = <List<PineWitnessTrend>>[];
   final _redoDrawings = <List<PineWitnessTrend>>[];
   List<PineWitnessTrend>? _drawingEditStart;
@@ -440,6 +457,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     _drawingEditStart = null;
     if (start == null) return;
     if (commit) {
+      // Returning to the same visual anchors is not an edit. Keep an
+      // existing redo branch and recover the exact pre-drag object identities.
+      if (_usesPreviewDrawingLayout &&
+          start.length == _drawings.length &&
+          Iterable<int>.generate(start.length)
+              .every((i) => _drawings[i].sameAnchorsAndStyle(start[i]))) {
+        _drawings = start;
+        return;
+      }
       _recordDrawingChange(start);
     } else {
       _drawings = start;
@@ -544,14 +570,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final i = _selectedDrawing;
     if (i == null) return null;
     final drawing = _drawings[i];
-    final points = drawing.endpoints(_axisTimes, _viewport, scale, plot);
-    if (points == null) return null;
-    final parallel =
-        drawing.channelProjection(_axisTimes, _viewport, scale, plot);
+    final projected = _drawingProjection(drawing, plot, scale);
+    if (projected == null) return null;
     return PineWitnessTrend.nearestVisibleHandle(
       point,
       plot,
-      drawing.controlPoints(points.$1, points.$2, plot, parallel?.control),
+      drawing.controlPoints(projected.first, projected.last, plot,
+          projected.parallel?.control),
     );
   }
 
@@ -559,12 +584,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (!(Offset.zero & plot).contains(point)) return null;
     for (var i = _drawings.length - 1; i >= 0; i--) {
       final drawing = _drawings[i];
-      final points = drawing.endpoints(_axisTimes, _viewport, scale, plot);
-      if (points == null) continue;
-      final parallel =
-          drawing.channelProjection(_axisTimes, _viewport, scale, plot);
-      if (drawing.hitBody(point, points.$1, points.$2, scale,
-          parallel: parallel)) {
+      final projected = _drawingProjection(drawing, plot, scale);
+      if (projected == null) continue;
+      if (drawing.hitBody(point, projected.first, projected.last, scale,
+          parallel: projected.parallel)) {
         return i;
       }
     }
@@ -1105,6 +1128,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 logarithmic: _logarithmic,
                 inverted: _inverted,
               );
+          final drawingLayout = _usesPreviewDrawingLayout
+              ? PineWitnessDrawingLayout.build(
+                  _drawings, _axisTimes, _viewport, scale, plotSize,
+                  previous: _drawingLayout,
+                )
+              : null;
+          _drawingLayout = drawingLayout;
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onDoubleTap: _drawing
@@ -1412,6 +1442,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             plotSize,
                             Theme.of(context).colorScheme.tertiary,
                             selected: _selectedDrawing,
+                            layout: drawingLayout,
                           ),
                         ),
                       ),
@@ -2326,6 +2357,17 @@ final class PineWitnessTrend {
 
   bool hasLevel(int index) => levelMask & (1 << index) != 0;
 
+  bool sameAnchorsAndStyle(PineWitnessTrend other) =>
+      first == other.first &&
+      last == other.last &&
+      channelAnchor == other.channelAnchor &&
+      kind == other.kind &&
+      strokeWidth == other.strokeWidth &&
+      levelMask == other.levelMask &&
+      identical(levels, other.levels) &&
+      palette == other.palette &&
+      pattern == other.pattern;
+
   PineWitnessTrend copyWith({
     PineWitnessAnchor? first,
     PineWitnessAnchor? last,
@@ -2602,6 +2644,11 @@ final class PineWitnessTrend {
     final b = project(last, times, view, scale, plot);
     final c = project(anchor, times, view, scale, plot);
     if (a == null || b == null || c == null || a.dx == b.dx) return null;
+    return _channelRails(a, b, c);
+  }
+
+  static PineWitnessChannelRails? _channelRails(Offset a, Offset b, Offset c) {
+    if (a.dx == b.dx) return null;
     final offset =
         c.dy - (a.dy + (b.dy - a.dy) * (c.dx - a.dx) / (b.dx - a.dx));
     if (!offset.isFinite || offset.abs() < 0.5) return null;
@@ -2633,6 +2680,114 @@ final class PineWitnessTrend {
   }
 }
 
+typedef PineWitnessChannelRails = ({Offset from, Offset to, Offset control});
+
+/// The same positions drive painting, hit testing and controls. Resolve
+/// channel anchors once rather than projecting the first two a second time.
+final class PineWitnessDrawingProjection {
+  const PineWitnessDrawingProjection._(this.first, this.last, this.parallel);
+
+  final Offset first, last;
+  final PineWitnessChannelRails? parallel;
+
+  /// Labels may be edge-clamped only while their geometry touches the plot.
+  /// Otherwise an offscreen drawing leaves a phantom label at the clip edge.
+  static bool hasVisibleExtent(Offset a, Offset b, Size plot) =>
+      a.isFinite &&
+      b.isFinite &&
+      math.max(a.dx, b.dx) >= 0 &&
+      math.min(a.dx, b.dx) < plot.width &&
+      math.max(a.dy, b.dy) >= 0 &&
+      math.min(a.dy, b.dy) < plot.height;
+
+  static PineWitnessDrawingProjection? _legacy(
+    PineWitnessTrend drawing,
+    List<int> times,
+    ChartViewport viewport,
+    ChartPriceScale scale,
+    Size plot,
+  ) {
+    final endpoints = drawing.endpoints(times, viewport, scale, plot);
+    if (endpoints == null) return null;
+    return PineWitnessDrawingProjection._(endpoints.$1, endpoints.$2,
+        drawing.channelProjection(times, viewport, scale, plot));
+  }
+
+  static PineWitnessDrawingProjection? project(
+    PineWitnessTrend drawing,
+    List<int> times,
+    ChartViewport viewport,
+    ChartPriceScale scale,
+    Size plot,
+  ) {
+    Offset? point(PineWitnessAnchor anchor) =>
+        PineWitnessTrend.project(anchor, times, viewport, scale, plot);
+    final a = point(drawing.first);
+    if (a == null) return null;
+    final b = drawing.last == drawing.first ? a : point(drawing.last);
+    if (b == null) return null;
+    if (drawing.kind == PineWitnessDrawingKind.horizontal) {
+      return PineWitnessDrawingProjection._(
+          Offset(0, a.dy), Offset(plot.width, a.dy), null);
+    }
+    if (drawing.kind == PineWitnessDrawingKind.channel) {
+      final anchor = drawing.channelAnchor;
+      final c = anchor == null ? null : point(anchor);
+      final rails = c == null ? null : PineWitnessTrend._channelRails(a, b, c);
+      if (rails == null) return null;
+      return PineWitnessDrawingProjection._(a, b, rails);
+    }
+    return PineWitnessDrawingProjection._(a, b, null);
+  }
+}
+
+/// One immutable Preview layout; never caches across a change in revealed
+/// candles, viewport, scale or dimensions. Old edits not in the current
+/// drawing list are not retained. A null projection is also cached, so
+/// unavailable/future anchors cannot be substituted at a later hit test.
+final class PineWitnessDrawingLayout {
+  PineWitnessDrawingLayout._(
+      this._drawings, this._times, this._viewport, this._scale, this._size) {
+    _geometry = Map<PineWitnessTrend, PineWitnessDrawingProjection?>.identity();
+  }
+
+  final List<PineWitnessTrend> _drawings;
+  final List<int> _times;
+  final ChartViewport _viewport;
+  final ChartPriceScale _scale;
+  final Size _size;
+  late final Map<PineWitnessTrend, PineWitnessDrawingProjection?> _geometry;
+
+  bool matches(List<int> times, ChartViewport viewport, ChartPriceScale scale,
+          Size size) =>
+      identical(times, _times) &&
+      viewport == _viewport &&
+      scale == _scale &&
+      size == _size;
+
+  bool contains(PineWitnessTrend drawing) => _geometry.containsKey(drawing);
+
+  PineWitnessDrawingProjection? forDrawing(PineWitnessTrend drawing) =>
+      _geometry[drawing];
+
+  static PineWitnessDrawingLayout build(
+      List<PineWitnessTrend> drawings, List<int> times, ChartViewport viewport,
+      ChartPriceScale scale, Size size,
+      {PineWitnessDrawingLayout? previous}) {
+    final prior = previous?.matches(times, viewport, scale, size) == true
+        ? previous
+        : null;
+    if (prior != null && identical(prior._drawings, drawings)) return prior;
+    final result = PineWitnessDrawingLayout._(drawings, times, viewport, scale, size);
+    for (final drawing in drawings) {
+      result._geometry[drawing] = prior?.contains(drawing) == true
+          ? prior!.forDrawing(drawing)
+          : PineWitnessDrawingProjection.project(drawing, times, viewport, scale, size);
+    }
+    return result;
+  }
+}
+
 final class _TrendPainter extends CustomPainter {
   const _TrendPainter(
     this.lines,
@@ -2643,7 +2798,9 @@ final class _TrendPainter extends CustomPainter {
     this.plot,
     this.color, {
     this.selected,
+    this.layout,
   });
+  final PineWitnessDrawingLayout? layout;
   final List<PineWitnessTrend> lines;
   final PineWitnessAnchor? pending;
   final List<int> times;
@@ -2740,17 +2897,18 @@ final class _TrendPainter extends CustomPainter {
       ..color = color
       ..strokeWidth = 2;
     for (var i = 0; i < lines.length; i++) {
-      if (lines[i].endpoints(times, viewport, scale, plot)
-          case (
-            final a,
-            final b,
-          )) {
+      final line = lines[i];
+      final projected = layout == null
+          ? PineWitnessDrawingProjection._legacy(line, times, viewport, scale, plot)
+          : layout!.forDrawing(line);
+      if (projected != null) {
+        final a = projected.first;
+        final b = projected.last;
         final drawingColor = lines[i].paintColor(color);
         ink
           ..strokeWidth = lines[i].strokeWidth
           ..color = drawingColor;
-        final parallel =
-            lines[i].channelProjection(times, viewport, scale, plot);
+        final parallel = projected.parallel;
         if (lines[i].kind == PineWitnessDrawingKind.rectangle) {
           final rect = Rect.fromPoints(a, b);
           canvas.drawRect(rect, Paint()..color = drawingColor.withAlpha(40));
@@ -2794,7 +2952,11 @@ final class _TrendPainter extends CustomPainter {
           }
           for (final level in levels) {
             _stroke(canvas, level.from, level.to, ink, lines[i].pattern);
-            if (level.from.dy >= 0 && level.from.dy < plot.height) {
+            if (level.from.dy >= 0 &&
+                level.from.dy < plot.height &&
+                (layout == null ||
+                    PineWitnessDrawingProjection.hasVisibleExtent(
+                        level.from, level.to, plot))) {
               _label(
                 canvas,
                 '${(level.ratio * 100).toStringAsFixed(1)}%${level.name.isEmpty ? '' : ' · ${level.name}'}',
@@ -2812,7 +2974,10 @@ final class _TrendPainter extends CustomPainter {
                 : delta / line.first.price.abs() * 100;
             final minutes =
                 (line.last.openUtcMs - line.first.openUtcMs) / 60000;
-            if (delta.isFinite && minutes.isFinite) {
+            if (delta.isFinite &&
+                minutes.isFinite &&
+                (layout == null ||
+                    PineWitnessDrawingProjection.hasVisibleExtent(a, b, plot))) {
               final value = delta.toStringAsPrecision(6);
               final pct = percent != null && percent.isFinite
                   ? ' (${percent.toStringAsFixed(2)}%)'

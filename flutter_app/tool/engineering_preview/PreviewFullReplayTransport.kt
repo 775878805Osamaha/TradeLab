@@ -51,18 +51,22 @@ internal class PreviewFullReplayTransport(private val context: Context,
         var closeReply: MethodChannel.Result? = null
         var pendingPss: MethodChannel.Result? = null
         var pssSequence = 0
-        val pssDeadline = Runnable { finishPss(null) }
+        val pssDeadline = Runnable { finishPss("timeout") }
 
-        fun finishPss(kib: Int?) {
+        fun finishPss(status: String, kib: Int? = null) {
             val reply = pendingPss ?: return
             pendingPss = null
             main.removeCallbacks(pssDeadline)
-            reply.success(kib)
+            reply.success(pssResult(status, kib))
         }
         var worker: IBinder? = null
         val death = IBinder.DeathRecipient { main.post { workerDied(this) }; Unit }
         val timeout = Runnable { retire(this) }
-        val closeDeadline = Runnable { finishRetirement(this, confirmed = false) }
+        // Binder can already be dead while its callback is queued on this
+        // same Looper. Observe liveness at the deadline before quarantining.
+        val closeDeadline = Runnable {
+            finishRetirement(this, confirmed = worker?.isBinderAlive == false)
+        }
         val acknowledgement = Messenger(Handler(Looper.getMainLooper()) { reply ->
             if (current !== this || retiring ||
                 reply.sendingUid != android.os.Process.myUid() ||
@@ -71,7 +75,20 @@ internal class PreviewFullReplayTransport(private val context: Context,
                 false
             } else if (reply.what == PreviewFullReplayService.PSS_RESULT && ready &&
                 pendingPss != null && reply.arg1 == pssSequence) {
-                finishPss(reply.arg2.takeIf { it in 1..PreviewFullReplayService.MAX_PSS_KIB })
+                val status = runCatching { reply.data.getInt(PreviewFullReplayService.PSS_STATUS) }
+                    .getOrDefault(0)
+                val count = reply.arg2.takeIf { it in 1..PreviewFullReplayService.MAX_PSS_KIB }
+                when {
+                    status == PreviewFullReplayService.PSS_DEBUG && count != null ->
+                        finishPss("debugPss", count)
+                    status == PreviewFullReplayService.PSS_MEMORY_INFO && count != null ->
+                        finishPss("memoryInfo", count)
+                    status == PreviewFullReplayService.PSS_RATE_LIMITED && reply.arg2 == 0 ->
+                        finishPss("rateLimited")
+                    status == PreviewFullReplayService.PSS_UNAVAILABLE && reply.arg2 == 0 ->
+                        finishPss("unavailable")
+                    else -> finishPss("invalidResult")
+                }
                 true
             } else if (reply.what == PreviewFullReplayService.START_ACK && !ready) {
                 if (reply.arg1 == 1 && reply.arg2 == 0) {
@@ -173,7 +190,7 @@ internal class PreviewFullReplayTransport(private val context: Context,
         val write = lease.pendingWrite
         lease.pendingRead = null
         lease.pendingWrite = null
-        lease.finishPss(null)
+        lease.finishPss("retired")
         lease.dropPipes()
         read?.success(null)
         if (write != null) denied(write)
@@ -292,12 +309,19 @@ internal class PreviewFullReplayTransport(private val context: Context,
         }
     }
 
+    private fun pssResult(status: String, kib: Int? = null): Map<String, Any> =
+        if (kib == null) mapOf("status" to status) else mapOf("status" to status, "kib" to kib)
+
     private fun sampleWorkerPss(call: MethodCall, reply: MethodChannel.Result) {
         val lease = current
         val worker = lease?.worker
         if (lease == null || worker == null || call.arguments != lease.generation || !lease.ready ||
-            lease.retiring || lease.pendingPss != null || lease.pssSequence == Int.MAX_VALUE) {
-            reply.success(null)
+            lease.retiring || lease.pssSequence == Int.MAX_VALUE) {
+            reply.success(pssResult("retired"))
+            return
+        }
+        if (lease.pendingPss != null) {
+            reply.success(pssResult("rateLimited"))
             return
         }
         lease.pendingPss = reply
@@ -308,7 +332,7 @@ internal class PreviewFullReplayTransport(private val context: Context,
                 replyTo = lease.acknowledgement
                 data.putString(PreviewFullReplayService.GENERATION, lease.generation)
             })
-        }.onFailure { lease.finishPss(null) }
+        }.onFailure { lease.finishPss("unavailable") }
     }
 
     private fun receive(call: MethodCall, reply: MethodChannel.Result) {

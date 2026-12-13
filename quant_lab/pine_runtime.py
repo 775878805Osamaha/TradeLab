@@ -58,6 +58,19 @@ _NAME_TRUE_RANGE = object()
 _native_scalar = None  # Isolated opt-in diagnostic only.
 _native_scalar_batch = None
 
+# deepcopy returns these exact atomic types unchanged. Do not admit subclasses
+# or copy reference roots separately: one full memo preserves aliases/cycles
+# across the entire bank when any root is not atomic.
+_ATOMIC_ROLLBACK_TYPES = frozenset((type(None), bool, int, float, str))
+
+
+def _snapshot_rollback_bank(bank):
+    if type(bank) is dict and all(
+            type(key) is str and type(value) in _ATOMIC_ROLLBACK_TYPES
+            for key, value in bank.items()):
+        return bank.copy()
+    return deepcopy(bank)
+
 
 def _expression_names(palette):
     # Right-hand entries win: the existing constant/dynamic namespace
@@ -561,8 +574,8 @@ class PineRuntime:
                     self._committed_graph_index, self._committed_reference_ids, stats=rebuilt
                 self._committed_graph_roots, self._committed_graph_stats=roots, stats
             journal=ObjectMutationJournal(self._committed_reference_ids)
-        persistent = deepcopy(self.persistent) if journal is None else self.persistent.copy()
-        intrabar = deepcopy(self.intrabar)
+        persistent = _snapshot_rollback_bank(self.persistent) if journal is None else self.persistent.copy()
+        intrabar = _snapshot_rollback_bank(self.intrabar)
         if measured is not None:
             measured["root_snapshot_seconds"]=perf_counter()-snapshot_started
             measured["persistent_roots"]=len(persistent)+len(intrabar)
@@ -1141,8 +1154,10 @@ class PineRuntime:
                     if k=="opentrades":
                         return broker.open_trade_count
                     if k=="closedtrades":
-                        return len(broker.closed_trades)
+                        return broker.closed_trade_count if type(broker) is PineBroker else len(broker.closed_trades)
                     if k in {"wintrades","losstrades"}:
+                        if type(broker) is PineBroker:
+                            return broker.count_closed_by_profit(winning=k=="wintrades")
                         return sum(trade.net_profit>0 if k=="wintrades" else trade.net_profit<0 for trade in broker.closed_trades)
                     if k=="margin_liquidation_price" and broker.config.margin is None:
                         raise t.error("margin liquidation price requires explicit offline profile")
@@ -1913,7 +1928,7 @@ class PineRuntime:
         def block(statements, local=False, result=None):
             plan_at = None
             batch_end = 0
-            if (native_batch is not None and not local and result is None
+            if (native_batch is not None and (not local or native_batch[2]) and result is None
                     and exact_scalar("int") is int and exact_scalar("float") is float):
                 plan_at = native_batch[0](statements, v5)
             frame={} if local else None
@@ -1926,12 +1941,28 @@ class PineRuntime:
                             continue
                         candidate = plan_at.get(ix)
                         if candidate is not None:
-                            outputs = native_batch[1](candidate, current, types, remaining)
+                            outputs = native_batch[1](candidate, current, types, remaining, local)
                             if outputs is not NotImplemented:
                                 batch_end = candidate[0]
-                                for member, value in zip(statements[ix:batch_end], outputs):
-                                    spend(member)
-                                    assignment(member, prepared=value)
+                                if local:
+                                    # The checked C store already boxed exactly int,
+                                    # float, or na for each explicitly typed "=".
+                                    # Preserve the ordinary frame snapshot/history
+                                    # keys, but avoid re-dispatching assignment/type
+                                    # validation per statement.
+                                    call_path = tuple(callsites)
+                                    for member, value in zip(statements[ix:batch_end], outputs):
+                                        spend(member)
+                                        key, token = member.name, member.token
+                                        local_binding(key)
+                                        cache = ("local", call_path, token.line, token.column)
+                                        local_keys[key] = bank_keys[key] = cache
+                                        modes[key] = "="
+                                        current[key], types[key] = value, member.dtype
+                                else:
+                                    for member, value in zip(statements[ix:batch_end], outputs):
+                                        spend(member)
+                                        assignment(member, prepared=value)
                                 continue
                     spend(stmt)
                     mode = stmt.mode

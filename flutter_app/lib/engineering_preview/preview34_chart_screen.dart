@@ -642,7 +642,16 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       );
       if (!current() || run != _calculation) return;
       if (!isCompletedPrivatePreview(fixture, lanes)) {
-        throw Preview34LoadError(unfinished);
+        final limit = preview34PrivateLogicalLimit(fixture, lanes);
+        throw Preview34LoadError(
+          limit == null
+              ? unfinished
+              : previewLabel(
+                  context,
+                  'تجاوزت الحالة الحية حد ${limit.limit} خلية منطقية. أُوقِف التشغيل وبقي الشارت السابق.',
+                  'Live state exceeded the ${limit.limit}-cell limit. Execution stopped and the previous chart was kept.',
+                ),
+        );
       }
       _context++;
       _api.cancel();
@@ -1047,14 +1056,18 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   Widget _toolbar() {
     final p = PreviewPalette.of(context);
     String label(String ar, String en) => previewLabel(context, ar, en);
-    final symbol = PreviewAction(
+    final marketToken = _fixture?.symbol.split(':').last ?? _symbol.code;
+    PreviewAction symbol({required bool icon}) => PreviewAction(
       key: const Key('preview34-symbol'),
-      label: _fixture?.symbol.split(':').last ?? _symbol.code,
-      icon: Icons.search,
+      label: marketToken,
+      icon: icon ? Icons.search : null,
+      horizontalPadding: icon ? 10 : 4,
       showLabel: true,
-      contentAlignment: Directionality.of(context) == TextDirection.rtl
-          ? Alignment.centerRight
-          : Alignment.centerLeft,
+      contentAlignment: icon
+          ? Directionality.of(context) == TextDirection.rtl
+                ? Alignment.centerRight
+                : Alignment.centerLeft
+          : Alignment.center,
       onPressed: _symbols,
     );
     final tools = [
@@ -1109,11 +1122,28 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           // The action slots stay fixed: long names and translated labels
           // must not push Pine/Replay/fullscreen or More off a phone display.
           const toolWidth = 44.0;
-          const symbolMinimum = 84.0;
-          final resolvedMin = tools.length * toolWidth + symbolMinimum;
+          final spare = bounds.maxWidth - tools.length * toolWidth;
+          final token = TextPainter(
+            text: TextSpan(
+              text: marketToken,
+              style: DefaultTextStyle.of(context).style.merge(
+                const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          final tokenWidth = token.width.ceilToDouble();
+          token.dispose();
+          // Match PreviewAction's search glyph, gap and padding. Only
+          // omit the decorative glyph if the complete symbol still fits.
+          final withGlyph = tokenWidth + 20 + 5 + 20;
+          final tokenOnly = tokenWidth + 8;
+          final oneRow = spare >= toolWidth && spare >= tokenOnly;
           final chooser = Directionality(
             textDirection: TextDirection.ltr,
-            child: symbol,
+            child: symbol(icon: !oneRow || spare >= withGlyph),
           );
           final interval = SizedBox(
             width: toolWidth,
@@ -1122,7 +1152,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               child: tools.first,
             ),
           );
-          if (bounds.maxWidth >= resolvedMin) {
+          if (oneRow) {
             return Row(
               children: [
                 Expanded(child: chooser),

@@ -21,6 +21,8 @@ from pine_weighted_ta_receipt import _decode, _integer, _number, _same
 
 MARKER = "OMXPI48"
 PROBE_SHA256 = "413e0a79bf8ec9f37864c8028d8bd83b041635c96b811368047bfc336aa95fdf"
+SESSION_PROBE_SHA256 = "1afefa85ec8398f8c3cd114ce26539fadf42574e3194b0a72c7deb29bcc42ce3"
+DAY_MS = 86_400_000
 CORE_END = "// ----- TradingView-only observer -----"
 COLUMNS = ["time_ms", "time_close_ms", "open", "high", "low", "close", "volume"]
 FIELDS = (
@@ -92,7 +94,7 @@ def _feed(raw, scope):
         raise ValueError("independent OHLCV does not cover full origin through capture end")
 
 
-def _messages(raw, mode):
+def _messages(raw, mode, marker):
     text = _decode(raw)
     if mode == "exported_logs_csv":
         reader = csv.reader(io.StringIO(text, newline=""), strict=True)
@@ -101,11 +103,11 @@ def _messages(raw, mode):
         for row in reader:
             if len(row) != 2 or not all(row):
                 raise ValueError("malformed Pine Logs row")
-            if row[1].startswith(MARKER):
+            if row[1].startswith(marker + "|"):
                 yield row[1]
     elif mode in ("operator_transcription", "synthetic_control"):
         for row in text.splitlines():
-            if not row.startswith(MARKER + "|"):
+            if not row.startswith(marker + "|"):
                 raise ValueError("expected one complete probe message per line")
             yield row
     else:
@@ -120,27 +122,53 @@ def compare(*, scope, raw_logs, bars, probe, mode, logs_sha256, bars_sha256):
             raise ValueError("missing or oversized input")
     digests = dict(logs=sha256(raw_logs).hexdigest(), bars=sha256(bars).hexdigest(),
                    probe=sha256(probe).hexdigest())
-    if digests != {"logs": logs_sha256, "bars": bars_sha256, "probe": PROBE_SHA256}:
+    session = digests["probe"] == SESSION_PROBE_SHA256
+    if (digests["logs"] != logs_sha256 or digests["bars"] != bars_sha256
+            or digests["probe"] not in (PROBE_SHA256, SESSION_PROBE_SHA256)):
         raise ValueError("source SHA-256 pin mismatch")
+    marker = "OMXPI51" if session else MARKER
+    plots = FIELDS + (("UtcDailyVWAP",) if session else ())
+    fields = plots + (("TradingViewDefaultSessionVWAP",) if session else ())
+    groups = dict(GROUPS)
+    if session:
+        groups["continuous UTC session VWAP"] = (len(FIELDS), len(FIELDS) + 1)
+        midnight = (scope.start_ms // DAY_MS + 1) * DAY_MS
+        if (scope.symbol != "BINANCE:BTCUSDT" or DAY_MS % scope.width
+                or scope.first_loaded_ms > midnight - DAY_MS
+                or midnight - scope.start_ms < 2 * scope.width
+                or scope.end_ms - midnight < 2 * scope.width):
+            raise ValueError("session probe requires continuous BINANCE:BTCUSDT, a complete preceding UTC day and >=2 bars on both sides of midnight")
     core, separator, _observer = probe.decode("utf-8").partition(CORE_END)
     if not separator:
         raise ValueError("missing probe observer separator")
     runtime = PineRuntime(core)
-    messages = iter(_messages(raw_logs, mode))
-    matches = dict.fromkeys(FIELDS, 0)
-    divergences = dict.fromkeys(FIELDS, 0)
+    messages = iter(_messages(raw_logs, mode, marker))
+    matches = dict.fromkeys(fields, 0)
+    divergences = dict.fromkeys(fields, 0)
+    previous_day = None
+    numerator = denominator = Decimal(0)
+    captured_positive_days = set()
     first = None
     count = 0
     for i, (t, end, prices) in enumerate(_feed(bars, scope)):
         tick = runtime.step(Bar(t, end, *map(float, prices)))
-        if tuple(title for title, _ in tick.plots) != FIELDS:
+        if session:
+            day = t // DAY_MS
+            expected_anchor = previous_day is not None and day != previous_day
+            if expected_anchor:
+                numerator = denominator = Decimal(0)
+            _, high, low, close, volume = prices
+            numerator += (high + low + close) * volume / Decimal(3)
+            denominator += volume
+            previous_day = day
+        if tuple(title for title, _ in tick.plots) != plots:
             raise ValueError("local probe schema differs")
         if t < scope.start_ms:
             continue
         text = next(messages, None)
         parts = text.split("|") if text else ()
-        if len(parts) != 13 + len(FIELDS) or list(parts[:3]) != [
-                MARKER, scope.symbol, str(scope.timeframe_minutes)]:
+        if len(parts) != 13 + len(plots) + (4 if session else 0) or list(parts[:3]) != [
+                marker, scope.symbol, str(scope.timeframe_minutes)]:
             raise ValueError(f"missing or unexpected probe row at {t}")
         if (tuple(map(_integer, parts[3:7])) != (scope.first_loaded_ms, t, end, i)
                 or parts[7] != ("true" if i % 32 == 2 else "false")):
@@ -148,7 +176,21 @@ def compare(*, scope, raw_logs, bars, probe, mode, logs_sha256, bars_sha256):
         if not all(_same(a, _number(b), _INPUT_TOL)
                    for a, b in zip(prices, parts[8:13], strict=True)):
             raise ValueError(f"native OHLCV differs from independent source at {t}")
-        for (name, estimate), encoded in zip(tick.plots, parts[13:], strict=True):
+        values = tick.plots
+        observed_values = parts[13:13 + len(plots)]
+        if session:
+            anchor, native_default, standard, zone = parts[13 + len(plots):]
+            if (standard != "true" or zone not in ("Etc/UTC", "UTC")
+                    or anchor != ("true" if expected_anchor else "false")):
+                raise ValueError(f"invalid chart or UTC session anchor at {t}")
+            if t < midnight + DAY_MS and volume > 0:
+                captured_positive_days.add(day)
+            oracle = None if not denominator else numerator / denominator
+            if not _same(values[-1][1], oracle, _OUTPUT_TOL):
+                raise ValueError(f"local session VWAP differs from independent calculation at {t}")
+            values = tuple(values) + (("TradingViewDefaultSessionVWAP", values[-1][1]),)
+            observed_values.append(native_default)
+        for (name, estimate), encoded in zip(values, observed_values, strict=True):
             observed = _number(encoded, True)
             tol = Decimal(0) if name == "SupertrendDirection" else _OUTPUT_TOL
             if _same(estimate, observed, tol):
@@ -162,10 +204,12 @@ def compare(*, scope, raw_logs, bars, probe, mode, logs_sha256, bars_sha256):
         count += 1
     if count != scope.expected_rows or next(messages, None) is not None:
         raise ValueError("native probe coverage differs")
+    if session and captured_positive_days != {midnight // DAY_MS - 1, midnight // DAY_MS}:
+        raise ValueError("session probe requires positive captured volume on both sides of midnight")
     return dict(scope=asdict(scope), mode=mode, sha256=digests, rows=count,
                 matched_by_field=matches, divergent_by_field=divergences,
-                group_matches={name: all(divergences[FIELDS[i]] == 0 for i in indexes)
-                               for name, indexes in GROUPS.items()},
+                group_matches={name: all(divergences[fields[i]] == 0 for i in indexes)
+                               for name, indexes in groups.items()},
                 first_divergence=first, matches=first is None,
                 provenance_attested=False, tradingview_equivalence_qualified=False)
 

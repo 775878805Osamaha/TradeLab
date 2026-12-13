@@ -1,6 +1,6 @@
 """Opt-in guarded numeric bytecode, NEVER used as an acceptance path.
 
-The Stage50 opt-in adds bounded lazy ternaries and exact comparisons. The VM receives
+The opt-in supports bounded lazy ternaries, exact comparisons and lexical batches. The VM receives
 the current lexical dictionary read-only. It cannot mutate an order, object,
 history, script, or checkpoint. Unsupported plans/values fall back to Python.
 """
@@ -15,9 +15,9 @@ _COMPARISONS = {">": ">", "<": "<", ">=": "g", "<=": "l", "==": "e", "!=": "n"}
 _BRANCHES = frozenset(map(ord, "?~J"))
 
 
-def _lower(root, version, constants, *, minimum=3, control_flow=False):
+def _lower(root, version, constants, *, minimum=3, control_flow=False, logic=False):
     if control_flow:
-        return _lower_control(root, version, constants, minimum)
+        return _lower_control(root, version, constants, minimum, logic)
     bytecode, names, pool = bytearray(), {}, []
     # Explicit work list: limits are relative to the candidate only, never
     # charged against or replacing Pine's own semantic/resource checks.
@@ -81,7 +81,7 @@ def _lower(root, version, constants, *, minimum=3, control_flow=False):
     return bytes(bytecode), tuple(names), tuple(pool)
 
 
-def _lower_control(root, version, constants, minimum):
+def _lower_control(root, version, constants, minimum, logic=False):
     """Compile pure expression trees to an acyclic, stack-checked subplan.
 
     Offsets are local instruction numbers. Nothing in an unselected branch is
@@ -122,6 +122,30 @@ def _lower_control(root, version, constants, minimum):
             walk(no, depth + 1)
             code[jump_end] = len(code) // 2
             return
+        if logic and version == 6 and tag == "binary" and value in {"and", "or"}:
+            # Only v6 short-circuits. v5 eager logic remains with Python.
+            walk(node.args[0], depth + 1)
+            jump_if_false = emit("?")
+            if value == "and":
+                walk(node.args[1], depth + 1)
+                emit("B")  # require a Python-equivalent v6 boolean
+            else:
+                literal(True)
+            jump_end = emit("J")
+            code[jump_if_false] = len(code) // 2
+            if value == "and":
+                literal(False)
+            else:
+                walk(node.args[1], depth + 1)
+                emit("B")
+            code[jump_end] = len(code) // 2
+            operations += 1
+            return
+        if logic and version == 6 and tag == "unary" and value == "not":
+            walk(node.args[0], depth + 1)
+            emit("!")
+            operations += 1
+            return
         if tag == "binary" and (value in _OPERATORS or value in _COMPARISONS):
             if version == 5 and value == "/":
                 # Literal division has distinct frontend semantics in v5.
@@ -158,8 +182,8 @@ def _lower_control(root, version, constants, minimum):
     return (bytes(code), tuple(names), tuple(pool)) if operations >= minimum else None
 
 
-def _batch_plans(statements, v5, constants, make_plan, *, control_flow=False):
-    """Tile contiguous unique explicitly typed top-level assignments.
+def _batch_plans(statements, v5, constants, make_plan, *, control_flow=False, logic=False):
+    """Tile contiguous unique explicitly typed declarations in one block.
 
     Each shadow value is visible to later expressions in its batch. The VM
     produces a tentative output tuple only; the Python block spends each
@@ -174,7 +198,8 @@ def _batch_plans(statements, v5, constants, make_plan, *, control_flow=False):
             if (stmt.mode != "=" or stmt.dtype not in ("int", "float")
                     or "." in stmt.name or stmt.name in targets or stmt.name in constants):
                 break
-            lowered = _lower(stmt.expr, 5 if v5 else 6, constants, minimum=0, control_flow=control_flow)
+            lowered = _lower(stmt.expr, 5 if v5 else 6, constants, minimum=0,
+                             control_flow=control_flow, logic=logic)
             if lowered is None:
                 break
             raw, incoming, literals = lowered
@@ -214,11 +239,14 @@ def _batch_plans(statements, v5, constants, make_plan, *, control_flow=False):
 
 
 @contextmanager
-def native_scalar_experiment(module, *, use_batches=False, use_control_flow=False):
+def native_scalar_experiment(module, *, use_batches=False, use_control_flow=False, use_local_batches=False):
     import pine_runtime
 
     if use_control_flow and not use_batches:
         raise ValueError("NATIVE_CONTROL_FLOW_REQUIRES_BATCHES")
+
+    if use_local_batches and not use_batches:
+        raise ValueError("NATIVE_LOCAL_BATCHES_REQUIRE_BATCHES")
 
     if hasattr(sys, "_is_gil_enabled") and not sys._is_gil_enabled():
         raise RuntimeError("NATIVE_SCALAR_REQUIRES_GIL")
@@ -230,6 +258,8 @@ def native_scalar_experiment(module, *, use_batches=False, use_control_flow=Fals
               "value_fallbacks": 0, "uncompiled_shapes": 0}
     if use_control_flow:
         counts.update(native_control_flow_batches=0, native_control_flow_static_operations=0)
+    if use_local_batches:
+        counts["native_local_batches"] = 0
     make_plan, execute = module.make_plan, module.execute
     names = (pine_runtime._EXPRESSION_NAMES_V5, pine_runtime._EXPRESSION_NAMES_V6)
 
@@ -263,14 +293,17 @@ def native_scalar_experiment(module, *, use_batches=False, use_control_flow=Fals
             if len(programs) >= 64:
                 programs.clear()
             rows = _batch_plans(statements, v5, names[0 if v5 else 1], make_plan,
-                                control_flow=use_control_flow)
+                                control_flow=use_control_flow, logic=use_local_batches)
             counts["batch_plans"] += len(rows)
             record = programs[key] = (statements, rows)
         return record[1]
 
-    def batch(row, current, types, remaining):
+    def batch(row, current, types, remaining, local):
         _, targets, plan, ops, has_flow = row
-        if remaining < len(targets) or any(types.get(k, v) != v for k, v in targets):
+        # A local declaration reads the enclosing values before establishing a
+        # new typed binding; the outer dtype does not constrain the new one.
+        if remaining < len(targets) or (not local and
+                any(types.get(k, v) != v for k, v in targets)):
             counts["batch_fallbacks"] += 1
             return NotImplemented
         output = execute(plan, current)
@@ -279,6 +312,8 @@ def native_scalar_experiment(module, *, use_batches=False, use_control_flow=Fals
             return output
         counts["native_batches"] += 1
         counts["native_statements"] += len(output)
+        if local:
+            counts["native_local_batches"] += 1
         if has_flow:
             counts["native_control_flow_batches"] += 1
             # Untaken branches are included in this static count.
@@ -289,7 +324,7 @@ def native_scalar_experiment(module, *, use_batches=False, use_control_flow=Fals
 
     pine_runtime._native_scalar = scalar
     if use_batches:
-        pine_runtime._native_scalar_batch = (plans, batch)
+        pine_runtime._native_scalar_batch = (plans, batch, use_local_batches)
     try:
         yield counts
     finally:

@@ -26,3 +26,27 @@ and Fractal fixtures, with no contents exported), plus a real Linux Flutter
 engine smoke mounting three cards, checking labels and invoking each selection
 callback without an automatic choice. Synthetic Flutter test coverage is
 retained in the suite. No APK or new handset acceptance was run.
+
+## Stage51: local intake and the live-state boundary
+
+Intake now rejects duplicate supplemental durations (e.g. `1` and `60S` for
+the same instrument) and overlapping sealed bars before clipping the visible
+prefix. The app-owned picker copy is read boundedly under the existing 12 MiB
+limit, parsed exactly once, and deleted on success and rejection. The source
+document and source contents must not be mutated, logged or persisted.
+If the v2 supplemental-feed worker returns a typed Pine logical-cell error
+for the selected script, the preview now reports that limit and leaves the previous chart unchanged. A truncated
+graph census is never presented as a complete graph or as RSS/PSS.
+
+The current Foreground logical-cell cap is **100,000**, not an estimate of
+physical memory or a per-root partition. Prior local receipts found an
+exclusive 100,017-cell FVG root at the first crossing and 185,017 cells
+later. Distributing a snapshot over processes, packing references better,
+or making frames smaller does not reduce that logical count. A safe
+production candidate would need a semantics-preserving state reduction,
+proved by identical historical and Replay outputs with the original source,
+or an explicitly approved resource-policy decision. An isolated worker
+does not itself make an over-budget root admissible. The current build
+does not claim successful full owner-reference runs for any of the three
+cards. The synthetic quota test uses eleven disjoint 10,000-element arrays;
+it is not a Forever source or reference run.

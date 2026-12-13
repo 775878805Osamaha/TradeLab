@@ -37,6 +37,10 @@ case "$scenario" in
     baseline=43130f1954ef68eb6bb2b2764491beabef2fa7d5
     witness=test/preview34_strategy_results_test.dart
     comparer=preview50_tester_pixel_diff.py ;;
+  responsive-shell)
+    baseline=20c311865314d54342b13bd4e7988448802c9378
+    witness=test/stage51_responsive_ui_test.dart
+    comparer=preview51_responsive_pixel_diff.py ;;
   *) echo "Unknown capture scenario: $scenario" >&2; exit 2 ;;
 esac
 
@@ -61,7 +65,7 @@ cp -- "$scratch/after/flutter_app/$witness" "$scratch/before/flutter_app/$witnes
 witness_sha="$(sha256sum "$scratch/after/flutter_app/$witness" | cut -d ' ' -f 1)"
 font_sha=unbundled
 
-if [ "$scenario" = editor ] || [ "$scenario" = watchlist ] || [ "$scenario" = chart-choices ] || [ "$scenario" = strategy-tester ]; then
+if [ "$scenario" = editor ] || [ "$scenario" = watchlist ] || [ "$scenario" = chart-choices ] || [ "$scenario" = strategy-tester ] || [ "$scenario" = responsive-shell ]; then
   font="$(fc-match 'DejaVu Sans' -f '%{file}')"
   test -s "$font"
   font_sha="$(sha256sum "$font" | cut -d ' ' -f 1)"
@@ -69,6 +73,7 @@ if [ "$scenario" = editor ] || [ "$scenario" = watchlist ] || [ "$scenario" = ch
   export TRADELAB_STAGE48_WATCHLIST_FONT="$font"
   export TRADELAB_STAGE49_VISUAL_FONT="$font"
   export TRADELAB_STAGE50_TESTER_FONT="$font"
+  export TRADELAB_STAGE51_VISUAL_FONT="$font"
 fi
 
 for side in before after; do
@@ -124,6 +129,10 @@ for side in before after; do
         TRADELAB_PINE_BRIDGE="$bridge" TRADELAB_PY_HOME="$(python -c 'import sys; print(sys.base_prefix)')" \
         TRADELAB_PINE_MODULES="$(realpath ../quant_lab)" TRADELAB_STAGE50_TESTER_BASELINE="$flag" \
         TRADELAB_STAGE50_TESTER_RENDER="$output/$side" flutter test --no-pub "$witness" ;;
+      responsive-shell)
+        TRADELAB_STAGE51_BASELINE="$flag" \
+        TRADELAB_STAGE51_RESPONSIVE_RENDER="$output/$side" \
+          flutter test --no-pub "$witness" | tee "$output/$side.log" ;;
     esac
     git diff --exit-code -- lib pubspec.yaml ../quant_lab
   )

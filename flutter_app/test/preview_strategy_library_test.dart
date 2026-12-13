@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_private_strategy_panel.dart';
@@ -61,6 +64,78 @@ void main() {
       ),
       PreviewStrategyIntake.sourceTooLarge,
     );
+  });
+
+  test('wire aliases and overlapping companion rows do not pass intake', () {
+    final alias = fixture();
+    final feed =
+        (alias['feeds']! as List<Object?>).single as Map<String, Object?>;
+    alias['feeds'] = [
+      feed,
+      {...feed, 'timeframe': '60S'}
+    ];
+    expect(inspectPreviewStrategyFixture(alias, PreviewPrivateStrategy.ahv10),
+        PreviewStrategyIntake.duplicateSupplementalFeed);
+
+    alias['feeds'] = [
+      {
+        ...feed,
+        'rows': [
+          [0, 60000, 1, 2, 0, 1, 4],
+          [30000, 90000, 1, 2, 0, 1, 4],
+        ],
+      }
+    ];
+    expect(inspectPreviewStrategyFixture(alias, PreviewPrivateStrategy.ahv10),
+        PreviewStrategyIntake.invalidFile);
+  });
+
+  test('app-owned picker copy is bounded, sanitized and removed', () async {
+    final directory = await Directory.systemTemp.createTemp('preview-owner-');
+    addTearDown(() => directory.delete(recursive: true));
+    final original = File('${directory.path}/provider-original.json');
+    final copy = File('${directory.path}/picker-copy.json');
+    final data = fixture();
+    data['script'] = <String, Object?>{
+      ...data['script']! as Map<String, Object?>,
+      'title': 'Synthetic copy',
+      'enabled': true,
+      'inputs': <String, Object>{},
+    };
+    final payload = jsonEncode(data);
+    await original.writeAsString(payload);
+    await original.copy(copy.path);
+    final admitted =
+        await loadPreviewStrategyPickerCopy(copy, PreviewPrivateStrategy.ahv10);
+    expect(admitted.script!.title, 'Synthetic copy');
+    expect(await copy.exists(), false);
+    expect(await original.readAsString(), payload);
+
+    for (final bytes in <List<int>>[
+      [],
+      [0xff],
+      utf8.encode('{synthetic_token}'),
+      utf8.encode(jsonEncode({...data, 'rows': []})),
+    ]) {
+      await copy.writeAsBytes(bytes);
+      await expectLater(
+        loadPreviewStrategyPickerCopy(copy, PreviewPrivateStrategy.ahv10),
+        throwsA(isA<PreviewStrategyReadFailure>().having(
+            (e) => e.verdict, 'verdict', PreviewStrategyIntake.invalidFile)),
+      );
+      expect(await copy.exists(), false);
+    }
+
+    final large = await copy.open(mode: FileMode.write);
+    await large.truncate(previewOwnerFixtureMaxBytes + 1);
+    await large.close();
+    await expectLater(
+      loadPreviewStrategyPickerCopy(copy, PreviewPrivateStrategy.ahv10),
+      throwsA(isA<PreviewStrategyReadFailure>().having(
+          (e) => e.verdict, 'verdict', PreviewStrategyIntake.fileTooLarge)),
+    );
+    expect(await copy.exists(), false);
+    expect(await original.readAsString(), payload);
   });
 
   testWidgets('private catalog selects file intent only', (tester) async {

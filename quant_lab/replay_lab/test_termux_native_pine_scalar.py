@@ -293,3 +293,95 @@ plot(b)
                     self.assertEqual(counts["native_batches"], 1)
                     self.assertEqual(counts["batch_fallbacks"], 1)
             self.assertEqual(failures[0], failures[1])
+
+    def test_local_batches_preserve_loop_scopes_and_realtime_history(self):
+        source = """//@version={}
+indicator("Native lexical loop")
+int spread = 2
+var float signal = 0
+for j=0 to 5
+    float spread = (high-low)*2 + j
+    float residual = j < 2 ? spread-close+open : spread*2-open
+    float output = (residual+spread)*2 - j
+    signal := signal + output
+plot(signal)
+plot(spread)
+plot(signal[1])
+"""
+        bars = tuple(Bar(i*60000, (i+1)*60000, 100., 110., 90., 95. + i % 8, 25.)
+                     for i in range(16))
+        for version in (5, 6):
+            def run(enable_local):
+                runtime = PineRuntime(source.format(version))
+                runtime.measure_operations = True
+                with native_scalar_experiment(self.native, use_batches=True, use_control_flow=True,
+                                              use_local_batches=enable_local) as counts:
+                    steps = []
+                    for candle in bars:
+                        for confirmed in (False, False, True):
+                            result = runtime.step(candle, mode="realtime", confirmed=confirmed)
+                            steps.append((encode_binary(encode_graph(
+                                (result, runtime.history, runtime.ta, runtime.persistent)), 1 << 20),
+                                runtime.last_operation_counts["statements_charged"]))
+                return steps, counts
+            baseline, old = run(False)
+            candidate, new = run(True)
+            self.assertEqual(candidate, baseline)
+            self.assertEqual(old["native_batches"], 0)
+            self.assertEqual(new["native_local_batches"], 16 * 3 * 6)
+            self.assertEqual(new["native_statements"], 16 * 3 * 6 * 3)
+            self.assertEqual(new["batch_fallbacks"], 0)
+
+    def test_local_batches_keep_reference_budget_error_and_rollback(self):
+        source = """//@version=6
+indicator("Native local fallback")
+var float signal = 0
+for j=0 to 900
+    float a = (high-low)*2 + j
+    float b = (a-open)*2 + close
+    signal := signal + b
+plot(signal)
+"""
+        errors = []
+        for enable_local in (False, True):
+            runtime = PineRuntime(source, statement_budget=1000)
+            with native_scalar_experiment(self.native, use_batches=True, use_control_flow=True,
+                                          use_local_batches=enable_local) as counts:
+                with self.assertRaises(PineError) as err:
+                    runtime.step(Bar(0, 60000, 100., 110., 90., 95., 25.))
+            errors.append(str(err.exception))
+            self.assertEqual(runtime.count, 0)
+            self.assertEqual(runtime.persistent, {})
+            self.assertEqual(runtime.history, {})
+        self.assertEqual(errors[0], errors[1])
+
+    def test_scoped_v6_boolean_ops_keep_lazy_python_semantics(self):
+        source = """//@version=6
+indicator("Native local logic")
+var float signal = 0
+for j=0 to 2
+    float a = (j < 1 and not (j == 0)) ? j + high : (j + 1) * 2.0
+    float b = (j == 0 or j == 1) ? (a + close) * 2 : 0.0
+    signal := a + b
+plot(signal)
+"""
+        bar = Bar(0, 60000, 100., 110., 90., 95., 25.)
+        a, b = PineRuntime(source), PineRuntime(source)
+        expected = a.step(bar)
+        with native_scalar_experiment(self.native, use_batches=True, use_control_flow=True,
+                                      use_local_batches=True) as counts:
+            got = b.step(bar)
+        self.assertEqual(got, expected)
+        self.assertEqual(counts["native_local_batches"], 3)
+        self.assertEqual(counts["batch_fallbacks"], 0)
+
+    def test_boolean_bytecode_only_accepts_boolean_and_does_not_read_dead_arm(self):
+        code = b"L\x00?\x05L\x01B\x00J\x06C\x00"
+        plan = self.native.make_plan(code, ("p", "q"), (False,))
+        for source, expected in (({"p": False}, False), ({"p": True, "q": True}, True),
+                                 ({"p": True, "q": 1}, NotImplemented),
+                                 ({"p": True}, NotImplemented), ({"p": None}, NotImplemented)):
+            self.assertIs(self.native.execute(plan, source), expected)
+        for code in (b"B\x00", b"L\x00!\x01"):
+            with self.assertRaisesRegex(ValueError, "bounded native scalar"):
+                self.native.make_plan(code, ("p",), ())

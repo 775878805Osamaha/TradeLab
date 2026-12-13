@@ -83,30 +83,49 @@ class PreviewFullReplayService : Service() {
         val owner = claim ?: return
         if (msg.sendingUid != Process.myUid() || messageGeneration(msg) != owner.generation ||
             msg.replyTo?.binder != owner.client.binder || owner.retiring || !owner.workerReady ||
-            msg.arg1 <= 0 || owner.samplingPss) return
+            msg.arg1 <= 0) return
+        val sequence = msg.arg1
         val now = android.os.SystemClock.elapsedRealtime()
-        if (owner.pssLastStartedMs?.let { now - it < 1500 } == true) return
+        if (owner.samplingPss || owner.pssLastStartedMs?.let { now - it < 1500 } == true) {
+            reportPss(owner, sequence, 0, PSS_RATE_LIMITED)
+            return
+        }
         owner.pssLastStartedMs = now
         owner.samplingPss = true
-        val sequence = msg.arg1
         try {
             Thread({
                 // This measures only :full_replay. No PID, timestamp, or
                 // client-supplied process can be exported or sampled.
-                val kib = runCatching { android.os.Debug.getPss() }.getOrDefault(0L)
+                val direct = runCatching { android.os.Debug.getPss() }.getOrDefault(0L)
+                val fallback = if (direct in 1L..MAX_PSS_KIB.toLong()) 0L else runCatching {
+                    val info = android.os.Debug.MemoryInfo()
+                    android.os.Debug.getMemoryInfo(info)
+                    info.totalPss.toLong()
+                }.getOrDefault(0L)
                 main.post {
                     owner.samplingPss = false
                     if (claim !== owner || owner.retiring) return@post
-                    val value = if (kib in 1L..MAX_PSS_KIB.toLong()) kib.toInt() else 0
-                    runCatching {
-                        owner.client.send(Message.obtain(null, PSS_RESULT, sequence, value).apply {
-                            data.putString(GENERATION, owner.generation)
-                        })
+                    when {
+                        direct in 1L..MAX_PSS_KIB.toLong() ->
+                            reportPss(owner, sequence, direct.toInt(), PSS_DEBUG)
+                        fallback in 1L..MAX_PSS_KIB.toLong() ->
+                            reportPss(owner, sequence, fallback.toInt(), PSS_MEMORY_INFO)
+                        else -> reportPss(owner, sequence, 0, PSS_UNAVAILABLE)
                     }
                 }
             }, "preview-replay-pss").start()
         } catch (_: RuntimeException) {
             owner.samplingPss = false
+            reportPss(owner, sequence, 0, PSS_UNAVAILABLE)
+        }
+    }
+
+    private fun reportPss(owner: Claim, sequence: Int, value: Int, status: Int) {
+        runCatching {
+            owner.client.send(Message.obtain(null, PSS_RESULT, sequence, value).apply {
+                data.putString(GENERATION, owner.generation)
+                data.putInt(PSS_STATUS, status)
+            })
         }
     }
 
@@ -208,6 +227,11 @@ class PreviewFullReplayService : Service() {
         internal const val STOP = 3
         internal const val SAMPLE_PSS = 4
         internal const val PSS_RESULT = 5
+        internal const val PSS_STATUS = "pss_status"
+        internal const val PSS_DEBUG = 1
+        internal const val PSS_MEMORY_INFO = 2
+        internal const val PSS_RATE_LIMITED = 3
+        internal const val PSS_UNAVAILABLE = 4
         internal const val MAX_PSS_KIB = 16 * 1024 * 1024
         internal const val REJECT_START = 10
         private const val WORKER_PAYLOAD = 11

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
@@ -485,10 +486,41 @@ class _Preview34MarketsState extends State<Preview34Markets> {
               // aligned in either writing direction without resizing on quote
               // updates. At compact widths the identity label alone truncates.
               final compact = constraints.maxWidth < 350;
-              final stacked = constraints.maxWidth < 290;
-              final priceWidth = compact ? 80.0 : 96.0;
-              final changeWidth = compact ? 67.0 : 78.0;
               const badgeWidth = 42.0;
+              const actionWidth = 48.0;
+              final scaler = MediaQuery.textScalerOf(context);
+              double measure(String sample, TextStyle style) {
+                final layout = TextPainter(
+                  text: TextSpan(
+                    text: sample,
+                    style: DefaultTextStyle.of(context).style.merge(style),
+                  ),
+                  textScaler: scaler,
+                  textDirection: TextDirection.ltr,
+                  maxLines: 1,
+                )..layout();
+                final width = layout.width.ceilToDouble();
+                layout.dispose();
+                return width;
+              }
+              const metricsStyle = TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                fontFeatures: [FontFeature.tabularFigures()],
+              );
+              // Representative widths, not live prices: quote arrivals
+              // must not move columns or switch modes under the user's tap.
+              final priceWidth = math.max(compact ? 80.0 : 96.0,
+                  measure('888888.88', metricsStyle) + 9);
+              final changeWidth = math.max(compact ? 67.0 : 78.0,
+                  measure('+888.88%', metricsStyle) + 9);
+              final identityWidth = measure(
+                'BTCUSDT',
+                const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              );
+              final stacked = constraints.maxWidth < 290 ||
+                  badgeWidth + identityWidth + priceWidth + changeWidth +
+                      actionWidth + 5 > constraints.maxWidth;
               return Column(
                 children: [
                   if (!tightHeight)
@@ -641,16 +673,32 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                     mainAxisSize: MainAxisSize.min,
                                     crossAxisAlignment: CrossAxisAlignment.stretch,
                                     children: [
-                                      Row(children: [badge, Expanded(child: identity)]),
-                                      Padding(
+                                      Row(children: [
+                                        badge,
+                                        Expanded(child: identity),
+                                        if (stat == null)
+                                          _metric(value, 28, priceInk, priceKey),
+                                      ]),
+                                      if (stat != null) Padding(
                                         padding: const EdgeInsetsDirectional.only(
                                           start: 12,
                                           bottom: 5,
                                         ),
-                                        child: Row(children: [
-                                          Expanded(flex: 3, child: _metric(value, double.infinity, priceInk, priceKey)),
-                                          Expanded(flex: 2, child: _metric(changeText, double.infinity, changeInk, changeKey)),
-                                        ]),
+                                        child: LayoutBuilder(
+                                          builder: (context, metricRoom) {
+                                            if (scaler.scale(12) > 15 &&
+                                                metricRoom.maxWidth < priceWidth + changeWidth) {
+                                              return Column(children: [
+                                                _metric(value, double.infinity, priceInk, priceKey),
+                                                _metric(changeText, double.infinity, changeInk, changeKey),
+                                              ]);
+                                            }
+                                            return Row(children: [
+                                              Expanded(flex: 3, child: _metric(value, double.infinity, priceInk, priceKey)),
+                                              Expanded(flex: 2, child: _metric(changeText, double.infinity, changeInk, changeKey)),
+                                            ]);
+                                          },
+                                        ),
                                       ),
                                     ],
                                   )

@@ -121,3 +121,22 @@ engine timing window is separate. Do not upload a trace, input stream, or PID.
   process. Display FPS, presented/dropped frames and touch-to-present still
   require attributable compositor/presentation or synchronized external
   evidence. Neither Flutter engine timing nor FrameMetrics is that evidence.
+
+### Isolated Replay worker PSS and close
+
+Within the synthetic Full Replay pane, open worker tools and press **Sample
+worker PSS once** after a session opens. This is current-worker-only, measured
+off the main thread. A successful manual sample reports KiB and either
+`debugPss` (Android Debug PSS) or `memoryInfo` (Android Debug.MemoryInfo total
+PSS, only when the direct call does not return a valid sample). Both APIs
+measure the calling worker. Another tap during the cooldown is `rateLimited`,
+not a zero sample; transport expiry is `timeout`, and failure does not
+produce a substitute value. Historical manual PSS at release is not a
+measurement of freed memory.
+
+Check the explicit release receipt separately with an idle worker and while
+index preparation is in progress. A confirmed close waits for the bound
+generation's Binder death (or observed dead Binder); a still-live transport
+at the deadline is quarantined, not reported as released. Successful close
+does not turn a suppressed in-flight result into proof of operation-level
+cancellation. No device claim is made without evidence from that device.

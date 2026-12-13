@@ -13,6 +13,7 @@ import 'package:tradelab_flutter/engineering_preview/preview34_closed_candles.da
 import 'package:tradelab_flutter/engineering_preview/preview34_indicator_studies.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_replay_playback.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
@@ -229,6 +230,13 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     late _DelayingPrivateSession session;
     var failSource = true;
+    var exceedCellLimit = false;
+    final overLimitSource = [
+      '//@version=6',
+      'strategy("Synthetic graph cap")',
+      for (var i = 0; i < 11; i++) 'var g$i = array.new<int>(10000, 1)',
+      'plot(close)',
+    ].join('\n');
     final synthetic = _fixture(
       tradeSymbols.firstWhere((symbol) => symbol.code == 'BTCUSDT'),
       '5m', count: 300,
@@ -241,9 +249,27 @@ void main() {
           _DelayingPrivateSession(await NativePreview34PineSession.start()),
       importLocal: (_) async => PreviewFixture(
         'Synthetic private file', 'TEST:LOCAL', synthetic.timeframe,
-        synthetic.candles, const [], PineWorkspaceScript(
+        synthetic.candles,
+        exceedCellLimit
+            ? [
+                PineFeed(
+                  symbol: 'TEST:PEER',
+                  timeframe: synthetic.timeframe,
+                  bars: const [
+                    PineBar(
+                      // Test chart's first candle starts at 1700000000000,
+                      // off-grid; its supplemental candle must be aligned.
+                      openUtcMs: 1699999800000,
+                      closeUtcMs: 1700000100000,
+                      open: 1, high: 2, low: 0, close: 1, volume: 4,
+                    ),
+                  ],
+                ),
+              ]
+            : const [],
+        PineWorkspaceScript(
           id: 'ahv10', title: 'Synthetic local strategy', kind: PineLaneKind.strategy,
-          source: failSource ? 'unsupported syntax' : '''//@version=6
+          source: exceedCellLimit ? overLimitSource : failSource ? 'unsupported syntax' : '''//@version=6
 strategy("Synthetic preview", process_orders_on_close=true)
 if bar_index==0
     strategy.entry("L",strategy.long,qty=1)
@@ -278,6 +304,14 @@ plot(close)
         contains('BINANCE:BTCUSDT'));
     expect(session.calls, 1);
     failSource = false;
+    exceedCellLimit = true;
+    await openFixture();
+    await _waitFor(tester, () =>
+        find.textContaining('100000-cell limit').evaluate().isNotEmpty);
+    expect(tester.widget<PineWorkspaceChart>(chart).fullWitnessLabel,
+        contains('BINANCE:BTCUSDT'));
+    expect(session.calls, 2);
+    exceedCellLimit = false;
     final hold = Completer<void>();
     session.holdResult = hold;
     await openFixture();
@@ -307,7 +341,7 @@ plot(close)
     expect(complete.lanes.single.run!.result.events, hasLength(256));
     expect(complete.lanes.single.run!.result.events.any(
         (event) => event['strategy'] != null), true);
-    expect(session.calls, 3);
+    expect(session.calls, 4);
     expect(File('${temp.path}/editor.json').existsSync(), false);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

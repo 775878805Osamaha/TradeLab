@@ -333,7 +333,7 @@ def _self_pss_kib():
         return None
 
 
-def _cold(settings, *, profile=False):
+def _cold(settings, *, profile=False, variance=False):
     from pine_replay_durable_acceptance import state_sha
     from pine_replay_segment_acceptance import _load_dataset
     from pine_replay_session import PineReplaySession
@@ -347,13 +347,14 @@ def _cold(settings, *, profile=False):
             or type(expected) is not str or not HEX.fullmatch(expected)):
         raise ValueError("COLD_ORACLE_MISMATCH")
     load = _clock_pair(load_start, load_cpu)
+    profile = profile or variance
     pss_before = _self_pss_kib() if profile else None
     with ExitStack() as stack:
         measured_init = measured_seek = None
         probe = None
         if profile:
             from pine_replay_tail_profile import TailProbe
-            probe = stack.enter_context(TailProbe().install(cold=True))
+            probe = stack.enter_context(TailProbe(cold_window_bars=500 if variance else None).install(cold=True))
         start, cpu = perf_counter(), process_time()
         # No disk store, no memory checkpoints and no prior step. Keep
         # default output, and include fresh construction in acceptance.
@@ -363,7 +364,7 @@ def _cold(settings, *, profile=False):
                                         checkpoint_cache_bytes=0, checkpoint_store=None)
         if session.cursor != 0:
             raise ValueError("COLD_SESSION_NOT_FRESH")
-        with probe.measure() if probe is not None else nullcontext() as measured_seek:
+        with probe.measure(capture_windows=variance) if probe is not None else nullcontext() as measured_seek:
             frame = session.seek(COLD_TARGET)
         elapsed = _clock_pair(start, cpu)
     pss_after = _self_pss_kib() if profile else None
@@ -400,7 +401,7 @@ def _clock_pair(start, cpu):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "cold-native", "cold-native-watched-broker", "cold-native-ta", "cold-native-scalar", "cold-native-batch", "cold-native-flow", "host-check"))
+    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "cold-variance-default", "cold-variance-watched", "cold-native", "cold-native-watched-broker", "cold-native-ta", "cold-native-scalar", "cold-native-batch", "cold-native-flow", "cold-native-scope", "host-check"))
     ap.add_argument("--pin", required=True)
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--native-graph", action="store_true", help="explicit lab-only native graph binding")
@@ -466,18 +467,18 @@ def main():
                         result = oracle | {"loaded_bars": len(bars), "detached_inputs": len(script.options["inputs"]),
                                            "compiled_plain_c": True, "compiled_native_graph": args.native_graph,
                                            "full_index_or_seek_executed": False}
-                    elif args.case in ("cold-native", "cold-native-watched-broker"):
+                    elif args.case in ("cold-native", "cold-native-watched-broker", "cold-variance-watched"):
                         from pine_broker_snapshot_experiment import broker_snapshot_experiment
                         native = _compile(tmp / "engine" / "replay_lab" / "native_broker_snapshot.c", tmp,
                                           host_smoke=context["execution"] == "linux_host_smoke_not_android",
                                           module_name="_tl_broker_snapshot")
-                        watched = args.case == "cold-native-watched-broker"
+                        watched = args.case != "cold-native"
                         watched_stats = {}
                         with broker_snapshot_experiment(
                             native, reuse_watched=watched,
                             diagnostics=watched_stats if watched else None,
                         ) as calls:
-                            result = _cold(settings)
+                            result = _cold(settings, variance=args.case == "cold-variance-watched")
                         if calls[0] != COLD_TARGET:
                             raise ValueError("COLD_NATIVE_BROKER_COVERAGE_MISMATCH")
                         result.update(native_broker_snapshot_calls=calls[0],
@@ -492,14 +493,15 @@ def main():
                         with native_extrema_experiment(native) as counts:
                             result = _cold(settings)
                         result.update(native_ta_extrema=counts, experimental=True)
-                    elif args.case in ("cold-native-scalar", "cold-native-batch", "cold-native-flow"):
+                    elif args.case in ("cold-native-scalar", "cold-native-batch", "cold-native-flow", "cold-native-scope"):
                         from pine_scalar_experiment import native_scalar_experiment
                         native = _compile(tmp / "engine" / "replay_lab" / "native_pine_scalar.c", tmp,
                                           host_smoke=context["execution"] == "linux_host_smoke_not_android",
                                           module_name="_tl_pine_scalar")
                         with native_scalar_experiment(
                             native, use_batches=args.case != "cold-native-scalar",
-                            use_control_flow=args.case == "cold-native-flow",
+                            use_control_flow=args.case in ("cold-native-flow", "cold-native-scope"),
+                            use_local_batches=args.case == "cold-native-scope",
                         ) as counts:
                             result = _cold(settings)
                         if args.case == "cold-native-scalar":
@@ -508,8 +510,9 @@ def main():
                                 "value_fallbacks", "uncompiled_shapes",
                             )}
                         result.update(native_scalar=counts, experimental=True)
-                    elif args.case in ("cold", "cold-profile"):
-                        result = _cold(settings, profile=args.case == "cold-profile")
+                    elif args.case in ("cold", "cold-profile", "cold-variance-default"):
+                        result = _cold(settings, profile=args.case == "cold-profile",
+                                       variance=args.case == "cold-variance-default")
                     else:
                         result = (_build(settings, work, args.pin) if args.case == "build"
                                   else _seek(settings, tmp, args.pin, context, native_graph=args.native_graph,

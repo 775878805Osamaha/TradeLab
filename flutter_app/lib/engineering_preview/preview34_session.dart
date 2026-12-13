@@ -11,6 +11,7 @@ import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_embedded_replay.dart';
 import '../pine_runtime/pine_embedded_index_report.dart';
 import '../pine_runtime/pine_replay_playback.dart';
+import '../pine_runtime/pine_models.dart';
 import '../pine_runtime/pine_runtime_service.dart';
 import '../pine_runtime/pine_workspace.dart';
 import 'preview34_closed_candles.dart';
@@ -102,6 +103,20 @@ bool isCompletedPrivatePreview(
   return true;
 }
 
+/// Report only a typed quota error belonging to the selected local script.
+/// The count at rejection is a lower bound, not a complete graph census.
+PineLogicalCellLimit? preview34PrivateLogicalLimit(
+  PreviewFixture expected,
+  List<PineWorkspaceLane> lanes,
+) {
+  final script = expected.script;
+  if (script == null || !script.enabled || lanes.length != 1) return null;
+  final lane = lanes.single;
+  if (!identical(lane.script, script) || lane.run != null) return null;
+  final error = lane.error;
+  return error is PineDiagnostic ? error.logicalCellLimit : null;
+}
+
 abstract interface class Preview34PineSession {
   Future<PineWorkspaceSnapshot> load();
   Future<void> save(PineWorkspaceSnapshot value);
@@ -148,21 +163,13 @@ class NativePreview34PineSession implements Preview34PineSession {
   ) async {
     final selected = await _platform.invokeMethod<String>('localFixture');
     if (selected == null) return null;
-    return Isolate.run(() async {
-      final file = File(selected);
-      try {
-        // Parse the isolated, size-bounded document only once. Intake and
-        // evaluation must use the same validated object, not a second decode.
-        final data = jsonDecode(await file.readAsString());
-        final verdict = inspectPreviewStrategyFixture(data, strategy);
-        if (verdict != PreviewStrategyIntake.admittedForPreview) {
-          throw Preview34LoadError(verdict.message);
-        }
-        return PreviewFixture.fromJson(data);
-      } finally {
-        await file.delete();
-      }
-    });
+    try {
+      return await Isolate.run(
+        () => loadPreviewStrategyPickerCopy(File(selected), strategy),
+      );
+    } on PreviewStrategyReadFailure catch (error) {
+      throw Preview34LoadError(error.verdict.message);
+    }
   }
 
   @override

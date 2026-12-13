@@ -95,6 +95,9 @@ static PyObject *make_plan(PyObject *self, PyObject *args) {
                 goto bad;
             assigned |= UINT64_C(1) << index;
             depth = 0;
+        } else if (op == 'B' || op == '!') {
+            if (index || depth < 1)
+                goto bad;
         } else if (op == '?' || op == '~' || op == 'J') {
             if (index <= next || index > end)
                 goto bad;
@@ -274,6 +277,11 @@ static PyObject *execute(PyObject *self, PyObject *args) {
                 seen |= bit;
             }
             stack[depth++] = loaded[index];
+        } else if (op == 'B' || op == '!') {
+            if (stack[depth - 1].kind != BOOL)
+                Py_RETURN_NOTIMPLEMENTED;
+            if (op == '!')
+                stack[depth - 1].v.i = !stack[depth - 1].v.i;
         } else if (op == 'J') {
             i = index - 1;
         } else if (op == '?' || op == '~') {

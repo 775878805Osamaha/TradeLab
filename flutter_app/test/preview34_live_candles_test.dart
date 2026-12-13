@@ -364,21 +364,92 @@ void main() {
     expect(states.last.recoveryMs, isNotNull);
   });
 
+  test(
+      'overlaps verified REST and WebSocket, discarding pre-verification ticks',
+      () {
+    fakeAsync((zone) {
+      final socket = _Socket();
+      final snapshot = Completer<List<MarketBar>>();
+      final states = <Preview34LiveState>[];
+      var upgrades = 0;
+      final feed = Preview34LiveCandles(
+        pair: _pair,
+        loadSnapshot: () => snapshot.future,
+        openSocket: (_) async {
+          upgrades++;
+          await Future<void>.delayed(const Duration(milliseconds: 1200));
+          return socket;
+        },
+        clock: () => DateTime.fromMillisecondsSinceEpoch(_open + 100),
+        report: states.add,
+      );
+      feed.start();
+      zone.elapse(const Duration(milliseconds: 1200));
+      expect(upgrades, 1, reason: 'Upgrade must overlap the held snapshot');
+      expect(socket.stream.hasListener, isTrue);
+      socket.stream.add(_tick(_open, _open + 98, volume: '3'));
+      socket.stream.add('not a valid Binance envelope');
+      expect(states.map((s) => s.status), [Preview34LiveStatus.syncing]);
+
+      zone.elapse(const Duration(milliseconds: 400));
+      snapshot.complete([_bar(_open - 60000)]);
+      zone.flushMicrotasks();
+      expect(states.last.status, Preview34LiveStatus.awaitingTick);
+      expect(states.last.quote, isNull);
+      socket.stream.add(_tick(_open, _open + 99));
+      expect(states.last.status, Preview34LiveStatus.fresh);
+      expect(states.last.quote!.bar.candle.sourceVolume, 4);
+      expect(states.where((s) => s.quote != null), hasLength(1));
+      feed.stop();
+      zone.flushMicrotasks();
+      expect(socket.closed, isTrue);
+      unawaited(socket.stream.close());
+    });
+  });
+
+  test('upgrade failure cancels pending REST without publishing its late close',
+      () {
+    fakeAsync((zone) {
+      final snapshot = Completer<List<MarketBar>>();
+      final socket = Completer<Preview34LiveSocket>();
+      final states = <Preview34LiveState>[];
+      var cancellations = 0;
+      final feed = Preview34LiveCandles(
+        pair: _pair,
+        loadSnapshot: () => snapshot.future,
+        cancelSnapshot: () => cancellations++,
+        openSocket: (_) => socket.future,
+        report: states.add,
+      );
+      feed.start();
+      socket.completeError(StateError('injected upgrade failure'));
+      zone.flushMicrotasks();
+      expect(cancellations, 1);
+      expect(states.last.status, Preview34LiveStatus.stale);
+      snapshot.complete([_bar(_open)]);
+      zone.flushMicrotasks();
+      expect(states.every((s) => s.closed == null && s.quote == null), isTrue);
+      expect(states.map((s) => s.status),
+          [Preview34LiveStatus.syncing, Preview34LiveStatus.stale]);
+      feed.stop();
+    });
+  });
+
   test('stalled snapshot has one hard deadline and late success is fenced',
       () async {
     final held = Completer<List<MarketBar>>();
     final stale = Completer<void>();
     final firstJoin = Completer<void>();
-    final socket = _Socket();
+    final sockets = [_Socket(), _Socket()];
     final states = <Preview34LiveState>[];
     var loads = 0, aborts = 0, opens = 0;
     final feed = Preview34LiveCandles(
       pair: _pair,
-      loadSnapshot: () => ++loads == 1 ? held.future : Future.value([_bar(_open)]),
+      loadSnapshot: () =>
+          ++loads == 1 ? held.future : Future.value([_bar(_open)]),
       cancelSnapshot: () => aborts++,
       openSocket: (_) async {
-        opens++;
-        return socket;
+        return sockets[opens++];
       },
       report: (state) {
         states.add(state);
@@ -395,14 +466,18 @@ void main() {
     );
     addTearDown(() {
       feed.stop();
-      unawaited(socket.stream.close());
+      for (final socket in sockets) {
+        unawaited(socket.stream.close());
+      }
     });
     feed.start();
     await stale.future.timeout(const Duration(seconds: 1));
     expect(aborts, 1);
     await firstJoin.future.timeout(const Duration(seconds: 1));
     expect(loads, 2);
-    expect(opens, 1);
+    expect(opens, 2);
+    expect(sockets.first.closed, isTrue);
+    expect(sockets.last.closed, isFalse);
     final statesBeforeLate = states.length;
     held.complete([_bar(_open - 60000)]);
     await Future<void>.delayed(Duration.zero);
@@ -702,7 +777,7 @@ void main() {
       () async {
     final first = _Socket();
     final resumed = _Socket();
-    final sockets = [first, resumed];
+    final sockets = [first, _Socket(), resumed];
     const interval = 60000;
     final initial = [_bar(_open - interval)];
     var now = _open + interval - 1;
@@ -712,15 +787,14 @@ void main() {
     final feed = Preview34LiveCandles(
       pair: _pair,
       clock: () => DateTime.fromMillisecondsSinceEpoch(now),
-      loadSnapshot: () async => ++loads == 1
-          ? initial
-          : [_bar(_open - interval), _bar(_open)],
+      loadSnapshot: () async =>
+          ++loads == 1 ? initial : [_bar(_open - interval), _bar(_open)],
       cancelSnapshot: () => cancellations++,
       openSocket: (_) async => sockets[upgrades++],
       retry: const Duration(milliseconds: 1),
       report: (state) {
         events.add(state);
-        if (upgrades == 2 &&
+        if (upgrades == 3 &&
             state.status == Preview34LiveStatus.awaitingTick &&
             !joined.isCompleted) {
           joined.complete();
@@ -730,8 +804,10 @@ void main() {
     addTearDown(() async {
       feed.stop();
       for (final socket in sockets) {
-        if (socket.stream.hasListener) await socket.stream.close();
-        else unawaited(socket.stream.close());
+        if (socket.stream.hasListener)
+          await socket.stream.close();
+        else
+          unawaited(socket.stream.close());
       }
     });
     feed.start(verifiedClosed: initial);
@@ -747,7 +823,8 @@ void main() {
     feed.start();
     await joined.future.timeout(const Duration(seconds: 1));
     expect(loads, 2, reason: 'The old REST snapshot was rejected.');
-    expect(upgrades, 2);
+    expect(upgrades, 3);
+    expect(sockets[1].closed, isTrue);
     expect(events.skip(edge).where((state) => state.quote != null), isEmpty);
     expect(events.last.closed!.last.timestamp, _open);
     now = _open + interval + 5;
@@ -766,7 +843,7 @@ void main() {
       const MarketBar(_open, TradeCandle(2, 3, 1, 2.5, sourceVolume: 4)),
     ];
     final snapshots = [initial, altered, matching];
-    final sockets = [_Socket(), _Socket()];
+    final sockets = List.generate(4, (_) => _Socket());
     var loads = 0, upgrades = 0;
     var now = _open + interval - 1;
     final events = <Preview34LiveState>[];
@@ -789,8 +866,10 @@ void main() {
     addTearDown(() async {
       feed.stop();
       for (final socket in sockets) {
-        if (socket.stream.hasListener) await socket.stream.close();
-        else unawaited(socket.stream.close());
+        if (socket.stream.hasListener)
+          await socket.stream.close();
+        else
+          unawaited(socket.stream.close());
       }
     });
     feed.start(verifiedClosed: initial);
@@ -802,7 +881,9 @@ void main() {
 
     await rejoined.future.timeout(const Duration(seconds: 1));
     expect(loads, 3);
-    expect(upgrades, 2, reason: 'Rejected snapshots must not open a socket');
+    expect(upgrades, 4);
+    expect(sockets.skip(1).take(2).every((socket) => socket.closed), isTrue,
+        reason: 'Both rejected snapshots retire their parallel sockets');
     expect(events.skip(edge).where((state) => state.quote != null), isEmpty);
     expect(
       events.skip(edge).where((state) => state.closed != null).map(
@@ -871,6 +952,7 @@ void main() {
       var snapshots = 0;
       server.listen((request) async {
         if (request.uri.path == '/kline') {
+          await Future<void>.delayed(const Duration(milliseconds: 90));
           final socket = await WebSocketTransformer.upgrade(request);
           wsConnections.add(socket);
           socket.listen((_) {});
@@ -913,6 +995,11 @@ void main() {
         report: (state) {
           observed.add(state);
           signals.add(state);
+          if (state.status == Preview34LiveStatus.awaitingTick) {
+            // Imitate an exchange update emitted after both transports join.
+            scheduleMicrotask(
+                () => wsConnections.last.add(_tick(_open, _open + 80)));
+          }
         },
       );
       addTearDown(feed.stop);

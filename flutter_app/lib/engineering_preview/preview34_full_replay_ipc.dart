@@ -114,6 +114,53 @@ final class PreviewReplayFailure implements Exception {
   String toString() => 'PreviewReplayFailure(${stage.name})';
 }
 
+/// Status and source of one process-local Android measurement, without PID or
+/// substituting RSS for PSS.
+enum PreviewReplayPssStatus {
+  debugPss,
+  memoryInfo,
+  rateLimited,
+  unavailable,
+  timeout,
+  retired,
+  invalidResult,
+}
+
+final class PreviewReplayPssSample {
+  const PreviewReplayPssSample(this.status) : kib = null;
+  const PreviewReplayPssSample._measured(this.status, this.kib);
+
+  static const maxKib = 16 * 1024 * 1024;
+  final PreviewReplayPssStatus status;
+  final int? kib;
+
+  static PreviewReplayPssSample decode(Object? value) {
+    const invalid = PreviewReplayPssSample(
+      PreviewReplayPssStatus.invalidResult,
+    );
+    if (value is! Map) return invalid;
+    final status = switch (value['status']) {
+      'debugPss' => PreviewReplayPssStatus.debugPss,
+      'memoryInfo' => PreviewReplayPssStatus.memoryInfo,
+      'rateLimited' => PreviewReplayPssStatus.rateLimited,
+      'unavailable' => PreviewReplayPssStatus.unavailable,
+      'timeout' => PreviewReplayPssStatus.timeout,
+      'retired' => PreviewReplayPssStatus.retired,
+      'invalidResult' => PreviewReplayPssStatus.invalidResult,
+      _ => null,
+    };
+    if (status == null) return invalid;
+    if (status == PreviewReplayPssStatus.debugPss ||
+        status == PreviewReplayPssStatus.memoryInfo) {
+      final kib = value['kib'];
+      return value.length == 2 && kib is int && kib > 0 && kib <= maxKib
+          ? PreviewReplayPssSample._measured(status, kib)
+          : invalid;
+    }
+    return value.length == 1 ? PreviewReplayPssSample(status) : invalid;
+  }
+}
+
 /// Synthetic only. No runtime paths, strategy bytes, or keys are accepted
 /// from a chart widget. The Android channel is opt-in at compile time.
 final class PreviewFullReplayClient {
@@ -357,9 +404,11 @@ final class PreviewFullReplayClient {
 
   /// An explicit one-shot read of the dedicated Android worker only; no
   /// sampling starts automatically or during a normal Replay operation.
-  Future<int?> sampleWorkerPssKib() async {
+  Future<PreviewReplayPssSample> sampleWorkerPss() async {
     final wire = _wire;
-    return wire is _AndroidReplayWire && !_dead ? wire.samplePssKib() : null;
+    return wire is _AndroidReplayWire && !_dead
+        ? wire.samplePss()
+        : const PreviewReplayPssSample(PreviewReplayPssStatus.retired);
   }
 
   bool _transportCloseAcknowledged = false;
@@ -472,17 +521,22 @@ final class _AndroidReplayWire implements _ReplayWire {
   Future<void> send(String line) => _channel
       .invokeMethod<void>('send', {'generation': generation, 'line': line});
 
-  Future<int?> samplePssKib() async {
-    if (_closed) return null;
+  Future<PreviewReplayPssSample> samplePss() async {
+    const retired = PreviewReplayPssSample(PreviewReplayPssStatus.retired);
+    if (_closed) return retired;
     try {
       final value = await _channel
-          .invokeMethod<int>('sampleWorkerPss', generation)
+          .invokeMethod<Object>('sampleWorkerPss', generation)
           .timeout(const Duration(seconds: 2));
-      return !_closed && value != null && value > 0 && value <= 16 * 1024 * 1024
-          ? value
-          : null;
+      return _closed ? retired : PreviewReplayPssSample.decode(value);
+    } on TimeoutException {
+      return _closed
+          ? retired
+          : const PreviewReplayPssSample(PreviewReplayPssStatus.timeout);
     } on Object {
-      return null;
+      return _closed
+          ? retired
+          : const PreviewReplayPssSample(PreviewReplayPssStatus.unavailable);
     }
   }
 

@@ -382,13 +382,15 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
       _workerPssKib = null;
     });
     final elapsed = Stopwatch()..start();
-    final value = await client.sampleWorkerPssKib();
+    final sample = await client.sampleWorkerPss();
     if (!mounted || !identical(_client, client) || client.isClosed) return;
     setState(() {
       _pssPending = false;
-      _workerPssKib = value;
-      _diagnostic.noteWorkerPssAttempt(value,
-          elapsedMs: elapsed.elapsedMilliseconds);
+      _workerPssKib = sample.kib;
+      _diagnostic.noteWorkerPssAttempt(
+        sample,
+        elapsedMs: elapsed.elapsedMilliseconds,
+      );
     });
   }
 

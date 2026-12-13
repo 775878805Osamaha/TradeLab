@@ -46,7 +46,7 @@ final class PreviewReplayDiagnostic {
 
   static const maxEvents = 24;
   static const maxElapsedMs = 600000;
-  static const maxWorkerPssKib = 16 * 1024 * 1024;
+  static const maxWorkerPssKib = PreviewReplayPssSample.maxKib;
   final PreviewReplayDiagnosticHost host;
   final _events = Queue<_TraceEvent>();
   bool _truncated = false;
@@ -58,8 +58,15 @@ final class PreviewReplayDiagnostic {
   int? _lastConfirmedIdleReleaseMs, _lastConfirmedActiveReleaseMs;
   bool _workerPssSampleObserved = false;
 
-  void noteWorkerPssAttempt(int? kib, {required int elapsedMs}) {
-    final observed = _androidPss(kib) != null;
+  PreviewReplayPssStatus? _lastWorkerPssStatus;
+
+  void noteWorkerPssAttempt(
+    PreviewReplayPssSample sample, {
+    required int elapsedMs,
+  }) {
+    if (host != PreviewReplayDiagnosticHost.android) return;
+    _lastWorkerPssStatus = sample.status;
+    final observed = _androidPss(sample.kib) != null;
     _workerPssSampleObserved |= observed;
     add(
       PreviewReplayDiagnosticOperation.workerPss,
@@ -165,7 +172,8 @@ final class PreviewReplayDiagnostic {
           },
         if (_lastConfirmedIdleReleaseMs != null ||
             _lastConfirmedActiveReleaseMs != null ||
-            _workerPssSampleObserved)
+            _workerPssSampleObserved ||
+            _lastWorkerPssStatus != null)
           'worker_lifecycle': {
             if (_lastConfirmedIdleReleaseMs != null)
               'last_confirmed_idle_close_ms': _lastConfirmedIdleReleaseMs,
@@ -173,6 +181,8 @@ final class PreviewReplayDiagnostic {
               'last_confirmed_close_during_request_ms':
                   _lastConfirmedActiveReleaseMs,
             if (_workerPssSampleObserved) 'manual_pss_sample_observed': true,
+            if (_lastWorkerPssStatus != null)
+              'last_manual_pss_status': _lastWorkerPssStatus!.name,
           },
         'events': [
           for (final event in _events)

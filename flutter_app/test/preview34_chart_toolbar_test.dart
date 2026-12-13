@@ -127,7 +127,11 @@ void main() {
             expect(frame.height, greaterThanOrEqualTo(44));
             bounds.add(frame);
           }
-          if (width == 320.0) {
+          final compact = find.byKey(
+            const Key('preview34-chart-toolbar-compact'),
+          );
+          if (width == 240.0) expect(compact, findsOneWidget);
+          if (compact.evaluate().isEmpty) {
             expect(
               bounds.every((rect) => rect.top == bounds.first.top),
               isTrue,
