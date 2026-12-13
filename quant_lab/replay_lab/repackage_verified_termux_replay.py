@@ -58,7 +58,8 @@ def make_deck(repo, source, output, *, stage30=False, cold_qa=False):
             ["git", "show", ":quant_lab/pine_replay_tail_profile.py"], cwd=repo)
     if cold_qa:
         for rel in ("pine_broker_snapshot_experiment.py", "replay_lab/native_broker_snapshot.c",
-                    "pine_ta_extrema_experiment.py", "replay_lab/native_ta_extrema.c"):
+                    "pine_ta_extrema_experiment.py", "replay_lab/native_ta_extrema.c",
+                    "pine_scalar_experiment.py", "replay_lab/native_pine_scalar.c"):
             engine["engine/" + rel] = subprocess.check_output(
                 ["git", "show", f":quant_lab/{rel}"], cwd=repo)
     if engine.keys() & frozen.keys():

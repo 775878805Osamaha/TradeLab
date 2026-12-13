@@ -219,6 +219,25 @@ class _Preview34MarketsState extends State<Preview34Markets> {
   PreviewMarketSort _sort = PreviewMarketSort.listed;
   bool _descending = false;
 
+  void _submitSearch(String raw) {
+    // Leave broad, blank or venue-only searches in the list rather than
+    // unexpectedly opening the one symbol that happens to survive a filter.
+    if (!RegExp(r'[A-Za-z0-9\u0620-\u064a]').hasMatch(raw.split(':').last)) {
+      return;
+    }
+    final matching = previewFindSymbols(raw, category: _category)
+        .map((symbol) => symbol.code)
+        .toSet();
+    final eligible = widget.watch
+        .visible(favoritesOnly: _only, category: _category)
+        .where((symbol) => matching.contains(symbol.code))
+        .take(2)
+        .toList(growable: false);
+    if (eligible.length != 1) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    widget.onSelected(eligible.single);
+  }
+
   void _clearFilters() {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
@@ -423,6 +442,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                   key: ValueKey(_searchRevision),
                   label: l('ابحث عن رمز أو سوق', 'Search symbol or venue'),
                   onChanged: (value) => setState(() => _query = value),
+                  onSubmitted: _submitSearch,
                 ),
               ),
               if (tightHeight)
@@ -465,6 +485,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
               // aligned in either writing direction without resizing on quote
               // updates. At compact widths the identity label alone truncates.
               final compact = constraints.maxWidth < 350;
+              final stacked = constraints.maxWidth < 290;
               final priceWidth = compact ? 80.0 : 96.0;
               final changeWidth = compact ? 67.0 : 78.0;
               const badgeWidth = 42.0;
@@ -477,28 +498,33 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                       ),
                       child: Row(
                         children: [
-                          const SizedBox(width: badgeWidth),
+                          if (!stacked) const SizedBox(width: badgeWidth),
                           Expanded(
                             child: _header(
                               l('الرمز', 'Symbol'),
                               PreviewMarketSort.symbol,
                             ),
                           ),
-                          SizedBox(
-                            width: priceWidth,
-                            child: _header(
-                              l('آخر سعر', 'Last'),
-                              PreviewMarketSort.price,
+                          if (stacked) ...[
+                            Expanded(child: _header(l('آخر سعر', 'Last'), PreviewMarketSort.price)),
+                            Expanded(child: _header(l('24س %', '24h %'), PreviewMarketSort.change)),
+                          ] else ...[
+                            SizedBox(
+                              width: priceWidth,
+                              child: _header(
+                                l('آخر سعر', 'Last'),
+                                PreviewMarketSort.price,
+                              ),
                             ),
-                          ),
-                          SizedBox(
-                            width: changeWidth,
-                            child: _header(
-                              l('24س %', '24h %'),
-                              PreviewMarketSort.change,
+                            SizedBox(
+                              width: changeWidth,
+                              child: _header(
+                                l('24س %', '24h %'),
+                                PreviewMarketSort.change,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 48),
+                            const SizedBox(width: 48),
+                          ],
                         ],
                       ),
                     ),
@@ -570,6 +596,70 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                           Brightness.dark
                                       ? const Color(0xffff8e95)
                                       : const Color(0xffb72336));
+                            final identity = Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 5),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    symbol.code,
+                                    key: ValueKey('market-${symbol.code}'),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    textDirection: TextDirection.ltr,
+                                    style: TextStyle(
+                                      color: p.ink,
+                                      fontSize: 14,
+                                      height: 1.2,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    '$venue · $description',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: p.muted,
+                                      height: 1.2,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                            final badge = SizedBox(
+                              width: badgeWidth,
+                              child: _MarketBadge(symbol: symbol),
+                            );
+                            final priceKey = ValueKey('preview34-price-${symbol.code}');
+                            final changeKey = ValueKey('preview34-change-${symbol.code}');
+                            final priceInk = stat == null ? p.muted : p.ink;
+                            final content = stacked
+                                ? Column(
+                                    key: ValueKey('preview34-stacked-${symbol.code}'),
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(children: [badge, Expanded(child: identity)]),
+                                      Padding(
+                                        padding: const EdgeInsetsDirectional.only(
+                                          start: 12,
+                                          bottom: 5,
+                                        ),
+                                        child: Row(children: [
+                                          Expanded(flex: 3, child: _metric(value, double.infinity, priceInk, priceKey)),
+                                          Expanded(flex: 2, child: _metric(changeText, double.infinity, changeInk, changeKey)),
+                                        ]),
+                                      ),
+                                    ],
+                                  )
+                                : Row(children: [
+                                    badge,
+                                    Expanded(child: identity),
+                                    _metric(value, priceWidth, priceInk, priceKey),
+                                    _metric(changeText, changeWidth, changeInk, changeKey),
+                                  ]);
                             return DecoratedBox(
                               key: ValueKey(
                                 'preview34-market-row-${symbol.code}',
@@ -602,80 +692,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                             constraints: const BoxConstraints(
                                               minHeight: 48,
                                             ),
-                                            child: Row(
-                                              children: [
-                                                SizedBox(
-                                                  width: badgeWidth,
-                                                  child: _MarketBadge(
-                                                    symbol: symbol,
-                                                  ),
-                                                ),
-                                                Expanded(
-                                                  child: Padding(
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          vertical: 5,
-                                                        ),
-                                                    child: Column(
-                                                      mainAxisSize:
-                                                          MainAxisSize.min,
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .start,
-                                                      children: [
-                                                        Text(
-                                                          symbol.code,
-                                                          key: ValueKey(
-                                                            'market-${symbol.code}',
-                                                          ),
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          textDirection:
-                                                              TextDirection.ltr,
-                                                          style: TextStyle(
-                                                            color: p.ink,
-                                                            fontSize: 14,
-                                                            height: 1.2,
-                                                            fontWeight:
-                                                                FontWeight.w600,
-                                                          ),
-                                                        ),
-                                                        Text(
-                                                          '$venue · $description',
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: TextStyle(
-                                                            color: p.muted,
-                                                            height: 1.2,
-                                                            fontSize: 11,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ),
-                                                ),
-                                                _metric(
-                                                  value,
-                                                  priceWidth,
-                                                  stat == null
-                                                      ? p.muted
-                                                      : p.ink,
-                                                  ValueKey(
-                                                    'preview34-price-${symbol.code}',
-                                                  ),
-                                                ),
-                                                _metric(
-                                                  changeText,
-                                                  changeWidth,
-                                                  changeInk,
-                                                  ValueKey(
-                                                    'preview34-change-${symbol.code}',
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
+                                            child: content,
                                           ),
                                         ),
                                       ),
@@ -777,7 +794,7 @@ class _MarketBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
     final mark = switch (symbol.code) {
-      'BTCUSDT' => '₿',
+      'BTCUSDT' => 'B',
       'ETHUSDT' => 'E',
       'XAUUSD' => 'Au',
       _ => symbol.code.substring(0, 2),

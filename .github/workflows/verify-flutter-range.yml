@@ -123,19 +123,8 @@ jobs:
           PREVIEW_TOOLBAR_EVIDENCE: ${{ runner.temp }}/preview-toolbar-stage45
         run: |
           set -euo pipefail
-          mkdir -p "$PREVIEW_TOOLBAR_EVIDENCE"
-          baseline=9d745ff9e0d4727572b4a4ea8658bf14def4c771
-          chart=lib/engineering_preview/preview34_chart_screen.dart
-          git fetch --no-tags --depth=1 origin "$baseline"
-          TRADELAB_STAGE45_CHART_RENDER="$PREVIEW_TOOLBAR_EVIDENCE/after" flutter test test/preview34_chart_toolbar_test.dart
-          source_copy="$(mktemp)"
-          cp "$chart" "$source_copy"
-          trap 'cp "$source_copy" "$chart"; rm -f -- "$source_copy"' EXIT
-          git show "$baseline:flutter_app/$chart" > "$chart"
-          TRADELAB_STAGE45_EXPECT_BASELINE=1 TRADELAB_STAGE45_CHART_RENDER="$PREVIEW_TOOLBAR_EVIDENCE/before" flutter test test/preview34_chart_toolbar_test.dart
           python -m pip install 'Pillow==12.2.0'
-          python tool/preview34_toolbar_pixel_diff.py "$PREVIEW_TOOLBAR_EVIDENCE"
-          (cd "$PREVIEW_TOOLBAR_EVIDENCE" && sha256sum before/*.png after/*.png ./*.png pixel-diff.json > SHA256SUMS)
+          bash ../scripts/capture_preview_ab.sh toolbar "$PREVIEW_TOOLBAR_EVIDENCE"
       - name: Publish Preview toolbar evidence (synthetic Linux only)
         uses: actions/upload-artifact@v4
         with:
@@ -148,28 +137,7 @@ jobs:
           REPLAY_TRANSPORT_EVIDENCE: ${{ runner.temp }}/preview-replay-stage46
         run: |
           set -euo pipefail
-          baseline=6454467f23d56f1d8d049cd44ccb37e101f3b752
-          pane=lib/engineering_preview/preview34_full_replay_pane.dart
-          source_copy="$(mktemp)"
-          before_state="$(mktemp -d)"
-          after_state="$(mktemp -d)"
-          cp "$pane" "$source_copy"
-          trap 'cp "$source_copy" "$pane"; rm -rf -- "$source_copy" "$before_state" "$after_state"' EXIT
-          git fetch --no-tags --depth=1 origin "$baseline"
-          run_replay_capture() {
-            TRADELAB_STAGE46_REPLAY_BASELINE="$1" \
-            TRADELAB_STAGE46_REPLAY_RENDER="$REPLAY_TRANSPORT_EVIDENCE" \
-            flutter test --dart-define="TRADELAB_SYNTH_REPLAY_STATE=$2" \
-              --dart-define="TRADELAB_SYNTH_REPLAY_PYTHON=$(command -v python)" \
-              --dart-define="TRADELAB_SYNTH_REPLAY_QUANT_ROOT=$(realpath ../quant_lab)" \
-              --plain-name "isolated chart enters real stdio Replay and reveals a bounded prefix" \
-              test/preview34_full_replay_ipc_test.dart
-          }
-          run_replay_capture 0 "$after_state"
-          git show "$baseline:flutter_app/$pane" > "$pane"
-          run_replay_capture 1 "$before_state"
-          python tool/preview46_replay_pixel_diff.py "$REPLAY_TRANSPORT_EVIDENCE"
-          (cd "$REPLAY_TRANSPORT_EVIDENCE" && sha256sum replay-*.png pixels.json > SHA256SUMS)
+          bash ../scripts/capture_preview_ab.sh replay "$REPLAY_TRANSPORT_EVIDENCE"
       - name: Publish Preview Replay evidence (synthetic Linux only)
         uses: actions/upload-artifact@v4
         with:
@@ -182,23 +150,7 @@ jobs:
           INDICATOR_DISCOVERY_EVIDENCE: ${{ runner.temp }}/preview-indicators-stage46
         run: |
           set -euo pipefail
-          baseline=6454467f23d56f1d8d049cd44ccb37e101f3b752
-          chart=lib/engineering_preview/preview34_chart_screen.dart
-          library=lib/engineering_preview/preview34_indicator_library.dart
-          saved=$(mktemp -d)
-          cp "$chart" "$saved/chart.dart"
-          cp "$library" "$saved/library.dart"
-          trap 'cp "$saved/chart.dart" "$chart"; cp "$saved/library.dart" "$library"; rm -rf "$saved"' EXIT
-          git fetch --no-tags --depth=1 origin "$baseline"
-          TRADELAB_STAGE46_INDICATOR_RENDER="$INDICATOR_DISCOVERY_EVIDENCE/after" \
-            flutter test test/preview34_indicator_discovery_evidence_test.dart test/preview34_indicator_library_test.dart
-          git show "$baseline:flutter_app/$chart" > "$chart"
-          git show "$baseline:flutter_app/$library" > "$library"
-          TRADELAB_STAGE46_EXPECT_BASELINE=1 \
-          TRADELAB_STAGE46_INDICATOR_RENDER="$INDICATOR_DISCOVERY_EVIDENCE/before" \
-            flutter test test/preview34_indicator_discovery_evidence_test.dart
-          python tool/preview46_indicator_pixel_diff.py "$INDICATOR_DISCOVERY_EVIDENCE"
-          (cd "$INDICATOR_DISCOVERY_EVIDENCE" && sha256sum before/*.png after/*.png ./*.png pixel-diff.json > SHA256SUMS)
+          bash ../scripts/capture_preview_ab.sh indicators "$INDICATOR_DISCOVERY_EVIDENCE"
       - name: Publish Preview indicator evidence (synthetic Linux only)
         uses: actions/upload-artifact@v4
         with:
@@ -211,30 +163,23 @@ jobs:
           PINE_EDITOR_EVIDENCE: ${{ runner.temp }}/preview-pine-editor-stage47
         run: |
           set -euo pipefail
-          baseline=5d2b88c9283b585f0c0b0fe32b9e657c3bcd166a
-          strategy=lib/pine_runtime/pine_strategy_editor.dart
-          code=lib/pine_runtime/pine_code_editor.dart
-          font="$(fc-match 'DejaVu Sans' -f '%{file}')"
-          test -s "$font"
-          export TRADELAB_STAGE47_EDITOR_FONT="$font"
-          saved=$(mktemp -d)
-          cp "$strategy" "$saved/strategy.dart"
-          cp "$code" "$saved/code.dart"
-          trap 'cp "$saved/strategy.dart" "$strategy"; cp "$saved/code.dart" "$code"; rm -rf "$saved"' EXIT
-          git fetch --no-tags --depth=1 origin "$baseline"
-          TRADELAB_STAGE47_EDITOR_RENDER="$PINE_EDITOR_EVIDENCE/after" \
-            flutter test test/preview34_pine_focus_evidence_test.dart
-          git show "$baseline:flutter_app/$strategy" > "$strategy"
-          git show "$baseline:flutter_app/$code" > "$code"
-          TRADELAB_STAGE47_EXPECT_BASELINE=1 TRADELAB_STAGE47_EDITOR_RENDER="$PINE_EDITOR_EVIDENCE/before" \
-            flutter test test/preview34_pine_focus_evidence_test.dart
-          python tool/preview47_pine_pixel_diff.py "$PINE_EDITOR_EVIDENCE"
-          (cd "$PINE_EDITOR_EVIDENCE" && sha256sum before/*.png after/*.png ./*.png pixel-diff.json > SHA256SUMS)
+          bash ../scripts/capture_preview_ab.sh editor "$PINE_EDITOR_EVIDENCE"
       - name: Publish compact Pine editor evidence (synthetic Linux only)
         uses: actions/upload-artifact@v4
         with:
           name: preview-pine-editor-stage47
           path: ${{ runner.temp }}/preview-pine-editor-stage47/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render bilingual narrow market rows in separate worktrees
+        env:
+          WATCHLIST_EVIDENCE: ${{ runner.temp }}/preview-watchlist-stage48
+        run: bash ../scripts/capture_preview_ab.sh watchlist "$WATCHLIST_EVIDENCE"
+      - name: Publish narrow market evidence (synthetic Linux only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-watchlist-stage48
+          path: ${{ runner.temp }}/preview-watchlist-stage48/
           if-no-files-found: error
           retention-days: 14
       # The old drawing golden files were never committed. Reconstruct

@@ -84,6 +84,41 @@ class BindTest(unittest.TestCase):
             with self.assertRaisesRegex(ref.CheckpointError, "out of bounds"):
                 decode(invalid)
 
+    def test_dense_float_windows_charge_edges_and_keep_exact_aliasing(self):
+        window = [float(i) / 7.0 for i in range(90)]
+        window[19] = -0.0
+        small = window[:31]
+        doc = ref.encode_graph([window, window, small, window[:]])
+        _, got = self.both(doc)
+        self.assertIs(got[0], got[1])
+        self.assertIsNot(got[0], got[3])
+        self.assertEqual(math.copysign(1.0, got[0][19]), -1.0)
+        self.assertTrue(all(type(v) is float for v in got[0]))
+
+        float_node = [[0], [["list", window]]]
+        for limit in (len(window), len(window) + 1):
+            with patch.object(ref, "_MAX_EDGES", limit):
+                if limit > len(window):
+                    self.both(float_node)
+                else:
+                    for decode in (ref.decode_graph, self.expedited):
+                        with self.assertRaisesRegex(ref.CheckpointError, "graph edge limit"):
+                            decode(float_node)
+        # A late reference or invalid scalar must leave fast-path validation
+        # and use the original edge-counted lookup, including error order.
+        cyclic = [[0], [["list", window[:-1] + [[0]]]]]
+        _, cycle = self.both(cyclic)
+        self.assertIs(cycle, cycle[-1])
+        for bad in (float("nan"), float("-inf"), [99]):
+            malformed = [[0], [["list", window[:-1] + [bad]]]]
+            for limit in (len(window) - 1, len(window) + 1):
+                with patch.object(ref, "_MAX_EDGES", limit):
+                    with self.assertRaises(ref.CheckpointError) as old:
+                        ref.decode_graph(malformed)
+                    with self.assertRaises(ref.CheckpointError) as new:
+                        self.expedited(malformed)
+                    self.assertEqual(str(new.exception), str(old.exception))
+
     def test_cancellation_uses_reference_resolver(self):
         def forbidden(*_):
             self.fail("C binder must not run with cancellation callback")

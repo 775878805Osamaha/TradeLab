@@ -13,6 +13,8 @@ EXTRA_ENGINE = (
     "replay_lab/native_broker_snapshot.c",
     "pine_ta_extrema_experiment.py",
     "replay_lab/native_ta_extrema.c",
+    "pine_scalar_experiment.py",
+    "replay_lab/native_pine_scalar.c",
     "replay_lab/native_graph_bind.c",
 )
 

@@ -59,6 +59,7 @@ def _relative_allowed(rel):
         "engine/replay_lab/native_graph_bind.c", "engine/pine_replay_tail_profile.py",
         "engine/replay_lab/native_broker_snapshot.c",
         "engine/replay_lab/native_ta_extrema.c",
+        "engine/replay_lab/native_pine_scalar.c",
         "engine/runtime_probe/__init__.py", "engine/runtime_probe/contract.py",
     } or re.fullmatch(r"engine/(?:pine|ahv10|ict)_[a-z0-9_]+\.py", rel)
 
@@ -387,7 +388,7 @@ def _clock_pair(start, cpu):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "cold-native", "cold-native-ta", "host-check"))
+    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "cold-native", "cold-native-ta", "cold-native-scalar", "host-check"))
     ap.add_argument("--pin", required=True)
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--native-graph", action="store_true", help="explicit lab-only native graph binding")
@@ -397,7 +398,7 @@ def main():
     args = ap.parse_args()
     if args.native_graph and args.case not in ("seek", "host-check"):
         ap.error("--native-graph only applies to seek or host-check")
-    if args.case in ("cold", "cold-profile", "cold-native", "cold-native-ta") and args.quiet_intermediate:
+    if args.case in ("cold", "cold-profile", "cold-native", "cold-native-ta", "cold-native-scalar") and args.quiet_intermediate:
         ap.error("cold replay requires the reference output path")
     if args.profile_tail and args.case != "seek":
         ap.error("--profile-tail only applies to seek")
@@ -472,6 +473,14 @@ def main():
                         with native_extrema_experiment(native) as counts:
                             result = _cold(settings)
                         result.update(native_ta_extrema=counts, experimental=True)
+                    elif args.case == "cold-native-scalar":
+                        from pine_scalar_experiment import native_scalar_experiment
+                        native = _compile(tmp / "engine" / "replay_lab" / "native_pine_scalar.c", tmp,
+                                          host_smoke=context["execution"] == "linux_host_smoke_not_android",
+                                          module_name="_tl_pine_scalar")
+                        with native_scalar_experiment(native) as counts:
+                            result = _cold(settings)
+                        result.update(native_scalar=counts, experimental=True)
                     elif args.case in ("cold", "cold-profile"):
                         result = _cold(settings, profile=args.case == "cold-profile")
                     else:

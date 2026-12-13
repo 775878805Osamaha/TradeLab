@@ -353,7 +353,7 @@ final class Preview34LiveCandles {
   bool _active = false;
   int _generation = 0;
   int _failures = 0;
-  Timer? _retry, _deadline;
+  Timer? _retry, _deadline, _stability;
   Completer<void>? _pendingUpgrade;
   bool _joining = false;
   Preview34LiveSocket? _socket;
@@ -394,6 +394,8 @@ final class Preview34LiveCandles {
   void _retire() {
     _deadline?.cancel();
     _deadline = null;
+    _stability?.cancel();
+    _stability = null;
     final upgrade = _pendingUpgrade;
     _pendingUpgrade = null;
     upgrade?.complete();
@@ -441,7 +443,8 @@ final class Preview34LiveCandles {
       _recovery.reset();
       _recovery.start();
     }
-    // A long outage cannot cause a request storm. A valid first tick resets it.
+    // A long outage cannot cause a request storm. A short-lived connection
+    // also preserves the failure streak instead of resetting on one tick.
     final multiplier = 1 << (_failures < 4 ? _failures : 4);
     _failures++;
     _retry = Timer(retry * multiplier, () {
@@ -530,7 +533,17 @@ final class Preview34LiveCandles {
             _recovery.stop();
             recoveryMs = _recovery.elapsedMilliseconds;
           }
-          _failures = 0;
+          // A single tick can be genuine even on a flapping connection.
+          // Publish it while fresh, but require one full freshness window
+          // without a disconnect, gap or expiry before resetting backoff.
+          if (_failures > 0 && _stability == null) {
+            _stability = Timer(const Duration(milliseconds: _spotFreshnessMs), () {
+              if (_owns(generation)) {
+                _failures = 0;
+                _stability = null;
+              }
+            });
+          }
           _emit(
             Preview34LiveStatus.fresh,
             closed: tick.finalBar ? ledger.closed : null,

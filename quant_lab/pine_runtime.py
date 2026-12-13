@@ -55,6 +55,7 @@ _INPUT_CACHE_TYPES = frozenset((int, float, str, bool, PineColor))
 _SCALAR_TYPE_NAMES = {int: "int", float: "float", bool: "bool", str: "string", PineColor: "color"}
 _NAME_STRATEGY = object()
 _NAME_TRUE_RANGE = object()
+_native_scalar = None  # Isolated opt-in diagnostic only.
 
 
 def _expression_names(palette):
@@ -1123,6 +1124,7 @@ class PineRuntime:
             return ta_call(t,fn,v,dynamic=fn in DYNAMIC_EXTREMA and e.args[-1].tag!="number")
 
         current_value = current.get
+        native_scalar = _native_scalar
 
         def evaluate(e):
             nonlocal visual_count
@@ -1184,6 +1186,12 @@ class PineRuntime:
                     return binary(e.value, 0, v, t)
                 raise t.error("expected numeric operand")
             if tag == "binary":
+                if (native_scalar is not None and e.value in ("+", "-", "*", "/", "%")
+                        and (e.args[0].tag in ("binary", "unary")
+                             or e.args[1].tag in ("binary", "unary"))):
+                    direct = native_scalar(e, current, v5)
+                    if direct is not NotImplemented:
+                        return direct
                 a = evaluate(e.args[0])
                 if e.value in {"and", "or"}:
                     if v5:

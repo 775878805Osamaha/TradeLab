@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Render committed source in independent Git worktrees. Only the evidence
+# test is transplanted onto the reference; lib/, runtime and deps stay pinned.
+set -euo pipefail
+
+scenario="${1:?capture scenario required}"
+output="${2:?absolute evidence directory required}"
+[[ "$output" = /* ]] || { echo "Absolute evidence directory required" >&2; exit 2; }
+root="$(git rev-parse --show-toplevel)"
+candidate="$(git rev-parse --verify HEAD^{commit})"
+case "$scenario" in
+  toolbar)
+    baseline=9d745ff9e0d4727572b4a4ea8658bf14def4c771
+    witness=test/preview34_chart_toolbar_test.dart
+    comparer=preview34_toolbar_pixel_diff.py ;;
+  replay)
+    baseline=6454467f23d56f1d8d049cd44ccb37e101f3b752
+    witness=test/preview34_full_replay_ipc_test.dart
+    comparer=preview46_replay_pixel_diff.py ;;
+  indicators)
+    baseline=6454467f23d56f1d8d049cd44ccb37e101f3b752
+    witness=test/preview34_indicator_discovery_evidence_test.dart
+    comparer=preview46_indicator_pixel_diff.py ;;
+  editor)
+    baseline=5d2b88c9283b585f0c0b0fe32b9e657c3bcd166a
+    witness=test/preview34_pine_focus_evidence_test.dart
+    comparer=preview47_pine_pixel_diff.py ;;
+  watchlist)
+    baseline=ba17ef80e693ff302fe67e9bb1a0bd020e202aa6
+    witness=test/preview34_narrow_watchlist_evidence_test.dart
+    comparer=preview48_watchlist_pixel_diff.py ;;
+  *) echo "Unknown capture scenario: $scenario" >&2; exit 2 ;;
+esac
+
+mkdir -p -- "$output"
+scratch="$(mktemp -d)"
+cleanup() {
+  for side in before after; do
+    if [ -e "$scratch/$side/.git" ]; then
+      git -C "$root" worktree remove --force "$scratch/$side"
+    fi
+  done
+  rm -rf -- "$scratch"
+}
+trap cleanup EXIT
+
+if ! git -C "$root" cat-file -e "$baseline^{commit}" 2>/dev/null; then
+  git -C "$root" fetch --no-tags --depth=1 origin "$baseline"
+fi
+git -C "$root" worktree add --detach "$scratch/before" "$baseline"
+git -C "$root" worktree add --detach "$scratch/after" "$candidate"
+cp -- "$scratch/after/flutter_app/$witness" "$scratch/before/flutter_app/$witness"
+
+if [ "$scenario" = editor ] || [ "$scenario" = watchlist ]; then
+  font="$(fc-match 'DejaVu Sans' -f '%{file}')"
+  test -s "$font"
+  export TRADELAB_STAGE47_EDITOR_FONT="$font"
+  export TRADELAB_STAGE48_WATCHLIST_FONT="$font"
+fi
+
+for side in before after; do
+  (
+    cd "$scratch/$side/flutter_app"
+    expected="$candidate"
+    flag=0
+    if [ "$side" = before ]; then expected="$baseline"; flag=1; fi
+    test "$(git rev-parse HEAD)" = "$expected"
+    # Do not share generated dependencies or Replay stores across revisions.
+    flutter pub get --offline || flutter pub get
+    git diff --exit-code -- lib pubspec.yaml ../quant_lab
+    case "$scenario" in
+      toolbar)
+        TRADELAB_STAGE45_EXPECT_BASELINE="$flag" \
+        TRADELAB_STAGE45_CHART_RENDER="$output/$side" flutter test --no-pub "$witness" ;;
+      replay)
+        state="$scratch/state-$side"
+        mkdir -m 700 "$state"
+        TRADELAB_STAGE46_REPLAY_BASELINE="$flag" \
+        TRADELAB_STAGE46_REPLAY_RENDER="$output" \
+          flutter test --no-pub \
+            --dart-define="TRADELAB_SYNTH_REPLAY_STATE=$state" \
+            --dart-define="TRADELAB_SYNTH_REPLAY_PYTHON=$(command -v python)" \
+            --dart-define="TRADELAB_SYNTH_REPLAY_QUANT_ROOT=$(realpath ../quant_lab)" \
+            --plain-name "isolated chart enters real stdio Replay and reveals a bounded prefix" \
+            "$witness" ;;
+      indicators)
+        cases=("$witness")
+        if [ "$side" = after ]; then cases+=(test/preview34_indicator_library_test.dart); fi
+        TRADELAB_STAGE46_EXPECT_BASELINE="$flag" \
+        TRADELAB_STAGE46_INDICATOR_RENDER="$output/$side" flutter test --no-pub "${cases[@]}" ;;
+      editor)
+        TRADELAB_STAGE47_EXPECT_BASELINE="$flag" \
+        TRADELAB_STAGE47_EDITOR_RENDER="$output/$side" flutter test --no-pub "$witness" ;;
+      watchlist)
+        TRADELAB_STAGE48_EXPECT_BASELINE="$flag" \
+        TRADELAB_STAGE48_WATCHLIST_RENDER="$output/$side" flutter test --no-pub "$witness" ;;
+    esac
+    git diff --exit-code -- lib pubspec.yaml ../quant_lab
+  )
+done
+
+python "$scratch/after/flutter_app/tool/$comparer" "$output"
+(
+  cd "$output"
+  printf 'before=%s\nafter=%s\nfixture=synthetic Flutter Linux (%s)\n' "$baseline" "$candidate" "$scenario" > SOURCE.txt
+  find . -type f ! -name SHA256SUMS -printf '%P\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
+)

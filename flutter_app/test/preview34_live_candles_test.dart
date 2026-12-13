@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
@@ -374,6 +375,83 @@ void main() {
     expect(current.closed, isFalse);
     expect(states.length, statesBeforeLate);
     expect(states.last.quote, isNull);
+  });
+
+  test('short-lived fresh sockets cannot reset reconnect backoff', () {
+    fakeAsync((zone) {
+      final sockets = List.generate(5, (_) => _Socket());
+      final states = <Preview34LiveState>[];
+      final snapshot = [_bar(_open - 60000)];
+      var now = _open, opened = 0, loads = 0, trades = 0;
+      final feed = Preview34LiveCandles(
+        pair: _pair,
+        clock: () => DateTime.fromMillisecondsSinceEpoch(now),
+        loadSnapshot: () async {
+          loads++;
+          return snapshot;
+        },
+        openSocket: (_) async => sockets[opened++],
+        report: states.add,
+      );
+      void advance(Duration elapsed) {
+        now += elapsed.inMilliseconds;
+        zone.elapse(elapsed);
+      }
+
+      void tick() {
+        sockets[opened - 1].stream.add(_tick(_open, now, n: ++trades));
+        expect(states.last.status, Preview34LiveStatus.fresh);
+        expect(states.last.quote, isNotNull);
+      }
+
+      void fail() {
+        sockets[opened - 1].stream.addError(StateError('injected disconnect'));
+        expect(states.last.status, Preview34LiveStatus.stale);
+        expect(states.last.quote, isNull);
+        expect(sockets[opened - 1].closed, isTrue);
+      }
+
+      try {
+        feed.start(verifiedClosed: snapshot);
+        zone.flushMicrotasks();
+        expect(opened, 1);
+        tick();
+        fail();
+        advance(const Duration(seconds: 1));
+        expect(opened, 2);
+        tick();
+        fail();
+        advance(const Duration(seconds: 1));
+        expect(opened, 2);
+        advance(const Duration(seconds: 1));
+        expect(opened, 3);
+        tick();
+        fail();
+        advance(const Duration(seconds: 2));
+        expect(opened, 3);
+        advance(const Duration(seconds: 2));
+        expect(opened, 4);
+        tick();
+        // A sustained series of accepted fresh packets opens a full healthy
+        // window. A stale timer from a retired socket must not do so earlier.
+        for (var i = 0; i < 6; i++) {
+          advance(const Duration(milliseconds: 800));
+          tick();
+        }
+        fail();
+        advance(const Duration(seconds: 1));
+        expect(opened, 5);
+        expect(loads, 4);
+        expect(states.last.status, Preview34LiveStatus.awaitingTick);
+        expect(states.last.quote, isNull);
+      } finally {
+        feed.stop();
+        for (final socket in sockets) {
+          unawaited(socket.stream.close());
+        }
+        zone.flushMicrotasks();
+      }
+    });
   });
 
   test('gap immediately clears quote, then reconnects against fresh snapshot',

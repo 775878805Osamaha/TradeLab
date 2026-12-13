@@ -179,6 +179,31 @@ static int bind_record(Binder *b, PyObject *object, PyObject *node) {
 }
 
 static int bind_sequence(Binder *b, PyObject *object, PyObject *items, Py_UCS4 tag) {
+    /* Both list objects have already been checked to be exact builtin lists.
+       Dense numeric Pine windows are immutable scalar tokens: validate all
+       before copying their references directly into the previously registered
+       destination (which may already have aliases). No temporary resolved
+       list is needed. A mixed block retains the general resolver and its
+       exact ordering of edge and token errors. C mode excludes callbacks. */
+    if (tag == 'l') {
+        Py_ssize_t n = PyList_GET_SIZE(items);
+        if (n >= 32 && PyFloat_CheckExact(PyList_GET_ITEM(items, 0))) {
+            Py_ssize_t i = 0;
+            for (; i < n; i++) {
+                PyObject *item = PyList_GET_ITEM(items, i);
+                if (!PyFloat_CheckExact(item) || !isfinite(PyFloat_AS_DOUBLE(item)))
+                    break;
+            }
+            if (i == n) {
+                if (n > b->max_edges - b->edges) {
+                    fail(b, "Replay checkpoint graph edge limit exceeded");
+                    return -1;
+                }
+                b->edges += n;
+                return PyList_SetSlice(object, 0, 0, items);
+            }
+        }
+    }
     PyObject *parts = read_list(b, items);
     if (!parts) return -1;
     int status;
