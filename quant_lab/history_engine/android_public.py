@@ -7,7 +7,8 @@ import re
 from threading import Lock
 import sys
 
-from .binance_archive import BinanceArchiveError, download_binance_archive
+from .binance_archive import BinanceArchiveError
+from .android_resume import resume_binance_archive
 from .on_demand import ArchivePageCache, reviewed_binance_1m
 from .schema import PAGE_ROWS, require
 
@@ -101,12 +102,11 @@ class AndroidPublicWindows:
     def _open(self, *args, **kwargs):
         if self._tls is None:
             self._tls = _system_tls()
-        # Download one sealed ZIP, with short network waits inside the
-        # current native command deadline. No persistent data file or resume
-        # state is trusted after cancellation or process death.
-        return download_binance_archive(*args, **kwargs, tls_context=self._tls,
-                                        spool_directory=self._directory,
-                                        timeout=3.0, deadline_seconds=11.0)
+        # An interrupted public transfer can keep one untrusted prefix.
+        # Every reissued request must still verify the original full ZIP pin.
+        return resume_binance_archive(*args, **kwargs, tls_context=self._tls,
+                                      work_directory=self._directory,
+                                      timeout=3.0, deadline_seconds=11.0)
 
     def execute(self, scope, *, check_cancelled=lambda: None):
         require(type(scope) is dict and scope.keys() == SCOPE_FIELDS,

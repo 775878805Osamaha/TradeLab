@@ -11,8 +11,8 @@ import 'preview34_ui.dart';
 export 'preview34_deep_replay_driver.dart';
 
 /// Keeps geometry and drawings attached to one series between UTC seeks.
-/// A manual target hides the old frame before I/O; sequential playback may
-/// retain only the previously verified, strictly older frame until commit.
+/// A rewind hides the old frame before I/O. Forward stepping or playback
+/// may retain only the previously verified, strictly older frame until commit.
 final class Preview34DeepReplayPane extends StatefulWidget {
   const Preview34DeepReplayPane({
     super.key,
@@ -27,7 +27,8 @@ final class Preview34DeepReplayPane extends StatefulWidget {
       _Preview34DeepReplayPaneState();
 }
 
-class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
+class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
+    with WidgetsBindingObserver {
   List<PineChartCandle> _rows = const [];
   int? _target;
   ({int cursor, int? anchor, bool checkpointSaved, String equity})? _outcome;
@@ -37,8 +38,30 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
   bool _retiring = false;
   Timer? _playbackTimer;
   bool _playing = false;
+  bool _foreground = true;
   int _speed = 1;
   static const _speeds = [1, 2, 4];
+
+  @override
+  void initState() {
+    super.initState();
+    final binding = WidgetsBinding.instance;
+    final lifecycle = binding.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    binding.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = state == AppLifecycleState.resumed;
+    if (_foreground == foreground) return;
+    setState(() {
+      _foreground = foreground;
+      // An already-dispatched seek can retire normally; never schedule another
+      // while backgrounded, or restart playback automatically on resume.
+      if (!_foreground) _stopPlayback();
+    });
+  }
 
   void _stopPlayback() {
     _playbackTimer?.cancel();
@@ -51,7 +74,9 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
     _playbackTimer = null;
     final position = _target;
     final driver = widget.driver;
-    if (!_playing || _busy || !_visible || position == null) return;
+    if (!_foreground || !_playing || _busy || !_visible || position == null) {
+      return;
+    }
     final next = position + driver.durationMs;
     if (next > driver.sealedThroughMs) {
       setState(_stopPlayback);
@@ -61,6 +86,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
     _playbackTimer = Timer(Duration(milliseconds: 1000 ~/ _speed), () {
       _playbackTimer = null;
       if (!mounted ||
+          !_foreground ||
           !_playing ||
           _busy ||
           generation != _generation ||
@@ -74,6 +100,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
   }
 
   void _togglePlayback() {
+    if (!_foreground) return;
     if (_playing) {
       setState(_stopPlayback);
       return;
@@ -94,15 +121,15 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
     bool persist = false,
     bool fromPlayback = false,
   }) async {
-    if (_busy || _retiring) return;
+    if (!_foreground || _busy || _retiring) return;
     final driver = widget.driver;
     final stamp = ++_generation;
     driver.cancel();
     setState(() {
       if (!fromPlayback) _stopPlayback();
-      // A forward playback read can retain the last verified prefix. A
-      // manual seek may rewind, so it must hide those candles immediately.
-      if (!fromPlayback || !_visible || _rows.last.closeUtcMs >= closeUtcMs) {
+      // A strictly forward read can retain the last verified prefix.
+      // Rewinds must hide those candles before dispatch.
+      if (!_visible || _rows.last.closeUtcMs >= closeUtcMs) {
         _visible = false;
       }
       _busy = true;
@@ -168,7 +195,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
   }
 
   Future<void> _pickDate() async {
-    if (_choosing || _busy || _retiring) return;
+    if (!_foreground || _choosing || _busy || _retiring) return;
     final driver = widget.driver;
     final generation = _generation;
     if (_playing) setState(_stopPlayback);
@@ -213,6 +240,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _generation++;
     _stopPlayback();
     widget.driver.close();
@@ -230,12 +258,13 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
     final step = driver.durationMs;
     final firstOpen =
         driver is Preview34BoundedDeepReplayDriver ? driver.firstOpenUtcMs : 0;
-    final canStep = _visible && !_busy && !_playing;
-    final canPlay = _visible &&
+    final canStep = _foreground && _visible && !_busy && !_playing;
+    final canPlay = _foreground &&
+        _visible &&
         !_busy &&
         position != null &&
         position + step <= driver.sealedThroughMs;
-    final shownPosition = _visible ? _rows.last.closeUtcMs : position;
+    final shownPosition = _visible ? _rows.last.closeUtcMs : null;
     return ColoredBox(
       color: Theme.of(context).colorScheme.surface,
       child: Column(
@@ -312,20 +341,29 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
                 key: const Key('preview34-strategy-replay-anchor'),
               ),
             ),
-          if (shownPosition != null)
-            Text(
-              '${DateTime.fromMillisecondsSinceEpoch(shownPosition, isUtc: true).toIso8601String().substring(0, 16).replaceFirst('T', ' ')} UTC',
+          // Keep one status line allocated before, during and after seeks:
+          // the first verification must not pull the chart upward.
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Text(
+              shownPosition == null
+                  ? l('لا موضع موثّق بعد', 'No verified position')
+                  : '${DateTime.fromMillisecondsSinceEpoch(shownPosition, isUtc: true).toIso8601String().substring(0, 16).replaceFirst('T', ' ')} UTC',
               key: const Key('preview34-deep-replay-close'),
-              textDirection: TextDirection.ltr,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textDirection: shownPosition == null ? null : TextDirection.ltr,
             ),
+          ),
           LayoutBuilder(builder: (context, constraints) {
             final controls = <Widget>[
               PreviewAction(
                 key: const Key('preview34-deep-replay-date'),
                 icon: Icons.calendar_today_outlined,
                 label: l('اختر تاريخ Replay', 'Choose Replay date'),
-                onPressed:
-                    _busy || _retiring ? null : () => unawaited(_pickDate()),
+                onPressed: !_foreground || _busy || _retiring
+                    ? null
+                    : () => unawaited(_pickDate()),
               ),
               PreviewAction(
                 key: const Key('preview34-deep-replay-back'),
@@ -378,8 +416,9 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane> {
                         key: const Key('preview34-deep-replay-retry'),
                         icon: Icons.refresh,
                         label: l('إعادة المحاولة', 'Retry seek'),
-                        onPressed:
-                            _retiring ? null : () => unawaited(_seek(position)),
+                        onPressed: !_foreground || _retiring
+                            ? null
+                            : () => unawaited(_seek(position)),
                       )
                     : strategy != null && canStep && position != null
                         ? PreviewAction(

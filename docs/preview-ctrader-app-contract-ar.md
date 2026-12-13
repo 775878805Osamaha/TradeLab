@@ -50,3 +50,20 @@
 لم تتغير سياسة TradeLab الحالية التي تمنع تفعيل `*.vercel.app`. اعتماد استثناء لمضيف الإنتاج الثابت يتطلب قرارًا صريحًا بعد موافقة Spotware، والتحقق من ربط Android على نفس المضيف عبر HTTPS ببصمة توقيع المعاينة الثابت وحزمتها الفعلية. تبقى شروط `accounts` / `SCOPE_VIEW` وسجل `state` الذري الدائم كما هي. لم يُسجّل تطبيق أو يُفعّل تفويض.
 
 المراجع: [تسجيل Spotware](https://help.ctrader.com/open-api/api-application/#add-redirect-uris)، [تفويض القراءة فقط](https://help.ctrader.com/open-api/account-authentication/#attain-the-authorisation-code)، [نطاقات Vercel](https://vercel.com/docs/domains/working-with-domains)، [ربط نطاق Android](https://developer.android.com/training/app-links/configure-assetlinks).
+
+### معالجة مسار الربط المعزول
+
+يتيح كود staging إرجاع رابطة Android من عنوان الإنتاج الثابت فقط بعد
+إدخال **الشهادة العامة DER** للحزمة `com.tradelab.integratedpreview.ctrader`
+والتحقق من أنها شهادة التوقيع المعتمدة. لا تُقبل شهادة debug أو CA أو شهادة
+غير سارية؛ لا تستخدم إعدادات تمرير المضيف لتوسيع النطاق. لا يتغير أي مسار
+OAuth أو وصول لحساب أو مصدر سوق حتى بعد خدمة ملف الربط. لا تُرفع مفاتيح
+خاصة إلى Vercel.
+
+النسخة Integrated Preview القديمة موقّعة بشهادة Android Debug لحزمة
+`com.tradelab.integratedpreview`، فلا تصلح لاشتقاق ملف هذه الحزمة. حتى اعتماد
+شهادة التوقيع الثابت الخاصة بالنسخة المعزولة، يبقى 404 المتوقع في الإنتاج
+ولا تُنشر رابطة تخمينية. عنوان العودة المرشح في Spotware:
+`https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback`.
+صلاحية `accounts` فقط، وقد تُستخدم بعد قبول Spotware رسميًا وتحقق App Links
+واعتماد خطوات التشغيل المتبقية. لم تُحوّل إعدادات Vercel ولم يُرسل تسجيل.

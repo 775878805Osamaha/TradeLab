@@ -52,6 +52,18 @@ class _Worker implements Preview34PublicHistoryWorker {
   Future<void> dispose() async => disposed = true;
 }
 
+class _Bookmarks implements PreviewPublicBookmarkStore {
+  String? value;
+  @override
+  Future<String?> read() async => value;
+  @override
+  Future<void> save(String bookmark) async => value = bookmark;
+  @override
+  Future<void> clearIf(String bookmark) async {
+    if (value == bookmark) value = null;
+  }
+}
+
 void main() {
   test('worker rows and explicit gaps exhaust an exact causal slot range', () {
     final good = reply(_scope, rows: [
@@ -127,6 +139,64 @@ void main() {
     await tester.tap(k('preview34-history-date-submit'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('reopen explicitly resumes the exact window and verifies it',
+      (tester) async {
+    final saved = _Bookmarks();
+    final first = _Worker();
+    final second = _Worker();
+    var opened = 0;
+    Widget pane(_Worker worker) => MaterialApp(
+            home: Preview34PublicHistoryPane(
+          initialSymbol: 'ETHUSDT',
+          bookmarks: saved,
+          clock: () => DateTime.fromMillisecondsSinceEpoch(_first + 4 * _minute,
+              isUtc: true),
+          openWorker: () async {
+            opened++;
+            return worker;
+          },
+        ));
+    await tester.pumpWidget(pane(first));
+    await date(tester);
+    expect(opened, 1);
+    expect(
+        PreviewPublicPendingDownload.decode(saved.value, _first + 4 * _minute)
+            ?.end,
+        _first + 2 * _minute);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(first.disposed, isTrue);
+    first.pending.completeError(StateError('closed route'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(pane(second));
+    await tester.pumpAndSettle();
+    expect(opened, 1); // No unsolicited network traffic on restart.
+    await tester.tap(k('public-history-resume'));
+    await tester.pumpAndSettle();
+    expect(second.scope, _scope);
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    second.pending
+        .complete(reply(_scope, rows: [bar(_first), bar(_first + _minute)]));
+    await tester.pumpAndSettle();
+    expect(find.byType(PineWorkspaceChart), findsOneWidget);
+    expect(saved.value, isNull);
+    expect(k('public-history-resume'), findsNothing);
+  });
+
+  test('oversized and out-of-frontier bookmarks do not acquire authority', () {
+    const closed = _first + _minute * 4;
+    final hint = PreviewPublicPendingDownload.prepare(
+        'BTCUSDT', _first, closed, closed)!;
+    expect(PreviewPublicPendingDownload.decode(hint.encode(), closed)?.symbol,
+        'BTCUSDT');
+    expect(PreviewPublicPendingDownload.decode(hint.encode(), closed - _minute),
+        isNull);
+    expect(PreviewPublicPendingDownload.decode('x' * 221, closed), isNull);
+    expect(
+        PreviewPublicPendingDownload.prepare('XAUUSD', _first, closed, closed),
+        isNull);
+  });
 
   testWidgets(
       'Settings exposes the download manager without opening the worker',

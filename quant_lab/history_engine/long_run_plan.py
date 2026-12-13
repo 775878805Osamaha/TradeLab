@@ -1,0 +1,134 @@
+"""Non-executing horizon planner; its output never grants a runnable job."""
+from calendar import monthrange
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+
+from runtime_probe.contract import MAX_ROWS
+
+from .preview import MAX_WALL_SECONDS
+from .sealed import CHUNK_ROWS, FILE_LIMIT as SEALED_FILE_BYTES
+
+UTC = timezone.utc
+EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+HORIZONS = (1, 2, 5, 10, "all")
+# Flutter PineEmbeddedReplay defaults to 15s and rejects values above 45s.
+EMBEDDED_DEFAULT_SECONDS = 15
+EMBEDDED_MAX_SECONDS = 45
+# Existing single BTCUSDT 2025 1m Linux witness. Integer ceilings of the
+# measured 418.388361 CPU s / 420.765361 wall s, retaining milliseconds.
+LINUX_REFERENCE_BARS = 525_600
+LINUX_REFERENCE_CPU_MS = 418_389
+LINUX_REFERENCE_WALL_MS = 420_766
+PLANNING_HEADROOM_PERCENT = 25
+SEALED_MAX_BLOCKS = 8_192
+MAX_REVIEWED_SPANS = 8_192
+
+
+def _ceil_div(numerator, denominator):
+    return (numerator + denominator - 1) // denominator
+
+
+def _ticks(instant):
+    if (type(instant) is not datetime or instant.tzinfo != UTC
+            or instant < EPOCH or instant.microsecond % 1000):
+        raise ValueError("expected a UTC millisecond boundary")
+    delta = instant - EPOCH
+    return delta.days * 86_400_000 + delta.seconds * 1000 + delta.microseconds // 1000
+
+
+def _calendar_start(end, years):
+    year = end.year - years
+    if year < 1970:
+        raise ValueError("requested start predates the UTC epoch")
+    return end.replace(year=year, day=min(end.day, monthrange(year, end.month)[1]))
+
+
+@dataclass(frozen=True, slots=True)
+class HorizonPlan:
+    horizon: int | str
+    start_utc: datetime
+    end_utc: datetime
+    timeframe_ms: int
+    grid_bars: int
+    rows_in_archive_envelope: int
+    reviewed_rows: int | None
+    missing_or_unverified_rows: int | None
+    active_bar_limit: int
+    exceeds_active_bar_limit: bool
+    nominal_block_count: int
+    minimum_shards_by_block_count: int
+    current_per_sealed_file_bytes: int
+    linux_reference_cpu_ms: int
+    linux_reference_wall_ms: int
+    linux_projection_cpu_ms: int
+    linux_projection_wall_ms: int
+    proposal_cpu_with_margin_seconds: int
+    proposal_wall_with_margin_seconds: int
+    required_rows_per_second_at_max_transport: int
+    embedded_default_seconds: int
+    embedded_max_seconds: int
+    existing_worker_wall_ceiling_seconds: int
+    # These are invariant facts, not flags accepted from a request.
+    long_run_enabled: bool = field(default=False, init=False)
+    android_time_qualified: bool = field(default=False, init=False)
+
+
+def plan_horizons(*, archive_first_utc, archive_end_utc, timeframe_ms,
+                  selected_end_utc=None, reviewed_spans=None):
+    """Estimate exact 1/2/5/10-year and available-history counts.
+
+    All bounds are exclusive at end. The calendar preserves UTC time and
+    clamps a leap-day anniversary into February only when required. If an
+    exact requested boundary is not on the timeframe grid, reject rather than
+    shifting the test. 'all' begins at archive_first; calendar periods never
+    get shortened to the available archive. reviewed_spans is optional
+    coverage metadata, not a provenance proof. To represent gaps, give only
+    reviewed contiguous spans; never bridge gaps with placeholder rows.
+    """
+    if type(timeframe_ms) is not int or timeframe_ms < 1000 or timeframe_ms % 1000:
+        raise ValueError("expected an exact whole-second timeframe")
+    first, last = _ticks(archive_first_utc), _ticks(archive_end_utc)
+    end_utc = archive_end_utc if selected_end_utc is None else selected_end_utc
+    end = _ticks(end_utc)
+    if not first < end <= last or any(t % timeframe_ms for t in (first, last, end)):
+        raise ValueError("invalid aligned archive/end interval")
+    spans = None
+    if reviewed_spans is not None:
+        spans = []
+        previous = first
+        for span in reviewed_spans:
+            if len(spans) == MAX_REVIEWED_SPANS:
+                raise ValueError("reviewed span metadata exceeds planner bound")
+            if type(span) is not tuple or len(span) != 2:
+                raise ValueError("expected a pair of UTC bounds per span")
+            lo, hi = map(_ticks, span)
+            if not previous <= lo < hi <= last or lo % timeframe_ms or hi % timeframe_ms:
+                raise ValueError("invalid, overlapping or unordered reviewed spans")
+            spans.append((lo, hi))
+            previous = hi
+
+    output = []
+    for horizon in HORIZONS:
+        start_utc = archive_first_utc if horizon == "all" else _calendar_start(end_utc, horizon)
+        start = _ticks(start_utc)
+        if start % timeframe_ms:
+            raise ValueError("calendar boundary is not aligned to the selected timeframe")
+        rows = (end - start) // timeframe_ms
+        envelope_rows = (end - max(first, start)) // timeframe_ms
+        reviewed = None if spans is None else sum(
+            max(0, min(end, hi) - max(start, lo)) // timeframe_ms for lo, hi in spans
+        )
+        cpu = _ceil_div(rows * LINUX_REFERENCE_CPU_MS, LINUX_REFERENCE_BARS)
+        wall = _ceil_div(rows * LINUX_REFERENCE_WALL_MS, LINUX_REFERENCE_BARS)
+        blocks = _ceil_div(rows, CHUNK_ROWS)
+        output.append(HorizonPlan(
+            horizon, start_utc, end_utc, timeframe_ms, rows,
+            envelope_rows, reviewed, None if reviewed is None else rows - reviewed,
+            MAX_ROWS, rows > MAX_ROWS, blocks, _ceil_div(blocks, SEALED_MAX_BLOCKS),
+            SEALED_FILE_BYTES, LINUX_REFERENCE_CPU_MS, LINUX_REFERENCE_WALL_MS, cpu, wall,
+            _ceil_div(cpu * (100 + PLANNING_HEADROOM_PERCENT), 100_000),
+            _ceil_div(wall * (100 + PLANNING_HEADROOM_PERCENT), 100_000),
+            _ceil_div(rows, EMBEDDED_MAX_SECONDS), EMBEDDED_DEFAULT_SECONDS,
+            EMBEDDED_MAX_SECONDS, MAX_WALL_SECONDS,
+        ))
+    return tuple(output)

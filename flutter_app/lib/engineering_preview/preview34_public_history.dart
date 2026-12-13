@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
@@ -31,6 +33,92 @@ final _decimal = RegExp(r'^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$');
 typedef PreviewPublicArchiveWorkerFactory = Future<Preview34PublicHistoryWorker>
     Function();
 typedef _Gap = ({int start, int end, String reason});
+
+/// Only an untrusted request hint: no archive bytes, prices, path or authority.
+final class PreviewPublicPendingDownload {
+  const PreviewPublicPendingDownload._(
+      this.symbol, this.start, this.end, this.token);
+
+  static var _sequence = 0;
+  final String symbol, token;
+  final int start, end;
+
+  static PreviewPublicPendingDownload? prepare(
+          String symbol, int start, int end, int closed) =>
+      _checked(symbol, start, end,
+          '${DateTime.now().microsecondsSinceEpoch}-${++_sequence}', closed);
+
+  static PreviewPublicPendingDownload? _checked(
+      Object? symbol, Object? start, Object? end, Object? token, int closed) {
+    if (symbol is! String ||
+        !_symbols.contains(symbol) ||
+        start is! int ||
+        end is! int ||
+        start < _first ||
+        end > closed ||
+        end <= start ||
+        end - start > _pageSize * _minute ||
+        start % _minute != 0 ||
+        end % _minute != 0 ||
+        token is! String ||
+        !RegExp(r'^[0-9]{1,20}-[0-9]{1,20}$').hasMatch(token)) {
+      return null;
+    }
+    return PreviewPublicPendingDownload._(symbol, start, end, token);
+  }
+
+  String encode() => jsonEncode({
+        'version': 1,
+        'symbol': symbol,
+        'start': start,
+        'end': end,
+        'token': token,
+      });
+
+  static PreviewPublicPendingDownload? decode(String? encoded, int closed) {
+    if (encoded == null || encoded.length > 220) return null;
+    try {
+      final raw = jsonDecode(encoded);
+      if (raw is! Map<String, Object?> ||
+          raw.length != 5 ||
+          raw['version'] != 1) return null;
+      return _checked(
+          raw['symbol'], raw['start'], raw['end'], raw['token'], closed);
+    } on FormatException {
+      return null;
+    }
+  }
+}
+
+abstract interface class PreviewPublicBookmarkStore {
+  Future<String?> read();
+  Future<void> save(String bookmark);
+  Future<void> clearIf(String bookmark);
+}
+
+final class _PlatformPublicBookmarkStore implements PreviewPublicBookmarkStore {
+  const _PlatformPublicBookmarkStore();
+  static const _storage = FlutterSecureStorage();
+  static const _key = 'preview34-public-history-pending-v1';
+  static Future<void> _tail = Future.value();
+
+  Future<T> _ordered<T>(Future<T> Function() call) {
+    final next = _tail.then((_) => call());
+    _tail = next.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return next;
+  }
+
+  @override
+  Future<String?> read() => _ordered(() => _storage.read(key: _key));
+  @override
+  Future<void> save(String bookmark) =>
+      _ordered(() => _storage.write(key: _key, value: bookmark));
+  @override
+  Future<void> clearIf(String bookmark) => _ordered(() async {
+        if (await _storage.read(key: _key) == bookmark)
+          await _storage.delete(key: _key);
+      });
+}
 
 final class PreviewPublicArchivePage {
   PreviewPublicArchivePage._(this.start, this.end, this.candles, this.gaps);
@@ -159,6 +247,7 @@ Future<void> showPreview34PublicHistory(
         pageBuilder: (_, __, ___) => Preview34PublicHistoryPane(
           openWorker: openWorker,
           initialSymbol: initialSymbol,
+          bookmarks: const _PlatformPublicBookmarkStore(),
         ),
       ),
     );
@@ -274,11 +363,13 @@ final class Preview34PublicHistoryPane extends StatefulWidget {
     required this.openWorker,
     this.initialSymbol = 'BTCUSDT',
     this.clock,
+    this.bookmarks,
   });
 
   final PreviewPublicArchiveWorkerFactory openWorker;
   final String initialSymbol;
   final DateTime Function()? clock;
+  final PreviewPublicBookmarkStore? bookmarks;
 
   @override
   State<Preview34PublicHistoryPane> createState() =>
@@ -287,6 +378,7 @@ final class Preview34PublicHistoryPane extends StatefulWidget {
 
 final class _Download {
   bool cancelled = false;
+  bool discardBookmark = false;
 }
 
 class _Preview34PublicHistoryPaneState
@@ -295,6 +387,8 @@ class _Preview34PublicHistoryPaneState
   Preview34PublicHistoryWorker? _worker;
   PreviewPublicArchivePage? _page;
   _Download? _active;
+  PreviewPublicPendingDownload? _pending;
+  int _bookmarkEpoch = 0;
   bool _error = false;
   var _choosing = false;
 
@@ -309,6 +403,41 @@ class _Preview34PublicHistoryPaneState
     _symbol = _symbols.contains(widget.initialSymbol)
         ? widget.initialSymbol
         : _symbols.first;
+    final store = widget.bookmarks;
+    if (store != null) unawaited(_restoreBookmark(store));
+  }
+
+  Future<void> _restoreBookmark(PreviewPublicBookmarkStore store) async {
+    final epoch = _bookmarkEpoch;
+    try {
+      final hint =
+          PreviewPublicPendingDownload.decode(await store.read(), _closed);
+      if (mounted && _bookmarkEpoch == epoch && hint != null) {
+        setState(() => _pending = hint);
+      }
+    } on Object {
+      // Bookmark failure does not relax admission or block manual downloading.
+    }
+  }
+
+  Future<void> _clearBookmark(PreviewPublicPendingDownload hint) async {
+    try {
+      await widget.bookmarks?.clearIf(hint.encode());
+    } on Object {
+      // A stale hint grants no data, and reopening always re-verifies.
+    }
+    if (mounted && identical(_pending, hint)) setState(() => _pending = null);
+  }
+
+  Future<void> _resume() async {
+    final hint = _pending;
+    if (hint == null || _active != null || _choosing || hint.end > _closed)
+      return;
+    setState(() {
+      if (_symbol != hint.symbol) _page = null;
+      _symbol = hint.symbol;
+    });
+    await _load(hint.start, hint.end, resume: hint);
   }
 
   Future<void> _close(Preview34PublicHistoryWorker? worker) async {
@@ -322,7 +451,10 @@ class _Preview34PublicHistoryPaneState
   Future<void> _cancel() async {
     final active = _active;
     if (active == null || active.cancelled) return;
-    setState(() => active.cancelled = true);
+    setState(() {
+      active.cancelled = true;
+      active.discardBookmark = true;
+    });
     // Do not clear busy until the pending call has unwound.
     await _worker?.dispose().catchError((Object _) {});
   }
@@ -334,15 +466,24 @@ class _Preview34PublicHistoryPaneState
     super.dispose();
   }
 
-  Future<void> _load(int start, int end) async {
+  Future<void> _load(int start, int end,
+      {PreviewPublicPendingDownload? resume}) async {
     final closed = _closed;
     if (_active != null || start < _first || end > closed || end <= start)
       return;
     final task = _Download();
     final symbol = _symbol;
+    final hint = resume ??
+        PreviewPublicPendingDownload.prepare(symbol, start, end, closed);
+    if (hint == null ||
+        hint.symbol != symbol ||
+        hint.start != start ||
+        hint.end != end) return;
+    _bookmarkEpoch++;
     setState(() {
       _error = false;
       _active = task;
+      _pending = hint;
     });
     final request = <String, Object?>{
       'provider': 'binance',
@@ -354,6 +495,12 @@ class _Preview34PublicHistoryPaneState
       'closed_at_ms': closed,
     };
     try {
+      try {
+        await widget.bookmarks?.save(hint.encode());
+      } on Object {
+        // Storage is optional; the worker's cryptographic checks are not.
+      }
+      if (!mounted || task.cancelled) return;
       final worker = _worker ?? await widget.openWorker();
       if (!mounted || task.cancelled) {
         await _close(worker);
@@ -363,12 +510,14 @@ class _Preview34PublicHistoryPaneState
       final result = await worker.publicHistoryWindow(request);
       if (!mounted || task.cancelled) return;
       final page = PreviewPublicArchivePage.verify(request, result);
-      setState(() => _page = page);
+      await _clearBookmark(hint);
+      if (mounted && !task.cancelled) setState(() => _page = page);
     } on Object {
       await _close(_worker);
       _worker = null;
       if (mounted && !task.cancelled) setState(() => _error = true);
     } finally {
+      if (task.discardBookmark) await _clearBookmark(hint);
       if (task.cancelled) {
         await _close(_worker);
         _worker = null;
@@ -488,6 +637,19 @@ class _Preview34PublicHistoryPaneState
               'Binance Spot · دقيقة واحدة · تنزيل عند الطلب، وليس سعرًا مباشرًا أو أرشيف استراتيجيات.',
               'Binance Spot · 1 minute · Download on demand, not live or a strategy archive.',
             )),
+            if (_pending case final pending? when !busy)
+              PreviewRow(
+                key: const Key('public-history-resume'),
+                title: l('متابعة طلب تنزيل محفوظ', 'Resume saved download'),
+                subtitle:
+                    '${pending.symbol} · ${when(pending.start)}\n${when(pending.end)}',
+                onTap: _resume,
+                trailing: PreviewAction(
+                  label: l('تجاهل الطلب المحفوظ', 'Forget saved download'),
+                  icon: Icons.close,
+                  onPressed: () => unawaited(_clearBookmark(pending)),
+                ),
+              ),
             PreviewRow(
               key: const Key('public-history-replay'),
               title: l('Replay من الأرشيف', 'Replay the archive'),
