@@ -70,6 +70,21 @@ final class Driver implements Preview34DeepReplayDriver {
   void close() => closed++;
 }
 
+final class StrategyDriver extends Driver
+    implements Preview34VerifiedStrategyReplayDriver {
+  final persistence = <bool>[];
+  @override
+  String get strategyTitle => 'Local strategy';
+  @override
+  ({int cursor, int? anchor, bool checkpointSaved, String equity})? outcome;
+  @override
+  Future<List<PineChartCandle>> readVerified(int closeUtcMs,
+      {required bool persist}) {
+    persistence.add(persist);
+    return read(closeUtcMs);
+  }
+}
+
 void main() {
   test('public transport always pins the real close, even at newest cutoff',
       () async {
@@ -269,6 +284,72 @@ void main() {
     driver.requests.last.$2.complete([bar(stop)]);
     await tester.pumpAndSettle();
     expect(shown(), stop);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('checkpoint save and rejection retain the verified position',
+      (tester) async {
+    final driver = StrategyDriver();
+    await tester.binding.setSurfaceSize(const Size(320, 620));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Preview34DeepReplayPane(driver: driver, onExit: () {}),
+      ),
+    ));
+    Finder by(String value) => find.byKey(ValueKey(value));
+    await tester.tap(by('preview34-deep-replay-date'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        by('preview34-history-date-input'), '2026-12-13 13:35');
+    await tester.pumpAndSettle();
+    await tester.tap(by('preview34-history-date-submit'));
+    await tester.pumpAndSettle();
+    expect(driver.requests.single.$1, stop);
+    driver.outcome =
+        (cursor: 3, anchor: null, checkpointSaved: false, equity: '100.50');
+    driver.requests.single.$2.complete([bar(stop)]);
+    await tester.pumpAndSettle();
+    final chart = find.byType(PineWorkspaceChart);
+    final rect = tester.getRect(chart);
+    final save = by('preview34-strategy-replay-save');
+    final anchor = by('preview34-strategy-replay-anchor');
+    expect(tester.widget<Text>(anchor).data, 'From archive start');
+    await tester.tap(save);
+    await tester.pump();
+    expect(driver.persistence, [false, true]);
+    expect(tester.widget<Text>(anchor).data, 'Saving…');
+    expect(tester.getRect(chart), rect);
+
+    driver.requests.last.$2.completeError(StateError('disk budget'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(anchor).data, 'Point not saved');
+    expect(tester.getRect(chart), rect);
+    expect(
+        tester
+            .widget<PineWorkspaceChart>(chart)
+            .historicalCandles
+            .last
+            .closeUtcMs,
+        stop);
+    expect(tester.widget<PreviewAction>(save).onPressed, isNotNull);
+
+    await tester.tap(save);
+    await tester.pump();
+    driver.requests.last.$2.complete([bar(stop)]);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(anchor).data, 'Point not saved');
+    expect(tester.getRect(chart), rect);
+
+    await tester.tap(save);
+    await tester.pump();
+    driver.outcome =
+        (cursor: 3, anchor: 3, checkpointSaved: true, equity: '100.50');
+    driver.requests.last.$2.complete([bar(stop)]);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(anchor).data, 'Point saved');
+    expect(tester.widget<PreviewAction>(save).onPressed, isNull);
+    expect(tester.getRect(chart), rect);
     expect(tester.takeException(), isNull);
   });
 

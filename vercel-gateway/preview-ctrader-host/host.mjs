@@ -3,6 +3,8 @@ import { createPreview34OAuth } from '../ctrader-preview-oauth.mjs';
 export const packageName = 'com.tradelab.integratedpreview.ctrader';
 export const prefix = '/auth/ctrader/preview34';
 export const returnPath = '/tradelab-preview34/ctrader-return';
+const registeredVercelOrigin = 'https://tradelab-ctrader-preview-ro.vercel.app';
+const registeredVercelApplicationId = '46509';
 const protocol = 'tradelab.preview34.ctrader.v1';
 const cookieName = '__Host-tl_ctrader_preview';
 const headers = Object.freeze({
@@ -71,12 +73,17 @@ async function redeemBody(req) {
 }
 function optionalHost(config) {
   if (config.enabled !== true) return null;
+  const hostname = config.origin ? new URL(config.origin).hostname : '';
+  // The portal application number records the approved callback; it is not
+  // a substitute for verifying the separately configured OAuth client ID.
+  const verifiedRegisteredVercel = config.origin === registeredVercelOrigin &&
+    config.registeredApplicationId === registeredVercelApplicationId &&
+    config.registeredCallback === registeredVercelOrigin + prefix + '/callback';
   if (config.originVerified !== true || config.signerVerified !== true ||
       config.providerVerified !== true ||
       !/^[A-F0-9]{2}(?::[A-F0-9]{2}){31}$/.test(config.signer ?? '') ||
-      !config.origin || new URL(config.origin).hostname.endsWith('.vercel.app') ||
-      new URL(config.origin).hostname.endsWith('.example') ||
-      new URL(config.origin).hostname.endsWith('.invalid'))
+      !hostname || (hostname.endsWith('.vercel.app') && !verifiedRegisteredVercel) ||
+      hostname.endsWith('.example') || hostname.endsWith('.invalid'))
     throw new Error('preview_activation_unverified');
   return config.origin;
 }

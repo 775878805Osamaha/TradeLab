@@ -14,6 +14,8 @@ RETURN_PATH = "/tradelab-preview34/ctrader-return"
 CALLBACK_PATH = "/auth/ctrader/preview34/callback"
 TAG = "{http://schemas.android.com/apk/res/android}"
 PRODUCTION_HOST = "tradelab-vercel-gateway.vercel.app"
+REGISTERED_VERCEL_HOST = "tradelab-ctrader-preview-ro.vercel.app"
+REGISTERED_VERCEL_APPLICATION_ID = "46509"
 CERT = re.compile(r"(?:[0-9A-F]{2}:){31}[0-9A-F]{2}")
 DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}")
 
@@ -165,11 +167,15 @@ def verify_app_links(origin, signer, *, fetch=None):
             "owner_authorization_attempted":False, "provider_readiness_checked":False}
 
 
-def verify_public_gate(origin, signer, *, fetch=None):
+def verify_public_gate(origin, signer, *, fetch=None, registered_application_id=None,
+                       registered_callback=None):
     """Verify public evidence only. Never initiate OAuth, login or account use."""
     host = identity(origin, signer)
-    if host.endswith((".vercel.app", ".example")):
-        raise ValueError("the staging origin cannot authorize a broker account")
+    registered_vercel = (host == REGISTERED_VERCEL_HOST and
+                         registered_application_id == REGISTERED_VERCEL_APPLICATION_ID and
+                         registered_callback == "https://" + REGISTERED_VERCEL_HOST + CALLBACK_PATH)
+    if host.endswith(".example") or (host.endswith(".vercel.app") and not registered_vercel):
+        raise ValueError("the unverified staging origin cannot authorize a broker account")
     payload = _public_reader(origin, fetch)
     _verify_association(payload, signer)
     ready = payload("/auth/ctrader/preview34/readiness")
@@ -189,7 +195,9 @@ def main():
     command = parser.add_subparsers(dest="command", required=True)
     prep = command.add_parser("prepare")
     prep.add_argument("--generated-flutter-app", required=True, type=Path)
-    command.add_parser("public-gate")
+    gate = command.add_parser("public-gate")
+    gate.add_argument("--registered-application-id")
+    gate.add_argument("--registered-callback")
     command.add_parser("app-links")
     attest = command.add_parser("attest")
     attest.add_argument("--apk", required=True, type=Path)
@@ -201,7 +209,9 @@ def main():
     elif args.command == "app-links":
         print(json.dumps(verify_app_links(args.origin,args.signer_sha256)))
     elif args.command == "public-gate":
-        print(json.dumps(verify_public_gate(args.origin,args.signer_sha256)))
+        print(json.dumps(verify_public_gate(
+            args.origin, args.signer_sha256, registered_application_id=args.registered_application_id,
+            registered_callback=args.registered_callback)))
     else:
         def inspect(tool, *arguments):
             return subprocess.check_output(

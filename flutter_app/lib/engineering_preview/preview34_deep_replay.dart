@@ -36,6 +36,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
   bool _busy = false, _failed = false, _visible = false, _choosing = false;
 
   bool _retiring = false;
+  bool _saving = false;
+  bool _saveFailed = false;
   Timer? _playbackTimer;
   bool _playing = false;
   bool _foreground = true;
@@ -124,16 +126,19 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     if (!_foreground || _busy || _retiring) return;
     final driver = widget.driver;
     final stamp = ++_generation;
+    final preserveSave =
+        persist && _visible && _rows.last.closeUtcMs == closeUtcMs;
     driver.cancel();
     setState(() {
       if (!fromPlayback) _stopPlayback();
       // A strictly forward read can retain the last verified prefix.
       // Rewinds must hide those candles before dispatch.
-      if (!_visible || _rows.last.closeUtcMs >= closeUtcMs) {
+      if (!preserveSave && (!_visible || _rows.last.closeUtcMs >= closeUtcMs)) {
         _visible = false;
       }
       _busy = true;
-      _failed = false;
+      _saving = preserveSave;
+      _saveFailed = _failed = false;
       _target = closeUtcMs;
     });
     try {
@@ -157,16 +162,20 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
             ? driver.outcome
             : null;
         _visible = true;
-        _busy = false;
+        _saveFailed = preserveSave && _outcome?.checkpointSaved != true;
+        _busy = _saving = false;
       });
       _schedulePlayback();
     } catch (_) {
       if (mounted && stamp == _generation && identical(driver, widget.driver)) {
         setState(() {
           _stopPlayback();
-          _visible = false;
-          _busy = false;
-          _failed = true;
+          // A failed storage request does not invalidate an already-verified
+          // candle frame. Keep it visible and allow a deliberate save retry.
+          if (!preserveSave) _visible = false;
+          _busy = _saving = false;
+          _saveFailed = preserveSave;
+          _failed = !preserveSave;
         });
       }
     } finally {
@@ -185,8 +194,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     widget.driver.cancel();
     setState(() {
       _stopPlayback();
-      _visible = false;
-      _busy = false;
+      if (!_saving) _visible = false;
+      _busy = _saving = _saveFailed = false;
       // The native worker may still hold the session until its outstanding
       // call retires. Do not let a new seek race that disposal.
       _retiring = true;
@@ -234,7 +243,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       _rows = const [];
       _outcome = null;
       _target = null;
-      _retiring = _busy = _failed = _visible = false;
+      _retiring = _busy = _failed = _visible = _saving = _saveFailed = false;
     }
   }
 
@@ -258,10 +267,12 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     final step = driver.durationMs;
     final firstOpen =
         driver is Preview34BoundedDeepReplayDriver ? driver.firstOpenUtcMs : 0;
-    final canStep = _foreground && _visible && !_busy && !_playing;
+    final canStep =
+        _foreground && _visible && !_busy && !_retiring && !_playing;
     final canPlay = _foreground &&
         _visible &&
         !_busy &&
+        !_retiring &&
         position != null &&
         position + step <= driver.sealedThroughMs;
     final shownPosition = _visible ? _rows.last.closeUtcMs : null;
@@ -334,11 +345,33 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
             PreviewRow(
               title: l('حقوق المحاكاة عند الإغلاق', 'Paper equity at close'),
               subtitle: verified.equity,
-              trailing: Text(
-                verified.anchor == null
-                    ? l('من بداية الأرشيف', 'From archive start')
-                    : l('من نقطة محفوظة', 'From checkpoint'),
-                key: const Key('preview34-strategy-replay-anchor'),
+              trailing: SizedBox(
+                width: 132,
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 12),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _saving
+                          ? l('جارٍ الحفظ…', 'Saving…')
+                          : _retiring
+                              ? l('إيقاف الحفظ…', 'Stopping save…')
+                              : _saveFailed
+                                  ? l('لم تُحفظ النقطة', 'Point not saved')
+                                  : verified.checkpointSaved
+                                      ? l('تم الحفظ', 'Point saved')
+                                      : verified.anchor == null
+                                          ? l('من بداية الأرشيف',
+                                              'From archive start')
+                                          : l('من نقطة محفوظة',
+                                              'From checkpoint'),
+                      key: const Key('preview34-strategy-replay-anchor'),
+                      textAlign: TextAlign.end,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
               ),
             ),
           // Keep one status line allocated before, during and after seeks:

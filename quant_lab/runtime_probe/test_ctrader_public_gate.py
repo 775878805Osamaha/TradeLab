@@ -50,6 +50,24 @@ class ReadOnlyPublicGate(TestCase):
         with self.assertRaisesRegex(ValueError,"Android domain"):
             host.verify_public_gate(ORIGIN,SIGN,fetch=self.fetch)
 
+    def test_exact_registered_vercel_still_needs_signed_association_and_live_readonly(self):
+        stage = "https://tradelab-ctrader-preview-ro.vercel.app"
+        callback = stage + host.CALLBACK_PATH
+        for app_id, returned, origin in [
+                ("46500", callback, stage),
+                ("46509", callback + "/", stage),
+                ("46509", callback, "https://other.vercel.app")]:
+            with self.assertRaisesRegex(ValueError,"staging"):
+                host.verify_public_gate(origin, SIGN, fetch=self.fetch,
+                                        registered_application_id=app_id, registered_callback=returned)
+        self.assertEqual(self.paths, [])
+        options = {"fetch":self.fetch, "registered_application_id":"46509", "registered_callback":callback}
+        self.readiness["enabled"] = False
+        with self.assertRaisesRegex(ValueError,"not live"):
+            host.verify_public_gate(stage, SIGN, **options)
+        self.readiness["enabled"] = True
+        self.assertTrue(host.verify_public_gate(stage, SIGN, **options)["verified_public_gate"])
+
     def test_duplicate_boolean_metadata_is_rejected(self):
         def fetch(url):
             if url.endswith("/assetlinks.json"):

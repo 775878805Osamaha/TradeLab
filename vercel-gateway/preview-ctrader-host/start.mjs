@@ -10,6 +10,8 @@ if (wanted) {
     const config = {
       enabled:true,
       origin:process.env.PREVIEW_CTRADER_ORIGIN,
+      registeredApplicationId:process.env.PREVIEW_CTRADER_REGISTERED_APPLICATION_ID,
+      registeredCallback:process.env.PREVIEW_CTRADER_REGISTERED_CALLBACK,
       productionOrigin:process.env.PREVIEW_CTRADER_PRODUCTION_ORIGIN,
       originVerified:process.env.PREVIEW_CTRADER_ORIGIN_VERIFIED === 'true',
       signerVerified:process.env.PREVIEW_CTRADER_SIGNER_VERIFIED === 'true',

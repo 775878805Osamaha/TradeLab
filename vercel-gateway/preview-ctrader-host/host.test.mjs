@@ -55,14 +55,14 @@ async function request(handler,url,{method='GET',headers={},body=''}={}) {
   assert.equal(observed.headers['Referrer-Policy'],'no-referrer');
   return observed;
 }
-async function flow(handler) {
+async function flow(handler, expectedOrigin=config.origin) {
   const challenge = hash(verifier);
   const begin = await request(handler,prefix+'/start?challenge='+challenge,{headers:{host:'ignored.invalid'}});
   assert.equal(begin.code,302);
   const target = new URL(begin.headers.Location);
   assert.equal(target.origin,'https://id.ctrader.com');
   assert.equal(target.searchParams.get('scope'),'accounts');
-  assert.equal(target.searchParams.get('redirect_uri'),config.origin+prefix+'/callback');
+  assert.equal(target.searchParams.get('redirect_uri'),expectedOrigin+prefix+'/callback');
   const [, cookie] = begin.headers['Set-Cookie'].match(/^(__Host-[^;]+);/u);
   assert.match(begin.headers['Set-Cookie'], /Path=\/; Secure; HttpOnly; SameSite=Lax$/u);
   return {params:'?state='+target.searchParams.get('state')+'&code=fixture',cookie};
@@ -83,6 +83,28 @@ test('default host does not expose authorization, App Links, market reads or old
     assert.throws(()=>createPreviewCTraderHandler({...config,[key]:false}),/unverified/);
   assert.throws(()=>createPreviewCTraderHandler({...config,origin:'https://temp.vercel.app'}),/unverified/);
 });
+test('only the registered stable Vercel origin may pass the normal isolation gates', async () => {
+  const origin = 'https://tradelab-ctrader-preview-ro.vercel.app';
+  const registered = {...config,origin, registeredApplicationId:'46509',
+    registeredCallback:origin+prefix+'/callback'};
+  const {ports} = fixture();
+  for (const change of [
+    {registeredApplicationId:'46500'},
+    {registeredCallback:registered.registeredCallback+'/'},
+    {origin:'https://other.vercel.app'},
+    {origin:origin+':443'},
+    {originVerified:false}, {signerVerified:false}, {providerVerified:false},
+  ]) {
+    assert.throws(()=>createPreviewCTraderHandler({...registered,...change},ports),/unverified/);
+  }
+  assert.throws(()=>createPreviewCTraderHandler({...registered,clientId:config.productionClientId},ports),
+    /invalid_preview_configuration/);
+  const verified = createPreviewCTraderHandler(registered,ports);
+  const ready = await request(verified,prefix+'/readiness');
+  assert.equal(JSON.parse(ready.body).scope,'accounts');
+  await flow(verified,origin);
+});
+
 test('end to end: pinned app link and audience, exact fields, one oauth use, only authorized market reads',async () => {
   const {handler,calls,ports}=fixture();
   const association=await request(handler,'/.well-known/assetlinks.json');
