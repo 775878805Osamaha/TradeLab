@@ -118,6 +118,31 @@ jobs:
           path: ${{ runner.temp }}/pine-chart-witness/
           if-no-files-found: error
           retention-days: 14
+      - name: Render narrow Preview chart controls before and after
+        env:
+          PREVIEW_TOOLBAR_EVIDENCE: ${{ runner.temp }}/preview-toolbar-stage45
+        run: |
+          set -euo pipefail
+          mkdir -p "$PREVIEW_TOOLBAR_EVIDENCE"
+          baseline=9d745ff9e0d4727572b4a4ea8658bf14def4c771
+          chart=lib/engineering_preview/preview34_chart_screen.dart
+          git fetch --no-tags --depth=1 origin "$baseline"
+          TRADELAB_STAGE45_CHART_RENDER="$PREVIEW_TOOLBAR_EVIDENCE/after" flutter test test/preview34_chart_toolbar_test.dart
+          source_copy="$(mktemp)"
+          cp "$chart" "$source_copy"
+          trap 'cp "$source_copy" "$chart"; rm -f -- "$source_copy"' EXIT
+          git show "$baseline:flutter_app/$chart" > "$chart"
+          TRADELAB_STAGE45_EXPECT_BASELINE=1 TRADELAB_STAGE45_CHART_RENDER="$PREVIEW_TOOLBAR_EVIDENCE/before" flutter test test/preview34_chart_toolbar_test.dart
+          python -m pip install 'Pillow==12.2.0'
+          python tool/preview34_toolbar_pixel_diff.py "$PREVIEW_TOOLBAR_EVIDENCE"
+          (cd "$PREVIEW_TOOLBAR_EVIDENCE" && sha256sum before/*.png after/*.png ./*.png pixel-diff.json > SHA256SUMS)
+      - name: Publish Preview toolbar evidence (synthetic Linux only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-toolbar-stage45
+          path: ${{ runner.temp }}/preview-toolbar-stage45/
+          if-no-files-found: error
+          retention-days: 14
       # The old drawing golden files were never committed. Reconstruct
       # them from the immutable PRE-upgrade main source in a separate
       # worktree, never from the PR under test. This checks regression

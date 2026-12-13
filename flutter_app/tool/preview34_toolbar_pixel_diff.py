@@ -1,0 +1,25 @@
+"""Compare candidate vs. baseline renders of a fixed synthetic chart."""
+from pathlib import Path
+from PIL import Image, ImageChops
+import json
+import sys
+
+d = Path(sys.argv[1])
+results = {}
+for before in sorted((d / "before").glob("chart-*.png")):
+    after = d / "after" / before.name
+    with Image.open(before) as a, Image.open(after) as b:
+        a, b = a.convert("RGB"), b.convert("RGB")
+        assert a.size == b.size
+        dif = ImageChops.difference(a, b)
+        changed = sum(p != (0, 0, 0) for p in dif.getdata())
+        bounds = dif.getbbox()
+        dif.point(lambda x: 255 if x else 0).save(d / f"diff-{before.name}")
+        stack = Image.new("RGB", (a.width * 2, a.height))
+        stack.paste(a, (0, 0))
+        stack.paste(b, (a.width, 0))
+        stack.save(d / f"before-after-{before.name}")
+        results[before.name] = {"width": a.width, "height": a.height,
+                                "changed_pixels": changed, "bounds": bounds}
+assert len(results) == 4, results
+(d / "pixel-diff.json").write_text(json.dumps(results, indent=2) + "\n")

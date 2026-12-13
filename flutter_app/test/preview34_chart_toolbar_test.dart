@@ -95,6 +95,22 @@ void main() {
             find.byKey(renderKey),
             'chart-${width.toInt()}-${locale.languageCode}',
           );
+          if (width == 240.0 &&
+              Platform.environment['TRADELAB_STAGE45_EXPECT_BASELINE'] == '1') {
+            // An explicit evidence-only control, never used by normal CI.
+            // Assert the known inaccessible region instead of blessing the
+            // new layout on baseline code.
+            final more = tester.getRect(
+              find.byKey(const Key('preview34-chart-more')),
+            );
+            expect(
+              find.byKey(const Key('preview34-chart-toolbar-compact')),
+              findsNothing,
+            );
+            expect(more.left < 0 || more.right > width, isTrue);
+            expect(tester.takeException(), isNull);
+            return;
+          }
           final bounds = <Rect>[];
           for (final control in [
             'symbol',
