@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ctrader.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 
 const _root = 'https://preview.market.example';
 const _prefix = '/auth/ctrader/preview34';
@@ -229,5 +232,107 @@ void main() {
     await pending;
     expect(c.phase, Preview34CTraderPhase.disconnected);
     expect(c.accountOptions, isEmpty);
+  });
+
+  testWidgets(
+      'selected read-only account drives only the gold chart and disconnect blanks it',
+      (tester) async {
+    final calls = <String>[];
+    final client = Preview34CTrader(
+      dedicatedOrigin: _root,
+      verifiedAppLink: (_) async => true,
+      launch: (_) async => true,
+      clock: () => _now,
+      client: MockClient((request) async {
+        calls.add(request.url.path);
+        return switch (request.url.path) {
+          '$_prefix/readiness' => _ready(),
+          '$_prefix/redeem' =>
+            _json({'sessionToken': _session, 'permission': 'read_only'}),
+          '/v1/accounts' => _json({
+              'accounts': [
+                {'accountId': '7'}
+              ]
+            }),
+          '/v1/symbols' => _json({
+              'accountId': '7',
+              'symbols': [
+                {'symbolName': 'XAUUSD', 'symbolId': 42}
+              ],
+            }),
+          '/v1/candles' => _json({
+              'accountId': '7',
+              'source': 'ctrader',
+              'symbolId': '42',
+              'period': 'M5',
+              'hasMore': false,
+              'candles': [
+                {
+                  'timestamp': _now.millisecondsSinceEpoch - 300000,
+                  'open': 2200,
+                  'high': 2205,
+                  'low': 2199,
+                  'close': 2203,
+                }
+              ],
+            }),
+          _ => throw StateError('Unexpected route'),
+        };
+      }),
+    );
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(client.dispose);
+    addTearDown(symbols.dispose);
+    final requestedBinance = <String>[];
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Preview34ChartScreen(
+      active: true,
+      symbols: symbols,
+      cTrader: client,
+      onAccount: () {},
+      onImmersive: (_) {},
+      loadMarket: (symbol, _) async {
+        requestedBinance.add(symbol.code);
+        throw const FormatException('Public test only');
+      },
+    ))));
+    symbols.value = _gold;
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('Select a verified read-only account'),
+        findsOneWidget);
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    await tester.runAsync(() async {
+      await client.connect();
+      await client.acceptReturn(_return);
+    });
+    await tester.pump();
+    expect(client.phase, Preview34CTraderPhase.selecting);
+    expect(calls, isNot(contains('/v1/candles')));
+    await tester.runAsync(() async {
+      client.selectAccount(0);
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    });
+    for (var i = 0;
+        i < 20 && find.byType(PineWorkspaceChart).evaluate().isEmpty;
+        i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    final chart =
+        tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+    expect(chart.fullWitnessLabel, contains('CTRADER:XAUUSD'));
+    expect(chart.historicalCandles.single.candle.close, 2203);
+    expect(requestedBinance, ['BTCUSDT']);
+    client.disconnect();
+    await tester.pump();
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    expect(find.textContaining('Select a verified read-only account'),
+        findsOneWidget);
+    expect(requestedBinance, ['BTCUSDT']);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 }

@@ -220,7 +220,10 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
           status: title,
           description: switch (phase) {
             Preview34CTraderPhase.unavailable =>
-              l('الربط المعزول غير مهيأ في هذه النسخة.', 'Isolated authorization is not configured in this build.'),
+              l(
+                'الربط المعزول غير مهيأ. القراءة فقط بعد موافقة منفصلة.',
+                'Isolated authorization is not configured. Read-only after separate approval.',
+              ),
             Preview34CTraderPhase.rejected =>
               l('تعذر التحقق من الربط المعزول أو صلاحية القراءة.', 'The isolated link or read-only permission could not be verified.'),
             _ => l('بيانات الذهب والعملات فقط. لا أوامر تداول.', 'Gold and forex data only. No broker orders.'),
