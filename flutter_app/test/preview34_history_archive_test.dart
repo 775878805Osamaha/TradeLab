@@ -46,8 +46,8 @@ void main() {
         (call) async => switch (call.method) {
           'available' => true,
           'installed' => false,
-          'import' => importer.future,
-          'cancel' => cancelling.future,
+          'import' => await importer.future,
+          'cancel' => await cancelling.future,
           _ => fail('unexpected method'),
         },
       );
@@ -73,7 +73,7 @@ void main() {
       (call) async => switch (call.method) {
         'available' || 'installed' || 'cancel' => true,
         'import' =>
-          (++imports == 1) ? importer.future : fail('duplicate import'),
+          (++imports == 1) ? await importer.future : fail('duplicate import'),
         _ => fail('unexpected method'),
       },
     );
@@ -156,7 +156,7 @@ void main() {
         (call) async => switch (call.method) {
           'available' => true,
           'installed' => false,
-          'import' => importer.future,
+          'import' => await importer.future,
           _ => fail('unexpected request'),
         },
       );
