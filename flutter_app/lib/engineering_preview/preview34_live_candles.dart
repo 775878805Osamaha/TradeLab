@@ -237,6 +237,7 @@ final class Preview34LiveLedger {
   List<MarketBar> _closed;
   List<MarketBar> get closed => _closed;
   Preview34LiveTick? _forming;
+  int? _lastAcceptedProviderMs;
   Preview34LiveTick? get forming => _forming;
 
   /// Returns false for stale, duplicate, or nonmonotonic observations.
@@ -259,9 +260,10 @@ final class Preview34LiveLedger {
       return false;
     }
     if (t > expected) throw const FormatException('Missed Spot candle close');
+    final lastProviderMs = _lastAcceptedProviderMs;
+    if (lastProviderMs != null && tick.providerMs < lastProviderMs) return false;
     final previous = _forming;
     if (previous != null) {
-      if (tick.providerMs < previous.providerMs) return false;
       if (tick.trades < previous.trades) {
         // A stale forming fragment can be ignored, but a chronologically
         // current final cannot close a candle with fewer accumulated trades.
@@ -284,7 +286,8 @@ final class Preview34LiveLedger {
           after.low > before.low ||
           oldVolume == null ||
           newVolume == null ||
-          newVolume < oldVolume) {
+          newVolume < oldVolume ||
+          (tick.trades == previous.trades && !_sameSpotCandle(before, after))) {
         throw const FormatException('Contradictory cumulative Spot candle');
       }
       if (!tick.finalBar &&
@@ -293,6 +296,7 @@ final class Preview34LiveLedger {
         return false;
       }
     }
+    _lastAcceptedProviderMs = tick.providerMs;
     if (tick.finalBar) {
       _closed = List.unmodifiable([
         ..._closed.skip(_closed.length == 256 ? 1 : 0),
@@ -461,7 +465,8 @@ final class Preview34LiveCandles {
   /// shorter horizon or silently revise a close from this feed session.
   /// Both windows are already validated and sorted; compare their overlap
   /// with a bounded reverse merge, without allocating a timestamp index.
-  void _requireConsistentSnapshot(List<MarketBar> candidate) {
+  void _reconcileSnapshot(Preview34LiveLedger ledger) {
+    final candidate = ledger.closed;
     final prior = _confirmed;
     if (prior == null) return;
     if (candidate.last.timestamp < prior.last.timestamp) {
@@ -484,6 +489,24 @@ final class Preview34LiveCandles {
         j--;
       }
     }
+    // A valid current window can be shorter than the last confirmed one.
+    // Preserve only the contiguous, independently confirmed older prefix,
+    // after validating every common bar. Never splice across a missing bar.
+    final first = candidate.first.timestamp;
+    if (first <= prior.last.timestamp + pair.durationMs) {
+      var end = 0;
+      while (end < prior.length && prior[end].timestamp < first) {
+        end++;
+      }
+      final excess = end + candidate.length - 256;
+      final start = excess > 0 ? excess : 0;
+      if (end > start) {
+        ledger._closed = List.unmodifiable([
+          ...prior.getRange(start, end),
+          ...candidate,
+        ]);
+      }
+    }
   }
 
   Future<void> _join(int generation, List<MarketBar>? verifiedClosed) async {
@@ -500,7 +523,7 @@ final class Preview34LiveCandles {
         verifiedClosed ?? await loadSnapshot(),
       );
       if (!_owns(generation)) return;
-      _requireConsistentSnapshot(ledger.closed);
+      _reconcileSnapshot(ledger);
       final stopUpgrade = Completer<void>();
       _pendingUpgrade = stopUpgrade;
       final open = openSocket;
@@ -574,7 +597,7 @@ final class Preview34LiveCandles {
             _expired(generation);
             return;
           }
-          _requireConsistentSnapshot(replacement.closed);
+          _reconcileSnapshot(replacement);
           if (replacement.closed.last.timestamp != missingOpen) {
             throw const FormatException('Spot re-anchor did not bridge close');
           }

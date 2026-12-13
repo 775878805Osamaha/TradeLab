@@ -14,6 +14,7 @@ import stat
 import sys
 from tempfile import NamedTemporaryFile, TemporaryDirectory
 from threading import Event, Lock, Thread
+from time import monotonic
 
 from pine_replay_checkpoint_codec import CheckpointCancelled, CheckpointError
 from pine_replay_session import ReplayCancelled
@@ -139,6 +140,26 @@ class _Bookmark:
                 pass
 
 
+class _ProgressCadence:
+    """Coalesce transport/UI updates, not durable writes or cancel probes."""
+
+    def __init__(self, clock=monotonic):
+        self.clock = clock
+        self.last_saved, self.last_at = None, None
+
+    def due(self, counts):
+        saved, target = counts["saved"], counts["requested"]
+        previous = self.last_saved
+        if previous is not None and saved <= previous:
+            return False
+        now = self.clock()
+        if (previous is None or saved == target or saved - previous >= 16
+                or now - self.last_at >= .150):
+            self.last_saved, self.last_at = saved, now
+            return True
+        return False
+
+
 class _Bridge:
     def __init__(self, host, scope, approval, incoming, outgoing, bookmark=None):
         self.host, self.scope, self.approval = host, scope, approval
@@ -159,7 +180,12 @@ class _Bridge:
         self._send({"id": rid, "ok": error is None,
                     **({"result": result} if error is None else {"error": error})})
 
-    def _progress(self, rid, stop, counts):
+    def _progress(self, rid, stop, cadence, counts):
+        # One job owns its own counter. Do not contend with the command
+        # reader for every durable checkpoint; still recheck cancel under lock
+        # before serializing a chosen event.
+        if stop.is_set() or not cadence.due(counts):
+            return
         with self.guard:
             if not stop.is_set():
                 self._send({"id": rid, "event": "progress", **counts})
@@ -168,8 +194,9 @@ class _Bridge:
         error = result = None
         try:
             if req["op"] == "prepare":
+                cadence = _ProgressCadence()
                 result = self.host.prepare(self.lease, cancelled=stop.is_set,
-                    progress=lambda counts: self._progress(rid, stop, counts))
+                    progress=lambda counts: self._progress(rid, stop, cadence, counts))
             elif req["op"] == "audit":
                 result = self.host.audit(self.lease, cancelled=stop.is_set)
             else:

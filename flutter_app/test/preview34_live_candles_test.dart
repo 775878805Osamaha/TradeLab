@@ -141,6 +141,82 @@ void main() {
     expect(ledger.add(close), isFalse);
   });
 
+  test('equal trade counts cannot revise candle geometry or volume', () {
+    for (final isFinal in [false, true]) {
+      final ledger = Preview34LiveLedger(_pair, [_bar(_open - 60000)]);
+      final first = Preview34LiveTick.decode(
+        _tick(_open, _open + 80), _pair, _open + 80,
+      )!;
+      expect(ledger.add(first), isTrue);
+      final event = isFinal ? _open + 60000 : _open + 90;
+      final changed = Preview34LiveTick.decode(
+        _tick(_open, event, finalBar: isFinal, closePrice: '2.5', volume: '5'),
+        _pair, event,
+      )!;
+      expect(() => ledger.add(changed), throwsFormatException);
+      expect(ledger.forming, same(first));
+      expect(ledger.closed.single.timestamp, _open - 60000);
+      final unchanged = Preview34LiveTick.decode(
+        _tick(_open, event, finalBar: isFinal), _pair, event,
+      )!;
+      expect(ledger.add(unchanged), isTrue);
+    }
+  });
+
+  test('a phase change cannot rewind the socket provider clock', () {
+    final ledger = Preview34LiveLedger(_pair, [_bar(_open - 60000)]);
+    const event = _open + 60500;
+    expect(ledger.add(Preview34LiveTick.decode(
+      _tick(_open, event, finalBar: true), _pair, event,
+    )!), isTrue);
+    expect(ledger.add(Preview34LiveTick.decode(
+      _tick(_open + 60000, event - 200), _pair, event,
+    )!), isFalse);
+    expect(ledger.forming, isNull);
+    expect(ledger.add(Preview34LiveTick.decode(
+      _tick(_open + 60000, event + 100), _pair, event + 100,
+    )!), isTrue);
+  });
+
+  test('short reconnect window preserves bounded contiguous confirmed history', () {
+    fakeAsync((async) {
+      const span = 60000;
+      const base = span * 300;
+      for (final missingIntervals in [0, 1, 2]) {
+        final initial = [for (var i = 0; i < 256; i++) _bar(base + i * span)];
+        final firstOpen = initial.last.timestamp + missingIntervals * span;
+        final newer = [_bar(firstOpen), _bar(firstOpen + span)];
+        final events = <Preview34LiveState>[];
+        final sockets = [_Socket(), _Socket()];
+        var opens = 0;
+        final feed = Preview34LiveCandles(
+          pair: _pair,
+          loadSnapshot: () async => newer,
+          openSocket: (_) async => sockets[opens++],
+          retry: const Duration(milliseconds: 1),
+          report: events.add,
+        );
+        feed.start(verifiedClosed: initial);
+        async.flushMicrotasks();
+        expect(events.last.closed, hasLength(256));
+        sockets.first.stream.addError(StateError('disconnect'));
+        expect(events.last.status, Preview34LiveStatus.stale);
+        async.elapse(const Duration(milliseconds: 1));
+        expect(events.last.status, Preview34LiveStatus.awaitingTick);
+        final closed = events.last.closed!;
+        expect(closed, hasLength(missingIntervals == 2 ? 2 : 256));
+        expect(closed.last, same(newer.last));
+        expect(closed.first.timestamp, missingIntervals == 2
+          ? firstOpen : newer.last.timestamp - 255 * span);
+        expect(events.last.quote, isNull);
+        feed.stop();
+        for (final socket in sockets) {
+          unawaited(socket.stream.close());
+        }
+      }
+    });
+  });
+
   test('rolling closes never extend the existing 256-bar Preview window', () {
     const next = 60000 * 300;
     final ledger = Preview34LiveLedger(

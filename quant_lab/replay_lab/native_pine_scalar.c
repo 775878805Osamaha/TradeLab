@@ -13,7 +13,7 @@
 #define MAX_STORES 8
 #define LIMIT_DOUBLE_INT INT64_C(9007199254740992)
 
-typedef enum {NA, INT, FLOAT} Kind;
+typedef enum {NA, INT, FLOAT, BOOL} Kind;
 typedef struct {Kind kind; union {int64_t i; double f;} v;} Value;
 typedef struct {
     PyObject *names;
@@ -26,6 +26,9 @@ typedef struct {
 static int admit(PyObject *obj, Value *value) {
     if (obj == Py_None) {
         *value = (Value){.kind = NA};
+    } else if (PyBool_Check(obj)) {
+        value->kind = BOOL;
+        value->v.i = obj == Py_True;
     } else if (PyLong_CheckExact(obj)) {
         int overflow = 0;
         long long i = PyLong_AsLongLongAndOverflow(obj, &overflow);
@@ -69,10 +72,20 @@ static PyObject *make_plan(PyObject *self, PyObject *args) {
         if (!PyUnicode_CheckExact(PyTuple_GET_ITEM(names, i)))
             goto bad;
     const unsigned char *raw = (const unsigned char *)PyBytes_AS_STRING(code);
-    int depth = 0, stores = 0;
+    const int end = (int)(size / 2);
+    // Each forward edge must agree at its join on the operand stack depth.
+    // A branch cannot cross a typed store, so locals have a single layout
+    // and every statement produces exactly one output in source order.
+    int depths[MAX_OPS + 1], stores = 0;
     uint64_t assigned = 0;
-    for (Py_ssize_t i = 0; i < size; i += 2) {
-        unsigned char op = raw[i], index = raw[i + 1];
+    for (int i = 0; i <= end; i++)
+        depths[i] = -1;
+    depths[0] = 0;
+    for (int i = 0; i < end; ++i) {
+        int depth = depths[i], next = i + 1;
+        unsigned char op = raw[i * 2], index = raw[i * 2 + 1];
+        if (depth < 0)
+            goto bad;
         if (op == 'L' || op == 'C') {
             if (index >= (op == 'L' ? n : c) || ++depth > MAX_STACK)
                 goto bad;
@@ -82,18 +95,37 @@ static PyObject *make_plan(PyObject *self, PyObject *args) {
                 goto bad;
             assigned |= UINT64_C(1) << index;
             depth = 0;
+        } else if (op == '?' || op == '~' || op == 'J') {
+            if (index <= next || index > end)
+                goto bad;
+            for (int j = next; j < index; j++)
+                if (raw[j * 2] == 'I' || raw[j * 2] == 'F')
+                    goto bad;
+            if (op == 'J')
+                next = index;
+            else {
+                if (depth < 1)
+                    goto bad;
+                depth--;
+                if (depths[index] != -1 && depths[index] != depth)
+                    goto bad;
+                depths[index] = depth;
+            }
         } else {
-            if (index || !(op == '+' || op == '-' || op == '*' || op == '/' || op == '%') ||
-                depth < 2)
+            if (index || !op || !strchr("+-*/%<>glen", op) || depth < 2)
                 goto bad;
             depth--;
         }
+        if (depths[next] != -1 && depths[next] != depth)
+            goto bad;
+        depths[next] = depth;
     }
-    if ((!stores && depth != 1) || (stores && (depth || stores < 2)))
+    if ((!stores && depths[end] != 1) || (stores && (depths[end] || stores < 2)))
         goto bad;
     Value values[POOL];
     for (Py_ssize_t i = 0; i < c; i++)
-        if (!admit(PyTuple_GET_ITEM(pool, i), &values[i]))
+        if (!admit(PyTuple_GET_ITEM(pool, i), &values[i]) ||
+            (values[i].kind == BOOL && end == 1))
             goto bad;
     Plan *plan = PyMem_Malloc(sizeof(*plan));
     if (plan == NULL)
@@ -120,6 +152,27 @@ static int fits_double(int64_t i) {
 }
 
 static int calculate(unsigned char op, Value a, Value b, Value *out) {
+    if (strchr("<>glen", op)) {
+        int result = 0;
+        if (a.kind != NA && b.kind != NA) {
+            if (!(a.kind == INT && b.kind == INT) &&
+                !((op == 'e' || op == 'n') && a.kind == BOOL && b.kind == BOOL))
+                return 0;  // float round(x, 9) and mixed types remain Python
+            int64_t x = a.v.i, y = b.v.i;
+            switch (op) {
+            case '<': result = x < y; break;
+            case '>': result = x > y; break;
+            case 'g': result = x >= y; break;
+            case 'l': result = x <= y; break;
+            case 'e': result = x == y; break;
+            default: result = x != y; break;
+            }
+        }
+        *out = (Value){.kind = BOOL, .v.i = result};
+        return 1;
+    }
+    if (a.kind == BOOL || b.kind == BOOL)
+        return 0;
     if (a.kind == NA || b.kind == NA) {
         *out = (Value){.kind = NA};
         return 1;
@@ -188,6 +241,7 @@ static int calculate(unsigned char op, Value a, Value b, Value *out) {
 static PyObject *box(Value value) {
     if (value.kind == NA) Py_RETURN_NONE;
     if (value.kind == INT) return PyLong_FromLongLong(value.v.i);
+    if (value.kind == BOOL) return PyBool_FromLong(value.v.i != 0);
     return PyFloat_FromDouble(value.v.f);
 }
 
@@ -220,11 +274,21 @@ static PyObject *execute(PyObject *self, PyObject *args) {
                 seen |= bit;
             }
             stack[depth++] = loaded[index];
+        } else if (op == 'J') {
+            i = index - 1;
+        } else if (op == '?' || op == '~') {
+            Value test = stack[--depth];
+            if (op == '?' && test.kind != BOOL)
+                Py_RETURN_NOTIMPLEMENTED;
+            int truth = test.kind == NA ? 0 :
+                        test.kind == FLOAT ? test.v.f != 0 : test.v.i != 0;
+            if (!truth)
+                i = index - 1;
         } else if (op == 'I' || op == 'F') {
             /* Virtual typed locals never write to the Python dictionary.
              * A later guard failure discards the entire plan, outputs too. */
             Value value = stack[--depth];
-            if (op == 'I' && value.kind == FLOAT)
+            if (value.kind == BOOL || (op == 'I' && value.kind == FLOAT))
                 Py_RETURN_NOTIMPLEMENTED;
             if (op == 'F' && value.kind == INT) {
                 if (!fits_double(value.v.i))

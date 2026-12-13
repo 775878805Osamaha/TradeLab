@@ -66,6 +66,29 @@ class Child:
         self.process.stderr.close()
 
 
+class ProgressCadenceTests(unittest.TestCase):
+    def test_dense_build_sends_first_stride_and_final_only(self):
+        from .full_context_ipc import _ProgressCadence
+        witness = _ProgressCadence(lambda: 1.0)
+        counts = [saved for saved in range(1, 639)
+                  if witness.due({"saved": saved, "requested": 638})]
+        self.assertEqual(len(counts), 41)
+        self.assertEqual((counts[0], counts[-1]), (1, 638))
+        self.assertFalse(witness.due({"saved": 638, "requested": 638}))
+
+    def test_sparse_build_refreshes_by_time_and_resume_is_independent(self):
+        from .full_context_ipc import _ProgressCadence
+        now = [0.0]
+        first = _ProgressCadence(lambda: now[0])
+        self.assertTrue(first.due({"saved": 123, "requested": 638}))
+        self.assertFalse(first.due({"saved": 124, "requested": 638}))
+        now[0] = .151
+        self.assertTrue(first.due({"saved": 125, "requested": 638}))
+        self.assertFalse(first.due({"saved": 124, "requested": 638}))
+        resumed = _ProgressCadence(lambda: now[0])
+        self.assertTrue(resumed.due({"saved": 126, "requested": 638}))
+
+
 class FullContextIpcTests(unittest.TestCase):
     def setUp(self):
         self.home = Path(self.enterContext(TemporaryDirectory())).resolve()
@@ -163,6 +186,34 @@ class FullContextIpcTests(unittest.TestCase):
         recovered = self.okay(restarted.call("seek", session=fresh, cursor=18))
         self.assertEqual(recovered["restore_tier"], "disk")
         self.frame(recovered, 18)
+
+    def test_eof_cancels_active_prepare_reaps_worker_and_preserves_index(self):
+        child = Child(self.home)
+        try:
+            token = self.opened(child)
+            job = child.send("prepare", session=token)
+            self.assertEqual(child.recv(), {"id": job, "event": "progress",
+                                           "saved": 1, "requested": 638})
+            child.process.stdin.close()
+            # Unlike the normal test cleanup, success below may not rely
+            # on SIGKILL. The worker must finish before the next lease.
+            self.assertEqual(child.process.wait(timeout=5), 0)
+            while True:
+                message = child.recv()
+                if "event" not in message:
+                    break
+            self.assertEqual(message, {"id": job, "ok": False, "error": "cancelled"})
+            replacement = self.child()
+            fresh = self.opened(replacement)
+            audit = self.okay(replacement.call("audit", session=fresh))
+            self.assertGreaterEqual(audit["checked"], 1)
+            self.assertEqual(audit["rejected"], 0)
+            self.assertFalse(audit["complete"])
+            frame = self.okay(replacement.call("seek", session=fresh, cursor=18))
+            self.assertEqual(frame["restore_tier"], "disk")
+            self.frame(frame, 18)
+        finally:
+            child.stop()
 
     def test_authenticated_bookmark_survives_kill_without_auto_reveal(self):
         child = self.child()

@@ -13,26 +13,28 @@ import 'preview34_ui.dart';
 Future<void> showPreview34StrategyResults(
   BuildContext context,
   List<PineWorkspaceLane> lanes,
-) =>
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: false,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => FractionallySizedBox(
-        heightFactor: .88,
-        child: Preview34StrategyResults(
-          lanes: lanes,
-          onDismiss: () => Navigator.of(sheetContext).pop(),
-        ),
-      ),
-    );
+) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: false,
+  backgroundColor: Colors.transparent,
+  elevation: 0,
+  useSafeArea: true,
+  isScrollControlled: true,
+  builder: (sheetContext) => FractionallySizedBox(
+    heightFactor: .88,
+    child: Preview34StrategyResults(
+      lanes: lanes,
+      onDismiss: () => Navigator.of(sheetContext).pop(),
+    ),
+  ),
+);
 
 class Preview34StrategyResults extends StatefulWidget {
-  const Preview34StrategyResults(
-      {super.key, required this.lanes, this.onDismiss});
+  const Preview34StrategyResults({
+    super.key,
+    required this.lanes,
+    this.onDismiss,
+  });
   final List<PineWorkspaceLane> lanes;
   final VoidCallback? onDismiss;
 
@@ -71,12 +73,16 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
       verifyPreview34BrokerPrefix(run.result, run.revealed);
       final report = PineStrategyReport.fromResult(run.result);
       if (report == null ||
-          report.equity
-              .any((point) => point.timeUtcMs.abs() > 8640000000000000)) {
+          report.equity.any(
+            (point) => point.timeUtcMs.abs() > 8640000000000000,
+          )) {
         return null;
       }
-      return _cache[run] =
-          (report: report, metrics: report.closeMetrics, candles: run.revealed);
+      return _cache[run] = (
+        report: report,
+        metrics: report.closeMetrics,
+        candles: run.revealed,
+      );
     } on FormatException {
       return null;
     } on TypeError {
@@ -92,7 +98,7 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
         .toList(growable: false);
     final selected =
         lanes.where((lane) => lane.script.id == _selectedId).firstOrNull ??
-            lanes.firstOrNull;
+        lanes.firstOrNull;
     final verified = selected == null ? null : _verified(selected);
     String tr(String ar, String en) => _label(context, ar, en);
     final p = PreviewPalette.of(context);
@@ -174,15 +180,17 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
                             ),
                             if (_picker)
                               ConstrainedBox(
-                                constraints:
-                                    const BoxConstraints(maxHeight: 126),
+                                constraints: const BoxConstraints(
+                                  maxHeight: 126,
+                                ),
                                 child: ListView(
                                   shrinkWrap: true,
                                   children: [
                                     for (final lane in lanes)
                                       _ResultControl(
                                         label: lane.script.title,
-                                        selected: lane.script.id ==
+                                        selected:
+                                            lane.script.id ==
                                             selected.script.id,
                                         onPressed: () => setState(() {
                                           _selectedId = lane.script.id;
@@ -217,32 +225,23 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
                     ? ListView(
                         padding: const EdgeInsets.all(16),
                         children: [
-                          _Notice(selected == null
-                              ? tr('لا توجد استراتيجية مُشغّلة على هذا الشارت.',
-                                  'No strategy is running on this chart.')
-                              : tr('لا توجد بيانات محاكاة مؤكدة للعرض.',
-                                  'No confirmed simulation results to show.')),
+                          _Notice(
+                            selected == null
+                                ? tr(
+                                    'لا توجد استراتيجية مُشغّلة على هذا الشارت.',
+                                    'No strategy is running on this chart.',
+                                  )
+                                : tr(
+                                    'لا توجد بيانات محاكاة مؤكدة للعرض.',
+                                    'No confirmed simulation results to show.',
+                                  ),
+                          ),
                         ],
                       )
-                    : IndexedStack(
-                        sizing: StackFit.expand,
-                        index: _page,
-                        children: [
-                          Offstage(
-                              offstage: _page != 0, child: _Summary(verified)),
-                          Offstage(
-                            offstage: _page != 1,
-                            child: _Equity(verified.report.equity),
-                          ),
-                          Offstage(
-                            offstage: _page != 2,
-                            child: _LedgerPane(
-                              key: ObjectKey(verified.report),
-                              report: verified.report,
-                              candles: verified.candles,
-                            ),
-                          ),
-                        ],
+                    : _ResultPages(
+                        key: ObjectKey(verified.report),
+                        report: verified,
+                        selected: _page,
                       ),
               ),
             ],
@@ -254,6 +253,58 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
 }
 
 /// Geometry/paint is owned by the preview rather than Material's tab theme.
+// Create data-heavy pages only when selected. Keep revisited pages mounted
+// for scroll/scrub state; their animations are paused offstage.
+class _ResultPages extends StatefulWidget {
+  const _ResultPages({super.key, required this.report, required this.selected});
+
+  final _VerifiedReport report;
+  final int selected;
+
+  @override
+  State<_ResultPages> createState() => _ResultPagesState();
+}
+
+class _ResultPagesState extends State<_ResultPages> {
+  final _visited = <int>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _visited.add(widget.selected);
+  }
+
+  @override
+  void didUpdateWidget(covariant _ResultPages oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _visited.add(widget.selected);
+  }
+
+  Widget _page(int index) => switch (index) {
+    0 => _Summary(widget.report),
+    1 => _Equity(widget.report.report.equity),
+    _ => _LedgerPane(
+      report: widget.report.report,
+      candles: widget.report.candles,
+    ),
+  };
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      for (var i = 0; i < 3; i++)
+        if (_visited.contains(i))
+          Visibility(
+            key: ValueKey(i),
+            visible: i == widget.selected,
+            maintainState: true,
+            child: _page(i),
+          ),
+    ],
+  );
+}
+
 class _ResultRail extends StatelessWidget {
   const _ResultRail({
     required this.labels,
@@ -270,19 +321,22 @@ class _ResultRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
     return DecoratedBox(
-      decoration:
-          BoxDecoration(border: Border(bottom: BorderSide(color: p.line))),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 12, 4),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: p.line)),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 4),
         child: Row(
           children: [
             for (var i = 0; i < labels.length; i++)
-              _ResultControl(
-                key: ValueKey('$keyPrefix-$i'),
-                label: labels[i],
-                selected: selected == i,
-                onPressed: () => onSelected(i),
+              Expanded(
+                child: _ResultControl(
+                  key: ValueKey('$keyPrefix-$i'),
+                  label: labels[i],
+                  selected: selected == i,
+                  labelLines: 2,
+                  onPressed: () => onSelected(i),
+                ),
               ),
           ],
         ),
@@ -296,10 +350,12 @@ class _ResultControl extends StatefulWidget {
     super.key,
     required this.label,
     this.selected,
+    this.labelLines = 1,
     required this.onPressed,
   });
   final String label;
   final bool? selected;
+  final int labelLines;
   final VoidCallback? onPressed;
 
   @override
@@ -330,10 +386,12 @@ class _ResultControlState extends State<_ResultControl> {
             SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
           },
           actions: {
-            ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-              widget.onPressed?.call();
-              return null;
-            }),
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                widget.onPressed?.call();
+                return null;
+              },
+            ),
           },
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -347,22 +405,24 @@ class _ResultControlState extends State<_ResultControl> {
               decoration: BoxDecoration(
                 color: enabled && (active || _down) ? p.layer : null,
                 borderRadius: BorderRadius.circular(6),
-                border:
-                    Border.all(color: _focus ? p.accent : Colors.transparent),
+                border: Border.all(
+                  color: _focus ? p.accent : Colors.transparent,
+                ),
               ),
               child: Center(
                 widthFactor: 1,
                 heightFactor: 1,
                 child: Text(
                   widget.label,
-                  maxLines: 1,
+                  maxLines: widget.labelLines,
+                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: !enabled
                         ? p.muted
                         : active
-                            ? p.accent
-                            : p.ink,
+                        ? p.accent
+                        : p.ink,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
@@ -391,8 +451,9 @@ class _ResultTile extends StatelessWidget {
     final p = PreviewPalette.of(context);
     final type = Theme.of(context).textTheme;
     return Container(
-      decoration:
-          BoxDecoration(border: Border(bottom: BorderSide(color: p.line))),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: p.line)),
+      ),
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -402,14 +463,16 @@ class _ResultTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 DefaultTextStyle.merge(
-                  style: (type.titleSmall ?? const TextStyle())
-                      .copyWith(color: p.ink),
+                  style: (type.titleSmall ?? const TextStyle()).copyWith(
+                    color: p.ink,
+                  ),
                   child: title,
                 ),
                 const SizedBox(height: 4),
                 DefaultTextStyle.merge(
-                  style: (type.bodySmall ?? const TextStyle())
-                      .copyWith(color: p.muted),
+                  style: (type.bodySmall ?? const TextStyle()).copyWith(
+                    color: p.muted,
+                  ),
                   child: body,
                 ),
               ],
@@ -419,8 +482,9 @@ class _ResultTile extends StatelessWidget {
             const SizedBox(width: 10),
             Flexible(
               child: DefaultTextStyle.merge(
-                style: (type.titleSmall ?? const TextStyle())
-                    .copyWith(color: p.ink),
+                style: (type.titleSmall ?? const TextStyle()).copyWith(
+                  color: p.ink,
+                ),
                 child: value,
               ),
             ),
@@ -468,28 +532,28 @@ class _Summary extends StatelessWidget {
       (tr('تنفيذات الأوامر', 'Order fills'), '${report.fills.length}'),
       (
         tr('رابحة / خاسرة / متعادلة', 'Won / lost / flat'),
-        '${metrics.wins} / ${metrics.losses} / ${metrics.flat}'
+        '${metrics.wins} / ${metrics.losses} / ${metrics.flat}',
       ),
       (
         tr('نسبة الصفقات الرابحة', 'Winning trades %'),
         metrics.winRatePercent == null
             ? '—'
-            : '${metrics.winRatePercent!.toStringAsFixed(2)}%'
+            : '${metrics.winRatePercent!.toStringAsFixed(2)}%',
       ),
       (
         tr('معامل الربح الصافي للصفقات', 'Closed-trade net profit factor'),
         metrics.netProfitFactor == null
             ? '—'
-            : _display(metrics.netProfitFactor!)
+            : _display(metrics.netProfitFactor!),
       ),
       (
         tr('أقصى تراجع عند الإغلاق', 'Maximum close drawdown'),
-        _display(metrics.amount)
+        _display(metrics.amount),
       ),
       if (metrics.percent case final percent?)
         (
           tr('أقصى نسبة تراجع عند الإغلاق', 'Maximum close drawdown %'),
-          '${_display(percent)}%'
+          '${_display(percent)}%',
         ),
     ];
     final theme = Theme.of(context);
@@ -497,54 +561,64 @@ class _Summary extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        LayoutBuilder(builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          final columns = width >= 740
-              ? 3
-              : width >= 300
-                  ? 2
-                  : 1;
-          final tile = (width - 8 * (columns - 1)) / columns;
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final (label, value) in fields)
-                SizedBox(
-                  width: tile,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: p.layer,
-                      border: Border.all(color: p.line),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(label,
-                              style: theme.textTheme.bodySmall
-                                  ?.copyWith(color: p.muted)),
-                          const SizedBox(height: 4),
-                          _sourceText(value,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            final columns = width >= 740
+                ? 3
+                : width >= 300
+                ? 2
+                : 1;
+            final tile = (width - 8 * (columns - 1)) / columns;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final (label, value) in fields)
+                  SizedBox(
+                    width: tile,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: p.layer,
+                        border: Border.all(color: p.line),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              label,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: p.muted,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            _sourceText(
+                              value,
                               style: theme.textTheme.titleMedium?.copyWith(
-                                  color: p.ink, fontWeight: FontWeight.w600)),
-                        ],
+                                color: p.ink,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          );
-        }),
+              ],
+            );
+          },
+        ),
         const SizedBox(height: 12),
         Text(
-            tr(
-              'التراجع محسوب من أول إغلاق مرصود حتى موضع العرض، ولا يمثل تراجعًا داخل الشمعة. الشرطة تعني أن المقياس غير متاح.',
-              'Drawdown starts at the first observed close in this view. It does not measure intrabar drawdown. A dash means unavailable.',
-            ),
-            style: theme.textTheme.bodySmall),
+          tr(
+            'التراجع محسوب من أول إغلاق مرصود حتى موضع العرض، ولا يمثل تراجعًا داخل الشمعة. الشرطة تعني أن المقياس غير متاح.',
+            'Drawdown starts at the first observed close in this view. It does not measure intrabar drawdown. A dash means unavailable.',
+          ),
+          style: theme.textTheme.bodySmall,
+        ),
       ],
     );
   }
@@ -582,8 +656,7 @@ class _EquityState extends State<_Equity> {
 
   void _seekPlot(double x, double width) {
     if (width <= 2 * _equityPlotInset) return;
-    final fraction = ((x - _equityPlotInset) /
-            (width - 2 * _equityPlotInset))
+    final fraction = ((x - _equityPlotInset) / (width - 2 * _equityPlotInset))
         .clamp(0.0, 1.0);
     final start = points.first.timeUtcMs;
     final target = (points.last.timeUtcMs - start) * fraction;
@@ -622,14 +695,22 @@ class _EquityState extends State<_Equity> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(tr('منحنى حقوق الحساب عند الإغلاق', 'Equity at candle close'),
-            style: theme.textTheme.titleMedium),
-        Text(tr('نقاط الإغلاق المؤكدة: ${points.length}',
-            'Confirmed closes: ${points.length}')),
+        Text(
+          tr('منحنى حقوق الحساب عند الإغلاق', 'Equity at candle close'),
+          style: theme.textTheme.titleMedium,
+        ),
+        Text(
+          tr(
+            'نقاط الإغلاق المؤكدة: ${points.length}',
+            'Confirmed closes: ${points.length}',
+          ),
+        ),
         const SizedBox(height: 8),
         Semantics(
-          label: tr('منحنى حقوق الحساب عند إغلاق الشمعة',
-              'Confirmed candle-close equity curve'),
+          label: tr(
+            'منحنى حقوق الحساب عند إغلاق الشمعة',
+            'Confirmed candle-close equity curve',
+          ),
           child: LayoutBuilder(
             builder: (context, box) => GestureDetector(
               key: const ValueKey('strategy-equity-gesture'),
@@ -684,7 +765,8 @@ class _EquityState extends State<_Equity> {
               label: tr('الإغلاق السابق', 'Previous close'),
               onPressed: index == 0
                   ? null
-                  : () => _select(index == null ? points.length - 1 : index - 1),
+                  : () =>
+                        _select(index == null ? points.length - 1 : index - 1),
             ),
             _ResultControl(
               key: const ValueKey('strategy-equity-next'),
@@ -750,10 +832,10 @@ class _LedgerPaneState extends State<_LedgerPane> {
   int? _expandedRow;
 
   void _select(bool closed) => setState(() {
-        _closed = closed;
-        _page = 0;
-        _expandedRow = null;
-      });
+    _closed = closed;
+    _page = 0;
+    _expandedRow = null;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -777,11 +859,17 @@ class _LedgerPaneState extends State<_LedgerPane> {
         ),
         if (count == 0) ...[
           const SizedBox(height: 12),
-          _Notice(_closed
-              ? tr('لا توجد صفقات مغلقة في هذا النطاق.',
-                  'No closed trades in this range.')
-              : tr('لا توجد تنفيذات في هذا النطاق.',
-                  'No order fills in this range.')),
+          _Notice(
+            _closed
+                ? tr(
+                    'لا توجد صفقات مغلقة في هذا النطاق.',
+                    'No closed trades in this range.',
+                  )
+                : tr(
+                    'لا توجد تنفيذات في هذا النطاق.',
+                    'No order fills in this range.',
+                  ),
+          ),
         ] else ...[
           Wrap(
             alignment: WrapAlignment.spaceBetween,
@@ -792,9 +880,9 @@ class _LedgerPaneState extends State<_LedgerPane> {
                 onPressed: _page == 0
                     ? null
                     : () => setState(() {
-                          _page--;
-                          _expandedRow = null;
-                        }),
+                        _page--;
+                        _expandedRow = null;
+                      }),
               ),
               _sourceText('${start + 1}–$end / $count'),
               _ResultControl(
@@ -802,9 +890,9 @@ class _LedgerPaneState extends State<_LedgerPane> {
                 onPressed: end == count
                     ? null
                     : () => setState(() {
-                          _page++;
-                          _expandedRow = null;
-                        }),
+                        _page++;
+                        _expandedRow = null;
+                      }),
               ),
             ],
           ),
@@ -818,21 +906,21 @@ class _LedgerPaneState extends State<_LedgerPane> {
   Widget _row(BuildContext context, Map<String, Object?> row, int index) {
     String tr(String ar, String en) => _label(context, ar, en);
     String field(String key) => switch (row[key]) {
-          String value when value.isNotEmpty => value,
-          int value => value.toString(),
-          _ => '—',
-        };
+      String value when value.isNotEmpty => value,
+      int value => value.toString(),
+      _ => '—',
+    };
     String val(String v) => '\u2066$v\u2069';
     String label(String key) => switch (field(key)) {
-          'long' => tr('شراء', 'Long'),
-          'short' => tr('بيع', 'Short'),
-          'buy' => tr('شراء', 'Buy'),
-          'sell' => tr('بيع', 'Sell'),
-          'entry' => tr('دخول', 'Entry'),
-          'close' => tr('إغلاق', 'Close'),
-          'exit' => tr('خروج', 'Exit'),
-          final value => val(value),
-        };
+      'long' => tr('شراء', 'Long'),
+      'short' => tr('بيع', 'Short'),
+      'buy' => tr('شراء', 'Buy'),
+      'sell' => tr('بيع', 'Sell'),
+      'entry' => tr('دخول', 'Entry'),
+      'close' => tr('إغلاق', 'Close'),
+      'exit' => tr('خروج', 'Exit'),
+      final value => val(value),
+    };
     // Timestamps denote candle opens, not unobserved exact intrabar fill times.
     String barUtc(String key) {
       final bar = row[key] as int;
@@ -844,77 +932,77 @@ class _LedgerPaneState extends State<_LedgerPane> {
 
     final expanded = _expandedRow == index;
     Widget detail(Widget summary, List<(String, String)> fields) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            summary,
-            _ResultControl(
-              key: ValueKey(('strategy-ledger-detail', _closed, index)),
-              label: expanded
-                  ? tr('إخفاء التفاصيل', 'Hide details')
-                  : tr('عرض التفاصيل', 'View details'),
-              selected: expanded,
-              onPressed: () =>
-                  setState(() => _expandedRow = expanded ? null : index),
-            ),
-            if (expanded)
-              for (final (title, value) in fields)
-                Text('$title: \u2066$value\u2069'),
-          ],
-        );
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        summary,
+        _ResultControl(
+          key: ValueKey(('strategy-ledger-detail', _closed, index)),
+          label: expanded
+              ? tr('إخفاء التفاصيل', 'Hide details')
+              : tr('عرض التفاصيل', 'View details'),
+          selected: expanded,
+          onPressed: () =>
+              setState(() => _expandedRow = expanded ? null : index),
+        ),
+        if (expanded)
+          for (final (title, value) in fields)
+            Text('$title: \u2066$value\u2069'),
+      ],
+    );
     if (_closed) {
       return _ResultTile(
-        title:
-            _sourceText('#$index  ${field('entry_id')} -> ${field('exit_id')}'),
+        title: _sourceText(
+          '#$index  ${field('entry_id')} -> ${field('exit_id')}',
+        ),
         body: detail(
-            Text(
-              '${label('direction')} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))}\n'
-              '${tr('دخول', 'Entry')}: ${val(field('entry_price'))} · '
-              '${tr('خروج', 'Exit')}: ${val(field('exit_price'))}\n'
-              '${tr('صافي الربح', 'Net profit')}: ${val(field('net_profit'))} · '
-              '${tr('شمعة الخروج', 'Exit bar')}: ${val(field('exit_bar'))}',
+          Text(
+            '${label('direction')} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))}\n'
+            '${tr('دخول', 'Entry')}: ${val(field('entry_price'))} · '
+            '${tr('خروج', 'Exit')}: ${val(field('exit_price'))}\n'
+            '${tr('صافي الربح', 'Net profit')}: ${val(field('net_profit'))} · '
+            '${tr('شمعة الخروج', 'Exit bar')}: ${val(field('exit_bar'))}',
+          ),
+          [
+            (
+              tr('افتتاح شمعة الدخول بتوقيت UTC', 'Entry candle open UTC'),
+              barUtc('entry_bar'),
             ),
-            [
-              (
-                tr('افتتاح شمعة الدخول بتوقيت UTC', 'Entry candle open UTC'),
-                barUtc('entry_bar')
-              ),
-              (
-                tr('افتتاح شمعة الخروج بتوقيت UTC', 'Exit candle open UTC'),
-                barUtc('exit_bar')
-              ),
-              (tr('الربح الإجمالي', 'Gross profit'), field('gross_profit')),
-              (tr('عمولة الدخول', 'Entry fee'), field('entry_fee')),
-              (tr('عمولة الخروج', 'Exit fee'), field('exit_fee')),
-              (
-                tr('سبب الخروج المسجل', 'Recorded exit reason'),
-                field('exit_reason')
-              ),
-            ]),
+            (
+              tr('افتتاح شمعة الخروج بتوقيت UTC', 'Exit candle open UTC'),
+              barUtc('exit_bar'),
+            ),
+            (tr('الربح الإجمالي', 'Gross profit'), field('gross_profit')),
+            (tr('عمولة الدخول', 'Entry fee'), field('entry_fee')),
+            (tr('عمولة الخروج', 'Exit fee'), field('exit_fee')),
+            (
+              tr('سبب الخروج المسجل', 'Recorded exit reason'),
+              field('exit_reason'),
+            ),
+          ],
+        ),
       );
     }
     return _ResultTile(
       title: _sourceText('#$index  ${field('order_id')}'),
       body: detail(
-          Text(
-            '${label('action')} · ${label('side')} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))} · '
-            '${tr('السعر', 'Price')}: ${val(field('price'))}\n'
-            '${tr('العمولة', 'Fee')}: ${val(field('fee'))} · '
-            '${tr('شمعة التنفيذ', 'Fill bar')}: ${val(field('filled_bar'))}',
+        Text(
+          '${label('action')} · ${label('side')} · ${tr('الكمية', 'Quantity')}: ${val(field('quantity'))} · '
+          '${tr('السعر', 'Price')}: ${val(field('price'))}\n'
+          '${tr('العمولة', 'Fee')}: ${val(field('fee'))} · '
+          '${tr('شمعة التنفيذ', 'Fill bar')}: ${val(field('filled_bar'))}',
+        ),
+        [
+          (
+            tr('افتتاح شمعة الطلب بتوقيت UTC', 'Submission candle open UTC'),
+            barUtc('submitted_bar'),
           ),
-          [
-            (
-              tr('افتتاح شمعة الطلب بتوقيت UTC', 'Submission candle open UTC'),
-              barUtc('submitted_bar')
-            ),
-            (
-              tr('افتتاح شمعة التنفيذ بتوقيت UTC', 'Fill candle open UTC'),
-              barUtc('filled_bar')
-            ),
-            (
-              tr('مرحلة التنفيذ المسجلة', 'Recorded fill phase'),
-              field('phase')
-            ),
-          ]),
+          (
+            tr('افتتاح شمعة التنفيذ بتوقيت UTC', 'Fill candle open UTC'),
+            barUtc('filled_bar'),
+          ),
+          (tr('مرحلة التنفيذ المسجلة', 'Recorded fill phase'), field('phase')),
+        ],
+      ),
     );
   }
 }
@@ -923,16 +1011,23 @@ class _LedgerPaneState extends State<_LedgerPane> {
 // the plot domain once per confirmed prefix; cursor changes touch one sample.
 final class _EquityGeometry {
   _EquityGeometry(this.points, this.values, this.high, this.range, this.divisor)
-      : start = points.first.timeUtcMs,
-        spanTime = points.last.timeUtcMs - points.first.timeUtcMs;
+    : start = points.first.timeUtcMs,
+      spanTime = points.last.timeUtcMs - points.first.timeUtcMs;
 
   factory _EquityGeometry.from(List<PineEquityPoint> points) {
-    final values = points.map((point) => double.parse(point.equity)).toList(growable: false);
+    final values = points
+        .map((point) => double.parse(point.equity))
+        .toList(growable: false);
     final lo = values.reduce(math.min), hi = values.reduce(math.max);
     // Scale extreme opposite-signed finite receipts before subtraction.
     final divisor = (hi - lo).isFinite ? 1.0 : 2.0;
-    return _EquityGeometry(points, values, hi / divisor,
-        hi / divisor - lo / divisor, divisor);
+    return _EquityGeometry(
+      points,
+      values,
+      hi / divisor,
+      hi / divisor - lo / divisor,
+      divisor,
+    );
   }
 
   final List<PineEquityPoint> points;
@@ -959,17 +1054,20 @@ final class _EquityGeometry {
     return path;
   }
 
-
   Offset point(int index, Size size) {
     const inset = _equityPlotInset;
     final x = spanTime == 0
         ? size.width / 2
-        : inset + (points[index].timeUtcMs - start) / spanTime *
-            (size.width - 2 * inset);
+        : inset +
+              (points[index].timeUtcMs - start) /
+                  spanTime *
+                  (size.width - 2 * inset);
     final y = range == 0
         ? size.height / 2
-        : inset + (high - values[index] / divisor) / range *
-            (size.height - 2 * inset);
+        : inset +
+              (high - values[index] / divisor) /
+                  range *
+                  (size.height - 2 * inset);
     return Offset(x, y);
   }
 }
@@ -1004,7 +1102,9 @@ class _EquityTrace extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _EquityTrace old) =>
-      !identical(old.geometry, geometry) || old.color != color || old.grid != grid;
+      !identical(old.geometry, geometry) ||
+      old.color != color ||
+      old.grid != grid;
 }
 
 // Layer invalidation and expensive path reconstruction are different events.
@@ -1029,13 +1129,16 @@ class _EquityMarker extends CustomPainter {
     canvas.drawLine(
       Offset(marker.dx, inset),
       Offset(marker.dx, size.height - inset),
-      Paint()..color = color.withAlpha(112)..strokeWidth = 1,
+      Paint()
+        ..color = color.withAlpha(112)
+        ..strokeWidth = 1,
     );
     canvas.drawCircle(marker, 4, Paint()..color = color);
   }
 
   @override
   bool shouldRepaint(covariant _EquityMarker old) =>
-      !identical(old.geometry, geometry) || old.color != color ||
+      !identical(old.geometry, geometry) ||
+      old.color != color ||
       old.selected != selected;
 }

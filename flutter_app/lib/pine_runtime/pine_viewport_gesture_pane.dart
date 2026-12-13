@@ -155,7 +155,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
   void _applyDrawingStyle(PineWitnessTrend observed, int option) {
     final index = _selectedDrawing;
-    if (index == null || !identical(_drawings[index], observed)) return;
+    if (index == null || index >= _drawings.length ||
+        !identical(_drawings[index], observed)) return;
     var mask = observed.levelMask;
     var width = observed.strokeWidth;
     var palette = observed.palette;
@@ -652,15 +653,22 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         )
       : null;
 
-  Future<void> _chooseDrawing() async {
+  Future<void> _chooseDrawing({required bool includeTrend}) async {
     final series = widget.seriesIdentity;
     final times = _axisTimes;
-    final choice = await showPreviewPanel<PineWitnessDrawingKind>(
+    final choice = await showPreviewPanel<Object>(
       context,
       previewLabel(context, 'أدوات الرسم', 'Drawing tools'),
       Builder(
         builder: (panel) => Column(children: [
-          for (final (kind, ar, en) in const [
+          if (_drawing)
+            PreviewRow(
+              title: previewLabel(panel, 'إلغاء وضع الرسم', 'Cancel drawing placement'),
+              onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.cancel),
+            ),
+          for (final (kind, ar, en) in [
+            if (includeTrend)
+              (PineWitnessDrawingKind.trend, 'خط الاتجاه', 'Trend line'),
             (PineWitnessDrawingKind.horizontal, 'خط أفقي', 'Horizontal line'),
             (PineWitnessDrawingKind.rectangle, 'مستطيل', 'Rectangle'),
             (
@@ -690,13 +698,63 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (!mounted ||
         choice == null ||
         widget.seriesIdentity != series ||
-        !identical(_axisTimes, times) ||
         !widget.drawingWitness ||
-        widget.witnessStyle?.editDrawings != true ||
-        _drawings.length >= 64) {
+        widget.witnessStyle?.editDrawings != true) return;
+    if (choice == _PreviewDrawingCommand.cancel) {
+      // A same-series live close does not prevent discarding pending anchors.
+      if (_drawing) setState(() => _armDrawing(_drawingKind));
       return;
     }
-    setState(() => _armDrawing(choice));
+    if (choice is PineWitnessDrawingKind &&
+        identical(_axisTimes, times) &&
+        _drawings.length < 64) {
+      setState(() => _armDrawing(choice));
+    }
+  }
+
+  void _deleteDrawing(PineWitnessTrend observed) {
+    final index = _selectedDrawing;
+    if (index == null || index >= _drawings.length ||
+        !identical(_drawings[index], observed)) return;
+    setState(() {
+      _selectedDrawing = null;
+      _editingHandle = null;
+      _recordDrawingChange();
+      _drawings = [..._drawings]..removeAt(index);
+    });
+  }
+
+  Future<void> _chooseSelectedDrawing(PineWitnessTrend observed) async {
+    final series = widget.seriesIdentity;
+    final action = await showPreviewPanel<_PreviewDrawingCommand>(
+      context,
+      previewLabel(context, 'الرسم المحدد', 'Selected drawing'),
+      Builder(
+        builder: (panel) => Column(
+          children: [
+            PreviewRow(
+              title: previewLabel(panel, 'تنسيق الرسم', 'Drawing style'),
+              onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.style),
+            ),
+            PreviewRow(
+              title: previewLabel(panel, 'حذف الرسم المحدد', 'Delete selected drawing'),
+              onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.delete),
+            ),
+          ],
+        ),
+      ),
+    );
+    final index = _selectedDrawing;
+    if (!mounted ||
+        widget.seriesIdentity != series ||
+        index == null ||
+        index >= _drawings.length ||
+        !identical(_drawings[index], observed)) return;
+    if (action == _PreviewDrawingCommand.style) {
+      await _chooseDrawingStyle(observed);
+    } else if (action == _PreviewDrawingCommand.delete) {
+      _deleteDrawing(observed);
+    }
   }
 
   Future<void> _choosePriceScale() async {
@@ -855,95 +913,104 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       );
     }
 
-    return Column(
-      children: [
-        SizedBox(
-          height: 44,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                tool(
-                  'خط الاتجاه', 'Trend line', Icons.show_chart,
-                  selected: _drawing && _drawingKind == PineWitnessDrawingKind.trend,
-                  onPressed: _axisTimes.isEmpty || _drawings.length >= 64
-                      ? null
-                      : () => setState(
-                            () => _armDrawing(PineWitnessDrawingKind.trend),
-                          ),
+    final editable = widget.witnessStyle?.editDrawings == true;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Seven 44dp targets fit 320dp after moving the redundant trend
+        // shortcut into Drawing tools. At 280dp combine contextual actions.
+        // No hit target is shrunk, nor does selection add a second toolbar.
+        final foldTrend = ownedToolbar && editable && constraints.maxWidth < 352;
+        final foldSelection = foldTrend && constraints.maxWidth < 308;
+        return Column(
+          children: [
+            SizedBox(
+              height: 44,
+              child: SingleChildScrollView(
+                key: ownedToolbar ? const Key('preview-drawing-toolbar') : null,
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    if (!foldTrend)
+                      tool(
+                        'خط الاتجاه', 'Trend line', Icons.show_chart,
+                        selected: _drawing &&
+                            _drawingKind == PineWitnessDrawingKind.trend,
+                        onPressed: _axisTimes.isEmpty || _drawings.length >= 64
+                            ? null
+                            : () => setState(
+                                  () => _armDrawing(PineWitnessDrawingKind.trend),
+                                ),
+                      ),
+                    if (ownedToolbar && editable)
+                      PreviewAction(
+                        label: previewLabel(context, 'أدوات الرسم', 'Drawing tools'),
+                        selected: _drawing,
+                        icon: switch (_drawing ? _drawingKind : null) {
+                          PineWitnessDrawingKind.horizontal =>
+                            Icons.horizontal_rule,
+                          PineWitnessDrawingKind.rectangle =>
+                            Icons.crop_landscape,
+                          PineWitnessDrawingKind.fibonacci =>
+                            Icons.stacked_line_chart,
+                          PineWitnessDrawingKind.measure => Icons.square_foot,
+                          PineWitnessDrawingKind.channel => Icons.ssid_chart,
+                          _ => Icons.draw_outlined,
+                        },
+                        onPressed: _axisTimes.isNotEmpty && _drawings.length < 64
+                            ? () => _chooseDrawing(includeTrend: foldTrend)
+                            : null,
+                      ),
+                    if (ownedToolbar)
+                      PreviewAction(
+                        label: previewLabel(context, 'مقياس السعر', 'Price scale'),
+                        icon: Icons.straighten,
+                        onPressed: _choosePriceScale,
+                      ),
+                    tool(
+                      'تراجع عن الرسم', 'Undo last drawing', Icons.undo,
+                      onPressed: _undoDrawings.isEmpty && _pending == null
+                          ? null
+                          : () => setState(() => _restoreDrawingState(redo: false)),
+                    ),
+                    if (editable)
+                      tool(
+                        'إعادة تغيير الرسم', 'Redo drawing change', Icons.redo,
+                        onPressed: _redoDrawings.isEmpty
+                            ? null
+                            : () => setState(() => _restoreDrawingState(redo: true)),
+                      ),
+                    if (editable && selectedTool != null)
+                      PreviewAction(
+                        label: foldSelection
+                            ? previewLabel(context, 'الرسم المحدد', 'Selected drawing')
+                            : previewLabel(context, 'تنسيق الرسم', 'Drawing style'),
+                        icon: Icons.tune,
+                        onPressed: () => foldSelection
+                            ? _chooseSelectedDrawing(selectedTool)
+                            : _chooseDrawingStyle(selectedTool),
+                      ),
+                    if (editable && !foldSelection)
+                      tool(
+                        'حذف الرسم المحدد',
+                        'Delete selected drawing',
+                        Icons.delete_outline,
+                        onPressed: selectedTool == null
+                            ? null
+                            : () => _deleteDrawing(selectedTool),
+                      ),
+                    if (ownedToolbar)
+                      tool(
+                        'إعادة ضبط عرض الشارت', 'Reset chart view', Icons.refresh,
+                        onPressed: widget.candles.isEmpty ? null : () => setState(_reset),
+                      ),
+                  ],
                 ),
-                if (widget.witnessStyle?.reserveCompactLegend == true &&
-                    widget.witnessStyle?.editDrawings == true)
-                  PreviewAction(
-                    label:
-                        previewLabel(context, 'أدوات الرسم', 'Drawing tools'),
-                    selected: _drawing,
-                    icon: switch (_drawing ? _drawingKind : null) {
-                      PineWitnessDrawingKind.horizontal =>
-                        Icons.horizontal_rule,
-                      PineWitnessDrawingKind.rectangle => Icons.crop_landscape,
-                      PineWitnessDrawingKind.fibonacci =>
-                        Icons.stacked_line_chart,
-                      PineWitnessDrawingKind.measure => Icons.square_foot,
-                      PineWitnessDrawingKind.channel => Icons.ssid_chart,
-                      _ => Icons.draw_outlined,
-                    },
-                    onPressed: _axisTimes.isNotEmpty && _drawings.length < 64
-                        ? _chooseDrawing
-                        : null,
-                  ),
-                if (widget.witnessStyle?.reserveCompactLegend == true)
-                  PreviewAction(
-                    label: previewLabel(context, 'مقياس السعر', 'Price scale'),
-                    icon: Icons.straighten,
-                    onPressed: _choosePriceScale,
-                  ),
-                tool(
-                  'تراجع عن الرسم', 'Undo last drawing', Icons.undo,
-                  onPressed: _undoDrawings.isEmpty && _pending == null
-                      ? null
-                      : () => setState(() => _restoreDrawingState(redo: false)),
-                ),
-                if (widget.witnessStyle?.editDrawings == true)
-                  tool(
-                    'إعادة تغيير الرسم', 'Redo drawing change', Icons.redo,
-                    onPressed: _redoDrawings.isEmpty
-                        ? null
-                        : () =>
-                            setState(() => _restoreDrawingState(redo: true)),
-                  ),
-                if (widget.witnessStyle?.editDrawings == true &&
-                    selectedTool != null)
-                  PreviewAction(
-                    label:
-                        previewLabel(context, 'تنسيق الرسم', 'Drawing style'),
-                    icon: Icons.tune,
-                    onPressed: () => _chooseDrawingStyle(selectedTool),
-                  ),
-                if (widget.witnessStyle?.editDrawings == true)
-                  tool(
-                    'حذف الرسم المحدد', 'Delete selected drawing', Icons.delete_outline,
-                    onPressed: _selectedDrawing == null
-                        ? null
-                        : () => setState(() {
-                              final index = _selectedDrawing!;
-                              _selectedDrawing = null;
-                              _editingHandle = null;
-                              _recordDrawingChange();
-                              _drawings = [..._drawings]..removeAt(index);
-                            }),
-                  ),
-                if (ownedToolbar)
-                  tool(
-                    'إعادة ضبط عرض الشارت', 'Reset chart view', Icons.refresh,
-                    onPressed: widget.candles.isEmpty ? null : () => setState(_reset),
-                  ),
-              ],
+              ),
             ),
-          ),
-        ),
-        Expanded(child: pane),
-      ],
+            Expanded(child: pane),
+          ],
+        );
+      },
     );
   }
 
@@ -2092,6 +2159,8 @@ final class _Crosshair extends CustomPainter {
 typedef PineWitnessAnchor = ({int openUtcMs, double price});
 
 enum _PreviewScaleAction { auto, regular, log, invert }
+
+enum _PreviewDrawingCommand { cancel, style, delete }
 
 enum PineWitnessDrawingKind {
   trend,

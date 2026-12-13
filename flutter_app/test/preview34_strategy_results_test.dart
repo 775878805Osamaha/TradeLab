@@ -1,6 +1,9 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
@@ -14,12 +17,20 @@ import 'package:tradelab_flutter/pine_runtime/pine_strategy_report.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_runtime_service.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 
+const _renderKey = ValueKey('stage50-strategy-tester-render');
+
 Widget _subject(List<PineWorkspaceLane> lanes, {String locale = 'en'}) =>
     MaterialApp(
       locale: Locale(locale),
+      theme: Platform.environment['TRADELAB_STAGE50_TESTER_FONT'] == null
+          ? null
+          : ThemeData(fontFamily: 'Stage50Evidence'),
       supportedLocales: const [Locale('ar'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      home: Scaffold(body: Preview34StrategyResults(lanes: lanes)),
+      home: RepaintBoundary(
+        key: _renderKey,
+        child: Scaffold(body: Preview34StrategyResults(lanes: lanes)),
+      ),
     );
 
 final _paper = PineWorkspaceScript(
@@ -37,100 +48,117 @@ if bar_index==2
 );
 
 void main() {
-  test('closed metrics use the complete net-result prefix and real losses only',
-      () {
-    PineCloseMetrics metrics(List<String> profits) =>
-        PineStrategyReport.fromResult(PineResult.fromWire({
-          'version': 1,
-          'ok': true,
-          'output_sha256': '0' * 64,
-          'source_sha256': '1' * 64,
-          'timing': <String, Object?>{},
-          'cursor': {'mode': 'historical'},
-          'events': [{
+  test(
+    'closed metrics use the complete net-result prefix and real losses only',
+    () {
+      PineCloseMetrics metrics(List<String> profits) =>
+          PineStrategyReport.fromResult(
+            PineResult.fromWire({
+              'version': 1,
+              'ok': true,
+              'output_sha256': '0' * 64,
+              'source_sha256': '1' * 64,
+              'timing': <String, Object?>{},
+              'cursor': {'mode': 'historical'},
+              'events': [
+                {
+                  'strategy': {
+                    'time_close': 60000,
+                    'post_fill': {
+                      'equity': '100',
+                      'netprofit': '0',
+                      'openprofit': '0',
+                      'closed_count': profits.length,
+                      'fills': [],
+                      'new_closed': [
+                        for (final p in profits)
+                          {
+                            'quantity': '1',
+                            'entry_price': '100',
+                            'exit_price': '100',
+                            'net_profit': p,
+                          },
+                      ],
+                    },
+                  },
+                },
+              ],
+            }, expectedMode: PineMode.historical),
+          )!.closeMetrics;
+      final mixed = metrics(['20', '-5', '0', '-5']);
+      expect((mixed.wins, mixed.losses, mixed.flat), (1, 2, 1));
+      expect(mixed.winRatePercent, 25);
+      expect(mixed.netProfitFactor, 2);
+      expect(metrics([]).winRatePercent, isNull);
+      expect(metrics([]).netProfitFactor, isNull);
+      expect(metrics(['10']).winRatePercent, 100);
+      expect(metrics(['10']).netProfitFactor, isNull);
+      expect(metrics(['-5']).netProfitFactor, 0);
+      expect(metrics(['0']).netProfitFactor, isNull);
+      expect(metrics(['1e308', '1e308', '-1']).netProfitFactor, isNull);
+      expect(metrics(['20', '-1e308', '-1e308']).netProfitFactor, isNull);
+    },
+  );
+
+  test(
+    'broker prefix rejects premature fills and mismatched candle receipts',
+    () {
+      const candle = PineChartCandle(TradeCandle(100, 102, 99, 101), 0, 60000);
+      PineResult receipt({
+        int filledBar = 0,
+        int submittedBar = 0,
+        int strategyClose = 60000,
+        bool confirmed = true,
+        String mode = 'historical',
+      }) => PineResult.fromWire({
+        'version': 1,
+        'ok': true,
+        'output_sha256': '0' * 64,
+        'source_sha256': '1' * 64,
+        'timing': <String, Object?>{},
+        'cursor': {
+          'mode': mode,
+          'updates': 1,
+          'bar_index': 0,
+          'confirmed': confirmed,
+          'last_committed_open_ms': 0,
+        },
+        'events': [
+          {
+            'time': 0,
+            'time_close': 60000,
+            'tick': {'bar_index': 0, 'confirmed': confirmed},
             'strategy': {
-              'time_close': 60000,
+              'time': 0,
+              'time_close': strategyClose,
               'post_fill': {
-                'equity': '100', 'netprofit': '0', 'openprofit': '0',
-                'closed_count': profits.length,
-                'fills': [],
-                'new_closed': [
-                  for (final p in profits)
-                    {'quantity': '1', 'entry_price': '100', 'exit_price': '100',
-                     'net_profit': p},
+                'fills': [
+                  {'filled_bar': filledBar, 'submitted_bar': submittedBar},
                 ],
+                'new_closed': [],
               },
             },
-          }],
-        }, expectedMode: PineMode.historical))!.closeMetrics;
-    final mixed = metrics(['20', '-5', '0', '-5']);
-    expect((mixed.wins, mixed.losses, mixed.flat), (1, 2, 1));
-    expect(mixed.winRatePercent, 25);
-    expect(mixed.netProfitFactor, 2);
-    expect(metrics([]).winRatePercent, isNull);
-    expect(metrics([]).netProfitFactor, isNull);
-    expect(metrics(['10']).winRatePercent, 100);
-    expect(metrics(['10']).netProfitFactor, isNull);
-    expect(metrics(['-5']).netProfitFactor, 0);
-    expect(metrics(['0']).netProfitFactor, isNull);
-    expect(metrics(['1e308', '1e308', '-1']).netProfitFactor, isNull);
-    expect(metrics(['20', '-1e308', '-1e308']).netProfitFactor, isNull);
-  });
-
-  test('broker prefix rejects premature fills and mismatched candle receipts',
-      () {
-    const candle = PineChartCandle(TradeCandle(100, 102, 99, 101), 0, 60000);
-    PineResult receipt({
-      int filledBar = 0,
-      int submittedBar = 0,
-      int strategyClose = 60000,
-      bool confirmed = true,
-      String mode = 'historical',
-    }) =>
-        PineResult.fromWire({
-          'version': 1,
-          'ok': true,
-          'output_sha256': '0' * 64,
-          'source_sha256': '1' * 64,
-          'timing': <String, Object?>{},
-          'cursor': {
-            'mode': mode,
-            'updates': 1,
-            'bar_index': 0,
-            'confirmed': confirmed,
-            'last_committed_open_ms': 0,
           },
-          'events': [
-            {
-              'time': 0,
-              'time_close': 60000,
-              'tick': {'bar_index': 0, 'confirmed': confirmed},
-              'strategy': {
-                'time': 0,
-                'time_close': strategyClose,
-                'post_fill': {
-                  'fills': [
-                    {'filled_bar': filledBar, 'submitted_bar': submittedBar}
-                  ],
-                  'new_closed': [],
-                },
-              },
-            }
-          ],
-        }, expectedMode: PineMode.values.byName(mode));
-    expect(() => verifyPreview34BrokerPrefix(receipt(), [candle]),
-        returnsNormally);
-    for (final bad in [
-      receipt(filledBar: 1),
-      receipt(submittedBar: 1),
-      receipt(strategyClose: 60001),
-      receipt(confirmed: false),
-      receipt(mode: 'realtime'),
-    ]) {
-      expect(() => verifyPreview34BrokerPrefix(bad, [candle]),
-          throwsFormatException);
-    }
-  });
+        ],
+      }, expectedMode: PineMode.values.byName(mode));
+      expect(
+        () => verifyPreview34BrokerPrefix(receipt(), [candle]),
+        returnsNormally,
+      );
+      for (final bad in [
+        receipt(filledBar: 1),
+        receipt(submittedBar: 1),
+        receipt(strategyClose: 60001),
+        receipt(confirmed: false),
+        receipt(mode: 'realtime'),
+      ]) {
+        expect(
+          () => verifyPreview34BrokerPrefix(bad, [candle]),
+          throwsFormatException,
+        );
+      }
+    },
+  );
 
   final env = Platform.environment;
   final hasNative = [
@@ -144,16 +172,21 @@ void main() {
     await tester.pumpWidget(_subject(const [], locale: 'ar'));
     await tester.pumpAndSettle();
     expect(find.text('مختبر الاستراتيجية'), findsOneWidget);
-    expect(find.text('لا توجد استراتيجية مُشغّلة على هذا الشارت.'),
-        findsOneWidget);
+    expect(
+      find.text('لا توجد استراتيجية مُشغّلة على هذا الشارت.'),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('strategy-view-0')), findsNothing);
 
-    await tester
-        .pumpWidget(_subject([PineWorkspaceLane(_paper, error: 'internal')]));
+    await tester.pumpWidget(
+      _subject([PineWorkspaceLane(_paper, error: 'internal')]),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Strategy Tester'), findsOneWidget);
     expect(
-        find.text('No confirmed simulation results to show.'), findsOneWidget);
+      find.text('No confirmed simulation results to show.'),
+      findsOneWidget,
+    );
     expect(find.text('internal'), findsNothing);
     expect(find.byKey(const ValueKey('strategy-view-0')), findsNothing);
   });
@@ -179,21 +212,28 @@ void main() {
     final bars = [
       for (var i = 0; i < 4; i++)
         PineChartCandle(
-          TradeCandle(100.0 + i, 102.0 + i, 99.0 + i, 101.0 + i,
-              sourceVolume: 10),
+          TradeCandle(
+            100.0 + i,
+            102.0 + i,
+            99.0 + i,
+            101.0 + i,
+            sourceVolume: 10,
+          ),
           1700000000000 + (i == 3 ? 10 : i) * 60000,
           1700000000000 + (i == 3 ? 11 : i + 1) * 60000,
         ),
     ];
     Future<List<PineWorkspaceLane>> run({int? prefix}) async =>
-        (await tester.runAsync(() => manager.evaluate(
-              workspace: PineWorkspaceSnapshot([_paper]),
-              symbol: 'TEST:PAIR',
-              timeframe: '1',
-              candles: bars,
-              mode: prefix == null ? PineMode.historical : PineMode.replay,
-              cursorExclusive: prefix,
-            )))!;
+        (await tester.runAsync(
+          () => manager.evaluate(
+            workspace: PineWorkspaceSnapshot([_paper]),
+            symbol: 'TEST:PAIR',
+            timeframe: '1',
+            candles: bars,
+            mode: prefix == null ? PineMode.historical : PineMode.replay,
+            cursorExclusive: prefix,
+          ),
+        ))!;
 
     final lanes = await run();
     expect(lanes.single.error, isNull);
@@ -206,38 +246,98 @@ void main() {
     expect(fills, hasLength(2));
     expect(fills.first.kind, PineConfirmedFillKind.buyEntry);
     expect(fills.last.kind, PineConfirmedFillKind.exit);
-    expect(fills.every((fill) => identical(
-        fill.candle, nativeRun.revealed[fill.bar])), isTrue);
+    expect(
+      fills.every(
+        (fill) => identical(fill.candle, nativeRun.revealed[fill.bar]),
+      ),
+      isTrue,
+    );
     expect(preview34ConfirmedFills(lanes, bars.take(2).toList()), isEmpty);
     final replacement = [...nativeRun.revealed];
     final last = replacement.last;
-    replacement[replacement.length - 1] =
-        PineChartCandle(last.candle, last.openUtcMs, last.closeUtcMs);
+    replacement[replacement.length - 1] = PineChartCandle(
+      last.candle,
+      last.openUtcMs,
+      last.closeUtcMs,
+    );
     expect(preview34ConfirmedFills(lanes, replacement), isEmpty);
     expect(
-        () => verifyPreview34BrokerPrefix(nativeRun.result, nativeRun.revealed),
-        returnsNormally);
+      () => verifyPreview34BrokerPrefix(nativeRun.result, nativeRun.revealed),
+      returnsNormally,
+    );
     expect(
-        () => verifyPreview34BrokerPrefix(
-            nativeRun.result, bars.take(2).toList()),
-        throwsFormatException);
+      () =>
+          verifyPreview34BrokerPrefix(nativeRun.result, bars.take(2).toList()),
+      throwsFormatException,
+    );
     await tester.pumpWidget(_subject(lanes));
     await tester.pumpAndSettle();
     expect(find.text('Realized net profit'), findsOneWidget);
     expect(find.byType(TabBar), findsNothing);
     expect(find.byType(ChoiceChip), findsNothing);
     expect(find.byKey(const ValueKey('strategy-equity-trace')), findsNothing);
+    final baseline = env['TRADELAB_STAGE50_TESTER_BASELINE'] == '1';
+    for (final key in ['strategy-equity-trace', 'strategy-ledger-kind-1']) {
+      expect(
+        find.byKey(ValueKey(key), skipOffstage: false),
+        baseline ? findsOneWidget : findsNothing,
+      );
+    }
+
+    if (env['TRADELAB_STAGE50_TESTER_RENDER'] case final out?) {
+      if (env['TRADELAB_STAGE50_TESTER_FONT'] case final path?) {
+        final font = FontLoader('Stage50Evidence')
+          ..addFont(
+            Future.value(ByteData.sublistView(File(path).readAsBytesSync())),
+          );
+        await font.load();
+      }
+      tester.view.physicalSize = const Size(248, 650);
+      for (final language in ['ar', 'en']) {
+        await tester.pumpWidget(_subject(lanes, locale: language));
+        await tester.pumpAndSettle();
+        final trades = tester.getRect(
+          find.byKey(const ValueKey('strategy-view-2')),
+        );
+        final visible = trades.left >= 0 && trades.right <= 248;
+        if (!baseline) expect(visible, isTrue);
+        print(
+          'STAGE50 tester ${language} trade_tab_visible=${visible} range=${trades.left},${trades.right}',
+        );
+        final render = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(_renderKey),
+        );
+        await tester.runAsync(() async {
+          final image = await render.toImage(pixelRatio: 1);
+          try {
+            final png = (await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            ))!;
+            Directory(out).createSync(recursive: true);
+            File('$out/tester-$language.png').writeAsBytesSync(
+              png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+            );
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+      tester.view.physicalSize = const Size(360, 680);
+      await tester.pumpWidget(_subject(lanes));
+      await tester.pumpAndSettle();
+    }
 
     await tester.tap(find.byKey(const ValueKey('strategy-view-1')));
     await tester.pumpAndSettle();
     expect(find.text('Confirmed closes: 4'), findsOneWidget);
     final trace = find.byKey(const ValueKey('strategy-equity-trace'));
     int pathBuilds() => preview34EquityPathBuildCount(
-          tester.widget<CustomPaint>(find.descendant(
-            of: trace,
-            matching: find.byType(CustomPaint),
-          )).painter,
-        );
+      tester
+          .widget<CustomPaint>(
+            find.descendant(of: trace, matching: find.byType(CustomPaint)),
+          )
+          .painter,
+    );
     final initialPaths = pathBuilds();
     expect(initialPaths, 1);
     final marker = find.byKey(const ValueKey('strategy-equity-marker'));
@@ -253,24 +353,36 @@ void main() {
     expect(pathBuilds(), initialPaths);
     final inspected = PineStrategyReport.fromResult(nativeRun.result)!
         .equity[2];
-    String utc(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true)
-        .toIso8601String().replaceFirst('T', ' ').replaceFirst('Z', ' UTC');
-    expect(find.descendant(of: sample, matching: find.text(utc(inspected.timeUtcMs))),
-        findsOneWidget);
-    expect(find.descendant(of: sample, matching: find.text(inspected.equity)),
-        findsOneWidget);
+    String utc(int ms) => DateTime.fromMillisecondsSinceEpoch(
+      ms,
+      isUtc: true,
+    ).toIso8601String().replaceFirst('T', ' ').replaceFirst('Z', ' UTC');
+    expect(
+      find.descendant(
+        of: sample,
+        matching: find.text(utc(inspected.timeUtcMs)),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: sample, matching: find.text(inspected.equity)),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const ValueKey('strategy-equity-next')));
     await tester.pumpAndSettle();
     expect(pathBuilds(), initialPaths);
     final latest = PineStrategyReport.fromResult(nativeRun.result)!.equity.last;
-    expect(find.descendant(of: sample, matching: find.text(utc(latest.timeUtcMs))),
-        findsOneWidget);
+    expect(
+      find.descendant(of: sample, matching: find.text(utc(latest.timeUtcMs))),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey('strategy-view-2')));
     await tester.pumpAndSettle();
     expect(find.text('1–1 / 1'), findsOneWidget);
-    final tradeDetail =
-        find.byKey(const ValueKey(('strategy-ledger-detail', true, 1)));
+    final tradeDetail = find.byKey(
+      const ValueKey(('strategy-ledger-detail', true, 1)),
+    );
     await tester.ensureVisible(tradeDetail);
     await tester.tap(tradeDetail);
     await tester.pumpAndSettle();
@@ -279,8 +391,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('strategy-ledger-kind-1')));
     await tester.pumpAndSettle();
     expect(find.text('1–2 / 2'), findsOneWidget);
-    final fillDetail =
-        find.byKey(const ValueKey(('strategy-ledger-detail', false, 2)));
+    final fillDetail = find.byKey(
+      const ValueKey(('strategy-ledger-detail', false, 2)),
+    );
     await tester.ensureVisible(fillDetail);
     await tester.tap(fillDetail);
     await tester.pumpAndSettle();
@@ -295,8 +408,10 @@ void main() {
     expect(rewoundMetrics.netProfitFactor, isNull);
     final rewindFills = preview34ConfirmedFills(rewound, rewindRun.revealed);
     expect(rewindFills.every((fill) => fill.bar < 2), isTrue);
-    expect(rewindFills.any((fill) => fill.kind == PineConfirmedFillKind.exit),
-        isFalse);
+    expect(
+      rewindFills.any((fill) => fill.kind == PineConfirmedFillKind.exit),
+      isFalse,
+    );
     await tester.pumpWidget(_subject(rewound));
     await tester.pumpAndSettle();
     expect(find.text('No closed trades in this range.'), findsOneWidget);
@@ -309,8 +424,10 @@ void main() {
     expect(sample, findsNothing);
     await tester.tap(find.byKey(const ValueKey('strategy-equity-next')));
     await tester.pumpAndSettle();
-    expect(find.descendant(of: sample, matching: find.text(utc(latest.timeUtcMs))),
-        findsNothing);
+    expect(
+      find.descendant(of: sample, matching: find.text(utc(latest.timeUtcMs))),
+      findsNothing,
+    );
     expect(tester.takeException(), isNull);
   }, skip: !hasNative);
 }

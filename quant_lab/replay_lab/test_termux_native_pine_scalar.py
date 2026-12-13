@@ -211,3 +211,85 @@ plot(ta.cum(b))
                     self.assertEqual(counts["native_batches"], 0)
                     self.assertEqual(counts["batch_fallbacks"], 1)
             self.assertEqual(errors[0], errors[1])
+
+    def test_forward_edges_join_and_do_not_load_the_dead_branch(self):
+        #     condition ? good : deliberately unavailable
+        names = ("test", "good", "absent")
+        ops = b"L\x00?\x04L\x01J\x05L\x02"
+        plan = self.native.make_plan(ops, names, ())
+        self.assertEqual(self.native.execute(plan, {"test": True, "good": 37}), 37)
+        self.assertIs(self.native.execute(plan, {"test": False, "good": 37}), NotImplemented)
+        self.assertIs(self.native.execute(plan, {"test": 1, "good": 37}), NotImplemented)
+        numeric = self.native.make_plan(ops.replace(b"?", b"~"), names, ())
+        self.assertEqual(self.native.execute(numeric, {"test": -23, "good": 37}), 37)
+        self.assertEqual(self.native.execute(numeric, {"test": None, "absent": 9}), 9)
+        for malformed in (
+            ops[:2] + b"?\x00" + ops[4:],             # backward edge
+            ops[:2] + b"?\x06" + ops[4:],             # past end
+            ops[:8] + b"L\x02L\x01",                 # mismatched join
+            b"L\x00?\x04L\x01I\x01L\x02I\x02",  # skips a store
+            b"L\x00?\x03L\x01L\x02",              # mismatched depth
+        ):
+            with self.assertRaisesRegex(ValueError, "bounded native scalar"):
+                self.native.make_plan(malformed, names, ())
+
+    def test_native_control_flow_matches_both_versions_and_reference(self):
+        source = """//@version={}
+indicator("Guarded flow")
+int n = bar_index % 5
+float a = n < 2 ? (close-open)*2 + low : (close+open)*2 + high
+float b = n == 1 ? ((a-high)*3 - low) : n >= 4 ? na : (a-low)*5 + close
+float c = (b + close)*2 - open
+plot(c)
+float d = close > open ? c + close - low : c * 3 + open
+float e = (d + a)*2 + high
+plot(e)
+plot(c[1])
+plot(ta.cum(b))
+"""
+        bars = tuple(Bar(i*60000, (i+1)*60000, 100., 111., 89., 96.+i % 9, 25.)
+                     for i in range(50))
+        for version in (5, 6):
+            def run(use_flow):
+                runtime = PineRuntime(source.format(version))
+                runtime.measure_operations = True
+                steps = []
+                with native_scalar_experiment(self.native, use_batches=True,
+                                              use_control_flow=use_flow) as counts:
+                    for bar in bars:
+                        for confirmed in (False, False, True):
+                            tick = runtime.step(bar, mode="realtime", confirmed=confirmed)
+                            steps.append((encode_binary(encode_graph(
+                                (tick, runtime.history, runtime.ta, runtime.persistent)),
+                                1 << 20), runtime.last_operation_counts["statements_charged"]))
+                return steps, counts
+            before, left = run(False)
+            after, right = run(True)
+            self.assertEqual(before, after)
+            self.assertGreater(right["native_statements"], left["native_statements"])
+            self.assertEqual(right["native_control_flow_batches"], len(bars) * 3)
+            self.assertGreater(right["batch_fallbacks"], 0)  # float comparison stays Python
+
+    def test_control_flow_deopts_rollback_for_a_selected_overflow_only(self):
+        source = """//@version={}
+indicator("Either safe or error")
+int n = bar_index % 2
+int a = n == 0 ? (bar_index*2 + 3)-1 : (n+9223372036854775807)*2
+float b = (a+low)*3-close
+plot(b)
+"""
+        for version in (5, 6):
+            failures = []
+            for native in (False, True):
+                runtime = PineRuntime(source.format(version))
+                with native_scalar_experiment(self.native, use_batches=True,
+                                              use_control_flow=native) as counts:
+                    runtime.step(Bar(0, 60000, 5., 7., 3., 5., 1.))
+                    with self.assertRaises(PineError) as info:
+                        runtime.step(Bar(60000, 120000, 6., 7., 3., 6., 1.))
+                    failures.append(str(info.exception))
+                self.assertEqual(runtime.count, 1)
+                if native:
+                    self.assertEqual(counts["native_batches"], 1)
+                    self.assertEqual(counts["batch_fallbacks"], 1)
+            self.assertEqual(failures[0], failures[1])

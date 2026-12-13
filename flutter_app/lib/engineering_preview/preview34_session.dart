@@ -16,6 +16,7 @@ import '../pine_runtime/pine_workspace.dart';
 import 'preview34_closed_candles.dart';
 import 'preview_fixture.dart';
 import 'preview_operation_metrics.dart';
+import 'preview_replay_worker_lease.dart';
 import 'preview_strategy_intake.dart';
 
 export 'preview34_closed_candles.dart' show preview34Timeframes;
@@ -74,7 +75,8 @@ bool isCompletedPrivatePreview(
   }
   final result = run.result;
   final cursor = result.cursor;
-  if (result.sourceSha256 != sha256.convert(utf8.encode(source.source)).toString() ||
+  if (result.sourceSha256 !=
+          sha256.convert(utf8.encode(source.source)).toString() ||
       cursor['mode'] != 'historical' ||
       cursor['confirmed'] != true ||
       cursor['bar_index'] != candles.length - 1 ||
@@ -117,7 +119,7 @@ abstract interface class Preview34PineSession {
 
 class NativePreview34PineSession implements Preview34PineSession {
   NativePreview34PineSession._(this._paths, this._service, this._store)
-      : _manager = PineWorkspaceManager(_service);
+    : _manager = PineWorkspaceManager(_service);
 
   static Future<NativePreview34PineSession> start() async {
     final paths = await _platform.invokeMapMethod<String, String>('install');
@@ -173,62 +175,80 @@ class NativePreview34PineSession implements Preview34PineSession {
   Future<List<PineWorkspaceLane>> evaluate(
     PreviewFixture fixture,
     PineWorkspaceSnapshot value,
-  ) =>
-      _manager.evaluate(
-        workspace: value,
-        symbol: fixture.symbol,
-        timeframe: fixture.timeframe,
-        candles: fixture.previewCandles,
-        feeds: fixture.previewFeeds,
-      );
+  ) => _manager.evaluate(
+    workspace: value,
+    symbol: fixture.symbol,
+    timeframe: fixture.timeframe,
+    candles: fixture.previewCandles,
+    feeds: fixture.previewFeeds,
+  );
 
   @override
   Future<PineReplayPlaybackWorker> openReplay(
     PreviewFixture fixture,
     PineWorkspaceSnapshot value,
-  ) =>
-      _open(fixture, value);
+  ) => _open(fixture, value);
 
   Future<PineEmbeddedReplay> _open(
     PreviewFixture fixture,
     PineWorkspaceSnapshot value,
   ) async {
-    if (fixture.candles.length > pineEmbeddedMaxRows ||
-        fixture.feeds.isNotEmpty ||
-        value.enabled.isEmpty) {
-      throw StateError('Replay input outside verified preview scope');
-    }
-    final data = await Isolate.run(
-      () => <String, Object?>{
-        'symbol': fixture.symbol,
-        'timeframe': fixture.timeframe,
-        'rows': [for (final row in fixture.candles) row.toPineBar().wire()],
-      },
-    );
-    final worker = await PineEmbeddedReplay.start(
-      bridgePath: _paths['bridge']!,
-      pythonHome: _paths['python']!,
-      modulesPath: _paths['modules']!,
-    );
+    _validateReplayInput(fixture, value);
+    final data = await _replayInput(fixture);
+    final worker = await _startReplayWorker();
     try {
-      final reply = await worker.open(
-        series: data,
-        scripts: [
-          for (final script in value.enabled)
-            {
-              'key': script.id,
-              'source': script.source,
-              'inputs': script.inputs,
-              'statement_budget': 10000,
-            },
-        ],
-      );
-      if (reply['ok'] != true) throw StateError('Local Replay rejected');
+      await _openReplayWorker(worker, data, value);
       return worker;
     } catch (_) {
       await worker.dispose();
       rethrow;
     }
+  }
+
+  void _validateReplayInput(
+    PreviewFixture fixture,
+    PineWorkspaceSnapshot value,
+  ) {
+    if (fixture.candles.length > pineEmbeddedMaxRows ||
+        fixture.feeds.isNotEmpty ||
+        value.enabled.isEmpty) {
+      throw StateError('Replay input outside verified preview scope');
+    }
+  }
+
+  Future<Map<String, Object?>> _replayInput(PreviewFixture fixture) =>
+      Isolate.run(
+        () => <String, Object?>{
+          'symbol': fixture.symbol,
+          'timeframe': fixture.timeframe,
+          'rows': [for (final row in fixture.candles) row.toPineBar().wire()],
+        },
+      );
+
+  Future<PineEmbeddedReplay> _startReplayWorker() => PineEmbeddedReplay.start(
+    bridgePath: _paths['bridge']!,
+    pythonHome: _paths['python']!,
+    modulesPath: _paths['modules']!,
+  );
+
+  Future<void> _openReplayWorker(
+    PineEmbeddedReplay worker,
+    Map<String, Object?> data,
+    PineWorkspaceSnapshot value,
+  ) async {
+    final reply = await worker.open(
+      series: data,
+      scripts: [
+        for (final script in value.enabled)
+          {
+            'key': script.id,
+            'source': script.source,
+            'inputs': script.inputs,
+            'statement_budget': 10000,
+          },
+      ],
+    );
+    if (reply['ok'] != true) throw StateError('Local Replay rejected');
   }
 
   Future<PineEmbeddedIndexReport> preparePreviewIndex(
@@ -237,36 +257,40 @@ class NativePreview34PineSession implements Preview34PineSession {
     PreviewOperationMetrics metrics, {
     Future<void>? cancelled,
   }) async {
-    final worker = await _open(fixture, value);
-    var wasCancelled = false;
-    unawaited(
-      cancelled?.then((_) async {
-            wasCancelled = true;
-            await worker.dispose();
-          }).catchError((Object _, StackTrace __) {}) ??
-          Future<void>.value(),
-    );
-    try {
-      final count = fixture.candles.length;
-      final targets = pineEmbeddedIndexTargets(count);
-      final built = await metrics.measure(
-        'replay_index_build',
-        () => worker.prepareIndex(targets),
-      );
-      if (wasCancelled || built['ok'] != true) {
-        throw StateError('Local index not ready');
-      }
-      final audit =
-          await metrics.measure('replay_index_audit', worker.verifyIndex);
-      if (wasCancelled) throw StateError('Local audit cancelled');
-      return validatePineEmbeddedIndexReport(
+    _validateReplayInput(fixture, value);
+    late final Map<String, Object?> data;
+    return runPreviewReplayWorker<PineEmbeddedReplay, PineEmbeddedIndexReport>(
+      acquire: (checkActive) async {
+        data = await _replayInput(fixture);
+        checkActive();
+        return _startReplayWorker();
+      },
+      retire: (worker) => worker.dispose(),
+      cancelled: cancelled,
+      use: (worker, checkActive) async {
+        await _openReplayWorker(worker, data, value);
+        checkActive();
+        final count = fixture.candles.length;
+        final targets = pineEmbeddedIndexTargets(count);
+        final built = await metrics.measure(
+          'replay_index_build',
+          () => worker.prepareIndex(targets),
+        );
+        checkActive();
+        if (built['ok'] != true) throw StateError('Local index not ready');
+        final audit = await metrics.measure(
+          'replay_index_audit',
+          worker.verifyIndex,
+        );
+        checkActive();
+        return validatePineEmbeddedIndexReport(
           length: count,
           expected: targets.length,
           prepare: built,
-          audit: audit);
-    } finally {
-      await worker.dispose();
-    }
+          audit: audit,
+        );
+      },
+    );
   }
 
   @override

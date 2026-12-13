@@ -390,4 +390,84 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final width in [320.0, 280.0]) {
+    testWidgets('selected drawing actions fit a ${width.toInt()}dp pane',
+        (tester) async {
+      final candles = List.filled(60, const TradeCandle(100, 180, 90, 120));
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: width,
+              height: 450,
+              child: PineViewportGesturePane(
+                candles: candles,
+                drawingWitness: true,
+                witnessStyle: const PineViewportWitnessStyle(
+                  reserveCompactLegend: true,
+                  editDrawings: true,
+                ),
+                revealedOpenUtcMs: List.generate(60, (i) => i * 60000),
+                plot: (viewport, scale, size) => const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      ));
+
+      Future<void> press(String label) async {
+        await tester.tap(find.byTooltip(label).hitTestable());
+        await tester.pumpAndSettle(const Duration(milliseconds: 360));
+      }
+
+      await press('Drawing tools');
+      expect(find.text('Trend line'), findsOneWidget);
+      await tester.tap(find.text('Horizontal line'));
+      await tester.pumpAndSettle();
+      await tester.tapAt(const Offset(116, 165));
+      await tester.pumpAndSettle(const Duration(milliseconds: 360));
+      await tester.tapAt(const Offset(164, 165));
+      await tester.pumpAndSettle(const Duration(milliseconds: 360));
+
+      final label = width < 308 ? 'Selected drawing' : 'Drawing style';
+      final menu = find.byTooltip(label).hitTestable();
+      expect(menu, findsOneWidget);
+      final reset = find.byTooltip('Reset chart view').hitTestable();
+      expect(reset, findsOneWidget);
+      expect(tester.getRect(reset).right, lessThanOrEqualTo(width));
+      expect(tester.getSize(reset).width, 44);
+      expect(tester.getSize(reset).height, 44);
+
+      if (width < 308) {
+        await press(label);
+        await tester.tap(find.text('Delete selected drawing'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip(label), findsNothing);
+      } else {
+        await press('Delete selected drawing');
+        final button = find.byWidgetPredicate((widget) =>
+            widget is PreviewAction && widget.label == 'Delete selected drawing');
+        expect(tester.widget<PreviewAction>(button).onPressed, isNull);
+      }
+
+      // The folded trend shortcut remains usable, including deliberate
+      // cancellation after the first anchor.
+      await press('Drawing tools');
+      await tester.tap(find.text('Trend line'));
+      await tester.pumpAndSettle();
+      final draw = find.byWidgetPredicate((widget) =>
+          widget is PreviewAction && widget.label == 'Drawing tools');
+      expect(tester.widget<PreviewAction>(draw).selected, isTrue);
+      await tester.tapAt(const Offset(116, 165));
+      await tester.pumpAndSettle(const Duration(milliseconds: 360));
+      await press('Drawing tools');
+      await tester.tap(find.text('Cancel drawing placement'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<PreviewAction>(draw).selected, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
 }

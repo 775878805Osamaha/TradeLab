@@ -400,7 +400,7 @@ def _clock_pair(start, cpu):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "cold-native", "cold-native-ta", "cold-native-scalar", "cold-native-batch", "host-check"))
+    ap.add_argument("case", choices=("build", "seek", "cold", "cold-profile", "cold-native", "cold-native-watched-broker", "cold-native-ta", "cold-native-scalar", "cold-native-batch", "cold-native-flow", "host-check"))
     ap.add_argument("--pin", required=True)
     ap.add_argument("--work", type=Path, required=True)
     ap.add_argument("--native-graph", action="store_true", help="explicit lab-only native graph binding")
@@ -466,17 +466,24 @@ def main():
                         result = oracle | {"loaded_bars": len(bars), "detached_inputs": len(script.options["inputs"]),
                                            "compiled_plain_c": True, "compiled_native_graph": args.native_graph,
                                            "full_index_or_seek_executed": False}
-                    elif args.case == "cold-native":
+                    elif args.case in ("cold-native", "cold-native-watched-broker"):
                         from pine_broker_snapshot_experiment import broker_snapshot_experiment
                         native = _compile(tmp / "engine" / "replay_lab" / "native_broker_snapshot.c", tmp,
                                           host_smoke=context["execution"] == "linux_host_smoke_not_android",
                                           module_name="_tl_broker_snapshot")
-                        with broker_snapshot_experiment(native) as calls:
+                        watched = args.case == "cold-native-watched-broker"
+                        watched_stats = {}
+                        with broker_snapshot_experiment(
+                            native, reuse_watched=watched,
+                            diagnostics=watched_stats if watched else None,
+                        ) as calls:
                             result = _cold(settings)
                         if calls[0] != COLD_TARGET:
                             raise ValueError("COLD_NATIVE_BROKER_COVERAGE_MISMATCH")
                         result.update(native_broker_snapshot_calls=calls[0],
                                       native_broker_snapshot_prefix_cache=True, experimental=True)
+                        if watched:
+                            result.update(native_broker_watched=watched_stats)
                     elif args.case == "cold-native-ta":
                         from pine_ta_extrema_experiment import native_extrema_experiment
                         native = _compile(tmp / "engine" / "replay_lab" / "native_ta_extrema.c", tmp,
@@ -485,13 +492,14 @@ def main():
                         with native_extrema_experiment(native) as counts:
                             result = _cold(settings)
                         result.update(native_ta_extrema=counts, experimental=True)
-                    elif args.case in ("cold-native-scalar", "cold-native-batch"):
+                    elif args.case in ("cold-native-scalar", "cold-native-batch", "cold-native-flow"):
                         from pine_scalar_experiment import native_scalar_experiment
                         native = _compile(tmp / "engine" / "replay_lab" / "native_pine_scalar.c", tmp,
                                           host_smoke=context["execution"] == "linux_host_smoke_not_android",
                                           module_name="_tl_pine_scalar")
                         with native_scalar_experiment(
-                            native, use_batches=args.case == "cold-native-batch",
+                            native, use_batches=args.case != "cold-native-scalar",
+                            use_control_flow=args.case == "cold-native-flow",
                         ) as counts:
                             result = _cold(settings)
                         if args.case == "cold-native-scalar":

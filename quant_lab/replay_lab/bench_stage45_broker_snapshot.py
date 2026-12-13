@@ -30,14 +30,16 @@ plot(strategy.position_size)
 """
 
 
-def run(bars, source, reuse, native, *, profile):
+def run(bars, source, reuse, native, *, profile, watched=False):
     def cold():
         session = PineReplaySession(bars, (ReplayScript("stage45", source),),
                                     symbol="SYNTH", timeframe="1", max_checkpoints=0)
         return session, session.seek(len(bars))
 
+    counters = {}
     start, cpu = perf_counter(), process_time()
-    with broker_snapshot_experiment(native, reuse_prefix=reuse) as count:
+    with broker_snapshot_experiment(native, reuse_prefix=reuse, reuse_watched=watched,
+                                    diagnostics=counters) as count:
         if profile:
             probe = TailProbe()
             with probe.install(cold=True), probe.measure() as phases:
@@ -51,6 +53,7 @@ def run(bars, source, reuse, native, *, profile):
     result = dict(wall_seconds=wall, cpu_seconds=cpu,
                   exact_sha256=hashlib.sha256(stable.encode()).hexdigest(),
                   calls=count[0], rows=session.cursor, fills=len(runtime.broker.fills),
+                  cache_coverage=counters,
                   closed=len(runtime.broker.closed_trades))
     if profile:
         result["instrumented_phases"] = phases["phases"]
@@ -64,6 +67,8 @@ def main():
     parser.add_argument("--period", type=int, default=19)
     parser.add_argument("--profile", action="store_true",
                         help="instrument phases; never mix with uninstrumented timing")
+    parser.add_argument("--watched", action="store_true",
+                        help="A = checked native prefix, B = CPython watched native prefix")
     args = parser.parse_args()
     if args.rows < 1 or args.pairs < 1 or args.period < 3:
         parser.error("positive rows and pairs; period must be at least three")
@@ -74,13 +79,16 @@ def main():
         native = _compile(Path(__file__).with_name("native_broker_snapshot.c"),
                           Path(path), host_smoke=True, module_name="_tl_broker_snapshot")
         results = []
+        if args.watched and not hasattr(native, "ledger_memo_watched"):
+            raise RuntimeError("Watched benchmark requires GIL CPython 3.12+")
         for mode in "ABBA" * args.pairs:
-            result = run(bars, source, mode == "B", native, profile=args.profile)
+            result = run(bars, source, args.watched or mode == "B", native,
+                         profile=args.profile, watched=args.watched and mode == "B")
             assert result["rows"] == result["calls"] == args.rows, result
             assert not results or result["exact_sha256"] == results[0]["exact_sha256"], result
             results.append(dict(mode=mode, **result))
             print(json.dumps(results[-1]), flush=True)
-        print(json.dumps({"instrumented": args.profile, "median_wall_seconds": {
+        print(json.dumps({"instrumented": args.profile, "watched": args.watched, "median_wall_seconds": {
             mode: statistics.median(r["wall_seconds"] for r in results if r["mode"] == mode)
             for mode in "AB"}}))
 

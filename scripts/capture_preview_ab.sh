@@ -33,6 +33,10 @@ case "$scenario" in
     baseline=2705c45c92e3f5d4bcf185d6ad9e0ee42201c137
     witness=test/preview34_chart_choices_evidence_test.dart
     comparer=preview49_chart_choices_pixel_diff.py ;;
+  strategy-tester)
+    baseline=43130f1954ef68eb6bb2b2764491beabef2fa7d5
+    witness=test/preview34_strategy_results_test.dart
+    comparer=preview50_tester_pixel_diff.py ;;
   *) echo "Unknown capture scenario: $scenario" >&2; exit 2 ;;
 esac
 
@@ -57,13 +61,14 @@ cp -- "$scratch/after/flutter_app/$witness" "$scratch/before/flutter_app/$witnes
 witness_sha="$(sha256sum "$scratch/after/flutter_app/$witness" | cut -d ' ' -f 1)"
 font_sha=unbundled
 
-if [ "$scenario" = editor ] || [ "$scenario" = watchlist ] || [ "$scenario" = chart-choices ]; then
+if [ "$scenario" = editor ] || [ "$scenario" = watchlist ] || [ "$scenario" = chart-choices ] || [ "$scenario" = strategy-tester ]; then
   font="$(fc-match 'DejaVu Sans' -f '%{file}')"
   test -s "$font"
   font_sha="$(sha256sum "$font" | cut -d ' ' -f 1)"
   export TRADELAB_STAGE47_EDITOR_FONT="$font"
   export TRADELAB_STAGE48_WATCHLIST_FONT="$font"
   export TRADELAB_STAGE49_VISUAL_FONT="$font"
+  export TRADELAB_STAGE50_TESTER_FONT="$font"
 fi
 
 for side in before after; do
@@ -105,6 +110,17 @@ for side in before after; do
       chart-choices)
         TRADELAB_STAGE49_BASELINE="$flag" \
         TRADELAB_STAGE49_CHART_RENDER="$output/$side" flutter test --no-pub "$witness" ;;
+      strategy-tester)
+        include="$(python -c 'import sysconfig; print(sysconfig.get_path("include"))')"
+        libdir="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
+        library="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LDLIBRARY"))')"
+        bridge="$scratch/strategy-tester-$side.so"
+        cc -std=c11 -fPIC -shared -fvisibility=hidden -pthread -DTL_ENABLE_EMBEDDED_REPLAY=1 \
+          -Wall -Wextra -Werror -Wl,-z,defs -I"$include" -Wl,-rpath,"$libdir" \
+          ../quant_lab/runtime_probe/native.c "$libdir/$library" -o "$bridge"
+        TRADELAB_PINE_BRIDGE="$bridge" TRADELAB_PY_HOME="$(python -c 'import sys; print(sys.base_prefix)')" \
+        TRADELAB_PINE_MODULES="$(realpath ../quant_lab)" TRADELAB_STAGE50_TESTER_BASELINE="$flag" \
+        TRADELAB_STAGE50_TESTER_RENDER="$output/$side" flutter test --no-pub "$witness" ;;
     esac
     git diff --exit-code -- lib pubspec.yaml ../quant_lab
   )

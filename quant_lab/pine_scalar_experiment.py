@@ -1,6 +1,6 @@
-"""Opt-in straight-line numeric bytecode, NEVER used as an acceptance path.
+"""Opt-in guarded numeric bytecode, NEVER used as an acceptance path.
 
-Compilation admits exact syntax leaves and arithmetic only. The VM receives
+The Stage50 opt-in adds bounded lazy ternaries and exact comparisons. The VM receives
 the current lexical dictionary read-only. It cannot mutate an order, object,
 history, script, or checkpoint. Unsupported plans/values fall back to Python.
 """
@@ -11,9 +11,13 @@ import sys
 _MAX_CACHE = 4096
 _OPERATORS = frozenset(("+", "-", "*", "/", "%"))
 _ABSENT = object()
+_COMPARISONS = {">": ">", "<": "<", ">=": "g", "<=": "l", "==": "e", "!=": "n"}
+_BRANCHES = frozenset(map(ord, "?~J"))
 
 
-def _lower(root, version, constants, *, minimum=3):
+def _lower(root, version, constants, *, minimum=3, control_flow=False):
+    if control_flow:
+        return _lower_control(root, version, constants, minimum)
     bytecode, names, pool = bytearray(), {}, []
     # Explicit work list: limits are relative to the candidate only, never
     # charged against or replacing Pine's own semantic/resource checks.
@@ -77,7 +81,84 @@ def _lower(root, version, constants, *, minimum=3):
     return bytes(bytecode), tuple(names), tuple(pool)
 
 
-def _batch_plans(statements, v5, constants, make_plan):
+def _lower_control(root, version, constants, minimum):
+    """Compile pure expression trees to an acyclic, stack-checked subplan.
+
+    Offsets are local instruction numbers. Nothing in an unselected branch is
+    loaded or evaluated. Only exact supported value types enter this lane.
+    """
+    code, names, pool = bytearray(), {}, []
+    nodes = operations = 0
+
+    def emit(op, operand=0):
+        if len(code) >= 192:
+            raise ValueError
+        code.extend((ord(op), operand))
+        return len(code) - 1
+
+    def literal(value):
+        if len(pool) >= 48 or not (
+            value is None or type(value) is bool
+            or type(value) is int and -(1 << 63) <= value < 1 << 63
+            or type(value) is float and isfinite(value)
+        ):
+            raise ValueError
+        emit("C", len(pool))
+        pool.append(value)
+
+    def walk(node, depth=0):
+        nonlocal nodes, operations
+        nodes += 1
+        if nodes > 96 or depth > 24:
+            raise ValueError
+        tag, value = node.tag, node.value
+        if tag == "choice":
+            condition, yes, no = node.args
+            walk(condition, depth + 1)
+            jump_if = emit("~" if version == 5 else "?")
+            walk(yes, depth + 1)
+            jump_end = emit("J")
+            code[jump_if] = len(code) // 2
+            walk(no, depth + 1)
+            code[jump_end] = len(code) // 2
+            return
+        if tag == "binary" and (value in _OPERATORS or value in _COMPARISONS):
+            if version == 5 and value == "/":
+                # Literal division has distinct frontend semantics in v5.
+                raise ValueError
+            walk(node.args[0], depth + 1)
+            walk(node.args[1], depth + 1)
+            emit(_COMPARISONS.get(value, value))
+            operations += 1
+            return
+        if tag == "unary" and value in ("+", "-"):
+            literal(0)
+            walk(node.args[0], depth + 1)
+            emit(value)
+            operations += 1
+            return
+        if tag == "name":
+            if "." in value or value in constants:
+                raise ValueError
+            slot = names.setdefault(value, len(names))
+            if slot >= 48:
+                raise ValueError
+            emit("L", slot)
+            return
+        if tag == "number":
+            value = int(value) if value.isdigit() else float(value)
+        elif tag != "lit":
+            raise ValueError
+        literal(value)
+
+    try:
+        walk(root)
+    except ValueError:
+        return None
+    return (bytes(code), tuple(names), tuple(pool)) if operations >= minimum else None
+
+
+def _batch_plans(statements, v5, constants, make_plan, *, control_flow=False):
     """Tile contiguous unique explicitly typed top-level assignments.
 
     Each shadow value is visible to later expressions in its batch. The VM
@@ -93,7 +174,7 @@ def _batch_plans(statements, v5, constants, make_plan):
             if (stmt.mode != "=" or stmt.dtype not in ("int", "float")
                     or "." in stmt.name or stmt.name in targets or stmt.name in constants):
                 break
-            lowered = _lower(stmt.expr, 5 if v5 else 6, constants, minimum=0)
+            lowered = _lower(stmt.expr, 5 if v5 else 6, constants, minimum=0, control_flow=control_flow)
             if lowered is None:
                 break
             raw, incoming, literals = lowered
@@ -106,11 +187,14 @@ def _batch_plans(statements, v5, constants, make_plan):
                         names.pop(name)
                 break
             pool_start = len(pool)
+            instruction_start = len(code) // 2
             for op, pos in zip(raw[::2], raw[1::2]):
                 if op == ord("L"):
                     pos = slots[pos]
                 elif op == ord("C"):
                     pos += pool_start
+                elif op in _BRANCHES:
+                    pos += instruction_start
                 else:
                     total_ops += 1
                 code.extend((op, pos))
@@ -121,7 +205,8 @@ def _batch_plans(statements, v5, constants, make_plan):
         if len(targets) >= 2 and total_ops >= 4:
             plan = make_plan(bytes(code), tuple(names), tuple(pool))
             if plan is not NotImplemented:
-                plans[start] = (end, tuple(targets.items()), plan, total_ops)
+                plans[start] = (end, tuple(targets.items()), plan, total_ops,
+                                any(op in _BRANCHES for op in code[::2]))
                 start = end
                 continue
         start += 1
@@ -129,8 +214,11 @@ def _batch_plans(statements, v5, constants, make_plan):
 
 
 @contextmanager
-def native_scalar_experiment(module, *, use_batches=False):
+def native_scalar_experiment(module, *, use_batches=False, use_control_flow=False):
     import pine_runtime
+
+    if use_control_flow and not use_batches:
+        raise ValueError("NATIVE_CONTROL_FLOW_REQUIRES_BATCHES")
 
     if hasattr(sys, "_is_gil_enabled") and not sys._is_gil_enabled():
         raise RuntimeError("NATIVE_SCALAR_REQUIRES_GIL")
@@ -140,6 +228,8 @@ def native_scalar_experiment(module, *, use_batches=False):
     counts = {"batch_plans": 0, "native_batches": 0, "native_statements": 0,
               "batch_fallbacks": 0, "plans": 0, "native_blocks": 0, "native_operations": 0,
               "value_fallbacks": 0, "uncompiled_shapes": 0}
+    if use_control_flow:
+        counts.update(native_control_flow_batches=0, native_control_flow_static_operations=0)
     make_plan, execute = module.make_plan, module.execute
     names = (pine_runtime._EXPRESSION_NAMES_V5, pine_runtime._EXPRESSION_NAMES_V6)
 
@@ -172,13 +262,14 @@ def native_scalar_experiment(module, *, use_batches=False):
         if record is None:
             if len(programs) >= 64:
                 programs.clear()
-            rows = _batch_plans(statements, v5, names[0 if v5 else 1], make_plan)
+            rows = _batch_plans(statements, v5, names[0 if v5 else 1], make_plan,
+                                control_flow=use_control_flow)
             counts["batch_plans"] += len(rows)
             record = programs[key] = (statements, rows)
         return record[1]
 
     def batch(row, current, types, remaining):
-        _, targets, plan, ops = row
+        _, targets, plan, ops, has_flow = row
         if remaining < len(targets) or any(types.get(k, v) != v for k, v in targets):
             counts["batch_fallbacks"] += 1
             return NotImplemented
@@ -188,7 +279,12 @@ def native_scalar_experiment(module, *, use_batches=False):
             return output
         counts["native_batches"] += 1
         counts["native_statements"] += len(output)
-        counts["native_operations"] += ops
+        if has_flow:
+            counts["native_control_flow_batches"] += 1
+            # Untaken branches are included in this static count.
+            counts["native_control_flow_static_operations"] += ops
+        else:
+            counts["native_operations"] += ops
         return output
 
     pine_runtime._native_scalar = scalar
