@@ -817,7 +817,7 @@ class _EquityState extends State<_Equity> {
 }
 
 class _LedgerPane extends StatefulWidget {
-  const _LedgerPane({super.key, required this.report, required this.candles});
+  const _LedgerPane({required this.report, required this.candles});
   final PineStrategyReport report;
   final List<PineChartCandle> candles;
 

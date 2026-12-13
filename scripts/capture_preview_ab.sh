@@ -114,6 +114,9 @@ for side in before after; do
         include="$(python -c 'import sysconfig; print(sysconfig.get_path("include"))')"
         libdir="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LIBDIR"))')"
         library="$(python -c 'import sysconfig; print(sysconfig.get_config_var("LDLIBRARY"))')"
+        if [ ! -f "$libdir/$library" ]; then
+          libdir="$(python -c 'import sys; from pathlib import Path; print(Path(sys.base_prefix) / "lib")')"
+        fi
         bridge="$scratch/strategy-tester-$side.so"
         cc -std=c11 -fPIC -shared -fvisibility=hidden -pthread -DTL_ENABLE_EMBEDDED_REPLAY=1 \
           -Wall -Wextra -Werror -Wl,-z,defs -I"$include" -Wl,-rpath,"$libdir" \
