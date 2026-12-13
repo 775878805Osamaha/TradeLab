@@ -1,0 +1,581 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../data/tradelab_data.dart';
+import '../pine_runtime/pine_chart_adapter.dart';
+import '../pine_runtime/pine_workspace_chart.dart';
+import 'preview34_history_jump.dart';
+import 'preview34_deep_replay.dart';
+import 'preview34_history_target.dart' show preview34HistoryUtcMinute;
+import 'preview34_session.dart';
+import 'preview34_ui.dart';
+
+const _minute = 60000;
+const _pageSize = 128;
+// End of the last reviewed period in the shipped public catalog, exclusive.
+final _reviewedThrough = DateTime.utc(2026, 12, 13).millisecondsSinceEpoch;
+const _symbols = ['BTCUSDT', 'ETHUSDT'];
+final _first = DateTime.utc(2017, 8, 17, 4).millisecondsSinceEpoch;
+const _ack = {
+  'version',
+  'generation',
+  'ok',
+  'cursor',
+  'length',
+  'running',
+  'public_window'
+};
+final _decimal = RegExp(r'^(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$');
+
+typedef PreviewPublicArchiveWorkerFactory = Future<Preview34PublicHistoryWorker>
+    Function();
+typedef _Gap = ({int start, int end, String reason});
+
+final class PreviewPublicArchivePage {
+  PreviewPublicArchivePage._(this.start, this.end, this.candles, this.gaps);
+  final int start, end;
+  final List<PineChartCandle> candles;
+  final List<_Gap> gaps;
+
+  static PreviewPublicArchivePage verify(
+    Map<String, Object?> requested,
+    Map<String, Object?> reply,
+  ) {
+    Never invalid() => throw const FormatException('Unverified public history');
+    if (reply.length != _ack.length ||
+        !reply.keys.every(_ack.contains) ||
+        reply['version'] != 1 ||
+        reply['generation'] != 0 ||
+        reply['ok'] != true ||
+        reply['running'] != false ||
+        reply['cursor'] != null ||
+        reply['length'] != null) invalid();
+    final raw = reply['public_window'];
+    if (raw is! Map<String, Object?> ||
+        raw.length != requested.length + 2 ||
+        !requested.entries.every((e) => raw[e.key] == e.value)) invalid();
+    final rows = raw['rows'];
+    final gaps = raw['gaps'];
+    final start = requested['start_ms'];
+    final end = requested['end_ms'];
+    final closed = requested['closed_at_ms'];
+    if (rows is! List ||
+        gaps is! List ||
+        rows.length > _pageSize ||
+        gaps.length > _pageSize ||
+        start is! int ||
+        end is! int ||
+        closed is! int ||
+        start < _first ||
+        start % _minute != 0 ||
+        end % _minute != 0 ||
+        end <= start ||
+        end > closed ||
+        end - start > _pageSize * _minute) invalid();
+    double price(Object? raw) {
+      if (raw is! String || raw.length > 80 || !_decimal.hasMatch(raw))
+        invalid();
+      final value = double.tryParse(raw);
+      if (value == null || !value.isFinite) invalid();
+      return value;
+    }
+
+    var prior = start;
+    final verified = <PineChartCandle>[];
+    for (final row in rows) {
+      if (row is! List || row.length != 7 || row[0] is! int || row[1] is! int)
+        invalid();
+      final open = row[0] as int, close = row[1] as int;
+      if (open % _minute != 0 ||
+          open < prior ||
+          close != open + _minute ||
+          close > end) invalid();
+      final o = price(row[2]),
+          h = price(row[3]),
+          l = price(row[4]),
+          c = price(row[5]),
+          v = price(row[6]);
+      if (l <= 0 || h < o || h < c || l > o || l > c) invalid();
+      final candle = PineChartCandle(
+          TradeCandle(o, h, l, c, sourceVolume: v), open, close);
+      candle.toPineBar();
+      verified.add(candle);
+      prior = close;
+    }
+    prior = start;
+    final verifiedGaps = <_Gap>[];
+    for (final gap in gaps) {
+      if (gap is! List ||
+          gap.length != 3 ||
+          gap[0] is! int ||
+          gap[1] is! int ||
+          !const {
+            'unreviewed_period',
+            'quarantined_period',
+            'absent_in_verified_archive'
+          }.contains(gap[2])) invalid();
+      final left = gap[0] as int, right = gap[1] as int;
+      if (left % _minute != 0 ||
+          right % _minute != 0 ||
+          left < prior ||
+          right <= left ||
+          right > end) invalid();
+      verifiedGaps.add((start: left, end: right, reason: gap[2] as String));
+      prior = right;
+    }
+    // Each requested slot must be represented by exactly one admitted candle
+    // or one explicit gap. Never stretch or invent an absent candle.
+    var ri = 0, gi = 0, at = start;
+    while (at < end) {
+      final row = ri < verified.length ? verified[ri] : null;
+      final gap = gi < verifiedGaps.length ? verifiedGaps[gi] : null;
+      if (row?.openUtcMs == at &&
+          (gap == null || gap.start >= row!.closeUtcMs)) {
+        at = row!.closeUtcMs;
+        ri++;
+      } else if (gap?.start == at &&
+          (row == null || row.openUtcMs >= gap!.end)) {
+        at = gap!.end;
+        gi++;
+      } else {
+        invalid();
+      }
+    }
+    if (ri != verified.length || gi != verifiedGaps.length) invalid();
+    return PreviewPublicArchivePage._(start, end, List.unmodifiable(verified),
+        List.unmodifiable(verifiedGaps));
+  }
+}
+
+Future<void> showPreview34PublicHistory(
+  BuildContext context, {
+  required PreviewPublicArchiveWorkerFactory openWorker,
+  String initialSymbol = 'BTCUSDT',
+}) =>
+    Navigator.of(context).push<void>(
+      PageRouteBuilder<void>(
+        fullscreenDialog: true,
+        pageBuilder: (_, __, ___) => Preview34PublicHistoryPane(
+          openWorker: openWorker,
+          initialSymbol: initialSymbol,
+        ),
+      ),
+    );
+
+/// Price-only Replay over the reviewed archive. It cannot authenticate a
+/// private script, restore a strategy checkpoint, or read past its cursor.
+final class PreviewPublicArchiveReplay
+    implements Preview34BoundedDeepReplayDriver {
+  PreviewPublicArchiveReplay(
+      this.symbol, this.sealedThroughMs, this.openWorker);
+  final String symbol;
+  final PreviewPublicArchiveWorkerFactory openWorker;
+  @override
+  final int sealedThroughMs;
+  @override
+  int get firstOpenUtcMs => _first;
+  @override
+  int get durationMs => _minute;
+  @override
+  String get interval => '1m';
+  @override
+  String get seriesIdentity => 'BINANCE:$symbol · $interval';
+  Preview34PublicHistoryWorker? _worker;
+  var _epoch = 0;
+  var _busy = false, _closed = false;
+
+  Future<void> _retire(Preview34PublicHistoryWorker? worker) async {
+    try {
+      await worker?.dispose();
+    } on Object {
+      // The retired worker can never contribute another frame.
+    }
+  }
+
+  @override
+  Future<List<PineChartCandle>> read(int closeUtcMs) async {
+    if (_busy ||
+        _closed ||
+        !_symbols.contains(symbol) ||
+        closeUtcMs <= _first ||
+        closeUtcMs > sealedThroughMs ||
+        closeUtcMs > _reviewedThrough ||
+        closeUtcMs % _minute != 0) {
+      throw const FormatException('Causal archive cursor unavailable');
+    }
+    final stamp = ++_epoch;
+    _busy = true;
+    try {
+      final worker = _worker ?? await openWorker();
+      if (_closed || stamp != _epoch) {
+        await _retire(worker);
+        throw const FormatException('Archive seek retired');
+      }
+      _worker = worker;
+      final request = <String, Object?>{
+        'provider': 'binance',
+        'venue': 'spot',
+        'symbol': symbol,
+        'timeframe_ms': _minute,
+        'start_ms': (closeUtcMs - _pageSize * _minute)
+            .clamp(_first, closeUtcMs - _minute),
+        'end_ms': closeUtcMs,
+        'closed_at_ms': closeUtcMs,
+      };
+      final response = await worker.publicHistoryWindow(request);
+      if (_closed || stamp != _epoch)
+        throw const FormatException('Archive seek retired');
+      final page = PreviewPublicArchivePage.verify(request, response);
+      if (page.gaps.isNotEmpty)
+        throw const FormatException('Gapped archive frame');
+      return verifyPreview34DeepReplayPage(page.candles,
+          closeUtcMs: closeUtcMs,
+          durationMs: _minute,
+          sealedThroughMs: sealedThroughMs);
+    } on Object {
+      final failed = _worker;
+      _worker = null;
+      await _retire(failed);
+      rethrow;
+    } finally {
+      if (_closed || stamp != _epoch) {
+        final worker = _worker;
+        _worker = null;
+        await _retire(worker);
+      }
+      _busy = false;
+    }
+  }
+
+  @override
+  void cancel() {
+    if (!_busy) return;
+    _epoch++;
+    unawaited(_retire(_worker));
+  }
+
+  @override
+  void close() {
+    _closed = true;
+    if (_busy) {
+      cancel();
+    } else {
+      final worker = _worker;
+      _worker = null;
+      unawaited(_retire(worker));
+    }
+  }
+}
+
+final class Preview34PublicHistoryPane extends StatefulWidget {
+  const Preview34PublicHistoryPane({
+    super.key,
+    required this.openWorker,
+    this.initialSymbol = 'BTCUSDT',
+    this.clock,
+  });
+
+  final PreviewPublicArchiveWorkerFactory openWorker;
+  final String initialSymbol;
+  final DateTime Function()? clock;
+
+  @override
+  State<Preview34PublicHistoryPane> createState() =>
+      _Preview34PublicHistoryPaneState();
+}
+
+final class _Download {
+  bool cancelled = false;
+}
+
+class _Preview34PublicHistoryPaneState
+    extends State<Preview34PublicHistoryPane> {
+  late String _symbol;
+  Preview34PublicHistoryWorker? _worker;
+  PreviewPublicArchivePage? _page;
+  _Download? _active;
+  bool _error = false;
+  var _choosing = false;
+
+  int get _closed =>
+      (widget.clock ?? DateTime.now)().millisecondsSinceEpoch ~/
+      _minute *
+      _minute;
+
+  @override
+  void initState() {
+    super.initState();
+    _symbol = _symbols.contains(widget.initialSymbol)
+        ? widget.initialSymbol
+        : _symbols.first;
+  }
+
+  Future<void> _close(Preview34PublicHistoryWorker? worker) async {
+    try {
+      await worker?.dispose();
+    } on Object {
+      // Never expose native messages or permit reuse of a failed worker.
+    }
+  }
+
+  Future<void> _cancel() async {
+    final active = _active;
+    if (active == null || active.cancelled) return;
+    setState(() => active.cancelled = true);
+    // Do not clear busy until the pending call has unwound.
+    await _worker?.dispose().catchError((Object _) {});
+  }
+
+  @override
+  void dispose() {
+    _active?.cancelled = true;
+    unawaited(_close(_worker));
+    super.dispose();
+  }
+
+  Future<void> _load(int start, int end) async {
+    final closed = _closed;
+    if (_active != null || start < _first || end > closed || end <= start)
+      return;
+    final task = _Download();
+    final symbol = _symbol;
+    setState(() {
+      _error = false;
+      _active = task;
+    });
+    final request = <String, Object?>{
+      'provider': 'binance',
+      'venue': 'spot',
+      'symbol': symbol,
+      'timeframe_ms': _minute,
+      'start_ms': start,
+      'end_ms': end,
+      'closed_at_ms': closed,
+    };
+    try {
+      final worker = _worker ?? await widget.openWorker();
+      if (!mounted || task.cancelled) {
+        await _close(worker);
+        return;
+      }
+      _worker = worker;
+      final result = await worker.publicHistoryWindow(request);
+      if (!mounted || task.cancelled) return;
+      final page = PreviewPublicArchivePage.verify(request, result);
+      setState(() => _page = page);
+    } on Object {
+      await _close(_worker);
+      _worker = null;
+      if (mounted && !task.cancelled) setState(() => _error = true);
+    } finally {
+      if (task.cancelled) {
+        await _close(_worker);
+        _worker = null;
+      }
+      if (mounted) setState(() => _active = null);
+    }
+  }
+
+  Future<void> _pick() async {
+    if (_active != null || _choosing) return;
+    _choosing = true;
+    try {
+      final target = await showPreview34HistoryJump(
+        context,
+        interval: '1m',
+        firstOpenUtcMs: _first,
+        initialOpenUtcMs: _page == null ? _first : _page!.end - _minute,
+        clock: widget.clock,
+      );
+      if (!mounted || target == null) return;
+      final end = target.closeUtcMs;
+      final start = (end - _pageSize * _minute).clamp(_first, end - _minute);
+      await _load(start, end);
+    } finally {
+      _choosing = false;
+    }
+  }
+
+  Future<void> _openReplay() async {
+    if (_active != null || _choosing) return;
+    final task = _Download();
+    final worker = _worker;
+    _worker = null;
+    setState(() => _active = task);
+    await _close(worker);
+    if (!mounted) return;
+    setState(() => _active = null);
+    if (task.cancelled) return;
+    final cutoff = _closed < _reviewedThrough ? _closed : _reviewedThrough;
+    final driver =
+        PreviewPublicArchiveReplay(_symbol, cutoff, widget.openWorker);
+    await Navigator.of(context).push<void>(PageRouteBuilder<void>(
+      pageBuilder: (page, _, __) => Scaffold(
+          body: SafeArea(
+        child: Preview34DeepReplayPane(
+            driver: driver, onExit: () => Navigator.of(page).pop()),
+      )),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final palette = PreviewPalette.of(context);
+    final page = _page;
+    final busy = _active != null;
+    final canPrevious = !busy && page != null && page.start > _first;
+    final canNext = !busy && page != null && page.end < _closed;
+    String when(int ms) => '\u2066${preview34HistoryUtcMinute(ms)} UTC\u2069';
+    String reason(String raw) => switch (raw) {
+          'quarantined_period' => l('فترة معزولة', 'Quarantined period'),
+          'absent_in_verified_archive' =>
+            l('شموع غائبة من المصدر الموثّق', 'Absent from verified archive'),
+          _ => l('فترة غير مدققة', 'Unreviewed period'),
+        };
+    return Scaffold(
+      backgroundColor: palette.surface,
+      body: SafeArea(
+          child: Column(children: [
+        PreviewChromeBar(
+          title: l('تنزيل تاريخ Binance', 'Binance history downloads'),
+          allowTwoTitleLines: true,
+          actions: [
+            PreviewAction(
+              label: l('رجوع', 'Back'),
+              icon: Icons.arrow_back,
+              onPressed: () => Navigator.of(context).maybePop(),
+            )
+          ],
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(children: [
+            for (final symbol in _symbols)
+              Expanded(
+                  child: PreviewAction(
+                key: ValueKey('public-history-$symbol'),
+                label: symbol,
+                showLabel: true,
+                flatSelection: true,
+                selected: _symbol == symbol,
+                onPressed: busy
+                    ? null
+                    : () {
+                        if (_symbol != symbol) {
+                          setState(() {
+                            _symbol = symbol;
+                            _page = null;
+                            _error = false;
+                          });
+                        }
+                      },
+              )),
+            PreviewAction(
+              key: const Key('public-history-date'),
+              label: l('اختر تاريخ UTC', 'Choose UTC date'),
+              icon: Icons.calendar_today_outlined,
+              onPressed: busy ? null : _pick,
+            ),
+          ]),
+        ),
+        Expanded(
+            child: ListView(
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8),
+          children: [
+            Text(l(
+              'Binance Spot · دقيقة واحدة · تنزيل عند الطلب، وليس سعرًا مباشرًا أو أرشيف استراتيجيات.',
+              'Binance Spot · 1 minute · Download on demand, not live or a strategy archive.',
+            )),
+            PreviewRow(
+              key: const Key('public-history-replay'),
+              title: l('Replay من الأرشيف', 'Replay the archive'),
+              subtitle: l('الشموع المغلقة فقط، دون استراتيجيات',
+                  'Closed candles only, without strategies'),
+              onTap: busy ? null : _openReplay,
+            ),
+            if (busy)
+              Semantics(
+                  liveRegion: true,
+                  child: PreviewRow(
+                    key: const Key('public-history-loading'),
+                    title: _active!.cancelled
+                        ? l('جارٍ إيقاف التنزيل…', 'Stopping the download…')
+                        : l('جارٍ تنزيل الأرشيف والتحقق منه…',
+                            'Downloading and verifying the archive…'),
+                  )),
+            if (_error)
+              Semantics(
+                  liveRegion: true,
+                  child: PreviewRow(
+                    key: const Key('public-history-error'),
+                    title: l('تعذّر التحقق؛ لم تُعرض بيانات بديلة.',
+                        'Verification failed; no fallback data shown.'),
+                  )),
+            if (page != null) ...[
+              PreviewRow(
+                key: const Key('public-history-coverage'),
+                title: l('شموع مغلقة موثّقة: ${page.candles.length}',
+                    'Verified closed candles: ${page.candles.length}'),
+                subtitle: '${when(page.start)}\n${when(page.end)}',
+              ),
+              if (page.candles.isNotEmpty && page.gaps.isEmpty)
+                SizedBox(
+                    height: 270,
+                    child: PineWorkspaceChart(
+                      key: ValueKey((_symbol, page.start, page.end)),
+                      lanes: const [],
+                      historicalCandles: page.candles,
+                      fillAvailableSpace: true,
+                      navigationWitness: true,
+                    ))
+              else if (page.gaps.isNotEmpty) ...[
+                PreviewSectionLabel(l('فجوات الأرشيف', 'Archive gaps')),
+                for (final gap in page.gaps)
+                  PreviewRow(
+                      title: reason(gap.reason),
+                      subtitle: '${when(gap.start)}\n${when(gap.end)}'),
+              ],
+            ],
+          ],
+        )),
+        Row(children: [
+          Expanded(
+              child: PreviewAction(
+            key: const Key('public-history-previous'),
+            label: l('السابق', 'Previous'),
+            showLabel: true,
+            onPressed: canPrevious
+                ? () => unawaited(_load(
+                      (page.start - _pageSize * _minute)
+                          .clamp(_first, page.start - _minute),
+                      page.start,
+                    ))
+                : null,
+          )),
+          if (busy)
+            PreviewAction(
+              key: const Key('public-history-cancel'),
+              label: l('إلغاء', 'Cancel'),
+              showLabel: true,
+              onPressed: _active!.cancelled ? null : _cancel,
+            ),
+          Expanded(
+              child: PreviewAction(
+            key: const Key('public-history-next'),
+            label: l('التالي', 'Next'),
+            showLabel: true,
+            onPressed: canNext
+                ? () => unawaited(_load(
+                      page.end,
+                      (page.end + _pageSize * _minute)
+                          .clamp(page.end + _minute, _closed),
+                    ))
+                : null,
+          )),
+        ]),
+      ])),
+    );
+  }
+}

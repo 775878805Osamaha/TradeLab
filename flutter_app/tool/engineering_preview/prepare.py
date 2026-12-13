@@ -140,7 +140,8 @@ def binary(prefix, products, android, repo, *, full_replay=False):
         # Read-only sealed history uses hashlib/HMAC/zlib, not the excluded
         # upstream Android SQLite binary. Source only: no database, secret,
         # archive, strategy fixture, or owner provisioning is embedded.
-        for module in ("__init__.py", "schema.py", "sealed.py", "backtest.py", "preview.py", "strategy_replay.py"):
+        for module in ("__init__.py", "schema.py", "sealed.py", "backtest.py", "preview.py", "strategy_replay.py",
+                   "android_public.py", "binance_archive.py", "binance_reviewed_1m.py", "on_demand.py"):
             mapping["modules/history_engine/" + module] = (q / "history_engine" / module).read_bytes()
         trust_key = assets / "tl_history_owner_spki.der"
         if trust_key.is_file():

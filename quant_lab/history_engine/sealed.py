@@ -104,10 +104,13 @@ def seal_rows(destination, *, secret, series, rows, source_receipt_sha256):
 
 class SealedHistory:
     """Verify manifest at mount; verify each compressed block before decoding."""
-    def __init__(self, path, *, secret, series, expected_manifest_sha256):
+    def __init__(self, path, *, secret, series, expected_manifest_sha256,
+                 check_cancelled=None):
         require(isinstance(series, SeriesKey), "history_seal_series")
         require(type(expected_manifest_sha256) is str and SHA.fullmatch(expected_manifest_sha256),
                 "history_seal_manifest_pin")
+        if check_cancelled is not None:
+            check_cancelled()
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
         fd = os.open(path, flags)
         self._file = os.fdopen(fd, "rb", buffering=0)
@@ -126,6 +129,10 @@ class SealedHistory:
             pin = sha256(raw).hexdigest()
             require(len(raw) == length and hmac.compare_digest(_auth(secret, raw), tag)
                     and hmac.compare_digest(pin, expected_manifest_sha256), "history_seal_not_authenticated")
+            # Parse only after authentication; any caller deadline or
+            # cancellation escapes unchanged and retires the descriptor.
+            if check_cancelled is not None:
+                check_cancelled()
             data = json.loads(raw)
             require(isinstance(data, list) and len(data) == 7 and type(data[0]) is int
                     and data[0] == 1 and data[1] == list(series.identity()), "history_seal_series")
@@ -136,7 +143,9 @@ class SealedHistory:
                     "history_seal_metadata")
             firsts, ends, state, total_rows = [], [], 0, 0
             frame = series.timeframe_ms
-            for entry in chunks:
+            for index, entry in enumerate(chunks):
+                if check_cancelled is not None and index % CHUNK_ROWS == 0:
+                    check_cancelled()
                 require(isinstance(entry, list) and len(entry) == 6, "history_seal_index")
                 first, end, offset, span, rows, digest = entry
                 require(all(type(value) is int for value in entry[:5])
@@ -150,6 +159,8 @@ class SealedHistory:
                 state += span
                 total_rows += rows
             require(state == at and count == total_rows, "history_seal_index")
+            if check_cancelled is not None:
+                check_cancelled()
             self._offsets, self._starts, self._ends = tuple(chunks), tuple(firsts), tuple(ends)
             self._series = series
             self.coverage = Coverage(firsts[0],ends[-1],count,row_sha,gaps,pin)
@@ -167,12 +178,16 @@ class SealedHistory:
     def __exit__(self, *_):
         self.close()
 
-    def _rows(self, index):
+    def _rows(self, index, check_cancelled=None):
+        if check_cancelled is not None:
+            check_cancelled()
         first,end,offset,size,count,digest = self._offsets[index]
         self._file.seek(offset)
         packed = self._file.read(size)
         require(len(packed) == size and hmac.compare_digest(sha256(packed).hexdigest(),digest),
                 "history_seal_corrupt_data")
+        if check_cancelled is not None:
+            check_cancelled()
         try:
             decoder = zlib.decompressobj()
             raw = decoder.decompress(packed, CHUNK_LIMIT+1)
@@ -182,13 +197,23 @@ class SealedHistory:
         except (ValueError, zlib.error) as exc:
             raise ValueError("history_seal_corrupt_data") from exc
         require(isinstance(values,list) and len(values) == count, "history_seal_corrupt_data")
+        if check_cancelled is not None:
+            check_cancelled()
         rows = tuple(_row(item,self._series.timeframe_ms) for item in values)
         require(rows[0].open_ms == first and rows[-1].end_ms == end
                 and all(a.end_ms <= b.open_ms for a,b in zip(rows,rows[1:])),
                 "history_seal_corrupt_data")
+        if check_cancelled is not None:
+            check_cancelled()
         return rows
 
-    def iter_rows(self, key, *, from_open_ms=None, before_open_ms=None, closed_at_ms=None):
+    def iter_rows(self, key, *, from_open_ms=None, before_open_ms=None, closed_at_ms=None,
+                  check_cancelled=None):
+        """Authenticate each needed block before yielding any of its rows.
+
+        A caller may supply the same job interruption check used by its
+        evaluator. No new budget or deadline is created by opening a block.
+        """
         require(key == self._series, "history_seal_series")
         start,before,closed = map(_bound, (from_open_ms,before_open_ms,closed_at_ms))
         lo = 0 if start is None else bisect_right(self._ends,start)
@@ -196,7 +221,7 @@ class SealedHistory:
         if closed is not None:
             hi = min(hi,bisect_right(self._starts,closed-key.timeframe_ms))
         for i in range(lo,hi):
-            for row in self._rows(i):
+            for row in self._rows(i, check_cancelled):
                 if ((start is None or row.open_ms >= start)
                         and (before is None or row.open_ms < before)
                         and (closed is None or row.end_ms <= closed)):

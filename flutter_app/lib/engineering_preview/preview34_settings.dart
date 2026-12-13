@@ -6,6 +6,7 @@ import '../pine_runtime/pine_preview_diagnostics.dart';
 import 'preview34_glyph.dart';
 import 'preview34_ctrader.dart';
 import 'preview34_history_archive.dart';
+import 'preview34_public_history.dart';
 import 'preview34_ui.dart';
 
 class Preview34Settings extends StatelessWidget {
@@ -16,6 +17,7 @@ class Preview34Settings extends StatelessWidget {
     required this.onDark,
     required this.onLocale,
     this.cTrader,
+    this.openPublicHistory,
   });
 
   final bool dark;
@@ -23,6 +25,7 @@ class Preview34Settings extends StatelessWidget {
   final ValueChanged<bool> onDark;
   final ValueChanged<Locale> onLocale;
   final Preview34CTrader? cTrader;
+  final PreviewPublicArchiveWorkerFactory? openPublicHistory;
 
   Future<void> _theme(BuildContext context) async {
     final selected = await showPreviewPanel<bool>(
@@ -115,8 +118,19 @@ class Preview34Settings extends StatelessWidget {
             'جلسة محلية · محاكاة فقط',
             'Local session · Simulation only',
           ),
-          onTap: () => unawaited(showPreview34Account(context, cTrader: cTrader)),
+          onTap: () =>
+              unawaited(showPreview34Account(context, cTrader: cTrader)),
         ),
+        if (openPublicHistory case final open?)
+          _SettingsRoute(
+            key: const ValueKey('preview34-public-history'),
+            icon: Icons.history,
+            title: l('تنزيل تاريخ Binance', 'Binance history downloads'),
+            subtitle: l('BTCUSDT وETHUSDT · دقيقة واحدة',
+                'BTCUSDT & ETHUSDT · 1 minute'),
+            onTap: () => unawaited(
+                showPreview34PublicHistory(context, openWorker: open)),
+          ),
         const _OwnerHistorySettingsRoute(),
         PreviewSectionLabel(l('متقدم', 'Advanced')),
         _SettingsRoute(
@@ -152,7 +166,8 @@ class Preview34Settings extends StatelessWidget {
   }
 }
 
-Future<void> showPreview34Account(BuildContext context, {Preview34CTrader? cTrader}) async {
+Future<void> showPreview34Account(BuildContext context,
+    {Preview34CTrader? cTrader}) async {
   await showPreviewPanel<void>(
     context,
     previewLabel(context, 'الحساب ومصادر السوق', 'Account & market sources'),
@@ -185,7 +200,8 @@ Future<void> showPreview34Account(BuildContext context, {Preview34CTrader? cTrad
             else
               ListenableBuilder(
                 listenable: cTrader,
-                builder: (_, __) => _PreviewCTraderAccountRows(connection: cTrader),
+                builder: (_, __) =>
+                    _PreviewCTraderAccountRows(connection: cTrader),
               ),
           ],
         );
@@ -208,10 +224,12 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
       Preview34CTraderPhase.unavailable => l('غير متصل', 'Disconnected'),
       Preview34CTraderPhase.disconnected => l('غير متصل', 'Disconnected'),
       Preview34CTraderPhase.checking => l('جارٍ التحقق', 'Verifying'),
-      Preview34CTraderPhase.authorizing => l('بانتظار موافقتك', 'Waiting for consent'),
+      Preview34CTraderPhase.authorizing =>
+        l('بانتظار موافقتك', 'Waiting for consent'),
       Preview34CTraderPhase.selecting => l('اختر حسابًا', 'Select an account'),
       Preview34CTraderPhase.ready => l('قراءة فقط', 'Read-only'),
-      Preview34CTraderPhase.rejected => l('الربط غير متاح', 'Connection unavailable'),
+      Preview34CTraderPhase.rejected =>
+        l('الربط غير متاح', 'Connection unavailable'),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -221,19 +239,20 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
           provider: 'cTrader',
           status: title,
           description: switch (phase) {
-            Preview34CTraderPhase.unavailable =>
-              l(
+            Preview34CTraderPhase.unavailable => l(
                 'الربط المعزول غير مهيأ. القراءة فقط بعد موافقة منفصلة.',
                 'Isolated authorization is not configured. Read-only after separate approval.',
               ),
-            Preview34CTraderPhase.rejected =>
-              l('تعذر التحقق من الربط المعزول أو صلاحية القراءة.', 'The isolated link or read-only permission could not be verified.'),
-            _ => l('بيانات الذهب والعملات فقط. لا أوامر تداول.', 'Gold and forex data only. No broker orders.'),
+            Preview34CTraderPhase.rejected => l(
+                'تعذر التحقق من الربط المعزول أو صلاحية القراءة.',
+                'The isolated link or read-only permission could not be verified.'),
+            _ => l('بيانات الذهب والعملات فقط. لا أوامر تداول.',
+                'Gold and forex data only. No broker orders.'),
           },
         ),
         if (client != null &&
             (phase == Preview34CTraderPhase.disconnected ||
-              phase == Preview34CTraderPhase.rejected))
+                phase == Preview34CTraderPhase.rejected))
           PreviewRow(
             key: const ValueKey('preview34-ctrader-connect'),
             title: l('ربط للقراءة فقط', 'Connect read-only'),
@@ -241,15 +260,17 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
           ),
         if (client != null &&
             (phase == Preview34CTraderPhase.ready ||
-              phase == Preview34CTraderPhase.selecting))
+                phase == Preview34CTraderPhase.selecting))
           for (final (index, account) in client.accountOptions.indexed)
             PreviewRow(
               key: ValueKey('preview34-ctrader-account-$index'),
               title: l('حساب ${index + 1}', 'Account ${index + 1}'),
-              subtitle: account.live ? l('حقيقي · قراءة فقط', 'Live · Read-only')
+              subtitle: account.live
+                  ? l('حقيقي · قراءة فقط', 'Live · Read-only')
                   : l('تجريبي · قراءة فقط', 'Demo · Read-only'),
               trailing: client.selectedIndex == index
-                  ? PreviewGlyph(Icons.check, color: PreviewPalette.of(context).accent)
+                  ? PreviewGlyph(Icons.check,
+                      color: PreviewPalette.of(context).accent)
                   : null,
               onTap: () => client.selectAccount(index),
             ),

@@ -188,6 +188,13 @@ abstract interface class Preview34PineSession {
   Future<void> close();
 }
 
+/// A single native lease owned by a chart/downloader. Dispose retires the
+/// pending request and releases both the compressed spool and the page.
+abstract interface class Preview34PublicHistoryWorker {
+  Future<Map<String, Object?>> publicHistoryWindow(Map<String, Object?> scope);
+  Future<void> dispose();
+}
+
 class NativePreview34PineSession implements Preview34PineSession {
   NativePreview34PineSession._(this._paths, this._service, this._store)
     : _manager = PineWorkspaceManager(_service);
@@ -209,6 +216,29 @@ class NativePreview34PineSession implements Preview34PineSession {
     );
   }
 
+  /// Allows Settings to open the local download tool without starting a
+  /// strategy/workspace manager. The caller must await worker disposal.
+  static Future<Preview34PublicHistoryWorker> startPublicHistory() async {
+    if (!Platform.isAndroid) {
+      throw UnsupportedError('Public archive requires the Android preview');
+    }
+    final paths = await _platform.invokeMapMethod<String, String>('install');
+    if (paths == null) throw StateError('Local public archive is unavailable');
+    final worker = await PineEmbeddedReplay.start(
+      bridgePath: paths['bridge']!,
+      pythonHome: paths['python']!,
+      modulesPath: paths['modules']!,
+    );
+    return _PreviewEmbeddedHistoryWorker(worker, () {});
+  }
+
+  Future<Preview34PublicHistoryWorker> openPublicHistory() {
+    if (!Platform.isAndroid) {
+      return Future.error(UnsupportedError('Public archive requires Android'));
+    }
+    return _acquireDeepWorker();
+  }
+
   final Map<String, String> _paths;
   final PineRuntimeService _service;
   final PineWorkspaceStore _store;
@@ -216,7 +246,7 @@ class NativePreview34PineSession implements Preview34PineSession {
   Future<_PreviewEmbeddedHistoryWorker>? _deepLease;
   bool _closing = false;
 
-  Future<PreviewDeepHistoryWorker> _acquireDeepWorker() {
+  Future<_PreviewEmbeddedHistoryWorker> _acquireDeepWorker() {
     if (_closing || _deepLease != null) {
       return Future.error(StateError('Preview history worker already owned'));
     }
@@ -438,11 +468,16 @@ class NativePreview34PineSession implements Preview34PineSession {
 }
 
 final class _PreviewEmbeddedHistoryWorker
-    implements PreviewDeepHistoryWorker, PreviewDeepReplayWorker {
+    implements PreviewDeepHistoryWorker, PreviewDeepReplayWorker, Preview34PublicHistoryWorker {
   _PreviewEmbeddedHistoryWorker(this._worker, this._afterRelease);
   final PineEmbeddedReplay _worker;
   final void Function() _afterRelease;
   Future<void>? _disposal;
+
+  @override
+  Future<Map<String, Object?>> publicHistoryWindow(
+    Map<String, Object?> scope,
+  ) => _worker.publicHistoryWindow(scope);
 
   @override
   Future<Map<String, Object?>> deepBacktestCoverage(Map<String, Object?> series) =>

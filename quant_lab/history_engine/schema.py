@@ -6,6 +6,7 @@ import re
 from typing import NamedTuple
 
 MAX_MS = 253402300799999
+PAGE_ROWS = 128
 FRAME_MINUTES = frozenset((1,2,3,4,5,6,10,12,15,20,30,45,60,120,180,240,360,480,720,1440))
 DECIMAL = re.compile(r"(?:0|[1-9][0-9]*)(?:\.[0-9]*[1-9])?\Z",re.ASCII)
 SYMBOL = re.compile(r"[A-Z0-9][A-Z0-9._-]{0,39}\Z",re.ASCII)

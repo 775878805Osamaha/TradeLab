@@ -63,14 +63,15 @@ class PreviewHistory:
         def opening(check):
             check()
             with SealedHistory(path, secret=secret, series=series,
-                               expected_manifest_sha256=manifest_sha256) as store:
+                               expected_manifest_sha256=manifest_sha256, check_cancelled=check) as store:
                 coverage = store.coverage
                 require(coverage.manifest_sha256 == manifest_sha256 and coverage.gaps == 0
                         and coverage.row_count == (coverage.end_ms - coverage.first_open_ms) // series.timeframe_ms,
                         "sealed history lacks contiguous coverage")
 
                 def rows(start, end):
-                    return store.iter_rows(series, from_open_ms=start, before_open_ms=end, closed_at_ms=end)
+                    return store.iter_rows(series, from_open_ms=start, before_open_ms=end,
+                                           closed_at_ms=end, check_cancelled=check)
 
                 yield SimpleNamespace(first_open_ms=coverage.first_open_ms, end_ms=coverage.end_ms,
                                       iter_rows=rows)
@@ -78,7 +79,7 @@ class PreviewHistory:
             # Repeat authenticated manifest verification before publication.
             # Each consumed compressed block was already checked before decoding.
             with SealedHistory(path, secret=secret, series=series,
-                               expected_manifest_sha256=manifest_sha256):
+                               expected_manifest_sha256=manifest_sha256, check_cancelled=check):
                 check()
 
         return cls(series.symbol, series.timeframe_ms, closed_at_ms, manifest_sha256,

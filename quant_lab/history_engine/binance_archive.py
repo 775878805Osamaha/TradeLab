@@ -16,7 +16,7 @@ import struct
 import tempfile
 import time
 from urllib.error import HTTPError, URLError
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPSHandler, HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 import zlib
 
@@ -253,13 +253,13 @@ class VerifiedBinanceArchive:
 @contextmanager
 def verify_binance_archive(
     key, binary_source, checksum, *, expected_sha256=None, now=None,
-    check_cancelled=lambda: None,
+    check_cancelled=lambda: None, spool_directory=None,
 ):
     """Validate a local seekless binary input, never extracting ZIP paths."""
     key.require_closed(now)
     expected = _parse_checksum(key, checksum, expected_sha256)
     digest = hashlib.sha256()
-    with tempfile.SpooledTemporaryFile(max_size=512 * 1024, mode="w+b") as stage:
+    with tempfile.SpooledTemporaryFile(max_size=512 * 1024, mode="w+b", dir=spool_directory) as stage:
         size = 0
         while True:
             check_cancelled()
@@ -321,6 +321,7 @@ class _HttpChunks:
 def download_binance_archive(
     key, *, expected_sha256=None, now=None, timeout=10.0,
     deadline_seconds=60.0, check_cancelled=lambda: None,
+    tls_context=None, spool_directory=None,
 ):
     """One public checksum and one public archive GET; no redirects/retries."""
     if not 0 < timeout <= 15 or not 0 < deadline_seconds <= 120:
@@ -333,7 +334,12 @@ def download_binance_archive(
         if time.monotonic() >= deadline:
             raise BinanceArchiveError("Binance archive deadline elapsed")
 
-    opener = build_opener(_NoRedirect())
+    # The Android caller uses system CA roots and no inherited proxy or
+    # custom cert environment. The offline host keeps its current transport.
+    handlers = [_NoRedirect()]
+    if tls_context is not None:
+        handlers.extend((ProxyHandler({}), HTTPSHandler(context=tls_context)))
+    opener = build_opener(*handlers)
     check()
     with _official_response(opener, key.url + ".CHECKSUM", timeout) as response:
         incoming = _HttpChunks(response, check)
@@ -352,7 +358,7 @@ def download_binance_archive(
         # consuming the dataset later does not keep an upstream socket open.
         with verify_binance_archive(
             key, _HttpChunks(response, check), checksum, expected_sha256=expected_sha256,
-            now=now, check_cancelled=check,
+            now=now, check_cancelled=check, spool_directory=spool_directory,
         ) as archive:
             response.close()
             yield archive

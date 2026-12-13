@@ -8,7 +8,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from history_engine.backtest import (BacktestError, BacktestScope, MAX_EQUITY_SAMPLES,
+from history_engine.backtest import (BacktestCancelled, BacktestError, BacktestScope, MAX_EQUITY_SAMPLES,
                                      _HistoricalLedger, run_backtest)
 from pine_strategy import Fill
 from history_engine.preview import PreviewHistory
@@ -187,6 +187,40 @@ class TestDeepBacktestProtocol(unittest.TestCase):
         self.assertEqual(result["error"]["message"], "history worker time budget exceeded")
         self.assertEqual(lease.consumed, 256)
         self.assertTrue(lease.closed)
+
+    def test_authenticated_lease_cancels_before_decoding_later_block(self):
+        from history_engine.schema import SeriesKey
+        from history_engine.sealed import SealedHistory, seal_rows
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "history.tlh"
+            key = SeriesKey("binance", "BTCUSDT", FRAME, "spot")
+            secret = b"a" * 32
+            approved = seal_rows(path, secret=secret, series=key, rows=candles(620),
+                                 source_receipt_sha256=PIN)
+            provision = PreviewHistory.from_sealed(
+                path, secret=secret, series=key, manifest_sha256=approved.manifest_sha256,
+                closed_at_ms=620*FRAME, symbol_mintick="0.01",
+            )
+            real_rows = SealedHistory._rows
+            cancel_requested = False
+            touched = []
+
+            def rows(archive, index, check_cancelled=None):
+                nonlocal cancel_requested
+                touched.append(index)
+                if index == 1:
+                    cancel_requested = True
+                return real_rows(archive, index, check_cancelled)
+
+            with patch.object(SealedHistory, "_rows", rows):
+                command = {
+                    "scope": IDENTITY | {"start_ms": 0, "end_ms": 620*FRAME},
+                    "source": SOURCE, "inputs": {},
+                }
+                with self.assertRaisesRegex(BacktestCancelled, "cancelled"):
+                    provision.execute("deep_backtest_run", command, cancelled=lambda: cancel_requested)
+            self.assertEqual(touched, [0, 1])
 
     def test_real_sealed_provider_and_tampered_partition_fail_closed(self):
         from history_engine.schema import SeriesKey

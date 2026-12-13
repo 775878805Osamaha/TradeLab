@@ -147,6 +147,13 @@ final class PineEmbeddedReplay
   Future<Map<String, Object?>> verifyIndex() async =>
       (await _submit('verify_index', const {})).reply;
 
+  /// Local Android public Spot pricing only. This cannot open a trusted
+  /// strategy archive or admit an editor/provider request URL.
+  Future<Map<String, Object?>> publicHistoryWindow(
+    Map<String, Object?> scope,
+  ) async =>
+      (await _submit('public_history_window', {'scope': scope})).reply;
+
   /// The signed host selects any authenticated archive. No rows or file paths
   /// are allowed in these operations. Neither creates a chart Replay session.
   Future<Map<String, Object?>> deepBacktestCoverage(

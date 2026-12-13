@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 from hashlib import sha256
 
 from history_engine.schema import Candle, SeriesKey, update_row_digest
@@ -66,6 +67,51 @@ class SealedArchiveTest(unittest.TestCase):
             self.assertEqual(len(archive.read_page(KEY, limit=1).rows),1)
             with self.assertRaisesRegex(ValueError,"corrupt_data"):
                 next(archive.iter_rows(KEY))
+
+    def test_cancel_during_manifest_validation_closes_owned_descriptor(self):
+        from history_engine import sealed as module
+
+        real_open = module.os.fdopen
+        owned = []
+        calls = 0
+
+        def record(*args, **kwargs):
+            stream = real_open(*args, **kwargs)
+            owned.append(stream)
+            return stream
+
+        def cancel():
+            nonlocal calls
+            calls += 1
+            if calls == 3:  # inside the authenticated partition index
+                raise TimeoutError("same job deadline")
+
+        with patch.object(module.os, "fdopen", side_effect=record):
+            with self.assertRaisesRegex(TimeoutError, "same job deadline"):
+                SealedHistory(
+                    self.file, secret=SECRET, series=KEY,
+                    expected_manifest_sha256=self.receipt.manifest_sha256,
+                    check_cancelled=cancel,
+                )
+        self.assertEqual(len(owned), 1)
+        self.assertTrue(owned[0].closed)
+
+    def test_cancel_after_block_digest_prevents_decode_and_row_publication(self):
+        calls = 0
+
+        def cancel():
+            nonlocal calls
+            calls += 1
+            if calls == 2:  # after hashing the compressed block
+                raise TimeoutError("same job deadline")
+
+        with self.open() as archive, patch(
+            "history_engine.sealed.zlib.decompressobj",
+            side_effect=AssertionError("must not decode on cancellation"),
+        ):
+            with self.assertRaisesRegex(TimeoutError, "same job deadline"):
+                next(archive.iter_rows(KEY, check_cancelled=cancel))
+        self.assertEqual(calls, 2)
 
     def test_incomplete_order_never_replaces_existing_and_private_mode(self):
         with self.assertRaisesRegex(ValueError,"exists"):

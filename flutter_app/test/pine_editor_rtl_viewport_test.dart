@@ -100,6 +100,39 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('keyboard find advances without stealing the query focus', (
+    tester,
+  ) async {
+    final original = '// first needle\nNaN// next needle';
+    final source = PineSourceController(text: original);
+    addTearDown(source.dispose);
+    await open(tester, source);
+    await tester.tap(find.byKey(editable));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    final finder = find.byKey(const ValueKey('pine-find'));
+    final searchFocus = tester.widget<TextField>(finder).focusNode!;
+    expect(searchFocus.hasFocus, isTrue);
+    await tester.enterText(finder, 'needle');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    expect(source.selection.start, original.indexOf('needle'));
+    expect(searchFocus.hasFocus, isTrue);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pump();
+    expect(source.selection.start, original.lastIndexOf('needle'));
+    expect(searchFocus.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(finder, findsNothing);
+    expect(tester.widget<TextField>(find.byKey(editable)).focusNode!.hasFocus,
+        isTrue);
+    expect(source.text, original);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('keyboard Tab accepts a bounded Pine suggestion', (tester) async {
     final source = PineSourceController(text: 'ta.em');
     addTearDown(source.dispose);

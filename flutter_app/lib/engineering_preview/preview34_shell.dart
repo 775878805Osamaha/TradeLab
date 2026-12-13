@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 
 import '../data/tradelab_data.dart';
 import '../data/watchlist_controller.dart';
@@ -11,6 +13,7 @@ import 'preview34_ctrader.dart';
 import 'preview34_glyph.dart';
 import 'preview34_ui.dart';
 import 'preview34_settings.dart';
+import 'preview34_session.dart' show NativePreview34PineSession;
 import 'preview34_market_table.dart';
 import 'preview34_symbol_picker.dart' show previewFindSymbols;
 
@@ -158,6 +161,11 @@ class _Preview34ShellState extends State<Preview34Shell> {
             ),
             Preview34Settings(
               cTrader: _ctrader,
+              openPublicHistory:
+                  defaultTargetPlatform == TargetPlatform.android &&
+                          widget.marketLoader == null
+                      ? NativePreview34PineSession.startPublicHistory
+                      : null,
               dark: widget.dark,
               onDark: widget.onDark,
               locale: widget.locale,
@@ -620,7 +628,8 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                         // instrument identity, never by the replacing index.
                         final positions = {
                           for (final (index, row) in visible.indexed)
-                            ValueKey('preview34-market-row-${row.symbol.code}'): index,
+                            ValueKey('preview34-market-row-${row.symbol.code}'):
+                                index,
                         };
                         return ListView.builder(
                           key: const Key('preview34-market-rows'),

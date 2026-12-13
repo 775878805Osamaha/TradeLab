@@ -40,3 +40,13 @@
 - يلزم إثبات أن Spotware يعيد `state` وأن صلاحية الحساب `accounts` فعلًا، والتحقق من نشر `/.well-known/assetlinks.json` دون تحويل ومطابقة شهادة الحزمة. لا قبول لرابط عيّنه المستخدم يدويًا دون تحقق Android.
 - تحتاج البوابة سجلًا ذريًا دائمًا ومشتركًا للاستهلاك مرة واحدة. بعد استيفاء البوابات، أول اختبار قراءة يكون بحساب تجريبي يخوّله المالك بنفسه في صفحة cTrader. لا يصل رمز تجديد أو صلاحية تداول إلى التطبيق.
 - تشغيل XAUUSD والفوركس وأي مؤشرات يدعمها الوسيط لا يُعتمد قبل إثبات قائمة الرموز وبياناتها الفعلية للحساب والتطبيق الموقع على Android 13. المحاكاة الحالية ليست ربطًا فعليًا. لا تسجيل دخول أو تفعيل أو نشر هنا.
+
+## تقييم نطاق Vercel الحالي (13 ديسمبر 2026)
+
+تحققت بيانات Vercel من `tradelab-ctrader-preview-ro.vercel.app`: النطاق مرتبط بمشروع البوابة، `verified: true`، بلا تحويل أو ربط بفرع، ويشير إلى نشر `production` حالته `READY`. هذا عنوان ثابت للمشروع وليس عنوان النشر الفريد. أعاد المسار `/.well-known/assetlinks.json` على المضيف نفسه حالة HTTP 404 في التحقق الحالي.
+
+لا تشترط وثائق Spotware المنشورة شراء نطاق ولا تحظر `*.vercel.app` صراحة؛ يلزم اعتماد التطبيق وتسجيل عنوان العودة الدقيق بعد الاعتماد. العنوان المرشح دون شراء هو `https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback`. قبول Vercel لا يثبت موافقة Spotware، ولا يُنصح بشراء نطاق قبل طلب أو رفض موثّق.
+
+لم تتغير سياسة TradeLab الحالية التي تمنع تفعيل `*.vercel.app`. اعتماد استثناء لمضيف الإنتاج الثابت يتطلب قرارًا صريحًا بعد موافقة Spotware، والتحقق من ربط Android على نفس المضيف عبر HTTPS ببصمة توقيع المعاينة الثابت وحزمتها الفعلية. تبقى شروط `accounts` / `SCOPE_VIEW` وسجل `state` الذري الدائم كما هي. لم يُسجّل تطبيق أو يُفعّل تفويض.
+
+المراجع: [تسجيل Spotware](https://help.ctrader.com/open-api/api-application/#add-redirect-uris)، [تفويض القراءة فقط](https://help.ctrader.com/open-api/account-authentication/#attain-the-authorisation-code)، [نطاقات Vercel](https://vercel.com/docs/domains/working-with-domains)، [ربط نطاق Android](https://developer.android.com/training/app-links/configure-assetlinks).

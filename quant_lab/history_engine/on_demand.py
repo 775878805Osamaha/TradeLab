@@ -10,8 +10,7 @@ from datetime import date, datetime, timezone
 from threading import Lock
 
 from .binance_archive import BinanceArchiveKey, BinanceArchiveError, download_binance_archive
-from .schema import SHA, SeriesKey, _bound, _row, require
-from .store import PAGE_ROWS
+from .schema import PAGE_ROWS, SHA, SeriesKey, _bound, _row, require
 
 _MAX_PARTS = 3660
 _DAY_MS = 86_400_000

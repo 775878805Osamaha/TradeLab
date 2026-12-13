@@ -13,7 +13,6 @@ import sqlite3
 import stat
 import zlib
 
-PAGE_ROWS = 128
 INGEST_ROWS = 1000
 MAX_PART_ROWS = 100000
 BUCKET_ROWS = 128
@@ -25,7 +24,7 @@ PARTITION_BYTES = 64 * 1024
 MAX_MS = 253402300799999  # last representable UTC millisecond in year 9999
 APP_ID = 0x544C4831
 from .schema import (
-    Candle, HistoryError, HistoryPage, IngestResult, LocalCoverage, SeriesKey, SHA, EDITION,
+    Candle, HistoryError, HistoryPage, IngestResult, LocalCoverage, SeriesKey, SHA, EDITION, PAGE_ROWS,
     _bound, _row, require, update_row_digest,
 )
 

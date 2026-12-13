@@ -633,8 +633,14 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
   final _findFocus = FocusNode();
   bool _searchOpen = false;
 
-  void _showSearch() {
-    setState(() => _searchOpen = !_searchOpen);
+  void _showSearch() => _setSearchOpen(!_searchOpen);
+
+  void _setSearchOpen(bool open) {
+    if (_searchOpen == open) {
+      if (open) _findFocus.requestFocus();
+      return;
+    }
+    setState(() => _searchOpen = open);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_searchOpen) {
@@ -649,10 +655,11 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     TextRange match,
     double height,
     TextStyle style,
-    TextScaler scaler,
-  ) {
+    TextScaler scaler, {
+    bool focusCode = true,
+  }) {
     if (!widget.enabled) return;
-    _focus.requestFocus();
+    if (focusCode) _focus.requestFocus();
     widget.controller.selection = TextSelection(
       baseOffset: match.start,
       extentOffset: match.end,
@@ -704,14 +711,15 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     int delta,
     double height,
     TextStyle style,
-    TextScaler scaler,
-  ) {
+    TextScaler scaler, {
+    bool focusCode = true,
+  }) {
     if (matches.isEmpty) return;
     final active = _matchIndex(matches);
     final next = active < 0
         ? (delta > 0 ? 0 : matches.length - 1)
         : (active + delta) % matches.length;
-    _reveal(matches[next], height, style, scaler);
+    _reveal(matches[next], height, style, scaler, focusCode: focusCode);
   }
 
   void _replace(List<TextRange> matches, {required bool all}) {
@@ -810,7 +818,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
       forceStrutHeight: true,
     );
     final scaler = MediaQuery.textScalerOf(context);
-    return ListenableBuilder(
+    final editor = ListenableBuilder(
       listenable: Listenable.merge([widget.controller, _focus, _undo, _find]),
       builder: (context, _) {
         final measured = _measure(style, strut, scaler);
@@ -930,12 +938,20 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                 context,
                                 label: l('بحث حرفي', 'Find literal text'),
                               ),
+                              textInputAction: TextInputAction.search,
+                              // Commit the query without moving focus into
+                              // source: a second IME Search advances again.
+                              onEditingComplete: _find.clearComposing,
                               onSubmitted: (_) => _moveMatch(
-                                matches,
+                                pineLiteralMatches(
+                                  widget.controller.text,
+                                  _find.text,
+                                ),
                                 1,
                                 measured.height,
                                 style,
                                 scaler,
+                                focusCode: false,
                               ),
                             ),
                           ),
@@ -955,6 +971,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                       measured.height,
                                       style,
                                       scaler,
+                                      focusCode: false,
                                     ),
                           ),
                           IconButton(
@@ -968,6 +985,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                       measured.height,
                                       style,
                                       scaler,
+                                      focusCode: false,
                                     ),
                           ),
                         ],
@@ -1237,6 +1255,18 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
           );
         });
       },
+    );
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () =>
+            _setSearchOpen(true),
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () =>
+            _setSearchOpen(true),
+        if (_searchOpen)
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              _setSearchOpen(false),
+      },
+      child: editor,
     );
   }
 

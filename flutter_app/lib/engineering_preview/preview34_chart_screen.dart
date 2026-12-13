@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 
 import '../data/tradelab_data.dart';
 import '../data/market_api.dart' show MarketBar;
@@ -18,6 +19,7 @@ import 'preview34_closed_candles.dart' show Preview34ClosedCandles;
 import 'preview34_closed_bar_replay.dart';
 import 'preview34_history_window.dart';
 import 'preview34_history_jump.dart';
+import 'preview34_public_history.dart';
 import 'preview34_deep_replay.dart';
 import 'preview34_ctrader.dart';
 import 'preview34_strategy_results.dart';
@@ -516,6 +518,28 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               onPressed: _loadingHistory || _privatePreview != null
                   ? null
                   : _jumpHistory,
+            ),
+          if (defaultTargetPlatform == TargetPlatform.android &&
+              widget.loadMarket == null &&
+              _interval == '1m' &&
+              const {'BTCUSDT', 'ETHUSDT'}.contains(_symbol.code))
+            PreviewAction(
+              key: const Key('preview34-history-reviewed'),
+              label: previewLabel(context, 'أرشيف Binance الموثّق', 'Reviewed Binance archive'),
+              icon: Icons.cloud_download_outlined,
+              onPressed: _loadingHistory || _privatePreview != null
+                  ? null
+                  : () => unawaited(showPreview34PublicHistory(
+                      context,
+                      initialSymbol: _symbol.code,
+                      openWorker: () async {
+                        final session = await _session();
+                        if (session is! NativePreview34PineSession) {
+                          throw const Preview34LoadError('Public archive unavailable');
+                        }
+                        return session.openPublicHistory();
+                      },
+                    )),
             ),
           if (_historicalPage)
             PreviewAction(
