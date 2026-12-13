@@ -27,7 +27,9 @@ class ReplayProtocol:
         "prepare_index": {"targets"}, "inspect_index": set(), "verify_index": set(),
     }
 
-    def __init__(self, *, checkpoint_store=None, index_authorization=None):
+    _HISTORY_FIELDS = {"deep_backtest_coverage": {"scope"}, "deep_backtest_run": {"scope", "source", "inputs"}}
+
+    def __init__(self, *, checkpoint_store=None, index_authorization=None, history_provider=None):
         if index_authorization is not None:
             route, through = index_authorization
             require(checkpoint_store is not None and type(route) is str
@@ -36,6 +38,7 @@ class ReplayProtocol:
                     "invalid trusted Replay index authorization")
         self._index_authorization = index_authorization
         self._checkpoint_store = checkpoint_store
+        self._history_provider = history_provider
         self.session = None
         self.generation = 0
         self.keys = ()
@@ -78,13 +81,23 @@ class ReplayProtocol:
             require(type(request) is dict and type(request.get("version")) is int
                     and request["version"] == 1, "invalid Replay protocol version")
             cmd = request.get("command")
-            require(type(cmd) is str and cmd in self._FIELDS, "unknown Replay command")
-            require(request.keys() == {"version", "command", "generation"} | self._FIELDS[cmd],
+            require(type(cmd) is str and (cmd in self._FIELDS or cmd in self._HISTORY_FIELDS), "unknown Replay command")
+            fields = self._FIELDS.get(cmd, self._HISTORY_FIELDS.get(cmd))
+            require(request.keys() == {"version", "command", "generation"} | fields,
                     "unexpected Replay command fields")
             require(type(request["generation"]) is int and request["generation"] == self.generation,
                     "stale Replay generation")
             if cancelled is not None and cancelled():
                 raise ReplayCancelled("Replay command cancelled")
+            if cmd in self._HISTORY_FIELDS:
+                require(self._history_provider is not None, "trusted Android history is not mounted")
+                result = self._history_provider.execute(cmd, request, cancelled=cancelled)
+                result = {"version": 1, "ok": True, "generation": self.generation,
+                          "cursor": self.session.cursor if self.session else None,
+                          "length": self.session.length if self.session else None,
+                          "running": bool(self.session and self.session.running)} | result
+                require(len(encode(result)) <= MAX_MESSAGE, "history response exceeds wire limit")
+                return result
             projected = None
             stored_bytes = None
             index_total = None

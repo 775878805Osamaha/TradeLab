@@ -43,3 +43,9 @@ Primary references:
 [Open API account list](https://help.ctrader.com/open-api/messages/#protooagetaccountlistbyaccesstokenres),
 [Android verified App Links](https://developer.android.com/training/app-links/verify-applinks),
 [Upstash REST API](https://upstash.com/docs/redis/features/restapi).
+
+## تحقق المعاينة المنشورة
+
+نُشرت [بوابة اختبار منفصلة](https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/readiness) لحالة الجاهزية فقط. مدخل Vercel في `vercel/readonly.mjs` يبني المضيف بوضع `enabled:false` دائمًا: لا يحوي بيانات اعتماد ولا يتيح الرمز أو الحساب أو الشموع. يرفع حزمة مستقلة مع غلاف `api/readonly.mjs` و`preview-ctrader-host/vercel/readonly.mjs` و`preview-ctrader-host/host.mjs` و`ctrader-preview-oauth.mjs` و`session.mjs` و`vercel.json`، دون تثبيت التطبيق الإنتاجي. عنوان `.vercel.app` ليس عنوان OAuth ولن يُفعّل عليه التفويض.
+
+الخطوة التي تتطلب المالك: بعد قبول تسجيل التطبيق في [بوابة cTrader](https://openapi.ctrader.com/apps)، يلزم ربط نطاق مستقل يملكه المالك وتثبيت عنوان العودة عليه، وإثبات التوقيع الثابت والرابط. عندها فقط تفتح نسخة Preview الموافقة الرسمية بصلاحية `accounts` ويختار المالك حسابًا تجريبيًا. لا تُرسل كلمات مرور أو أسرار عبر المحادثة.

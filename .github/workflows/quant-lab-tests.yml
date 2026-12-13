@@ -59,6 +59,8 @@ jobs:
             test: test_performance.py
           - profile: portfolio
             test: test_portfolio_research.py
+          - profile: warehouse
+            test: test_historical_exchange.py
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

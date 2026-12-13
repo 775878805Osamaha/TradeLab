@@ -106,8 +106,9 @@ final class PreviewDeepCoverage {
     // requested calendar start is rounded up to its first admitted candle.
     final stride = interval.inMilliseconds;
     final mod = start.difference(firstUtc).inMilliseconds % stride;
-    final snapped =
-        mod == 0 ? start : start.add(Duration(milliseconds: stride - mod));
+    final snapped = mod == 0
+        ? start
+        : start.add(Duration(milliseconds: stride - mod));
     return (start: snapped, end: end);
   }
 }
@@ -140,11 +141,27 @@ final class PreviewDeepReceipt {
     required this.window,
     required this.processed,
     required this.sha256,
+    this.broker,
   });
 
+  final PreviewDeepBrokerSummary? broker;
   final PreviewDeepWindow window;
   final int processed;
   final String sha256;
+}
+
+final class PreviewDeepBrokerSummary {
+  const PreviewDeepBrokerSummary({
+    required this.fills,
+    required this.closedTrades,
+    required this.equity,
+    required this.netProfit,
+    required this.openProfit,
+    required this.maxDrawdown,
+  });
+
+  final int fills, closedTrades;
+  final String equity, netProfit, openProfit, maxDrawdown;
 }
 
 final class PreviewDeepCancellation {
@@ -167,34 +184,41 @@ abstract interface class PreviewDeepDriver {
   });
 }
 
+typedef PreviewDeepDriverDiscovery = Future<PreviewDeepDriver?> Function(
+  PreviewDeepCancellation cancellation,
+);
+
 Future<void> showPreviewDeepBacktest(
   BuildContext context, {
   PreviewDeepDriver? driver,
+  PreviewDeepDriverDiscovery? discoverDriver,
   String? strategyTitle,
   ValueChanged<PreviewDeepReceipt>? onVerified,
-}) =>
-    Navigator.of(context).push<void>(
-      PageRouteBuilder<void>(
-        fullscreenDialog: true,
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, __, ___) => PreviewDeepBacktest(
-          driver: driver,
-          strategyTitle: strategyTitle,
-          onVerified: onVerified,
-        ),
-      ),
-    );
+}) => Navigator.of(context).push<void>(
+  PageRouteBuilder<void>(
+    fullscreenDialog: true,
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (_, __, ___) => PreviewDeepBacktest(
+      driver: driver,
+      discoverDriver: discoverDriver,
+      strategyTitle: strategyTitle,
+      onVerified: onVerified,
+    ),
+  ),
+);
 
 class PreviewDeepBacktest extends StatefulWidget {
   const PreviewDeepBacktest({
     super.key,
     this.driver,
+    this.discoverDriver,
     this.strategyTitle,
     this.onVerified,
   });
 
   final PreviewDeepDriver? driver;
+  final PreviewDeepDriverDiscovery? discoverDriver;
   final String? strategyTitle;
   final ValueChanged<PreviewDeepReceipt>? onVerified;
 
@@ -220,12 +244,46 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   _Run _state = _Run.idle;
   int _processed = 0, _target = 0, _epoch = 0;
   PreviewDeepCancellation? _cancellation;
+  PreviewDeepCancellation? _mount;
+  PreviewDeepDriver? _mountedDriver;
+  PreviewDeepReceipt? _receipt;
+  PreviewDeepDriver? get _driver => widget.driver ?? _mountedDriver;
   bool get _busy => _cancellation != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _discover();
+  }
+
+  void _discover() {
+    final discovery = widget.discoverDriver;
+    if (widget.driver != null || discovery == null) return;
+    final token = PreviewDeepCancellation();
+    _mount = token;
+    unawaited(() async {
+      PreviewDeepDriver? result;
+      try {
+        result = await discovery(token);
+      } on Object {
+        // A failed mount is never replaced with chart or synthetic rows.
+      }
+      if (!mounted || !identical(_mount, token) || token.requested) return;
+      setState(() {
+        _mountedDriver = result;
+        _mount = null;
+      });
+    }());
+  }
 
   @override
   void didUpdateWidget(covariant PreviewDeepBacktest oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.driver, widget.driver)) {
+    if (!identical(oldWidget.driver, widget.driver) ||
+        !identical(oldWidget.discoverDriver, widget.discoverDriver)) {
+      _mount?.cancel();
+      _mount = null;
+      _mountedDriver = null;
       _epoch++;
       if (_cancellation case final previous?) {
         previous.cancel();
@@ -233,6 +291,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
       } else {
         _reset();
       }
+      _discover();
     }
   }
 
@@ -240,6 +299,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   void dispose() {
     _epoch++;
     _cancellation?.cancel();
+    _mount?.cancel();
     _from.dispose();
     _until.dispose();
     super.dispose();
@@ -248,6 +308,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   void _reset() {
     _state = _Run.idle;
     _processed = _target = 0;
+    _receipt = null;
   }
 
   void _cancel() {
@@ -256,7 +317,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
   }
 
   Future<void> _run(PreviewDeepWindow window, int count) async {
-    final driver = widget.driver;
+    final driver = _driver;
     if (driver == null ||
         _busy ||
         driver.coverage.barsIn(window) != count ||
@@ -267,6 +328,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     final cancellation = PreviewDeepCancellation();
     setState(() {
       _state = _Run.running;
+      _receipt = null;
       _cancellation = cancellation;
       _processed = 0;
       _target = count;
@@ -329,6 +391,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     setState(() {
       _cancellation = null;
       _state = terminal;
+      _receipt = verified;
       if (verified != null) _processed = count;
     });
     if (verified != null) widget.onVerified?.call(verified);
@@ -340,7 +403,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     String l(String ar, String en) => previewLabel(context, ar, en);
     String iso(DateTime value) =>
         value.toIso8601String().replaceFirst('T', ' ');
-    final coverage = widget.driver?.coverage;
+    final coverage = _driver?.coverage;
     final requested = coverage?.forPeriod(
       _period,
       from: _from.text,
@@ -348,51 +411,55 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     );
     final count = requested == null ? null : coverage!.barsIn(requested);
     final admission = switch ((coverage, requested, count)) {
+      (null, _, _) when _mount != null => l(
+        'جارٍ فحص الأرشيف المحلي الموثّق…',
+        'Checking the verified local archive…',
+      ),
       (null, _, _) => l(
-          'لا يوجد أرشيف محلي موثّق ومحمّل. التشغيل غير متاح.',
-          'No verified local archive is mounted. Run is unavailable.',
-        ),
+        'لا يوجد أرشيف محلي موثّق ومحمّل. التشغيل غير متاح.',
+        'No verified local archive is mounted. Run is unavailable.',
+      ),
       (_, null, _) => l(
-          'أدخل تاريخين صحيحين بترتيب البداية ثم النهاية.',
-          'Enter two valid dates, with the start before the end.',
-        ),
+        'أدخل تاريخين صحيحين بترتيب البداية ثم النهاية.',
+        'Enter two valid dates, with the start before the end.',
+      ),
       (_, _, null) => l(
-          'الفترة خارج التغطية أو لا تتوافق مع فواصل الشموع.',
-          'The period is outside coverage or not aligned to the candle grid.',
-        ),
+        'الفترة خارج التغطية أو لا تتوافق مع فواصل الشموع.',
+        'The period is outside coverage or not aligned to the candle grid.',
+      ),
       (final mounted?, _, final bars?) when bars > mounted.maxRunBars => l(
-          'تتجاوز الفترة ميزانية التشغيل: ${mounted.maxRunBars} شمعة.',
-          'The period exceeds the run budget: ${mounted.maxRunBars} candles.',
-        ),
+        'تتجاوز الفترة ميزانية التشغيل: ${mounted.maxRunBars} شمعة.',
+        'The period exceeds the run budget: ${mounted.maxRunBars} candles.',
+      ),
       _ => null,
     };
     final status = switch (_state) {
       _Run.idle => null,
       _Run.running => l('تشغيل', 'Running'),
       _Run.cancelling => l(
-          'طلب الإلغاء؛ بانتظار المحرك',
-          'Cancellation requested; waiting for engine',
-        ),
+        'طلب الإلغاء؛ بانتظار المحرك',
+        'Cancellation requested; waiting for engine',
+      ),
       _Run.complete => l(
-          'اكتمل بقرينة متحققة',
-          'Completed with a verified receipt',
-        ),
+        'اكتمل بقرينة متحققة',
+        'Completed with a verified receipt',
+      ),
       _Run.cancelled => l(
-          'أُلغي التشغيل، ولم يُنشر تقرير',
-          'Canceled; no report published',
-        ),
+        'أُلغي التشغيل، ولم يُنشر تقرير',
+        'Canceled; no report published',
+      ),
       _Run.budget => l(
-          'توقّف عند حد الموارد، ولم يُنشر تقرير',
-          'Resource budget exceeded; no report published',
-        ),
+        'توقّف عند حد الموارد، ولم يُنشر تقرير',
+        'Resource budget exceeded; no report published',
+      ),
       _Run.coverage => l(
-          'فشلت تغطية البيانات، ولم يُنشر تقرير',
-          'Coverage rejected; no report published',
-        ),
+        'فشلت تغطية البيانات، ولم يُنشر تقرير',
+        'Coverage rejected; no report published',
+      ),
       _Run.failed => l(
-          'فشل التشغيل، ولم يُنشر تقرير',
-          'Run failed; no report published',
-        ),
+        'فشل التشغيل، ولم يُنشر تقرير',
+        'Run failed; no report published',
+      ),
     };
     return PopScope(
       canPop: !_busy,
@@ -431,12 +498,14 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         child: PreviewHeading(title: title),
                       ),
                     PreviewRow(
-                      title:
-                          l('تغطية الأرشيف الفعلية', 'Actual archive coverage'),
+                      title: l(
+                        'تغطية الأرشيف الفعلية',
+                        'Actual archive coverage',
+                      ),
                       subtitle: coverage == null
                           ? l('غير محمّل', 'Not mounted')
                           : '${coverage.symbol} · ${coverage.timeframe}\n'
-                              '${l('شموع مغلقة', 'Closed candles')}: ${coverage.candles}',
+                                '${l('شموع مغلقة', 'Closed candles')}: ${coverage.candles}',
                     ),
                     if (coverage != null)
                       _DateRange(
@@ -449,13 +518,13 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                     const SizedBox(height: 4),
                     LayoutBuilder(
                       builder: (context, size) {
-                        final scale =
-                            MediaQuery.textScalerOf(context).scale(13);
+                        final scale = MediaQuery.textScalerOf(context)
+                            .scale(13);
                         final columns = size.maxWidth < 240 || scale > 26
                             ? 1
                             : size.maxWidth < 320 || scale > 18
-                                ? 2
-                                : 3;
+                            ? 2
+                            : 3;
                         final width =
                             (size.maxWidth - (columns - 1) * 4) / columns;
                         return Wrap(
@@ -476,9 +545,9 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                                   onPressed: _busy
                                       ? null
                                       : () => setState(() {
-                                            _period = period;
-                                            _reset();
-                                          }),
+                                          _period = period;
+                                          _reset();
+                                        }),
                                 ),
                               ),
                           ],
@@ -541,6 +610,23 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                             '${l('المعالَج', 'Processed')}: $_processed / $_target',
                       ),
                     ],
+                    if (_receipt?.broker case final broker?) ...[
+                      PreviewHeading(
+                        title: l('نتائج المحاكاة', 'Simulation results'),
+                      ),
+                      for (final (label, value) in [
+                        (
+                          l('الصفقات المغلقة', 'Closed trades'),
+                          '${broker.closedTrades}',
+                        ),
+                        (l('التنفيذات', 'Fills'), '${broker.fills}'),
+                        (l('حقوق الحساب', 'Equity'), broker.equity),
+                        (l('صافي الربح', 'Net profit'), broker.netProfit),
+                        (l('الربح المفتوح', 'Open profit'), broker.openProfit),
+                        (l('أقصى تراجع', 'Max drawdown'), broker.maxDrawdown),
+                      ])
+                        PreviewRow(title: label, subtitle: value),
+                    ],
                   ],
                 ),
               ),
@@ -564,7 +650,8 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         label: l('تشغيل المحاكاة', 'Run simulation'),
                         showLabel: true,
                         icon: Icons.play_arrow,
-                        onPressed: admission == null &&
+                        onPressed:
+                            admission == null &&
                                 requested != null &&
                                 count != null
                             ? () => unawaited(_run(requested, count))
@@ -588,17 +675,21 @@ class _DateRange extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(start,
-                textDirection: TextDirection.ltr,
-                style: TextStyle(color: ink, fontSize: 12)),
-            Text(end,
-                textDirection: TextDirection.ltr,
-                style: TextStyle(color: ink, fontSize: 12)),
-          ],
+    padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          start,
+          textDirection: TextDirection.ltr,
+          style: TextStyle(color: ink, fontSize: 12),
         ),
-      );
+        Text(
+          end,
+          textDirection: TextDirection.ltr,
+          style: TextStyle(color: ink, fontSize: 12),
+        ),
+      ],
+    ),
+  );
 }

@@ -1,0 +1,268 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_deep_backtest_driver.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_deep_backtest.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
+
+final _pin = 'a' * 64;
+final _digest = 'b' * 64;
+const _first = 0, _end = 180000, _frame = 60000;
+const _scope = <String, Object?>{
+  'provider': 'binance',
+  'venue': 'spot',
+  'symbol': 'BTCUSDT',
+  'timeframe_ms': _frame,
+};
+const _source =
+    'strategy("probe")\nif barstate.isconfirmed\n    strategy.entry("long",strategy.long)';
+final _sourceSha = sha256.convert(utf8.encode(_source)).toString();
+final _script = PineWorkspaceScript(
+  id: 'probe',
+  title: 'Probe',
+  kind: PineLaneKind.strategy,
+  source: _source,
+);
+final _window = (
+  start: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+  end: DateTime.fromMillisecondsSinceEpoch(_end, isUtc: true),
+);
+Map<String, Object?> _ack(String field, Object payload) => {
+  'version': 1,
+  'ok': true,
+  'generation': 0,
+  'cursor': null,
+  'length': null,
+  'running': false,
+  field: payload,
+};
+Map<String, Object?> _coverage({String symbol = 'BTCUSDT', int max = 100000}) =>
+    _ack('coverage', {
+      ..._scope,
+      'symbol': symbol,
+      'first_open_ms': _first,
+      'end_ms': _end,
+      'rows': 3,
+      'max_run_bars': max,
+      'archive_sha256': _pin,
+    });
+Map<String, Object?> _receipt({
+  String? archiveSha,
+  String? sourceSha,
+  int processed = 3,
+}) => _ack('receipt', {
+  ..._scope,
+  'start_ms': _first,
+  'end_ms': _end,
+  'processed': processed,
+  'sha256': _digest,
+  'source_sha256': sourceSha ?? _sourceSha,
+  'input_sha256': _digest,
+  'market_sha256': _digest,
+  'archive_sha256': archiveSha ?? _pin,
+  'fills': 2,
+  'closed_trades': 1,
+  'final_equity': '100.02',
+  'final_net_profit': '0.01',
+  'final_open_profit': '0.01',
+  'max_drawdown': '0.12',
+});
+
+class _Worker implements PreviewDeepHistoryWorker {
+  _Worker({this.coverage, this.terminal, this.retirement});
+  final Map<String, Object?>? coverage;
+  final Future<Map<String, Object?>>? terminal;
+  final Completer<void>? retirement;
+  Map<String, Object?>? query;
+  String? submittedSource;
+  var disposals = 0;
+
+  @override
+  Future<Map<String, Object?>> deepBacktestCoverage(
+    Map<String, Object?> scope,
+  ) async {
+    query = scope;
+    return coverage ?? _coverage();
+  }
+
+  @override
+  Future<Map<String, Object?>> deepBacktestRun(
+    Map<String, Object?> scope, {
+    required String source,
+    required Map<String, Object?> inputs,
+  }) async {
+    query = scope;
+    submittedSource = source;
+    return terminal == null ? _receipt() : await terminal!;
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposals++;
+    await retirement?.future;
+  }
+}
+
+void main() {
+  test('real driver boundary binds mounted identity, scope, source and archive edition', () async {
+    final mount = _Worker(), run = _Worker();
+    var acquired = 0;
+    final driver = await Preview34DeepBacktestDriver.discover(
+      spotSymbol: 'BTCUSDT',
+      timeframeMs: _frame,
+      script: _script,
+      worker: () async => acquired++ == 0 ? mount : run,
+      cancellation: PreviewDeepCancellation(),
+      current: () => true,
+    );
+    expect(driver!.coverage.candles, 3);
+    expect(mount.query, _scope);
+    expect(mount.disposals, 1);
+    final progress = <int>[];
+    final report = await driver.run(
+      _window,
+      cancellation: PreviewDeepCancellation(),
+      onProcessed: progress.add,
+    );
+    expect(progress, [3]);
+    expect(run.disposals, 1);
+    expect(run.query, {..._scope, 'start_ms': _first, 'end_ms': _end});
+    expect(run.submittedSource, _source);
+    expect(report.sha256, _digest);
+    expect(report.broker!.closedTrades, 1);
+  });
+
+  test(
+    'unmounted, wrong identity, and widened budget are never admitted',
+    () async {
+      for (final context in [
+        _coverage(symbol: 'ETHUSDT'),
+        _coverage(max: 100001),
+        {
+          'version': 1,
+          'generation': 0,
+          'ok': false,
+          'cursor': null,
+          'error': {
+            'type': 'ContractError',
+            'message': 'trusted Android history is not mounted',
+          },
+        },
+      ]) {
+        final worker = _Worker(coverage: context);
+        expect(
+          await Preview34DeepBacktestDriver.discover(
+            spotSymbol: 'BTCUSDT',
+            timeframeMs: _frame,
+            script: _script,
+            worker: () async => worker,
+            cancellation: PreviewDeepCancellation(),
+            current: () => true,
+          ),
+          isNull,
+        );
+        expect(worker.disposals, 1);
+      }
+      expect(
+        await Preview34DeepBacktestDriver.discover(
+          spotSymbol: 'XAUUSD',
+          timeframeMs: _frame,
+          script: _script,
+          worker: () async =>
+              throw StateError('unsupported source may not reach worker'),
+          cancellation: PreviewDeepCancellation(),
+          current: () => true,
+        ),
+        isNull,
+      );
+    },
+  );
+
+  test('changed archive, changed private source, and partial result publish nothing', () async {
+    for (final result in [
+      _receipt(archiveSha: _digest),
+      _receipt(sourceSha: _digest),
+      _receipt(processed: 2),
+    ]) {
+      var calls = 0;
+      final run = _Worker(terminal: Future.value(result));
+      final driver = (await Preview34DeepBacktestDriver.discover(
+        spotSymbol: 'BTCUSDT',
+        timeframeMs: _frame,
+        script: _script,
+        worker: () async => calls++ == 0 ? _Worker() : run,
+        cancellation: PreviewDeepCancellation(),
+        current: () => true,
+      ))!;
+      final progress = <int>[];
+      await expectLater(
+        driver.run(
+          _window,
+          cancellation: PreviewDeepCancellation(),
+          onProcessed: progress.add,
+        ),
+        throwsA(
+          isA<PreviewDeepFailure>().having(
+            (e) => e.kind,
+            'kind',
+            PreviewDeepFailureKind.engine,
+          ),
+        ),
+      );
+      expect(progress, isEmpty);
+      expect(run.disposals, 1);
+    }
+  });
+
+  test('cancellation suppresses late success and holds worker lease through retirement', () async {
+    final terminal = Completer<Map<String, Object?>>();
+    final retirement = Completer<void>();
+    final run = _Worker(terminal: terminal.future, retirement: retirement);
+    final mount = _Worker();
+    var opened = 0;
+    final driver = (await Preview34DeepBacktestDriver.discover(
+      spotSymbol: 'BTCUSDT',
+      timeframeMs: _frame,
+      script: _script,
+      worker: () async => opened++ == 0 ? mount : run,
+      cancellation: PreviewDeepCancellation(),
+      current: () => true,
+    ))!;
+    final cancel = PreviewDeepCancellation();
+    final progress = <int>[];
+    final awaiting = driver.run(
+      _window,
+      cancellation: cancel,
+      onProcessed: progress.add,
+    );
+    final expectation = expectLater(
+      awaiting,
+      throwsA(
+        isA<PreviewDeepFailure>().having(
+          (e) => e.kind,
+          'kind',
+          PreviewDeepFailureKind.cancelled,
+        ),
+      ),
+    );
+    await Future<void>.delayed(Duration.zero);
+    cancel.cancel();
+    await Future<void>.delayed(Duration.zero);
+    expect(run.disposals, 1);
+    terminal.complete(_receipt());
+    await expectLater(
+      driver.run(
+        _window,
+        cancellation: PreviewDeepCancellation(),
+        onProcessed: (_) {},
+      ),
+      throwsA(isA<PreviewDeepFailure>()),
+    );
+    retirement.complete();
+    await expectation;
+    expect(progress, isEmpty);
+    expect(opened, 2);
+  });
+}

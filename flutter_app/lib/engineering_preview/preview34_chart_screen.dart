@@ -18,6 +18,7 @@ import 'preview34_closed_candles.dart' show Preview34ClosedCandles;
 import 'preview34_closed_bar_replay.dart';
 import 'preview34_history_window.dart';
 import 'preview34_history_jump.dart';
+import 'preview34_deep_replay.dart';
 import 'preview34_ctrader.dart';
 import 'preview34_strategy_results.dart';
 import 'preview34_broker_markers.dart';
@@ -66,6 +67,7 @@ class Preview34ChartScreen extends StatefulWidget {
     this.loadMarket,
     this.cTrader,
     this.loadOlderMarket,
+    this.openDeepReplay,
     this.openPine,
     this.editScript,
     this.importLocal,
@@ -80,6 +82,7 @@ class Preview34ChartScreen extends StatefulWidget {
   final PreviewMarketLoader? loadMarket;
   final Preview34CTrader? cTrader;
   final PreviewMarketHistoryLoader? loadOlderMarket;
+  final Preview34DeepReplayDriver Function(TradeSymbol, String)? openDeepReplay;
   final Future<Preview34PineSession> Function()? openPine;
   final PreviewStrategyEditor? editScript;
   final Future<PreviewFixture?> Function(PreviewPrivateStrategy)? importLocal;
@@ -121,6 +124,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   int _context = 0;
   int _calculation = 0;
   bool _fullSynthetic = false;
+  Preview34DeepReplayDriver? _deepReplay;
   bool _loading = false;
   _PreviewHistoryRequest? _historyRequest;
   bool get _loadingHistory => _historyRequest != null;
@@ -228,6 +232,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       mounted && widget.active && revision == _context;
 
   void _invalidate() {
+    _deepReplay = null;
     _calculation++;
     _calculating = false;
     _privatePreview = null;
@@ -1336,7 +1341,35 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       setState(() => _closeLine = line);
   }
 
+  bool get _canOpenDeepReplay =>
+      _replay == null &&
+      !_loadingHistory &&
+      !_loading &&
+      _privatePreview == null &&
+      _fixture?.script == null &&
+      (widget.loadMarket == null || widget.openDeepReplay != null) &&
+      _hasMarketHistory(_fixture) &&
+      preview34SupportsHistoryJump(_symbol, _interval);
+
+  void _openDeepReplay() {
+    if (!_canOpenDeepReplay) return;
+    final driver = widget.openDeepReplay?.call(_symbol, _interval) ??
+        Preview34BinanceDeepReplayDriver(
+          symbol: _symbol,
+          interval: _interval,
+          api: Preview34ClosedCandles(),
+          admittedAt: DateTime.now(),
+        );
+    setState(() {
+      _context++;
+      _api.cancel();
+      _invalidate();
+      _deepReplay = driver;
+    });
+  }
+
   Future<void> _chartActions() async {
+    final stamp = _context;
     final action = await showPreviewPanel<String>(
       context,
       previewLabel(context, 'أدوات الشارت', 'Chart actions'),
@@ -1367,6 +1400,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               title: previewLabel(panel, 'تحديث الشموع', 'Reload candles'),
               onTap: () => Navigator.pop(panel, 'refresh'),
             ),
+            if (_canOpenDeepReplay)
+              PreviewRow(
+                key: const Key('preview34-deep-replay-option'),
+                title: previewLabel(panel, 'Replay التاريخي', 'Historical Replay'),
+                subtitle: previewLabel(panel, 'شموع Binance مغلقة فقط', 'Closed Binance candles only'),
+                onTap: () => Navigator.pop(panel, 'deep_replay'),
+              ),
             if (PreviewFullReplayClient.enabled)
               PreviewRow(
                 key: const Key('preview34-full-context-option'),
@@ -1383,11 +1423,42 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       ),
     );
     if (!mounted || !widget.active) return;
-    if (action == 'results')
-      await showPreview34StrategyResults(context, _lanes);
+    if (action == 'results' && _current(stamp)) {
+      final session = _native;
+      final fixture = _fixture;
+      final requested = _symbol;
+      final minutes = preview34Timeframes[_interval];
+      final available = session is NativePreview34PineSession &&
+          fixture != null &&
+          fixture.script == null &&
+          requested.source == TradeSource.binance &&
+          minutes != null &&
+          _replay == null &&
+          !_fullSynthetic &&
+          _deepReplay == null;
+      await showPreview34StrategyResults(
+        context,
+        _lanes,
+        discoverDeepDriverFor: available
+            ? (script, cancellation) => session.discoverDeepBacktest(
+                  spotSymbol: requested.code,
+                  timeframeMs: minutes * 60000,
+                  script: script,
+                  cancellation: cancellation,
+                  current: () =>
+                      _current(stamp) &&
+                      identical(_native, session) &&
+                      _replay == null &&
+                      !_fullSynthetic &&
+                      _deepReplay == null,
+                )
+            : null,
+      );
+    }
     if (action == 'chart_type') await _chartType();
     if (action == 'refresh') await _selectSymbol(_symbol);
     if (action == 'advanced') await _advanced();
+    if (action == 'deep_replay' && _current(stamp)) _openDeepReplay();
     if (action == 'synthetic') {
       setState(() {
         _context++;
@@ -1908,6 +1979,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_deepReplay case final driver?) {
+      return Preview34DeepReplayPane(
+        driver: driver,
+        onExit: () {
+          setState(() => _deepReplay = null);
+          unawaited(_evaluate());
+        },
+      );
+    }
     if (_fullSynthetic) {
       return PreviewFullReplayPane(onExit: () {
         setState(() => _fullSynthetic = false);

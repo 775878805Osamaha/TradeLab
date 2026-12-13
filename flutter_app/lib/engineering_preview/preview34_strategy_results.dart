@@ -18,25 +18,30 @@ Future<void> showPreview34StrategyResults(
   BuildContext context,
   List<PineWorkspaceLane> lanes, {
   PreviewDeepDriver? Function(PineWorkspaceScript script)? deepDriverFor,
+  Future<PreviewDeepDriver?> Function(
+    PineWorkspaceScript script,
+    PreviewDeepCancellation cancellation,
+  )?
+  discoverDeepDriverFor,
   ValueChanged<PreviewDeepReceipt>? onDeepVerified,
-}) =>
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: false,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => FractionallySizedBox(
-        heightFactor: .88,
-        child: Preview34StrategyResults(
-          lanes: lanes,
-          deepDriverFor: deepDriverFor,
-          onDeepVerified: onDeepVerified,
-          onDismiss: () => Navigator.of(sheetContext).pop(),
-        ),
-      ),
-    );
+}) => showModalBottomSheet<void>(
+  context: context,
+  showDragHandle: false,
+  backgroundColor: Colors.transparent,
+  elevation: 0,
+  useSafeArea: true,
+  isScrollControlled: true,
+  builder: (sheetContext) => FractionallySizedBox(
+    heightFactor: .88,
+    child: Preview34StrategyResults(
+      lanes: lanes,
+      deepDriverFor: deepDriverFor,
+      discoverDeepDriverFor: discoverDeepDriverFor,
+      onDeepVerified: onDeepVerified,
+      onDismiss: () => Navigator.of(sheetContext).pop(),
+    ),
+  ),
+);
 
 class Preview34StrategyResults extends StatefulWidget {
   const Preview34StrategyResults({
@@ -44,11 +49,17 @@ class Preview34StrategyResults extends StatefulWidget {
     required this.lanes,
     this.onDismiss,
     this.deepDriverFor,
+    this.discoverDeepDriverFor,
     this.onDeepVerified,
   });
   final List<PineWorkspaceLane> lanes;
   final VoidCallback? onDismiss;
   final PreviewDeepDriver? Function(PineWorkspaceScript script)? deepDriverFor;
+  final Future<PreviewDeepDriver?> Function(
+    PineWorkspaceScript script,
+    PreviewDeepCancellation cancellation,
+  )?
+  discoverDeepDriverFor;
   final ValueChanged<PreviewDeepReceipt>? onDeepVerified;
 
   @override
@@ -205,13 +216,24 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
                     ),
                     PreviewAction(
                       key: const ValueKey('strategy-deep-backtest'),
-                      label: tr('الاختبار التاريخي الموسّع', 'Deep Backtesting'),
+                      label: tr(
+                        'الاختبار التاريخي الموسّع',
+                        'Deep Backtesting',
+                      ),
                       icon: Icons.history,
                       onPressed: () => showPreviewDeepBacktest(
                         context,
                         driver: selected == null
                             ? null
                             : widget.deepDriverFor?.call(selected.script),
+                        discoverDriver:
+                            selected == null ||
+                                widget.discoverDeepDriverFor == null
+                            ? null
+                            : (cancellation) => widget.discoverDeepDriverFor!(
+                                selected.script,
+                                cancellation,
+                              ),
                         strategyTitle: selected?.script.title,
                         onVerified: widget.onDeepVerified,
                       ),

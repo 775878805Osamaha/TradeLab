@@ -8,7 +8,8 @@ import json
 from pathlib import Path
 import sys
 
-from .binance_archive import INTERVAL_MS
+from .binance_archive import INTERVAL_MS, download_binance_archive
+from .binance_keepalive import download_binance_keepalive
 from .deep_replay import DeepReplayTimeline
 from .exchange import export_part, import_part
 from .jobs import backtest_indexed, sync_binance_archives
@@ -65,6 +66,8 @@ def main(argv=None):
     sync.add_argument("--first", required=True)
     sync.add_argument("--end-exclusive", required=True)
     sync.add_argument("--bucket", choices=("daily", "monthly"), default="monthly")
+    sync.add_argument("--keepalive", action="store_true",
+                      help="reuse one canonical HTTPS tunnel for checksum and ZIP (curl required)")
     navigate = command.add_parser("seek")
     navigate.add_argument("--through", required=True, type=_utc)
     runner = command.add_parser("backtest")
@@ -88,7 +91,8 @@ def main(argv=None):
         if args.command == "sync":
             payload = asdict(sync_binance_archives(
                 store, key, _periods(args.first, args.end_exclusive, args.bucket),
-                bucket=args.bucket))
+                bucket=args.bucket, downloader=(download_binance_keepalive if args.keepalive
+                                                else download_binance_archive)))
         elif args.command == "seek":
             newest = store.read_page(key, limit=1)
             covered = newest.rows[-1].end_ms if newest.rows else 0

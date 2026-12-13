@@ -72,6 +72,28 @@ final class Preview34ClosedCandles {
     TradeSymbol symbol,
     String interval, {
     int? beforeUtcMs,
+  }) =>
+      _load(symbol, interval, beforeUtcMs: beforeUtcMs);
+
+  /// Replay always pins endTime, including the latest confirmed boundary.
+  /// A local/provider rollover cannot advance the requested prefix.
+  Future<List<MarketBar>> loadReplayPageAt(
+    TradeSymbol symbol,
+    String interval,
+    int closeUtcMs,
+  ) =>
+      _load(
+        symbol,
+        interval,
+        beforeUtcMs: closeUtcMs,
+        allowEqualBoundary: true,
+      );
+
+  Future<List<MarketBar>> _load(
+    TradeSymbol symbol,
+    String interval, {
+    int? beforeUtcMs,
+    bool allowEqualBoundary = false,
   }) async {
     final minutes = preview34Timeframes[interval];
     if (symbol.source != TradeSource.binance ||
@@ -86,7 +108,8 @@ final class Preview34ClosedCandles {
     try {
       final duration = minutes * 60000;
       final result = await Future.any([
-        _readCurrentWindow(active, symbol, interval, duration, beforeUtcMs),
+        _readCurrentWindow(active, symbol, interval, duration, beforeUtcMs,
+            allowEqualBoundary),
         active.future.then<List<MarketBar>>(
           (_) => throw StateError('Preview candle request cancelled'),
         ),
@@ -109,6 +132,7 @@ final class Preview34ClosedCandles {
     String interval,
     int duration,
     int? beforeUtcMs,
+    bool allowEqualBoundary,
   ) async {
     // Pin the last known closed boundary at each request start. A valid
     // response for yesterday's horizon cannot become today's snapshot.
@@ -116,18 +140,20 @@ final class Preview34ClosedCandles {
     if (boundary <= 0) throw const FormatException('Candle clock invalid');
     if (beforeUtcMs != null &&
         (beforeUtcMs <= 0 ||
-            beforeUtcMs >= boundary ||
+            beforeUtcMs > boundary ||
+            (beforeUtcMs == boundary && !allowEqualBoundary) ||
             beforeUtcMs % duration != 0)) {
       throw const FormatException('Historical candle cutoff invalid');
     }
-    for (var attempt = 0; ; attempt++) {
+    for (var attempt = 0;; attempt++) {
       _requireCurrent(active);
       final request = http.AbortableRequest(
         'GET',
         Uri.https('api.binance.com', '/api/v3/klines', {
           'symbol': symbol.code,
           'interval': interval == '1D' ? '1d' : interval,
-          'limit': '${beforeUtcMs == null ? preview34ClosedCandleLimit : preview34HistoryPageSize}',
+          'limit':
+              '${beforeUtcMs == null ? preview34ClosedCandleLimit : preview34HistoryPageSize}',
           'endTime': '${(beforeUtcMs ?? boundary) - 1}',
         }),
         abortTrigger: active.future,
@@ -142,7 +168,8 @@ final class Preview34ClosedCandles {
         // rules. The outer deadline and cancellation cover both attempts.
         // Network errors, ordinary stale caches, and provider failures never
         // enter this path.
-        if (attempt != 0 || rollover.boundary != boundary + duration ||
+        if (attempt != 0 ||
+            rollover.boundary != boundary + duration ||
             _boundary(duration) != rollover.boundary) {
           rethrow;
         }
@@ -195,7 +222,8 @@ final class Preview34ClosedCandles {
       await stream.listen(null).cancel();
       final current = _boundary(duration);
       if (current == boundary + duration &&
-          providerTime >= current && providerTime - current < duration) {
+          providerTime >= current &&
+          providerTime - current < duration) {
         throw _ClosedWindowAdvanced(current);
       }
       throw const FormatException('No matching provider clock witness');
@@ -230,7 +258,9 @@ final class Preview34ClosedCandles {
       jsonDecode(utf8.decode(bytes)),
       duration,
       beforeUtcMs ?? boundary,
-      beforeUtcMs == null ? preview34ClosedCandleLimit : preview34HistoryPageSize,
+      beforeUtcMs == null
+          ? preview34ClosedCandleLimit
+          : preview34HistoryPageSize,
     );
   }
 

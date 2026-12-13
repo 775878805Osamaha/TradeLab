@@ -123,6 +123,11 @@ def binary(prefix, products, android, repo, *, full_replay=False):
         )
         for module in ("full_context_ipc.py", "full_context_android.py", "full_context_synthetic.py"):
             mapping["modules/replay_lab/" + module] = (q / "replay_lab" / module).read_bytes()
+        # Read-only sealed history uses hashlib/HMAC/zlib, not the excluded
+        # upstream Android SQLite binary. Source only: no database, secret,
+        # archive, strategy fixture, or owner provisioning is embedded.
+        for module in ("__init__.py", "schema.py", "sealed.py", "backtest.py", "preview.py"):
+            mapping["modules/history_engine/" + module] = (q / "history_engine" / module).read_bytes()
     for path in sorted(q.glob("pine_*.py")):
         if not any(label in path.name for label in ("acceptance", "native_sources")) and path.is_file():
             mapping["modules/" + path.name] = path.read_bytes()

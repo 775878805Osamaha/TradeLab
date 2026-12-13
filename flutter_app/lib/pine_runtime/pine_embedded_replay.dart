@@ -147,6 +147,24 @@ final class PineEmbeddedReplay
   Future<Map<String, Object?>> verifyIndex() async =>
       (await _submit('verify_index', const {})).reply;
 
+  /// The signed host selects any authenticated archive. No rows or file paths
+  /// are allowed in these operations. Neither creates a chart Replay session.
+  Future<Map<String, Object?>> deepBacktestCoverage(
+    Map<String, Object?> series,
+  ) async =>
+      (await _submit('deep_backtest_coverage', {'scope': series})).reply;
+
+  Future<Map<String, Object?>> deepBacktestRun(
+    Map<String, Object?> series, {
+    required String source,
+    required Map<String, Object?> inputs,
+  }) async =>
+      (await _submit('deep_backtest_run', {
+        'scope': series,
+        'source': source,
+        'inputs': inputs,
+      })).reply;
+
   @override
   Future<Map<String, Object?>> seek(int cursor) async =>
       (await _submit('seek', {'cursor': cursor})).reply;

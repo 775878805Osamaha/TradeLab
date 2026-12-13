@@ -1,0 +1,156 @@
+"""No archives or Android hardware: exercise the actual worker protocol and broker."""
+from contextlib import contextmanager
+from hashlib import sha256
+from tempfile import TemporaryDirectory
+from pathlib import Path
+import unittest
+from unittest.mock import patch
+
+from history_engine.backtest import BacktestScope, run_backtest
+from history_engine.preview import PreviewHistory
+from runtime_probe.contract import MAX_ROWS, to_wire
+from runtime_probe.android_preview_replay import PreviewReplayProtocol
+
+FRAME = 60_000
+IDENTITY = dict(provider="binance", venue="spot", symbol="BTCUSDT", timeframe_ms=FRAME)
+SOURCE = """//@version=6
+strategy("partition witness", process_orders_on_close=true)
+if bar_index % 17 == 0
+    strategy.entry("t", strategy.long)
+if bar_index % 17 == 5 or barstate.islast
+    strategy.close("t")
+plot(ta.ema(close, 9))
+"""
+PIN = sha256(b"test-only approved snapshot").hexdigest()
+
+
+def candles(count):
+    for i in range(count):
+        o = 100 + i % 37
+        yield (i*FRAME, (i+1)*FRAME, str(o), str(o+2), str(o-1), str(o+1), "3")
+
+
+class TestLease:
+    def __init__(self, count=620, *, bad=False, final_pin=True):
+        self.end_ms = count*FRAME
+        self.first_open_ms = 0
+        self.count = count
+        self.opens = 0
+        self.consumed = 0
+        self.closed = False
+        self.bad = bad
+        self.final_pin = final_pin
+
+    def iter_rows(self, start, end):
+        try:
+            for i, candle in enumerate(candles(self.count)):
+                if start <= candle[0] < end:
+                    self.consumed += 1
+                    if self.bad and i == 260:
+                        continue
+                    yield candle
+        finally:
+            self.closed = True
+
+    @contextmanager
+    def open(self, check):
+        self.opens += 1
+        check()
+        yield self
+        check()
+        if not self.final_pin:
+            raise ValueError("final archive pin diverged")
+
+
+class TestDeepBacktestProtocol(unittest.TestCase):
+    def protocol(self, lease=None, wall=120):
+        ctx = TemporaryDirectory()
+        self.addCleanup(ctx.cleanup)
+        provision = None if lease is None else PreviewHistory(
+            "BTCUSDT", FRAME, lease.end_ms, PIN, lease.open, "0.01", wall_budget_seconds=wall)
+        worker = PreviewReplayProtocol(ctx.name, history_provider=provision)
+        self.addCleanup(worker._preview_store.close)
+        return worker
+
+    def run_request(self, p, count=620, **top):
+        request = dict(version=1, generation=0, command="deep_backtest_run",
+                       scope=IDENTITY | {"start_ms": 0, "end_ms": count*FRAME}, source=SOURCE, inputs={}) | top
+        return p.handle(request)
+
+    def test_fails_without_mount_and_never_accepts_client_path(self):
+        response = self.run_request(self.protocol())
+        self.assertEqual(response["error"]["message"], "trusted Android history is not mounted")
+        lease = TestLease()
+        self.assertFalse(self.run_request(self.protocol(lease), path="/tmp/private.db")["ok"])
+        self.assertEqual(lease.opens, 0)
+
+    def test_coverage_returns_only_metadata_then_streams_same_state(self):
+        lease = TestLease()
+        p = self.protocol(lease)
+        coverage = p.handle(dict(version=1, generation=0, command="deep_backtest_coverage", scope=IDENTITY))
+        self.assertEqual(coverage["coverage"], IDENTITY | {"first_open_ms":0,"end_ms":620*FRAME,
+                                                                           "rows":620,"max_run_bars":MAX_ROWS,
+                                                                           "archive_sha256":PIN})
+        self.assertEqual(lease.consumed, 0)
+        expected = run_backtest(SOURCE, BacktestScope("binance","BTCUSDT",FRAME,0,620*FRAME,
+                                                     620*FRAME,MAX_ROWS,"0.01"), [tuple(candles(620))], inputs={})
+        got = self.run_request(p)
+        self.assertTrue(got["ok"], got)
+        self.assertEqual(got["receipt"]["sha256"], expected.strategy_sha256)
+        self.assertEqual(got["receipt"]["market_sha256"], expected.market_sha256)
+        self.assertEqual(got["receipt"]["final_equity"], to_wire(expected.final_equity))
+        self.assertEqual(got["receipt"]["closed_trades"], expected.closed_trades)
+        self.assertGreater(expected.closed_trades, 0)
+        self.assertEqual(lease.consumed, 620)
+        self.assertTrue(lease.closed)
+
+    def test_rejects_100001_before_opening_data_and_stale_generation(self):
+        lease = TestLease(MAX_ROWS+1)
+        p = self.protocol(lease)
+        self.assertIn("approved job bar budget", self.run_request(p, MAX_ROWS+1)["error"]["message"])
+        self.assertIn("stale", self.run_request(p, generation=1)["error"]["message"])
+        self.assertEqual(lease.opens,0)
+
+    def test_late_gap_and_final_reverification_never_publish_partial_receipt(self):
+        for lease in (TestLease(bad=True), TestLease(final_pin=False)):
+            result = self.run_request(self.protocol(lease))
+            self.assertFalse(result["ok"])
+            self.assertNotIn("receipt",result)
+            self.assertGreater(lease.consumed,256)
+            self.assertTrue(lease.closed)
+
+    def test_deadline_terminates_late_with_no_result(self):
+        lease = TestLease()
+        with patch("history_engine.preview.monotonic", side_effect=lambda: 2 if lease.consumed >= 256 else 0):
+            result = self.run_request(self.protocol(lease, wall=1))
+        self.assertFalse(result["ok"])
+        self.assertNotIn("receipt",result)
+        self.assertEqual(lease.consumed, 256)
+        self.assertTrue(lease.closed)
+
+    def test_real_sealed_provider_and_tampered_partition_fail_closed(self):
+        from history_engine.schema import SeriesKey
+        from history_engine.sealed import seal_rows
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "history.tlh"
+            key = SeriesKey("binance", "BTCUSDT", FRAME, "spot")
+            secret = b"a" * 32
+            approved = seal_rows(path, secret=secret, series=key, rows=candles(620),
+                                 source_receipt_sha256=PIN)
+            provision = PreviewHistory.from_sealed(path, secret=secret, series=key,
+                manifest_sha256=approved.manifest_sha256, closed_at_ms=620*FRAME, symbol_mintick="0.01")
+            ctx = TemporaryDirectory()
+            self.addCleanup(ctx.cleanup)
+            p = PreviewReplayProtocol(ctx.name, history_provider=provision)
+            self.addCleanup(p._preview_store.close)
+            result = self.run_request(p)
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(result["receipt"]["archive_sha256"], approved.manifest_sha256)
+            self.assertEqual(result["receipt"]["processed"], 620)
+            with path.open("r+b") as f:
+                initial = f.read(1)
+                f.seek(0)
+                f.write(bytes([initial[0]^1]))
+            bad = self.run_request(p)
+            self.assertFalse(bad["ok"])
+            self.assertNotIn("receipt", bad)

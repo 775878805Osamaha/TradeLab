@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
@@ -32,9 +33,11 @@ void main() {
     await tester.enterText(input, '2026-02-30');
     await tester.pump();
     expect(tester.widget<PreviewRow>(submit).onTap, isNull);
+    expect(find.text('This date or time is not valid.'), findsOneWidget);
     await tester.enterText(input, '2026-12-13 13:42');
     await tester.pump();
     expect(tester.widget<PreviewRow>(submit).onTap, isNull);
+    expect(find.text('This candle has not closed yet.'), findsOneWidget);
     await tester.enterText(input, '٢٠٢٦-١٢-١٣ ١٢:١٧');
     await tester.pump();
     expect(find.text('2026-12-13 12:15 UTC · 5m'), findsOneWidget);
@@ -42,6 +45,88 @@ void main() {
     await tester.pumpAndSettle();
     expect(selected?.openUtcMs,
         DateTime.utc(2026, 12, 13, 12, 15).millisecondsSinceEpoch);
+  });
+
+  testWidgets('UTC shortcuts preview exact closed boundaries before commit',
+      (tester) async {
+    Preview34HistoryTarget? selected;
+    await tester.binding.setSurfaceSize(const Size(320, 480));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: Material(
+      child: Builder(builder: (context) {
+        return TextButton(
+          child: const Text('Open history chooser'),
+          onPressed: () async => selected = await showPreview34HistoryJump(
+              context,
+              interval: '1D',
+              clock: clock),
+        );
+      }),
+    )));
+    await tester.tap(find.text('Open history chooser'));
+    await tester.pumpAndSettle();
+
+    final submit = find.byKey(const Key('preview34-history-date-submit'));
+    final preset = find.byKey(const Key('preview34-history-date-preset-0'));
+    await tester.tap(preset);
+    await tester.pumpAndSettle();
+    expect(selected, isNull, reason: 'presets never commit a history request');
+    expect(find.text('2026-12-12 00:00 UTC · 1D'), findsOneWidget);
+    expect(
+        tester
+            .widget<Text>(
+                find.byKey(const Key('preview34-history-date-closes')))
+            .data,
+        contains('2026-12-13 00:00 UTC'));
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(
+        selected?.openUtcMs, DateTime.utc(2026, 12, 12).millisecondsSinceEpoch);
+    expect(selected?.closeUtcMs,
+        DateTime.utc(2026, 12, 13).millisecondsSinceEpoch);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Arabic sheet keeps UTC field left-to-right and keyboard submits',
+      (tester) async {
+    Preview34HistoryTarget? selected;
+    await tester.pumpWidget(MaterialApp(
+      locale: const Locale('ar'),
+      supportedLocales: const [Locale('ar')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      home: Material(child: Builder(builder: (context) {
+        return TextButton(
+          child: const Text('فتح'),
+          onPressed: () async => selected = await showPreview34HistoryJump(
+              context,
+              interval: '5m',
+              clock: clock),
+        );
+      })),
+    ));
+    await tester.tap(find.text('فتح'));
+    await tester.pumpAndSettle();
+    expect(find.text('اختصارات التاريخ'), findsOneWidget);
+    final input = find.byKey(const Key('preview34-history-date-input'));
+    expect(tester.widget<TextField>(input).textDirection, TextDirection.ltr);
+    await tester.enterText(input, '٢٠٢٦-١٢-١٣ ١٢:١٧');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.go);
+    await tester.pumpAndSettle();
+    expect(selected?.closeUtcMs,
+        DateTime.utc(2026, 12, 13, 12, 20).millisecondsSinceEpoch);
+  });
+
+  test('UTC validation distinguishes invalid date, format and an open bar', () {
+    Preview34HistoryTarget? parse(String value, String interval) =>
+        Preview34HistoryTarget.parse(value, interval: interval, nowUtc: wall);
+    expect(parse('2026-02-30', '5m'), isNull);
+    expect(parse('2026-12-13 13:39', '5m')?.closeUtcMs,
+        DateTime.utc(2026, 12, 13, 13, 40).millisecondsSinceEpoch);
+    expect(parse('2026-12-13 13:40', '5m'), isNull);
+    expect(parse('۲۰۲۶-۱۲-۱۳T۱۳:۳۹', '5m')?.closeUtcMs,
+        DateTime.utc(2026, 12, 13, 13, 40).millisecondsSinceEpoch);
   });
 
   test('loaded matching closed prefix reuses exact rows, never later bars',

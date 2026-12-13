@@ -10,7 +10,7 @@ from runtime_probe.contract import MAX_ROWS
 
 from .backtest import BacktestScope, run_backtest
 from .binance_archive import BinanceArchiveKey, INTERVAL_MS, download_binance_archive
-from .store import Candle, SeriesKey, update_row_digest
+from .schema import Candle, SeriesKey, update_row_digest
 
 # Small transfer pages aren't an increase to the Preview or native limits.
 WRITE_BATCH = 256

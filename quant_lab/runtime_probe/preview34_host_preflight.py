@@ -92,6 +92,8 @@ def _expected_modules():
     sources = {f"modules/{name}": q / name for name in local_sources(q)}
     for name in ("replay_worker.py", "android_preview_replay.py"):
         sources[f"modules/runtime_probe/{name}"] = q / "runtime_probe" / name
+    for name in ("__init__.py", "schema.py", "sealed.py", "backtest.py", "preview.py"):
+        sources[f"modules/history_engine/{name}"] = q / "history_engine" / name
     for path in sorted(q.glob("pine_*.py")):
         if not any(label in path.name for label in ("acceptance", "native_sources")) and path.is_file():
             sources[f"modules/{path.name}"] = path

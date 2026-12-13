@@ -15,6 +15,8 @@ import '../pine_runtime/pine_models.dart';
 import '../pine_runtime/pine_runtime_service.dart';
 import '../pine_runtime/pine_workspace.dart';
 import 'preview34_closed_candles.dart';
+import 'preview34_deep_backtest_driver.dart';
+import 'preview_deep_backtest.dart';
 import 'preview_fixture.dart';
 import 'preview_operation_metrics.dart';
 import 'preview_replay_worker_lease.dart';
@@ -211,6 +213,32 @@ class NativePreview34PineSession implements Preview34PineSession {
   final PineRuntimeService _service;
   final PineWorkspaceStore _store;
   final PineWorkspaceManager _manager;
+  Future<_PreviewEmbeddedHistoryWorker>? _deepLease;
+  bool _closing = false;
+
+  Future<PreviewDeepHistoryWorker> _acquireDeepWorker() {
+    if (_closing || _deepLease != null) {
+      return Future.error(StateError('Preview history worker already owned'));
+    }
+    late final Future<_PreviewEmbeddedHistoryWorker> pending;
+    void release() {
+      if (identical(_deepLease, pending)) _deepLease = null;
+    }
+    pending = _startReplayWorker().then(
+      (worker) => _PreviewEmbeddedHistoryWorker(worker, release),
+      onError: (Object error, StackTrace trace) {
+        release();
+        Error.throwWithStackTrace(error, trace);
+      },
+    );
+    _deepLease = pending;
+    return pending;
+  }
+
+  Future<void> _retireDeepWorker() async {
+    final pending = _deepLease;
+    if (pending != null) await (await pending).dispose();
+  }
 
   static Future<PreviewFixture?> importLocal(
     PreviewPrivateStrategy strategy,
@@ -299,6 +327,25 @@ class NativePreview34PineSession implements Preview34PineSession {
   Future<Map<String, Object?>> _replayInput(PreviewFixture fixture) =>
       Isolate.run(() => preparePreview34ReplaySeries(fixture));
 
+  Future<PreviewDeepDriver?> discoverDeepBacktest({
+    required String spotSymbol,
+    required int timeframeMs,
+    required PineWorkspaceScript script,
+    required PreviewDeepCancellation cancellation,
+    required bool Function() current,
+  }) async {
+    // The Linux SDK worker intentionally has no implicit archive authority.
+    if (!Platform.isAndroid || _closing) return null;
+    return Preview34DeepBacktestDriver.discover(
+      spotSymbol: spotSymbol,
+      timeframeMs: timeframeMs,
+      script: script,
+      worker: _acquireDeepWorker,
+      cancellation: cancellation,
+      current: () => !_closing && current(),
+    );
+  }
+
   Future<PineEmbeddedReplay> _startReplayWorker() => PineEmbeddedReplay.start(
     bridgePath: _paths['bridge']!,
     pythonHome: _paths['python']!,
@@ -368,11 +415,50 @@ class NativePreview34PineSession implements Preview34PineSession {
   }
 
   @override
-  void invalidate() => _manager.invalidate();
+  void invalidate() {
+    _manager.invalidate();
+    // Invalidating a device/chart scope must also abort an archive lease.
+    // Keep the lease quarantined until ownership is actually released.
+    unawaited(_retireDeepWorker().then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    ));
+  }
 
   @override
   Future<void> close() async {
+    _closing = true;
     _manager.close();
-    await _service.close();
+    try {
+      await _retireDeepWorker();
+    } finally {
+      await _service.close();
+    }
+  }
+}
+
+final class _PreviewEmbeddedHistoryWorker implements PreviewDeepHistoryWorker {
+  _PreviewEmbeddedHistoryWorker(this._worker, this._afterRelease);
+  final PineEmbeddedReplay _worker;
+  final void Function() _afterRelease;
+  Future<void>? _disposal;
+
+  @override
+  Future<Map<String, Object?>> deepBacktestCoverage(Map<String, Object?> series) =>
+      _worker.deepBacktestCoverage(series);
+
+  @override
+  Future<Map<String, Object?>> deepBacktestRun(
+    Map<String, Object?> series, {
+    required String source,
+    required Map<String, Object?> inputs,
+  }) => _worker.deepBacktestRun(series, source: source, inputs: inputs);
+
+  @override
+  Future<void> dispose() => _disposal ??= _dispose();
+
+  Future<void> _dispose() async {
+    await _worker.dispose();
+    _afterRelease();
   }
 }

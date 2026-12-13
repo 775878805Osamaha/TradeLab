@@ -9,14 +9,14 @@ from .replay_worker import ReplayProtocol
 
 
 class PreviewReplayProtocol(ReplayProtocol):
-    def __init__(self, directory):
+    def __init__(self, directory, *, history_provider=None):
         # At most 4096 closed chart rows in this UI; span is independent of
         # target selection and resource limits remain the established defaults.
         self._preview_store = None
         store = ReplayCheckpointSegmentStore(directory, segment_span=172,
                                              binary_payload=True, compact_binary_delta=True)
         self._preview_store = store
-        super().__init__(checkpoint_store=store)
+        super().__init__(checkpoint_store=store, history_provider=history_provider)
 
     def _open(self, req):
         rows = req["series"].get("rows") if type(req["series"]) is dict else None

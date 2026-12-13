@@ -2,6 +2,35 @@ import '../data/market_api.dart' show MarketBar;
 import '../data/tradelab_data.dart';
 import 'preview34_closed_candles.dart';
 
+enum Preview34HistoryInputIssue {
+  empty,
+  format,
+  calendar,
+  openOrFuture,
+  unsupported
+}
+
+/// The latest completed interval or the same UTC slot N days earlier.
+String? preview34HistoryPreset({
+  required String interval,
+  required DateTime nowUtc,
+  int daysAgo = 0,
+}) {
+  final minutes = preview34Timeframes[interval];
+  if (minutes == null || daysAgo < 0) return null;
+  final duration = minutes * 60000;
+  final boundary = nowUtc.millisecondsSinceEpoch ~/ duration * duration;
+  final open = boundary - duration - daysAgo * Duration.millisecondsPerDay;
+  if (open <= 0) return null;
+  return preview34HistoryUtcMinute(open);
+}
+
+String preview34HistoryUtcMinute(int epochMs) =>
+    DateTime.fromMillisecondsSinceEpoch(epochMs, isUtc: true)
+        .toIso8601String()
+        .substring(0, 16)
+        .replaceFirst('T', ' ');
+
 /// An explicit UTC selection on the Preview's fixed-interval Binance route.
 /// It never reaches Replay, uncovered markets, or an open candle.
 final class Preview34HistoryTarget {
@@ -19,9 +48,25 @@ final class Preview34HistoryTarget {
     String input, {
     required String interval,
     required DateTime nowUtc,
+  }) =>
+      validate(input, interval: interval, nowUtc: nowUtc).target;
+
+  static ({Preview34HistoryTarget? target, Preview34HistoryInputIssue? issue})
+      validate(
+    String input, {
+    required String interval,
+    required DateTime nowUtc,
   }) {
     final duration = (preview34Timeframes[interval] ?? 0) * 60000;
-    if (duration == 0 || input.length > 32) return null;
+    if (duration == 0) {
+      return (target: null, issue: Preview34HistoryInputIssue.unsupported);
+    }
+    if (input.isEmpty) {
+      return (target: null, issue: Preview34HistoryInputIssue.empty);
+    }
+    if (input.length > 32) {
+      return (target: null, issue: Preview34HistoryInputIssue.format);
+    }
     final ascii = input.trim().replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (m) {
       final code = m[0]!.codeUnitAt(0);
       return (code >= 0x6f0 ? code - 0x6f0 : code - 0x660).toString();
@@ -29,7 +74,9 @@ final class Preview34HistoryTarget {
     final parts = RegExp(
       r'^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?$',
     ).firstMatch(ascii);
-    if (parts == null) return null;
+    if (parts == null) {
+      return (target: null, issue: Preview34HistoryInputIssue.format);
+    }
     int number(int index) => int.parse(parts[index] ?? '0');
     final timestamp = DateTime.utc(
       number(1),
@@ -44,16 +91,25 @@ final class Preview34HistoryTarget {
         timestamp.month != number(2) ||
         timestamp.day != number(3) ||
         timestamp.hour != number(4) ||
-        timestamp.minute != number(5)) return null;
+        timestamp.minute != number(5)) {
+      return (target: null, issue: Preview34HistoryInputIssue.calendar);
+    }
     final requested = timestamp.millisecondsSinceEpoch;
-    if (requested <= 0) return null;
+    if (requested <= 0) {
+      return (target: null, issue: Preview34HistoryInputIssue.calendar);
+    }
     final open = requested ~/ duration * duration;
     final close = open + duration;
-    if (close > nowUtc.millisecondsSinceEpoch) return null;
-    return Preview34HistoryTarget._(
-      interval: interval,
-      openUtcMs: open,
-      closeUtcMs: close,
+    if (close > nowUtc.millisecondsSinceEpoch) {
+      return (target: null, issue: Preview34HistoryInputIssue.openOrFuture);
+    }
+    return (
+      target: Preview34HistoryTarget._(
+        interval: interval,
+        openUtcMs: open,
+        closeUtcMs: close,
+      ),
+      issue: null,
     );
   }
 }
