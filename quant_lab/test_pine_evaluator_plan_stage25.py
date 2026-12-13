@@ -90,3 +90,40 @@ plot(n)
         for clone in (_fork_engine(runtime), deepcopy(runtime)):
             self.assertEqual([value for _, value in clone.step(bar(1, close=11)).plots], [10])
         self.assertEqual(runtime.count, 1)
+
+    def test_native_call_dispatch_yields_to_local_receiver_in_both_versions(self):
+        for root, method, expected in (("ta", "sma", 42), ("math", "sum", 42)):
+            source = script(f"""type Shadow
+    int v
+method {method}(Shadow self, float ignored, int count) => self.v + count
+Shadow {root} = Shadow.new(40)
+plot({root}.{method}(close, 2))
+""")
+            for version in (5, 6):
+                with self.subTest(root=root, version=version):
+                    r = PineRuntime(source.replace("//@version=6", f"//@version={version}"))
+                    self.assertEqual(r.step(bar()).plots, (("Plot", expected),))
+                    self.assertEqual(r.ta, {})
+
+    def test_direct_ta_route_preserves_dynamic_length_and_implicit_source(self):
+        source = script("""n=bar_index % 2 + 2
+plot(ta.highest(n))
+plot(math.sum(close, 2))
+""")
+        for version in (5, 6):
+            r = PineRuntime(source.replace("//@version=6", f"//@version={version}"))
+            got = [r.step(bar(i, close=9+i, high=14+i)).plots for i in range(5)]
+            self.assertEqual(got, [
+                (("Plot", None), ("Plot", None)),
+                (("Plot", None), ("Plot", 19.0)),
+                (("Plot", 16), ("Plot", 21.0)),
+                (("Plot", 17), ("Plot", 23.0)),
+                (("Plot", 18), ("Plot", 25.0)),
+            ])
+
+    def test_direct_ta_error_keeps_prior_transaction_uncommitted(self):
+        runtime = PineRuntime(script("plot(ta.sma(close, 0))"))
+        with self.assertRaisesRegex(PineError, r"3:6: invalid or unsupported TA lookback"):
+            runtime.step(bar())
+        self.assertEqual(runtime.count, 0)
+        self.assertEqual(runtime.ta, {})

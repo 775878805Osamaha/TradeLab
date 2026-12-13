@@ -284,6 +284,98 @@ void main() {
     expect(states.last.recoveryMs, isNotNull);
   });
 
+  test('stalled snapshot has one hard deadline and late success is fenced',
+      () async {
+    final held = Completer<List<MarketBar>>();
+    final stale = Completer<void>();
+    final firstJoin = Completer<void>();
+    final socket = _Socket();
+    final states = <Preview34LiveState>[];
+    var loads = 0, aborts = 0, opens = 0;
+    final feed = Preview34LiveCandles(
+      pair: _pair,
+      loadSnapshot: () => ++loads == 1 ? held.future : Future.value([_bar(_open)]),
+      cancelSnapshot: () => aborts++,
+      openSocket: (_) async {
+        opens++;
+        return socket;
+      },
+      report: (state) {
+        states.add(state);
+        if (state.status == Preview34LiveStatus.stale && !stale.isCompleted) {
+          stale.complete();
+        }
+        if (state.status == Preview34LiveStatus.awaitingTick &&
+            !firstJoin.isCompleted) {
+          firstJoin.complete();
+        }
+      },
+      joinDeadline: const Duration(milliseconds: 35),
+      retry: const Duration(milliseconds: 1),
+    );
+    addTearDown(() {
+      feed.stop();
+      unawaited(socket.stream.close());
+    });
+    feed.start();
+    await stale.future.timeout(const Duration(seconds: 1));
+    expect(aborts, 1);
+    await firstJoin.future.timeout(const Duration(seconds: 1));
+    expect(loads, 2);
+    expect(opens, 1);
+    final statesBeforeLate = states.length;
+    held.complete([_bar(_open - 60000)]);
+    await Future<void>.delayed(Duration.zero);
+    expect(states.length, statesBeforeLate);
+    expect(states.last.closed!.single.timestamp, _open);
+    expect(states.last.quote, isNull);
+  });
+
+  test('stalled socket cannot publish after retry and is closed when it arrives',
+      () async {
+    final held = Completer<Preview34LiveSocket>();
+    final abandoned = _Socket(), current = _Socket();
+    final joined = Completer<void>();
+    final states = <Preview34LiveState>[];
+    var loads = 0, opens = 0, aborts = 0;
+    final feed = Preview34LiveCandles(
+      pair: _pair,
+      loadSnapshot: () async {
+        loads++;
+        return [_bar(_open)];
+      },
+      cancelSnapshot: () => aborts++,
+      openSocket: (_) => ++opens == 1 ? held.future : Future.value(current),
+      report: (state) {
+        states.add(state);
+        if (state.status == Preview34LiveStatus.awaitingTick &&
+            !joined.isCompleted) {
+          joined.complete();
+        }
+      },
+      joinDeadline: const Duration(milliseconds: 35),
+      retry: const Duration(milliseconds: 1),
+    );
+    addTearDown(() {
+      feed.stop();
+      unawaited(abandoned.stream.close());
+      unawaited(current.stream.close());
+    });
+    feed.start();
+    await joined.future.timeout(const Duration(seconds: 1));
+    expect(aborts, 1);
+    expect(loads, 2);
+    expect(opens, 2);
+    expect(states.where((s) => s.status == Preview34LiveStatus.stale), hasLength(1));
+    final statesBeforeLate = states.length;
+    held.complete(abandoned);
+    await Future<void>.delayed(Duration.zero);
+    expect(abandoned.closed, isTrue);
+    expect(current.closed, isFalse);
+    expect(states.length, statesBeforeLate);
+    expect(states.last.quote, isNull);
+  });
+
   test('gap immediately clears quote, then reconnects against fresh snapshot',
       () async {
     final sockets = [_Socket(), _Socket()];

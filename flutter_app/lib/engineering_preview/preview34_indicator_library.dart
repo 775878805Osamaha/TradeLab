@@ -184,12 +184,38 @@ const preview34Indicators = [
       'vwap', 'VWAP', 'متوسط مرجح بالحجم', Preview34IndicatorCategory.volume),
 ];
 
+/// Owned full-height discovery route. Keeps a separately scrollable catalog
+/// usable when Android offers only a short viewport above the keyboard.
+Future<PineWorkspaceScript?> showPreviewIndicatorLibrary(
+  BuildContext context,
+  PineWorkspaceSnapshot workspace,
+) => Navigator.of(context).push<PineWorkspaceScript>(
+  PageRouteBuilder<PineWorkspaceScript>(
+    fullscreenDialog: true,
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (_, __, ___) =>
+        Preview34IndicatorLibrary(workspace: workspace, pinnedControls: true),
+  ),
+);
+
+final _arabicSearchMarks = RegExp(r'[\u0610-\u061a\u0640\u064b-\u065f\u0670]');
+final _arabicAlif = RegExp('[أإآٱ]');
+String _searchable(String input) => input
+    .toLowerCase()
+    .replaceAll(_arabicSearchMarks, '')
+    .replaceAll(_arabicAlif, 'ا')
+    .trim();
+
 class Preview34IndicatorLibrary extends StatefulWidget {
-  const Preview34IndicatorLibrary(
-      {super.key,
-      required this.workspace,
-      this.storage = const FlutterSecureStorage()});
+  const Preview34IndicatorLibrary({
+    super.key,
+    required this.workspace,
+    this.pinnedControls = false,
+    this.storage = const FlutterSecureStorage(),
+  });
   final PineWorkspaceSnapshot workspace;
+  final bool pinnedControls;
   final FlutterSecureStorage storage;
   static const favoritesKey = 'tradelab-preview34-indicator-favorites-v1';
 
@@ -245,19 +271,58 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
     final value = jsonEncode(_favorites.toList()..sort());
     _writes = _writes.then((_) async {
       try {
-        await widget.storage
-            .write(key: Preview34IndicatorLibrary.favoritesKey, value: value);
+        await widget.storage.write(
+          key: Preview34IndicatorLibrary.favoritesKey,
+          value: value,
+        );
       } on Object {
         // A setting write cannot alter indicator execution or the workspace.
       }
     });
   }
 
+  bool _opening = false;
+
   Future<void> _open(
-      Preview34Indicator item, PineWorkspaceScript? existing) async {
-    final result = await showPreviewPanel<PineWorkspaceScript>(
-        context, item.name, _IndicatorSettings(item: item, existing: existing));
-    if (mounted && result != null) Navigator.pop(context, result);
+    Preview34Indicator item,
+    PineWorkspaceScript? existing,
+  ) async {
+    if (_opening || ModalRoute.of(context)?.isCurrent != true) return;
+    _opening = true;
+    FocusManager.instance.primaryFocus?.unfocus();
+    try {
+      final result = await showPreviewPanel<PineWorkspaceScript>(
+        context,
+        item.name,
+        _IndicatorSettings(item: item, existing: existing),
+      );
+      if (mounted &&
+          result != null &&
+          ModalRoute.of(context)?.isCurrent == true) {
+        Navigator.pop(context, result);
+      }
+    } finally {
+      _opening = false;
+    }
+  }
+
+  bool _customized(Preview34Indicator item, PineWorkspaceScript? existing) =>
+      existing != null &&
+      (existing.source != item.source ||
+          existing.kind != PineLaneKind.indicator);
+
+  List<Preview34Indicator> _results(String raw) {
+    final words = _searchable(raw)
+        .split(RegExp(r'\s+'))
+        .where((x) => x.isNotEmpty);
+    return preview34Indicators
+        .where((item) {
+          final name = _searchable('${item.name} ${item.arabic}');
+          return (_category == null || item.category == _category) &&
+              (!_onlyFavorites || _favorites.contains(item.id)) &&
+              words.every(name.contains);
+        })
+        .toList(growable: false);
   }
 
   @override
@@ -265,104 +330,218 @@ class _Preview34IndicatorLibraryState extends State<Preview34IndicatorLibrary> {
     final p = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
     final current = {
-      for (final script in widget.workspace.scripts) script.id: script
+      for (final script in widget.workspace.scripts) script.id: script,
     };
-    final query = _query.trim().toLowerCase();
-    final visible = preview34Indicators.where((item) =>
-        (_category == null || item.category == _category) &&
-        (!_onlyFavorites || _favorites.contains(item.id)) &&
-        (item.name.toLowerCase().contains(query) ||
-            item.arabic.contains(query)));
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
-        child: PreviewSearch(
-          label: l('ابحث عن مؤشر', 'Search indicators'),
-          onChanged: (text) => setState(() => _query = text),
-        ),
+    final visible = _results(_query);
+    final search = Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 4),
+      child: PreviewSearch(
+        key: const Key('preview34-indicator-search'),
+        label: l('ابحث عن مؤشر', 'Search indicators'),
+        onChanged: (text) => setState(() => _query = text),
+        onSubmitted: (text) {
+          if (_searchable(text).isEmpty) return;
+          final results = _results(text);
+          if (results.length != 1) return;
+          final item = results.single;
+          final existing = current[item.workspaceId];
+          if (item.attachable && !_customized(item, existing)) {
+            unawaited(_open(item, existing));
+          }
+        },
       ),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [
+    );
+    final filters = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
           PreviewAction(
-              key: const Key('preview34-indicator-favorites'),
-              label: l('المفضلة', 'Favorites'),
-              showLabel: true,
-              icon: _onlyFavorites ? Icons.star : Icons.star_border,
-              selected: _onlyFavorites,
-              onPressed: _favoritesReady
-                  ? () => setState(() => _onlyFavorites = !_onlyFavorites)
-                  : null),
+            key: const Key('preview34-indicator-favorites'),
+            label: l('المفضلة', 'Favorites'),
+            showLabel: true,
+            icon: _onlyFavorites ? Icons.star : Icons.star_border,
+            selected: _onlyFavorites,
+            onPressed: _favoritesReady
+                ? () => setState(() => _onlyFavorites = !_onlyFavorites)
+                : null,
+          ),
           for (final category in <Preview34IndicatorCategory?>[
             null,
-            ...Preview34IndicatorCategory.values
+            ...Preview34IndicatorCategory.values,
           ])
             PreviewAction(
-                key: ValueKey(
-                    'preview34-indicator-category-${category?.name ?? "all"}'),
-                label: switch (category) {
-                  null => l('الكل', 'All'),
-                  Preview34IndicatorCategory.trend => l('الاتجاه', 'Trend'),
-                  Preview34IndicatorCategory.momentum => l('الزخم', 'Momentum'),
-                  Preview34IndicatorCategory.volatility =>
-                    l('التذبذب', 'Volatility'),
-                  Preview34IndicatorCategory.volume => l('الحجم', 'Volume'),
-                },
-                showLabel: true,
-                selected: _category == category,
-                onPressed: () => setState(() => _category = category)),
-        ]),
-      ),
-      Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-          child: Text(
-              l('تنفيذ محلي على الشموع المغلقة؛ مطابقة TradingView غير معتمدة.',
-                  'Local execution on closed candles; TradingView parity not qualified.'),
-              style: TextStyle(color: p.muted, fontSize: 11))),
-      if (visible.isEmpty)
-        PreviewRow(title: l('لا توجد مؤشرات مطابقة', 'No matching indicators')),
-      for (final item in visible)
-        Builder(builder: (row) {
-          final existing = current[item.workspaceId];
-          final customized = existing != null &&
-              (existing.source != item.source ||
-                  existing.kind != PineLaneKind.indicator);
-          final subtitle = !item.attachable
-              ? (item.panelOnly
-                  ? l('بانتظار لوحة بمقياس مستقل',
-                      'Needs a separate study pane')
-                  : l('مرساة الجلسة غير مؤهلة', 'Session anchor not qualified'))
-              : customized
-                  ? l('عُدّل الكود؛ افتحه من مكتبة السكربتات',
-                      'Source edited; open from the script workspace')
-                  : existing?.enabled == true
-                      ? l('مضاف إلى الشارت', 'On chart')
-                      : existing != null
-                          ? l('محفوظ · مخفي من الشارت', 'Saved · hidden on chart')
-                          : item.panelOnly
-                              ? l('لوحة بمقياس مستقل عن السعر',
-                                  'Independently scaled study pane')
-                              : l(item.arabic, 'Price overlay');
-          return PreviewRow(
-            key: ValueKey('preview34-indicator-${item.id}'),
-            title: item.name,
-            subtitle: subtitle,
-            onTap: item.attachable && !customized
-                ? () => unawaited(_open(item, existing))
-                : null,
-            trailing: PreviewAction(
-              key: ValueKey('preview34-favorite-${item.id}'),
-              icon:
-                  _favorites.contains(item.id) ? Icons.star : Icons.star_border,
-              selected: _favorites.contains(item.id),
-              label: _favorites.contains(item.id)
-                  ? l('إزالة من المفضلة', 'Unfavorite')
-                  : l('إضافة إلى المفضلة', 'Favorite'),
-              onPressed: _favoritesReady ? () => _toggle(item.id) : null,
+              key: ValueKey(
+                'preview34-indicator-category-${category?.name ?? "all"}',
+              ),
+              label: switch (category) {
+                null => l('الكل', 'All'),
+                Preview34IndicatorCategory.trend => l('الاتجاه', 'Trend'),
+                Preview34IndicatorCategory.momentum => l('الزخم', 'Momentum'),
+                Preview34IndicatorCategory.volatility => l(
+                  'التذبذب',
+                  'Volatility',
+                ),
+                Preview34IndicatorCategory.volume => l('الحجم', 'Volume'),
+              },
+              showLabel: true,
+              selected: _category == category,
+              onPressed: () => setState(() => _category = category),
             ),
-          );
-        }),
-    ]);
+        ],
+      ),
+    );
+    final disclosure = Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 8),
+      child: Text(
+        l(
+          'تنفيذ محلي على الشموع المغلقة؛ مطابقة TradingView غير معتمدة.',
+          'Local execution on closed candles; TradingView parity not qualified.',
+        ),
+        style: TextStyle(color: p.muted, fontSize: 11),
+      ),
+    );
+    Widget row(int index) {
+      if (visible.isEmpty) {
+        return PreviewRow(
+          title: l('لا توجد مؤشرات مطابقة', 'No matching indicators'),
+          subtitle: l(
+            'جرّب كلمة أخرى أو غيّر الفلتر.',
+            'Try another search or change the filter.',
+          ),
+          trailing: _category != null || _onlyFavorites
+              ? PreviewAction(
+                  label: l('إزالة الفلاتر', 'Clear filters'),
+                  icon: Icons.close,
+                  onPressed: () => setState(() {
+                    _category = null;
+                    _onlyFavorites = false;
+                  }),
+                )
+              : null,
+        );
+      }
+      final item = visible[index];
+      final existing = current[item.workspaceId];
+      final customized = _customized(item, existing);
+      final subtitle = !item.attachable
+          ? l('مرساة الجلسة غير مؤهلة', 'Session anchor not qualified')
+          : customized
+          ? l(
+              'عُدّل الكود؛ افتحه من مكتبة السكربتات',
+              'Source edited; open from the script workspace',
+            )
+          : existing?.enabled == true
+          ? l('مضاف إلى الشارت', 'On chart')
+          : existing != null
+          ? l('محفوظ · مخفي من الشارت', 'Saved · hidden on chart')
+          : item.panelOnly
+          ? l('لوحة بمقياس مستقل عن السعر', 'Independently scaled study pane')
+          : l(item.arabic, 'Price overlay');
+      final favorite = _favorites.contains(item.id);
+      return PreviewRow(
+        key: ValueKey('preview34-indicator-${item.id}'),
+        title: item.name,
+        subtitle: subtitle,
+        onTap: item.attachable && !customized
+            ? () => unawaited(_open(item, existing))
+            : null,
+        trailing: PreviewAction(
+          key: ValueKey('preview34-favorite-${item.id}'),
+          icon: favorite ? Icons.star : Icons.star_border,
+          selected: favorite,
+          label: favorite
+              ? l('إزالة من المفضلة', 'Unfavorite')
+              : l('إضافة إلى المفضلة', 'Favorite'),
+          onPressed: _favoritesReady ? () => _toggle(item.id) : null,
+        ),
+      );
+    }
+
+    final count = visible.isEmpty ? 1 : visible.length;
+    if (!widget.pinnedControls) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          search,
+          filters,
+          disclosure,
+          for (var i = 0; i < count; i++) row(i),
+        ],
+      );
+    }
+    return Scaffold(
+      backgroundColor: p.surface,
+      resizeToAvoidBottomInset: true,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, room) {
+            final roomy = room.maxHeight >= 310;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (room.maxHeight >= 160)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: p.line)),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start: 16,
+                            ),
+                            child: Semantics(
+                              header: true,
+                              child: Text(
+                                l('مكتبة المؤشرات', 'Indicator library'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: p.ink,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        PreviewAction(
+                          label: l('إغلاق', 'Close'),
+                          icon: Icons.close,
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                      ],
+                    ),
+                  ),
+                search,
+                if (room.maxHeight >= 200) filters,
+                if (roomy) disclosure,
+                if (room.maxHeight >= 245)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(16, 2, 16, 4),
+                    child: Text(
+                      l('${visible.length} نتيجة', '${visible.length} results'),
+                      key: const Key('preview34-indicator-results-count'),
+                      style: TextStyle(color: p.muted, fontSize: 11),
+                    ),
+                  ),
+                Expanded(
+                  child: ListView.builder(
+                    key: ValueKey((_query, _category, _onlyFavorites)),
+                    primary: false,
+                    padding: const EdgeInsets.only(bottom: 6),
+                    itemCount: count + (roomy ? 0 : 1),
+                    itemBuilder: (_, index) =>
+                        index == count ? disclosure : row(index),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
   }
 }
 
@@ -379,10 +558,17 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
   late final fields = {
     for (final spec in widget.item.inputs)
       spec.name: TextEditingController(
-          text:
-              (widget.existing?.inputs[spec.name] ?? spec.initial).toString()),
+        text: (widget.existing?.inputs[spec.name] ?? spec.initial).toString(),
+      ),
   };
-  bool _invalid = false;
+  final _invalidFields = <String>{};
+
+  void _reset() {
+    for (final spec in widget.item.inputs) {
+      fields[spec.name]!.text = spec.initial.toString();
+    }
+    setState(_invalidFields.clear);
+  }
 
   @override
   void dispose() {
@@ -392,17 +578,24 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
 
   void _submit() {
     final values = <String, num>{};
+    final invalid = <String>{};
     for (final spec in widget.item.inputs) {
       final value = spec.parse(fields[spec.name]!.text);
       if (value == null) {
-        setState(() => _invalid = true);
-        return;
+        invalid.add(spec.name);
+      } else {
+        values[spec.name] = value;
       }
-      values[spec.name] = value;
     }
-    Navigator.of(context).pop(
-      widget.item.bind(values, existing: widget.existing),
-    );
+    if (invalid.isNotEmpty) {
+      setState(() => _invalidFields
+        ..clear()
+        ..addAll(invalid));
+      return;
+    }
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    Navigator.of(context)
+        .pop(widget.item.bind(values, existing: widget.existing));
   }
 
   @override
@@ -411,33 +604,58 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
     final p = PreviewPalette.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        for (final spec in widget.item.inputs)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: TextField(
-              key: ValueKey('preview34-indicator-input-${spec.name}'),
-              controller: fields[spec.name],
-              keyboardType:
-                  TextInputType.numberWithOptions(decimal: !spec.integer),
-              textDirection: TextDirection.ltr,
-              maxLength: 8,
-              decoration: InputDecoration(
-                labelText: l(spec.arabic, spec.name),
-                counterText: '',
-                helperText: '${spec.min} – ${spec.max}',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final spec in widget.item.inputs)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: TextField(
+                key: ValueKey('preview34-indicator-input-${spec.name}'),
+                controller: fields[spec.name],
+                keyboardType: TextInputType.numberWithOptions(
+                  decimal: !spec.integer,
+                ),
+                textDirection: TextDirection.ltr,
+                maxLength: 8,
+                onChanged: (raw) {
+                  if (_invalidFields.contains(spec.name) && spec.parse(raw) != null) {
+                    setState(() => _invalidFields.remove(spec.name));
+                  }
+                },
+                decoration: InputDecoration(
+                  labelText: l(spec.arabic, spec.name),
+                  errorText: _invalidFields.contains(spec.name)
+                      ? l('خارج النطاق', 'Out of range')
+                      : null,
+                  counterText: '',
+                  helperText: '${spec.min} – ${spec.max}',
+                ),
               ),
             ),
-          ),
-        if (_invalid)
-          Semantics(
+          if (_invalidFields.isNotEmpty)
+            Semantics(
               liveRegion: true,
               child: Text(
-                l('أدخل قيمة ضمن النطاق المحدد.',
-                    'Enter a value within the shown range.'),
+                l(
+                  'أدخل قيمة ضمن النطاق المحدد.',
+                  'Enter a value within the shown range.',
+                ),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
-              )),
-        Align(
+              ),
+            ),
+          if (widget.item.inputs.isNotEmpty)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: PreviewAction(
+                key: const Key('preview34-indicator-reset'),
+                label: l('القيم الافتراضية', 'Reset defaults'),
+                showLabel: true,
+                icon: Icons.refresh,
+                onPressed: _reset,
+              ),
+            ),
+          Align(
             alignment: AlignmentDirectional.centerEnd,
             child: PreviewAction(
               key: const Key('preview34-indicator-add'),
@@ -450,10 +668,14 @@ class _IndicatorSettingsState extends State<_IndicatorSettings> {
               icon: Icons.add,
               selected: true,
               onPressed: _submit,
-            )),
-        Text(l('لا تُرسل الطلبات إلى وسيط.', 'No broker requests are sent.'),
-            style: TextStyle(color: p.muted, fontSize: 11)),
-      ]),
+            ),
+          ),
+          Text(
+            l('لا تُرسل الطلبات إلى وسيط.', 'No broker requests are sent.'),
+            style: TextStyle(color: p.muted, fontSize: 11),
+          ),
+        ],
+      ),
     );
   }
 }

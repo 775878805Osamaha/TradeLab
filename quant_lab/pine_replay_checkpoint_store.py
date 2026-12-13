@@ -196,16 +196,51 @@ class ReplayCheckpointStore:
         finally:
             os.close(fd)
 
+    @staticmethod
+    def _write_parts(fd, value, cancelled):
+        # Immutable pack fragments already have their canonical wire bytes.
+        # Fill one cancellation window without assembling the whole pack.
+        parts = tuple(memoryview(part) for part in value if part)
+        writev = getattr(os, "writev", None)
+        index = offset = 0
+        while index < len(parts):
+            check_cancelled(cancelled)
+            piece = parts[index][offset:offset + _BLOCK]
+            if writev is not None and len(piece) < _BLOCK and index + 1 < len(parts):
+                views = [piece]
+                size = len(piece)
+                for i in range(index + 1, min(index + 16, len(parts))):
+                    next_piece = parts[i][:_BLOCK - size]
+                    views.append(next_piece)
+                    size += len(next_piece)
+                    if size == _BLOCK:
+                        break
+                try:
+                    written = writev(fd, views)
+                except OSError as err:
+                    if err.errno != errno.ENOSYS:
+                        raise
+                    # Some Android Python builds do not expose writev in libc.
+                    # ENOSYS cannot have written data; retry the same window.
+                    writev = None
+                    continue
+            else:
+                size = len(piece)
+                written = os.write(fd, piece)
+            if not 0 < written <= size:
+                raise OSError(errno.EIO, "Replay checkpoint write did not make progress")
+            offset += written
+            while index < len(parts) and offset >= len(parts[index]):
+                offset -= len(parts[index])
+                index += 1
+
     def _write_atomic(self, name, value, cancelled):
         temporary = ".write." + secrets.token_hex(12)
         try:
             fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW, 0o600,
                          dir_fd=self._fd)
             try:
-                pos = 0
-                while pos < len(value):
-                    check_cancelled(cancelled)
-                    pos += os.write(fd, value[pos:pos + _BLOCK])
+                self._write_parts(fd, value if type(value) is tuple else (value,), cancelled)
                 os.fsync(fd)
             finally:
                 os.close(fd)

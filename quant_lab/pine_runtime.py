@@ -30,7 +30,9 @@ from pine_graph_index import indexed_object_graph
 from pine_object_journal import ObjectMutationJournal
 from pine_request_receipt import capture as capture_request
 from pine_feed_context import FeedIdentity, RequestContext, RequestObservation, raw_observation
-from pine_ta_extended import DYNAMIC_EXTREMA, make_ta_call
+from pine_ta import TA_NAMES
+from pine_ta_extended import DYNAMIC_EXTREMA, TA_EXTENDED_NAMES, make_ta_call
+from pine_ta_statistics import TA_STATISTICS_NAMES
 from pine_ta_stage12 import TA_STAGE12_NAMES, TAStage12Call
 from pine_series_ops import SERIES_TA_NAMES, SeriesCall, lagged_expression
 from pine_alerts import ALERT_FREQUENCIES, AlertIteration
@@ -40,6 +42,10 @@ from pine_collections import PineArray, PineCollectionError, ARRAY_FACTORIES, co
 
 
 
+_TA_DIRECT_NAMESPACE = dict.fromkeys(
+    ("ta." + name for name in TA_NAMES | TA_EXTENDED_NAMES | TA_STATISTICS_NAMES |
+     TA_STAGE12_NAMES | SERIES_TA_NAMES), "ta")
+_TA_DIRECT_NAMESPACE["math.sum"] = "math"
 _DRAWING_DISPATCH = DRAWING_OPERATIONS | TABLE_OPERATIONS | POINT_OPERATIONS | POINT_DRAWING_OPERATIONS
 _ASSIGNMENT_MODES = frozenset(("=", "var", "varip", "const", ":=", "+=", "-=", "*=", "/=", "%="))
 _HISTORY_TAGS = frozenset(("history", "dynamic_history"))
@@ -1095,6 +1101,27 @@ class PineRuntime:
                     closed=opened+width
             return opened if name=="time" else closed
 
+        def builtin_ta(e, t, v):
+            name = e.value
+            if name == "math.sum":
+                return ta_call(t, "sum", v)
+            fn = name[3:]
+            if fn == "atr" and len(v) == 1:
+                v = (bar.high,bar.low,bar.close,*v)
+            elif fn in {"highest","highestbars","lowest","lowestbars"} and len(v) == 1:
+                v = (bar.high if fn.startswith("highest") else bar.low,*v)
+            elif fn in {"pivothigh","pivotlow"} and len(v) == 2:
+                v = (bar.high if fn == "pivothigh" else bar.low,*v)
+            if fn in {"vwma","mfi"}:
+                v=(*v,bar.volume)
+            elif fn=="vwap":
+                v=(*v[:2],bar.volume,*v[2:])
+            if fn=="barssince":
+                v=(*v,self.count)
+            if fn in {"tr","supertrend","dmi"}:
+                v=(bar.high,bar.low,bar.close,*v)
+            return ta_call(t,fn,v,dynamic=fn in DYNAMIC_EXTREMA and e.args[-1].tag!="number")
+
         current_value = current.get
 
         def evaluate(e):
@@ -1216,6 +1243,14 @@ class PineRuntime:
                 if len(series) >= offset:
                     return series[-offset]
                 return False if not v5 and type(current[name]) is bool else None
+            if tag == "call":
+                # Skip the ordinary call dispatcher only when neither a user
+                # function nor a local receiver can take precedence. The same
+                # argument evaluation order and TA kernel handle both routes.
+                namespace = _TA_DIRECT_NAMESPACE.get(e.value)
+                if (namespace is not None and namespace not in current
+                        and ("function", e.value) not in self.functions):
+                    return builtin_ta(e, t, tuple(map(evaluate, e.args)))
             if tag=="call" and e.value in {"time","time_close"}:
                 try:
                     p,k=args_values(e.args,t)
@@ -1511,22 +1546,7 @@ class PineRuntime:
             if tag == "call" and name=="math.sum":
                 return ta_call(t,"sum",v)
             if tag == "call" and name.startswith("ta."):
-                fn = name[3:]
-                if fn == "atr" and len(v) == 1:
-                    v = (bar.high,bar.low,bar.close,*v)
-                elif fn in {"highest","highestbars","lowest","lowestbars"} and len(v) == 1:
-                    v = (bar.high if fn.startswith("highest") else bar.low,*v)
-                elif fn in {"pivothigh","pivotlow"} and len(v) == 2:
-                    v = (bar.high if fn == "pivothigh" else bar.low,*v)
-                if fn in {"vwma","mfi"}:
-                    v=(*v,bar.volume)
-                elif fn=="vwap":
-                    v=(*v[:2],bar.volume,*v[2:])
-                if fn=="barssince":
-                    v=(*v,self.count)
-                if fn in {"tr","supertrend","dmi"}:
-                    v=(bar.high,bar.low,bar.close,*v)
-                return ta_call(t,fn,v,dynamic=fn in DYNAMIC_EXTREMA and e.args[-1].tag!="number")
+                return builtin_ta(e, t, v)
             try:
                 if tag == "array_ctor":
                     if v and type(v[0]) is int and v[0] > 10000:

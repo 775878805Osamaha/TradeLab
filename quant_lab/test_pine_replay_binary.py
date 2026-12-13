@@ -135,7 +135,9 @@ class BinaryCheckpointTests(TestCase):
             st.put(r, 32, more)
             self.assertGreater(st.last_put["copied_bytes"], 32_000)
             self.assertEqual(st.get(r, 32), more)
-            with patch("pine_replay_checkpoint_store.os.write", side_effect=OSError(ENOSPC, "test")):
+            failure = OSError(ENOSPC, "test")
+            with (patch("pine_replay_checkpoint_store.os.write", side_effect=failure),
+                  patch("pine_replay_checkpoint_store.os.writev", side_effect=failure, create=True)):
                 with self.assertRaises(OSError):
                     st.put(r, 48, values)
             self.assertEqual(st.candidates(r, 100), (32, 16))

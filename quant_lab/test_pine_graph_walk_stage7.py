@@ -133,6 +133,40 @@ class GraphWalkTests(unittest.TestCase):
             "complete_census": False,
         })
 
+    def test_wide_worklist_preserves_alias_order_at_depth_boundary(self):
+        shared = PineObject("Node", {})
+        chain = shared
+        for _ in range(32):
+            chain = PineObject("Node", {"next": chain})
+        filler = [None] * 256
+        for tail in ([chain, shared], [shared, chain]):
+            array = PineArray("Node", [*filler, *tail], reference_type)
+            self.parity([array])
+        safe = PineArray("Node", [*filler, chain, shared], reference_type)
+        self.assertEqual(len(object_ids([safe])), 34)
+        too_deep_first = PineArray("Node", [*filler, shared, chain], reference_type)
+        with self.assertRaisesRegex(PineError, "depth 32"):
+            object_ids([too_deep_first])
+
+    def test_nested_wide_arrays_preserve_budget_rejection_prefix(self):
+        # A large array's cells are charged before any element; the order of
+        # child visits still determines the fail-fast receipt's counts.
+        root = PineObject("Node", {})
+        heavy = PineObject("Node", {"list": PineArray("int", [0] * 99_000)})
+        sibling = PineObject("Node", {"a": 1, "b": 2})
+        first = PineArray("Node", [None] * 600 + [heavy, sibling], reference_type)
+        second = PineArray("Node", [None] * 600 + [root], reference_type)
+        root.fields.update(first=first, second=second)
+        with self.assertRaises(PersistentGraphCellLimit) as raised:
+            object_ids([root])
+        self.assertEqual(raised.exception.receipt(), {
+            "dimension": "logical_cells",
+            "limit": 100_000,
+            "visited_cells_at_rejection": 100_208,
+            "visited_references_at_rejection": 6,
+            "complete_census": False,
+        })
+
     def test_matrix_map_drawing_chartpoint_and_shared_memos(self):
         point = PineChartPoint(100, 3, 12)
         line = PineDrawingRef("line", 7, object())

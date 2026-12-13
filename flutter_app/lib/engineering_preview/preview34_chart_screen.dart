@@ -412,11 +412,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (workspace == null || !widget.active || _saving ||
         _fixture?.script != null || _replay != null) return;
     final stamp = _context;
-    final selected = await showPreviewPanel<PineWorkspaceScript>(
-      context,
-      previewLabel(context, 'مكتبة المؤشرات', 'Indicator library'),
-      Preview34IndicatorLibrary(workspace: workspace),
-    );
+    final selected = await showPreviewIndicatorLibrary(context, workspace);
     if (selected == null || !_current(stamp) || !widget.active || _saving ||
         _fixture?.script != null || _replay != null) return;
     // An editor visit can retain the managed ID but change its source.

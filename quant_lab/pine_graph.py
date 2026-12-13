@@ -77,6 +77,11 @@ DEFAULT_PERSISTENT_CELLS = 100_000
 # script, remote request context, account setting, or statement budget.
 MAX_PERSISTENT_CELLS = 250_000
 _FLAT_ARRAY_TYPES = frozenset(("int", "float", "bool", "string", "color"))
+# A wide Pine array can own thousands of reference slots. Keep one
+# iterator over a shallow frontier snapshot at their common depth instead
+# of retaining a Python work tuple for every slot until its turn.
+_WIDE_FRONTIER = 256
+_FRONTIER_ITER = type(reversed([]))
 
 
 class PersistentGraphCellLimit(PineError):
@@ -152,14 +157,21 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
     pop = todo.pop
     cells = 0
     while todo:
-        value, depth = pop()
+        value, depth = item = pop()
+        klass = type(value)
+        if klass is _FRONTIER_ITER:
+            child = next(value, _MISSING)
+            if child is _MISSING:
+                continue
+            append(item)
+            value = child
+            klass = type(child)
         identity = id(value)
         if identity in seen:
             continue
         if depth > 32:
             raise PineError("persistent object graph exceeds depth 32")
         add(identity)
-        klass = type(value)
 
         if klass is PineObject or klass is PineChartPoint:
             fields = value.fields
@@ -194,10 +206,21 @@ def object_ids(values, *, cell_budget=DEFAULT_PERSISTENT_CELLS, stats=None):
             if cells > cell_budget:
                 raise PersistentGraphCellLimit(cell_budget, cells, len(seen))
             next_depth = depth + 1
-            for child in children:
-                known = known_reference(type(child))
-                if known or (known is None and reference(child)):
-                    append((child, next_depth))
+            if len(children) >= _WIDE_FRONTIER:
+                # Classify in the original forward order. Snapshot only
+                # references, preserving aliases and the same reverse visit
+                # order even if a host-defined subclass exposes custom views.
+                frontier = [child for child in children
+                            if (known := known_reference(type(child)))
+                            or (known is None and reference(child))]
+                if frontier:
+                    append((reversed(frontier), next_depth))
+                del frontier
+            else:
+                for child in children:
+                    known = known_reference(type(child))
+                    if known or (known is None and reference(child)):
+                        append((child, next_depth))
             continue
         elif klass is PineMap:
             children = value._pairs.values()

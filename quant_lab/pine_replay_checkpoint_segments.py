@@ -449,15 +449,18 @@ class ReplayCheckpointSegmentStore(ReplayCheckpointStore):
             indexed = _PACK.pack(_PACK_MAGIC, bytes.fromhex(provenance), bucket, self.segment_span, len(records))
             start = _PACK.size + len(records) * _ENTRY.size + _TAG
             pieces = []
-            for point, value in sorted(records.items()):
+            ordered = sorted(records.items())
+            for point, value in ordered:
                 pieces.append(_ENTRY.pack(point, start, len(value)))
                 start += len(value)
             indexed += b"".join(pieces)
             if start > self.max_file_bytes:
                 raise CheckpointError("packed checkpoint segment exceeds its size bound")
-            written = indexed + self._mac(indexed) + b"".join(records[point] for point in sorted(records))
+            # Emit the existing sealed records as fragments rather than
+            # allocating a second contiguous pack including every record.
+            written = (indexed + self._mac(indexed), *(value for _, value in ordered))
             victims = sorted((p for p in packs if p != fname), key=lambda p: (packs[p][1], p))
-            total = len(written) + sum(packs[p][0] for p in victims)
+            total = start + sum(packs[p][0] for p in victims)
             to_evict = []
             while total > self.max_bytes or len(victims) + 1 > self.max_entries:
                 if not victims:

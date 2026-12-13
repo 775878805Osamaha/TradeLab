@@ -38,6 +38,7 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
   int? _workerPssKib;
   bool? _diagnosticCopied;
   bool _copyPending = false;
+  bool _showWorkerTools = false;
 
   @override
   void initState() {
@@ -279,6 +280,18 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     );
   }
 
+  static const _maxCursor = 11481;
+
+  void _selectCursor(int target) {
+    if (_busy || _client == null) return;
+    final clamped = target.clamp(0, _maxCursor).toInt();
+    if (clamped == _cursor) return;
+    setState(() {
+      _cursor = clamped;
+      if (_frame?.cursor != clamped) _frame = null;
+    });
+  }
+
   Future<void> _seek(int generation) => _seekTo(generation, _cursor);
 
   Future<void> _seekTo(
@@ -401,14 +414,24 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final frame = _frame;
     final bookmark = _client?.bookmarkedCursor;
+    final palette = PreviewPalette.of(context);
+    final connectionNotice = _failed ||
+        _lost ||
+        _saveFailed ||
+        _cancelled ||
+        _client?.rejectedBookmark == true;
     return Column(
       key: const Key('preview34-full-context-pane'),
       children: [
         PreviewRow(
-          title: l('Replay الكامل · بيانات اصطناعية',
-              'Full Replay · synthetic data'),
-          subtitle: l('لا أسعار سوق أو استراتيجيات خاصة',
-              'No market quotes or private strategies'),
+          title: l(
+            'Replay الكامل · بيانات اصطناعية',
+            'Full Replay · synthetic data',
+          ),
+          subtitle: l(
+            'لا أسعار سوق أو استراتيجيات خاصة',
+            'No market quotes or private strategies',
+          ),
           onTap: null,
           trailing: PreviewAction(
             key: const Key('preview34-full-context-exit'),
@@ -419,13 +442,19 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
         ),
         if (_busy)
           LinearProgressIndicator(
-              value: _saved == 0 || _saved == 638 ? null : _saved / 638,
-              minHeight: 2),
+            value: _saved == 0 || _saved == 638 ? null : _saved / 638,
+            minHeight: 2,
+          ),
         Expanded(
           child: frame == null || frame.candles.isEmpty
               ? Center(
-                  child: Text(l('اختر موضعًا لعرض الشموع المكشوفة فقط',
-                      'Choose a position to see revealed candles only')))
+                  child: Text(
+                    l(
+                      'اختر موضعًا لعرض الشموع المكشوفة فقط',
+                      'Choose a position to see revealed candles only',
+                    ),
+                  ),
+                )
               : PineWorkspaceChart(
                   key: ValueKey(('synthetic', frame.cursor)),
                   lanes: const [],
@@ -438,81 +467,183 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
         if (frame?.plot case final value?)
           Text(l('المؤشر الاصطناعي: $value', 'Synthetic indicator: $value')),
         if (frame != null && frame.rejectedAnchors > 0)
-          Text(l('تم تجاوز نقطة فهرس غير سليمة',
-              'An invalid index anchor was skipped')),
+          Text(
+            l(
+              'تم تجاوز نقطة فهرس غير سليمة',
+              'An invalid index anchor was skipped',
+            ),
+          ),
         if (_client != null)
-          Text(_verified
-              ? l('فهرس موثّق: 638 / 638', 'Verified index: 638 / 638')
-              : l('نقاط محفوظة: $_saved / 638',
-                  'Saved anchors: $_saved / 638')),
+          Text(
+            _verified
+                ? l('فهرس موثّق: 638 / 638', 'Verified index: 638 / 638')
+                : l(
+                    'نقاط محفوظة: $_saved / 638',
+                    'Saved anchors: $_saved / 638',
+                  ),
+          ),
         if (_failed)
-          Text(l('تعذّرت العملية دون نشر بيانات غير موثّقة',
-              'Operation failed without publishing unverified data')),
+          Text(
+            l(
+              'تعذّرت العملية دون نشر بيانات غير موثّقة',
+              'Operation failed without publishing unverified data',
+            ),
+          ),
         if ((_failed || _lost) && _failureStage != null)
           Text(
             '${l('مرحلة التشخيص', 'Diagnostic stage')}: ${_failureStage!.name}',
             key: const Key('preview34-full-context-diagnostic-stage'),
           ),
-        if (_failed ||
-            _lost ||
-            _saveFailed ||
-            _cancelled ||
-            _client?.rejectedBookmark == true)
-          _copyDiagnosticAction(l),
+        if (connectionNotice) _copyDiagnosticAction(l),
         if (_diagnosticCopied case final copied?)
           Semantics(
             liveRegion: true,
-            child: Text(copied
-                ? l('تم نسخ تقرير Replay', 'Replay report copied')
-                : l('تعذّر نسخ التقرير', 'Could not copy the report')),
+            child: Text(
+              copied
+                  ? l('تم نسخ تقرير Replay', 'Replay report copied')
+                  : l('تعذّر نسخ التقرير', 'Could not copy the report'),
+            ),
           ),
         if (_cancelled)
-          Text(l('طُلب الإلغاء. لن تُعرض نتيجة هذا الطلب.',
-              'Cancel requested. This result will not be shown.')),
+          Text(
+            l(
+              'طُلب الإلغاء. لن تُعرض نتيجة هذا الطلب.',
+              'Cancel requested. This result will not be shown.',
+            ),
+          ),
         if (_lost)
-          Text(l('توقف العامل. أعد الاتصال لاستعادة موضع موثّق.',
-              'Worker stopped. Reconnect to restore a verified position.')),
+          Text(
+            l(
+              'توقف العامل. أعد الاتصال لاستعادة موضع موثّق.',
+              'Worker stopped. Reconnect to restore a verified position.',
+            ),
+          ),
         if (_client?.rejectedBookmark == true)
-          Text(l('تعذّر التحقق من موضع الجلسة السابق.',
-              'The previous position did not pass verification.')),
+          Text(
+            l(
+              'تعذّر التحقق من موضع الجلسة السابق.',
+              'The previous position did not pass verification.',
+            ),
+          ),
         if (_saveFailed)
-          Text(l('الموضع صالح للعرض، لكن تعذر حفظه.',
-              'Position is valid but was not saved.')),
-        if (_client?.canSampleWorkerPss == true)
+          Text(
+            l(
+              'الموضع صالح للعرض، لكن تعذر حفظه.',
+              'Position is valid but was not saved.',
+            ),
+          ),
+        if (_showWorkerTools && _client?.canSampleWorkerPss == true)
           PreviewAction(
             key: const Key('preview34-full-context-worker-pss'),
             label: l('قياس PSS للعامل مرة واحدة', 'Sample worker PSS once'),
             showLabel: true,
             onPressed: _pssPending ? null : () => unawaited(_sampleWorkerPss()),
           ),
-        if (_pssRequested)
+        if (_showWorkerTools && _pssRequested)
           Text(
             _pssPending
                 ? l('جارٍ قياس العامل…', 'Sampling worker…')
                 : _workerPssKib == null
                     ? l('قياس العامل غير متاح', 'Worker sample unavailable')
-                    : l('PSS للعامل: $_workerPssKib KiB (عينة واحدة)',
-                        'Worker PSS: $_workerPssKib KiB (one sample)'),
+                    : l(
+                        'PSS للعامل: $_workerPssKib KiB (عينة واحدة)',
+                        'Worker PSS: $_workerPssKib KiB (one sample)',
+                      ),
           ),
         if (_client != null)
-          Row(children: [
-            Expanded(
-                child: Slider(
-              key: const Key('preview34-full-context-position'),
-              min: 0,
-              max: 11481,
-              value: _cursor.toDouble(),
-              label: '$_cursor',
-              divisions: 11481,
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() {
-                        _cursor = value.round();
-                        if (_frame?.cursor != _cursor) _frame = null;
-                      }),
-            )),
-            Text(' $_cursor / 11481 '),
-          ]),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: palette.surface,
+              border: Border(top: BorderSide(color: palette.line)),
+            ),
+            child: Column(
+              key: const Key('preview34-full-context-transport'),
+              children: [
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      activeTrackColor: palette.accent,
+                      inactiveTrackColor: palette.line,
+                      thumbColor: palette.accent,
+                      trackHeight: 2,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 6,
+                        disabledThumbRadius: 5,
+                      ),
+                      tickMarkShape: SliderTickMarkShape.noTickMark,
+                      showValueIndicator: ShowValueIndicator.never,
+                    ),
+                    child: Slider(
+                      key: const Key('preview34-full-context-position'),
+                      min: 0,
+                      max: _maxCursor.toDouble(),
+                      value: _cursor.toDouble(),
+                      divisions: _maxCursor,
+                      semanticFormatterCallback: (value) => l(
+                        'الموضع ${value.round()}',
+                        'Position ${value.round()}',
+                      ),
+                      onChanged: _busy
+                          ? null
+                          : (value) => _selectCursor(value.round()),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 4),
+                  child: Row(
+                    children: [
+                      PreviewAction(
+                        key: const Key('preview34-full-context-prev'),
+                        label: l('الشمعة السابقة', 'Previous bar'),
+                        icon: Icons.remove,
+                        onPressed: _busy || _cursor == 0
+                            ? null
+                            : () => _selectCursor(_cursor - 1),
+                      ),
+                      PreviewAction(
+                        key: const Key('preview34-full-context-next'),
+                        label: l('الشمعة التالية', 'Next bar'),
+                        icon: Icons.add,
+                        onPressed: _busy || _cursor == _maxCursor
+                            ? null
+                            : () => _selectCursor(_cursor + 1),
+                      ),
+                      Expanded(
+                        child: Semantics(
+                          label: frame == null
+                              ? l('موضع غير معروض', 'Unrevealed position')
+                              : l('موضع موثّق', 'Verified position'),
+                          child: Text(
+                            '$_cursor / $_maxCursor',
+                            textDirection: TextDirection.ltr,
+                            textAlign: TextAlign.center,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      PreviewAction(
+                        key: const Key('preview34-full-context-seek'),
+                        label: l('انتقال', 'Seek'),
+                        showLabel: true,
+                        selected: !_busy,
+                        onPressed: _busy ? null : () => unawaited(_run(_seek)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (_request != null)
+          PreviewAction(
+            key: const Key('preview34-full-context-cancel'),
+            label: l('إلغاء العملية', 'Cancel operation'),
+            showLabel: true,
+            onPressed: _cancelled ? null : () => unawaited(_cancel()),
+          ),
         if (bookmark != null && frame == null)
           PreviewAction(
             key: const Key('preview34-full-context-resume'),
@@ -520,58 +651,61 @@ final class _PreviewFullReplayPaneState extends State<PreviewFullReplayPane> {
             showLabel: true,
             onPressed: _busy
                 ? null
-                : () => unawaited(_run((generation) =>
-                    _seekTo(generation, bookmark, resume: true))),
+                : () => unawaited(
+                      _run(
+                        (generation) =>
+                            _seekTo(generation, bookmark, resume: true),
+                      ),
+                    ),
           ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(children: [
-            if (_client == null && !_busy)
-              PreviewAction(
-                  key: const Key('preview34-full-context-connect'),
-                  label: l('اتصال بالعامل', 'Connect worker'),
-                  showLabel: true,
-                  onPressed: () => unawaited(_run(_connect))),
-            if (_client != null)
-              PreviewAction(
-                  key: const Key('preview34-full-context-prepare'),
-                  label: l('بناء أو استئناف الفهرس', 'Build or resume index'),
-                  showLabel: true,
-                  onPressed: _busy ? null : () => unawaited(_run(_prepare))),
-            if (_client != null)
-              PreviewAction(
-                  key: const Key('preview34-full-context-seek'),
-                  label: l('انتقال', 'Seek'),
-                  showLabel: true,
-                  onPressed: _busy ? null : () => unawaited(_run(_seek))),
-            if (_client?.canBookmark == true)
-              PreviewAction(
-                key: const Key('preview34-full-context-restart'),
-                label: l('إعادة تشغيل العامل', 'Restart worker'),
-                showLabel: true,
-                onPressed: _busy ? null : () => unawaited(_run(_restart)),
-              ),
-            if (_client != null)
-              PreviewAction(
-                key: const Key('preview34-full-context-release'),
-                label: l('إيقاف العامل', 'Release worker'),
-                showLabel: true,
-                onPressed: _busy ? null : () => unawaited(_run(_release)),
-              ),
-            if (!_failed &&
-                !_lost &&
-                !_saveFailed &&
-                !_cancelled &&
-                _client?.rejectedBookmark != true)
-              _copyDiagnosticAction(l),
-            if (_request != null)
-              PreviewAction(
-                  key: const Key('preview34-full-context-cancel'),
-                  label: l('إلغاء', 'Cancel'),
-                  showLabel: true,
-                  onPressed: _cancelled ? null : () => unawaited(_cancel())),
-          ]),
-        ),
+        if (_client != null)
+          PreviewAction(
+            key: const Key('preview34-full-context-worker-tools'),
+            label: _showWorkerTools
+                ? l('إخفاء أدوات العامل', 'Hide worker tools')
+                : l('أدوات العامل', 'Worker tools'),
+            showLabel: true,
+            selected: _showWorkerTools,
+            onPressed: () =>
+                setState(() => _showWorkerTools = !_showWorkerTools),
+          ),
+        if (_showWorkerTools || _client == null)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                if (_client == null && !_busy)
+                  PreviewAction(
+                    key: const Key('preview34-full-context-connect'),
+                    label: l('اتصال بالعامل', 'Connect worker'),
+                    showLabel: true,
+                    onPressed: () => unawaited(_run(_connect)),
+                  ),
+                if (_client != null)
+                  PreviewAction(
+                    key: const Key('preview34-full-context-prepare'),
+                    label: l('بناء أو استئناف الفهرس', 'Build or resume index'),
+                    showLabel: true,
+                    onPressed: _busy ? null : () => unawaited(_run(_prepare)),
+                  ),
+                if (_client?.canBookmark == true)
+                  PreviewAction(
+                    key: const Key('preview34-full-context-restart'),
+                    label: l('إعادة تشغيل العامل', 'Restart worker'),
+                    showLabel: true,
+                    onPressed: _busy ? null : () => unawaited(_run(_restart)),
+                  ),
+                if (_client != null)
+                  PreviewAction(
+                    key: const Key('preview34-full-context-release'),
+                    label: l('إيقاف العامل', 'Release worker'),
+                    showLabel: true,
+                    onPressed: _busy ? null : () => unawaited(_run(_release)),
+                  ),
+                if (!connectionNotice) _copyDiagnosticAction(l),
+              ],
+            ),
+          ),
       ],
     );
   }

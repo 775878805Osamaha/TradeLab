@@ -1,5 +1,6 @@
 import errno
 from contextlib import closing
+import os
 
 from pathlib import Path
 from random import Random
@@ -247,8 +248,9 @@ class PackedCheckpointTests(unittest.TestCase):
                     with self.assertRaisesRegex(CheckpointError, "differs"):
                         restarted.put(ROUTE, 16, base[:-1])
                     self.assertEqual(path.read_bytes(), damaged)
-                    with patch("pine_replay_checkpoint_store.os.write",
-                               side_effect=OSError(errno.ENOSPC, "injected ENOSPC")):
+                    failure = OSError(errno.ENOSPC, "injected ENOSPC")
+                    with (patch("pine_replay_checkpoint_store.os.write", side_effect=failure),
+                          patch("pine_replay_checkpoint_store.os.writev", side_effect=failure, create=True)):
                         with self.assertRaises(OSError) as error:
                             restarted.put(ROUTE, 16, base)
                         self.assertEqual(error.exception.errno, errno.ENOSPC)
@@ -322,8 +324,9 @@ class PackedCheckpointTests(unittest.TestCase):
             store.put(ROUTE, 1, {"cursor": 1})
             path, = Path(tmp).glob("*.tlp")
             before = path.read_bytes()
-            with patch("pine_replay_checkpoint_store.os.write",
-                       side_effect=OSError(errno.ENOSPC, "simulated disk full")):
+            failure = OSError(errno.ENOSPC, "simulated disk full")
+            with (patch("pine_replay_checkpoint_store.os.write", side_effect=failure),
+                  patch("pine_replay_checkpoint_store.os.writev", side_effect=failure, create=True)):
                 with self.assertRaises(OSError) as error:
                     store.put(ROUTE, 2, {"cursor": 2})
                 self.assertEqual(error.exception.errno, errno.ENOSPC)
@@ -338,6 +341,64 @@ class PackedCheckpointTests(unittest.TestCase):
             self.assertFalse(stage.exists())
             self.assertEqual(store.candidates(ROUTE, 10), (3, 1))
 
+
+    def test_fragmented_pack_keeps_exact_wire_bytes_across_short_writes_and_fallback(self):
+        from pine_replay_checkpoint_store import _BLOCK
+
+        rng = Random(46)
+        original = [rng.randrange(1_000_000_000) for _ in range(30_000)]
+        params = dict(segment_span=64, binary_payload=True, compact_binary_delta=True)
+        with (TemporaryDirectory() as a, TemporaryDirectory() as b,
+              ReplayCheckpointSegmentStore(a, **params) as ordinary,
+              ReplayCheckpointSegmentStore(b, **params) as short):
+            # Two stores use the same key so their whole sealed packs, not
+            # just the decoded state, can be compared directly.
+            short._key = ordinary._key
+            write = os.write
+            widths = []
+            def partial(fd, views):
+                widths.append(sum(len(view) for view in views))
+                return write(fd, views[0][:max(1, min(17_321, len(views[0])))])
+            full_record = []
+            for cursor in (4, 8, 32):
+                raw = original[:]
+                raw[3000] = cursor
+                full_record.append(raw)
+                ordinary.put(ROUTE, cursor, raw)
+                with patch("pine_replay_checkpoint_store.os.writev", side_effect=partial, create=True):
+                    short.put(ROUTE, cursor, raw)
+            first, = Path(a).glob("*.tlp")
+            second, = Path(b).glob("*.tlp")
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            self.assertTrue(widths)
+            self.assertLessEqual(max(widths), _BLOCK)
+            self.assertEqual(short.get(ROUTE, 32), full_record[-1])
+
+            next_state = original[:]
+            next_state[3000] = 48
+            ordinary.put(ROUTE, 48, next_state)
+            with patch("pine_replay_checkpoint_store.os.writev", create=True,
+                       side_effect=OSError(errno.ENOSYS, "writev unavailable")):
+                short.put(ROUTE, 48, next_state)
+            self.assertEqual(first.read_bytes(), second.read_bytes())
+            before = second.read_bytes()
+            with patch("pine_replay_checkpoint_store.os.writev", return_value=0, create=True):
+                with self.assertRaises(OSError) as raised:
+                    short.put(ROUTE, 52, next_state)
+            self.assertEqual(raised.exception.errno, errno.EIO)
+            self.assertEqual(second.read_bytes(), before)
+            self.assertFalse(list(Path(b).glob(".write.*")))
+            cancelled = False
+            def partial_then_cancel(fd, views):
+                nonlocal cancelled
+                cancelled = True
+                return write(fd, views[0][:1])
+            with patch("pine_replay_checkpoint_store.os.writev",
+                       side_effect=partial_then_cancel, create=True):
+                with self.assertRaises(CheckpointCancelled):
+                    short.put(ROUTE, 52, next_state, cancelled=lambda: cancelled)
+            self.assertEqual(second.read_bytes(), before)
+            self.assertFalse(list(Path(b).glob(".write.*")))
 
     def test_actual_killed_writer_reopens_last_committed_pack(self):
         child = """

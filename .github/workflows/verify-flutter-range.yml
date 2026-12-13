@@ -143,6 +143,69 @@ jobs:
           path: ${{ runner.temp }}/preview-toolbar-stage45/
           if-no-files-found: error
           retention-days: 14
+      - name: Render Replay transport before and after (headless Flutter)
+        env:
+          REPLAY_TRANSPORT_EVIDENCE: ${{ runner.temp }}/preview-replay-stage46
+        run: |
+          set -euo pipefail
+          baseline=6454467f23d56f1d8d049cd44ccb37e101f3b752
+          pane=lib/engineering_preview/preview34_full_replay_pane.dart
+          source_copy="$(mktemp)"
+          before_state="$(mktemp -d)"
+          after_state="$(mktemp -d)"
+          cp "$pane" "$source_copy"
+          trap 'cp "$source_copy" "$pane"; rm -rf -- "$source_copy" "$before_state" "$after_state"' EXIT
+          git fetch --no-tags --depth=1 origin "$baseline"
+          run_replay_capture() {
+            TRADELAB_STAGE46_REPLAY_BASELINE="$1" \
+            TRADELAB_STAGE46_REPLAY_RENDER="$REPLAY_TRANSPORT_EVIDENCE" \
+            flutter test --dart-define="TRADELAB_SYNTH_REPLAY_STATE=$2" \
+              --dart-define="TRADELAB_SYNTH_REPLAY_PYTHON=$(command -v python)" \
+              --dart-define="TRADELAB_SYNTH_REPLAY_QUANT_ROOT=$(realpath ../quant_lab)" \
+              --plain-name "isolated chart enters real stdio Replay and reveals a bounded prefix" \
+              test/preview34_full_replay_ipc_test.dart
+          }
+          run_replay_capture 0 "$after_state"
+          git show "$baseline:flutter_app/$pane" > "$pane"
+          run_replay_capture 1 "$before_state"
+          python tool/preview46_replay_pixel_diff.py "$REPLAY_TRANSPORT_EVIDENCE"
+          (cd "$REPLAY_TRANSPORT_EVIDENCE" && sha256sum replay-*.png pixels.json > SHA256SUMS)
+      - name: Publish Preview Replay evidence (synthetic Linux only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-replay-stage46
+          path: ${{ runner.temp }}/preview-replay-stage46/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Render bilingual indicator discovery before and after
+        env:
+          INDICATOR_DISCOVERY_EVIDENCE: ${{ runner.temp }}/preview-indicators-stage46
+        run: |
+          set -euo pipefail
+          baseline=6454467f23d56f1d8d049cd44ccb37e101f3b752
+          chart=lib/engineering_preview/preview34_chart_screen.dart
+          library=lib/engineering_preview/preview34_indicator_library.dart
+          saved=$(mktemp -d)
+          cp "$chart" "$saved/chart.dart"
+          cp "$library" "$saved/library.dart"
+          trap 'cp "$saved/chart.dart" "$chart"; cp "$saved/library.dart" "$library"; rm -rf "$saved"' EXIT
+          git fetch --no-tags --depth=1 origin "$baseline"
+          TRADELAB_STAGE46_INDICATOR_RENDER="$INDICATOR_DISCOVERY_EVIDENCE/after" \
+            flutter test test/preview34_indicator_discovery_evidence_test.dart test/preview34_indicator_library_test.dart
+          git show "$baseline:flutter_app/$chart" > "$chart"
+          git show "$baseline:flutter_app/$library" > "$library"
+          TRADELAB_STAGE46_EXPECT_BASELINE=1 \
+          TRADELAB_STAGE46_INDICATOR_RENDER="$INDICATOR_DISCOVERY_EVIDENCE/before" \
+            flutter test test/preview34_indicator_discovery_evidence_test.dart
+          python tool/preview46_indicator_pixel_diff.py "$INDICATOR_DISCOVERY_EVIDENCE"
+          (cd "$INDICATOR_DISCOVERY_EVIDENCE" && sha256sum before/*.png after/*.png ./*.png pixel-diff.json > SHA256SUMS)
+      - name: Publish Preview indicator evidence (synthetic Linux only)
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-indicators-stage46
+          path: ${{ runner.temp }}/preview-indicators-stage46/
+          if-no-files-found: error
+          retention-days: 14
       # The old drawing golden files were never committed. Reconstruct
       # them from the immutable PRE-upgrade main source in a separate
       # worktree, never from the PR under test. This checks regression

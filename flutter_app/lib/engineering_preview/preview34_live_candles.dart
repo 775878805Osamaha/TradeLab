@@ -94,8 +94,9 @@ final class _NativeLiveSocket implements Preview34LiveSocket {
 }
 
 Future<Preview34LiveSocket> openPreview34LiveSocket(
-  Preview34LivePair pair,
-) async {
+  Preview34LivePair pair, {
+  Future<void>? cancel,
+}) async {
   final client = HttpClient()
     ..connectionTimeout = const Duration(seconds: 3)
     ..idleTimeout = const Duration(seconds: 3);
@@ -109,15 +110,28 @@ Future<Preview34LiveSocket> openPreview34LiveSocket(
         client,
       ),
     );
-    var timedOut = false;
+    var retired = false;
     unawaited(upgrade.then<void>((socket) {
-      if (timedOut)
+      if (retired) {
         unawaited(socket.close().then<void>((_) {}, onError: (_) {}));
+      }
     }, onError: (_) {}));
-    final socket = await upgrade.timeout(
+    final waiting = cancel == null
+        ? upgrade
+        : Future.any<WebSocket>([
+            upgrade,
+            cancel.then<WebSocket>((_) {
+              if (!succeeded) {
+                retired = true;
+                client.close(force: true);
+              }
+              throw StateError('Preview Spot WebSocket upgrade cancelled');
+            }),
+          ]);
+    final socket = await waiting.timeout(
       const Duration(seconds: 3),
       onTimeout: () {
-        timedOut = true;
+        retired = true;
         throw TimeoutException('Preview Spot WebSocket upgrade timed out');
       },
     );
@@ -313,26 +327,35 @@ final class Preview34LiveCandles {
     required this.pair,
     required this.loadSnapshot,
     required this.report,
-    this.openSocket = openPreview34LiveSocket,
+    this.openSocket,
     this.cancelSnapshot,
     DateTime Function()? clock,
     this.expiry = const Duration(seconds: 4),
     this.retry = const Duration(seconds: 1),
-  }) : _clock = clock ?? DateTime.now;
+    this.joinDeadline = const Duration(seconds: 12),
+  }) : _clock = clock ?? DateTime.now {
+    if (joinDeadline <= Duration.zero ||
+        joinDeadline > const Duration(seconds: 12)) {
+      throw ArgumentError.value(joinDeadline, 'joinDeadline');
+    }
+  }
 
   final Preview34LivePair pair;
   final Preview34SnapshotLoader loadSnapshot;
   final void Function()? cancelSnapshot;
   final void Function(Preview34LiveState state) report;
-  final Preview34SocketLoader openSocket;
+  final Preview34SocketLoader? openSocket;
   final DateTime Function() _clock;
   final Duration expiry;
   final Duration retry;
+  final Duration joinDeadline;
   final _recovery = Stopwatch();
   bool _active = false;
   int _generation = 0;
   int _failures = 0;
   Timer? _retry, _deadline;
+  Completer<void>? _pendingUpgrade;
+  bool _joining = false;
   Preview34LiveSocket? _socket;
   List<MarketBar>? _confirmed;
   StreamSubscription<Object?>? _subscription;
@@ -371,6 +394,9 @@ final class Preview34LiveCandles {
   void _retire() {
     _deadline?.cancel();
     _deadline = null;
+    final upgrade = _pendingUpgrade;
+    _pendingUpgrade = null;
+    upgrade?.complete();
     final subscription = _subscription;
     _subscription = null;
     if (subscription != null) {
@@ -391,6 +417,7 @@ final class Preview34LiveCandles {
     _retry?.cancel();
     _retry = null;
     _retire();
+    _joining = false;
     if (wasActive) cancelSnapshot?.call();
     _recovery.stop();
   }
@@ -404,7 +431,10 @@ final class Preview34LiveCandles {
   void _expired(int generation) {
     if (!_owns(generation)) return;
     final next = ++_generation;
+    final wasJoining = _joining;
+    _joining = false;
     _retire();
+    if (wasJoining) cancelSnapshot?.call();
     _emit(Preview34LiveStatus.stale);
     if (!_owns(next)) return;
     if (!_recovery.isRunning) {
@@ -457,17 +487,29 @@ final class Preview34LiveCandles {
     try {
       _emit(Preview34LiveStatus.syncing);
       if (!_owns(generation)) return;
+      _joining = true;
+      // One budget covers both REST and the upgrade, even when an injected
+      // loader stalls and fails to honor its own cancellation.
+      _arm(generation, joinDeadline);
       final ledger = Preview34LiveLedger(
         pair,
         verifiedClosed ?? await loadSnapshot(),
       );
       if (!_owns(generation)) return;
       _requireConsistentSnapshot(ledger.closed);
-      final socket = await openSocket(pair);
+      final stopUpgrade = Completer<void>();
+      _pendingUpgrade = stopUpgrade;
+      final open = openSocket;
+      final socket = await (open == null
+          ? openPreview34LiveSocket(pair, cancel: stopUpgrade.future)
+          : open(pair));
       if (!_owns(generation)) {
         await _quietClose(socket);
         return;
       }
+      _pendingUpgrade = null;
+      stopUpgrade.complete();
+      _joining = false;
       _socket = socket;
       _confirmed = ledger.closed;
       _emit(Preview34LiveStatus.awaitingTick, closed: ledger.closed);

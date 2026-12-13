@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
@@ -328,165 +331,257 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 3)));
 
   testWidgets(
-      'isolated chart enters real stdio Replay and reveals a bounded prefix',
-      (tester) async {
-    if (!PreviewFullReplayClient.enabled) return;
-    final symbols = ValueNotifier<TradeSymbol?>(null);
-    addTearDown(symbols.dispose);
-    await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-            body: Preview34ChartScreen(
-      active: true,
-      symbols: symbols,
-      onAccount: () {},
-      onImmersive: (_) {},
-      loadMarket: (_, __) async =>
-          throw StateError('network disabled for test'),
-    ))));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('preview34-chart-more')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('preview34-full-context-option')));
-    // The connecting spinner cannot settle before real process output.
-    // Pump only the route transition; drain asynchronously below.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 420));
-
-    Future<void> until(bool Function() done) async {
-      for (var i = 0; i < 1500; i++) {
-        if (done()) return;
-        await tester.runAsync(() => Future<void>.delayed(
-              const Duration(milliseconds: 20),
-            ));
-        await tester.pump(const Duration(milliseconds: 30));
+    'isolated chart enters real stdio Replay and reveals a bounded prefix',
+    (tester) async {
+      if (!PreviewFullReplayClient.enabled) return;
+      final symbols = ValueNotifier<TradeSymbol?>(null);
+      addTearDown(symbols.dispose);
+      final evidence = Platform.environment['TRADELAB_STAGE46_REPLAY_RENDER'];
+      final baseline =
+          Platform.environment['TRADELAB_STAGE46_REPLAY_BASELINE'] == '1';
+      if (evidence != null) {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(360, 720);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
       }
-      fail('Expected Dart/Flutter subprocess state not reached');
-    }
+      const renderKey = Key('stage46-replay-evidence');
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: renderKey,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Preview34ChartScreen(
+                active: true,
+                symbols: symbols,
+                onAccount: () {},
+                onImmersive: (_) {},
+                loadMarket: (_, __) async =>
+                    throw StateError('network disabled for test'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('preview34-chart-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('preview34-full-context-option')));
+      // The connecting spinner cannot settle before real process output.
+      // Pump only the route transition; drain asynchronously below.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 420));
 
-    const seek = Key('preview34-full-context-seek');
-    await until(() => find.byKey(seek).evaluate().isNotEmpty);
-    // The host subprocess is not an Android process sample source.
-    expect(
-      find.byKey(const Key('preview34-full-context-worker-pss')),
-      findsNothing,
-    );
-    final slider = find.byKey(const Key('preview34-full-context-position'));
-    await until(() => tester.widget<Slider>(slider).onChanged != null);
-    tester.widget<Slider>(slider).onChanged!(129);
-    await tester.pump();
-    await tester.tap(find.byKey(seek));
-    await tester.pump();
-    await until(() => find.byType(PineWorkspaceChart).evaluate().isNotEmpty);
-    final chart =
-        tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
-    expect(chart.historicalCandles.length, 128);
-    expect(chart.historicalCandles.last.closeUtcMs, 129 * 60000);
-    // A frame paints while its bookmark fsync is still completing. The slider
-    // is not enabled until the acknowledgement, even though candles exist.
-    await until(() => tester.widget<Slider>(slider).onChanged != null);
-    tester.widget<Slider>(slider).onChanged!(1);
-    await tester.pump();
-    expect(find.byType(PineWorkspaceChart), findsNothing);
-    await tester.tap(find.byKey(seek));
-    await tester.pump();
-    await until(() => find.byType(PineWorkspaceChart).evaluate().isNotEmpty);
-    expect(
+      Future<void> until(bool Function() done) async {
+        for (var i = 0; i < 1500; i++) {
+          if (done()) return;
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump(const Duration(milliseconds: 30));
+        }
+        fail('Expected Dart/Flutter subprocess state not reached');
+      }
+
+      const seek = Key('preview34-full-context-seek');
+      await until(() => find.byKey(seek).evaluate().isNotEmpty);
+      // The host subprocess is not an Android process sample source.
+      expect(
+        find.byKey(const Key('preview34-full-context-worker-pss')),
+        findsNothing,
+      );
+      final slider = find.byKey(const Key('preview34-full-context-position'));
+      await until(() => tester.widget<Slider>(slider).onChanged != null);
+      tester.widget<Slider>(slider).onChanged!(129);
+      await tester.pump();
+      await tester.tap(find.byKey(seek));
+      await tester.pump();
+      await until(() => find.byType(PineWorkspaceChart).evaluate().isNotEmpty);
+      final chart = tester.widget<PineWorkspaceChart>(
+        find.byType(PineWorkspaceChart),
+      );
+      expect(chart.historicalCandles.length, 128);
+      expect(chart.historicalCandles.last.closeUtcMs, 129 * 60000);
+      if (evidence != null) {
+        await until(() => tester.widget<Slider>(slider).onChanged != null);
+        final render = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(renderKey),
+        );
+        await tester.runAsync(() async {
+          final image = await render.toImage(pixelRatio: 1);
+          try {
+            final png = (await image.toByteData(
+              format: ui.ImageByteFormat.png,
+            ))!;
+            Directory(evidence).createSync(recursive: true);
+            File('$evidence/replay-${baseline ? 'before' : 'after'}.png')
+                .writeAsBytesSync(
+              png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+            );
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+      if (!baseline) {
+        final tools = find.byKey(
+          const Key('preview34-full-context-worker-tools'),
+        );
+        expect(tools, findsOneWidget);
+        expect(
+          find.byKey(const Key('preview34-full-context-prepare')),
+          findsNothing,
+        );
+        final next = find.byKey(const Key('preview34-full-context-next'));
+        await until(() => tester.widget<PreviewAction>(next).onPressed != null);
+        await tester.tap(next);
+        await tester.pump();
+        expect(tester.widget<Slider>(slider).value, 130);
+        expect(find.byType(PineWorkspaceChart), findsNothing);
+        await tester.tap(find.byKey(const Key('preview34-full-context-prev')));
+        await tester.pump();
+        expect(tester.widget<Slider>(slider).value, 129);
+        expect(find.byType(PineWorkspaceChart), findsNothing);
+        await tester.tap(tools);
+        await tester.pump();
+        expect(
+          find.byKey(const Key('preview34-full-context-prepare')),
+          findsOneWidget,
+        );
+      }
+      // A frame paints while its bookmark fsync is still completing. The slider
+      // is not enabled until the acknowledgement, even though candles exist.
+      await until(() => tester.widget<Slider>(slider).onChanged != null);
+      tester.widget<Slider>(slider).onChanged!(1);
+      await tester.pump();
+      expect(find.byType(PineWorkspaceChart), findsNothing);
+      await tester.tap(find.byKey(seek));
+      await tester.pump();
+      await until(() => find.byType(PineWorkspaceChart).evaluate().isNotEmpty);
+      expect(
         tester
             .widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
             .historicalCandles
             .single
             .closeUtcMs,
-        60000);
-    if (const String.fromEnvironment('TRADELAB_SYNTH_REPLAY_STATE')
-        .isNotEmpty) {
-      final restart = find.byKey(const Key('preview34-full-context-restart'));
-      await until(() =>
-          restart.evaluate().isNotEmpty &&
-          tester.widget<PreviewAction>(restart).onPressed != null);
-      await tester.ensureVisible(restart);
-      await tester.tap(restart);
-      await tester.pump();
-      expect(find.byType(PineWorkspaceChart), findsNothing);
-      final resume = find.byKey(const Key('preview34-full-context-resume'));
-      await until(() =>
-          resume.evaluate().isNotEmpty &&
-          tester.widget<PreviewAction>(resume).onPressed != null);
-      expect(find.byType(PineWorkspaceChart), findsNothing);
-      expect(tester.widget<PreviewAction>(resume).label, 'Resume at 1');
-      await tester.tap(resume);
-      await tester.pump();
-      await until(() => find.byType(PineWorkspaceChart).evaluate().isNotEmpty);
-      expect(
+        60000,
+      );
+      if (const String.fromEnvironment('TRADELAB_SYNTH_REPLAY_STATE')
+          .isNotEmpty) {
+        final restart = find.byKey(const Key('preview34-full-context-restart'));
+        await until(
+          () =>
+              restart.evaluate().isNotEmpty &&
+              tester.widget<PreviewAction>(restart).onPressed != null,
+        );
+        await tester.ensureVisible(restart);
+        await tester.tap(restart);
+        await tester.pump();
+        expect(find.byType(PineWorkspaceChart), findsNothing);
+        final resume = find.byKey(const Key('preview34-full-context-resume'));
+        await until(
+          () =>
+              resume.evaluate().isNotEmpty &&
+              tester.widget<PreviewAction>(resume).onPressed != null,
+        );
+        expect(find.byType(PineWorkspaceChart), findsNothing);
+        expect(tester.widget<PreviewAction>(resume).label, 'Resume at 1');
+        await tester.tap(resume);
+        await tester.pump();
+        await until(
+          () => find.byType(PineWorkspaceChart).evaluate().isNotEmpty,
+        );
+        expect(
           tester
               .widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
               .historicalCandles
               .single
               .closeUtcMs,
-          60000);
-      await until(
-          () => tester.widget<PreviewAction>(restart).onPressed != null);
-    }
-    final messenger =
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    String? clipboard;
-    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'Clipboard.setData') {
-        clipboard = (call.arguments as Map)['text'] as String?;
+          60000,
+        );
+        await until(
+          () => tester.widget<PreviewAction>(restart).onPressed != null,
+        );
       }
-      return null;
-    });
-    addTearDown(() =>
-        messenger.setMockMethodCallHandler(SystemChannels.platform, null));
-    expect(clipboard, isNull);
-    final release = find.byKey(const Key('preview34-full-context-release'));
-    await until(
-        () => tester.widget<PreviewAction>(release).onPressed != null);
-    await tester.ensureVisible(release);
-    await tester.tap(release);
-    await tester.pump();
-    expect(find.byType(PineWorkspaceChart), findsNothing);
-    await until(() => find
-        .byKey(const Key('preview34-full-context-connect'))
-        .evaluate()
-        .isNotEmpty);
-    final copy =
-        find.byKey(const Key('preview34-full-context-copy-diagnostic'));
-    await tester.ensureVisible(copy);
-    await tester.tap(copy);
-    await until(() => clipboard != null);
-    final exported = jsonDecode(clipboard!) as Map;
-    expect(exported['host'], 'linux');
-    expect(exported['worker_pss_kib'], isNull);
-    final events = exported['events'] as List;
-    expect(
-        exported['observed'], containsPair('worker_close_acknowledged', true));
-    expect(
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      String? clipboard;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      expect(clipboard, isNull);
+      final release = find.byKey(const Key('preview34-full-context-release'));
+      await until(
+        () => tester.widget<PreviewAction>(release).onPressed != null,
+      );
+      await tester.ensureVisible(release);
+      await tester.tap(release);
+      await tester.pump();
+      expect(find.byType(PineWorkspaceChart), findsNothing);
+      await until(
+        () => find
+            .byKey(const Key('preview34-full-context-connect'))
+            .evaluate()
+            .isNotEmpty,
+      );
+      final copy = find.byKey(
+        const Key('preview34-full-context-copy-diagnostic'),
+      );
+      await tester.ensureVisible(copy);
+      await tester.tap(copy);
+      await until(() => clipboard != null);
+      final exported = jsonDecode(clipboard!) as Map;
+      expect(exported['host'], 'linux');
+      expect(exported['worker_pss_kib'], isNull);
+      final events = exported['events'] as List;
+      expect(
+        exported['observed'],
+        containsPair('worker_close_acknowledged', true),
+      );
+      expect(
         events,
-        contains(isA<Map>()
-            .having((e) => e['operation'], 'operation', 'release')
-            .having((e) => e['outcome'], 'outcome', 'acknowledged')));
-    expect(
-      events.any((entry) =>
-          entry is Map &&
-          entry['operation'] == 'seek' &&
-          entry['outcome'] == 'acknowledged' &&
-          entry['elapsed_ms'] is int &&
-          (entry['elapsed_ms'] as int) >= 0 &&
-          (entry['elapsed_ms'] as int) <= PreviewReplayDiagnostic.maxElapsedMs),
-      isTrue,
-      reason: 'A successful timed seek must be present in the exported JSON',
-    );
-    expect(clipboard, isNot(contains('cursor')));
-    expect(clipboard, isNot(contains('rows')));
-    expect(clipboard, isNot(contains(PreviewFullReplayClient.root)));
-    await tester.tap(find.byKey(const Key('preview34-full-context-exit')));
-    await tester.pumpAndSettle();
-    await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 150)));
-    // Settle the bounded worker-reap grace period on the widget fake clock.
-    // Giving process I/O wall time alone does not advance this timer.
-    await tester.pump(const Duration(seconds: 3));
-    expect(find.byKey(const Key('preview34-full-context-pane')), findsNothing);
-    expect(find.byType(PineWorkspaceChart), findsNothing);
-  });
+        contains(
+          isA<Map>()
+              .having((e) => e['operation'], 'operation', 'release')
+              .having((e) => e['outcome'], 'outcome', 'acknowledged'),
+        ),
+      );
+      expect(
+        events.any(
+          (entry) =>
+              entry is Map &&
+              entry['operation'] == 'seek' &&
+              entry['outcome'] == 'acknowledged' &&
+              entry['elapsed_ms'] is int &&
+              (entry['elapsed_ms'] as int) >= 0 &&
+              (entry['elapsed_ms'] as int) <=
+                  PreviewReplayDiagnostic.maxElapsedMs,
+        ),
+        isTrue,
+        reason: 'A successful timed seek must be present in the exported JSON',
+      );
+      expect(clipboard, isNot(contains('cursor')));
+      expect(clipboard, isNot(contains('rows')));
+      expect(clipboard, isNot(contains(PreviewFullReplayClient.root)));
+      await tester.tap(find.byKey(const Key('preview34-full-context-exit')));
+      await tester.pumpAndSettle();
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 150)),
+      );
+      // Settle the bounded worker-reap grace period on the widget fake clock.
+      // Giving process I/O wall time alone does not advance this timer.
+      await tester.pump(const Duration(seconds: 3));
+      expect(
+        find.byKey(const Key('preview34-full-context-pane')),
+        findsNothing,
+      );
+      expect(find.byType(PineWorkspaceChart), findsNothing);
+    },
+  );
 }
