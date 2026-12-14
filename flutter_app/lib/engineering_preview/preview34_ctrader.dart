@@ -1,3 +1,5 @@
+import 'preview_ctrader_foreground.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -31,8 +33,9 @@ typedef Preview34CTraderAccount = ({String broker, bool live});
 const _prefix = '/auth/ctrader/preview34';
 const _returnPath = '/tradelab-preview34/ctrader-return';
 const _protocol = 'tradelab.preview34.ctrader.v1';
-const _sessionMaximum =
-    Duration(hours: 1); // Maximum in-app lease, not a refresh token.
+const _sessionMaximum = Duration(
+  hours: 1,
+); // Maximum in-app lease, not a refresh token.
 const _verifiedLinkChannel = MethodChannel('tradelab.preview.ctraderLink');
 final _tokenShape = RegExp(r'^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$');
 final _hostname = RegExp(r'^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+$');
@@ -57,6 +60,12 @@ Uri? _dedicatedOrigin(String value) {
   return uri;
 }
 
+const _ownerTicketRoute = '/v1/owner-read/ticket';
+const _ownerQuoteOrigin = 'https://tradelab-ctrader-preview-ro.vercel.app';
+const previewCTraderOwnerQuotes = bool.fromEnvironment(
+  'TRADELAB_PREVIEW_CTRADER_OWNER_QUOTES',
+);
+
 /// Prevent leaking app or account material to any auxiliary or redirected
 /// origin. This scope has no mutation endpoints, including for live accounts.
 final class _PinnedPreviewMarketClient extends http.BaseClient {
@@ -78,7 +87,12 @@ final class _PinnedPreviewMarketClient extends http.BaseClient {
         url.userInfo.isNotEmpty ||
         url.hasFragment ||
         !(request.method == 'GET' && _readRoutes.contains(url.path) ||
-            request.method == 'POST' && url.path == '$_prefix/redeem')) {
+            request.method == 'POST' &&
+                (url.path == '$_prefix/redeem' ||
+                    previewCTraderOwnerQuotes &&
+                        origin.origin == _ownerQuoteOrigin &&
+                        url.path == _ownerTicketRoute &&
+                        !url.hasQuery))) {
       throw const FormatException('Unapproved Preview cTrader route');
     }
     request.followRedirects = false;
@@ -123,10 +137,10 @@ final class Preview34CTrader extends ChangeNotifier {
     required Future<bool> Function(Uri url) launch,
     http.Client? client,
     DateTime Function()? clock,
-  })  : _origin = _dedicatedOrigin(dedicatedOrigin),
-        _verifiedLink = verifiedAppLink,
-        _launch = launch,
-        _clock = clock ?? DateTime.now {
+  }) : _origin = _dedicatedOrigin(dedicatedOrigin),
+       _verifiedLink = verifiedAppLink,
+       _launch = launch,
+       _clock = clock ?? DateTime.now {
     final origin = _origin;
     if (origin == null) {
       client?.close();
@@ -148,9 +162,9 @@ final class Preview34CTrader extends ChangeNotifier {
     );
     if (state._origin != null) {
       state._links = AppLinks().uriLinkStream.listen(
-            (link) => unawaited(state.acceptReturn(link)),
-            onError: (Object _) {}, // The pending challenge can safely expire.
-          );
+        (link) => unawaited(state.acceptReturn(link)),
+        onError: (Object _) {}, // The pending challenge can safely expire.
+      );
     }
     return state;
   }
@@ -173,12 +187,12 @@ final class Preview34CTrader extends ChangeNotifier {
 
   Preview34CTraderPhase get phase => _phase;
   List<Preview34CTraderAccount> get accountOptions => List.unmodifiable([
-        for (final account in _accounts)
-          (
-            broker: String.fromCharCodes(account.broker.runes.take(70)),
-            live: account.isLive
-          ),
-      ]);
+    for (final account in _accounts)
+      (
+        broker: String.fromCharCodes(account.broker.runes.take(70)),
+        live: account.isLive,
+      ),
+  ]);
   int? get selectedIndex => _selected;
   int get generation => _generation;
   bool get canRead =>
@@ -247,8 +261,10 @@ final class Preview34CTrader extends ChangeNotifier {
     final origin = _origin;
     if (_closed ||
         origin == null ||
-        !{Preview34CTraderPhase.disconnected, Preview34CTraderPhase.rejected}
-            .contains(phase)) {
+        !{
+          Preview34CTraderPhase.disconnected,
+          Preview34CTraderPhase.rejected,
+        }.contains(phase)) {
       return;
     }
     _clear();
@@ -261,10 +277,12 @@ final class Preview34CTrader extends ChangeNotifier {
         _reject(stamp);
         return;
       }
-      final response = await _client.get(_route('$_prefix/readiness'),
-          headers: {
-            'Accept': 'application/json'
-          }).timeout(const Duration(seconds: 8));
+      final response = await _client
+          .get(
+            _route('$_prefix/readiness'),
+            headers: {'Accept': 'application/json'},
+          )
+          .timeout(const Duration(seconds: 8));
       if (!_current(stamp)) return;
       final ready = jsonDecode(response.body);
       if (response.statusCode != 200 ||
@@ -286,8 +304,10 @@ final class Preview34CTrader extends ChangeNotifier {
       _verifier = verifier;
       _status(Preview34CTraderPhase.authorizing);
       if (!_current(stamp)) return;
-      if (!await _launch(_route('$_prefix/start')
-          .replace(queryParameters: {'challenge': challenge}))) {
+      if (!await _launch(
+        _route('$_prefix/start')
+            .replace(queryParameters: {'challenge': challenge}),
+      )) {
         _reject(stamp);
       }
     } on Object {
@@ -333,12 +353,14 @@ final class Preview34CTrader extends ChangeNotifier {
         return;
       }
       final response = await _client
-          .post(_route('$_prefix/redeem'),
-              headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-              },
-              body: jsonEncode({'ticket': ticket, 'verifier': verifier}))
+          .post(
+            _route('$_prefix/redeem'),
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            },
+            body: jsonEncode({'ticket': ticket, 'verifier': verifier}),
+          )
           .timeout(const Duration(seconds: 12));
       if (!_current(stamp)) return;
       final lease = jsonDecode(response.body);
@@ -377,7 +399,8 @@ final class Preview34CTrader extends ChangeNotifier {
         !(_leaseUntil?.isAfter(_clock()) ?? false) ||
         index < 0 ||
         index >= _accounts.length ||
-        _selected == index) return;
+        _selected == index)
+      return;
     _generation++;
     _selected = index;
     _status(Preview34CTraderPhase.ready);
@@ -391,16 +414,52 @@ final class Preview34CTrader extends ChangeNotifier {
     final catalog = await brokerSymbolCatalog();
     if (catalog.isEmpty) return const [];
     const candidates = [
-      TradeSymbol('US500', 'مؤشر أسهم أمريكا 500', InstrumentKind.equityIndex, TradeSource.ctrader),
-      TradeSymbol('US30', 'مؤشر أسهم أمريكا 30', InstrumentKind.equityIndex, TradeSource.ctrader),
-      TradeSymbol('USTEC', 'مؤشر التقنية الأمريكي', InstrumentKind.equityIndex, TradeSource.ctrader),
-      TradeSymbol('US100', 'مؤشر أسهم أمريكا 100', InstrumentKind.equityIndex, TradeSource.ctrader),
-      TradeSymbol('DE40', 'مؤشر أسهم ألمانيا 40', InstrumentKind.equityIndex, TradeSource.ctrader),
-      TradeSymbol('UK100', 'مؤشر أسهم بريطانيا 100', InstrumentKind.equityIndex, TradeSource.ctrader),
-      TradeSymbol('JP225', 'مؤشر أسهم اليابان 225', InstrumentKind.equityIndex, TradeSource.ctrader),
+      TradeSymbol(
+        'US500',
+        'مؤشر أسهم أمريكا 500',
+        InstrumentKind.equityIndex,
+        TradeSource.ctrader,
+      ),
+      TradeSymbol(
+        'US30',
+        'مؤشر أسهم أمريكا 30',
+        InstrumentKind.equityIndex,
+        TradeSource.ctrader,
+      ),
+      TradeSymbol(
+        'USTEC',
+        'مؤشر التقنية الأمريكي',
+        InstrumentKind.equityIndex,
+        TradeSource.ctrader,
+      ),
+      TradeSymbol(
+        'US100',
+        'مؤشر أسهم أمريكا 100',
+        InstrumentKind.equityIndex,
+        TradeSource.ctrader,
+      ),
+      TradeSymbol(
+        'DE40',
+        'مؤشر أسهم ألمانيا 40',
+        InstrumentKind.equityIndex,
+        TradeSource.ctrader,
+      ),
+      TradeSymbol(
+        'UK100',
+        'مؤشر أسهم بريطانيا 100',
+        InstrumentKind.equityIndex,
+        TradeSource.ctrader,
+      ),
+      TradeSymbol(
+        'JP225',
+        'مؤشر أسهم اليابان 225',
+        InstrumentKind.equityIndex,
+        TradeSource.ctrader,
+      ),
     ];
     return List.unmodifiable(
-        candidates.where((symbol) => catalog.containsKey(symbol.code)));
+      candidates.where((symbol) => catalog.containsKey(symbol.code)),
+    );
   }
 
   /// Discovers every validated provider code without assuming its asset class.
@@ -409,13 +468,70 @@ final class Preview34CTrader extends ChangeNotifier {
     final stamp = _generation;
     try {
       final catalog = await _market.ctraderSymbolCatalog(
-          token: _token!, accountId: _accounts[_selected!].id);
+        token: _token!,
+        accountId: _accounts[_selected!].id,
+      );
       return _current(stamp) && canRead ? catalog : const {};
     } on MarketDataException catch (error) {
       if (error.sessionExpired && _current(stamp)) disconnect();
       return const {};
     } on Object {
       return const {};
+    }
+  }
+
+  Future<PreviewQuoteCapability?> issueOwnerQuote(TradeSymbol symbol) async {
+    final origin = _origin;
+    if (!previewCTraderOwnerQuotes ||
+        origin?.origin != _ownerQuoteOrigin ||
+        !canRead ||
+        symbol.source != TradeSource.ctrader)
+      return null;
+    final stamp = _generation;
+    final token = _token!;
+    final selected = _accounts[_selected!];
+    final account = int.tryParse('${selected.id}');
+    if (selected.isLive ||
+        account == null ||
+        account < 1 ||
+        account > 9007199254740991)
+      return null;
+    final catalog = await brokerSymbolCatalog();
+    final id = catalog[symbol.code];
+    if (!_current(stamp) || !canRead || id == null) return null;
+    try {
+      final response = await _client
+          .post(
+            origin!.resolve(_ownerTicketRoute),
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode({'account': account, 'symbol': id}),
+          )
+          .timeout(const Duration(seconds: 4));
+      if (!_current(stamp) ||
+          !canRead ||
+          response.statusCode != 200 ||
+          response.bodyBytes.length > 1024)
+        return null;
+      final value = jsonDecode(response.body);
+      if (value is! Map<String, dynamic> ||
+          value.length != 3 ||
+          value['symbol'] != id ||
+          value['expiresUtcMs'] is! int ||
+          value['ticket'] is! String)
+        return null;
+      final expiresUtcMs = value['expiresUtcMs'] as int;
+      final now = _clock().millisecondsSinceEpoch;
+      if (expiresUtcMs <= now || expiresUtcMs > now + 300000) return null;
+      return PreviewQuoteCapability(
+        symbol: id,
+        ticket: value['ticket'] as String,
+        expires: DateTime.fromMillisecondsSinceEpoch(expiresUtcMs, isUtc: true),
+      );
+    } on Object {
+      return null;
     }
   }
 
@@ -474,8 +590,14 @@ final class Preview34CTrader extends ChangeNotifier {
     if (chart.last.closeUtcMs > upperClose) {
       throw const FormatException('cTrader candle has not closed');
     }
-    return PreviewFixture('cTrader · شموع مغلقة', 'CTRADER:${symbol.code}',
-        '$minutes', List.unmodifiable(chart), const [], null);
+    return PreviewFixture(
+      'cTrader · شموع مغلقة',
+      'CTRADER:${symbol.code}',
+      '$minutes',
+      List.unmodifiable(chart),
+      const [],
+      null,
+    );
   }
 
   @override

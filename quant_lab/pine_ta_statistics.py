@@ -8,7 +8,7 @@ from collections import deque
 from math import fsum, isfinite, sqrt
 
 
-TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "wma", "roc", "linreg"})
+TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg"})
 _MAX_LENGTH = 10_000
 
 
@@ -46,7 +46,7 @@ class TAStatisticsCall:
     DMI uses strict directional comparisons, skipping first/insufficient
     adjacent rows and retaining the last defined DI on zero TR (fixnan).
     ADX is the Wilder average of 100*|DI+−DI−|/(DI++DI−).
-    Stdev/variance, BB, and WMA use the last length non-NA observations.
+    Stdev/variance, BB, BB width, mean deviation, and WMA use the last length non-NA observations.
     ROC and linreg retain positional slots rather than dropping missing bars.
     """
     def __init__(self, name):
@@ -94,7 +94,7 @@ class TAStatisticsCall:
 
     def update(self, *args):
         name = self.name
-        arity = {"dmi": (5,), "bb": (3,), "linreg": (3,), "wma": (2,), "roc": (2,),
+        arity = {"dmi": (5,), "bb": (3,), "bbw": (3,), "dev": (2,), "linreg": (3,), "wma": (2,), "roc": (2,),
                  "stdev": (2, 3), "variance": (2, 3)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
@@ -105,7 +105,7 @@ class TAStatisticsCall:
         setting = args[2] if len(args) == 3 else True
         if name in {"stdev", "variance"} and type(setting) is not bool:
             raise ValueError("biased must be bool")
-        if name == "bb":
+        if name in {"bb", "bbw"}:
             setting = _number(setting)
         if name == "linreg" and (type(setting) is not int or abs(setting) > _MAX_LENGTH):
             raise ValueError("invalid regression offset")
@@ -125,18 +125,23 @@ class TAStatisticsCall:
         if name == "linreg" and (length < 2 or None in window):
             return None
         mean = fsum(window) / length
+        if name == "dev":
+            return fsum(abs(x - mean) for x in window) / length
         if name == "linreg":
             center = (length - 1) / 2
             x_var = length * (length * length - 1) / 12
             slope = fsum((i - center) * (x - mean) for i, x in enumerate(window)) / x_var
             return mean + slope * (center - setting)
         if setting is None:
-            return mean, None, None
+            return (mean, None, None) if name == "bb" else None
         divisor = length - (setting is False)
         if divisor == 0:
             return None
         variance = fsum((x - mean) ** 2 for x in window) / divisor
-        if name == "bb":
+        if name in {"bb", "bbw"}:
             distance = setting * sqrt(variance)
-            return mean, mean + distance, mean - distance
+            upper, lower = mean + distance, mean - distance
+            if name == "bbw":
+                return (upper - lower) / mean if mean else None
+            return mean, upper, lower
         return sqrt(variance) if name == "stdev" else variance

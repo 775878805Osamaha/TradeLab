@@ -10,6 +10,7 @@ import '../data/tradelab_data.dart';
 import '../data/watchlist_controller.dart';
 import 'preview34_chart_screen.dart';
 import 'preview34_ctrader.dart';
+import 'preview_ctrader_foreground.dart';
 import 'preview34_glyph.dart';
 import 'preview34_ui.dart';
 import 'preview34_settings.dart';
@@ -26,6 +27,7 @@ class Preview34Shell extends StatefulWidget {
     required this.onLocale,
     this.marketLoader,
     this.statsLoader,
+    this.issueQuoteCapability,
   });
   final bool dark;
   final ValueChanged<bool> onDark;
@@ -33,6 +35,7 @@ class Preview34Shell extends StatefulWidget {
   final ValueChanged<Locale> onLocale;
   final PreviewMarketLoader? marketLoader;
   final Future<PreviewMarketStat> Function(String)? statsLoader;
+  final PreviewQuoteCapabilityIssuer? issueQuoteCapability;
   @override
   State<Preview34Shell> createState() => _Preview34ShellState();
 }
@@ -49,6 +52,11 @@ class _Preview34ShellState extends State<Preview34Shell> {
   final _quotes = <String, PreviewMarketStat>{};
   final _quoteExpiry = <String, Timer>{};
   bool _quoting = false;
+
+  static Future<PreviewQuoteCapability?> _issueOwnerQuote(
+    Preview34CTrader broker,
+    TradeSymbol symbol,
+  ) => broker.issueOwnerQuote(symbol);
 
   void _cancelQuoteExpiry() {
     for (final timer in _quoteExpiry.values) {
@@ -150,6 +158,9 @@ class _Preview34ShellState extends State<Preview34Shell> {
                 symbols: _symbol,
                 loadMarket: widget.marketLoader,
                 cTrader: _ctrader,
+                issueQuoteCapability:
+                    widget.issueQuoteCapability ??
+                    (previewCTraderOwnerQuotes ? _issueOwnerQuote : null),
                 onAccount: () =>
                     unawaited(showPreview34Account(context, cTrader: _ctrader)),
                 onImmersive: (expanded) {

@@ -15,7 +15,7 @@ const timeout=(ms,signal)=>new Promise(resolve=>{
   if(signal.aborted)finish();
 });
 
-export function createForegroundVercelServer({enabled=false,authorize,market,
+export function createForegroundVercelServer({enabled=false,authorize,issueTicket,market,
   lifeMs=25000,checkMs=2500,expectedOrigin=origin}={}){
   if(typeof enabled!=='boolean'||(enabled&&(typeof authorize!=='function'||
       typeof market?.stream!=='function'||typeof market?.assertSessionActive!=='function'))||
@@ -39,7 +39,42 @@ export function createForegroundVercelServer({enabled=false,authorize,market,
     return Promise.race([authorize({ticket:input.ticket,symbol:input.symbol,signal}),timeout(2500,signal)]);
   }
   const empty=res=>{res.writeHead(404,{'Cache-Control':'no-store'});res.end();};
+  function ownerTicket(req,res){
+    if(!enabled||typeof issueTicket!=='function'||req.method!=='POST'||
+       req.url!=='/v1/owner-read/ticket'||req.headers.host!==expected.host||
+       (req.headers.origin!==undefined&&req.headers.origin!==expectedOrigin)||
+       !/^application\/json(?:; charset=utf-8)?$/i.test(req.headers['content-type']??'')||
+       !/^[0-9]{1,3}$/.test(req.headers['content-length']??'')||
+       Number(req.headers['content-length'])>128||occupied>=4){empty(res);return;}
+    const m=/^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(req.headers.authorization??'');
+    if(!m||m[1].length>6144){empty(res);return;}
+    occupied++;
+    const local=new AbortController();
+    const signal=AbortSignal.any([local.signal,AbortSignal.timeout(5000)]);
+    res.once('close',()=>{local.abort();occupied--;});
+    void (async()=>{
+      const chunks=[];let bytes=0;
+      for await(const chunk of req){
+        bytes+=chunk.length;
+        if(bytes>128)throw Error('request_rejected');
+        chunks.push(chunk);
+      }
+      const parsed=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const {account,symbol}=parsed;
+      if(Object.keys(parsed).length!==2||!Number.isSafeInteger(account)||account<1||
+         !Number.isSafeInteger(symbol)||symbol<1)throw Error('request_rejected');
+      signal.throwIfAborted();
+      const out=await Promise.race([issueTicket({ownerSession:m[1],account,symbol,signal}),timeout(4800,signal)]);
+      signal.throwIfAborted();
+      if(!out||typeof out.ticket!=='string'||!leasePattern.test(out.ticket)||
+         !Number.isSafeInteger(out.expiresUtcMs)||out.expiresUtcMs<=Date.now()||
+         out.expiresUtcMs>Date.now()+60000||out.symbol!==symbol)throw Error('owner_required');
+      res.writeHead(200,{'Cache-Control':'no-store','Content-Type':'application/json'});
+      res.end(JSON.stringify({ticket:out.ticket,expiresUtcMs:out.expiresUtcMs,symbol}));
+    })().catch(()=>{if(!res.destroyed&&!res.headersSent)empty(res);});
+  }
   const server=createServer({maxHeaderSize:8192,requestTimeout:10000},(req,res)=>{
+    if(req.url==='/v1/owner-read/ticket'){ownerTicket(req,res);return;}
     const input=requestParts(req);
     if(!input||input.url.pathname!=='/v1/owner-read/history'||
        input.url.searchParams.size!==4||typeof market.historyPage!=='function'){empty(res);return;}

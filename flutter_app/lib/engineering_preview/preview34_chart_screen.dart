@@ -23,6 +23,7 @@ import 'preview34_history_jump.dart';
 import 'preview34_public_history.dart';
 import 'preview34_deep_replay.dart';
 import 'preview34_ctrader.dart';
+import 'preview_ctrader_foreground.dart';
 import 'preview34_strategy_results.dart';
 import 'preview34_broker_markers.dart';
 import 'preview_operation_metrics.dart';
@@ -58,6 +59,11 @@ typedef PreviewStrategyEditor = Future<PineWorkspaceScript?> Function(
   PineDiagnostic?,
 );
 
+typedef PreviewQuoteCapabilityIssuer = Future<PreviewQuoteCapability?> Function(
+  Preview34CTrader connection,
+  TradeSymbol symbol,
+);
+
 /// One chart tab for candles, Pine overlays and causal Replay. Tools open
 /// sheets on top of this same tab rather than another editor/chart stack.
 class Preview34ChartScreen extends StatefulWidget {
@@ -69,6 +75,7 @@ class Preview34ChartScreen extends StatefulWidget {
     required this.onImmersive,
     this.loadMarket,
     this.cTrader,
+    this.issueQuoteCapability,
     this.loadOlderMarket,
     this.openDeepReplay,
     this.openPine,
@@ -84,6 +91,8 @@ class Preview34ChartScreen extends StatefulWidget {
   // Injected for deterministic host acceptance, never by the Android entrypoint.
   final PreviewMarketLoader? loadMarket;
   final Preview34CTrader? cTrader;
+  // Optional read-only capability port. It is separate from all OAuth tokens.
+  final PreviewQuoteCapabilityIssuer? issueQuoteCapability;
   final PreviewMarketHistoryLoader? loadOlderMarket;
   final Preview34DeepReplayDriver Function(TradeSymbol, String)? openDeepReplay;
   final Future<Preview34PineSession> Function()? openPine;
@@ -2200,6 +2209,30 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     );
   }
 
+  Widget? _ownerQuotes() {
+    final broker = widget.cTrader;
+    final issuer = widget.issueQuoteCapability;
+    final symbol = _symbol;
+    if (!widget.active ||
+        broker == null ||
+        issuer == null ||
+        symbol.source != TradeSource.ctrader ||
+        _replay != null ||
+        _fixture?.script != null ||
+        _privatePreview != null)
+      return null;
+    return ListenableBuilder(
+      listenable: broker,
+      builder: (context, _) {
+        if (!broker.canRead) return const SizedBox.shrink();
+        return _OwnerQuoteStrip(
+          key: ValueKey((broker, broker.generation, symbol.code, issuer)),
+          issue: () => issuer(broker, symbol),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_deepReplay case final driver?) {
@@ -2267,6 +2300,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           if (_fixture case final fixture?)
             if (_hasMarketHistory(fixture)) _historyNavigation(fixture),
           if (_liveSpot(_fixture) case final live?) live,
+          if (_ownerQuotes() case final ownerQuotes?) ownerQuotes,
           Expanded(key: const Key('preview34-canvas-area'), child: _plot()),
           _toolbar(),
           if (lane != null && _fixture != null) _replayBar(lane, _fixture!),
@@ -2432,5 +2466,119 @@ class _ChartChoice extends StatelessWidget {
     return ltr
         ? Directionality(textDirection: TextDirection.ltr, child: compact)
         : compact;
+  }
+}
+
+/// Display-only snapshots never enter Pine, indicators or OHLCV state.
+class _OwnerQuoteStrip extends StatefulWidget {
+  const _OwnerQuoteStrip({super.key, required this.issue});
+  final Future<PreviewQuoteCapability?> Function() issue;
+
+  @override
+  State<_OwnerQuoteStrip> createState() => _OwnerQuoteStripState();
+}
+
+class _OwnerQuoteStripState extends State<_OwnerQuoteStrip>
+    with WidgetsBindingObserver {
+  PreviewQuoteCapability? _capability;
+  late bool _foreground;
+  bool _requesting = false;
+  int _generation = 0;
+  final _manualClock = Stopwatch()..start();
+  int? _lastManualRequest;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _foreground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    if (_foreground) unawaited(_load());
+  }
+
+  Future<void> _load({bool manual = false}) async {
+    if (!_foreground || _requesting) return;
+    if (manual) {
+      final now = _manualClock.elapsedMilliseconds;
+      if (_lastManualRequest case final last? when now - last < 5000) return;
+      _lastManualRequest = now;
+    }
+    final generation = ++_generation;
+    setState(() {
+      _requesting = true;
+      _capability = null;
+    });
+    PreviewQuoteCapability? next;
+    try {
+      next = await widget.issue().timeout(const Duration(seconds: 5));
+    } on Object {
+      // Never show a provider exception or transport URL.
+    }
+    if (!mounted || generation != _generation || !_foreground) return;
+    setState(() {
+      _requesting = false;
+      _capability = next;
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = state == AppLifecycleState.resumed;
+    if (_foreground == foreground) return;
+    _foreground = foreground;
+    if (foreground) {
+      unawaited(_load());
+    } else {
+      _generation++;
+      setState(() {
+        _capability = null;
+        _requesting = false;
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_foreground) return const SizedBox.shrink();
+    return PreviewCTraderForeground(
+      capability: _capability,
+      builder: (context, quote) => Padding(
+        key: const Key('preview34-ctrader-owner-quotes'),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                quote == null
+                    ? previewLabel(
+                        context,
+                        'لا يوجد سعر حديث',
+                        'No fresh quote',
+                      )
+                    : 'Bid ${quote.bid} · Ask ${quote.ask} · Spread ${quote.spread}'
+                          '${quote.gapUnverified ? ' · ${previewLabel(context, 'فجوة غير مؤكدة', 'Gap unverified')}' : ''}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+            ),
+            if (quote == null && !_requesting)
+              TextButton(
+                onPressed: () => _load(manual: true),
+                child: Text(
+                  previewLabel(context, 'إعادة الاتصال', 'Reconnect'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 }

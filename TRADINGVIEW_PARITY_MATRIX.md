@@ -63,3 +63,10 @@ Preview 35 remains the installed comparison baseline. Stage 36 source does not p
 - Flutter owner quote socket: proof candidate with pinned endpoint, a separate opaque read capability, bounded reconnect and lifecycle cleanup. It is not mounted to a Production chart; credential issuance and local broker persistence remain unverified.
 - Deep Replay: local SQLite close/reopen and exclusive-cursor witness, invalid/truncated page rejection and bounded cancellation. No new original-strategy or Samsung p99 result.
 - Vercel: isolated Preview transport probe, designed to emit transport receipts only and never query cTrader or expose market quotes. Production enablement is not inferred from a deployment, transport receipt or local CI.
+
+### Stage 36.5
+- cTrader: local owner-ticket broker and WebSocket/HTTP integration, rejecting retired and wrong-context capabilities. No live DEMO market data, protected owner callback qualification or activation yet.
+- Chart: foreground-only read quote summary candidate, separate from OHLCV and Pine. No Android visual, gesture or performance measurements.
+- Strategy Tester: independent strategy switcher and regression; not matched against Android TradingView captures.
+- cTrader local history: fixed-frame SQLite page/cursor persistence and conflict rollback witnessed locally; not used as sealed authority by Deep Replay/Backtesting.
+- Pine: Bollinger bandwidth and mean absolute deviation tested against arithmetic fixtures, not a broad numerical parity claim.

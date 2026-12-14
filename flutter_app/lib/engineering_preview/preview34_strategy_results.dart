@@ -99,12 +99,12 @@ String _metric(double value) {
 }
 
 Text _sourceText(String value, {TextStyle? style}) => Text(
-      value,
-      textDirection: TextDirection.ltr,
-      style: (style ?? const TextStyle()).copyWith(
-        fontFeatures: const [FontFeature.tabularFigures()],
-      ),
-    );
+  value,
+  textDirection: TextDirection.ltr,
+  style: (style ?? const TextStyle()).copyWith(
+    fontFeatures: const [FontFeature.tabularFigures()],
+  ),
+);
 
 Color _pnlColor(BuildContext context, String source) {
   final p = PreviewPalette.of(context);
@@ -121,16 +121,55 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
   final _sourcePins = Expando<String>('immutable strategy source');
   String? _selectedId;
   int _page = 0;
-  bool _picker = false;
+  Future<void> _chooseStrategy(
+    List<PineWorkspaceLane> lanes,
+    PineWorkspaceLane active,
+  ) async {
+    final chosen = await showPreviewPanel<String>(
+      context,
+      _label(context, 'اختيار الاستراتيجية', 'Choose strategy'),
+      Builder(
+        builder: (sheet) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final lane in lanes)
+              _ResultControl(
+                key: ValueKey(('strategy-lane-option', lane.script.id)),
+                label: lane.script.title,
+                selected: lane.script.id == active.script.id,
+                onPressed: () => Navigator.of(sheet).pop(lane.script.id),
+              ),
+          ],
+        ),
+      ),
+      fitContent: true,
+    );
+    if (!mounted ||
+        chosen == null ||
+        chosen == active.script.id ||
+        !widget.lanes.any(
+          (lane) =>
+              lane.script.kind == PineLaneKind.strategy &&
+              lane.script.id == chosen,
+        ))
+      return;
+    setState(() {
+      _selectedId = chosen;
+      _page = 0;
+    });
+  }
 
   _VerifiedReport? _verified(PineWorkspaceLane lane) {
     final run = lane.run;
     if (run == null || lane.error != null || !lane.script.enabled) return null;
     // A complete broker receipt from another script is still the wrong
     // result for this lane, even if candle timestamps match exactly.
-    final pin = _sourcePins[lane.script] ??=
-        sha256.convert(utf8.encode(lane.script.source)).toString();
-    if (run.result.sourceSha256 != pin || !run.matchesInputs(lane.script.inputs)) {
+    final pin = _sourcePins[lane.script] ??= sha256
+        .convert(utf8.encode(lane.script.source))
+        .toString();
+    if (run.result.sourceSha256 != pin ||
+        !run.matchesInputs(lane.script.inputs)) {
       return null;
     }
     final stored = _cache[run];
@@ -169,7 +208,7 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
         .toList(growable: false);
     final selected =
         lanes.where((lane) => lane.script.id == _selectedId).firstOrNull ??
-            lanes.firstOrNull;
+        lanes.firstOrNull;
     final verified = selected == null ? null : _verified(selected);
     String tr(String ar, String en) => _label(context, ar, en);
     final p = PreviewPalette.of(context);
@@ -251,39 +290,11 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
                 Padding(
                   padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
                   child: lanes.length > 1
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _ResultControl(
-                              key: const ValueKey('strategy-lane-picker'),
-                              label: selected.script.title,
-                              selected: _picker,
-                              onPressed: () =>
-                                  setState(() => _picker = !_picker),
-                            ),
-                            if (_picker)
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxHeight: 126,
-                                ),
-                                child: ListView(
-                                  shrinkWrap: true,
-                                  children: [
-                                    for (final lane in lanes)
-                                      _ResultControl(
-                                        label: lane.script.title,
-                                        selected: lane.script.id ==
-                                            selected.script.id,
-                                        onPressed: () => setState(() {
-                                          _selectedId = lane.script.id;
-                                          _picker = false;
-                                          _page = 0;
-                                        }),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                          ],
+                      ? _ResultControl(
+                          key: const ValueKey('strategy-lane-picker'),
+                          label: selected.script.title,
+                          selected: false,
+                          onPressed: () => _chooseStrategy(lanes, selected),
                         )
                       : Text(
                           selected.script.title,
@@ -363,28 +374,28 @@ class _ResultPagesState extends State<_ResultPages> {
   }
 
   Widget _page(int index) => switch (index) {
-        0 => _Summary(widget.report),
-        1 => _Equity(widget.report.report),
-        _ => _LedgerPane(
-            report: widget.report.report,
-            candles: widget.report.candles,
-          ),
-      };
+    0 => _Summary(widget.report),
+    1 => _Equity(widget.report.report),
+    _ => _LedgerPane(
+      report: widget.report.report,
+      candles: widget.report.candles,
+    ),
+  };
 
   @override
   Widget build(BuildContext context) => Stack(
-        fit: StackFit.expand,
-        children: [
-          for (var i = 0; i < 3; i++)
-            if (_visited.contains(i))
-              Visibility(
-                key: ValueKey(i),
-                visible: i == widget.selected,
-                maintainState: true,
-                child: _page(i),
-              ),
-        ],
-      );
+    fit: StackFit.expand,
+    children: [
+      for (var i = 0; i < 3; i++)
+        if (_visited.contains(i))
+          Visibility(
+            key: ValueKey(i),
+            visible: i == widget.selected,
+            maintainState: true,
+            child: _page(i),
+          ),
+    ],
+  );
 }
 
 class _ResultRail extends StatelessWidget {
@@ -443,15 +454,15 @@ class _ResultControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => PreviewAction(
-        label: label,
-        showLabel: true,
-        labelLines: labelLines,
-        labelAlignment: TextAlign.center,
-        flatSelection: labelLines == 2,
-        tabIndicator: labelLines == 2,
-        selected: selected,
-        onPressed: onPressed,
-      );
+    label: label,
+    showLabel: true,
+    labelLines: labelLines,
+    labelAlignment: TextAlign.center,
+    flatSelection: labelLines == 2,
+    tabIndicator: labelLines == 2,
+    selected: selected,
+    onPressed: onPressed,
+  );
 }
 
 class _ResultTile extends StatelessWidget {
@@ -661,8 +672,8 @@ class _Summary extends StatelessWidget {
             final columns = width >= 740
                 ? 3
                 : width >= 300
-                    ? 2
-                    : 1;
+                ? 2
+                : 1;
             final tile = (width - 8 * (columns - 1)) / columns;
             return Wrap(
               spacing: 8,
@@ -858,7 +869,9 @@ class _EquityState extends State<_Equity> {
         Semantics(
           label: _drawdown
               ? tr(
-                  'منحنى التراجع عند الإغلاق', 'Confirmed close drawdown curve')
+                  'منحنى التراجع عند الإغلاق',
+                  'Confirmed close drawdown curve',
+                )
               : tr(
                   'منحنى حقوق الحساب عند إغلاق الشمعة',
                   'Confirmed candle-close equity curve',
@@ -918,7 +931,7 @@ class _EquityState extends State<_Equity> {
               onPressed: index == 0
                   ? null
                   : () =>
-                      _select(index == null ? points.length - 1 : index - 1),
+                        _select(index == null ? points.length - 1 : index - 1),
             ),
             _ResultControl(
               key: const ValueKey('strategy-equity-next'),
@@ -1119,21 +1132,21 @@ class _LedgerPaneState extends State<_LedgerPane> {
   Widget _row(BuildContext context, Map<String, Object?> row, int index) {
     String tr(String ar, String en) => _label(context, ar, en);
     String field(String key) => switch (row[key]) {
-          String value when value.isNotEmpty => value,
-          int value => value.toString(),
-          _ => '—',
-        };
+      String value when value.isNotEmpty => value,
+      int value => value.toString(),
+      _ => '—',
+    };
     String val(String v) => '\u2066$v\u2069';
     String label(String key) => switch (field(key)) {
-          'long' => tr('شراء', 'Long'),
-          'short' => tr('بيع', 'Short'),
-          'buy' => tr('شراء', 'Buy'),
-          'sell' => tr('بيع', 'Sell'),
-          'entry' => tr('دخول', 'Entry'),
-          'close' => tr('إغلاق', 'Close'),
-          'exit' => tr('خروج', 'Exit'),
-          final value => val(value),
-        };
+      'long' => tr('شراء', 'Long'),
+      'short' => tr('بيع', 'Short'),
+      'buy' => tr('شراء', 'Buy'),
+      'sell' => tr('بيع', 'Sell'),
+      'entry' => tr('دخول', 'Entry'),
+      'close' => tr('إغلاق', 'Close'),
+      'exit' => tr('خروج', 'Exit'),
+      final value => val(value),
+    };
     // Timestamps denote candle opens, not unobserved exact intrabar fill times.
     String barUtc(String key) {
       final bar = row[key] as int;
@@ -1145,23 +1158,23 @@ class _LedgerPaneState extends State<_LedgerPane> {
 
     final expanded = _expandedRow == index;
     Widget detail(Widget summary, List<(String, String)> fields) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            summary,
-            _ResultControl(
-              key: ValueKey(('strategy-ledger-detail', _closed, index)),
-              label: expanded
-                  ? tr('إخفاء التفاصيل', 'Hide details')
-                  : tr('عرض التفاصيل', 'View details'),
-              selected: expanded,
-              onPressed: () =>
-                  setState(() => _expandedRow = expanded ? null : index),
-            ),
-            if (expanded)
-              for (final (title, value) in fields)
-                Text('$title: \u2066$value\u2069'),
-          ],
-        );
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        summary,
+        _ResultControl(
+          key: ValueKey(('strategy-ledger-detail', _closed, index)),
+          label: expanded
+              ? tr('إخفاء التفاصيل', 'Hide details')
+              : tr('عرض التفاصيل', 'View details'),
+          selected: expanded,
+          onPressed: () =>
+              setState(() => _expandedRow = expanded ? null : index),
+        ),
+        if (expanded)
+          for (final (title, value) in fields)
+            Text('$title: \u2066$value\u2069'),
+      ],
+    );
     if (_closed) {
       return _ResultTile(
         title: _sourceText(
@@ -1236,12 +1249,15 @@ class _LedgerPaneState extends State<_LedgerPane> {
 // the plot domain once per confirmed prefix; cursor changes touch one sample.
 final class _EquityGeometry {
   _EquityGeometry(this.points, this.values, this.high, this.range, this.divisor)
-      : start = points.first.timeUtcMs,
-        spanTime = points.last.timeUtcMs - points.first.timeUtcMs;
+    : start = points.first.timeUtcMs,
+      spanTime = points.last.timeUtcMs - points.first.timeUtcMs;
 
-  factory _EquityGeometry.from(List<PineEquityPoint> points,
-      {List<double>? values}) {
-    final series = values ??
+  factory _EquityGeometry.from(
+    List<PineEquityPoint> points, {
+    List<double>? values,
+  }) {
+    final series =
+        values ??
         points
             .map((point) => double.parse(point.equity))
             .toList(growable: false);
@@ -1286,15 +1302,15 @@ final class _EquityGeometry {
     final x = spanTime == 0
         ? size.width / 2
         : inset +
-            (points[index].timeUtcMs - start) /
-                spanTime *
-                (size.width - 2 * inset);
+              (points[index].timeUtcMs - start) /
+                  spanTime *
+                  (size.width - 2 * inset);
     final y = range == 0
         ? size.height / 2
         : inset +
-            (high - values[index] / divisor) /
-                range *
-                (size.height - 2 * inset);
+              (high - values[index] / divisor) /
+                  range *
+                  (size.height - 2 * inset);
     return Offset(x, y);
   }
 }

@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {get} from 'node:http';
+import {get,request} from 'node:http';
+import {createOwnerForegroundRuntime} from './owner-foreground-runtime.mjs';
 import {WebSocket} from 'ws';
 import {createForegroundVercelServer} from './foreground-vercel.mjs';
 const host='tradelab-ctrader-preview-ro.vercel.app';
 const ticket='T'.repeat(43),lease='L'.repeat(43);
 const headers={Host:host,Authorization:'Bearer '+ticket};
 async function start(t,config){
-  const s=createForegroundVercelServer(config);
+  const s=typeof config.listen==='function'?config:createForegroundVercelServer(config);
   s.listen(0,'127.0.0.1');await once(s,'listening');
   t.after(()=>{s.closeAllConnections();s.close();});
   return '127.0.0.1:'+s.address().port;
@@ -58,4 +59,43 @@ test('foreground socket reconnects with no server state and authenticated histor
   const refused=await history();
   assert.equal(refused.statusCode,404);
   refused.resume();
+});
+
+test('ticket HTTP issuance authorizes an independent server while the owner lease remains active',async t=>{
+  let revoked=false;
+  const cells=new Map();
+  const store={read:async k=>cells.get(k)??null,putOnce:async (k,v)=>{cells.set(k,v);return true;}};
+  const market={details:async (_lease,symbol)=>({symbolId:symbol}),
+    assertSessionActive:async()=>{if(revoked)throw Error('revoked');},
+    stream:async (_lease,{deliver,signal})=>{
+      await deliver({quote:{timestamp:120000,bid:10,ask:11,spread:1}});
+      if(!signal.aborted)await once(signal,'abort');
+    }};
+  const config={enabled:true,market,store,
+    verifyMobileOwner:async credential=>credential==='app.owner.signature'?'owner-demo':null,
+    findOwnerBinding:async (owner,account)=>!revoked&&owner==='owner-demo'&&account===7
+      ?{owner,account,demo:true,scope:'SCOPE_VIEW',lease,expires:Date.now()+60000}:null};
+  const issuedAt=await start(t,createOwnerForegroundRuntime(config));
+  function issue(account){
+    const body=JSON.stringify({account,symbol:42});
+    return new Promise((resolve,reject)=>{
+      const req=request('http://'+issuedAt+'/v1/owner-read/ticket',{
+        method:'POST',headers:{Host:host,Authorization:'Bearer app.owner.signature',
+          'Content-Type':'application/json','Content-Length':Buffer.byteLength(body)}},resolve);
+      req.once('error',reject);req.end(body);
+    });
+  }
+  const unauthorized=await issue(8);assert.equal(unauthorized.statusCode,404);unauthorized.resume();
+  const allowed=await issue(7);assert.equal(allowed.statusCode,200);
+  const chunks=[];for await(const chunk of allowed)chunks.push(chunk);
+  const cap=JSON.parse(Buffer.concat(chunks));
+  assert.deepEqual(Object.keys(cap),['ticket','expiresUtcMs','symbol']);
+  const readAt=await start(t,createOwnerForegroundRuntime(config));
+  const url='ws://'+readAt+'/v1/owner-read/quotes?symbol=42';
+  const socket=new WebSocket(url,{headers:{Host:host,Authorization:'Bearer '+cap.ticket}});
+  const [raw]=await once(socket,'message');assert.equal(JSON.parse(raw).symbol,42);
+  revoked=true;
+  const [reason]=await once(socket,'close');assert.equal(reason,1008);
+  const retired=new WebSocket(url,{headers:{Host:host,Authorization:'Bearer '+cap.ticket}});
+  const [,reject]=await once(retired,'unexpected-response');assert.equal(reject.statusCode,404);reject.resume();
 });

@@ -43,6 +43,18 @@ class PineTAStatisticsTests(unittest.TestCase):
         self.assertEqual(sequence("bb", [1, 3], 2, 2), [(None,)*3, (2, 4, 0)])
         self.assertEqual(sequence("wma", [1, None, 4, 7], 2), [None, None, 3, 6])
 
+    def test_bandwidth_and_mean_deviation_share_non_na_window(self):
+        rows = [1, None, 3, None, 7, 8]
+        widths = sequence("bbw", rows, 2, 2)
+        bands = sequence("bb", rows, 2, 2)
+        self.assertEqual(widths, [(hi-lo)/mid if mid else None for mid, hi, lo in bands])
+        self.assertEqual(widths[:5], [None, None, 2, 2, 1.6])
+        self.assertEqual(sequence("dev", rows, 2), [None, None, 1, 1, 2, .5])
+        self.assertIsNone(sequence("bbw", [-1, 1], 2, 2)[-1])
+        self.assertIsNone(sequence("bbw", [1, 2], 2, None)[-1])
+        for i in range(len(rows)):
+            self.assertEqual(sequence("bbw", rows[:i], 2, 2), widths[:i])
+
     def test_roc_and_linreg_are_positional(self):
         self.assertEqual(sequence("roc", [2, None, 3, 5, 6], 2), [None, None, 50, None, 100])
         self.assertIsNone(sequence("roc", [0, 3], 1)[-1])
