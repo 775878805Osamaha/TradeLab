@@ -62,6 +62,7 @@ Uri? _dedicatedOrigin(String value) {
 
 const _ownerTicketRoute = '/v1/owner-read/ticket';
 const _ownerSymbolsRoute = '/v1/owner-read/symbols';
+const _ownerHistoryRoute = '/v1/owner-read/history';
 const _ownerRedeemRoute = '$_prefix/data-redeem';
 const _ownerStartRoute = '$_prefix/data-start';
 final _ownerOpaque = RegExp(r'^[A-Za-z0-9_-]{43}$');
@@ -95,6 +96,13 @@ final class _PinnedPreviewMarketClient extends http.BaseClient {
         url.userInfo.isNotEmpty ||
         url.hasFragment ||
         !(ownerData &&
+                request.method == 'GET' &&
+                url.path == _ownerHistoryRoute &&
+                url.queryParametersAll.length == 4 &&
+                const {'symbol', 'period', 'from', 'to'}.every(
+                  (key) => url.queryParametersAll[key]?.length == 1,
+                ) ||
+            ownerData &&
                 !url.hasQuery &&
                 (request.method == 'GET' && url.path == _ownerSymbolsRoute ||
                     request.method == 'POST' &&
@@ -104,7 +112,7 @@ final class _PinnedPreviewMarketClient extends http.BaseClient {
                 _readRoutes.contains(url.path) ||
             request.method == 'POST' &&
                 (!ownerData && url.path == '$_prefix/redeem' ||
-                    previewCTraderOwnerQuotes &&
+                    (previewCTraderOwnerQuotes || ownerData) &&
                         origin.origin == _ownerQuoteOrigin &&
                         url.path == _ownerTicketRoute &&
                         !url.hasQuery))) {
@@ -242,8 +250,17 @@ final class Preview34CTrader extends ChangeNotifier {
     '4h': 240,
   };
 
+  static const _ownerPeriods = {
+    '1m': 'M1',
+    '3m': 'M3',
+    '5m': 'M5',
+    '15m': 'M15',
+    '30m': 'M30',
+    '1h': 'H1',
+    '4h': 'H4',
+  };
+
   bool supports(TradeSymbol symbol, String interval) =>
-      !_ownerData &&
       symbol.source == TradeSource.ctrader &&
       _fixedFrames.containsKey(interval);
 
@@ -635,10 +652,13 @@ final class Preview34CTrader extends ChangeNotifier {
     return Map.unmodifiable(result);
   }
 
-  Future<PreviewQuoteCapability?> issueOwnerQuote(TradeSymbol symbol) async {
+  Future<PreviewQuoteCapability?> issueOwnerQuote(TradeSymbol symbol) async =>
+      previewCTraderOwnerQuotes ? _issueOwnerCapability(symbol) : null;
+
+  Future<PreviewQuoteCapability?> _issueOwnerCapability(
+      TradeSymbol symbol) async {
     final origin = _origin;
-    if (!previewCTraderOwnerQuotes ||
-        origin?.origin != _ownerQuoteOrigin ||
+    if (origin?.origin != _ownerQuoteOrigin ||
         !canRead ||
         symbol.source != TradeSource.ctrader) {
       return null;
@@ -720,18 +740,21 @@ final class Preview34CTrader extends ChangeNotifier {
     final upperClose = beforeUtcMs ?? nowMs;
     final List<MarketBar> data;
     try {
-      data = await _market.ctraderCandles(
-        token: _token!,
-        accountId: account.id,
-        symbol: symbol.code,
-        timeframe: interval,
-        before: beforeUtcMs == null
-            ? now
-            : DateTime.fromMillisecondsSinceEpoch(beforeUtcMs - 1, isUtc: true),
-        maxBars: beforeUtcMs == null ? 900 : preview34HistoryPageSize,
-        olderPage: beforeUtcMs != null,
-        retryReadIf: () => _current(stamp) && canRead,
-      );
+      data = _ownerData
+          ? await _loadOwnerHistory(stamp, symbol, interval, width, upperClose)
+          : await _market.ctraderCandles(
+              token: _token!,
+              accountId: account.id,
+              symbol: symbol.code,
+              timeframe: interval,
+              before: beforeUtcMs == null
+                  ? now
+                  : DateTime.fromMillisecondsSinceEpoch(beforeUtcMs - 1,
+                      isUtc: true),
+              maxBars: beforeUtcMs == null ? 900 : preview34HistoryPageSize,
+              olderPage: beforeUtcMs != null,
+              retryReadIf: () => _current(stamp) && canRead,
+            );
     } on MarketDataException catch (error) {
       if (error.sessionExpired && _current(stamp)) disconnect();
       rethrow;
@@ -757,6 +780,114 @@ final class Preview34CTrader extends ChangeNotifier {
       const [],
       null,
     );
+  }
+
+  Future<List<MarketBar>> _loadOwnerHistory(
+    int stamp,
+    TradeSymbol symbol,
+    String interval,
+    int width,
+    int upperClose,
+  ) async {
+    final capability = await _issueOwnerCapability(symbol);
+    if (!_current(stamp) ||
+        !canRead ||
+        capability == null ||
+        !capability.expires.isAfter(_clock())) {
+      return const [];
+    }
+    final latest = (upperClose ~/ width - 1) * width;
+    if (latest < width) return const [];
+    final from = max(width, latest - max(14 * 86400000, 512 * width));
+    final endpoint = _route(_ownerHistoryRoute).replace(queryParameters: {
+      'symbol': '${capability.symbol}',
+      'period': _ownerPeriods[interval]!,
+      'from': '$from',
+      'to': '$latest',
+    });
+    final response = await _client.get(endpoint, headers: {
+      'Authorization': 'Bearer ${capability.ticket}',
+      'Accept': 'application/json',
+    }).timeout(const Duration(seconds: 12));
+    if (!_current(stamp) ||
+        !canRead ||
+        !capability.expires.isAfter(_clock()) ||
+        response.statusCode != 200 ||
+        response.bodyBytes.length > 65536) {
+      return const [];
+    }
+    final envelope = jsonDecode(response.body);
+    if (envelope is! Map ||
+        envelope.length != 4 ||
+        envelope['candles'] is! List ||
+        envelope['uncertainGaps'] is! List ||
+        !envelope.containsKey('nextTo')) {
+      return const [];
+    }
+    final rows = envelope['candles'] as List;
+    final gaps = envelope['uncertainGaps'] as List;
+    if (rows.isEmpty ||
+        rows.length > preview34HistoryPageSize ||
+        gaps.length >= rows.length) {
+      return const [];
+    }
+    final parsed = <MarketBar>[];
+    int? previous;
+    var gapIndex = 0;
+    for (final row in rows) {
+      if (row is! Map || row.length != 6) return const [];
+      final t = row['timestamp'], o = row['open'], h = row['high'];
+      final l = row['low'], c = row['close'], v = row['volume'];
+      if (t is! int ||
+          t < from ||
+          t > latest ||
+          t % width != 0 ||
+          (previous != null && t <= previous) ||
+          o is! num ||
+          h is! num ||
+          l is! num ||
+          c is! num ||
+          v is! num ||
+          ![o, h, l, c, v].every((n) => n.isFinite) ||
+          l <= 0 ||
+          l > min(o, c) ||
+          h < max(o, c) ||
+          v < 0 ||
+          v > 9007199254740991 ||
+          v != v.truncateToDouble()) {
+        return const [];
+      }
+      if (previous != null && t - previous > width) {
+        if (gapIndex >= gaps.length) return const [];
+        final gap = gaps[gapIndex++];
+        if (gap is! Map ||
+            gap.length != 2 ||
+            gap['after'] != previous ||
+            gap['before'] != t) {
+          return const [];
+        }
+      }
+      parsed.add(MarketBar(
+          t,
+          TradeCandle(
+            o.toDouble(),
+            h.toDouble(),
+            l.toDouble(),
+            c.toDouble(),
+            sourceVolume: v.toDouble(),
+          )));
+      previous = t;
+    }
+    final status = envelope['status'], next = envelope['nextTo'];
+    if (gapIndex != gaps.length ||
+        !(status == 'continue' &&
+                next is int &&
+                next >= from &&
+                next == parsed.first.timestamp - 1 ||
+            status == 'range_lower_edge_reached' && next == null)) {
+      return const [];
+    }
+    return List.unmodifiable(parsed);
   }
 
   @override

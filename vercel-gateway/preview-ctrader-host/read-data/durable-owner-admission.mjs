@@ -1,7 +1,7 @@
 // Server-only durable session handoff. Never an endpoint by itself.
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {createRedisForegroundTicketStore} from './foreground-read-tickets.mjs';
-import {createOwnerForegroundRuntime} from './owner-foreground-runtime.mjs';
+import {composeOwnerForegroundRuntime} from './owner-foreground-runtime.mjs';
 import {createDurableOwnerDelivery,createOwnerHandoff,createRedisOwnerHandoffStore} from './owner-data-handoff.mjs';
 
 import {createOwnerDataCallback,createOwnerDataCallbackResponse} from './owner-data-callback.mjs';
@@ -162,7 +162,7 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
 }
 
 export function composeDurableVercelOwnerData({enabled=false,market,expectedOrigin,handoffKey,...options}={}){
-  if(!enabled)return {server:createOwnerForegroundRuntime({enabled:false,expectedOrigin})};
+  if(!enabled)return composeOwnerForegroundRuntime({enabled:false,expectedOrigin});
   const admission=createDurableOwnerAdmission({...options,market});
   const store=createRedisForegroundTicketStore({origin:options.origin,token:options.redisToken,
     fetcher:options.fetcher,now:options.now});
@@ -170,7 +170,7 @@ export function composeDurableVercelOwnerData({enabled=false,market,expectedOrig
     admission,handoff:createOwnerHandoff({store:createRedisOwnerHandoffStore({origin:options.origin,
       token:options.redisToken,fetcher:options.fetcher}),encryptionKey:handoffKey,now:options.now}),
   });
-  return {server:createOwnerForegroundRuntime({enabled:true,market,store,expectedOrigin,
+  return {...composeOwnerForegroundRuntime({enabled:true,market,store,expectedOrigin,
     verifyMobileOwner:admission.verifyMobileOwner,findOwnerBinding:admission.findOwnerBinding,now:options.now}),
     completeOwnerGrant:admission.completeOwnerGrant,revokeMobileSession:admission.revokeMobileSession,
     retireOwnerBinding:admission.retireOwnerBinding,

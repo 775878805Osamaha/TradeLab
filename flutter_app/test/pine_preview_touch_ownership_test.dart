@@ -16,6 +16,7 @@ void main() {
   );
   late ChartViewport viewport;
   late ChartPriceScale scale;
+  late double plotWidth;
 
   Future<void> scene(WidgetTester tester, {double width = 500}) =>
       tester.pumpWidget(
@@ -32,9 +33,10 @@ void main() {
                   reserveCompactLegend: true,
                   fling: true,
                 ),
-                plot: (v, s, _) {
+                plot: (v, s, size) {
                   viewport = v;
                   scale = s;
+                  plotWidth = size.width;
                   return const SizedBox.expand();
                 },
               ),
@@ -61,14 +63,14 @@ void main() {
         final first = await tester.startGesture(
           axis == 'price' ? const Offset(465, 90) : const Offset(230, 320),
         );
-        final shift = axis == 'price'
-            ? const Offset(0, 30)
-            : const Offset(30, 0);
+        final shift =
+            axis == 'price' ? const Offset(0, 30) : const Offset(30, 0);
         await step(tester, first, shift);
         await step(tester, first, shift);
         final before = (viewport, scale);
         expect(axis == 'price' ? scale != original.$2 : viewport != original.$1,
-            isTrue, reason: 'a deliberate single-finger ruler drag works');
+            isTrue,
+            reason: 'a deliberate single-finger ruler drag works');
 
         final second = await tester.startGesture(const Offset(100, 80));
         for (var i = 0; i < 4; i++) {
@@ -101,17 +103,27 @@ void main() {
     await step(tester, contact, const Offset(35, 0));
     final before = viewport;
     expect(before.scrollBars, greaterThan(initial.scrollBars));
+    double centerAnchor() =>
+        (plotWidth / 2 -
+            viewport.chartX(
+                index: 0, candleCount: bars.length, plotWidth: plotWidth)) /
+        viewport.barWidth;
+    final oldCenter = centerAnchor();
     await scene(tester, width: 350);
-    expect(viewport, before);
+    final resized = viewport;
+    expect(resized.barWidth, before.barWidth);
+    expect(resized.rightMarginBars, before.rightMarginBars);
+    expect(centerAnchor(), closeTo(oldCenter, 1e-9));
     await step(tester, contact, const Offset(35, 0));
     await contact.up();
     await tester.pump(const Duration(milliseconds: 350));
-    expect(viewport, before);
+    expect(viewport, resized,
+        reason: 'the stale contact and its inertia are retired');
 
     final fresh = await tester.startGesture(const Offset(140, 140));
     await step(tester, fresh, const Offset(35, 0));
     await step(tester, fresh, const Offset(35, 0));
-    expect(viewport.scrollBars, greaterThan(before.scrollBars));
+    expect(viewport.scrollBars, greaterThan(resized.scrollBars));
     await fresh.up();
     await tester.pumpAndSettle(const Duration(milliseconds: 360));
   });

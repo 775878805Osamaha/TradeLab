@@ -1,11 +1,12 @@
 import {createForegroundTicketPorts} from './foreground-read-tickets.mjs';
+import {createForegroundHttp} from './foreground-http.mjs';
 import {createForegroundVercelServer} from './foreground-vercel.mjs';
 
 // Owner identity and active account binding are two different server-side
 // authorities. The verified mobile credential never carries provider tokens.
-export function createOwnerForegroundRuntime({enabled=false,verifyMobileOwner,findOwnerBinding,
+export function composeOwnerForegroundRuntime({enabled=false,verifyMobileOwner,findOwnerBinding,
   market,store,expectedOrigin,now=Date.now}={}){
-  if(!enabled)return createForegroundVercelServer({enabled:false,expectedOrigin});
+  if(!enabled)return {server:createForegroundVercelServer({enabled:false,expectedOrigin})};
   if(typeof verifyMobileOwner!=='function'||typeof findOwnerBinding!=='function'||
      typeof market?.assertSessionActive!=='function'||typeof market?.details!=='function')
     throw Error('qualified_owner_runtime_required');
@@ -33,6 +34,9 @@ export function createOwnerForegroundRuntime({enabled=false,verifyMobileOwner,fi
       return true;
     },
   });
-  return createForegroundVercelServer({enabled:true,authorize:ports.authorize,
-    issueTicket:ports.issue,market,expectedOrigin});
+  return {server:createForegroundVercelServer({enabled:true,authorize:ports.authorize,
+    issueTicket:ports.issue,market,expectedOrigin}),...createForegroundHttp({ports,market,now})};
+}
+export function createOwnerForegroundRuntime(options){
+  return composeOwnerForegroundRuntime(options).server;
 }

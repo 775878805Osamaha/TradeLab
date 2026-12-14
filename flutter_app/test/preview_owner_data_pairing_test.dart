@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ctrader.dart';
 
 const _root = 'https://tradelab-ctrader-preview-ro.vercel.app';
@@ -19,17 +20,17 @@ Uri _invitation(String challenge) =>
     Uri.parse('$_root$_base/data-start#invite=$_invite&challenge=$challenge');
 
 http.Response _json(Object value) => http.Response(
-  jsonEncode(value),
-  200,
-  headers: {'Content-Type': 'application/json;charset=utf-8'},
-);
+      jsonEncode(value),
+      200,
+      headers: {'Content-Type': 'application/json;charset=utf-8'},
+    );
 
 Map<String, Object> _lease() => {
-  'sessionToken': _session,
-  'permission': 'read_only',
-  'expiresUtcMs': _now.millisecondsSinceEpoch + 60000,
-  'accountId': '42',
-};
+      'sessionToken': _session,
+      'permission': 'read_only',
+      'expiresUtcMs': _now.millisecondsSinceEpoch + 60000,
+      'accountId': '42',
+    };
 
 void main() {
   test(
@@ -137,6 +138,102 @@ void main() {
       expect(c.accountOptions, isEmpty);
     },
   );
+
+  test(
+      'chart history consumes only a bound short ticket and verified closed bars',
+      () async {
+    const gold = TradeSymbol(
+        'XAU.fixture', '', InstrumentKind.gold, TradeSource.ctrader);
+    const step = 300000;
+    final now = _now.millisecondsSinceEpoch;
+    final calls = <String>[];
+    var variant = 'good';
+    final waitHistory = Completer<void>();
+    final stale = Completer<http.Response>();
+    final c = Preview34CTrader(
+      ownerData: true,
+      dedicatedOrigin: _root,
+      clock: () => _now,
+      verifiedAppLink: (_) async => true,
+      launch: (_) async => true,
+      client: MockClient((request) async {
+        final path = request.url.path;
+        calls.add(path);
+        expect(request.followRedirects, isFalse);
+        if (path == '$_base/data-redeem') return _json(_lease());
+        if (path == '/v1/owner-read/symbols') {
+          expect(request.headers['authorization'], 'Bearer $_session');
+          return _json({
+            'symbols': [
+              {'id': 73, 'name': gold.code}
+            ]
+          });
+        }
+        if (path == '/v1/owner-read/ticket') {
+          expect(request.headers['authorization'], 'Bearer $_session');
+          expect(jsonDecode(request.body), {'account': 42, 'symbol': 73});
+          return _json(
+              {'symbol': 73, 'ticket': _ticket, 'expiresUtcMs': now + 45000});
+        }
+        expect(path, '/v1/owner-read/history');
+        expect(request.headers['authorization'], 'Bearer $_ticket');
+        expect(request.url.queryParameters.keys.toSet(),
+            {'from', 'to', 'period', 'symbol'});
+        expect(request.url.queryParameters['symbol'], '73');
+        expect(request.url.queryParameters['period'], 'M5');
+        if (variant == 'late') {
+          waitHistory.complete();
+          return stale.future;
+        }
+        final upper = int.parse(request.url.queryParameters['to']!);
+        final lower = upper - 2 * step;
+        Map<String, Object> candle(int t) => {
+              'timestamp': t,
+              'open': 2000,
+              'high': 2003,
+              'low': 1999,
+              'close': 2002,
+              'volume': 18,
+            };
+        return _json({
+          'candles': [
+            candle(lower),
+            candle(variant == 'open' ? upper + step : upper)
+          ],
+          'nextTo': lower - 1,
+          'status': 'continue',
+          'uncertainGaps': [
+            if (variant != 'gap') {'after': lower, 'before': upper},
+          ],
+        });
+      }),
+    );
+    addTearDown(c.dispose);
+    await c.connect();
+    await c.openOwnerInvitation(_invitation(c.ownerChallenge!).toString());
+    await c.acceptReturn(Uri.parse('$_return#data_ticket=$_ticket'));
+    c.selectAccount(0);
+    final current = await c.load(gold, '5m');
+    expect(
+        current.candles.map((c) => c.openUtcMs), [now - 3 * step, now - step]);
+    expect(current.candles.last.closeUtcMs, now);
+    final older =
+        await c.load(gold, '5m', beforeUtcMs: current.candles.first.openUtcMs);
+    expect(older.candles.last.closeUtcMs, current.candles.first.openUtcMs);
+    variant = 'gap';
+    await expectLater(c.load(gold, '5m'), throwsFormatException);
+    variant = 'open';
+    await expectLater(c.load(gold, '5m'), throwsFormatException);
+    variant = 'late';
+    final pending = c.load(gold, '5m');
+    await waitHistory.future;
+    final checked = expectLater(pending, throwsFormatException);
+    c.disconnect();
+    stale.complete(_json({}));
+    await checked;
+    expect(
+        calls.where((p) => !p.contains('owner-read')), ['$_base/data-redeem']);
+  });
 
   test('owner mode cannot silently fall back to another host', () async {
     final c = Preview34CTrader(
