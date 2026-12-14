@@ -5,8 +5,8 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from types import SimpleNamespace
 
-from history_engine.deep_replay import DeepReplayError, DeepReplayTimeline
-from history_engine.store import Candle, HistoryStore, SeriesKey
+from history_engine.deep_replay import DeepReplayCancelled, DeepReplayError, DeepReplayTimeline
+from history_engine.store import BUCKET_ROWS, Candle, HistoryStore, SeriesKey
 
 _STEP = 300_000
 _START = 1_700_000_100_000
@@ -46,6 +46,33 @@ class DeepReplayStoreTest(TestCase):
                 store, SeriesKey("ctrader", "XAUUSD", _STEP, "test-broker"),
                 covered_through_ms=covered,
             ).seek(chosen).rows)
+
+    def test_sqlite_seek_cancellation_does_not_decode_an_older_partition(self):
+        key = SeriesKey("binance", "BTCUSDT", _STEP)
+        origin = BUCKET_ROWS * _STEP
+        through = origin + 2 * BUCKET_ROWS * _STEP
+        with TemporaryDirectory() as tmp, HistoryStore(Path(tmp) / "history.db") as store:
+            store.ingest(key, (
+                Candle(at, at + _STEP, "1", "1", "1", "1", "1")
+                for at in range(origin, through, _STEP)
+            ), provenance_id="synthetic-partitions", sha256=sha256(b"parts").hexdigest())
+            decoded = []
+            original = store._decode
+            def decode(key, row):
+                decoded.append(True)
+                return original(key, row)
+            store._decode = decode
+            timeline = DeepReplayTimeline(store, key, covered_through_ms=through)
+            with self.assertRaises(DeepReplayCancelled):
+                timeline.seek(through, cancelled=lambda: bool(decoded))
+            self.assertEqual(len(decoded), 1)
+            # The following fresh seek still sees both partitions as necessary
+            # for its full page and exact exclusive continuation.
+            recovered = timeline.seek(through)
+            self.assertEqual(len(decoded), 3)
+            self.assertEqual(len(recovered.rows), BUCKET_ROWS)
+            older = timeline.seek(through, before_open_ms=recovered.next_before_open_ms)
+            self.assertEqual(older.last_confirmed_close_ms, recovered.rows[0].open_ms)
 
     def test_rejecting_oversized_streamed_page_closes_iterator(self):
         closed = []

@@ -173,7 +173,7 @@ class HistoryStore:
                 and all(a.open_ms < b.open_ms for a,b in zip(rows,rows[1:])),"history_partition_index")
         return rows
 
-    def _rows(self,key,start,end,reverse=False):
+    def _rows(self,key,start,end,reverse=False,check_cancelled=None):
         require(type(key) is SeriesKey,"history_key")
         if end <= start:
             return
@@ -181,11 +181,19 @@ class HistoryStore:
         order = "DESC" if reverse else "ASC"
         sql = (f"SELECT {PARTITION_COLUMNS} FROM partitions WHERE "
                + WHERE + f" AND bucket BETWEEN ? AND ? ORDER BY bucket {order}")
+        if check_cancelled is not None:
+            check_cancelled()
         with closing(self._conn.execute(sql,(*key.identity(),start//width,(end-1)//width))) as cur:
             for record in cur:
+                if check_cancelled is not None:
+                    check_cancelled()
                 rows = self._decode(key,record)
+                if check_cancelled is not None:
+                    check_cancelled()
                 for row in reversed(rows) if reverse else rows:
                     if start <= row.open_ms < end:
+                        if check_cancelled is not None:
+                            check_cancelled()
                         yield row
 
     def iter_rows(self,key,*,from_open_ms=None,before_open_ms=None,closed_at_ms=None):
@@ -197,13 +205,21 @@ class HistoryStore:
         return self._rows(key,0 if start is None else start,end)
 
     def read_page(self,key,*,from_open_ms=None,before_open_ms=None,limit=PAGE_ROWS,closed_at_ms=None):
+        return self.read_page_checked(key, from_open_ms=from_open_ms,
+                                      before_open_ms=before_open_ms, limit=limit,
+                                      closed_at_ms=closed_at_ms, check_cancelled=None)
+
+    def read_page_checked(self,key,*,from_open_ms=None,before_open_ms=None,limit=PAGE_ROWS,
+                          closed_at_ms=None,check_cancelled):
+        """Page without advancing past a retired caller's budget or cancellation."""
         require(type(key) is SeriesKey,"history_key")
         require(type(limit) is int and 1 <= limit <= PAGE_ROWS,"history_page_limit")
         start,before,cut = map(_bound,(from_open_ms,before_open_ms,closed_at_ms))
         end = MAX_MS+1 if before is None else before
         if cut is not None:
             end = min(end,cut-key.timeframe_ms+1)
-        with closing(self._rows(key,0 if start is None else start,end,reverse=True)) as stream:
+        with closing(self._rows(key,0 if start is None else start,end,reverse=True,
+                                check_cancelled=check_cancelled)) as stream:
             rows = tuple(islice(stream,limit+1))
         more = len(rows) > limit
         ordered = tuple(reversed(rows[:limit]))

@@ -70,3 +70,41 @@ test('owner function dispatch is disabled by default; no alias, operator or cert
     assert.equal((await active(new Request(url))).status,404);
   assert.equal((await active(new Request(issue))).status,404);
 });
+
+test('foreground history fails closed on contradictory ranges, exact cursors and gap witnesses',async()=>{
+  const scope='?symbol=19&period=M1&from=600000&to=1800000';
+  const req=new Request(history+scope,{headers:{authorization:'Bearer '+ticket}});
+  const candle=(timestamp,extra={})=>({timestamp,open:2,high:3,low:1,close:2,volume:8,...extra});
+  const first=candle(660000),last=candle(780000);
+  const gap={after:660000,before:780000};
+  const normal={candles:[first,last],nextTo:659999,status:'continue',uncertainGaps:[gap]};
+  let page=normal;
+  const handler=createForegroundHttp({now:()=>now,ports:{issue(){assert.fail();},
+    authorize(){return {lease};}},market:{assertSessionActive(){},historyPage(){return page;}}});
+  assert.equal((await handler.historyRequest(req)).status,200);
+  for(const fields of [
+    {nextTo:660000},{nextTo:599999},{candles:[]},{uncertainGaps:[]},
+    {uncertainGaps:[{after:660000,before:840000}]},{uncertainGaps:[gap,gap]},
+    {candles:[last,first]},{candles:[first,first]},{candles:[candle(660001),last]},
+    {candles:[candle(540000),last]},{candles:[first,candle(1800000)]},
+    {candles:[candle(660000,{high:1}),last]},
+    {candles:[candle(660000,{volume:0.25}),last]},
+    {candles:[candle(660000,{volume:-1}),last]},
+    {status:'unexpected'},{status:'range_lower_edge_reached',nextTo:659999},
+    {status:'broker_empty_unverified',nextTo:null},
+  ]){
+    page={...normal,...fields};
+    const response=await handler.historyRequest(req);
+    assert.equal(response.status,404,JSON.stringify(fields));
+    assert.equal(response.body,null);
+  }
+  for(const status of ['range_lower_edge_reached','broker_empty_unverified','broker_empty_truncated',
+    'range_has_no_closed_bars']){
+    page={candles:[],uncertainGaps:[],nextTo:null,status};
+    assert.equal((await handler.historyRequest(req)).status,200,status);
+  }
+  page={candles:[],uncertainGaps:[],nextTo:1800000,status:'calendar_confirmation_required'};
+  assert.equal((await handler.historyRequest(req)).status,404);
+  assert.equal((await handler.historyRequest(new Request(history+scope.replace('M1','W1'),
+    {headers:{authorization:'Bearer '+ticket}}))).status,200);
+});

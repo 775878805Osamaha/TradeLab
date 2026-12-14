@@ -91,10 +91,12 @@ class DeepReplayTimeline:
                 raise DeepReplayError("Replay page cursor exceeds causal cutoff")
         _poll(cancelled)
         try:
-            page = self._store.read_page(
-                self._key, before_open_ms=before_open_ms,
-                limit=limit, closed_at_ms=cutoff,
-            )
+            query = dict(before_open_ms=before_open_ms, limit=limit, closed_at_ms=cutoff)
+            checked_read = getattr(self._store, "read_page_checked", None)
+            if cancelled is not None and checked_read is not None:
+                page = checked_read(self._key, check_cancelled=lambda: _poll(cancelled), **query)
+            else:
+                page = self._store.read_page(self._key, **query)
             cursor = iter(page.rows)
             try:
                 collected = []

@@ -2942,6 +2942,26 @@ final class PineWitnessTrend {
     return lo < times.length && times[lo] == openUtcMs ? lo : null;
   }
 
+  /// Reports source price, elapsed UTC time, and revealed candle steps
+  /// independently: a missing candle or market closure is not another bar.
+  ({double delta, double? percent, int milliseconds, int bars})? measurement(
+    List<int> revealedTimes,
+  ) {
+    if (kind != PineWitnessDrawingKind.measure || first == last) return null;
+    final from = _indexOfTime(revealedTimes, first.openUtcMs);
+    final to = _indexOfTime(revealedTimes, last.openUtcMs);
+    if (from == null || to == null) return null;
+    final delta = last.price - first.price;
+    if (!delta.isFinite) return null;
+    final ratio = first.price == 0 ? null : delta / first.price.abs() * 100;
+    return (
+      delta: delta,
+      percent: ratio?.isFinite == true ? ratio : null,
+      milliseconds: last.openUtcMs - first.openUtcMs,
+      bars: to - from,
+    );
+  }
+
   /// Shift every anchor by the same revealed bar count and screen Y delta.
   /// Using the inverse price scale preserves the shape on a logarithmic axis.
   PineWitnessTrend? translated(
@@ -3206,14 +3226,15 @@ final class _TrendPainter extends CustomPainter {
   final Color color;
   final int? selected;
 
-  void _label(Canvas canvas, String text, Offset place) {
+  void _label(Canvas canvas, String text, Offset place, {int lines = 1}) {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
         style: TextStyle(color: color, fontSize: 10),
       ),
       textDirection: TextDirection.ltr,
-      maxLines: 1,
+      maxLines: lines,
+      ellipsis: lines > 1 ? '…' : null,
     )..layout(maxWidth: plot.width);
     try {
       final x = place.dx.clamp(0.0, math.max(0.0, plot.width - painter.width));
@@ -3362,28 +3383,19 @@ final class _TrendPainter extends CustomPainter {
           }
         } else {
           _stroke(canvas, a, b, ink, lines[i].pattern);
-          if (lines[i].kind == PineWitnessDrawingKind.measure) {
-            final line = lines[i];
-            final delta = line.last.price - line.first.price;
-            final percent = line.first.price == 0
-                ? null
-                : delta / line.first.price.abs() * 100;
-            final minutes =
-                (line.last.openUtcMs - line.first.openUtcMs) / 60000;
-            if (delta.isFinite &&
-                minutes.isFinite &&
-                (layout == null ||
-                    PineWitnessDrawingProjection.hasVisibleExtent(a, b, plot))) {
-              final value = delta.toStringAsPrecision(6);
-              final pct = percent != null && percent.isFinite
-                  ? ' (${percent.toStringAsFixed(2)}%)'
-                  : '';
-              _label(
-                canvas,
-                '$value$pct · ${minutes.toStringAsFixed(1)} min',
-                Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2).translate(5, -14),
-              );
-            }
+          if (line.measurement(times) case final measure?
+              when PineWitnessDrawingProjection.hasVisibleExtent(a, b, plot)) {
+            final value = measure.delta.toStringAsPrecision(6);
+            final percent = measure.percent;
+            final pct = percent == null ? '' : ' (${percent.toStringAsFixed(2)}%)';
+            final minutes = (measure.milliseconds / 60000).toStringAsFixed(1);
+            final unit = measure.bars.abs() == 1 ? 'bar' : 'bars';
+            _label(
+              canvas,
+              '$value$pct\n${measure.bars} $unit · $minutes min',
+              Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2).translate(5, -22),
+              lines: 2,
+            );
           }
         }
         if (selected == i && !line.positionLocked) {

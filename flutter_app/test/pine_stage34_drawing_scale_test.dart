@@ -8,6 +8,27 @@ import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
+  test('measured bars use revealed ordinals independently from UTC gaps', () {
+    const measured = PineWitnessTrend(
+      (openUtcMs: 60000, price: 80),
+      (openUtcMs: 1860000, price: 100),
+      kind: PineWitnessDrawingKind.measure,
+    );
+    const times = [0, 60000, 1800000, 1860000];
+    expect(measured.measurement(times), (
+      delta: 20.0, percent: 25.0, milliseconds: 1800000, bars: 2,
+    ));
+    expect(measured.measurement(times.take(3).toList()), isNull);
+    expect(measured.copyWith(first: measured.last, last: measured.first)
+        .measurement(times), (
+      delta: -20.0, percent: -20.0, milliseconds: -1800000, bars: -2,
+    ));
+    expect(measured.copyWith(last: (openUtcMs: 60000, price: 90))
+        .measurement(times)?.bars, 0);
+    expect(measured.copyWith(first: (openUtcMs: 60000, price: 0))
+        .measurement(times)?.percent, isNull);
+  });
+
   for (final inverted in [false, true]) {
     for (final dy in [48.0, -48.0]) {
       test('log plot pan preserves zoom (inverted=$inverted, dy=$dy)', () {

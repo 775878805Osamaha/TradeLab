@@ -14,6 +14,47 @@ const reject=()=>new Response(null,{status:404,headers});
 const accepts=req=>!req.headers.has('cookie')&&
   (!req.headers.has('origin')||req.headers.get('origin')===origin);
 
+// Check the bounded broker contract at the final HTTP trust boundary. Only
+// the selected OHLCV and gap fields can leave the server.
+function checkedHistory(page,{period,from,to,now}){
+  const invalid=()=>{throw Error('invalid_closed_history');};
+  const width=periods[period][1];
+  const {candles:source,uncertainGaps:gaps,nextTo,status}=page??{};
+  if(!Array.isArray(source)||source.length>128||!Array.isArray(gaps)||gaps.length>127)
+    invalid();
+  if(status==='continue'){
+    if(!source.length||!pos(nextTo)||nextTo<from||nextTo>=to||
+       nextTo!==source[0]?.timestamp-1)invalid();
+  }else if(status==='range_lower_edge_reached'){
+    // A count-back page can contain only rows below the requested range.
+    if(nextTo!==null)invalid();
+  }else if(status==='calendar_confirmation_required'){
+    if(width!==null||source.length||nextTo!==to)invalid();
+  }else if(['broker_empty_unverified','broker_empty_truncated',
+    'range_has_no_closed_bars'].includes(status)){
+    if(source.length||nextTo!==null)invalid();
+  }else invalid();
+
+  const latest=Math.min(to,width===null?now:now-width);
+  const uncertainGaps=[];
+  let previous=0;
+  const candles=source.map(({timestamp,open,high,low,close,volume})=>{
+    if(!pos(timestamp)||timestamp%60000!==0||timestamp<from||timestamp>latest||
+       timestamp<=previous||![open,high,low,close].every(Number.isFinite)||
+       low<=0||low>Math.min(open,close)||high<Math.max(open,close)||
+       !Number.isSafeInteger(volume)||volume<0)invalid();
+    if(previous&&width!==null&&timestamp-previous>width){
+      const gap=gaps[uncertainGaps.length];
+      if(gap?.after!==previous||gap.before!==timestamp)invalid();
+      uncertainGaps.push({after:previous,before:timestamp});
+    }
+    previous=timestamp;
+    return {timestamp,open,high,low,close,volume};
+  });
+  if(uncertainGaps.length!==gaps.length)invalid();
+  return {candles,uncertainGaps,nextTo,status};
+}
+
 export function createForegroundHttp({ports,market,now=Date.now}){
   if(typeof ports?.authorize!=='function'||typeof ports?.issue!=='function'||
      typeof market?.assertSessionActive!=='function')throw Error('foreground_http_configuration');
@@ -59,20 +100,8 @@ export function createForegroundHttp({ports,market,now=Date.now}){
         if(verified?.lease!==lease)return reject();
         await market.assertSessionActive(lease);
         signal.throwIfAborted();
-        if(!Array.isArray(response?.candles)||response.candles.length>128||
-           !Array.isArray(response.uncertainGaps)||response.uncertainGaps.length>127||
-           typeof response.status!=='string'||response.status.length>40||
-           !(response.nextTo===null||pos(response.nextTo)))return reject();
-        const candles=response.candles.map(({timestamp,open,high,low,close,volume})=>{
-          if(!pos(timestamp)||![open,high,low,close,volume].every(Number.isFinite))
-            throw Error('invalid_broker_row');
-          return {timestamp,open,high,low,close,volume};
-        });
-        const uncertainGaps=response.uncertainGaps.map(({after,before})=>{
-          if(!pos(after)||!pos(before)||after>=before)throw Error('invalid_broker_gap');
-          return {after,before};
-        });
-        return Response.json({candles,uncertainGaps,nextTo:response.nextTo,status:response.status},{headers});
+        const page=checkedHistory(response,{period,from,to,now:now()});
+        return Response.json(page,{headers});
       }catch{return reject();}
     },
   };

@@ -228,6 +228,11 @@ class SealedHistory:
                     yield row
 
     def read_page(self, key, *, before_open_ms=None, limit=128, closed_at_ms=None):
+        return self.read_page_checked(key, before_open_ms=before_open_ms, limit=limit,
+                                      closed_at_ms=closed_at_ms, check_cancelled=None)
+
+    def read_page_checked(self, key, *, before_open_ms=None, limit=128, closed_at_ms=None,
+                          check_cancelled):
         require(key == self._series, "history_seal_series")
         require(type(limit) is int and 1 <= limit <= CHUNK_ROWS, "history_cursor")
         before,closed = map(_bound,(before_open_ms,closed_at_ms))
@@ -236,7 +241,9 @@ class SealedHistory:
             hi = min(hi,bisect_right(self._starts,closed-key.timeframe_ms))
         result = []
         for i in range(hi-1,-1,-1):
-            for row in reversed(self._rows(i)):
+            for row in reversed(self._rows(i, check_cancelled)):
+                if check_cancelled is not None:
+                    check_cancelled()
                 if ((before is None or row.open_ms < before)
                         and (closed is None or row.end_ms <= closed)):
                     result.append(row)

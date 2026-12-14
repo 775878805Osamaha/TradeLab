@@ -6,7 +6,8 @@ from unittest.mock import patch
 from hashlib import sha256
 
 from history_engine.schema import Candle, SeriesKey, update_row_digest
-from history_engine.sealed import SealedHistory, seal_rows
+from history_engine.deep_replay import DeepReplayCancelled, DeepReplayTimeline
+from history_engine.sealed import CHUNK_ROWS, SealedHistory, seal_rows
 
 FRAME = 60000
 KEY = SeriesKey("binance", "BTCUSDT", FRAME)
@@ -50,6 +51,23 @@ class SealedArchiveTest(unittest.TestCase):
                 update_row_digest(digest,row)
             self.assertEqual(digest.hexdigest(), self.receipt.row_sha256)
             self.assertEqual(archive.source_receipt_sha256,SOURCE)
+
+    def test_cancelled_seek_never_decodes_the_previous_sealed_block(self):
+        with self.open() as archive:
+            original = archive._rows
+            seen = []
+            def checked(index, check_cancelled=None):
+                block = original(index, check_cancelled)
+                seen.append(index)
+                return block
+            archive._rows = checked
+            at = (CHUNK_ROWS + 2) * FRAME  # The first block fixture has one gap.
+            timeline = DeepReplayTimeline(archive, KEY, covered_through_ms=700 * FRAME)
+            with self.assertRaises(DeepReplayCancelled):
+                timeline.seek(at, cancelled=lambda: bool(seen))
+            self.assertEqual(seen, [1])
+            self.assertEqual(timeline.seek(at).rows[-1].end_ms, at)
+            self.assertEqual(seen, [1, 1, 0])
 
     def test_key_series_manifest_and_tampering_fail_closed(self):
         wrong = SeriesKey("binance","ETHUSDT",FRAME)
