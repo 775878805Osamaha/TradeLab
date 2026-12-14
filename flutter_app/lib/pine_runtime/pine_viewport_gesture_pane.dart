@@ -252,10 +252,21 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (widget.witnessStyle?.reserveCompactLegend != true) return;
     final previous = _previewGestureGeometry;
     _previewGestureGeometry = plot;
-    if (previous != null && previous != plot) {
-      _interruptInput(notify: false);
+    if (previous == null || previous == plot) return;
+    _interruptInput(notify: false);
+    if (plot == null) {
       _inspection.value = null;
+      return;
     }
+    // The contact positions are invalid after a resize, but a completed
+    // inspection already stores a candle ordinal and price. Keep that bar at
+    // its proportional x, or keep the center of an uninspected scrolled view.
+    _viewport = _viewport.resized(
+      oldWidth: previous.width,
+      newWidth: plot.width,
+      candleCount: widget.candles.length,
+      inspectedIndex: _inspection.value?.index,
+    );
   }
 
   bool _olderRequestedDuringContact = false;
@@ -561,6 +572,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     // Flutter may continue delivering long-press updates for a pointer held
     // across a rewind or symbol switch. Only a fresh contact may inspect.
     _interruptInput(notify: false);
+    _previewGestureGeometry = null;
     _selectedDrawing = null;
     _olderRequestInSight = false;
     _olderRequestedDuringContact = false;

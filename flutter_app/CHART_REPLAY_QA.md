@@ -94,6 +94,21 @@ Record the commit, Android version, hardware refresh rate, Flutter version,
 frame metrics and memory before/after any optimization. Do not claim a fix is
 faster without before/after measurements.
 
+## Compact Preview resize continuity
+
+The Pine workspace uses the same viewport resize policy as the main chart:
+preserve the inspected candle at its proportional horizontal location or,
+without an inspection, preserve the historical center. An uninspected latest
+view stays at the latest edge. Old contact coordinates and inertia are
+discarded; a symbol change never inherits another symbol's inspection.
+
+Linux widget evidence using 160 synthetic candles: when the plot shrank from
+348 to 276 logical pixels, the baseline moved the historical center from
+50.00% to 36.96%, moved the inspected candle from 70.69% to 63.04%, and cleared
+the crosshair. The candidate keeps the same 50.00% and 70.69% positions,
+preserves the selected bar and price, and returns to the original viewport
+when expanded. No Android-device motion or TradingView parity evidence.
+
 ## Not yet verified
 
 - exact proprietary TradingView Range parity with broker reference ticks;

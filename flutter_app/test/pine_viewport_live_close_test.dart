@@ -102,6 +102,87 @@ void main() {
     });
   }
 
+  for (final mode in ['historical center', 'inspected candle', 'live edge']) {
+    testWidgets('Preview resize preserves the $mode', (tester) async {
+      final candles = List<TradeCandle>.filled(
+        160, const TradeCandle(100, 105, 95, 102),
+      );
+      final opens = [for (var i = 0; i < candles.length; i++) i * 60000];
+      final initial = ChartViewport(
+        barWidth: 12, scrollBars: mode == 'live edge' ? 0 : 32,
+        rightMarginBars: 2,
+      );
+      late ChartViewport current;
+      late double plotWidth;
+      Widget host(double width, {String series = 'BTCUSDT'}) => MaterialApp(
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: width,
+            height: 400,
+            child: PineViewportGesturePane(
+              candles: candles,
+              revealedOpenUtcMs: opens,
+              drawingWitness: true,
+              seriesIdentity: series,
+              initialViewport: initial,
+              witnessStyle: const PineViewportWitnessStyle(
+                reserveCompactLegend: true,
+              ),
+              plot: (viewport, scale, size) {
+                current = viewport;
+                plotWidth = size.width;
+                return const SizedBox.expand();
+              },
+            ),
+          ),
+        ),
+      );
+      double x(int index) => current.chartX(
+        index: index, candleCount: candles.length, plotWidth: plotWidth,
+      );
+      final crosshair = find.byKey(const ValueKey('pine-witness-crosshair'));
+      ({int index, double price})? inspection() {
+        final dynamic painter = tester.widget<CustomPaint>(crosshair).painter;
+        return painter.inspection.value as ({int index, double price})?;
+      }
+
+      // At this width, index 115 is exactly at the center of the scrolled
+      // view. Index 121 is an intentionally off-center inspection.
+      await tester.pumpWidget(host(412));
+      final index = mode == 'inspected candle' ? 121 : 115;
+      final proportion = x(index) / plotWidth;
+      if (mode == 'inspected candle') {
+        await tester.tapAt(tester.getTopLeft(crosshair) + Offset(x(index), 140));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(inspection()?.index, index);
+      }
+      final before = inspection();
+
+      await tester.pumpWidget(host(340));
+      expect(current.barWidth, initial.barWidth);
+      if (mode == 'live edge') {
+        expect(current, initial);
+      } else {
+        expect(x(index) / plotWidth, closeTo(proportion, 1e-12));
+      }
+      expect(inspection(), before);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(host(412));
+      expect(current, initial);
+      expect(inspection(), before);
+
+      if (mode == 'inspected candle') {
+        // An old series cannot supply a resize anchor to the new series,
+        // even when the supplied candle objects happen to be identical.
+        await tester.pumpWidget(host(340, series: 'ETHUSDT'));
+        expect(current, initial);
+        expect(inspection(), isNull);
+      }
+    });
+  }
+
   testWidgets('verified historical prepend keeps the inspected candle and x',
       (tester) async {
     const candle = TradeCandle(100, 105, 95, 102);

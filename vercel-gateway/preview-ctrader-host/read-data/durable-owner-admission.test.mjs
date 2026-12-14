@@ -68,7 +68,7 @@ test('disabled composition installs no callback handler and never reads Redis',(
 test('owner browser callback across runtimes establishes one DEMO grant and can hand it to the verified app',async()=>{
   const values=new Map();
   const now=()=>100000;
-  let exchanged=0;
+  let exchanged=0,retired=false;
   const market={
     async exchangeAdmittedCode({code,scope,accountId}){
       assert.equal(code,'provider-code');assert.equal(scope,'accounts');assert.equal(accountId,'42');
@@ -76,7 +76,8 @@ test('owner browser callback across runtimes establishes one DEMO grant and can 
       return {sessionId:'L'.repeat(43),expires:180000};
     },
     async assertSessionActive(id){assert.equal(id,'L'.repeat(43));},
-    async revokeSession(){assert.fail('unexpected rollback');},
+    async revokeSession(){retired=true;},
+    async symbols(id){assert.equal(id,'L'.repeat(43));return [{id:19,name:'Example.demo',secret:'never serialize'}];},
     stream(){assert.fail('unexpected stream');},
     details(){assert.fail('unexpected market metadata');},
   };
@@ -99,6 +100,10 @@ test('owner browser callback across runtimes establishes one DEMO grant and can 
         const [,a,b,r]=args;
         result=values.has(a)||values.has(b)?0:1;
         if(result){values.set(a,r);values.set(b,r);}
+      }else if(op==='EVAL'&&args[0]===2&&k.includes('DEL')){
+        const [,a,b,r]=args;
+        result=values.get(a)===r&&values.delete(a)?1:0;
+        if(result&&values.get(b)===r)values.delete(b);
       }else if(op==='EVAL'&&args[0]===1&&k.includes('DEL')){
         const [,id,r]=args;
         result=values.get(id)===r&&values.delete(id)?1:0;
@@ -142,7 +147,21 @@ test('owner browser callback across runtimes establishes one DEMO grant and can 
   const json=await success.json();
   assert.equal(json.permission,'read_only');
   assert.equal(json.expiresUtcMs,180000);
-  assert.equal(Object.keys(json).length,3);
+  assert.equal(json.accountId,'42');
+  assert.equal(Object.keys(json).length,4);
+  const symbols=(suffix='',headers={})=>new Request(origin+'/v1/owner-read/symbols'+suffix,
+    {headers:{authorization:'Bearer '+json.sessionToken,...headers}});
+  assert.equal((await second.symbolsRequest(symbols('?account=777'))).status,404);
+  assert.equal((await second.symbolsRequest(symbols('',{cookie:'unexpected=x'}))).status,404);
+  const catalog=await second.symbolsRequest(symbols());
+  assert.equal(catalog.status,200);
+  assert.equal(catalog.headers.get('cache-control'),'no-store');
+  assert.deepEqual(await catalog.json(),{symbols:[{id:19,name:'Example.demo'}]});
+  assert.equal(await second.retireOwnerSession({trusted:false}),false);
+  assert.equal(await second.retireOwnerSession({trusted:true}),true);
+  assert.equal(retired,true);
+  assert.equal((await first.symbolsRequest(symbols())).status,404);
+  assert.equal(await first.retireOwnerSession({trusted:true}),false);
   assert.equal(composeOwnerDataBrowser().callbackRequest,undefined);
   assert.equal(composeOwnerDataBrowser().issueOwnerInvitation,undefined);
   assert.throws(()=>composeOwnerDataBrowser({...opts,browser:{...opts.browser,

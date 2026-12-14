@@ -5,7 +5,7 @@ import {createOwnerForegroundRuntime} from './owner-foreground-runtime.mjs';
 import {createDurableOwnerDelivery,createOwnerHandoff,createRedisOwnerHandoffStore} from './owner-data-handoff.mjs';
 
 import {createOwnerDataCallback,createOwnerDataCallbackResponse} from './owner-data-callback.mjs';
-import {createOwnerDataRedeem} from './owner-data-http.mjs';
+import {createOwnerDataRedeem,createOwnerDataSymbols} from './owner-data-http.mjs';
 import {createOwnerDataStart} from './owner-data-start.mjs';
 import {createOwnerDataInvitations,createRedisOwnerInvitationStore} from './owner-data-invitation.mjs';
 
@@ -17,7 +17,8 @@ const head=Buffer.from('{"alg":"HS256","typ":"TradeLabOwnerData"}').toString('ba
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const positive=x=>Number.isSafeInteger(x)&&x>0;
 const ownerKey=(owner,account)=>prefix+'binding:'+hash(JSON.stringify([owner,account]));
-const sessionKey=credential=>prefix+'session:'+hash(credential);
+const indexKey=index=>prefix+'session:'+index;
+const sessionKey=credential=>indexKey(hash(credential));
 const claimKey=code=>prefix+'callback:'+hash(code);
 
 // A single atomic Redis script publishes both indices or neither.
@@ -80,16 +81,38 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
     if(!b||raw!==await redis(['GET',ownerKey(b.owner,b.account)],signal))return null;
     return {b,raw};
   }
+  async function activeMobileSession(token,signal){
+    const current=await session(token,signal);
+    if(!current)return null;
+    await market.assertSessionActive(current.b.lease);
+    signal?.throwIfAborted();
+    // Recheck the authority after the market call; it may have been revoked.
+    return (await session(token,signal))?.raw===current.raw?current.b:null;
+  }
+  async function revokeBinding(b,raw,index,signal){
+    if(await redis(['EVAL',revokeScript,2,ownerKey(b.owner,b.account),indexKey(index),raw],signal)!==1)
+      return false;
+    await market.revokeSession(b.lease);
+    return true;
+  }
   return {
     findOwnerBinding,
-    async authorizeMobileSession(token,signal){
-      const current=await session(token,signal);
-      if(!current)return false;
-      await market.assertSessionActive(current.b.lease);
-      signal?.throwIfAborted();
-      // Recheck the authority after the market call; it may have been revoked.
-      return (await session(token,signal))?.raw===current.raw;
+    activeMobileSession,
+    async retireOwnerBinding(owner,account,signal){
+      if(typeof owner!=='string'||!oid.test(owner)||!positive(account))return false;
+      const raw=await redis(['GET',ownerKey(owner,account)],signal),b=record(raw);
+      if(b?.owner!==owner||b.account!==account||typeof b.index!=='string'||!/^[a-f0-9]{64}$/.test(b.index))
+        return false;
+      return revokeBinding(b,raw,b.index,signal);
     },
+    async readMobileSymbols(token,signal){
+      const current=await activeMobileSession(token,signal);
+      if(!current||typeof market.symbols!=='function')return null;
+      const rows=await market.symbols(current.lease);
+      if((await activeMobileSession(token,signal))?.lease!==current.lease)return null;
+      return rows;
+    },
+    async authorizeMobileSession(token,signal){return !!await activeMobileSession(token,signal);},
     async verifyMobileOwner(token,signal,account){
       const current=await session(token,signal);
       if(!current||current.b.account!==account)return null;
@@ -119,7 +142,7 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
         const nonce=randomBytes(32).toString('base64url'), signed=head+'.'+nonce;
         const credential=signed+'.'+sign(signed).toString('base64url');
         const json=JSON.stringify({owner:g.owner,account:g.account,lease:granted.sessionId,
-          scope:'SCOPE_VIEW',demo:true,expires});
+          scope:'SCOPE_VIEW',demo:true,expires,index:hash(credential)});
         if(await redis(['EVAL',publishScript,2,ownerKey(g.owner,g.account),sessionKey(credential),
             json,String(liveFor)],signal)!==1)throw Error('owner_binding_exists');
         // Caller must deliver the app credential using a protected one-use
@@ -133,11 +156,7 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
     async revokeMobileSession(token,signal){
       const current=await session(token,signal);
       if(!current)return false;
-      const {b,raw}=current;
-      if(await redis(['EVAL',revokeScript,2,sessionKey(token),ownerKey(b.owner,b.account),raw],signal)!==1)
-        return false;
-      await market.revokeSession(b.lease);
-      return true;
+      return revokeBinding(current.b,current.raw,hash(token),signal);
     },
   };
 }
@@ -154,8 +173,10 @@ export function composeDurableVercelOwnerData({enabled=false,market,expectedOrig
   return {server:createOwnerForegroundRuntime({enabled:true,market,store,expectedOrigin,
     verifyMobileOwner:admission.verifyMobileOwner,findOwnerBinding:admission.findOwnerBinding,now:options.now}),
     completeOwnerGrant:admission.completeOwnerGrant,revokeMobileSession:admission.revokeMobileSession,
+    retireOwnerBinding:admission.retireOwnerBinding,
     ...(delivery?{delivery, redeemRequest:createOwnerDataRedeem({enabled:true,delivery,
-      authorizeSession:admission.authorizeMobileSession,now:options.now})}:{})};
+      authorizeSession:admission.activeMobileSession,now:options.now}),
+      symbolsRequest:createOwnerDataSymbols({enabled:true,readSymbols:admission.readMobileSymbols})}:{})};
 }
 
 // Assemble callback, foreground access and app redemption with one shared
@@ -173,8 +194,16 @@ export function composeOwnerDataBrowser({enabled=false,browser,handoffKey,author
     consumeOwnerInvitation:invitations?.consume??browser?.consumeOwnerInvitation});
   const runtime=composeDurableVercelOwnerData({...options,enabled:true,handoffKey,
     authorizeCallback:flow.authorizeCallback});
-  return {...runtime, issueOwnerRedirect:flow.issue,
+  const {retireOwnerBinding,...applicationRuntime}=runtime;
+  return {...applicationRuntime, issueOwnerRedirect:flow.issue,
     ...(invitations?{issueOwnerInvitation:invitations.issue,revokeOwnerInvitation:invitations.revoke,
+      async retireOwnerSession(operator,signal){
+        signal?.throwIfAborted();
+        const binding=await authorizeInvitationIssuer(operator,signal);
+        signal?.throwIfAborted();
+        if(binding?.demo!==true||binding.permission!=='SCOPE_VIEW')return false;
+        return retireOwnerBinding(binding.owner,binding.account,signal);
+      },
       startRequest:createOwnerDataStart({enabled:true,issueOwnerRedirect:flow.issue})}:{}),
     callbackRequest:createOwnerDataCallbackResponse({enabled:true,flow,delivery:runtime.delivery})};
 }

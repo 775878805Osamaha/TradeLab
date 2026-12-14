@@ -19,7 +19,7 @@ async function setup(){
   const ticket=url.hash.slice('#data_ticket='.length);
   let active=true;
   const handle=createOwnerDataRedeem({enabled:true,delivery,now:()=>1000,
-    authorizeSession:value=>active&&value===credential});
+    authorizeSession:value=>active&&value===credential?{account:17,expires:expiresUtcMs}:null});
   return {handle,body:JSON.stringify({ticket,verifier:proof}),ticket,revoke:()=>{active=false;}};
 }
 
@@ -32,7 +32,7 @@ test('native app exchanges a bound one-use handoff, with no cached response',asy
   const ok=results.find(x=>x.ok);
   assert.equal(ok.headers.get('cache-control'),'no-store');
   assert.equal(ok.headers.has('set-cookie'),false);
-  assert.deepEqual(await ok.json(),{permission:'read_only',sessionToken:credential,expiresUtcMs});
+  assert.deepEqual(await ok.json(),{permission:'read_only',sessionToken:credential,expiresUtcMs,accountId:"17"});
 });
 test('disabled, browser cross-origin, query, legacy bearer, extra fields and oversized bodies fail closed',async()=>{
   const {handle,body}=await setup();

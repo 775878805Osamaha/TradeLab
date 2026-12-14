@@ -61,6 +61,13 @@ Uri? _dedicatedOrigin(String value) {
 }
 
 const _ownerTicketRoute = '/v1/owner-read/ticket';
+const _ownerSymbolsRoute = '/v1/owner-read/symbols';
+const _ownerRedeemRoute = '$_prefix/data-redeem';
+const _ownerStartRoute = '$_prefix/data-start';
+final _ownerOpaque = RegExp(r'^[A-Za-z0-9_-]{43}$');
+final _ownerInvitation = RegExp(
+  r'^invite=([A-Za-z0-9_-]{43})&challenge=([A-Za-z0-9_-]{43})$',
+);
 const _ownerQuoteOrigin = 'https://tradelab-ctrader-preview-ro.vercel.app';
 const previewCTraderOwnerQuotes = bool.fromEnvironment(
   'TRADELAB_PREVIEW_CTRADER_OWNER_QUOTES',
@@ -69,9 +76,10 @@ const previewCTraderOwnerQuotes = bool.fromEnvironment(
 /// Prevent leaking app or account material to any auxiliary or redirected
 /// origin. This scope has no mutation endpoints, including for live accounts.
 final class _PinnedPreviewMarketClient extends http.BaseClient {
-  _PinnedPreviewMarketClient(this.origin, this.inner);
+  _PinnedPreviewMarketClient(this.origin, this.inner, this.ownerData);
   final Uri origin;
   final http.Client inner;
+  final bool ownerData;
   static const _readRoutes = {
     '$_prefix/readiness',
     '/v1/accounts',
@@ -86,9 +94,16 @@ final class _PinnedPreviewMarketClient extends http.BaseClient {
         url.origin != origin.origin ||
         url.userInfo.isNotEmpty ||
         url.hasFragment ||
-        !(request.method == 'GET' && _readRoutes.contains(url.path) ||
+        !(ownerData &&
+                !url.hasQuery &&
+                (request.method == 'GET' && url.path == _ownerSymbolsRoute ||
+                    request.method == 'POST' &&
+                        url.path == _ownerRedeemRoute) ||
+            !ownerData &&
+                request.method == 'GET' &&
+                _readRoutes.contains(url.path) ||
             request.method == 'POST' &&
-                (url.path == '$_prefix/redeem' ||
+                (!ownerData && url.path == '$_prefix/redeem' ||
                     previewCTraderOwnerQuotes &&
                         origin.origin == _ownerQuoteOrigin &&
                         url.path == _ownerTicketRoute &&
@@ -111,8 +126,9 @@ final class _PinnedPreviewMarketClient extends http.BaseClient {
     var bytes = 0;
     final bounded = response.stream.map((chunk) {
       bytes += chunk.length;
-      if (bytes > limit)
+      if (bytes > limit) {
         throw const FormatException('Preview response too large');
+      }
       return chunk;
     });
     return http.StreamedResponse(
@@ -137,16 +153,24 @@ final class Preview34CTrader extends ChangeNotifier {
     required Future<bool> Function(Uri url) launch,
     http.Client? client,
     DateTime Function()? clock,
-  }) : _origin = _dedicatedOrigin(dedicatedOrigin),
-       _verifiedLink = verifiedAppLink,
-       _launch = launch,
-       _clock = clock ?? DateTime.now {
+    bool ownerData = false,
+  })  : _origin = ownerData && dedicatedOrigin != _ownerQuoteOrigin
+            ? null
+            : _dedicatedOrigin(dedicatedOrigin),
+        _ownerData = ownerData && dedicatedOrigin == _ownerQuoteOrigin,
+        _verifiedLink = verifiedAppLink,
+        _launch = launch,
+        _clock = clock ?? DateTime.now {
     final origin = _origin;
     if (origin == null) {
       client?.close();
       return;
     }
-    _client = _PinnedPreviewMarketClient(origin, client ?? http.Client());
+    _client = _PinnedPreviewMarketClient(
+      origin,
+      client ?? http.Client(),
+      _ownerData,
+    );
     _market = MarketApi(client: _client, gateway: origin.origin);
     _phase = Preview34CTraderPhase.disconnected;
   }
@@ -155,6 +179,9 @@ final class Preview34CTrader extends ChangeNotifier {
     const origin = String.fromEnvironment('TRADELAB_PREVIEW_CTRADER_ORIGIN');
     final state = Preview34CTrader(
       dedicatedOrigin: origin,
+      ownerData: const bool.fromEnvironment(
+        'TRADELAB_PREVIEW_CTRADER_OWNER_DATA',
+      ),
       verifiedAppLink: (host) async =>
           await _verifiedLinkChannel.invokeMethod<bool>('verified', host) ==
           true,
@@ -162,14 +189,15 @@ final class Preview34CTrader extends ChangeNotifier {
     );
     if (state._origin != null) {
       state._links = AppLinks().uriLinkStream.listen(
-        (link) => unawaited(state.acceptReturn(link)),
-        onError: (Object _) {}, // The pending challenge can safely expire.
-      );
+            (link) => unawaited(state.acceptReturn(link)),
+            onError: (Object _) {}, // The pending challenge can safely expire.
+          );
     }
     return state;
   }
 
   final Uri? _origin;
+  final bool _ownerData;
   final Future<bool> Function(String host) _verifiedLink;
   final Future<bool> Function(Uri url) _launch;
   final DateTime Function() _clock;
@@ -179,7 +207,8 @@ final class Preview34CTrader extends ChangeNotifier {
   Timer? _timer;
   var _generation = 0;
   var _closed = false;
-  String? _verifier, _token;
+  String? _verifier, _token, _ownerChallenge;
+  bool _ownerInvitationOpened = false;
   DateTime? _flowUntil, _leaseUntil;
   List<CTraderAccount> _accounts = const [];
   int? _selected;
@@ -187,12 +216,13 @@ final class Preview34CTrader extends ChangeNotifier {
 
   Preview34CTraderPhase get phase => _phase;
   List<Preview34CTraderAccount> get accountOptions => List.unmodifiable([
-    for (final account in _accounts)
-      (
-        broker: String.fromCharCodes(account.broker.runes.take(70)),
-        live: account.isLive,
-      ),
-  ]);
+        for (final account in _accounts)
+          (
+            broker: String.fromCharCodes(account.broker.runes.take(70)),
+            live: account.isLive,
+          ),
+      ]);
+  String? get ownerChallenge => _ownerInvitationOpened ? null : _ownerChallenge;
   int? get selectedIndex => _selected;
   int get generation => _generation;
   bool get canRead =>
@@ -213,6 +243,7 @@ final class Preview34CTrader extends ChangeNotifier {
   };
 
   bool supports(TradeSymbol symbol, String interval) =>
+      !_ownerData &&
       symbol.source == TradeSource.ctrader &&
       _fixedFrames.containsKey(interval);
 
@@ -222,7 +253,8 @@ final class Preview34CTrader extends ChangeNotifier {
     _generation++;
     _timer?.cancel();
     _timer = null;
-    _verifier = _token = null;
+    _verifier = _token = _ownerChallenge = null;
+    _ownerInvitationOpened = false;
     _flowUntil = _leaseUntil = null;
     _accounts = const [];
     _selected = null;
@@ -277,12 +309,20 @@ final class Preview34CTrader extends ChangeNotifier {
         _reject(stamp);
         return;
       }
-      final response = await _client
-          .get(
-            _route('$_prefix/readiness'),
-            headers: {'Accept': 'application/json'},
-          )
-          .timeout(const Duration(seconds: 8));
+      if (_ownerData) {
+        final verifier = _generateVerifier();
+        const lifetime = Duration(minutes: 10);
+        _verifier = verifier;
+        _ownerChallenge = _challenge(verifier);
+        _flowUntil = _clock().add(lifetime);
+        _timer = Timer(lifetime, () => _reject(stamp));
+        _status(Preview34CTraderPhase.authorizing);
+        return;
+      }
+      final response = await _client.get(
+        _route('$_prefix/readiness'),
+        headers: {'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 8));
       if (!_current(stamp)) return;
       final ready = jsonDecode(response.body);
       if (response.statusCode != 200 ||
@@ -295,9 +335,7 @@ final class Preview34CTrader extends ChangeNotifier {
         return;
       }
       final verifier = _generateVerifier();
-      final challenge = base64Url
-          .encode(sha256.convert(ascii.encode(verifier)).bytes)
-          .replaceAll('=', '');
+      final challenge = _challenge(verifier);
       const lifetime = Duration(minutes: 10);
       _timer = Timer(lifetime, () => _reject(stamp));
       _flowUntil = _clock().add(lifetime);
@@ -313,6 +351,51 @@ final class Preview34CTrader extends ChangeNotifier {
     } on Object {
       _reject(stamp);
     }
+  }
+
+  static String _challenge(String verifier) => base64Url
+      .encode(sha256.convert(ascii.encode(verifier)).bytes)
+      .replaceAll('=', '');
+
+  Future<bool> openOwnerInvitation(String value) async {
+    final challenge = ownerChallenge;
+    final origin = _origin;
+    if (_closed ||
+        !_ownerData ||
+        challenge == null ||
+        origin == null ||
+        phase != Preview34CTraderPhase.authorizing ||
+        !(_flowUntil?.isAfter(_clock()) ?? false) ||
+        value.length > 256 ||
+        value.trim() != value) {
+      return false;
+    }
+    final url = Uri.tryParse(value);
+    if (url == null ||
+        url.scheme != 'https' ||
+        url.origin != origin.origin ||
+        url.hasPort ||
+        url.userInfo.isNotEmpty ||
+        url.path != _ownerStartRoute ||
+        url.hasQuery ||
+        _ownerInvitation.firstMatch(url.fragment)?.group(2) != challenge) {
+      return false;
+    }
+    final stamp = _generation;
+    _ownerInvitationOpened = true;
+    notifyListeners();
+    if (!_current(stamp)) return false;
+    try {
+      if (await _verifiedLink(origin.host) &&
+          _current(stamp) &&
+          await _launch(url)) {
+        return _current(stamp);
+      }
+    } on Object {
+      // Never log an invitation or its URL.
+    }
+    _reject(stamp);
+    return false;
   }
 
   Future<void> acceptReturn(Uri link) async {
@@ -338,9 +421,14 @@ final class Preview34CTrader extends ChangeNotifier {
     try {
       // Split/query decode only this one strict field; no fragment aliases.
       final raw = link.fragment;
-      if (!raw.startsWith('ticket=')) return;
-      ticket = raw.substring(7);
-      if (!_sealed(ticket)) return;
+      final field = _ownerData ? 'data_ticket=' : 'ticket=';
+      if (!raw.startsWith(field)) return;
+      ticket = raw.substring(field.length);
+      if (_ownerData
+          ? !_ownerInvitationOpened || !_ownerOpaque.hasMatch(ticket)
+          : !_sealed(ticket)) {
+        return;
+      }
     } on FormatException {
       return;
     }
@@ -354,7 +442,7 @@ final class Preview34CTrader extends ChangeNotifier {
       }
       final response = await _client
           .post(
-            _route('$_prefix/redeem'),
+            _route(_ownerData ? _ownerRedeemRoute : '$_prefix/redeem'),
             headers: {
               'Content-Type': 'application/json',
               'Accept': 'application/json',
@@ -363,17 +451,42 @@ final class Preview34CTrader extends ChangeNotifier {
           )
           .timeout(const Duration(seconds: 12));
       if (!_current(stamp)) return;
+      if (_ownerData && response.bodyBytes.length > 1024) {
+        _reject(stamp);
+        return;
+      }
       final lease = jsonDecode(response.body);
       if (response.statusCode != 200 ||
           lease is! Map<String, Object?> ||
-          lease.keys.length != 2 ||
+          lease.keys.length != (_ownerData ? 4 : 2) ||
           lease['permission'] != 'read_only' ||
           !_sealed(lease['sessionToken'])) {
         _reject(stamp);
         return;
       }
       final token = lease['sessionToken']! as String;
-      final accounts = await _market.accounts(token);
+      final now = _clock();
+      var duration = _sessionMaximum;
+      final List<CTraderAccount> accounts;
+      if (_ownerData) {
+        final id = lease['accountId'], expires = lease['expiresUtcMs'];
+        final millis = now.millisecondsSinceEpoch;
+        if (token.length > 180 ||
+            id is! String ||
+            !RegExp(r'^[1-9][0-9]{0,15}$').hasMatch(id) ||
+            int.parse(id) > 9007199254740991 ||
+            expires is! int ||
+            expires <= millis ||
+            expires > millis + 30 * 86400000) {
+          _reject(stamp);
+          return;
+        }
+        final remaining = Duration(milliseconds: expires - millis);
+        if (remaining < duration) duration = remaining;
+        accounts = [CTraderAccount(id, '', false)];
+      } else {
+        accounts = await _market.accounts(token);
+      }
       if (!_current(stamp)) return;
       if (accounts.isEmpty ||
           accounts.length > 32 ||
@@ -382,11 +495,12 @@ final class Preview34CTrader extends ChangeNotifier {
         return;
       }
       _timer?.cancel();
-      _leaseUntil = _clock().add(_sessionMaximum);
-      _timer = Timer(_sessionMaximum, disconnect);
+      _leaseUntil = _clock().add(duration);
+      _timer = Timer(duration, disconnect);
       _token = token;
       _accounts = List.unmodifiable(accounts);
       _flowUntil = null;
+      _ownerChallenge = null;
       _status(Preview34CTraderPhase.selecting);
     } on Object {
       _reject(stamp);
@@ -399,8 +513,9 @@ final class Preview34CTrader extends ChangeNotifier {
         !(_leaseUntil?.isAfter(_clock()) ?? false) ||
         index < 0 ||
         index >= _accounts.length ||
-        _selected == index)
+        _selected == index) {
       return;
+    }
     _generation++;
     _selected = index;
     _status(Preview34CTraderPhase.ready);
@@ -467,10 +582,12 @@ final class Preview34CTrader extends ChangeNotifier {
     if (!canRead) return const {};
     final stamp = _generation;
     try {
-      final catalog = await _market.ctraderSymbolCatalog(
-        token: _token!,
-        accountId: _accounts[_selected!].id,
-      );
+      final catalog = _ownerData
+          ? await _ownerCatalog(stamp)
+          : await _market.ctraderSymbolCatalog(
+              token: _token!,
+              accountId: _accounts[_selected!].id,
+            );
       return _current(stamp) && canRead ? catalog : const {};
     } on MarketDataException catch (error) {
       if (error.sessionExpired && _current(stamp)) disconnect();
@@ -480,22 +597,62 @@ final class Preview34CTrader extends ChangeNotifier {
     }
   }
 
+  Future<Map<String, int>> _ownerCatalog(int stamp) async {
+    final response = await _client.get(
+      _route(_ownerSymbolsRoute),
+      headers: {
+        'Authorization': 'Bearer ${_token!}',
+        'Accept': 'application/json',
+      },
+    ).timeout(const Duration(seconds: 8));
+    if (!_current(stamp) || !canRead || response.statusCode != 200) {
+      return const {};
+    }
+    final body = jsonDecode(response.body);
+    if (body is! Map || body.length != 1 || body['symbols'] is! List) {
+      return const {};
+    }
+    final rows = body['symbols'] as List;
+    if (rows.length > 20000) return const {};
+    final ids = <int>{}, result = <String, int>{};
+    for (final row in rows) {
+      if (row is! Map || row.length != 2) return const {};
+      final id = row['id'], name = row['name'];
+      if (id is! int ||
+          id < 1 ||
+          id > 9007199254740991 ||
+          name is! String ||
+          name.isEmpty ||
+          name.length > 140 ||
+          name.trim() != name ||
+          RegExp(r'[\x00-\x1F\x7F]').hasMatch(name) ||
+          !ids.add(id) ||
+          result.containsKey(name)) {
+        return const {};
+      }
+      result[name] = id;
+    }
+    return Map.unmodifiable(result);
+  }
+
   Future<PreviewQuoteCapability?> issueOwnerQuote(TradeSymbol symbol) async {
     final origin = _origin;
     if (!previewCTraderOwnerQuotes ||
         origin?.origin != _ownerQuoteOrigin ||
         !canRead ||
-        symbol.source != TradeSource.ctrader)
+        symbol.source != TradeSource.ctrader) {
       return null;
+    }
     final stamp = _generation;
     final token = _token!;
     final selected = _accounts[_selected!];
-    final account = int.tryParse('${selected.id}');
+    final account = int.tryParse(selected.id);
     if (selected.isLive ||
         account == null ||
         account < 1 ||
-        account > 9007199254740991)
+        account > 9007199254740991) {
       return null;
+    }
     final catalog = await brokerSymbolCatalog();
     final id = catalog[symbol.code];
     if (!_current(stamp) || !canRead || id == null) return null;
@@ -513,15 +670,17 @@ final class Preview34CTrader extends ChangeNotifier {
       if (!_current(stamp) ||
           !canRead ||
           response.statusCode != 200 ||
-          response.bodyBytes.length > 1024)
+          response.bodyBytes.length > 1024) {
         return null;
+      }
       final value = jsonDecode(response.body);
       if (value is! Map<String, dynamic> ||
           value.length != 3 ||
           value['symbol'] != id ||
           value['expiresUtcMs'] is! int ||
-          value['ticket'] is! String)
+          value['ticket'] is! String) {
         return null;
+      }
       final expiresUtcMs = value['expiresUtcMs'] as int;
       final now = _clock().millisecondsSinceEpoch;
       if (expiresUtcMs <= now || expiresUtcMs > now + 300000) return null;

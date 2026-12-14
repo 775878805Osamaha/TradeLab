@@ -54,13 +54,46 @@ export function createOwnerDataRedeem({enabled=false,delivery,authorizeSession,n
       if(typeof out?.credential!=='string'||out.credential.length>180||
          !credentialPattern.test(out.credential)||!Number.isSafeInteger(out.expiresUtcMs)||
          out.expiresUtcMs<=now())return reject();
-      if(!await authorizeSession(out.credential,signal))return reject();
+      const authority=await authorizeSession(out.credential,signal);
+      if(!Number.isSafeInteger(authority?.account)||authority.account<1||
+         authority.expires!==out.expiresUtcMs)return reject();
       signal.throwIfAborted();
       if(out.expiresUtcMs<=now())return reject();
       return Response.json({sessionToken:out.credential,permission:'read_only',
-        expiresUtcMs:out.expiresUtcMs},{
+        expiresUtcMs:out.expiresUtcMs,accountId:String(authority.account)},{
         headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'},
       });
+    }catch{return reject();}
+  };
+}
+
+// No caller-selectable account and no provider credentials in either direction.
+export function createOwnerDataSymbols({enabled=false,readSymbols}={}){
+  if(typeof enabled!=='boolean'||enabled&&typeof readSymbols!=='function')
+    throw Error('owner_data_symbols_config');
+  return async req=>{
+    const givenOrigin=req.headers.get('origin');
+    const auth=req.headers.get('authorization')??'';
+    const credential=auth.startsWith('Bearer ')?auth.slice(7):'';
+    if(!enabled||req.url!==origin+'/v1/owner-read/symbols'||req.method!=='GET'||
+       (givenOrigin!==null&&givenOrigin!==origin)||req.headers.has('cookie')||
+       credential.length>180||!credentialPattern.test(credential))return reject();
+    const signal=AbortSignal.any([req.signal,AbortSignal.timeout(6500)]);
+    try{
+      const rows=await readSymbols(credential,signal);
+      signal.throwIfAborted();
+      if(!Array.isArray(rows)||!rows.length||rows.length>20000)return reject();
+      const ids=new Set(),names=new Set(),symbols=[];
+      for(const r of rows){
+        if(!Number.isSafeInteger(r?.id)||r.id<1||typeof r.name!=='string'||
+           r.name.length<1||r.name.length>140||r.name.trim()!==r.name||
+           /[\u0000-\u001F\u007F]/u.test(r.name)||ids.has(r.id)||names.has(r.name))return reject();
+        ids.add(r.id);names.add(r.name);symbols.push({id:r.id,name:r.name});
+      }
+      const body=JSON.stringify({symbols});
+      if(Buffer.byteLength(body)>1024*1024)return reject();
+      return new Response(body,{headers:{'Content-Type':'application/json;charset=utf-8',
+        'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
     }catch{return reject();}
   };
 }

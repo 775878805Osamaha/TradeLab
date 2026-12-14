@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../pine_runtime/pine_preview_diagnostics.dart';
 import 'preview34_glyph.dart';
@@ -50,8 +51,9 @@ class Preview34Settings extends StatelessWidget {
       ),
       fitContent: true,
     );
-    if (context.mounted && selected != null && selected != dark)
+    if (context.mounted && selected != null && selected != dark) {
       onDark(selected);
+    }
   }
 
   Future<void> _language(BuildContext context) async {
@@ -101,9 +103,8 @@ class Preview34Settings extends StatelessWidget {
               PreviewSectionLabel(l('العرض', 'Display')),
               _SettingsRoute(
                 key: const ValueKey('preview34-theme-choice'),
-                icon: dark
-                    ? Icons.dark_mode_outlined
-                    : Icons.light_mode_outlined,
+                icon:
+                    dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
                 title: l('المظهر', 'Appearance'),
                 subtitle: dark ? l('داكن', 'Dark') : l('فاتح', 'Light'),
                 onTap: () => unawaited(_theme(context)),
@@ -239,15 +240,15 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
       Preview34CTraderPhase.disconnected => l('غير متصل', 'Disconnected'),
       Preview34CTraderPhase.checking => l('جارٍ التحقق', 'Verifying'),
       Preview34CTraderPhase.authorizing => l(
-        'بانتظار موافقتك',
-        'Waiting for consent',
-      ),
+          'بانتظار موافقتك',
+          'Waiting for consent',
+        ),
       Preview34CTraderPhase.selecting => l('اختر حسابًا', 'Select an account'),
       Preview34CTraderPhase.ready => l('قراءة فقط', 'Read-only'),
       Preview34CTraderPhase.rejected => l(
-        'الربط غير متاح',
-        'Connection unavailable',
-      ),
+          'الربط غير متاح',
+          'Connection unavailable',
+        ),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -258,17 +259,17 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
           status: title,
           description: switch (phase) {
             Preview34CTraderPhase.unavailable => l(
-              'الربط المعزول غير مهيأ. القراءة فقط بعد موافقة منفصلة.',
-              'Isolated authorization is not configured. Read-only after separate approval.',
-            ),
+                'الربط المعزول غير مهيأ. القراءة فقط بعد موافقة منفصلة.',
+                'Isolated authorization is not configured. Read-only after separate approval.',
+              ),
             Preview34CTraderPhase.rejected => l(
-              'تعذر التحقق من الربط المعزول أو صلاحية القراءة.',
-              'The isolated link or read-only permission could not be verified.',
-            ),
+                'تعذر التحقق من الربط المعزول أو صلاحية القراءة.',
+                'The isolated link or read-only permission could not be verified.',
+              ),
             _ => l(
-              'يعرض التطبيق بيانات الأسواق المؤهلة للحساب. لا أوامر تداول.',
-              'Shows qualified market data for the account. No broker orders.',
-            ),
+                'يعرض التطبيق بيانات الأسواق المؤهلة للحساب. لا أوامر تداول.',
+                'Shows qualified market data for the account. No broker orders.',
+              ),
           },
         ),
         if (client != null &&
@@ -278,6 +279,13 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
             key: const ValueKey('preview34-ctrader-connect'),
             title: l('ربط للقراءة فقط', 'Connect read-only'),
             onTap: () => unawaited(client.connect()),
+          ),
+        if (client != null &&
+            phase == Preview34CTraderPhase.authorizing &&
+            client.ownerChallenge != null)
+          _OwnerInvitationRows(
+            client: client,
+            challenge: client.ownerChallenge!,
           ),
         if (client != null &&
             (phase == Preview34CTraderPhase.ready ||
@@ -305,6 +313,78 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
             title: l('قطع الاتصال', 'Disconnect'),
             onTap: client.disconnect,
           ),
+      ],
+    );
+  }
+}
+
+/// The operator receives only the challenge. The verifier stays in app RAM.
+class _OwnerInvitationRows extends StatefulWidget {
+  const _OwnerInvitationRows({required this.client, required this.challenge});
+
+  final Preview34CTrader client;
+  final String challenge;
+
+  @override
+  State<_OwnerInvitationRows> createState() => _OwnerInvitationRowsState();
+}
+
+class _OwnerInvitationRowsState extends State<_OwnerInvitationRows> {
+  String? _status;
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PreviewRow(
+          key: const ValueKey('preview34-owner-copy-challenge'),
+          title: l('نسخ رمز اقتران التطبيق', 'Copy app pairing challenge'),
+          subtitle: l(
+            'أرسل رمز الاقتران فقط للحصول على دعوة المالك.',
+            'Share only the pairing challenge to request an owner invitation.',
+          ),
+          onTap: () async {
+            try {
+              await Clipboard.setData(ClipboardData(text: widget.challenge));
+              if (mounted) setState(() => _status = l('تم النسخ', 'Copied'));
+            } on Object {
+              if (mounted) {
+                setState(() => _status = l('تعذّر النسخ', 'Could not copy'));
+              }
+            }
+          },
+        ),
+        PreviewRow(
+          key: const ValueKey('preview34-owner-open-invitation'),
+          title: l('فتح دعوة المالك المنسوخة', 'Open copied owner invitation'),
+          onTap: () async {
+            var opened = false;
+            try {
+              final data = await Clipboard.getData(Clipboard.kTextPlain);
+              if (!mounted ||
+                  widget.client.ownerChallenge != widget.challenge) {
+                return;
+              }
+              opened = await widget.client.openOwnerInvitation(
+                data?.text ?? '',
+              );
+            } on Object {
+              // Never display or log the clipboard contents.
+            }
+            if (!opened && mounted) {
+              setState(
+                () => _status = l(
+                  'الدعوة غير صالحة لهذا الاقتران.',
+                  'The invitation does not match this pairing.',
+                ),
+              );
+            }
+          },
+        ),
+        if (_status case final status?)
+          Semantics(liveRegion: true, child: Text(status)),
       ],
     );
   }
@@ -463,22 +543,22 @@ class _SettingChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    selected: selected,
-    child: PreviewRow(
-      title: label,
-      trailing: selected
-          ? Padding(
-              padding: const EdgeInsetsDirectional.only(end: 16),
-              child: PreviewGlyph(
-                Icons.check,
-                color: PreviewPalette.of(context).accent,
-                size: 17,
-              ),
-            )
-          : null,
-      onTap: onTap,
-    ),
-  );
+        selected: selected,
+        child: PreviewRow(
+          title: label,
+          trailing: selected
+              ? Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 16),
+                  child: PreviewGlyph(
+                    Icons.check,
+                    color: PreviewPalette.of(context).accent,
+                    size: 17,
+                  ),
+                )
+              : null,
+          onTap: onTap,
+        ),
+      );
 }
 
 /// Lives with Settings, so closing/reopening a sheet cannot forget an active

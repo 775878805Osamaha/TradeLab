@@ -12,6 +12,16 @@ PRICE_AVERAGE_FIELDS = frozenset({"hl2", "hlc3", "ohlc4", "hlcc4"})
 REQUEST_BAR_FIELDS = frozenset({"open", "high", "low", "close", "volume",
                                 "time", "time_close", "bar_index"}) | PRICE_AVERAGE_FIELDS
 
+# Keep TradingView's published decimal constants rather than deriving rphi
+# from an already-rounded phi (the last bit can otherwise differ).
+MATH_CONSTANTS = {"math.pi": math.pi, "math.e": math.e,
+                  "math.phi": 1.6180339887498948, "math.rphi": 0.6180339887498948}
+# These scalar float calls share the same finite/na handling and qualifier rules.
+SCALAR_FLOAT_MATH = {f"math.{name}": (getattr(math, name), 1) for name in (
+    "sqrt", "log", "log10", "exp", "sin", "cos", "tan", "asin", "acos", "atan",
+)}
+SCALAR_FLOAT_MATH["math.pow"] = (math.pow, 2)
+
 MAX_STRING = 4096
 NUMERIC = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 SESSION = re.compile(r"(?:[0-9]{4}-[0-9]{4})(?:,[0-9]{4}-[0-9]{4})*(?::[1-7]+)?")

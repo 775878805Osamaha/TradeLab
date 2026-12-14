@@ -17,7 +17,8 @@ from pine_margin import MarginPolicy
 from pine_broker_snapshot import snapshot_broker_for_bar
 from pine_ta_snapshot import snapshot_ta
 from pine_strategy import BrokerSnapshot, PineBroker, PineBrokerError, StrategyConfig
-from pine_primitives import (COLOR_CONSTANTS, COLOR_CONSTANTS_V5, INPUT_NAMES, MISSING, PRICE_AVERAGE_FIELDS, PineColor,
+from pine_primitives import (COLOR_CONSTANTS, COLOR_CONSTANTS_V5, INPUT_NAMES, MATH_CONSTANTS, MISSING,
+                             PRICE_AVERAGE_FIELDS, SCALAR_FLOAT_MATH, PineColor,
                              bind_args, call_color, call_input, call_string,
                              timeframe_seconds, parse_timestamp)
 from pine_mtf import FixedTimeframeFeed, IncrementalFixedFeed, TimedValue
@@ -78,7 +79,7 @@ def _expression_names(palette):
     return (DRAWING_CONSTANTS | MODE_CONSTANTS | palette | ALERT_FREQUENCIES |
             {"ta.tr": _NAME_TRUE_RANGE, "format.mintick": "format.mintick"} |
             TABLE_POINT_CONSTANTS | dict.fromkeys(STRATEGY_VALUES, _NAME_STRATEGY) |
-            VISUAL_CONSTANTS | STRATEGY_CONSTANTS)
+            VISUAL_CONSTANTS | STRATEGY_CONSTANTS | MATH_CONSTANTS)
 
 
 _EXPRESSION_NAMES_V5 = _expression_names(COLOR_CONSTANTS_V5)
@@ -1289,6 +1290,8 @@ class PineRuntime:
                     name, offset = e.value, evaluate(e.args[0])
                     if type(offset) is not int or not 0 <= offset <= 5000:
                         raise t.error("history offset must be an int in [0, 5000]")
+                if name in MATH_CONSTANTS:
+                    return MATH_CONSTANTS[name] if offset <= self.count else None
                 constants=palette if name in palette else MODE_CONSTANTS if name in MODE_CONSTANTS else DRAWING_CONSTANTS
                 if name in constants:
                     return constants[name] if offset<=self.count else None
@@ -1662,13 +1665,13 @@ class PineRuntime:
                 if type(raw) is not str or not __import__("re").fullmatch(r"[A-Za-z0-9_.-]+:[A-Za-z0-9_./!-]+",raw):
                     raise t.error("ticker transformation requires a known standard symbol identifier")
                 return raw if name=="ticker.standard" else PineTicker(raw,"heikinashi")
-            elif name in {"math.sqrt","math.log","math.log10","math.exp","math.sin","math.cos","math.tan","math.pow"}:
+            elif name in SCALAR_FLOAT_MATH:
                 if any(a is None for a in v):
                     return None
                 if not all(number(a) for a in v):
                     raise t.error("math operation requires numeric operands")
                 try:
-                    result=getattr(math,name[5:])(*v)
+                    result=SCALAR_FLOAT_MATH[name][0](*v)
                 except (ValueError, OverflowError):
                     return None
                 return result if math.isfinite(result) else None
@@ -1811,6 +1814,8 @@ class PineRuntime:
                     "time":"int","time_close":"int","bar_index":"int",
                     **dict.fromkeys(PRICE_AVERAGE_FIELDS, "float")} if requested else {}
             if e.tag=="name":
+                if e.value in MATH_CONSTANTS:
+                    return "float"
                 if e.value in STRATEGY_VALUES:
                     return "int" if e.value in {"strategy.opentrades","strategy.closedtrades"} else "float"
                 name,*members=e.value.split(".")
@@ -1862,7 +1867,7 @@ class PineRuntime:
                     return e.value
                 if e.value in {"line.new","box.new","label.new","table.new"}:
                     return e.value.split(".")[0]
-                if e.value in {"str.tonumber","color.r","color.g","color.b","color.t","math.abs","math.round_to_mintick","math.todegrees","math.toradians","math.sqrt","math.log","math.log10","math.exp","math.sin","math.cos","math.tan","math.pow"}:
+                if e.value in {"str.tonumber","color.r","color.g","color.b","color.t","math.abs","math.round_to_mintick","math.todegrees","math.toradians"} or e.value in SCALAR_FLOAT_MATH:
                     return "float"
                 if e.value in {"str.length","str.pos","time","time_close","math.floor","math.ceil","ta.barssince"}:
                     return "int"

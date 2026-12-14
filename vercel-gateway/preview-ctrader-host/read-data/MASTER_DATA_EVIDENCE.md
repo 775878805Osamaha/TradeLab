@@ -22,3 +22,9 @@ Verified existing receipt SHA-256 `bec7597b2dc136ec1f02d7d2a17af807906aa75863651
 
 ## cTrader scope
 New bounded owner-gated quote stream reconnects and retires old socket listeners, coalesces while a consumer is busy, and marks discontinuities as unverified instead of pretending to backfill. This is snapshot delivery, not lossless ticks or completed market history. Tested with synthetic peers and the existing transport implementation; live market/session restore and hosted durable database still unqualified. No public endpoints installed and no market writes enabled.
+
+### Owner app pairing and broker catalog (source qualification only)
+
+- Gated Flutter owner-data pairing runs only on the pinned origin with an OS-verified App Link. It copies the challenge, never the verifier. A copied owner invitation must match the outstanding challenge before opening; legacy ticket returns and legacy data paths are excluded in that mode. The verified app's single-use response binds one DEMO account and a server-defined expiry. A canceled app generation cannot repopulate the UI.
+- The authenticated catalog has no caller-selectable account. It revalidates the durable binding after fetching data, returns only exact provider names and IDs, and rejects invalid, duplicate or oversized results. An independently authorized operator can atomically retire the indices for their own DEMO binding even when the app never receives the handoff. No public operator endpoint is defined.
+- Local Node tests use an in-process Redis command double. Flutter tests use Linux with a synthetic verified-link provider and an HTTP mock. This is not real Redis, Vercel protection, Android App Links, DEMO broker-market, or TradingView evidence. Owner history is not wired to the Flutter chart in this mode; no fallback to the legacy gateway is permitted. The production route is not switched and the owner invitation must not be issued based on this receipt.

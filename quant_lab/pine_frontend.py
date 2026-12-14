@@ -13,7 +13,8 @@ from pine_alerts import ALERT_FREQUENCIES
 from pine_table_point import TABLE_OPERATIONS, TABLE_POINT_CONSTANTS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS
 from pine_tabular_collections import MAP_METHODS, MATRIX_METHODS
 from pine_drawings import DRAWING_CONSTANTS, DRAWING_OPERATIONS
-from pine_primitives import COLOR_CONSTANTS, COLOR_NAMES, INPUT_NAMES, PRICE_AVERAGE_FIELDS, REQUEST_BAR_FIELDS, STRING_NAMES, PineColor
+from pine_primitives import (COLOR_CONSTANTS, COLOR_NAMES, INPUT_NAMES, MATH_CONSTANTS, PRICE_AVERAGE_FIELDS,
+                             REQUEST_BAR_FIELDS, SCALAR_FLOAT_MATH, STRING_NAMES, PineColor)
 
 
 class PineError(ValueError):
@@ -108,12 +109,12 @@ VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
 
 NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_OPTIONS)), "plot": (1, 10), "log.info": (1, 1),
           "timestamp": (1, 1), "ticker.standard":(1,1), "ticker.heikinashi":(1,1), "max_bars_back":(2,2), "math.floor": (1,1), "math.sum": (2,2), "math.ceil": (1,1), "time": (0,3), "time_close": (0,3), "alert": (1, 2), "alertcondition": (1, 3), "na": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
-          "math.min": (2, 64), "math.max": (2, 64), "math.sign": (1, 1), "math.round_to_mintick": (1,1), "math.todegrees": (1,1), "math.toradians": (1,1), "math.sqrt": (1,1), "math.log": (1,1), "math.log10": (1,1), "math.exp": (1,1), "math.sin": (1,1), "math.cos": (1,1), "math.tan": (1,1), "math.pow": (2,2)}
+          "math.min": (2, 64), "math.max": (2, 64), "math.sign": (1, 1), "math.round_to_mintick": (1,1), "math.todegrees": (1,1), "math.toradians": (1,1), **{name: (arity, arity) for name, (_, arity) in SCALAR_FLOAT_MATH.items()}}
 BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar_index",
             "barstate.isfirst", "barstate.isnew", "barstate.isconfirmed",
             "barstate.ishistory", "barstate.isrealtime"} | PRICE_AVERAGE_FIELDS
 
-BUILTINS = BUILTINS | set(VISUAL_CONSTANTS) | {"barstate.islast","barstate.islastconfirmedhistory","chart.right_visible_bar_time"} | STRATEGY_VALUES | set(STRATEGY_CONSTANTS) | set(TABLE_POINT_CONSTANTS) | set(COLOR_CONSTANTS) | set(MODE_CONSTANTS) | set(ALERT_FREQUENCIES) | {"ta.tr","format.mintick"} | set(DRAWING_CONSTANTS) | {
+BUILTINS = BUILTINS | set(MATH_CONSTANTS) | set(VISUAL_CONSTANTS) | {"barstate.islast","barstate.islastconfirmedhistory","chart.right_visible_bar_time"} | STRATEGY_VALUES | set(STRATEGY_CONSTANTS) | set(TABLE_POINT_CONSTANTS) | set(COLOR_CONSTANTS) | set(MODE_CONSTANTS) | set(ALERT_FREQUENCIES) | {"ta.tr","format.mintick"} | set(DRAWING_CONSTANTS) | {
     "line.all","box.all","label.all",
     "timeframe.period","timeframe.isdaily","timeframe.isweekly","timeframe.ismonthly",
     "timeframe.isminutes","timeframe.isseconds","timeframe.isintraday","timeframe.isdwm","timeframe.multiplier",
@@ -640,8 +641,14 @@ def compile_pine(source):
     current_function=None
     current_function_parameters=frozenset()
     qualified={name:3 for name in BUILTINS}
-    qualified.update({name:0 for name in set(COLOR_CONSTANTS)|set(MODE_CONSTANTS)|set(DRAWING_CONSTANTS)})
+    qualified.update({name:0 for name in set(COLOR_CONSTANTS)|set(MODE_CONSTANTS)|set(DRAWING_CONSTANTS)|set(MATH_CONSTANTS)})
     qualified.update({name:2 for name in BUILTINS if name.startswith(("syminfo.","timeframe.","chart."))})
+    def pure_scalar_math(expr):
+        # A local receiver or user method named "math" must not inherit
+        # constant qualification from the native namespace.
+        return (expr.tag == "call" and expr.value in SCALAR_FLOAT_MATH
+                and "math" not in qualified and "math" not in may_shadow)
+
     def strength(expr):
         if expr.tag in {"lit","number"}:
             return 0
@@ -649,7 +656,8 @@ def compile_pine(source):
             return qualified.get(expr.value,3)
         if expr.tag=="call" and expr.value.startswith("input.") and expr.value in OPTIONAL_CALLS:
             return 1
-        if expr.tag in {"binary","unary","choice","tuple","kw"} or expr.tag=="call" and (expr.value.startswith(("color.","str.")) or expr.value=="timestamp"):
+        if (expr.tag in {"binary","unary","choice","tuple","kw"} or pure_scalar_math(expr)
+                or expr.tag == "call" and (expr.value.startswith(("color.","str.")) or expr.value == "timestamp")):
             return max((strength(x) for x in expr.args),default=0)
         return 3
     def supported_type(dtype, allow_array=True):
@@ -721,8 +729,8 @@ def compile_pine(source):
 
     def _constant_in_scope(expr, allow_shadowed_global=False):
         return (expr.tag in {"lit", "number"}
-                or expr.tag == "name" and expr.value in immutable_constants
-                and (allow_shadowed_global or expr.value not in may_shadow)
+                or expr.tag == "name" and (expr.value in MATH_CONSTANTS
+                    or expr.value in immutable_constants and (allow_shadowed_global or expr.value not in may_shadow))
                 or expr.tag in {"binary", "unary", "choice"}
                 and all(_constant_in_scope(a, allow_shadowed_global) for a in expr.args))
 
@@ -812,7 +820,7 @@ def compile_pine(source):
                 raise expr.token.error("non-dynamic requests require top-level simple symbol/timeframe")
             items=selection.args if selection.tag=="tuple" else (selection,)
             # Reuse general expression analysis, without inheriting chart-local values.
-            remote_visible=set(REMOTE_FIELDS)|set(COLOR_CONSTANTS)|{"ta.tr","syminfo.tickerid",
+            remote_visible=set(REMOTE_FIELDS)|set(COLOR_CONSTANTS)|set(MATH_CONSTANTS)|{"ta.tr","syminfo.tickerid",
                             "syminfo.ticker","syminfo.prefix","timeframe.period",
                             "barstate.isfirst","barstate.isnew","barstate.isconfirmed","barstate.ishistory"}
             remote_visible.difference_update(current_function_parameters)
@@ -890,8 +898,10 @@ def compile_pine(source):
 
     def constant(expr):
         return (expr.tag in {"lit", "number"}
-                or expr.tag == "name" and (expr.value in constants or expr.value in COLOR_CONSTANTS)
-                or expr.tag == "call" and expr.value in {"color.new","color.rgb"} and all(map(constant,expr.args))
+                or expr.tag == "name" and (expr.value in constants or expr.value in COLOR_CONSTANTS
+                                           or expr.value in MATH_CONSTANTS)
+                or (pure_scalar_math(expr) or expr.tag == "call" and expr.value in {"color.new","color.rgb"})
+                and all(map(constant,expr.args))
                 or expr.tag in {"tuple","kw"} and all(map(constant,expr.args))
                 or expr.tag in {"unary", "binary", "choice"} and all(map(constant, expr.args)))
 
