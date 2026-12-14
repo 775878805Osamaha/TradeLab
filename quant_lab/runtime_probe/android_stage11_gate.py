@@ -8,7 +8,7 @@ import subprocess
 
 EXPORTS = frozenset({
     "tl_runtime_abi", "tl_runtime_init", "tl_job_new", "tl_job_is_running",
-    "tl_job_cancel", "tl_job_run", "tl_job_free",
+    "tl_job_cancel", "tl_job_processed", "tl_job_run", "tl_job_free",
 })
 SYSTEM = {"libc.so", "libdl.so", "liblog.so", "libm.so"}
 PAGE_BYTES = 16384
