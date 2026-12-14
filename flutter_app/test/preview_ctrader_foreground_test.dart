@@ -4,6 +4,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_ctrader_foreground.dart';
 
 void main() {
+  test('renews five seconds before expiry but never loops on short leases', () {
+    final now = DateTime.utc(2030);
+    expect(
+      previewQuoteRenewalDelay(now.add(const Duration(seconds: 45)), now),
+      const Duration(seconds: 40),
+    );
+    expect(
+      previewQuoteRenewalDelay(now.add(const Duration(seconds: 19)), now),
+      isNull,
+    );
+    expect(previewQuoteRenewalDelay(now, now), isNull);
+  });
+
   test('pins secure upgrade to quote route without a credential in URL', () {
     final ticket = 'a' * 43;
     final grant = PreviewQuoteCapability(

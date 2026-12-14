@@ -277,6 +277,10 @@ class PineBroker:
             return sum(trade.net_profit > 0 for trade in ledger)
         return sum(trade.net_profit < 0 for trade in ledger)
 
+    def count_even_closed_trades(self):
+        """Count zero-net-profit closes without copying the ledger."""
+        return sum(trade.net_profit == 0 for trade in self._closed)
+
     def open_trade_at(self, index):
         """Immutable per-entry observation; never expose the mutable lot."""
         if type(index) is not int or not 0 <= index < self.open_trade_count:

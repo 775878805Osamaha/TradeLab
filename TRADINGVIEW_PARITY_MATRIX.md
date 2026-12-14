@@ -70,3 +70,10 @@ Preview 35 remains the installed comparison baseline. Stage 36 source does not p
 - Strategy Tester: independent strategy switcher and regression; not matched against Android TradingView captures.
 - cTrader local history: fixed-frame SQLite page/cursor persistence and conflict rollback witnessed locally; not used as sealed authority by Deep Replay/Backtesting.
 - Pine: Bollinger bandwidth and mean absolute deviation tested against arithmetic fixtures, not a broad numerical parity claim.
+
+### Stage 36.6: evidence boundaries
+- Durable owner access: Redis-backed binding and app credential operations added and exercised with an offline Redis command double across isolated runtime objects; production callback admission and authorized Redis cross-deployment testing remain open.
+- cTrader foreground quote UI: bounded automatic ticket renewal and previous connection retirement. New widget regression; not verified on Samsung.
+- Symbol picker: account catalog loading/failure and count, with local search preserved; no matched TradingView Android screenshots.
+- History: broker gap declarations checked before commit and account-scoped absent intervals remain queryable after SQLite restart. Not a qualified daily/weekly/monthly calendar, sealed Replay authority or Android persistence.
+- Pine: realized break-even trade count uses existing broker ledger; local v5/v6 event classification tests only.

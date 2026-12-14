@@ -122,7 +122,8 @@ class DeepReplayTest(unittest.TestCase):
             has_more=True, next_before_open_ms=_ORIGIN + 1,
         )
         with self.assertRaisesRegex(DeepReplayError, "paging cursor"):
-            timeline.seek(_ORIGIN + _MS)
+            # Fill one requested slot to isolate the bad cursor from the short-page check.
+            timeline.seek(_ORIGIN + _MS, limit=1)
 
     def test_releases_lazy_page_iterator_on_cancel_and_oversize(self):
         source = _VirtualHistory(200)

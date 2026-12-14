@@ -56,6 +56,15 @@ class LocalCTraderHistory:
         row = self._cursor(self._scope(start,cutoff))
         return cutoff-self.key.timeframe_ms if row is None else row[0]
 
+    def coverage(self, *, start, cutoff, gap_limit=PAGE_ROWS):
+        """Query account-scoped absent slots in the admitted closed interval.
+
+        Ranges are derived from persisted bars, not an exchange closure label.
+        """
+        self._scope(start, cutoff)
+        return self._store.coverage(self.key, start_ms=start, end_ms=cutoff,
+                                    gap_limit=gap_limit)
+
     def commit_page(self, page, *, start, cutoff, requested_to):
         scope = self._scope(start,cutoff)
         frame = self.key.timeframe_ms
@@ -74,6 +83,15 @@ class LocalCTraderHistory:
             require(type(ts) is int and start <= ts <= requested_to, "ctrader_closed_boundary")
             rows.append(_row([ts,ts+frame,*(_number(bar[k]) for k in
                             ("open","high","low","close","volume"))],frame))
+        expected_gaps = [(a.open_ms, b.open_ms) for a, b in zip(rows, rows[1:])
+                         if b.open_ms - a.open_ms > frame]
+        observed_gaps = []
+        for gap in page["uncertainGaps"]:
+            require(type(gap) is dict and set(gap) == {"after", "before"}
+                    and type(gap["after"]) is int and type(gap["before"]) is int,
+                    "ctrader_gap_metadata")
+            observed_gaps.append((gap["after"], gap["before"]))
+        require(observed_gaps == expected_gaps, "ctrader_gap_metadata")
         if status in _RETRY:
             require(not rows and (nxt is None or (type(nxt) is int and nxt == requested_to)),
                     "ctrader_empty_page")

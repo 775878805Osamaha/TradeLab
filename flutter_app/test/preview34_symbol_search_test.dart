@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -125,8 +127,9 @@ void main() {
     addTearDown(tester.view.resetViewInsets);
     TradeSymbol? selected;
     await openPicker(tester, (value) => selected = value, rtl: true);
-    final category =
-        find.byKey(const ValueKey('preview34-search-compact-category'));
+    final category = find.byKey(
+      const ValueKey('preview34-search-compact-category'),
+    );
     final field = find.byType(TextField);
     final gold = find.byKey(const ValueKey('preview34-pick-XAUUSD'));
     final goldTicker = find.descendant(of: gold, matching: find.text('XAUUSD'));
@@ -146,10 +149,12 @@ void main() {
     expect(tester.widget<TextField>(field).controller!.text, 'cTrader:XAU/USD');
     await tester.tap(category);
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-      of: find.byKey(const ValueKey('preview34-panel-frame')),
-      matching: find.byTooltip('Close'),
-    ));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('preview34-panel-frame')),
+        matching: find.byTooltip('Close'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(gold, findsNothing);
     await choose('all');
@@ -191,4 +196,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(selected?.code, 'XAUUSD');
   });
+  testWidgets(
+    'broker status distinguishes loading from failure without hiding search',
+    (tester) async {
+      final broker = Completer<List<TradeSymbol>>();
+      await tester.pumpWidget(
+        MaterialApp(home: Preview34SymbolPicker(brokerIndices: broker.future)),
+      );
+      expect(find.text('Loading broker symbols'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'XAU');
+      await tester.pumpAndSettle();
+      expect(find.text('XAUUSD').hitTestable(), findsOneWidget);
+      broker.completeError(StateError('not available'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Broker catalog unavailable; local search is available'),
+        findsOneWidget,
+      );
+      expect(find.text('XAUUSD').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

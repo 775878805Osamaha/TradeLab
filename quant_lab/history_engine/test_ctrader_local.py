@@ -12,7 +12,8 @@ def candle(t,cl=10):
 
 
 def page(rows, status, nxt=None):
-    return dict(candles=rows, status=status, nextTo=nxt, uncertainGaps=[])
+    return dict(candles=rows, status=status, nextTo=nxt, uncertainGaps=[dict(after=a["timestamp"], before=b["timestamp"])
+             for a,b in zip(rows,rows[1:]) if b["timestamp"]-a["timestamp"]>60000])
 
 
 class CTraderHistoryTests(TestCase):
@@ -46,3 +47,24 @@ class CTraderHistoryTests(TestCase):
                                                 **scope,requested_to=179999))
                 self.assertEqual([x.open_ms for x in store.read_page(h.key).rows],[60000,180000,300000])
                 self.assertEqual(store.read_page(make(store,8).key).rows,())
+
+    def test_broker_gap_metadata_and_bounded_account_coverage(self):
+        with TemporaryDirectory() as folder:
+            path=Path(folder)/"history.sqlite"
+            args=dict(owner="fixture",account=7,symbol_id=42,period="M1")
+            scope=dict(start=60000,cutoff=360000)
+            with HistoryStore(path) as store:
+                history=LocalCTraderHistory(store,**args)
+                rows=[candle(180000),candle(300000)]
+                malformed=page(rows,"continue",179999)
+                malformed["uncertainGaps"]=[]
+                with self.assertRaisesRegex(HistoryError,"ctrader_gap_metadata"):
+                    history.commit_page(malformed,**scope,requested_to=300000)
+                self.assertEqual(history.resume(**scope),300000)
+                history.commit_page(page(rows,"continue",179999),**scope,requested_to=300000)
+            with HistoryStore(path) as store:
+                result=LocalCTraderHistory(store,**args).coverage(**scope,gap_limit=1)
+                self.assertEqual((result.stored_rows,result.gap_ranges,result.gap_preview),
+                                 (2,2,((60000,180000),)))
+                other=LocalCTraderHistory(store,**{**args,"account":8}).coverage(**scope)
+                self.assertEqual(other.stored_rows,0)

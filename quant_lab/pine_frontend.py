@@ -91,7 +91,7 @@ STRATEGY_GETTER_TYPES={
     ).items()},
 }
 STRATEGY_GETTERS=set(STRATEGY_GETTER_TYPES)
-STRATEGY_VALUES={"strategy.wintrades","strategy.losstrades","strategy.position_size","strategy.position_avg_price","strategy.opentrades","strategy.closedtrades",
+STRATEGY_VALUES={"strategy.wintrades","strategy.losstrades","strategy.eventrades","strategy.position_size","strategy.position_avg_price","strategy.opentrades","strategy.closedtrades",
                  "strategy.netprofit","strategy.equity","strategy.openprofit","strategy.margin_liquidation_price"}
 STRATEGY_CONSTANTS={"strategy.long":"long","strategy.short":"short","strategy.fixed":"fixed",
                     "strategy.commission.percent":"percent",

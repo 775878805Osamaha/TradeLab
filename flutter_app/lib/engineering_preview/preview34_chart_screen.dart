@@ -2483,6 +2483,9 @@ class _OwnerQuoteStripState extends State<_OwnerQuoteStrip>
   PreviewQuoteCapability? _capability;
   late bool _foreground;
   bool _requesting = false;
+  Timer? _renewal;
+  static const _maxAutomaticRenewals = 3;
+  int _automaticRenewals = 0;
   int _generation = 0;
   final _manualClock = Stopwatch()..start();
   int? _lastManualRequest;
@@ -2503,6 +2506,8 @@ class _OwnerQuoteStripState extends State<_OwnerQuoteStrip>
       if (_lastManualRequest case final last? when now - last < 5000) return;
       _lastManualRequest = now;
     }
+    _renewal?.cancel();
+    if (manual) _automaticRenewals = 0;
     final generation = ++_generation;
     setState(() {
       _requesting = true;
@@ -2519,6 +2524,15 @@ class _OwnerQuoteStripState extends State<_OwnerQuoteStrip>
       _requesting = false;
       _capability = next;
     });
+    if (next == null || _automaticRenewals >= _maxAutomaticRenewals) return;
+    final delay = previewQuoteRenewalDelay(next.expires, DateTime.now());
+    if (delay == null) return;
+    _renewal = Timer(delay, () {
+      if (!mounted || !_foreground || generation != _generation || _requesting)
+        return;
+      _automaticRenewals++;
+      unawaited(_load());
+    });
   }
 
   @override
@@ -2527,8 +2541,10 @@ class _OwnerQuoteStripState extends State<_OwnerQuoteStrip>
     if (_foreground == foreground) return;
     _foreground = foreground;
     if (foreground) {
+      _automaticRenewals = 0;
       unawaited(_load());
     } else {
+      _renewal?.cancel();
       _generation++;
       setState(() {
         _capability = null;
@@ -2539,6 +2555,7 @@ class _OwnerQuoteStripState extends State<_OwnerQuoteStrip>
 
   @override
   void dispose() {
+    _renewal?.cancel();
     _generation++;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();

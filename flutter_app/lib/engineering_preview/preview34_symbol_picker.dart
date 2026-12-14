@@ -60,16 +60,15 @@ List<TradeSymbol> previewFindSymbols(
 Future<TradeSymbol?> showPreviewSymbolPicker(
   BuildContext context, {
   Future<List<TradeSymbol>>? brokerIndices,
-}) =>
-    Navigator.of(context).push<TradeSymbol>(
-      PageRouteBuilder<TradeSymbol>(
-        fullscreenDialog: true,
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, __, ___) =>
-            Preview34SymbolPicker(brokerIndices: brokerIndices),
-      ),
-    );
+}) => Navigator.of(context).push<TradeSymbol>(
+  PageRouteBuilder<TradeSymbol>(
+    fullscreenDialog: true,
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (_, __, ___) =>
+        Preview34SymbolPicker(brokerIndices: brokerIndices),
+  ),
+);
 
 class Preview34SymbolPicker extends StatefulWidget {
   const Preview34SymbolPicker({super.key, this.brokerIndices});
@@ -84,6 +83,8 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
   bool _didSelect = false;
   List<TradeSymbol> _extra = const [];
   int _catalogGeneration = 0;
+  bool _catalogPending = false;
+  bool _catalogUnavailable = false;
 
   @override
   void initState() {
@@ -104,13 +105,22 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
   Future<void> _loadBrokerIndices() async {
     final generation = ++_catalogGeneration;
     final source = widget.brokerIndices;
+    _catalogPending = source != null;
+    _catalogUnavailable = false;
     if (source == null) return;
     try {
       final symbols = await source;
       if (!mounted || generation != _catalogGeneration) return;
-      setState(() => _extra = List.unmodifiable(symbols));
+      setState(() {
+        _extra = List.unmodifiable(symbols);
+        _catalogPending = false;
+      });
     } catch (_) {
-      // Broker discovery is optional: keep the built-in catalog searchable.
+      if (!mounted || generation != _catalogGeneration) return;
+      setState(() {
+        _catalogPending = false;
+        _catalogUnavailable = true;
+      });
     }
   }
 
@@ -179,23 +189,26 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
   }
 
   Widget _compactCategory(BuildContext context) => PreviewAction(
-        key: const ValueKey('preview34-search-compact-category'),
-        label: previewLabel(
-          context,
-          'فئة الأصول: ${previewKind(context, _category)}',
-          'Asset category: ${previewKind(context, _category)}',
-        ),
-        icon: Icons.tune,
-        selected: _category != null,
-        flatSelection: true,
-        tabIndicator: true,
-        onPressed: _chooseCategory,
-      );
+    key: const ValueKey('preview34-search-compact-category'),
+    label: previewLabel(
+      context,
+      'فئة الأصول: ${previewKind(context, _category)}',
+      'Asset category: ${previewKind(context, _category)}',
+    ),
+    icon: Icons.tune,
+    selected: _category != null,
+    flatSelection: true,
+    tabIndicator: true,
+    onPressed: _chooseCategory,
+  );
 
   @override
   Widget build(BuildContext context) {
-    final choices =
-        previewFindSymbols(_query, category: _category, extra: _extra);
+    final choices = previewFindSymbols(
+      _query,
+      category: _category,
+      extra: _extra,
+    );
     final p = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
     return Scaffold(
@@ -208,7 +221,8 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
             // such as a landscape phone with its keyboard open.
             final showHeading = room.maxHeight >= 184;
             final largeText = MediaQuery.textScalerOf(context).scale(13) > 20;
-            final showCategories = room.maxHeight >= 232 &&
+            final showCategories =
+                room.maxHeight >= 232 &&
                 room.maxWidth >= (largeText ? 360 : 285);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -261,7 +275,35 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
                       onSelect: (kind) => setState(() => _category = kind),
                     ),
                   ),
-                const SizedBox(height: 4),
+                if (room.maxHeight >= 300)
+                  Padding(
+                    padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 6),
+                    child: Semantics(
+                      liveRegion: _catalogPending || _catalogUnavailable,
+                      child: Text(
+                        _catalogPending
+                            ? l(
+                                'جارٍ تحميل رموز الوسيط',
+                                'Loading broker symbols',
+                              )
+                            : _catalogUnavailable
+                            ? l(
+                                'كتالوج الوسيط غير متاح؛ البحث المحلي متاح',
+                                'Broker catalog unavailable; local search is available',
+                              )
+                            : l(
+                                '${choices.length} نتيجة',
+                                '${choices.length} results',
+                              ),
+                        key: const ValueKey('preview34-symbol-results-status'),
+                        style: TextStyle(color: p.muted, fontSize: 12),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                else
+                  const SizedBox(height: 4),
                 Expanded(
                   child: ListView.builder(
                     // Switching query/category must start a distinct result

@@ -13,6 +13,8 @@ case "$scenario" in
   toolbar)
     baseline=9d745ff9e0d4727572b4a4ea8658bf14def4c771
     witness=test/preview34_chart_toolbar_test.dart
+    # Pin the last shared witness before the candidate acquired section-specific selectors.
+    witness_revision=1213c52ba2d1ed8bf74d8d6796c5b8da128bde7e
     comparer=preview34_toolbar_pixel_diff.py ;;
   replay)
     baseline=6454467f23d56f1d8d049cd44ccb37e101f3b752
@@ -73,7 +75,7 @@ if [[ -n "$witness_revision" ]]; then
   # Use a dedicated test path so the normal candidate acceptance suite
   # still runs unchanged against candidate-only APIs in the regular job.
   witness_source="$witness"
-  witness="test/preview_strategy_tester_pinned_visual_witness_test.dart"
+  witness="test/preview_${scenario//-/_}_pinned_visual_witness_test.dart"
   git -C "$root" show "$witness_revision:flutter_app/$witness_source" > "$scratch/after/flutter_app/$witness"
 fi
 cp -- "$scratch/after/flutter_app/$witness" "$scratch/before/flutter_app/$witness"

@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {createDurableOwnerAdmission,composeDurableVercelOwnerData} from './durable-owner-admission.mjs';
+
+test('authenticated callback persists a DEMO binding across instances and logout retires it atomically',async()=>{
+  const memory=new Map();let exchange=0,closed=false,time=100000;
+  const fixture={owner:'owner-fixture',account:7,code:'offline-one-use-code',
+    redirectUri:'https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback',
+    scope:'accounts',expires:120000};
+  const market={
+    exchangeAdmittedCode:async g=>{
+      assert.equal(g.accountId,'7');assert.equal(g.scope,'accounts');exchange++;
+      return {sessionId:'L'.repeat(43),expires:200000};
+    },
+    assertSessionActive:async lease=>{assert.equal(lease,'L'.repeat(43));if(closed)throw Error('revoked');},
+    revokeSession:async()=>{closed=true;},
+  };
+  const opts={origin:'https://offline-test.upstash.io',redisToken:'fixture-test-redis-token',
+    mobileKey:randomBytes(32),market,now:()=>time,
+    authorizeCallback:async context=>context.verified?fixture:null,
+    fetcher:async (_url,r)=>{
+      assert.equal(r.redirect,'error');
+      const q=JSON.parse(r.body);const [op,k]=q;let result;
+      if(op==='SET'){
+        if(memory.has(k))result=null;else{memory.set(k,q[2]);result='OK';}
+      }else if(op==='GET'){result=memory.get(k)??null;}
+      else if(op==='EVAL'){
+        const [,script,n,a,b,v]=q;assert.equal(n,2);
+        if(script.includes('PSETEX')){
+          if(memory.has(a)||memory.has(b))result=0;
+          else{memory.set(a,v);memory.set(b,v);result=1;}
+        }else if(memory.get(a)===v){
+          memory.delete(a);if(memory.get(b)===v)memory.delete(b);result=1;
+        }else result=0;
+      }else assert.fail(op);
+      return {ok:true,json:async()=>({result})};
+    }};
+  const one=createDurableOwnerAdmission(opts),two=createDurableOwnerAdmission(opts);
+  await assert.rejects(one.completeOwnerGrant({verified:false},{}),/callback_rejected/);
+  const reply=await one.completeOwnerGrant({verified:true},{});
+  assert.deepEqual(Object.keys(reply),['credential','expiresUtcMs']);
+  assert.equal([...memory.keys()].some(k=>k.includes(reply.credential)),false);
+  await assert.rejects(two.completeOwnerGrant({verified:true},{}),/callback_claimed/);
+  assert.equal(exchange,1);
+  assert.equal(await two.verifyMobileOwner(reply.credential,undefined,7),'owner-fixture');
+  assert.equal(await two.verifyMobileOwner(reply.credential,undefined,8),null);
+  const parts=reply.credential.split('.');
+  parts[2]=(parts[2][0]==='A'?'B':'A')+parts[2].slice(1);
+  assert.equal(await two.verifyMobileOwner(parts.join('.'),undefined,7),null);
+  assert.equal((await two.findOwnerBinding('owner-fixture',7)).account,7);
+  assert.equal(await two.findOwnerBinding('other-owner',7),null);
+  time=200000;
+  assert.equal(await two.verifyMobileOwner(reply.credential,undefined,7),null);
+  time=150000;
+  assert.equal(await two.revokeMobileSession(reply.credential),true);
+  assert.equal(await one.findOwnerBinding('owner-fixture',7),null);
+  assert.equal(await one.verifyMobileOwner(reply.credential,undefined,7),null);
+  assert.equal(closed,true);
+});
+
+test('disabled composition installs no callback handler and never reads Redis',()=>{
+  const stopped=composeDurableVercelOwnerData({fetcher:()=>assert.fail()});
+  assert.equal(stopped.completeOwnerGrant,undefined);
+  assert.equal(stopped.revokeMobileSession,undefined);
+});

@@ -1186,6 +1186,10 @@ class PineRuntime:
                         return broker.open_trade_count
                     if k=="closedtrades":
                         return broker.closed_trade_count if type(broker) is PineBroker else len(broker.closed_trades)
+                    if k=="eventrades":
+                        if type(broker) is PineBroker:
+                            return broker.count_even_closed_trades()
+                        return sum(trade.net_profit==0 for trade in broker.closed_trades)
                     if k in {"wintrades","losstrades"}:
                         if type(broker) is PineBroker:
                             return broker.count_closed_by_profit(winning=k=="wintrades")

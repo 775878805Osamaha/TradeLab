@@ -15,7 +15,7 @@ export function createOwnerForegroundRuntime({enabled=false,verifyMobileOwner,fi
   };
   const ports=createForegroundTicketPorts({store,now,
     verifyOwner:async ({ownerSession,account,symbol,signal})=>{
-      const owner=await verifyMobileOwner(ownerSession,signal);
+      const owner=await verifyMobileOwner(ownerSession,signal,account);
       if(typeof owner!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(owner))return null;
       const b=await findOwnerBinding(owner,account,signal);
       if(!same(b,owner,account))return null;

@@ -1,0 +1,138 @@
+// Server-only durable session handoff. Never an endpoint by itself.
+import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
+import {createRedisForegroundTicketStore} from './foreground-read-tickets.mjs';
+import {createOwnerForegroundRuntime} from './owner-foreground-runtime.mjs';
+
+const prefix='tl-preview:{owner-data-v1}:';
+const callbackUrl='https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback';
+const opaque=/^[A-Za-z0-9_-]{43}$/;
+const oid=/^[A-Za-z0-9_-]{1,100}$/;
+const head=Buffer.from('{"alg":"HS256","typ":"TradeLabOwnerData"}').toString('base64url');
+const hash=s=>createHash('sha256').update(s).digest('hex');
+const positive=x=>Number.isSafeInteger(x)&&x>0;
+const ownerKey=(owner,account)=>prefix+'binding:'+hash(JSON.stringify([owner,account]));
+const sessionKey=credential=>prefix+'session:'+hash(credential);
+const claimKey=code=>prefix+'callback:'+hash(code);
+
+// A single atomic Redis script publishes both indices or neither.
+const publishScript=[
+ 'if redis.call("EXISTS",KEYS[1],KEYS[2])~=0 then return 0 end;',
+ 'redis.call("PSETEX",KEYS[1],ARGV[2],ARGV[1]);',
+ 'redis.call("PSETEX",KEYS[2],ARGV[2],ARGV[1]);return 1'
+].join(' ');
+const revokeScript=[
+ 'if redis.call("GET",KEYS[1])~=ARGV[1] then return 0 end;',
+ 'redis.call("DEL",KEYS[1]);',
+ 'if redis.call("GET",KEYS[2])==ARGV[1] then redis.call("DEL",KEYS[2]) end;return 1'
+].join(' ');
+
+export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,authorizeCallback,
+    now=Date.now,fetcher=fetch}){
+  const endpoint=new URL(origin);
+  if(endpoint.origin!==origin||endpoint.protocol!=='https:'||
+     !/^[a-z0-9-]+\.upstash\.io$/.test(endpoint.hostname)||typeof redisToken!=='string'||
+     redisToken.length<16||/\s/.test(redisToken)||!Buffer.isBuffer(mobileKey)||mobileKey.length!==32||
+     typeof authorizeCallback!=='function'||typeof market?.exchangeAdmittedCode!=='function'||
+     typeof market?.assertSessionActive!=='function'||typeof market?.revokeSession!=='function')
+    throw Error('owner_data_config');
+  const key=Buffer.from(mobileKey);
+  const sign=value=>createHmac('sha256',key).update('owner-app-data-v1\0'+value).digest();
+  function validCredential(token){
+    if(typeof token!=='string'||token.length>180)return false;
+    const parts=token.split('.');
+    if(parts.length!==3||parts[0]!==head||!opaque.test(parts[1])||!opaque.test(parts[2]))return false;
+    return timingSafeEqual(sign(parts[0]+'.'+parts[1]),Buffer.from(parts[2],'base64url'));
+  }
+  async function redis(command,signal){
+    const budget=AbortSignal.timeout(3000);
+    const r=await fetcher(origin,{method:'POST',redirect:'error',cache:'no-store',
+      headers:{Authorization:'Bearer '+redisToken,'Content-Type':'application/json'},
+      body:JSON.stringify(command),signal:signal?AbortSignal.any([signal,budget]):budget});
+    if(!r.ok)throw Error('owner_store_unavailable');
+    const body=await r.json();
+    if(!Object.hasOwn(body??{},'result')||body.error)throw Error('owner_store_unavailable');
+    return body.result;
+  }
+  function record(raw){
+    if(typeof raw!=='string'||raw.length>700)return null;
+    let b;
+    try{b=JSON.parse(raw);}catch{return null;}
+    if(typeof b?.owner!=='string'||!oid.test(b.owner)||!positive(b.account)||
+       typeof b.lease!=='string'||!opaque.test(b.lease)||b.scope!=='SCOPE_VIEW'||b.demo!==true||
+       !positive(b.expires)||b.expires<=now())return null;
+    return b;
+  }
+  async function findOwnerBinding(owner,account,signal){
+    if(typeof owner!=='string'||!oid.test(owner)||!positive(account))return null;
+    const b=record(await redis(['GET',ownerKey(owner,account)],signal));
+    return b?.owner===owner&&b.account===account?b:null;
+  }
+  async function session(token,signal){
+    if(!validCredential(token))return null;
+    const raw=await redis(['GET',sessionKey(token)],signal);
+    const b=record(raw);
+    if(!b||raw!==await redis(['GET',ownerKey(b.owner,b.account)],signal))return null;
+    return {b,raw};
+  }
+  return {
+    findOwnerBinding,
+    async verifyMobileOwner(token,signal,account){
+      const current=await session(token,signal);
+      if(!current||current.b.account!==account)return null;
+      await market.assertSessionActive(current.b.lease);
+      signal?.throwIfAborted();
+      return current.b.owner;
+    },
+    async completeOwnerGrant(context,callback,signal){
+      // authorizeCallback MUST establish owner-only admission and exact state
+      // from the registered provider callback before returning a grant.
+      const g=await authorizeCallback(context,callback,signal);
+      const ttl=g?.expires-now();
+      if(typeof g?.owner!=='string'||!oid.test(g.owner)||!positive(g.account)||
+         typeof g.code!=='string'||!/^[!-~]{1,2048}$/.test(g.code)||g.scope!=='accounts'||
+         g.redirectUri!==callbackUrl||!Number.isSafeInteger(ttl)||ttl<1||ttl>600000)
+        throw Error('owner_callback_rejected');
+      if(await redis(['SET',claimKey(g.code),'1','NX','PX',String(ttl+60000)],signal)!=='OK')
+        throw Error('owner_callback_claimed');
+      const granted=await market.exchangeAdmittedCode({code:g.code,redirectUri:callbackUrl,
+          scope:'accounts',accountId:String(g.account)});
+      try{
+        signal?.throwIfAborted();
+        const expires=granted.expires,liveFor=expires-now();
+        if(!Number.isSafeInteger(liveFor)||liveFor<1||liveFor>30*86400000||
+           typeof granted.sessionId!=='string'||!opaque.test(granted.sessionId))throw Error('owner_lease_invalid');
+        const nonce=randomBytes(32).toString('base64url'), signed=head+'.'+nonce;
+        const credential=signed+'.'+sign(signed).toString('base64url');
+        const json=JSON.stringify({owner:g.owner,account:g.account,lease:granted.sessionId,
+          scope:'SCOPE_VIEW',demo:true,expires});
+        if(await redis(['EVAL',publishScript,2,ownerKey(g.owner,g.account),sessionKey(credential),
+            json,String(liveFor)],signal)!==1)throw Error('owner_binding_exists');
+        // Caller must deliver the app credential using a protected one-use
+        // handoff, never log it or put it in a browser URL.
+        return {credential,expiresUtcMs:expires};
+      }catch(e){
+        await market.revokeSession(granted.sessionId);
+        throw e;
+      }
+    },
+    async revokeMobileSession(token,signal){
+      const current=await session(token,signal);
+      if(!current)return false;
+      const {b,raw}=current;
+      if(await redis(['EVAL',revokeScript,2,sessionKey(token),ownerKey(b.owner,b.account),raw],signal)!==1)
+        return false;
+      await market.revokeSession(b.lease);
+      return true;
+    },
+  };
+}
+
+export function composeDurableVercelOwnerData({enabled=false,market,expectedOrigin,...options}={}){
+  if(!enabled)return {server:createOwnerForegroundRuntime({enabled:false,expectedOrigin})};
+  const admission=createDurableOwnerAdmission({...options,market});
+  const store=createRedisForegroundTicketStore({origin:options.origin,token:options.redisToken,
+    fetcher:options.fetcher,now:options.now});
+  return {server:createOwnerForegroundRuntime({enabled:true,market,store,expectedOrigin,
+    verifyMobileOwner:admission.verifyMobileOwner,findOwnerBinding:admission.findOwnerBinding,now:options.now}),
+    completeOwnerGrant:admission.completeOwnerGrant,revokeMobileSession:admission.revokeMobileSession};
+}

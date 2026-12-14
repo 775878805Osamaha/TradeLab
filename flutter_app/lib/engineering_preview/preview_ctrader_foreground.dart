@@ -77,6 +77,13 @@ final class PreviewBidAsk {
   }
 }
 
+/// Renew shortly before expiry only for a healthy lease with enough runway.
+Duration? previewQuoteRenewalDelay(DateTime expires, DateTime now) {
+  final left = expires.difference(now);
+  if (left < const Duration(seconds: 20)) return null;
+  return left - const Duration(seconds: 5);
+}
+
 typedef PreviewQuoteDial = Future<WebSocket> Function(PreviewQuoteCapability);
 Future<WebSocket> _dial(PreviewQuoteCapability grant) async {
   final http = HttpClient()..connectionTimeout = const Duration(seconds: 5);
@@ -131,6 +138,8 @@ class PreviewCTraderForeground extends StatefulWidget {
 class _PreviewCTraderForegroundState extends State<PreviewCTraderForeground>
     with WidgetsBindingObserver {
   WebSocket? _socket;
+  Future<void>? _closing;
+  bool _opening = false;
   StreamSubscription<dynamic>? _sub;
   Timer? _retry, _expiry, _freshness;
   PreviewBidAsk? _quote;
@@ -171,13 +180,18 @@ class _PreviewCTraderForegroundState extends State<PreviewCTraderForeground>
     _sub = null;
     _socket = null;
     if (sub != null) unawaited(sub.cancel());
-    if (socket != null)
-      unawaited(
-        socket.close().then<void>(
-          (_) {},
-          onError: (Object _, StackTrace __) {},
-        ),
+    if (socket != null) {
+      final closed = socket.close().then<void>(
+        (_) {},
+        onError: (Object _, StackTrace __) {},
       );
+      _closing = closed;
+      unawaited(
+        closed.whenComplete(() {
+          if (identical(_closing, closed)) _closing = null;
+        }),
+      );
+    }
   }
 
   void _reset() {
@@ -205,18 +219,35 @@ class _PreviewCTraderForegroundState extends State<PreviewCTraderForeground>
   Future<void> _connect(int stamp, PreviewQuoteCapability grant) async {
     if (!_current(stamp) || !grant.expires.isAfter(DateTime.now())) return;
     try {
-      final pending = (widget.dial ?? _dial)(grant);
+      if (_closing case final closing?) {
+        await closing.timeout(const Duration(seconds: 5));
+      }
+      if (!_current(stamp) || !grant.expires.isAfter(DateTime.now())) return;
+      if (_opening) {
+        _retire(stamp, grant);
+        return;
+      }
+      _opening = true;
+      final pending = Future<WebSocket>.sync(
+        () => (widget.dial ?? _dial)(grant),
+      );
       var accepted = true;
       unawaited(
-        pending.then<void>((lateSocket) async {
-          if (!accepted || !_current(stamp)) {
-            try {
-              await lateSocket.close();
-            } on Exception {
-              /* Already retired. */
+        pending.then<void>(
+          (lateSocket) async {
+            if (!accepted || !_current(stamp)) {
+              try {
+                await lateSocket.close();
+              } on Exception {
+                /* Already retired. */
+              }
             }
-          }
-        }, onError: (Object _, StackTrace __) {}),
+            _opening = false;
+          },
+          onError: (Object _, StackTrace __) {
+            _opening = false;
+          },
+        ),
       );
       final socket = await pending.timeout(
         const Duration(seconds: 6),

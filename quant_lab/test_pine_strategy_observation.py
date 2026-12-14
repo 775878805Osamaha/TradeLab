@@ -44,3 +44,26 @@ class PineStrategyObservationTest(unittest.TestCase):
         run.step(Bar(60000,120000,23,23,23,23,1))
         self.assertEqual(1,len(run.last_strategy_receipt.evaluation.fills))
         self.assertEqual(1,len(run.last_strategy_receipt.post_fill.fills))
+
+
+    def test_even_trades_uses_realized_net_profit_at_evaluation_time(self):
+        script = """strategy("realized counts", process_orders_on_close=true,
+    commission_type=strategy.commission.percent, commission_value=0)
+if bar_index % 2 == 0
+    strategy.entry("L", strategy.long)
+else
+    strategy.close("L")
+plot(strategy.eventrades)
+plot(strategy.wintrades)
+plot(strategy.losstrades)
+plot(strategy.closedtrades)
+"""
+        for version in (5, 6):
+            with self.subTest(version=version):
+                run = PineRuntime(f"//@version={version}\n" + script)
+                rows = []
+                for i, p in enumerate((10, 10, 10, 11, 10, 9, 10)):
+                    rows.append(tuple(v for _, v in run.step(
+                        Bar(i*60000, (i+1)*60000, p, p, p, p, 1)).plots))
+                self.assertEqual(rows, [(0,0,0,0), (0,0,0,0),
+                    (1,0,0,1), (1,0,0,1), (1,1,0,2), (1,1,0,2), (1,1,1,3)])
