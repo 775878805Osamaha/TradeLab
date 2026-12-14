@@ -1,0 +1,6 @@
+# Protected Preview: WebSocket transport only
+Use the contents of `vercel-gateway/protected-quote-probe` as the root of a **Preview** in the existing dedicated Vercel project. Never target Production, never alias it to the OAuth domain, and ensure Vercel Authentication is on before uploading. Code itself also requires the generated Preview host and refuses non-Preview environments. No Coinbase/cTrader/Redis endpoint, OAuth credentials or market fixtures are included.
+
+Run an anonymous negative check first. Via the owner's authorized Vercel session, request the HTTP marker and then establish two sequential WebSocket upgrades. Each connection gets a random identifier, transmits only `transport_probe` with `marketData:false`, and closes with 1012. Two distinct IDs prove two connection lifetimes, not that Vercel scheduled different physical instances. Never publish a protected access URL or credential.
+
+Production still requires the owner session broker to mint the separate quote-capability accepted by the Flutter candidate, and to validate it against its account-scoped existing Redis lease after reconnect. After that, qualify real DEMO quotes, revocation, actual history recovery and bounded local SQLite persistence on Android before changing public readiness.

@@ -78,3 +78,33 @@ class DeepReplayStoreTest(TestCase):
         for invalid in (0, -1, 129, True, 1.0):
             with self.subTest(limit=invalid), self.assertRaisesRegex(DeepReplayError, "page size"):
                 timeline.next(current, limit=invalid)
+
+    def test_reject_short_page_claiming_continuation(self):
+        row = Candle(_START, _START + _STEP, "1", "1", "1", "1", "1")
+        store = SimpleNamespace(read_page=lambda *a, **k: SimpleNamespace(
+            rows=(row,), has_more=True, next_before_open_ms=_START))
+        timeline = DeepReplayTimeline(store, SeriesKey("binance", "BTCUSDT", _STEP),
+                                      covered_through_ms=_START + _STEP)
+        with self.assertRaisesRegex(DeepReplayError, "page bounds"):
+            timeline.seek(_START + _STEP, limit=2)
+
+    def test_resuming_closed_prefix_by_exclusive_cursor_after_reopening_sqlite(self):
+        key = SeriesKey("binance", "BTCUSDT", _STEP)
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "history.db"
+            cut = _START + 8 * _STEP
+            with HistoryStore(path) as store:
+                store.ingest(key, (
+                    Candle(_START + i * _STEP, _START + (i + 1) * _STEP, "1", "2", "1", "1", "1")
+                    for i in range(12)
+                ), provenance_id="synthetic-restart", sha256=sha256(b"restart").hexdigest())
+                page = DeepReplayTimeline(store, key, covered_through_ms=cut).seek(cut, limit=3)
+            self.assertTrue(page.has_more_before)
+            with HistoryStore(path) as reopened:
+                restored = DeepReplayTimeline(reopened, key, covered_through_ms=cut)
+                older = restored.seek(cut, limit=3, before_open_ms=page.next_before_open_ms)
+                self.assertEqual(older.rows[-1].end_ms, page.rows[0].open_ms)
+                self.assertEqual(len({r.open_ms for r in older.rows + page.rows}), 6)
+                self.assertTrue(all(r.end_ms <= cut for r in older.rows + page.rows))
+                with self.assertRaisesRegex(DeepReplayError, "another session"):
+                    restored.next(page)

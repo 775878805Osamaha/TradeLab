@@ -112,11 +112,12 @@ class DeepReplayTimeline:
         except Exception:
             raise DeepReplayError("authoritative history page unavailable") from None
         _poll(cancelled)
-        if len(rows) > limit or type(has_more) is not bool:
+        if len(rows) > limit or type(has_more) is not bool or (has_more and len(rows) != limit):
             raise DeepReplayError("invalid Replay page bounds")
         latest = None
         first_open = None
         for row in rows:
+            _poll(cancelled)
             opened, closed = self._bounds(row)
             if (closed > cutoff or (before_open_ms is not None and opened >= before_open_ms)
                     or (latest is not None and opened < latest)):

@@ -57,3 +57,9 @@ Preview 35 remains the installed comparison baseline. Stage 36 source does not p
 
 ### Existing-infrastructure follow-up
 - Close-only cTrader recovery and Pine diagnostics are functional candidates. WebSocket/HTTP recovery was exercised with controlled market fixtures on localhost, not on Vercel or Samsung. No new parity evidence on Android.
+
+### Stage 36.4 follow-up
+- Chart action sheet: separate localized display/data and analysis/replay sections; narrow RTL/LTR regressions. No original Android visual or gesture acceptance.
+- Flutter owner quote socket: proof candidate with pinned endpoint, a separate opaque read capability, bounded reconnect and lifecycle cleanup. It is not mounted to a Production chart; credential issuance and local broker persistence remain unverified.
+- Deep Replay: local SQLite close/reopen and exclusive-cursor witness, invalid/truncated page rejection and bounded cancellation. No new original-strategy or Samsung p99 result.
+- Vercel: isolated Preview transport probe, designed to emit transport receipts only and never query cTrader or expose market quotes. Production enablement is not inferred from a deployment, transport receipt or local CI.

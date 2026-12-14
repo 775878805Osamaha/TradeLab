@@ -157,6 +157,14 @@ void main() {
           await tester.tap(find.byKey(const Key('preview34-chart-more')));
           await tester.pumpAndSettle();
           expect(
+            find.byKey(const Key('preview34-chart-display-section')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('preview34-chart-analysis-section')),
+            findsOneWidget,
+          );
+          expect(
             find.byKey(const Key('preview34-chart-type-row')),
             findsOneWidget,
           );

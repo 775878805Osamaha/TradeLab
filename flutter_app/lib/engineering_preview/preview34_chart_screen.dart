@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 
 import '../data/tradelab_data.dart';
 import '../data/market_api.dart' show MarketBar;
@@ -93,7 +94,12 @@ class Preview34ChartScreen extends StatefulWidget {
   State<Preview34ChartScreen> createState() => _Preview34ChartState();
 }
 
-enum _PreviewMarketIssue { ctraderDisabled, ctraderUnavailable, ctraderTimeframe, binanceUnavailable }
+enum _PreviewMarketIssue {
+  ctraderDisabled,
+  ctraderUnavailable,
+  ctraderTimeframe,
+  binanceUnavailable,
+}
 
 final class _PrivatePreviewAttempt {
   bool evaluating = false;
@@ -153,8 +159,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         : (connection.generation, connection.canRead);
     if (next == _ctraderReadState) return;
     _ctraderReadState = next;
-    if (!mounted || _symbol.source != TradeSource.ctrader ||
-        _fixture?.script != null || _fullSynthetic) return;
+    if (!mounted ||
+        _symbol.source != TradeSource.ctrader ||
+        _fixture?.script != null ||
+        _fullSynthetic)
+      return;
     if (widget.active) {
       unawaited(_market());
     } else {
@@ -206,7 +215,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !widget.active || _loading) return;
         if (_fixture == null ||
-            (_symbol.source == TradeSource.ctrader && _fixture?.script == null)) {
+            (_symbol.source == TradeSource.ctrader &&
+                _fixture?.script == null)) {
           unawaited(_market());
         } else {
           unawaited(_evaluate());
@@ -270,8 +280,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     // Replay, go through this source decision before metrics or any loader.
     final canLoadBinanceHistory = symbol.source == TradeSource.binance;
     final connection = widget.cTrader;
-    final canLoadCTraderHistory = !canLoadBinanceHistory &&
-        connection != null && connection.canRead && connection.supports(symbol, interval);
+    final canLoadCTraderHistory =
+        !canLoadBinanceHistory &&
+        connection != null &&
+        connection.canRead &&
+        connection.supports(symbol, interval);
     final canLoad = canLoadBinanceHistory || canLoadCTraderHistory;
     setState(() {
       _invalidate();
@@ -284,8 +297,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       _marketIssue = canLoad
           ? null
           : connection?.canRead == true
-                ? _PreviewMarketIssue.ctraderTimeframe
-                : _PreviewMarketIssue.ctraderDisabled;
+          ? _PreviewMarketIssue.ctraderTimeframe
+          : _PreviewMarketIssue.ctraderDisabled;
       _status = null;
     });
     if (!canLoad) return;
@@ -294,7 +307,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           ? await connection.load(symbol, interval)
           : await _metrics.measure(
               'binance_history',
-              () => widget.loadMarket?.call(symbol, interval) ??
+              () =>
+                  widget.loadMarket?.call(symbol, interval) ??
                   preview34LoadMarket(symbol, interval, _api),
             );
       if (!_current(stamp)) return;
@@ -320,7 +334,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _fullSynthetic ||
         fixture == null ||
         fixture.script != null ||
-        fixture.candles.isEmpty) return false;
+        fixture.candles.isEmpty)
+      return false;
     if (_symbol.source == TradeSource.binance) {
       return fixture.symbol == 'BINANCE:${_symbol.code}' &&
           (widget.loadMarket == null || widget.loadOlderMarket != null);
@@ -366,7 +381,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         () => broker != null
             ? broker.load(symbol, interval, beforeUtcMs: first)
             : (widget.loadOlderMarket?.call(symbol, interval, first) ??
-                preview34LoadMarket(symbol, interval, _api, beforeUtcMs: first)),
+                  preview34LoadMarket(
+                    symbol,
+                    interval,
+                    _api,
+                    beforeUtcMs: first,
+                  )),
       );
       if (!ownsRequest() || !_hasMarketHistory(previous)) {
         return;
@@ -388,7 +408,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         // renderer's verified anchor; the new engine evaluation gets a token.
         _invalidate();
         _fixture = PreviewFixture(
-          page.label, page.symbol, page.timeframe, window, const [], null,
+          page.label,
+          page.symbol,
+          page.timeframe,
+          window,
+          const [],
+          null,
         );
         _historicalPage = true;
         _historyRequest = null;
@@ -430,16 +455,19 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _loadingHistory ||
         _privatePreview != null ||
         widget.loadMarket != null ||
-        !preview34SupportsHistoryJump(symbol, interval)) return;
+        !preview34SupportsHistoryJump(symbol, interval))
+      return;
     final target = await showPreview34HistoryJump(context, interval: interval);
     if (target == null ||
         !_current(stamp) ||
         !identical(_fixture, initial) ||
         !_hasMarketHistory(initial) ||
         _loadingHistory ||
-        _privatePreview != null) return;
+        _privatePreview != null)
+      return;
     final request = _PreviewHistoryRequest(false);
-    bool owns() => _current(stamp) &&
+    bool owns() =>
+        _current(stamp) &&
         identical(_historyRequest, request) &&
         identical(_fixture, initial) &&
         _hasMarketHistory(initial);
@@ -451,7 +479,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       final selected = await _metrics.measure(
         'binance_history_date',
         () => loadPreview34BinanceHistoryJump(
-          symbol, interval, _api, target, current: initial,
+          symbol,
+          interval,
+          _api,
+          target,
+          current: initial,
         ),
       );
       if (!owns()) return;
@@ -468,11 +500,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       await _evaluate();
     } on Object {
       if (owns()) {
-        setState(() => _status = previewLabel(
-          context,
-          'تعذّر التحقق من الشمعة المطلوبة. بقيت النافذة الحالية.',
-          'The requested candle could not be verified. Current window kept.',
-        ));
+        setState(
+          () => _status = previewLabel(
+            context,
+            'تعذّر التحقق من الشمعة المطلوبة. بقيت النافذة الحالية.',
+            'The requested candle could not be verified. Current window kept.',
+          ),
+        );
       }
     } finally {
       if (identical(_historyRequest, request) && _current(stamp)) {
@@ -525,21 +559,29 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               const {'BTCUSDT', 'ETHUSDT'}.contains(_symbol.code))
             PreviewAction(
               key: const Key('preview34-history-reviewed'),
-              label: previewLabel(context, 'أرشيف Binance الموثّق', 'Reviewed Binance archive'),
+              label: previewLabel(
+                context,
+                'أرشيف Binance الموثّق',
+                'Reviewed Binance archive',
+              ),
               icon: Icons.cloud_download_outlined,
               onPressed: _loadingHistory || _privatePreview != null
                   ? null
-                  : () => unawaited(showPreview34PublicHistory(
-                      context,
-                      initialSymbol: _symbol.code,
-                      openWorker: () async {
-                        final session = await _session();
-                        if (session is! NativePreview34PineSession) {
-                          throw const Preview34LoadError('Public archive unavailable');
-                        }
-                        return session.openPublicHistory();
-                      },
-                    )),
+                  : () => unawaited(
+                      showPreview34PublicHistory(
+                        context,
+                        initialSymbol: _symbol.code,
+                        openWorker: () async {
+                          final session = await _session();
+                          if (session is! NativePreview34PineSession) {
+                            throw const Preview34LoadError(
+                              'Public archive unavailable',
+                            );
+                          }
+                          return session.openPublicHistory();
+                        },
+                      ),
+                    ),
             ),
           if (_historicalPage)
             PreviewAction(
@@ -611,7 +653,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             List.unmodifiable([
               for (final row in rows)
                 PineChartCandle(
-                  row.candle, row.timestamp, row.timestamp + pair.durationMs,
+                  row.candle,
+                  row.timestamp,
+                  row.timestamp + pair.durationMs,
                 ),
             ]),
             const [],
@@ -658,7 +702,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         fixture == null ||
         workspace.enabled.isEmpty ||
         _privatePreview?.evaluating == true ||
-        _replay != null) return;
+        _replay != null)
+      return;
     final stamp = _context;
     final run = ++_calculation;
     setState(() => _calculating = true);
@@ -722,18 +767,19 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (workspace == null || !mounted || _saving) return;
     final diagnostic = script == null ? null : _errorFor(script);
     try {
-      final edited = await (widget.editScript?.call(
-            context,
-            workspace,
-            script,
-            diagnostic,
-          ) ??
-          showPineStrategyEditor(
-            context,
-            workspace: workspace,
-            script: script,
-            diagnostic: diagnostic,
-          ));
+      final edited =
+          await (widget.editScript?.call(
+                context,
+                workspace,
+                script,
+                diagnostic,
+              ) ??
+              showPineStrategyEditor(
+                context,
+                workspace: workspace,
+                script: script,
+                diagnostic: diagnostic,
+              ));
       if (!mounted || edited == null) return;
       await _store(_workspace!.upsert(edited));
     } on Object {
@@ -744,39 +790,66 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   Future<void> _openBuiltInIndicators() async {
     final workspace = _workspace;
-    if (workspace == null || !widget.active || _saving ||
-        _fixture?.script != null || _replay != null) return;
+    if (workspace == null ||
+        !widget.active ||
+        _saving ||
+        _fixture?.script != null ||
+        _replay != null)
+      return;
     final stamp = _context;
     final selected = await showPreviewIndicatorLibrary(context, workspace);
-    if (selected == null || !_current(stamp) || !widget.active || _saving ||
-        _fixture?.script != null || _replay != null) return;
+    if (selected == null ||
+        !_current(stamp) ||
+        !widget.active ||
+        _saving ||
+        _fixture?.script != null ||
+        _replay != null)
+      return;
     final current = _workspace!;
-    final updated = mergePreviewIndicatorSelection(workspace, current, selected);
+    final updated = mergePreviewIndicatorSelection(
+      workspace,
+      current,
+      selected,
+    );
     if (updated == null) return;
     try {
       await _store(current.upsert(updated));
     } on ArgumentError {
       if (mounted) {
-        setState(() => _status = previewLabel(context,
+        setState(
+          () => _status = previewLabel(
+            context,
             'بلغت حد السكربتات؛ عطّل مسارًا قبل إضافة مؤشر.',
-            'Workspace limit reached; disable a lane before adding an indicator.'));
+            'Workspace limit reached; disable a lane before adding an indicator.',
+          ),
+        );
       }
     }
   }
 
   Future<void> _manageIndicators() async {
     final workspace = _workspace;
-    if (workspace == null || !widget.active || _saving ||
-        _fixture?.script != null || _replay != null || _fullSynthetic) return;
+    if (workspace == null ||
+        !widget.active ||
+        _saving ||
+        _fixture?.script != null ||
+        _replay != null ||
+        _fullSynthetic)
+      return;
     final stamp = _context;
     final changed = await showPreviewPanel<Preview34IndicatorChanges>(
       context,
       previewLabel(context, 'إدارة المؤشرات', 'Manage indicators'),
       Preview34ActiveIndicators(workspace: workspace, height: _studyHeight),
     );
-    if (changed == null || !_current(stamp) || _saving ||
+    if (changed == null ||
+        !_current(stamp) ||
+        _saving ||
         !identical(_workspace, workspace) ||
-        _fixture?.script != null || _replay != null || _fullSynthetic) return;
+        _fixture?.script != null ||
+        _replay != null ||
+        _fullSynthetic)
+      return;
     if (changed.height != _studyHeight) {
       setState(() => _studyHeight = changed.height);
     }
@@ -818,13 +891,21 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             if (_fixture?.script == null && _replay == null)
               PreviewRow(
                 key: const Key('preview34-indicator-library'),
-                title: previewLabel(sheet, 'مكتبة المؤشرات', 'Indicator library'),
+                title: previewLabel(
+                  sheet,
+                  'مكتبة المؤشرات',
+                  'Indicator library',
+                ),
                 onTap: () => Navigator.pop(sheet, 'built-in-indicators'),
               ),
             if (_fixture?.script == null && _replay == null && !_fullSynthetic)
               PreviewRow(
                 key: const Key('preview34-manage-indicators'),
-                title: previewLabel(sheet, 'إدارة المؤشرات', 'Manage indicators'),
+                title: previewLabel(
+                  sheet,
+                  'إدارة المؤشرات',
+                  'Manage indicators',
+                ),
                 onTap: () => Navigator.pop(sheet, 'manage-indicators'),
               ),
             PreviewRow(
@@ -858,8 +939,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                         'Open to view script error',
                       )
                     : script.kind == PineLaneKind.indicator
-                        ? previewLabel(sheet, 'مؤشر', 'Indicator')
-                        : previewLabel(sheet, 'استراتيجية', 'Strategy'),
+                    ? previewLabel(sheet, 'مؤشر', 'Indicator')
+                    : previewLabel(sheet, 'استراتيجية', 'Strategy'),
                 onTap: () => Navigator.pop(sheet, script),
                 trailing: PreviewAction(
                   label: script.enabled
@@ -938,20 +1019,26 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       'Could not open the local file in this scope. The previous chart was kept.',
     );
     final selected = await choosePreview34PrivateStrategy(context);
-    if (selected == null || !_current(stamp) || _privatePreview != null ||
-        _replay != null || _fullSynthetic) {
+    if (selected == null ||
+        !_current(stamp) ||
+        _privatePreview != null ||
+        _replay != null ||
+        _fullSynthetic) {
       return;
     }
     final attempt = _PrivatePreviewAttempt();
     bool current() => _current(stamp) && identical(_privatePreview, attempt);
     setState(() => _privatePreview = attempt);
     try {
-      final fixture = await (widget.importLocal?.call(selected) ??
-          NativePreview34PineSession.importLocal(selected));
+      final fixture =
+          await (widget.importLocal?.call(selected) ??
+              NativePreview34PineSession.importLocal(selected));
       if (!current() || fixture == null) return;
       final script = fixture.script;
-      if (script == null || !script.enabled ||
-          script.id != selected.fixtureId || script.kind.name != selected.kind) {
+      if (script == null ||
+          !script.enabled ||
+          script.id != selected.fixtureId ||
+          script.kind.name != selected.kind) {
         throw Preview34LoadError(invalidSelection);
       }
       final session = await _session();
@@ -1009,25 +1096,30 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final workspace = _activeWorkspace;
     if (_loadingHistory) return;
     if (fixture == null) {
-      setState(() => _status = previewLabel(
-        context,
-        'حمّل شموعًا مغلقة قبل بدء Replay.',
-        'Load closed candles before starting Replay.',
-      ));
+      setState(
+        () => _status = previewLabel(
+          context,
+          'حمّل شموعًا مغلقة قبل بدء Replay.',
+          'Load closed candles before starting Replay.',
+        ),
+      );
       return;
     }
     final Preview34ClosedBarReplay priceSource;
     try {
       priceSource = Preview34ClosedBarReplay(fixture.candles);
     } on PineReplayPlaybackFailure {
-      setState(() => _status = previewLabel(
-        context,
-        'تعذّر بدء Replay: بيانات الشموع غير صالحة ضمن حدود المعاينة.',
-        'Cannot start Replay: invalid candles within Preview limits.',
-      ));
+      setState(
+        () => _status = previewLabel(
+          context,
+          'تعذّر بدء Replay: بيانات الشموع غير صالحة ضمن حدود المعاينة.',
+          'Cannot start Replay: invalid candles within Preview limits.',
+        ),
+      );
       return;
     }
-    final priceRoute = priceOnly || workspace == null || workspace.enabled.isEmpty;
+    final priceRoute =
+        priceOnly || workspace == null || workspace.enabled.isEmpty;
     final lane = PineReplayPlayback(
       onChanged: () {
         if (mounted) setState(() {});
@@ -1103,11 +1195,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       StatefulBuilder(
         builder: (panel, update) {
           final raw = input.trim();
-          final match = RegExp(
-            r'^(\d{4}-\d{2}-\d{2})(?: (\d{2}):(\d{2}))?$',
-          ).firstMatch(raw);
+          final match = RegExp(r'^(\d{4}-\d{2}-\d{2})(?: (\d{2}):(\d{2}))?$')
+              .firstMatch(raw);
           final day = match?.group(1);
-          final start = day == null ? null : DateTime.tryParse('${day}T00:00:00Z');
+          final start = day == null
+              ? null
+              : DateTime.tryParse('${day}T00:00:00Z');
           final hour = int.tryParse(match?.group(2) ?? '') ?? 0;
           final minute = int.tryParse(match?.group(3) ?? '') ?? 0;
           var position = -1;
@@ -1120,7 +1213,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 ? start.add(const Duration(days: 1))
                 : lower.add(const Duration(minutes: 1));
             position = fixture.candles.indexWhere(
-              (bar) => bar.confirmed &&
+              (bar) =>
+                  bar.confirmed &&
                   bar.openUtcMs >= lower.millisecondsSinceEpoch &&
                   bar.openUtcMs < upper.millisecondsSinceEpoch,
             );
@@ -1135,7 +1229,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                   autocorrect: false,
                   textDirection: TextDirection.ltr,
                   decoration: previewFieldDecoration(
-                    panel, label: 'YYYY-MM-DD [HH:MM] UTC',
+                    panel,
+                    label: 'YYYY-MM-DD [HH:MM] UTC',
                   ),
                   onChanged: (value) => update(() => input = value),
                 ),
@@ -1176,25 +1271,35 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       context,
       previewLabel(context, 'متقدم', 'Advanced'),
       Builder(
-          builder: (panel) => Column(children: [
-                PreviewRow(
-                  title: _advancedRecording
-                      ? previewLabel(
-                          panel, 'إخفاء أدوات التشخيص', 'Hide diagnostics')
-                      : previewLabel(
-                          panel, 'إظهار أدوات التشخيص', 'Show diagnostics'),
-                  onTap: () => Navigator.pop(panel, 'diagnostics'),
-                ),
-                PreviewRow(
-                  title: previewLabel(
+        builder: (panel) => Column(
+          children: [
+            PreviewRow(
+              title: _advancedRecording
+                  ? previewLabel(
                       panel,
-                      'بناء فهرس Replay محلي والتحقق منه',
-                      'Build and audit local Replay index'),
-                  onTap: _replay == null && _indexCancel == null
-                      ? () => Navigator.pop(panel, 'index')
-                      : null,
-                ),
-              ])),
+                      'إخفاء أدوات التشخيص',
+                      'Hide diagnostics',
+                    )
+                  : previewLabel(
+                      panel,
+                      'إظهار أدوات التشخيص',
+                      'Show diagnostics',
+                    ),
+              onTap: () => Navigator.pop(panel, 'diagnostics'),
+            ),
+            PreviewRow(
+              title: previewLabel(
+                panel,
+                'بناء فهرس Replay محلي والتحقق منه',
+                'Build and audit local Replay index',
+              ),
+              onTap: _replay == null && _indexCancel == null
+                  ? () => Navigator.pop(panel, 'index')
+                  : null,
+            ),
+          ],
+        ),
+      ),
       compact: true,
     );
     if (!mounted) return;
@@ -1233,10 +1338,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         cancelled: token.future,
       );
       if (_current(stamp) && identical(token, _indexCancel)) {
-        setState(() => _status = previewLabel(
+        setState(
+          () => _status = previewLabel(
             context,
             'فهرس المعاينة المحلي: جُهّزت ${verified.prepared} نقطة ودُققت ${verified.audited}.',
-            'Local preview index: ${verified.prepared} prepared, ${verified.audited} audited.'));
+            'Local preview index: ${verified.prepared} prepared, ${verified.audited} audited.',
+          ),
+        );
       }
     } on Object {
       if (_current(stamp) && identical(token, _indexCancel)) {
@@ -1252,7 +1360,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed &&
-        mounted && (_playing || _privatePreview?.evaluating == true)) {
+        mounted &&
+        (_playing || _privatePreview?.evaluating == true)) {
       setState(() {
         _stopPlaying();
         if (_privatePreview?.evaluating == true) _cancelPrivatePreview();
@@ -1277,12 +1386,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final broker = widget.cTrader;
     final generation = broker?.generation;
     final result = await showPreviewSymbolPicker(
-      context, brokerIndices: broker?.supportedIndices(),
+      context,
+      brokerIndices: broker?.supportedIndices(),
     );
     if (!mounted || !widget.active || result == null) return;
     if (result.kind == InstrumentKind.equityIndex &&
         (!identical(broker, widget.cTrader) ||
-            broker?.generation != generation || broker?.canRead != true)) {
+            broker?.generation != generation ||
+            broker?.canRead != true)) {
       return; // Never carry catalog selections between broker accounts.
     }
     await _selectSymbol(result);
@@ -1337,30 +1448,31 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   Future<void> _chartType() async {
     final line = await showPreviewPanel<bool>(
-        context,
-        previewLabel(context, 'نوع الشارت', 'Chart type'),
-        Builder(
-          builder: (panel) => _ChartChoiceGroup(
-            title: previewLabel(panel, 'عرض السعر', 'Price display'),
-            options: [
-              _ChartChoice(
-                key: const Key('preview34-type-candles'),
-                label: previewLabel(panel, 'شموع', 'Candles'),
-                icon: Icons.candlestick_chart,
-                selected: !_closeLine,
-                onTap: () => Navigator.pop(panel, false),
-              ),
-              _ChartChoice(
-                key: const Key('preview34-type-line'),
-                label: previewLabel(panel, 'خط الإغلاق', 'Close line'),
-                icon: Icons.show_chart,
-                selected: _closeLine,
-                onTap: () => Navigator.pop(panel, true),
-              ),
-            ],
-          ),
+      context,
+      previewLabel(context, 'نوع الشارت', 'Chart type'),
+      Builder(
+        builder: (panel) => _ChartChoiceGroup(
+          title: previewLabel(panel, 'عرض السعر', 'Price display'),
+          options: [
+            _ChartChoice(
+              key: const Key('preview34-type-candles'),
+              label: previewLabel(panel, 'شموع', 'Candles'),
+              icon: Icons.candlestick_chart,
+              selected: !_closeLine,
+              onTap: () => Navigator.pop(panel, false),
+            ),
+            _ChartChoice(
+              key: const Key('preview34-type-line'),
+              label: previewLabel(panel, 'خط الإغلاق', 'Close line'),
+              icon: Icons.show_chart,
+              selected: _closeLine,
+              onTap: () => Navigator.pop(panel, true),
+            ),
+          ],
         ),
-        compact: true);
+      ),
+      compact: true,
+    );
     if (mounted && widget.active && line != null)
       setState(() => _closeLine = line);
   }
@@ -1377,7 +1489,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   void _openDeepReplay() {
     if (!_canOpenDeepReplay) return;
-    final driver = widget.openDeepReplay?.call(_symbol, _interval) ??
+    final driver =
+        widget.openDeepReplay?.call(_symbol, _interval) ??
         Preview34BinanceDeepReplayDriver(
           symbol: _symbol,
           interval: _interval,
@@ -1400,42 +1513,66 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       Builder(
         builder: (panel) => Column(
           children: [
+            _ChartActionsSection(
+              key: const Key('preview34-chart-display-section'),
+              label: previewLabel(panel, 'العرض والبيانات', 'Display and data'),
+            ),
+            PreviewRow(
+              key: const Key('preview34-chart-type-row'),
+              title: previewLabel(panel, 'نوع الشارت', 'Chart type'),
+              trailing: Padding(
+                padding: const EdgeInsetsDirectional.only(end: 16),
+                child: PreviewGlyph(
+                  _closeLine ? Icons.show_chart : Icons.candlestick_chart,
+                  color: PreviewPalette.of(panel).muted,
+                ),
+              ),
+              subtitle: _closeLine
+                  ? previewLabel(panel, 'خط الإغلاق', 'Close line')
+                  : previewLabel(panel, 'شموع', 'Candles'),
+              onTap: () => Navigator.pop(panel, 'chart_type'),
+            ),
+            PreviewRow(
+              title: previewLabel(panel, 'تحديث الشموع', 'Reload candles'),
+              onTap: () => Navigator.pop(panel, 'refresh'),
+            ),
+            _ChartActionsSection(
+              key: const Key('preview34-chart-analysis-section'),
+              label: previewLabel(
+                panel,
+                'المحاكاة والإعادة',
+                'Analysis and replay',
+              ),
+            ),
             PreviewRow(
               title: previewLabel(panel, 'نتائج المحاكاة', 'Strategy results'),
               onTap: _replay == null
                   ? () => Navigator.pop(panel, 'results')
                   : null,
             ),
-            PreviewRow(
-                key: const Key('preview34-chart-type-row'),
-                title: previewLabel(panel, 'نوع الشارت', 'Chart type'),
-                trailing: Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 16),
-                  child: PreviewGlyph(
-                    _closeLine ? Icons.show_chart : Icons.candlestick_chart,
-                    color: PreviewPalette.of(panel).muted,
-                  ),
-                ),
-                subtitle: _closeLine
-                    ? previewLabel(panel, 'خط الإغلاق', 'Close line')
-                    : previewLabel(panel, 'شموع', 'Candles'),
-                onTap: () => Navigator.pop(panel, 'chart_type')),
-            PreviewRow(
-              title: previewLabel(panel, 'تحديث الشموع', 'Reload candles'),
-              onTap: () => Navigator.pop(panel, 'refresh'),
-            ),
             if (_canOpenDeepReplay)
               PreviewRow(
                 key: const Key('preview34-deep-replay-option'),
-                title: previewLabel(panel, 'Replay التاريخي', 'Historical Replay'),
-                subtitle: previewLabel(panel, 'شموع Binance مغلقة فقط', 'Closed Binance candles only'),
+                title: previewLabel(
+                  panel,
+                  'Replay التاريخي',
+                  'Historical Replay',
+                ),
+                subtitle: previewLabel(
+                  panel,
+                  'شموع Binance مغلقة فقط',
+                  'Closed Binance candles only',
+                ),
                 onTap: () => Navigator.pop(panel, 'deep_replay'),
               ),
             if (PreviewFullReplayClient.enabled)
               PreviewRow(
                 key: const Key('preview34-full-context-option'),
-                title: previewLabel(panel, 'Replay الكامل (اصطناعي)',
-                    'Full Replay (synthetic)'),
+                title: previewLabel(
+                  panel,
+                  'Replay الكامل (اصطناعي)',
+                  'Full Replay (synthetic)',
+                ),
                 onTap: () => Navigator.pop(panel, 'synthetic'),
               ),
             PreviewRow(
@@ -1445,14 +1582,16 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           ],
         ),
       ),
+      fitContent: true,
     );
-    if (!mounted || !widget.active) return;
-    if (action == 'results' && _current(stamp)) {
+    if (!mounted || !widget.active || !_current(stamp)) return;
+    if (action == 'results') {
       final session = _native;
       final fixture = _fixture;
       final requested = _symbol;
       final minutes = preview34Timeframes[_interval];
-      final available = session is NativePreview34PineSession &&
+      final available =
+          session is NativePreview34PineSession &&
           fixture != null &&
           fixture.script == null &&
           requested.source == TradeSource.binance &&
@@ -1465,17 +1604,17 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         _lanes,
         discoverDeepDriverFor: available
             ? (script, cancellation) => session.discoverDeepBacktest(
-                  spotSymbol: requested.code,
-                  timeframeMs: minutes * 60000,
-                  script: script,
-                  cancellation: cancellation,
-                  current: () =>
-                      _current(stamp) &&
-                      identical(_native, session) &&
-                      _replay == null &&
-                      !_fullSynthetic &&
-                      _deepReplay == null,
-                )
+                spotSymbol: requested.code,
+                timeframeMs: minutes * 60000,
+                script: script,
+                cancellation: cancellation,
+                current: () =>
+                    _current(stamp) &&
+                    identical(_native, session) &&
+                    _replay == null &&
+                    !_fullSynthetic &&
+                    _deepReplay == null,
+              )
             : null,
       );
     }
@@ -1610,15 +1749,18 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           // both market tokens remain LTR inside an RTL application.
           final commandWidth = (tools.length - 1) * toolWidth;
           final commands = Row(
-            children: [
-              for (final tool in tools.skip(1)) Expanded(child: tool),
-            ],
+            children: [for (final tool in tools.skip(1)) Expanded(child: tool)],
           );
           return Column(
             key: const Key('preview34-chart-toolbar-compact'),
             mainAxisSize: MainAxisSize.min,
             children: [
-              Row(children: [Expanded(child: chooser), interval]),
+              Row(
+                children: [
+                  Expanded(child: chooser),
+                  interval,
+                ],
+              ),
               DecoratedBox(
                 decoration: BoxDecoration(
                   border: Border(top: BorderSide(color: p.line)),
@@ -1696,9 +1838,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               onPressed: unavailableCTrader
                   ? widget.onAccount
                   : () => unawaited(_market()),
-              child: Text(unavailableCTrader
-                  ? previewLabel(context, 'الحساب', 'Account')
-                  : previewLabel(context, 'إعادة المحاولة', 'Retry')),
+              child: Text(
+                unavailableCTrader
+                    ? previewLabel(context, 'الحساب', 'Account')
+                    : previewLabel(context, 'إعادة المحاولة', 'Retry'),
+              ),
             ),
           ],
         ),
@@ -1707,7 +1851,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (fixture == null) return const Center(child: Text('تحميل الشارت…'));
     final label = '${fixture.symbol} · ${fixture.timeframe}';
     final managed = <String, Preview34Indicator>{};
-    for (final script in _activeWorkspace?.enabled ?? const <PineWorkspaceScript>[]) {
+    for (final script
+        in _activeWorkspace?.enabled ?? const <PineWorkspaceScript>[]) {
       final study = preview34ManagedStudy(script);
       if (study != null) managed[script.id] = study;
     }
@@ -1718,8 +1863,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       // requested cursor, even if the script worker subsequently fails.
       final requested = replay.requestedCursor ?? 0;
       if (requested == 0) {
-        return Center(child: Text(previewLabel(
-          context, 'اختر موضع Replay', 'Choose a Replay position')));
+        return Center(
+          child: Text(
+            previewLabel(
+              context,
+              'اختر موضع Replay',
+              'Choose a Replay position',
+            ),
+          ),
+        );
       }
       if (frame == null || requested < frame.cursor) {
         final price = _replayPriceSource;
@@ -1758,13 +1910,19 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
     final chart = PineWorkspaceChart(
       key: ValueKey(('chart', _context)),
-      lanes: [for (final lane in _lanes) if (!managed.containsKey(lane.script.id)) lane],
+      lanes: [
+        for (final lane in _lanes)
+          if (!managed.containsKey(lane.script.id)) lane,
+      ],
       historicalCandles: fixture.previewCandles,
       onRequestOlderHistory: _hasMarketHistory(fixture)
           ? () => unawaited(_loadOlder(automatic: true))
           : null,
-      onCancelOlderHistory: _hasMarketHistory(fixture) ? _cancelDragOlder : null,
-      confirmedLiveIntervalMs: _previewLiveSpot &&
+      onCancelOlderHistory: _hasMarketHistory(fixture)
+          ? _cancelDragOlder
+          : null,
+      confirmedLiveIntervalMs:
+          _previewLiveSpot &&
               !_historicalPage &&
               widget.loadMarket == null &&
               fixture.script == null &&
@@ -1772,7 +1930,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               Preview34LivePair.supports(_symbol, _interval)
           ? Preview34LivePair(_symbol, _interval).durationMs
           : null,
-      confirmedBrokerFills: preview34ConfirmedFills(_lanes, fixture.previewCandles),
+      confirmedBrokerFills: preview34ConfirmedFills(
+        _lanes,
+        fixture.previewCandles,
+      ),
       fillAvailableSpace: true,
       navigationWitness: true,
       drawingWitness: true,
@@ -1792,40 +1953,67 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   ) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final message = switch (stage) {
-      PineReplayFailureStage.input =>
-        l('تعذّر التحقق من مدخلات Replay', 'Replay input validation failed'),
-      PineReplayFailureStage.workerStart =>
-        l('تعذّر بدء محرك Replay', 'Replay engine failed to start'),
-      PineReplayFailureStage.workerOpen =>
-        l('تعذّر فتح جلسة Replay', 'Replay session failed to open'),
-      PineReplayFailureStage.replayNativeImport =>
-        l('تعذّر تحميل مكوّن Replay الأصلي', 'Native Replay component failed to load'),
-      PineReplayFailureStage.replayDirectory =>
-        l('تعذّر فتح التخزين الخاص بـ Replay', 'Replay private storage unavailable'),
-      PineReplayFailureStage.replayStore =>
-        l('لم يجتز مخزن Replay التحقق', 'Replay checkpoint store was rejected'),
-      PineReplayFailureStage.replayDispatch =>
-        l('تعذّرت معالجة طلب Replay', 'Replay worker failed to process the request'),
-      PineReplayFailureStage.executeSeek =>
-        l('تعذّر تنفيذ الانتقال', 'Replay seek failed'),
-      PineReplayFailureStage.validateFrame =>
-        l('لم يُعتمد إطار Replay', 'Replay frame was not verified'),
-      PineReplayFailureStage.deadline =>
-        l('انتهت مهلة محرك Replay', 'Replay engine timed out'),
+      PineReplayFailureStage.input => l(
+        'تعذّر التحقق من مدخلات Replay',
+        'Replay input validation failed',
+      ),
+      PineReplayFailureStage.workerStart => l(
+        'تعذّر بدء محرك Replay',
+        'Replay engine failed to start',
+      ),
+      PineReplayFailureStage.workerOpen => l(
+        'تعذّر فتح جلسة Replay',
+        'Replay session failed to open',
+      ),
+      PineReplayFailureStage.replayNativeImport => l(
+        'تعذّر تحميل مكوّن Replay الأصلي',
+        'Native Replay component failed to load',
+      ),
+      PineReplayFailureStage.replayDirectory => l(
+        'تعذّر فتح التخزين الخاص بـ Replay',
+        'Replay private storage unavailable',
+      ),
+      PineReplayFailureStage.replayStore => l(
+        'لم يجتز مخزن Replay التحقق',
+        'Replay checkpoint store was rejected',
+      ),
+      PineReplayFailureStage.replayDispatch => l(
+        'تعذّرت معالجة طلب Replay',
+        'Replay worker failed to process the request',
+      ),
+      PineReplayFailureStage.executeSeek => l(
+        'تعذّر تنفيذ الانتقال',
+        'Replay seek failed',
+      ),
+      PineReplayFailureStage.validateFrame => l(
+        'لم يُعتمد إطار Replay',
+        'Replay frame was not verified',
+      ),
+      PineReplayFailureStage.deadline => l(
+        'انتهت مهلة محرك Replay',
+        'Replay engine timed out',
+      ),
     };
     return PreviewRow(
       key: const Key('preview34-replay-failure'),
       title: message,
-      subtitle: l('لم تُعرض بيانات مستقبلية أو نتائج غير موثّقة.',
-          'No future candles or unverified script output were shown.'),
-      trailing: _replayPriceOnly ? null : PreviewAction(
-        key: const Key('preview34-replay-fallback-price'),
-        showLabel: true,
-        label: l('الشموع فقط', 'Candles only'),
-        onPressed: lane.busy
-            ? null
-            : () => _enterReplay(priceOnly: true, start: lane.requestedCursor),
+      subtitle: l(
+        'لم تُعرض بيانات مستقبلية أو نتائج غير موثّقة.',
+        'No future candles or unverified script output were shown.',
       ),
+      trailing: _replayPriceOnly
+          ? null
+          : PreviewAction(
+              key: const Key('preview34-replay-fallback-price'),
+              showLabel: true,
+              label: l('الشموع فقط', 'Candles only'),
+              onPressed: lane.busy
+                  ? null
+                  : () => _enterReplay(
+                      priceOnly: true,
+                      start: lane.requestedCursor,
+                    ),
+            ),
     );
   }
 
@@ -1863,12 +2051,17 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               Expanded(
                 child: Text(
                   _scrub != null || selected != cursor
-                      ? l('الموضع المحدد · الشموع فقط', 'Selected position · candles only')
+                      ? l(
+                          'الموضع المحدد · الشموع فقط',
+                          'Selected position · candles only',
+                        )
                       : lastVerifiedTime == null
-                          ? l('اختر نقطة البداية', 'Choose a start')
-                          : '$lastVerifiedTime UTC',
+                      ? l('اختر نقطة البداية', 'Choose a start')
+                      : '$lastVerifiedTime UTC',
                   key: const Key('preview34-replay-cursor-caption'),
-                  textDirection: _scrub == null && selected == cursor &&
+                  textDirection:
+                      _scrub == null &&
+                          selected == cursor &&
                           lastVerifiedTime != null
                       ? TextDirection.ltr
                       : null,
@@ -1912,8 +2105,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           icon: _playing ? Icons.pause : Icons.play_arrow,
           selected: _playing,
           flatSelection: true,
-          onPressed:
-              cursor > 0 && cursor < length ? () => _play(lane, length) : null,
+          onPressed: cursor > 0 && cursor < length
+              ? () => _play(lane, length)
+              : null,
         ),
         PreviewAction(
           key: const Key('preview34-replay-next'),
@@ -1928,15 +2122,20 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         ),
         PreviewAction(
           key: const Key('preview34-replay-speed'),
-          label:
-              l('سرعة Replay: ${_playSpeed}×', 'Replay speed: ${_playSpeed}×'),
+          label: l(
+            'سرعة Replay: ${_playSpeed}×',
+            'Replay speed: ${_playSpeed}×',
+          ),
           visibleLabel: '${_playSpeed}×',
           showLabel: true,
           flatSelection: true,
           onPressed: () async {
             final speed = await showPreviewReplaySpeed(context, _playSpeed);
-            if (!mounted || !identical(_replay, lane) ||
-                speed == null || speed == _playSpeed) return;
+            if (!mounted ||
+                !identical(_replay, lane) ||
+                speed == null ||
+                speed == _playSpeed)
+              return;
             final wasPlaying = _playing;
             setState(() {
               _stopPlaying();
@@ -2013,14 +2212,16 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       );
     }
     if (_fullSynthetic) {
-      return PreviewFullReplayPane(onExit: () {
-        setState(() => _fullSynthetic = false);
-        if (_fixture == null) {
-          unawaited(_market());
-        } else {
-          unawaited(_evaluate());
-        }
-      });
+      return PreviewFullReplayPane(
+        onExit: () {
+          setState(() => _fullSynthetic = false);
+          if (_fixture == null) {
+            unawaited(_market());
+          } else {
+            unawaited(_evaluate());
+          }
+        },
+      );
     }
     final lane = _replay;
     return ColoredBox(
@@ -2036,8 +2237,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             const LinearProgressIndicator(minHeight: 2),
           if (_privatePreview?.evaluating == true)
             PreviewRow(
-              title: previewLabel(context, 'فحص الملف الخاص محليًا',
-                  'Checking the private file locally'),
+              title: previewLabel(
+                context,
+                'فحص الملف الخاص محليًا',
+                'Checking the private file locally',
+              ),
               trailing: PreviewAction(
                 key: const Key('preview34-cancel-private-preview'),
                 onPressed: () => setState(_cancelPrivatePreview),
@@ -2070,12 +2274,18 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             _replayFailureNotice(lane!, stage),
           if (lane != null && _replayPriceOnly)
             Text(
-              previewLabel(context, 'Replay · شموع مغلقة فقط',
-                  'Replay · closed candles only'),
+              previewLabel(
+                context,
+                'Replay · شموع مغلقة فقط',
+                'Replay · closed candles only',
+              ),
               key: const Key('preview34-replay-price-only'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: PreviewPalette.of(context).muted, fontSize: 12),
+              style: TextStyle(
+                color: PreviewPalette.of(context).muted,
+                fontSize: 12,
+              ),
             ),
           if (_status case final status?)
             Padding(
@@ -2111,9 +2321,38 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 }
 
-
 /// Shared layout for actual chart state choices. Width is negotiated by Wrap,
 /// not forced into columns whose labels could be clipped at larger text sizes.
+class _ChartActionsSection extends StatelessWidget {
+  const _ChartActionsSection({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = PreviewPalette.of(context);
+    return Semantics(
+      header: true,
+      child: Container(
+        alignment: AlignmentDirectional.centerStart,
+        decoration: BoxDecoration(
+          color: palette.surface,
+          border: Border(bottom: BorderSide(color: palette.line)),
+        ),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 12, 6),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: palette.muted,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ChartChoiceGroup extends StatelessWidget {
   const _ChartChoiceGroup({
     required this.title,
