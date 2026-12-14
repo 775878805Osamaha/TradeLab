@@ -134,6 +134,10 @@ class Bar:
     def ohlc4(self):
         return (self.open + self.high + self.low + self.close) / 4
 
+    @property
+    def hlcc4(self):
+        return (self.high + self.low + self.close + self.close) / 4
+
 
 @dataclass(frozen=True)
 class PineTicker:

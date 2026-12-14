@@ -85,7 +85,25 @@ export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,life
     }
     return op({access:refreshed.access,accountId:saved.accountId});
   }
-  return {admit,use};
+  async function active(id){
+    if(!idOk(id))failure('invalid_session');
+    const blob=await store.read(id);
+    if(!blob)failure('session_missing');
+    const saved=open(id,blob);
+    if(saved.kind!=='ready'||saved.ends<=now())failure('reauthorization_required');
+  }
+  async function revoke(id){
+    if(!idOk(id))failure('invalid_session');
+    for(let n=0;n<3;n++){
+      const blob=await store.read(id);
+      if(!blob)return false;
+      const saved=open(id,blob);
+      if(saved.kind==='revoked'||saved.ends<=now())return false;
+      if(await store.compareAndSet(id,blob,seal(id,{kind:'revoked',ends:saved.ends}),saved.ends))return true;
+    }
+    failure('retry_session_read');
+  }
+  return {admit,use,active,revoke};
 }
 
 const casLua="local v=redis.call('GET',KEYS[1]); if ARGV[1]=='absent' then if v then return 0 end elseif v~=ARGV[2] then return 0 end; redis.call('SET',KEYS[1],ARGV[3],'PX',ARGV[4]); return 1";

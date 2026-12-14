@@ -38,6 +38,8 @@ export function createReadOnlyCTraderData({vaultKey,store,demoOnlyGateway,client
       return vault.admit({accountId,grant:{access:out.accessToken,refresh:out.refreshToken,
         until:now()+Number(out.expiresIn)*1000}});
     },
+    assertSessionActive:vault.active,
+    revokeSession:vault.revoke,
     ...market,
   };
 }

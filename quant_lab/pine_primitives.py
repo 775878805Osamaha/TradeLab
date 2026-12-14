@@ -8,7 +8,7 @@ import re
 
 from pine_collections import PineArray
 
-PRICE_AVERAGE_FIELDS = frozenset({"hl2", "hlc3", "ohlc4"})
+PRICE_AVERAGE_FIELDS = frozenset({"hl2", "hlc3", "ohlc4", "hlcc4"})
 REQUEST_BAR_FIELDS = frozenset({"open", "high", "low", "close", "volume",
                                 "time", "time_close", "bar_index"}) | PRICE_AVERAGE_FIELDS
 

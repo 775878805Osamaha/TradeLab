@@ -1,9 +1,16 @@
-const periods=Object.freeze({M1:[1,60000],M5:[5,300000],M15:[7,900000],H1:[9,3600000],H4:[10,14400000],D1:[12,86400000]});
+const minute=60000;
+// ProtoOATrendbarPeriod. Session-calendar bars have no universal fixed width.
+export const periods=Object.freeze({
+  M1:[1,minute],M2:[2,2*minute],M3:[3,3*minute],M4:[4,4*minute],M5:[5,5*minute],
+  M10:[6,10*minute],M15:[7,15*minute],M30:[8,30*minute],
+  H1:[9,60*minute],H4:[10,240*minute],H12:[11,720*minute],
+  D1:[12,null],W1:[13,null],MN1:[14,null],
+});
 const pos=n=>Number.isSafeInteger(n)&&n>0;
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 const reject=code=>{throw new Error(code)};
 
-export function createDemoMarketReader({vault,demoChannel,now=Date.now}){
+export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmedCalendarThrough}){
   if(!vault||!demoChannel)reject('market_config');
   const invoke=(session,fn)=>vault.use(session,({access,accountId})=>fn(Number(accountId),access));
   return {
@@ -34,7 +41,10 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now}){
       const [frame,ms]=periods[period];
       return invoke(session,async(account,access)=>{
         signal?.throwIfAborted();
-        const latest=Math.min(to,now()-ms);
+        const end=ms===null ? await confirmedCalendarThrough?.({accountId:account,symbol,period}) : now()-ms;
+        if(!Number.isSafeInteger(end)||end>now())
+          return {candles:[],nextTo:to,status:'calendar_confirmation_required',uncertainGaps:[]};
+        const latest=Math.min(to,end);
         if(latest<from)return {candles:[],nextTo:null,status:'range_has_no_closed_bars',uncertainGaps:[]};
         const p=await demoChannel.history(account,access,symbol,frame,from,latest,count,{older:true});
         signal?.throwIfAborted();
@@ -54,14 +64,14 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now}){
         const all=[...seen.values()].sort((a,b)=>a.timestamp-b.timestamp);
         for(const row of all)if(row.timestamp>=from){
           const last=rows.at(-1);
-          if(last&&row.timestamp-last.timestamp>ms)gaps.push({after:last.timestamp,before:row.timestamp});
+          if(last&&ms!==null&&row.timestamp-last.timestamp>ms)gaps.push({after:last.timestamp,before:row.timestamp});
           rows.push(row);
         }
         const edge=all[0]?.timestamp;
         // No empty response is claimed to prove listing-date completeness.
         const nextTo=edge!==undefined&&edge>from ? edge-1:null;
         return {candles:rows,nextTo,uncertainGaps:gaps,
-          status:nextTo!==null?'continue':edge===undefined?'broker_empty_unverified':'range_lower_edge_reached'};
+          status:nextTo!==null?'continue':edge===undefined?(p.hasMore?'broker_empty_truncated':'broker_empty_unverified'):'range_lower_edge_reached'};
       });
     },
   };
