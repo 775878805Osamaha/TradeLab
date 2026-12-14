@@ -83,13 +83,35 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
   InstrumentKind? _category;
   bool _didSelect = false;
   List<TradeSymbol> _extra = const [];
+  int _catalogGeneration = 0;
 
   @override
   void initState() {
     super.initState();
-    widget.brokerIndices?.then((symbols) {
-      if (mounted) setState(() => _extra = symbols);
-    });
+    _loadBrokerIndices();
+  }
+
+  @override
+  void didUpdateWidget(covariant Preview34SymbolPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.brokerIndices, widget.brokerIndices)) {
+      _extra = const [];
+      if (_category == InstrumentKind.equityIndex) _category = null;
+      _loadBrokerIndices();
+    }
+  }
+
+  Future<void> _loadBrokerIndices() async {
+    final generation = ++_catalogGeneration;
+    final source = widget.brokerIndices;
+    if (source == null) return;
+    try {
+      final symbols = await source;
+      if (!mounted || generation != _catalogGeneration) return;
+      setState(() => _extra = List.unmodifiable(symbols));
+    } catch (_) {
+      // Broker discovery is optional: keep the built-in catalog searchable.
+    }
   }
 
   void _select(TradeSymbol symbol) {
@@ -157,22 +179,23 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
   }
 
   Widget _compactCategory(BuildContext context) => PreviewAction(
-    key: const ValueKey('preview34-search-compact-category'),
-    label: previewLabel(
-      context,
-      'فئة الأصول: ${previewKind(context, _category)}',
-      'Asset category: ${previewKind(context, _category)}',
-    ),
-    icon: Icons.tune,
-    selected: _category != null,
-    flatSelection: true,
-    tabIndicator: true,
-    onPressed: _chooseCategory,
-  );
+        key: const ValueKey('preview34-search-compact-category'),
+        label: previewLabel(
+          context,
+          'فئة الأصول: ${previewKind(context, _category)}',
+          'Asset category: ${previewKind(context, _category)}',
+        ),
+        icon: Icons.tune,
+        selected: _category != null,
+        flatSelection: true,
+        tabIndicator: true,
+        onPressed: _chooseCategory,
+      );
 
   @override
   Widget build(BuildContext context) {
-    final choices = previewFindSymbols(_query, category: _category, extra: _extra);
+    final choices =
+        previewFindSymbols(_query, category: _category, extra: _extra);
     final p = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
     return Scaffold(
@@ -185,8 +208,7 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
             // such as a landscape phone with its keyboard open.
             final showHeading = room.maxHeight >= 184;
             final largeText = MediaQuery.textScalerOf(context).scale(13) > 20;
-            final showCategories =
-                room.maxHeight >= 232 &&
+            final showCategories = room.maxHeight >= 232 &&
                 room.maxWidth >= (largeText ? 360 : 285);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -235,6 +257,7 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
                     padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
                     child: PreviewMarketFilters(
                       selected: _category,
+                      includeIndices: _extra.isNotEmpty,
                       onSelect: (kind) => setState(() => _category = kind),
                     ),
                   ),

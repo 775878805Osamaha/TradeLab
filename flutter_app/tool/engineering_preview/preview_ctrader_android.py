@@ -16,6 +16,10 @@ TAG = "{http://schemas.android.com/apk/res/android}"
 PRODUCTION_HOST = "tradelab-vercel-gateway.vercel.app"
 REGISTERED_VERCEL_HOST = "tradelab-ctrader-preview-ro.vercel.app"
 REGISTERED_VERCEL_APPLICATION_ID = "46509"
+REGISTERED_VERCEL_SIGNER = (
+    "7C:BC:A4:27:E3:0F:20:9D:05:BD:20:D1:B1:FF:A5:AB:"
+    "47:5C:2F:CF:68:66:59:6E:B4:40:E2:11:0A:9D:44:68"
+)
 CERT = re.compile(r"(?:[0-9A-F]{2}:){31}[0-9A-F]{2}")
 DOMAIN = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}")
 
@@ -188,6 +192,18 @@ def verify_public_gate(origin, signer, *, fetch=None, registered_application_id=
             "verified_public_gate":True,"owner_authorization_attempted":False}
 
 
+def prepare_registered(app, origin, signer, *, fetch=None):
+    """Prepare only a private generated checkout, never authorize or build."""
+    if origin != "https://" + REGISTERED_VERCEL_HOST or signer != REGISTERED_VERCEL_SIGNER:
+        raise ValueError("registered broker preview requires the approved host and public signer")
+    verify_public_gate(origin, signer, fetch=fetch,
+                       registered_application_id=REGISTERED_VERCEL_APPLICATION_ID,
+                       registered_callback=origin + CALLBACK_PATH)
+    result = prepare(app, origin, signer)
+    return {**result, "verified_public_gate": True, "owner_authorization_attempted": False,
+            "apk_built": False}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--origin", required=True)
@@ -195,6 +211,8 @@ def main():
     command = parser.add_subparsers(dest="command", required=True)
     prep = command.add_parser("prepare")
     prep.add_argument("--generated-flutter-app", required=True, type=Path)
+    qualified = command.add_parser("prepare-registered")
+    qualified.add_argument("--generated-flutter-app", required=True, type=Path)
     gate = command.add_parser("public-gate")
     gate.add_argument("--registered-application-id")
     gate.add_argument("--registered-callback")
@@ -206,6 +224,8 @@ def main():
     identity(args.origin, args.signer_sha256)
     if args.command == "prepare":
         print(json.dumps(prepare(args.generated_flutter_app, args.origin, args.signer_sha256), indent=2))
+    elif args.command == "prepare-registered":
+        print(json.dumps(prepare_registered(args.generated_flutter_app, args.origin, args.signer_sha256)))
     elif args.command == "app-links":
         print(json.dumps(verify_app_links(args.origin,args.signer_sha256)))
     elif args.command == "public-gate":

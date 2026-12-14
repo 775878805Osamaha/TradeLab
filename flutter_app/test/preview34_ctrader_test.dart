@@ -29,6 +29,43 @@ http.Response _ready() => _json({
     });
 
 void main() {
+  test('disconnect from a phase listener cannot open an external browser',
+      () async {
+    for (final phase in [
+      Preview34CTraderPhase.checking,
+      Preview34CTraderPhase.authorizing,
+    ]) {
+      var checks = 0;
+      var requests = 0;
+      var launches = 0;
+      final c = Preview34CTrader(
+        dedicatedOrigin: _root,
+        verifiedAppLink: (_) async {
+          checks++;
+          return true;
+        },
+        launch: (_) async {
+          launches++;
+          return true;
+        },
+        client: MockClient((_) async {
+          requests++;
+          return _ready();
+        }),
+      );
+      addTearDown(c.dispose);
+      c.addListener(() {
+        if (c.phase == phase) c.disconnect();
+      });
+      await c.connect();
+      expect(c.phase, Preview34CTraderPhase.disconnected);
+      expect(c.canRead, isFalse);
+      expect(launches, 0);
+      expect(checks, phase == Preview34CTraderPhase.checking ? 0 : 1);
+      expect(requests, phase == Preview34CTraderPhase.checking ? 0 : 1);
+    }
+  });
+
   test(
       'no configured or verified isolated link initiates no HTTP or browser flow',
       () async {
@@ -441,3 +478,4 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 }
+

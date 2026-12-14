@@ -254,6 +254,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _clear();
     final stamp = _generation;
     _status(Preview34CTraderPhase.checking);
+    if (!_current(stamp)) return; // A listener may disconnect synchronously.
     try {
       // A user-selected (unverified) Android association does not qualify.
       if (!await _verifiedLink(origin.host) || !_current(stamp)) {
@@ -284,6 +285,7 @@ final class Preview34CTrader extends ChangeNotifier {
       _flowUntil = _clock().add(lifetime);
       _verifier = verifier;
       _status(Preview34CTraderPhase.authorizing);
+      if (!_current(stamp)) return;
       if (!await _launch(_route('$_prefix/start')
           .replace(queryParameters: {'challenge': challenge}))) {
         _reject(stamp);
@@ -324,6 +326,7 @@ final class Preview34CTrader extends ChangeNotifier {
     }
     _verifier = null; // Synchronous single-use gate before the first await.
     _status(Preview34CTraderPhase.checking);
+    if (!_current(stamp)) return; // A listener may disconnect synchronously.
     try {
       if (!await _verifiedLink(_origin.host) || !_current(stamp)) {
         _reject(stamp);
@@ -401,6 +404,9 @@ final class Preview34CTrader extends ChangeNotifier {
       try {
         await _market.symbolId(token: token, accountId: account, symbol: symbol.code);
         return symbol;
+      } on MarketDataException catch (error) {
+        if (error.sessionExpired && _current(stamp)) disconnect();
+        return null;
       } on Object {
         return null;
       }
@@ -476,3 +482,4 @@ final class Preview34CTrader extends ChangeNotifier {
     super.dispose();
   }
 }
+

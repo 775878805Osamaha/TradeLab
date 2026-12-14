@@ -3,7 +3,7 @@ on:
   push:
     branches: [integration/ai-quant-lab]
     paths:
-      - '.github/workflows/build-engineering-preview-35.yml'
+      - 'flutter_app/tool/engineering_preview/build-request-35.txt'
 permissions:
   contents: read
   actions: read
@@ -29,7 +29,10 @@ jobs:
         run: |
           set -euo pipefail
           git merge-base --is-ancestor "$APPROVED_SOURCE" HEAD
-          test "$(git diff --name-only "$APPROVED_SOURCE" HEAD)" = '.github/workflows/build-engineering-preview-35.yml'
+          marker='flutter_app/tool/engineering_preview/build-request-35.txt'
+          printf '%s\n' "$APPROVED_SOURCE" | cmp - "$marker"
+          git diff --name-only "$APPROVED_SOURCE" HEAD |
+            awk -v marker="$marker" '$0 != marker && $0 != ".github/workflows/build-engineering-preview-35.yml" {exit 1}'
           for workflow in 447191437 412056414 441352135 411324818; do
             success=false
             for attempt in {1..60}; do
@@ -145,6 +148,8 @@ jobs:
           sdk="$ANDROID_HOME/build-tools/35.0.0"
           name=TradeLab-Engineering-Preview-35-arm64.apk
           cp "flutter_app/build/app/outputs/flutter-apk/app-arm64-v8a-profile.apk" "$out/$name"
+          source_commit="$(git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD)"
+          test "$source_commit" = "$APPROVED_SOURCE"
           cd "$out"
           "$sdk/apksigner" verify --verbose --print-certs --min-sdk-version 33 "$name" | tee signing.txt
           "$sdk/aapt" dump badging "$name" | tee badging.txt
@@ -198,7 +203,7 @@ jobs:
           stat -c 'apk_bytes=%s' "$name" | tee apk-size.txt
           {
             printf 'packaging_request_commit=%s\nsource_commit=%s\nversion=0.55.0\nbuild=%s\nandroid_version_code=%s\nrun=%s\napplication_id=com.tradelab.engineeringpreview35\nabi=arm64-v8a\nmode=profile\nandroid_device_launched=false\n' \
-              "$GITHUB_SHA" "$(git rev-parse HEAD)" "$GITHUB_RUN_NUMBER" "$version_code" "$GITHUB_RUN_ID"
+              "$GITHUB_SHA" "$source_commit" "$GITHUB_RUN_NUMBER" "$version_code" "$GITHUB_RUN_ID"
             flutter --version
           } | tee build.txt
       - uses: actions/upload-artifact@v4

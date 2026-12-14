@@ -25,3 +25,14 @@ TradeLab uses Flutter as its UI framework. Visual, functional, motion and numeri
 
 ### Android Deep Backtesting transport: next functional evidence
 Strategy Tester now receives non-final processed-row acknowledgements from the actual Dart FFI / C job / CPython path, at a bounded cadence. These are not saved checkpoints and do not extend the authenticated work budget. The embedded transport is not the independent Binder/JNI full-Replay service. No APK or Samsung timing was produced for this change. Device testing must validate the packaged native bridge, mounted and authenticated historical archive, responsiveness, cancellation and unchanged total cap. The 2025 receipt is a Linux baseline only; over-100,000 operation remains blocked by the existing cumulative allowance.
+
+### Stage 36: installed baseline and evidence boundaries
+
+| Surface | Visual | Functional | Gesture / motion | Numerical | Android performance |
+|---|---|---|---|---|---|
+| Preview 35 (0.55.0, build 4) | Owner rejected visual acceptance; no matched frame or pixel-diff certification | Owner reported installation and testing on Samsung Android 13 ARM64; this does not certify each screen or workflow | No matched Android gesture trace | No new identical-input TradingView comparison | No Presented FPS or touch-to-present measurements |
+| Symbol picker changes | No pixel-parity claim | Added widget regressions for provider-backed index filtering, graceful failures and stale catalog responses | No new Android trace | Not applicable | Not measured |
+| Read-only cTrader | UI is not evidence of authorization | Signed-host preparation requires the registered origin, exact public certificate, App Links metadata and live read-only readiness; no owner data session attempted | Not measured | No broker candles or ticks obtained | Not measured |
+| Pine numeric arrays | Not applicable | Added five namespace/method reductions and v5/v6 local execution coverage | Not applicable | Local fixtures only; no independent TradingView verification | Not measured |
+
+Preview 35 remains the installed comparison baseline. Stage 36 source does not produce or approve a new APK. The registered broker preview uses a different package and certificate than Preview 35; supplying the Dart origin to the old package cannot qualify it. Private durable hosting, Production authorization, real broker data and Samsung acceptance remain separate gates.

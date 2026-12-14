@@ -74,3 +74,35 @@ class PreviewCTraderAndroidTests(unittest.TestCase):
                            (badging, certline + certline.replace("#1", "#2"))):
             with self.assertRaises(ValueError):
                 host.assert_attestation(base, cert, SIGN)
+
+    def test_registered_prepare_requires_ready_provider_and_pinned_signer(self):
+        import json
+
+        origin = "https://" + host.REGISTERED_VERCEL_HOST
+        signer = host.REGISTERED_VERCEL_SIGNER
+        expected = [{"relation": ["delegate_permission/common.handle_all_urls"],
+                     "target": {"namespace": "android_app", "package_name": host.PACKAGE,
+                                "sha256_cert_fingerprints": [signer]}}]
+        original = [p.read_bytes() for p in (self.manifest, self.gradle, self.transport)]
+        ready = {"protocol": "tradelab.preview34.ctrader.v1", "enabled": False,
+                 "scope": "accounts", "readOnly": True}
+        urls = []
+
+        def fetch(url):
+            urls.append(url)
+            return json.dumps(expected if url.endswith("/assetlinks.json") else ready).encode()
+
+        with self.assertRaisesRegex(ValueError, "approved host and public signer"):
+            host.prepare_registered(self.app, origin, SIGN, fetch=fetch)
+        self.assertEqual(urls, [])
+        with self.assertRaisesRegex(ValueError, "readiness is not live"):
+            host.prepare_registered(self.app, origin, signer, fetch=fetch)
+        self.assertEqual(original, [p.read_bytes() for p in (self.manifest, self.gradle, self.transport)])
+        ready["enabled"] = True
+        result = host.prepare_registered(self.app, origin, signer, fetch=fetch)
+        self.assertEqual(result["dart_define"], "TRADELAB_PREVIEW_CTRADER_ORIGIN=" + origin)
+        self.assertTrue(result["verified_public_gate"])
+        self.assertFalse(result["apk_built"])
+        self.assertFalse(result["owner_authorization_attempted"])
+        self.assertEqual(set(urls), {origin + "/.well-known/assetlinks.json",
+                                     origin + "/auth/ctrader/preview34/readiness"})

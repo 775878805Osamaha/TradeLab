@@ -128,10 +128,54 @@ _METHOD_ARITIES = {
     "clear": 0, "size": 0, "remove": 1, "insert": 2, "first": 0, "last": 0,
     "copy": 0, "reverse": 0, "includes": 1, "indexof": 1, "lastindexof": 1,
     "fill": (1, 3), "join": 1,
+    "avg": 0, "sum": 0, "min": 0, "max": 0, "range": 0,
 }
 
 ARRAY_METHODS = frozenset(_METHOD_ARITIES)
 ARRAY_FACTORIES = frozenset({"from", "new_int", "new_float", "new_bool", "new_string"})
+
+
+_NUMERIC_REDUCTIONS = frozenset({"avg", "sum", "min", "max", "range"})
+
+
+def _reduce_numeric(method: str, receiver: PineArray) -> int | float | None:
+    # Pine array reductions ignore individual na samples, unlike arithmetic
+    # between series values. An empty or all-na array has no numeric result.
+    if receiver.element_type not in {"int", "float"}:
+        raise PineCollectionError(f"array.{method} requires a numeric array")
+    values = (x for x in receiver._items if x is not None)
+    first = next(values, None)
+    if first is None:
+        return None
+    if method == "min":
+        return min(first, min(values, default=first))
+    if method == "max":
+        return max(first, max(values, default=first))
+    if method == "range":
+        lo = hi = first
+        for value in values:
+            lo, hi = min(lo, value), max(hi, value)
+        result = hi - lo
+    elif method == "sum" and receiver.element_type == "int":
+        return sum(values, first)
+    else:
+        count = 1
+
+        def samples():
+            nonlocal count
+            yield first
+            for value in values:
+                count += 1
+                yield value
+
+        try:
+            total = math.fsum(samples())
+            result = total / count if method == "avg" else total
+        except OverflowError as exc:
+            raise PineCollectionError(f"array.{method} result must be finite") from exc
+    if type(result) is float and not math.isfinite(result):
+        raise PineCollectionError(f"array.{method} result must be finite")
+    return result
 
 
 def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
@@ -146,6 +190,8 @@ def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
     if not low <= len(args) <= high:
         expected = str(low) if low == high else f"{low} to {high}"
         raise PineCollectionError(f"array.{method} expects {expected} argument(s) after ID")
+    if method in _NUMERIC_REDUCTIONS:
+        return _reduce_numeric(method, receiver)
     items = receiver._items
     if method == "size":
         return len(receiver)
@@ -233,3 +279,4 @@ def construct_array(factory: str, element_type: str | None = None, *args: Any,
     value = arr._coerce(args[1] if len(args) == 2 else False if element_type == "bool" else None)
     arr._items = [value] * size
     return arr
+
