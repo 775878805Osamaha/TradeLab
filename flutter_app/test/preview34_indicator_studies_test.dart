@@ -21,6 +21,44 @@ void main() {
     expect(preview34StudyAxisTicks(0, 100, 0), isEmpty);
   });
 
+  testWidgets('indicator legend identifies each confirmed plot independently', (
+    tester,
+  ) async {
+    final macd = preview34Indicators.firstWhere((item) => item.id == 'macd');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 320,
+            height: 124,
+            child: Preview34StudyPane(
+              studies: [
+                Preview34Study(macd, [
+                  (bar: 0, values: <num?>[1, 2, null]),
+                ]),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    final legend = find.byKey(const ValueKey('preview34-study-legend'));
+    expect(legend, findsOneWidget);
+    expect(
+      find.descendant(of: legend, matching: find.text('MACD 1.00000')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: legend, matching: find.text('Signal 2.00000')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: legend, matching: find.text('Histogram —')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('drag adjusts only price/study viewport, bounded both ways', (
     tester,
   ) async {
@@ -157,8 +195,9 @@ void main() {
       ['Histogram', -0.25],
     ];
     expect(
-        Preview34Study.replay(macd, receipt(same), candles).rows.single.values,
-        [0.125, null, -0.25]);
+      Preview34Study.replay(macd, receipt(same), candles).rows.single.values,
+      [0.125, null, -0.25],
+    );
     for (final corrupt in [
       [same[0], same[2], same[1]],
       [same[0], same[0], same[2]],
@@ -166,11 +205,13 @@ void main() {
       [
         ['Unrelated', 9],
         same[1],
-        same[2]
+        same[2],
       ],
     ]) {
       expect(
-          Preview34Study.replay(macd, receipt(corrupt), candles).rows, isEmpty);
+        Preview34Study.replay(macd, receipt(corrupt), candles).rows,
+        isEmpty,
+      );
     }
   });
 
@@ -193,8 +234,13 @@ void main() {
     final bars = [
       for (var i = 0; i < 80; i++)
         PineChartCandle(
-          TradeCandle(100.0 + i, 102.0 + i, 99.0 + i, 101.0 + i,
-              sourceVolume: 10.0 + i),
+          TradeCandle(
+            100.0 + i,
+            102.0 + i,
+            99.0 + i,
+            101.0 + i,
+            sourceVolume: 10.0 + i,
+          ),
           1700000000000 + i * 60000,
           1700000000000 + (i + 1) * 60000,
         ),
@@ -254,10 +300,11 @@ void main() {
       final errored = PineWorkspaceLane(script, run: lane.run, error: 'failed');
       expect(Preview34Study.historical(item, errored, bars).rows, isEmpty);
       final otherScript = PineWorkspaceScript(
-          id: 'not_the_catalog_script',
-          title: script.title,
-          kind: script.kind,
-          source: script.source);
+        id: 'not_the_catalog_script',
+        title: script.title,
+        kind: script.kind,
+        source: script.source,
+      );
       final stale = PineWorkspaceLane(otherScript, run: lane.run);
       expect(Preview34Study.historical(item, stale, bars).rows, isEmpty);
     }

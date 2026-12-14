@@ -3,8 +3,9 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from types import SimpleNamespace
 
-from history_engine.deep_replay import DeepReplayTimeline
+from history_engine.deep_replay import DeepReplayError, DeepReplayTimeline
 from history_engine.store import Candle, HistoryStore, SeriesKey
 
 _STEP = 300_000
@@ -45,3 +46,35 @@ class DeepReplayStoreTest(TestCase):
                 store, SeriesKey("ctrader", "XAUUSD", _STEP, "test-broker"),
                 covered_through_ms=covered,
             ).seek(chosen).rows)
+
+    def test_rejecting_oversized_streamed_page_closes_iterator(self):
+        closed = []
+        reads = []
+
+        def rows():
+            try:
+                for i in range(3):
+                    reads.append(i)
+                    yield Candle(_START + i * _STEP, _START + (i+1) * _STEP, "1", "1", "1", "1", "1")
+            finally:
+                closed.append(True)
+
+        store = SimpleNamespace(read_page=lambda *a, **k: SimpleNamespace(
+            rows=rows(), has_more=False, next_before_open_ms=None))
+        timeline = DeepReplayTimeline(store, SeriesKey("binance", "BTCUSDT", _STEP),
+                                      covered_through_ms=_START + 3 * _STEP)
+        with self.assertRaisesRegex(DeepReplayError, "page bounds"):
+            timeline.seek(_START + 3 * _STEP, limit=1)
+        self.assertEqual(reads, [0, 1])
+        self.assertEqual(closed, [True])
+
+    def test_invalid_next_page_size_does_not_touch_archive(self):
+        row = Candle(_START, _START + _STEP, "1", "1", "1", "1", "1")
+        store = SimpleNamespace(read_page=lambda *a, **k: SimpleNamespace(
+            rows=(row,), has_more=False, next_before_open_ms=None))
+        timeline = DeepReplayTimeline(store, SeriesKey("binance", "BTCUSDT", _STEP),
+                                      covered_through_ms=_START + 2 * _STEP)
+        current = timeline.seek(_START + _STEP)
+        for invalid in (0, -1, 129, True, 1.0):
+            with self.subTest(limit=invalid), self.assertRaisesRegex(DeepReplayError, "page size"):
+                timeline.next(current, limit=invalid)

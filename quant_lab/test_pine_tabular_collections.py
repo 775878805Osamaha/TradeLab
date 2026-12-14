@@ -124,3 +124,23 @@ class PineMatrixTests(unittest.TestCase):
         self.assertEqual(dispatch_matrix("get", clone, 0, 1).members.values, (12,))
         dispatch_matrix("set", clone, 0, 1, None)
         self.assertIs(dispatch_matrix("get", alias, 0, 1), p)
+
+    def test_reshape_and_submatrix_keep_row_major_order_and_copy_slots(self):
+        grid = PineMatrix("int", 2, 3, 0)
+        for r in range(2):
+            for c in range(3):
+                dispatch_matrix("set", grid, r, c, r * 3 + c)
+        result = dispatch_matrix("matrix.submatrix", grid, 0, 2, 1, 3)
+        self.assertEqual([r.values for r in result.row_arrays()], [(1, 2), (4, 5)])
+        dispatch_matrix("set", result, 0, 0, 99)
+        self.assertEqual(dispatch_matrix("get", grid, 0, 1), 1)
+        with self.assertRaises(PineCollectionError):
+            dispatch_matrix("reshape", grid, 2, 2)
+        self.assertEqual((grid.row_count, grid.column_count), (2, 3))
+        alias = grid
+        dispatch_matrix("reshape", grid, 3, 2)
+        self.assertEqual([r.values for r in alias.row_arrays()], [(0, 1), (2, 3), (4, 5)])
+        self.assertEqual(dispatch_matrix("submatrix", grid, 1).row_count, 2)
+        for args in [(-1,), (2, 1), (0, 4), (False,), (0, 3, 0, 3)]:
+            with self.assertRaises(PineCollectionError):
+                dispatch_matrix("submatrix", grid, *args)

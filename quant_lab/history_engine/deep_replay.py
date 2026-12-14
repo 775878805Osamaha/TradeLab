@@ -27,6 +27,11 @@ def _time(value: int) -> int:
     return value
 
 
+def _visible_limit(limit: int) -> None:
+    if type(limit) is not int or not 1 <= limit <= _MAX_VISIBLE_ROWS:
+        raise DeepReplayError("invalid Replay visible page size")
+
+
 def _poll(cancelled: Callable[[], bool] | None) -> None:
     if cancelled is not None and cancelled():
         raise DeepReplayCancelled("Replay lookup cancelled")
@@ -79,8 +84,7 @@ class DeepReplayTimeline:
         """Return a bounded latest confirmed window, or an older exclusive page."""
         requested = _time(close_ms)
         cutoff = min(requested, self._covered_through)
-        if type(limit) is not int or not 1 <= limit <= _MAX_VISIBLE_ROWS:
-            raise DeepReplayError("invalid Replay visible page size")
+        _visible_limit(limit)
         if before_open_ms is not None:
             _time(before_open_ms)
             if before_open_ms > cutoff:
@@ -145,6 +149,7 @@ class DeepReplayTimeline:
     def next(self, current: DeepReplayWindow, *, limit=128, cancelled=None):
         """Reveal exactly the following source candle, if covered; no fabricated bars."""
         self._check_context(current)
+        _visible_limit(limit)
         if not current.rows:
             raise DeepReplayError("choose a confirmed Replay start before advancing")
         _opened, closed = self._bounds(current.rows[-1])

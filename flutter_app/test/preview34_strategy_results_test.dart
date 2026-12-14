@@ -472,6 +472,20 @@ void main() {
     await tester.tap(fillDetail);
     await tester.pumpAndSettle();
     expect(find.textContaining('Recorded fill phase:'), findsOneWidget);
+    if (!baseline) {
+      final oldest = find.byKey(const ValueKey('strategy-ledger-order-1'));
+      await tester.ensureVisible(oldest);
+      await tester.tap(oldest);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Recorded fill phase:'), findsNothing);
+      final early = find.byKey(
+        const ValueKey(('strategy-ledger-detail', false, 1)),
+      );
+      expect(
+        tester.getTopLeft(early).dy,
+        lessThan(tester.getTopLeft(fillDetail).dy),
+      );
+    }
     final buyOnly = find.byKey(const ValueKey('strategy-ledger-filter-1'));
     await tester.ensureVisible(buyOnly);
     await tester.tap(buyOnly);

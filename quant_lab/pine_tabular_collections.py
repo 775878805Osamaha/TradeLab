@@ -15,7 +15,7 @@ _MAP_ARITY = {
 _MATRIX_ARITY = {
     "get": 2, "set": 3, "rows": 0, "columns": 0, "elements_count": 0,
     "row": 1, "col": 1, "copy": 0, "transpose": 0,
-    "swap_rows": 2, "swap_columns": 2,
+    "swap_rows": 2, "swap_columns": 2, "reshape": 2, "submatrix": range(5),
 }
 MAP_METHODS = frozenset(_MAP_ARITY)
 MATRIX_METHODS = frozenset(_MATRIX_ARITY)
@@ -28,7 +28,11 @@ def _method(name, namespace, methods, args):
     name = name.removeprefix(namespace + ".")
     if name not in methods:
         raise PineCollectionError(f"unsupported {namespace} method: {name}")
-    if len(args) != methods[name]:
+    allowed = methods[name]
+    if isinstance(allowed, range):
+        if len(args) not in allowed:
+            raise PineCollectionError(f"{namespace}.{name} expects 0 to {allowed.stop - 1} arguments after ID")
+    elif len(args) != allowed:
         raise PineCollectionError(f"{namespace}.{name} expects {methods[name]} argument(s) after ID")
     return name
 
@@ -225,6 +229,21 @@ def dispatch_matrix(method, receiver, *args):
     elif method == "transpose":
         out = receiver._blank_like(cols, rows)
         out._items = [items[r * cols + c] for c in range(cols) for r in range(rows)]
+        return out
+    elif method == "reshape":
+        new_rows = _dim(args[0], "row count")
+        new_cols = _dim(args[1], "column count")
+        if new_rows * new_cols != len(items):
+            raise PineCollectionError("matrix reshape must preserve element count")
+        receiver._rows, receiver._columns = new_rows, new_cols
+    elif method == "submatrix":
+        defaults = (0, rows, 0, cols)
+        r0, r1, c0, c1 = tuple(_integer(v, "slice bound") for v in args) + defaults[len(args):]
+        if not (0 <= r0 <= r1 <= rows and 0 <= c0 <= c1 <= cols):
+            raise PineCollectionError("matrix slice bounds outside shape")
+        out = receiver._blank_like(r1 - r0, c1 - c0)
+        if out._items:
+            out._items = [items[r * cols + c] for r in range(r0, r1) for c in range(c0, c1)]
         return out
     elif method == "swap_rows":
         a, b = (receiver._index(i, rows, "row index") * cols for i in args)

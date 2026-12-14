@@ -984,6 +984,7 @@ class _LedgerPane extends StatefulWidget {
 class _LedgerPaneState extends State<_LedgerPane> {
   static const pageSize = 20;
   bool _closed = true;
+  bool _newestFirst = true;
   int _page = 0;
   int? _expandedRow;
   int _filter = 0;
@@ -1001,25 +1002,26 @@ class _LedgerPaneState extends State<_LedgerPane> {
   }
 
   void _select(bool closed) => setState(() {
-        _closed = closed;
-        _filter = 0;
-        _page = 0;
-        _expandedRow = null;
-      });
+    _closed = closed;
+    _filter = 0;
+    _page = 0;
+    _expandedRow = null;
+  });
 
   @override
   Widget build(BuildContext context) {
     String tr(String ar, String en) => _label(context, ar, en);
     final rows = _closed ? widget.report.closed : widget.report.fills;
     final indices = [
-      for (var i = rows.length - 1; i >= 0; i--)
-        if (_accepts(rows[i])) i,
+      for (var offset = 0; offset < rows.length; offset++)
+        if (_accepts(rows[_newestFirst ? rows.length - 1 - offset : offset]))
+          _newestFirst ? rows.length - 1 - offset : offset,
     ];
     final count = indices.length;
     final start = _page * pageSize;
     final end = math.min(count, start + pageSize);
     return ListView(
-      key: ValueKey(('strategy-ledger', _closed, _filter, _page)),
+      key: ValueKey(('strategy-ledger', _closed, _filter, _newestFirst, _page)),
       padding: const EdgeInsets.all(16),
       children: [
         _ResultRail(
@@ -1049,21 +1051,37 @@ class _LedgerPaneState extends State<_LedgerPane> {
               _expandedRow = null;
             }),
           ),
+        if (count > 1)
+          _ResultRail(
+            labels: [
+              tr('الأحدث أولًا', 'Newest first'),
+              tr('الأقدم أولًا', 'Oldest first'),
+            ],
+            selected: _newestFirst ? 0 : 1,
+            keyPrefix: 'strategy-ledger-order',
+            onSelected: (index) => setState(() {
+              _newestFirst = index == 0;
+              _page = 0;
+              _expandedRow = null;
+            }),
+          ),
         if (count == 0) ...[
           const SizedBox(height: 12),
           _Notice(
             _filter != 0
-                ? tr('لا توجد نتائج لهذا الفلتر.',
-                    'No results match this filter.')
+                ? tr(
+                    'لا توجد نتائج لهذا الفلتر.',
+                    'No results match this filter.',
+                  )
                 : _closed
-                    ? tr(
-                        'لا توجد صفقات مغلقة في هذا النطاق.',
-                        'No closed trades in this range.',
-                      )
-                    : tr(
-                        'لا توجد تنفيذات في هذا النطاق.',
-                        'No order fills in this range.',
-                      ),
+                ? tr(
+                    'لا توجد صفقات مغلقة في هذا النطاق.',
+                    'No closed trades in this range.',
+                  )
+                : tr(
+                    'لا توجد تنفيذات في هذا النطاق.',
+                    'No order fills in this range.',
+                  ),
           ),
         ] else ...[
           Wrap(
@@ -1071,23 +1089,23 @@ class _LedgerPaneState extends State<_LedgerPane> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _ResultControl(
-                label: tr('الأحدث', 'Newer'),
+                label: tr('السابق', 'Previous'),
                 onPressed: _page == 0
                     ? null
                     : () => setState(() {
-                          _page--;
-                          _expandedRow = null;
-                        }),
+                        _page--;
+                        _expandedRow = null;
+                      }),
               ),
               _sourceText('${start + 1}–$end / $count'),
               _ResultControl(
-                label: tr('الأقدم', 'Older'),
+                label: tr('التالي', 'Next'),
                 onPressed: end == count
                     ? null
                     : () => setState(() {
-                          _page++;
-                          _expandedRow = null;
-                        }),
+                        _page++;
+                        _expandedRow = null;
+                      }),
               ),
             ],
           ),

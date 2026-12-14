@@ -48,3 +48,9 @@ Preview 35 remains the installed comparison baseline. Stage 36 source does not p
 | cTrader symbol catalog | No matched capture | Account-scoped provider IDs with retired-session fencing; production off | N/A | No live broker data acquired | Not measured |
 | Pine lower-timeframe reads | N/A | Scalar field extraction and future-offset rejection | N/A | Sparse archive closed-prefix comparison; external reference not captured | Not measured |
 | Pine Editor / Strategy Tester / Replay / remaining drawing and indicator tools | Not qualified | No completeness claim | Not qualified | Not qualified | Not measured |
+
+### Stage 36.3
+- Strategy Tester: ledger chronological sorting and stable row details; a widget regression covers ordering and clearing stale expansion. Android visual and gesture parity remain unqualified.
+- Indicator legend: each series uses its painter's color and distinct label; a narrow-layout test was added. No claim about TradingView chart pixels or indicator numerical equivalence.
+- Pine matrix reshape and submatrix: local runtime and collection tests, without independent provider/Android qualification.
+- Deep Replay: malformed page size rejects before disk reads and streamed iterators close on rejected outcomes. Prior limits, 638 anchors and 4170 transition reference remain unchanged; no new Samsung benchmark.

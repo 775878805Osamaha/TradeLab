@@ -34,18 +34,21 @@ final class Preview34Study {
     if (tick is! Map<String, Object?> ||
         tick['bar_index'] != bar ||
         tick['confirmed'] != true ||
-        tick['plots'] is! List<Object?>) return null;
+        tick['plots'] is! List<Object?>)
+      return null;
     final plots = tick['plots'] as List<Object?>;
     final expected = item.panelPlots;
     if (expected.isEmpty ||
         expected.length > 3 ||
-        plots.length != expected.length) return null;
+        plots.length != expected.length)
+      return null;
     final values = <num?>[];
     for (var index = 0; index < expected.length; index++) {
       final plot = plots[index];
       if (plot is! List<Object?> ||
           plot.length != 2 ||
-          plot[0] != expected[index]) return null;
+          plot[0] != expected[index])
+        return null;
       final value = plot[1];
       if (value != null && (value is! num || !value.isFinite)) return null;
       values.add(value as num?);
@@ -72,9 +75,11 @@ final class Preview34Study {
       return Preview34Study(item, const []);
     }
     final out = <Preview34StudyRow>[];
-    for (var index = math.max(0, candles.length - 128);
-        index < candles.length;
-        index++) {
+    for (
+      var index = math.max(0, candles.length - 128);
+      index < candles.length;
+      index++
+    ) {
       final candle = candles[index];
       final event = events[index];
       if (!candle.confirmed ||
@@ -105,9 +110,9 @@ final class Preview34Study {
     final raw = frame.frame['scripts'];
     if (raw is! List || raw.length > PineWorkspaceSnapshot.maxEnabled)
       return unavailable;
-    final selected = raw
-        .whereType<List<Object?>>()
-        .where((result) => result.length == 3 && result[0] == item.workspaceId);
+    final selected = raw.whereType<List<Object?>>().where(
+      (result) => result.length == 3 && result[0] == item.workspaceId,
+    );
     if (selected.length != 1) return unavailable;
     final row = _row(item, selected.single[1], index);
     return row == null
@@ -115,6 +120,12 @@ final class Preview34Study {
         : Preview34Study(item, [row], currentOnly: true);
   }
 }
+
+List<Color> _studySeriesColors(PreviewPalette palette) => [
+  palette.accent,
+  const Color(0xffcf7729),
+  palette.muted,
+];
 
 class Preview34StudyPane extends StatefulWidget {
   const Preview34StudyPane({super.key, required this.studies});
@@ -136,65 +147,99 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
       (entry) => entry.item.id == _selected,
       orElse: () => widget.studies.first,
     );
-    final valid = data.rows.isNotEmpty &&
+    final valid =
+        data.rows.isNotEmpty &&
         data.rows.any((r) => r.values.any((v) => v != null));
-    final latest = valid
-        ? data.rows.last.values
-            .map((value) => value?.toStringAsPrecision(6) ?? '—')
-            .join(' · ')
-        : '—';
+    final latest = valid ? data.rows.last.values : const <num?>[];
+    final seriesColors = _studySeriesColors(p);
     return DecoratedBox(
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: p.line))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Expanded(
-              child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              for (final study in widget.studies)
-                PreviewAction(
-                  label: study.item.name,
-                  showLabel: true,
-                  size: 34,
-                  selected: data.item.id == study.item.id,
-                  onPressed: () => setState(() => _selected = study.item.id),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: p.line)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final study in widget.studies)
+                        PreviewAction(
+                          label: study.item.name,
+                          showLabel: true,
+                          size: 34,
+                          selected: data.item.id == study.item.id,
+                          onPressed: () =>
+                              setState(() => _selected = study.item.id),
+                        ),
+                    ],
+                  ),
                 ),
-            ]),
-          )),
-          Flexible(
-              child: Padding(
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  key: const ValueKey('preview34-study-legend'),
+                  scrollDirection: Axis.horizontal,
                   padding: const EdgeInsetsDirectional.only(end: 10),
-                  child: Text(latest,
-                      textDirection: TextDirection.ltr,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: p.ink, fontSize: 11)))),
-        ]),
-        if (!data.currentOnly && valid)
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: CustomPaint(
-                  painter: _StudyPainter(data, p), size: Size.infinite),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final (index, name) in data.item.panelPlots.indexed)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 8),
+                          child: Text(
+                            '$name ${index < latest.length ? latest[index]?.toStringAsPrecision(6) ?? '—' : '—'}',
+                            textDirection: TextDirection.ltr,
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: seriesColors[index % seriesColors.length],
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (!data.currentOnly && valid)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: CustomPaint(
+                  painter: _StudyPainter(data, p),
+                  size: Size.infinite,
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(10, 2, 10, 5),
+            child: Text(
+              data.currentOnly
+                  ? l(
+                      'آخر قيمة مؤكدة عند المؤشر فقط',
+                      'Confirmed cursor value only',
+                    )
+                  : valid
+                  ? l(
+                      'آخر الشموع المغلقة · مقياس مستقل',
+                      'Recent closed bars · independent scale',
+                    )
+                  : l(
+                      'انتظار شموع كافية أو نتيجة صالحة',
+                      'Waiting for valid or sufficiently warmed values',
+                    ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: p.muted, fontSize: 10),
             ),
           ),
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(10, 2, 10, 5),
-          child: Text(
-            data.currentOnly
-                ? l('آخر قيمة مؤكدة عند المؤشر فقط',
-                    'Confirmed cursor value only')
-                : valid
-                    ? l('آخر الشموع المغلقة · مقياس مستقل',
-                        'Recent closed bars · independent scale')
-                    : l('انتظار شموع كافية أو نتيجة صالحة',
-                        'Waiting for valid or sufficiently warmed values'),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: p.muted, fontSize: 10),
-          ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 }
@@ -208,11 +253,12 @@ List<double> preview34StudyAxisTicks(double min, double max, double height) {
       !span.isFinite ||
       span < 0 ||
       !height.isFinite ||
-      height <= 0) return const [];
+      height <= 0)
+    return const [];
   if (span == 0) return [min];
   if (height < 44) return [max - span / 2];
   return [
-    for (final fraction in const [.2, .5, .8]) max - span * fraction
+    for (final fraction in const [.2, .5, .8]) max - span * fraction,
   ];
 }
 
@@ -279,13 +325,14 @@ class _StudyPainter extends CustomPainter {
       }
     }
     canvas.clipRect(Rect.fromLTWH(0, 0, plotWidth, size.height));
-    final colors = [palette.accent, const Color(0xffcf7729), palette.muted];
+    final colors = _studySeriesColors(palette);
     for (var series = 0; series < colors.length; series++) {
       final bars = id == 'volume' || id == 'macd' && series == 2;
       final ink = Paint()
         ..color = colors[series]
-        ..strokeWidth =
-            bars ? math.max(1.0, plotWidth / (2 * points.length)) : 1.25;
+        ..strokeWidth = bars
+            ? math.max(1.0, plotWidth / (2 * points.length))
+            : 1.25;
       Offset? prior;
       for (var i = 0; i < points.length; i++) {
         final values = points[i].values;
