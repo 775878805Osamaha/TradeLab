@@ -706,7 +706,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       plot,
     );
     if (next == null) return;
-    if (_drawingKind == PineWitnessDrawingKind.horizontal) {
+    if (_drawingKind.singleAnchor) {
       _recordDrawingChange();
       _drawings = [
         ..._drawings,
@@ -801,12 +801,12 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             : null)
         : PineWitnessTrend.pick(point, _axisTimes, _viewport, scale, plot);
     if (next == null) return;
-    final first = old.kind == PineWitnessDrawingKind.horizontal
-        ? (openUtcMs: old.first.openUtcMs, price: next.price)
-        : endpoint == 0
-            ? next
-            : old.first;
-    final last = old.kind == PineWitnessDrawingKind.horizontal
+    final first = switch (old.kind) {
+      PineWitnessDrawingKind.vertical =>
+        (openUtcMs: next.openUtcMs, price: old.first.price),
+      _ => endpoint == 0 ? next : old.first,
+    };
+    final last = old.kind.singleAnchor
         ? first
         : endpoint == 1
             ? next
@@ -879,6 +879,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             if (includeTrend)
               (PineWitnessDrawingKind.trend, 'خط الاتجاه', 'Trend line'),
             (PineWitnessDrawingKind.horizontal, 'خط أفقي', 'Horizontal line'),
+            (PineWitnessDrawingKind.vertical, 'خط عمودي', 'Vertical line'),
+            (PineWitnessDrawingKind.horizontalRay, 'شعاع أفقي', 'Horizontal ray'),
             (PineWitnessDrawingKind.rectangle, 'مستطيل', 'Rectangle'),
             (
               PineWitnessDrawingKind.fibonacci,
@@ -1158,6 +1160,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                         icon: switch (_drawing ? _drawingKind : null) {
                           PineWitnessDrawingKind.horizontal =>
                             Icons.horizontal_rule,
+                          PineWitnessDrawingKind.vertical =>
+                            Icons.vertical_align_center,
+                          PineWitnessDrawingKind.horizontalRay =>
+                            Icons.arrow_right_alt,
                           PineWitnessDrawingKind.rectangle =>
                             Icons.crop_landscape,
                           PineWitnessDrawingKind.fibonacci =>
@@ -2520,7 +2526,12 @@ enum PineWitnessDrawingKind {
   rectangle,
   fibonacci,
   measure,
-  channel
+  channel,
+  vertical,
+  horizontalRay;
+
+  bool get singleAnchor =>
+      this == horizontal || this == vertical || this == horizontalRay;
 }
 
 enum PineWitnessLinePattern { solid, dashed, dotted }
@@ -2718,6 +2729,9 @@ final class PineWitnessTrend {
   ) =>
       switch (kind) {
         PineWitnessDrawingKind.horizontal => true,
+        PineWitnessDrawingKind.vertical ||
+        PineWitnessDrawingKind.horizontalRay =>
+          first == last,
         PineWitnessDrawingKind.channel => first.openUtcMs != last.openUtcMs,
         PineWitnessDrawingKind.rectangle ||
         PineWitnessDrawingKind.fibonacci =>
@@ -2824,9 +2838,12 @@ final class PineWitnessTrend {
   }
 
   List<Offset> controlPoints(Offset a, Offset b, Size plot, Offset? parallel) =>
-      kind == PineWitnessDrawingKind.horizontal
-          ? [Offset(plot.width / 2, a.dy)]
-          : [a, b, if (parallel != null) parallel];
+      switch (kind) {
+        PineWitnessDrawingKind.horizontal => [Offset(plot.width / 2, a.dy)],
+        PineWitnessDrawingKind.vertical => [Offset(a.dx, plot.height / 2)],
+        PineWitnessDrawingKind.horizontalRay => [a],
+        _ => [a, b, if (parallel != null) parallel],
+      };
 
   static ({int index, Offset position})? nearestVisibleHandle(
     Offset p,
@@ -2912,6 +2929,9 @@ final class PineWitnessTrend {
     PineWitnessAnchor? move(PineWitnessAnchor anchor) {
       final i = _indexOfTime(times, anchor.openUtcMs);
       if (i == null || i + shift < 0 || i + shift >= times.length) return null;
+      if (kind == PineWitnessDrawingKind.vertical) {
+        return (openUtcMs: times[i + shift], price: anchor.price);
+      }
       final y = scale.y(anchor.price);
       final price =
           verticalPixels == 0 ? anchor.price : scale.price(y + verticalPixels);
@@ -2980,12 +3000,41 @@ final class PineWitnessTrend {
     );
   }
 
+  (Offset, Offset)? _singleAnchorSegment(
+    List<int> times,
+    ChartViewport viewport,
+    ChartPriceScale scale,
+    Size plot,
+  ) {
+    if (first != last &&
+        (kind != PineWitnessDrawingKind.horizontal ||
+            project(last, times, viewport, scale, plot) == null)) return null;
+    if (kind == PineWitnessDrawingKind.vertical) {
+      final index = _indexOfTime(times, first.openUtcMs);
+      if (index == null) return null;
+      final x = viewport.chartX(
+          index: index, plotWidth: plot.width, candleCount: times.length);
+      if (!x.isFinite || x < 0 || x >= plot.width) return null;
+      return (Offset(x, 0), Offset(x, plot.height));
+    }
+    final a = project(first, times, viewport, scale, plot);
+    if (a == null) return null;
+    if (kind == PineWitnessDrawingKind.horizontalRay) {
+      if (a.dx >= plot.width || a.dy < 0 || a.dy >= plot.height) return null;
+      return (a, Offset(plot.width, a.dy));
+    }
+    return (Offset(0, a.dy), Offset(plot.width, a.dy));
+  }
+
   (Offset, Offset)? endpoints(
     List<int> times,
     ChartViewport viewport,
     ChartPriceScale scale,
     Size plot,
   ) {
+    if (kind.singleAnchor) {
+      return _singleAnchorSegment(times, viewport, scale, plot);
+    }
     final a = project(first, times, viewport, scale, plot);
     final b = project(last, times, viewport, scale, plot);
     // Hide the whole annotation if either endpoint is not in the revealed
@@ -2995,9 +3044,7 @@ final class PineWitnessTrend {
         (kind == PineWitnessDrawingKind.channel &&
             channelProjection(times, viewport, scale, plot) == null))
       return null;
-    return kind == PineWitnessDrawingKind.horizontal
-        ? (Offset(0, a.dy), Offset(plot.width, a.dy))
-        : (a, b);
+    return (a, b);
   }
 }
 
@@ -3041,16 +3088,18 @@ final class PineWitnessDrawingProjection {
     ChartPriceScale scale,
     Size plot,
   ) {
+    if (drawing.kind.singleAnchor) {
+      final segment = drawing._singleAnchorSegment(times, viewport, scale, plot);
+      return segment == null
+          ? null
+          : PineWitnessDrawingProjection._(segment.$1, segment.$2, null);
+    }
     Offset? point(PineWitnessAnchor anchor) =>
         PineWitnessTrend.project(anchor, times, viewport, scale, plot);
     final a = point(drawing.first);
     if (a == null) return null;
     final b = drawing.last == drawing.first ? a : point(drawing.last);
     if (b == null) return null;
-    if (drawing.kind == PineWitnessDrawingKind.horizontal) {
-      return PineWitnessDrawingProjection._(
-          Offset(0, a.dy), Offset(plot.width, a.dy), null);
-    }
     if (drawing.kind == PineWitnessDrawingKind.channel) {
       final anchor = drawing.channelAnchor;
       final c = anchor == null ? null : point(anchor);

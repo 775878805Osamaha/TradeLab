@@ -271,15 +271,36 @@ final class PreviewPublicArchiveReplay
   @override
   String get seriesIdentity => 'BINANCE:$symbol · $interval';
   Preview34PublicHistoryWorker? _worker;
+  Future<void>? _retiring;
+  List<PineChartCandle> _verifiedPrefix = const [];
   var _epoch = 0;
   var _busy = false, _closed = false;
 
-  Future<void> _retire(Preview34PublicHistoryWorker? worker) async {
+  Future<void> _disposeWorker(Preview34PublicHistoryWorker? worker) async {
     try {
       await worker?.dispose();
     } on Object {
       // The retired worker can never contribute another frame.
     }
+  }
+
+  Future<void> _retireWorker() {
+    final retiring = _retiring;
+    if (retiring != null) return retiring;
+    final worker = _worker;
+    _worker = null;
+    return _retiring = _disposeWorker(worker);
+  }
+
+  bool _sameClosedCandle(PineChartCandle prior, PineChartCandle supplied) {
+    final a = prior.candle, b = supplied.candle;
+    return prior.openUtcMs == supplied.openUtcMs &&
+        prior.closeUtcMs == supplied.closeUtcMs &&
+        a.open == b.open &&
+        a.high == b.high &&
+        a.low == b.low &&
+        a.close == b.close &&
+        a.sourceVolume == b.sourceVolume;
   }
 
   @override
@@ -298,61 +319,80 @@ final class PreviewPublicArchiveReplay
     try {
       final worker = _worker ?? await openWorker();
       if (_closed || stamp != _epoch) {
-        await _retire(worker);
+        await _disposeWorker(worker);
         throw const FormatException('Archive seek retired');
       }
       _worker = worker;
+      final fullStart =
+          (closeUtcMs - _pageSize * _minute).clamp(_first, closeUtcMs - _minute);
+      final previous = _verifiedPrefix;
+      // Only a single forward step within this verified worker lease reuses a
+      // prefix. Re-read the last closed candle with the new one, never future
+      // slots. Date jumps, retries and rewinds require a fresh full window.
+      final advance = previous.isNotEmpty &&
+          previous.last.closeUtcMs + _minute == closeUtcMs;
       final request = <String, Object?>{
         'provider': 'binance',
         'venue': 'spot',
         'symbol': symbol,
         'timeframe_ms': _minute,
-        'start_ms': (closeUtcMs - _pageSize * _minute)
-            .clamp(_first, closeUtcMs - _minute),
+        'start_ms': advance ? previous.last.openUtcMs : fullStart,
         'end_ms': closeUtcMs,
         'closed_at_ms': closeUtcMs,
       };
       final response = await worker.publicHistoryWindow(request);
-      if (_closed || stamp != _epoch)
+      if (_closed || stamp != _epoch) {
         throw const FormatException('Archive seek retired');
+      }
       final page = PreviewPublicArchivePage.verify(request, response);
-      if (page.gaps.isNotEmpty)
+      if (page.gaps.isNotEmpty) {
         throw const FormatException('Gapped archive frame');
-      return verifyPreview34DeepReplayPage(page.candles,
+      }
+      final List<PineChartCandle> rows;
+      if (advance) {
+        if (page.candles.length != 2 ||
+            !_sameClosedCandle(previous.last, page.candles.first)) {
+          throw const FormatException('Archive continuation changed its anchor');
+        }
+        rows = [
+          for (final row in previous)
+            if (row.openUtcMs >= fullStart) row,
+          page.candles.last,
+        ];
+      } else {
+        rows = page.candles;
+      }
+      return _verifiedPrefix = verifyPreview34DeepReplayPage(rows,
           closeUtcMs: closeUtcMs,
           durationMs: _minute,
           sealedThroughMs: sealedThroughMs);
     } on Object {
-      final failed = _worker;
-      _worker = null;
-      await _retire(failed);
+      _verifiedPrefix = const [];
+      await _retireWorker();
       rethrow;
     } finally {
-      if (_closed || stamp != _epoch) {
-        final worker = _worker;
-        _worker = null;
-        await _retire(worker);
-      }
+      _retiring = null;
       _busy = false;
     }
   }
 
   @override
   void cancel() {
-    if (!_busy) return;
+    if (!_busy || _retiring != null) return;
     _epoch++;
-    unawaited(_retire(_worker));
+    _verifiedPrefix = const [];
+    unawaited(_retireWorker());
   }
 
   @override
   void close() {
+    if (_closed) return;
     _closed = true;
+    _verifiedPrefix = const [];
     if (_busy) {
       cancel();
     } else {
-      final worker = _worker;
-      _worker = null;
-      unawaited(_retire(worker));
+      unawaited(_retireWorker());
     }
   }
 }

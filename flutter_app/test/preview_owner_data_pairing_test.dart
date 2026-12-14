@@ -73,9 +73,10 @@ void main() {
           }
           expect(request.url.path, '/v1/owner-read/symbols');
           expect(request.headers['authorization'], 'Bearer $_session');
+          expect(request.url.query, 'taxonomy=1');
           return _json({
             'symbols': [
-              {'id': 5, 'name': 'GOLD.demo'},
+              {'id': 5, 'name': 'GOLD.demo', 'category': 'Precious metals', 'assetClass': 'Commodities'},
             ],
           });
         }),
@@ -111,6 +112,8 @@ void main() {
       final discovered = (await c.supportedMarkets()).single;
       expect(discovered.code, 'GOLD.demo');
       expect(discovered.kind, InstrumentKind.brokerMarket);
+      expect(discovered.brokerCategory, 'Precious metals');
+      expect(discovered.brokerAssetClass, 'Commodities');
       expect(calls, ['$_base/data-redeem', '/v1/owner-read/symbols']);
     },
   );

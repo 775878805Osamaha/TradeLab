@@ -60,9 +60,12 @@ void main() {
           inverted: inverted,
         );
         for (final kind in PineWitnessDrawingKind.values) {
+          const first = (openUtcMs: 992 * 60000, price: 45.0);
           final line = PineWitnessTrend(
-            (openUtcMs: 992 * 60000, price: 45),
-            (openUtcMs: 997 * 60000, price: 80),
+            first,
+            kind.singleAnchor && kind != PineWitnessDrawingKind.horizontal
+                ? first
+                : (openUtcMs: 997 * 60000, price: 80.0),
             kind: kind,
             channelAnchor: (openUtcMs: 995 * 60000, price: 130),
           );

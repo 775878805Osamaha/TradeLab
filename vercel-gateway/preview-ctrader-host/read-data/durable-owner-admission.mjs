@@ -105,10 +105,10 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
         return false;
       return revokeBinding(b,raw,b.index,signal);
     },
-    async readMobileSymbols(token,signal){
+    async readMobileSymbols(token,signal,taxonomy=false){
       const current=await activeMobileSession(token,signal);
       if(!current||typeof market.symbols!=='function')return null;
-      const rows=await market.symbols(current.lease);
+      const rows=await market.symbols(current.lease,{taxonomy,signal});
       if((await activeMobileSession(token,signal))?.lease!==current.lease)return null;
       return rows;
     },

@@ -55,6 +55,8 @@ class PreviewGlyph extends StatelessWidget {
     Icons.add,
     Icons.tune,
     Icons.horizontal_rule,
+    Icons.vertical_align_center,
+    Icons.arrow_right_alt,
     Icons.crop_landscape,
     Icons.stacked_line_chart,
     Icons.square_foot,
@@ -229,6 +231,13 @@ class _GlyphPainter extends CustomPainter {
         p([5, 12, 19, 12]);
       case Icons.horizontal_rule:
         p([3, 12, 21, 12]);
+      case Icons.vertical_align_center:
+        p([12, 3, 12, 21]);
+        dot(12, 12, 2);
+      case Icons.arrow_right_alt:
+        p([5, 12, 21, 12]);
+        p([17, 8, 21, 12, 17, 16]);
+        dot(5, 12, 2);
       case Icons.crop_landscape:
         rect(4, 6, 16, 12, 0);
         dot(4, 6, 1.5);

@@ -13,6 +13,8 @@ void main() {
       Icons.folder_open_outlined,
       Icons.settings_outlined,
       Icons.ssid_chart,
+      Icons.vertical_align_center,
+      Icons.arrow_right_alt,
       Icons.swap_vert,
       Icons.delete_outline
     ];

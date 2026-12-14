@@ -1,3 +1,4 @@
+import {validBrokerLabel} from './read-market.mjs';
 // App-side exchange only. Owner invitation and provider callback admission
 // are deliberately separate; this endpoint never receives an OAuth code.
 const origin='https://tradelab-ctrader-preview-ro.vercel.app';
@@ -75,12 +76,14 @@ export function createOwnerDataSymbols({enabled=false,readSymbols}={}){
     const givenOrigin=req.headers.get('origin');
     const auth=req.headers.get('authorization')??'';
     const credential=auth.startsWith('Bearer ')?auth.slice(7):'';
-    if(!enabled||req.url!==origin+'/v1/owner-read/symbols'||req.method!=='GET'||
+    const base=origin+'/v1/owner-read/symbols';
+    const taxonomy=req.url===base+'?taxonomy=1';
+    if(!enabled||(req.url!==base&&!taxonomy)||req.method!=='GET'||
        (givenOrigin!==null&&givenOrigin!==origin)||req.headers.has('cookie')||
        credential.length>180||!credentialPattern.test(credential))return reject();
     const signal=AbortSignal.any([req.signal,AbortSignal.timeout(6500)]);
     try{
-      const rows=await readSymbols(credential,signal);
+      const rows=await readSymbols(credential,signal,taxonomy);
       signal.throwIfAborted();
       if(!Array.isArray(rows)||!rows.length||rows.length>20000)return reject();
       const ids=new Set(),names=new Set(),symbols=[];
@@ -88,9 +91,17 @@ export function createOwnerDataSymbols({enabled=false,readSymbols}={}){
         if(!Number.isSafeInteger(r?.id)||r.id<1||typeof r.name!=='string'||
            r.name.length<1||r.name.length>140||r.name.trim()!==r.name||
            /[\u0000-\u001F\u007F]/u.test(r.name)||ids.has(r.id)||names.has(r.name))return reject();
-        ids.add(r.id);names.add(r.name);symbols.push({id:r.id,name:r.name});
+        ids.add(r.id);names.add(r.name);
+        const row={id:r.id,name:r.name};
+        if(taxonomy&&validBrokerLabel(r.category)){
+          row.category=r.category;
+          if(validBrokerLabel(r.assetClass))row.assetClass=r.assetClass;
+        }
+        symbols.push(row);
       }
-      const body=JSON.stringify({symbols});
+      let body=JSON.stringify({symbols});
+      if(taxonomy&&Buffer.byteLength(body)>1024*1024)
+        body=JSON.stringify({symbols:symbols.map(({id,name})=>({id,name}))});
       if(Buffer.byteLength(body)>1024*1024)return reject();
       return new Response(body,{headers:{'Content-Type':'application/json;charset=utf-8',
         'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});

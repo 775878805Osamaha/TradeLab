@@ -409,9 +409,14 @@ class _SymbolResult extends StatelessWidget {
     final p = PreviewPalette.of(context);
     final venue = previewVenue(symbol);
     final name = previewInstrumentTitle(context, symbol);
-    final kind = previewKind(context, symbol.kind);
+    final kind = [
+      if (symbol.brokerAssetClass case final assetClass?) assetClass,
+      if (symbol.brokerCategory case final category?)
+        if (category != symbol.brokerAssetClass) category,
+    ].join(' · ');
+    final classification = kind.isEmpty ? previewKind(context, symbol.kind) : kind;
     return PreviewTapRegion(
-      label: '${symbol.code} · $name · $venue · $kind',
+      label: '${symbol.code} · $name · $venue · $classification',
       onTap: onSelect,
       child: LayoutBuilder(
         builder: (context, bounds) {
@@ -457,7 +462,7 @@ class _SymbolResult extends StatelessWidget {
                       textDirection: TextDirection.ltr,
                       style: venueStyle,
                     ),
-                    Text(kind, style: kindStyle),
+                    Text(classification, style: kindStyle),
                   ],
                 ),
               ],
@@ -496,7 +501,7 @@ class _SymbolResult extends StatelessWidget {
                               style: venueStyle,
                             ),
                             Text(
-                              kind,
+                              classification,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: kindStyle,

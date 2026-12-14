@@ -3,12 +3,21 @@ enum TradeSource { ctrader, binance }
 enum InstrumentKind { gold, forex, crypto, equityIndex, brokerMarket }
 
 class TradeSymbol {
-  const TradeSymbol(this.code, this.title, this.kind, this.source);
+  const TradeSymbol(
+    this.code,
+    this.title,
+    this.kind,
+    this.source, {
+    this.brokerCategory,
+    this.brokerAssetClass,
+  });
 
   final String code;
   final String title;
   final InstrumentKind kind;
   final TradeSource source;
+  final String? brokerCategory;
+  final String? brokerAssetClass;
 }
 
 const tradeSymbols = <TradeSymbol>[

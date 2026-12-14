@@ -12,19 +12,62 @@ const pos=n=>Number.isSafeInteger(n)&&n>0;
 const finite=n=>typeof n==='number'&&Number.isFinite(n);
 const reject=code=>{throw new Error(code)};
 
+// Only equal provider IDs connect a symbol to its category and asset class.
+const safeID=value=>typeof value==='number'&&pos(value)?value:
+  typeof value==='string'&&/^[1-9][0-9]{0,15}$/.test(value)&&pos(Number(value))?Number(value):null;
+export const validBrokerLabel=value=>typeof value==='string'&&value.length>0&&value.length<=80&&
+  value===value.trim()&&!/[\u0000-\u001F\u007F-\u009F\u200E-\u200F\u202A-\u202E\u2066-\u2069]/u.test(value);
+function keyed(rows,category){
+  const result=new Map();
+  if(!Array.isArray(rows)||rows.length>1024)return result;
+  for(const row of rows){
+    const id=safeID(row?.id);
+    if(id===null)continue;
+    if(result.has(id)){result.set(id,null);continue;}
+    result.set(id,validBrokerLabel(row.name)?{name:row.name,
+      ...(category?{assetClassId:safeID(row.assetClassId)}:{})}:null);
+  }
+  return result;
+}
+async function taxonomyFor(channel,account,access,signal){
+  const unset=[null,null];
+  if(signal?.aborted)return unset;
+  let timer,abort;
+  const deadline=new Promise(resolve=>{
+    abort=()=>resolve(unset);
+    timer=setTimeout(abort,900);
+    signal?.addEventListener('abort',abort,{once:true});
+  });
+  try{
+    return await Promise.race([deadline,Promise.all(['symbolCategories','assetClasses'].map(async key=>{
+      try{return await channel[key]?.(account,access);}catch{return null;}
+    }))]);
+  }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+}
+
 export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmedCalendarThrough}){
   if(!vault||!demoChannel)reject('market_config');
   const invoke=(session,fn)=>vault.use(session,({access,accountId})=>fn(Number(accountId),access));
   return {
-    symbols(session){return invoke(session,async(account,access)=>{
+    symbols(session,{taxonomy=false,signal}={}){return invoke(session,async(account,access)=>{
       const rows=await demoChannel.symbols(account,access);
       if(!Array.isArray(rows)||rows.length>20000)reject('invalid_symbol_catalog');
       const seen=new Set();
-      return rows.map(s=>{
+      const parsed=rows.map(s=>{
         if(!pos(Number(s?.symbolId))||typeof s?.symbolName!=='string'||!s.symbolName||
            s.symbolName.length>140||seen.has(Number(s.symbolId)))reject('invalid_symbol_catalog');
         seen.add(Number(s.symbolId));
         return {id:Number(s.symbolId),name:s.symbolName};
+      });
+      if(!taxonomy||!rows.some(row=>safeID(row.symbolCategoryId)!==null))return parsed;
+      const [categories,classes]=await taxonomyFor(demoChannel,account,access,signal);
+      signal?.throwIfAborted();
+      const categoryById=keyed(categories,true),classById=keyed(classes,false);
+      return parsed.map((row,index)=>{
+        const category=categoryById.get(safeID(rows[index].symbolCategoryId));
+        if(!category)return row;
+        const assetClass=classById.get(category.assetClassId);
+        return {...row,category:category.name,...(assetClass?{assetClass:assetClass.name}:{})};
       });
     });},
     details(session,symbol){

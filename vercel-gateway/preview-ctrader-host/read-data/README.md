@@ -88,3 +88,15 @@ record can remain. SHA-256 of the upstream source archive:
 `07c679c013fd82513299733bddf91999bbbc830351ec9ea985a533b09a595d76`.
 The loopback adapter is not the deployed Upstash HTTP service. The latter
 remains unverified for this owner-data path.
+
+Owner catalog clients may request exact `?taxonomy=1` to receive optional
+`category` and `assetClass` labels. The original flat contract sends no extra
+broker requests. The classified contract joins
+[Spotware's symbol, category and asset-class models](https://help.ctrader.com/open-api/model-messages/)
+via numeric IDs, using the
+[read-only metadata requests](https://help.ctrader.com/open-api/messages/) for the
+same verified DEMO account. Missing joins, conflicting IDs, wrong-account
+messages and a bounded metadata deadline never invent classifications or hide
+an otherwise valid code. The client preserves broker names and makes labels
+searchable; it does not infer them from suffix, prefix, or assumed broker
+coverage. Fixtures do not certify what this owner's broker actually offers.

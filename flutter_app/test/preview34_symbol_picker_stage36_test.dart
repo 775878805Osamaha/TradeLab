@@ -66,6 +66,40 @@ void main() {
         [metalCode]);
   });
 
+  testWidgets('owner catalog matches the broker classification, not the code',
+      (tester) async {
+    const actual = TradeSymbol(
+      'A17.test',
+      'A17.test',
+      InstrumentKind.brokerMarket,
+      TradeSource.ctrader,
+      brokerCategory: 'Energy contracts',
+      brokerAssetClass: 'Commodities',
+    );
+    const unknown = TradeSymbol(
+      'OIL.maybe',
+      'OIL.maybe',
+      InstrumentKind.brokerMarket,
+      TradeSource.ctrader,
+    );
+    await tester.pumpWidget(MaterialApp(home: Preview34SymbolPicker(
+      brokerIndices: Future.value([actual, unknown]),
+      authoritativeBrokerCatalog: true,
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Commodities · Energy contracts'), findsOneWidget);
+    expect(
+      previewFindSymbols('cTrader:energy commodities',
+          extra: [actual, unknown], showLocalBroker: false),
+      [actual],
+    );
+    expect(
+      previewFindSymbols('cTrader:metals',
+          extra: [actual, unknown], showLocalBroker: false),
+      isEmpty,
+    );
+  });
+
   testWidgets('broker discovery failure leaves built-in symbols available',
       (tester) async {
     final catalog = Completer<List<TradeSymbol>>();

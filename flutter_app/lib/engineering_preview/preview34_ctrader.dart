@@ -62,6 +62,17 @@ Uri? _dedicatedOrigin(String value) {
 }
 
 const _ownerTicketRoute = '/v1/owner-read/ticket';
+typedef _OwnerCatalogRow = ({int id, String? category, String? assetClass});
+final _unsafeBrokerLabel = RegExp(
+  r'[\x00-\x1F\x7F-\x9F\u200E-\u200F\u202A-\u202E\u2066-\u2069]',
+);
+bool _validBrokerLabel(Object? value) =>
+    value is String &&
+    value.isNotEmpty &&
+    value.length <= 80 &&
+    value.trim() == value &&
+    !_unsafeBrokerLabel.hasMatch(value);
+
 const _ownerSymbolsRoute = '/v1/owner-read/symbols';
 const _ownerHistoryRoute = '/v1/owner-read/history';
 const _ownerRedeemRoute = '$_prefix/data-redeem';
@@ -104,10 +115,12 @@ final class _PinnedPreviewMarketClient extends http.BaseClient {
                   (key) => url.queryParametersAll[key]?.length == 1,
                 ) ||
             ownerData &&
-                !url.hasQuery &&
-                (request.method == 'GET' && url.path == _ownerSymbolsRoute ||
+                (request.method == 'GET' &&
+                        url.path == _ownerSymbolsRoute &&
+                        (!url.hasQuery || url.query == 'taxonomy=1') ||
                     request.method == 'POST' &&
-                        url.path == _ownerRedeemRoute) ||
+                        url.path == _ownerRedeemRoute &&
+                        !url.hasQuery) ||
             !ownerData &&
                 request.method == 'GET' &&
                 _readRoutes.contains(url.path) ||
@@ -603,7 +616,7 @@ final class Preview34CTrader extends ChangeNotifier {
     if (!_ownerData) return supportedIndices();
     if (!canRead) return const [];
     final stamp = _generation;
-    final catalog = await brokerSymbolCatalog();
+    final catalog = await _ownerCatalog(stamp, taxonomy: true);
     if (!_current(stamp) || !canRead) return const [];
     if (catalog.isEmpty)
       throw const FormatException('Owner catalog unavailable');
@@ -612,10 +625,17 @@ final class Preview34CTrader extends ChangeNotifier {
         if (symbol.source == TradeSource.ctrader) symbol.code: symbol,
     };
     return List.unmodifiable(
-      catalog.keys.map((code) =>
-          known[code] ??
-          TradeSymbol(
-              code, code, InstrumentKind.brokerMarket, TradeSource.ctrader)),
+      catalog.entries.map((entry) {
+        final code = entry.key, existing = known[code], row = entry.value;
+        return TradeSymbol(
+          code,
+          existing?.title ?? code,
+          existing?.kind ?? InstrumentKind.brokerMarket,
+          TradeSource.ctrader,
+          brokerCategory: row.category,
+          brokerAssetClass: row.assetClass,
+        );
+      }),
     );
   }
 
@@ -625,7 +645,8 @@ final class Preview34CTrader extends ChangeNotifier {
     final stamp = _generation;
     try {
       final catalog = _ownerData
-          ? await _ownerCatalog(stamp)
+          ? (await _ownerCatalog(stamp))
+                .map((code, row) => MapEntry(code, row.id))
           : await _market.ctraderSymbolCatalog(
               token: _token!,
               accountId: _accounts[_selected!].id,
@@ -639,15 +660,39 @@ final class Preview34CTrader extends ChangeNotifier {
     }
   }
 
-  Future<Map<String, int>> _ownerCatalog(int stamp) async {
-    final response = await _client.get(
-      _route(_ownerSymbolsRoute),
-      headers: {
-        'Authorization': 'Bearer ${_token!}',
-        'Accept': 'application/json',
-      },
-    ).timeout(const Duration(seconds: 8));
-    if (!_current(stamp) || !canRead || response.statusCode != 200) {
+  Future<Map<String, _OwnerCatalogRow>> _ownerCatalog(
+    int stamp, {
+    bool taxonomy = false,
+  }) async {
+    try {
+      return await _readOwnerCatalog(stamp, taxonomy, Stopwatch()..start());
+    } on Object {
+      return const {};
+    }
+  }
+
+  Future<Map<String, _OwnerCatalogRow>> _readOwnerCatalog(
+    int stamp,
+    bool taxonomy,
+    Stopwatch budget,
+  ) async {
+    final left = const Duration(seconds: 8) - budget.elapsed;
+    if (left <= Duration.zero || !_current(stamp) || !canRead) return const {};
+    final response = await _client
+        .get(
+          _route(_ownerSymbolsRoute)
+              .replace(query: taxonomy ? 'taxonomy=1' : null),
+          headers: {
+            'Authorization': 'Bearer ${_token!}',
+            'Accept': 'application/json',
+          },
+        )
+        .timeout(left);
+    if (!_current(stamp) || !canRead) return const {};
+    if (taxonomy && response.statusCode == 404) {
+      return _readOwnerCatalog(stamp, false, budget);
+    }
+    if (response.statusCode != 200 || response.bodyBytes.length > 1024 * 1024) {
       return const {};
     }
     final body = jsonDecode(response.body);
@@ -656,10 +701,18 @@ final class Preview34CTrader extends ChangeNotifier {
     }
     final rows = body['symbols'] as List;
     if (rows.length > 20000) return const {};
-    final ids = <int>{}, result = <String, int>{};
+    final ids = <int>{}, result = <String, _OwnerCatalogRow>{};
     for (final row in rows) {
-      if (row is! Map || row.length != 2) return const {};
+      if (row is! Map ||
+          (!taxonomy && row.length != 2) ||
+          row.keys.any(
+            (key) =>
+                !const {'id', 'name', 'category', 'assetClass'}.contains(key),
+          )) {
+        return const {};
+      }
       final id = row['id'], name = row['name'];
+      final category = row['category'], assetClass = row['assetClass'];
       if (id is! int ||
           id < 1 ||
           id > 9007199254740991 ||
@@ -672,7 +725,17 @@ final class Preview34CTrader extends ChangeNotifier {
           result.containsKey(name)) {
         return const {};
       }
-      result[name] = id;
+      if ((row.containsKey('category') && !_validBrokerLabel(category)) ||
+          (row.containsKey('assetClass') &&
+              (!_validBrokerLabel(assetClass) ||
+                  !_validBrokerLabel(category)))) {
+        return const {};
+      }
+      result[name] = (
+        id: id,
+        category: category as String?,
+        assetClass: assetClass as String?,
+      );
     }
     return Map.unmodifiable(result);
   }

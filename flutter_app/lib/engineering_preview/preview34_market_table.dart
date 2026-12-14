@@ -210,6 +210,8 @@ bool previewMatches(TradeSymbol symbol, String query) {
     symbol.title,
     _english[symbol.code] ?? '',
     previewVenue(symbol),
+    if (symbol.brokerCategory case final category?) category,
+    if (symbol.brokerAssetClass case final assetClass?) assetClass,
   ].any((x) => x.toLowerCase().contains(needle));
 }
 

@@ -3,7 +3,7 @@ import WebSocket from 'ws';
 import { randomUUID } from 'node:crypto';
 import { hash as tokenHash } from './session.mjs';
 
-const REQUEST_RESPONSE = new Map([[2100,2101],[2149,2150],[2102,2103],[2114,2115],[2116,2117],[2137,2138],[2145,2146],[2127,2128],[2129,2130]]);
+const REQUEST_RESPONSE = new Map([[2100,2101],[2149,2150],[2102,2103],[2114,2115],[2116,2117],[2137,2138],[2145,2146],[2127,2128],[2129,2130],[2153,2154],[2160,2161]]);
 const HOSTS = { demo: 'wss://demo.ctraderapi.com:5036', live: 'wss://live.ctraderapi.com:5036' };
 export const PERIODS = Object.freeze({M1:1,M2:2,M3:3,M4:4,M5:5,M10:6,M15:7,M30:8,H1:9,H4:10,H12:11,D1:12,W1:13,MN1:14});
 export function isReadOnlyScope(scope) {
@@ -250,6 +250,19 @@ class Channel {
     if(String(result.ctidTraderAccountId)!==String(accountId))throw Error('symbol_account_mismatch');
     if(result.symbol!=null&&!Array.isArray(result.symbol))throw Error('invalid_symbol_list');
     return result.symbol??[];
+  }
+  async symbolCategories(accountId,accessToken) {
+    return this.#catalogMetadata(accountId,accessToken,2160,'symbolCategory');
+  }
+  async assetClasses(accountId,accessToken) {
+    return this.#catalogMetadata(accountId,accessToken,2153,'assetClass');
+  }
+  async #catalogMetadata(accountId,accessToken,type,field) {
+    await this.account(accountId,accessToken);
+    const result=await this.send(type,{ctidTraderAccountId:accountId});
+    if(String(result.ctidTraderAccountId)!==String(accountId))throw Error('symbol_account_mismatch');
+    if(result[field]!=null&&!Array.isArray(result[field]))throw Error('invalid_symbol_metadata');
+    return result[field]??[];
   }
   /** Full broker metadata is account-specific; the light symbol list has no digits. */
   async symbolDetails(accountId,accessToken,symbolId) {

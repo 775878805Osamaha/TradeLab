@@ -52,6 +52,39 @@ class _Worker implements Preview34PublicHistoryWorker {
   Future<void> dispose() async => disposed = true;
 }
 
+
+class _RecordingWorker implements Preview34PublicHistoryWorker {
+  final scopes = <Map<String, Object?>>[];
+  var responseRows = 0;
+  var disposals = 0;
+  bool reviseAnchor = false;
+  bool omitTail = false;
+  Completer<Map<String, Object?>>? paused;
+
+  @override
+  Future<Map<String, Object?>> publicHistoryWindow(
+      Map<String, Object?> scope) async {
+    scopes.add(scope);
+    if (paused != null) return paused!.future;
+    final start = scope['start_ms'] as int;
+    final end = scope['end_ms'] as int;
+    final rows = <List<Object?>>[
+      for (var at = start; at < end; at += _minute) bar(at)
+    ];
+    if (reviseAnchor) rows.first[6] = '1.25';
+    if (omitTail) rows.removeLast();
+    responseRows += rows.length;
+    return reply(scope, rows: rows, gaps: [
+      if (omitTail) [end - _minute, end, 'absent_in_verified_archive'],
+    ]);
+  }
+
+  @override
+  Future<void> dispose() async {
+    disposals++;
+  }
+}
+
 class _Bookmarks implements PreviewPublicBookmarkStore {
   String? value;
   @override
@@ -127,6 +160,106 @@ void main() {
     await checked;
     expect(worker.disposed, isTrue);
     driver.close();
+  });
+
+
+  test('32 single closed steps request only one anchor and one new candle',
+      () async {
+    final worker = _RecordingWorker();
+    final driver =
+        PreviewPublicArchiveReplay('BTCUSDT', _first + 400 * _minute,
+            () async => worker);
+    addTearDown(driver.close);
+    const firstClose = _first + 128 * _minute;
+    for (var step = 0; step <= 32; step++) {
+      final close = firstClose + step * _minute;
+      final page = await driver.read(close);
+      expect(page.map((row) => row.openUtcMs),
+          [for (var i = 128; i > 0; i--) close - i * _minute]);
+      expect(page.every((row) => row.candle.sourceVolume == 1.5), isTrue);
+      expect(worker.scopes.last['end_ms'], close);
+      expect(worker.scopes.last['closed_at_ms'], close);
+    }
+    // Check cumulative IPC rows before page shapes so that the same witness
+    // records the full baseline row count on a non-rolling implementation.
+    expect(worker.responseRows, 128 + 32 * 2);
+    for (var step = 0; step <= 32; step++) {
+      final close = firstClose + step * _minute;
+      expect(worker.scopes[step]['start_ms'],
+          close - (step == 0 ? 128 : 2) * _minute);
+    }
+    final rewind = await driver.read(firstClose + 3 * _minute);
+    expect(rewind.length, 128);
+    expect(worker.scopes.last['start_ms'], _first + 3 * _minute);
+  });
+
+  test('changed anchor rejects forward frame, retires, then rebuilds',
+      () async {
+    final first = _RecordingWorker(), replacement = _RecordingWorker();
+    final driver = PreviewPublicArchiveReplay(
+        'ETHUSDT', _first + 140 * _minute,
+        () async => first.scopes.isEmpty ? first : replacement);
+    addTearDown(driver.close);
+    const close = _first + 130 * _minute;
+    await driver.read(close);
+    first.reviseAnchor = true;
+    await expectLater(driver.read(close + _minute), throwsFormatException);
+    expect(first.disposals, 1);
+    final retry = await driver.read(close + _minute);
+    expect(retry.last.closeUtcMs, close + _minute);
+    expect(replacement.scopes.single['start_ms'], _first + 3 * _minute);
+  });
+
+  test('cancelled rolling read releases the worker exactly once', () async {
+    final first = _RecordingWorker(), replacement = _RecordingWorker();
+    final driver = PreviewPublicArchiveReplay('ETHUSDT', _first + 140 * _minute,
+        () async => first.scopes.isEmpty ? first : replacement);
+    addTearDown(driver.close);
+    const close = _first + 130 * _minute;
+    await driver.read(close);
+    final pending = first.paused = Completer();
+    final retired = expectLater(driver.read(close + _minute), throwsFormatException);
+    driver.cancel();
+    driver.cancel();
+    await expectLater(driver.read(close + _minute), throwsFormatException);
+    final scope = first.scopes.last;
+    final start = scope['start_ms'] as int;
+    pending.complete(reply(scope, rows: [
+      for (var at = start; at < close + _minute; at += _minute) bar(at)
+    ]));
+    await retired;
+    expect(first.disposals, 1);
+    final retry = await driver.read(close + _minute);
+    expect(retry.last.closeUtcMs, close + _minute);
+    expect(replacement.scopes.single['start_ms'], _first + 3 * _minute);
+  });
+
+  test('near listing, a missing newly closed slot is never filled', () async {
+    final worker = _RecordingWorker();
+    final driver =
+        PreviewPublicArchiveReplay('BTCUSDT', _first + 5 * _minute,
+            () async => worker);
+    addTearDown(driver.close);
+    expect((await driver.read(_first + _minute)).length, 1);
+    expect((await driver.read(_first + 2 * _minute)).length, 2);
+    worker.omitTail = true;
+    await expectLater(driver.read(_first + 3 * _minute), throwsFormatException);
+    expect(worker.disposals, 1);
+  });
+
+  test('closing during worker creation disposes the late lease once', () async {
+    final worker = _RecordingWorker();
+    final opening = Completer<Preview34PublicHistoryWorker>();
+    final driver = PreviewPublicArchiveReplay(
+        'ETHUSDT', _first + 10 * _minute, () => opening.future);
+    final checked =
+        expectLater(driver.read(_first + _minute), throwsFormatException);
+    driver.close();
+    driver.close();
+    opening.complete(worker);
+    await checked;
+    expect(worker.scopes, isEmpty);
+    expect(worker.disposals, 1);
   });
 
   Future<void> date(WidgetTester tester) async {
