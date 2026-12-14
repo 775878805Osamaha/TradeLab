@@ -201,3 +201,66 @@ test('only explicit Open API view attestation permits lease, original refresh ne
     assert.equal(calls.length,1);
   }
 });
+
+test('authorization code may be exchanged once across distinct flows and gateway instances',async () => {
+  const retained = new Set(), keys = [];
+  const receive = async (_url,{body}) => {
+    const [cmd,key,v,nx,px,ttl] = JSON.parse(body);
+    assert.deepEqual([cmd,v,nx,px],['SET','1','NX','PX']);
+    keys.push({key,ttl});
+    const first = !retained.has(key);
+    retained.add(key);
+    return {ok:true,json:async()=>({result:first?'OK':null})};
+  };
+  const configRedis={origin:'https://fake-redis.upstash.io',token:'only-placeholder-token',now:()=>now,fetcher:receive};
+  const seen=[];
+  const makeHandler=()=>fixture({
+    claimOnce:redisClaimOnce(configRedis),
+    exchange:async ({code})=>{
+      seen.push(code);
+      throw new Error('provider intentionally unavailable');
+    },
+  }).handler;
+  const a=makeHandler(), b=makeHandler();
+  const [one,two]=await Promise.all([flow(a),flow(b)]);
+  const send=(handler,{params,cookie})=>request(handler,prefix+'/callback'+params,{headers:{cookie}});
+  const both=await Promise.all([send(a,one),send(b,two)]);
+  assert.deepEqual(both.map(result=>result.code),[400,400]);
+  assert.deepEqual(seen,['fixture']);
+  assert.deepEqual(keys.map(({ttl})=>ttl).sort(),['180000','180000','660000','660000']);
+  assert.equal(retained.size,3);
+  const restart=makeHandler();
+  assert.equal((await send(restart,await flow(restart))).code,400);
+  assert.deepEqual(seen,['fixture']);
+});
+test('mismatched and expired state cannot reserve credentials or reach cTrader',async () => {
+  let time=now;
+  const attempts=[];
+  const {handler}=fixture({now:()=>time,claimOnce:async (...args)=>{attempts.push(args);return true;},
+    exchange:async ()=>assert.fail('unvalidated flow reached cTrader')});
+  const {params,cookie}=await flow(handler);
+  const requestWithCookie={headers:{cookie}};
+  const mismatch=new URLSearchParams(params);
+  mismatch.set('state','0'.repeat(43));
+  assert.equal((await request(handler,prefix+'/callback?'+mismatch,requestWithCookie)).code,400);
+  time+=600000;
+  assert.equal((await request(handler,prefix+'/callback'+params,requestWithCookie)).code,400);
+  assert.deepEqual(attempts,[]);
+});
+
+test('trade POST routes and trading OAuth exchange are denied before any broker call',async () => {
+  const {handler,calls}=fixture();
+  for (const path of ['/v1/orders','/v1/order','/v1/positions','/v1/candles']) {
+    const reply = await request(handler,path,{method:'POST',headers:{'content-type':'application/json'},
+      body:'{"operation":"trade"}'});
+    assert.equal(reply.code,404);
+  }
+  const ports=createStrictBrokerPorts({
+    upstream:{channel:()=>assert.fail('broker socket opened')},
+    clientId:'9',clientSecret:'fixture',
+    fetcher:async ()=>assert.fail('OAuth token endpoint called'),
+  });
+  await assert.rejects(ports.exchange({code:'fixture',redirectUri:config.origin+prefix+'/callback',
+    scope:'trading'}),/scope_rejected/);
+  assert.deepEqual(calls,[]);
+});

@@ -72,9 +72,10 @@ test('wrong/absent provider state and mismatched verifier do not consume credent
   assert.equal(f.exchanged.length,0);
   const ticket=ticketFrom(await f.callbacks());
   await assert.rejects(f.engine.redeem({ticket,verifier:randomToken()}),/invalid_preview/);
-  assert.equal(f.uses.size,1);
+  const usedTypes = () => [...f.uses].map(key => key.split(':')[0].split('.').at(-1));
+  assert.deepEqual(usedTypes(),['flow','code']);
   await f.engine.redeem({ticket,verifier:f.verifier});
-  assert.equal(f.uses.size,2);
+  assert.deepEqual(usedTypes(),['flow','code','handoff']);
 });
 test('callback and redemption races permit only one exchange/lease',async()=>{
   const f=fixture();

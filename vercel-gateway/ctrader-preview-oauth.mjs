@@ -1,6 +1,6 @@
 // Unmounted Stage 34 protocol. Never import this into production route dispatch
 // until the dedicated cTrader client, App Link and signer have been approved.
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { randomToken, hash, constantTimeMatch, sealedCodec } from './session.mjs';
 
 const profiles = Object.freeze({
@@ -11,6 +11,7 @@ const WEB_CALLBACK = '/auth/ctrader/preview34/callback';
 const APP_RETURN = '/tradelab-preview34/ctrader-return';
 const flowMs = 10 * 60 * 1000;
 const handoffMs = 2 * 60 * 1000;
+const codeClaimMs = 120_000; // Spotware codes expire after one minute.
 const maxSessionMs = 60 * 60 * 1000;
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const sealedPattern = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
@@ -83,6 +84,8 @@ export function createPreview34OAuth(config, services) {
       !/^[A-Za-z0-9+/]{43}=$/.test(config.encryptionSalt)) throw new Error('invalid_preview_configuration');
   const derivedSalt = createHash('sha256').update(audience + '\0')
     .update(Buffer.from(config.encryptionSalt,'base64')).digest('base64');
+  const codeKey = createHmac('sha256', Buffer.from(derivedSalt,'base64'))
+    .update('tradelab-preview-oauth-code-v1\0' + clientId).digest();
   const codec = sealedCodec(derivedSalt, config.brokerSecret);
   const now = services.now ?? Date.now;
   const exchange = services.exchange.bind(services);
@@ -117,7 +120,13 @@ export function createPreview34OAuth(config, services) {
     if (!validNonce(state) || !bounded(code,2048) || !validNonce(flow.challenge) ||
         !constantTimeMatch(flow.stateHash,hash(state))) fail();
     await reserve('flow',flow);
-    if (now() >= flow.expires) fail();
+    const beforeExchange = now();
+    if (beforeExchange >= flow.expires) fail();
+    // One authorization code across all valid flows and gateway instances.
+    // Claim before any remote call, even if the exchange subsequently fails.
+    const codeId = createHmac('sha256',codeKey).update(code).digest('base64url');
+    if (await claimOnce(audience + '.code',codeId,beforeExchange+codeClaimMs) !== true ||
+        now() >= flow.expires) fail();
     const leased = await exchange({code,redirectUri:callbackUri,scope:'accounts'});
     const completed = now();
     if (completed >= flow.expires) fail();

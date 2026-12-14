@@ -124,6 +124,33 @@ class DeepReplayTest(unittest.TestCase):
         with self.assertRaisesRegex(DeepReplayError, "paging cursor"):
             timeline.seek(_ORIGIN + _MS)
 
+    def test_releases_lazy_page_iterator_on_cancel_and_oversize(self):
+        source = _VirtualHistory(200)
+        ceiling = _ORIGIN + 200 * _MS
+        timeline = DeepReplayTimeline(source, "BTC", covered_through_ms=ceiling)
+        cursors = []
+        closed = []
+        reads = []
+        def bad_store(*args, **kwargs):
+            def rows():
+                try:
+                    for n in range(200):
+                        reads.append(n)
+                        yield source._row(n)
+                finally:
+                    closed.append(True)
+            cursor = rows()
+            cursors.append(cursor)  # Eliminate implicit GC cleanup from the test.
+            return SimpleNamespace(rows=cursor, has_more=False, next_before_open_ms=None)
+        source.read_page = bad_store
+        with self.assertRaises(DeepReplayCancelled):
+            timeline.seek(ceiling, cancelled=lambda: len(reads) == 1)
+        self.assertEqual((len(reads), len(closed)), (1, 1))
+        reads.clear()
+        with self.assertRaisesRegex(DeepReplayError, "page bounds"):
+            timeline.seek(ceiling)
+        self.assertEqual((len(reads), len(closed)), (129, 2))
+
     def test_pine_real_authenticated_checkpoint_at_earlier_utc_and_reject_tamper(self):
         bars = tuple(
             Bar(_ORIGIN + i * 3 * _MS, _ORIGIN + (i * 3 + 1) * _MS,

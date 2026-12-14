@@ -91,7 +91,17 @@ class DeepReplayTimeline:
                 self._key, before_open_ms=before_open_ms,
                 limit=limit, closed_at_ms=cutoff,
             )
-            rows = tuple(islice(page.rows, limit + 1))
+            cursor = iter(page.rows)
+            try:
+                collected = []
+                for row in islice(cursor, limit + 1):
+                    _poll(cancelled)
+                    collected.append(row)
+                rows = tuple(collected)
+            finally:
+                close_cursor = getattr(cursor, "close", None)
+                if close_cursor is not None:
+                    close_cursor()
             has_more, following = page.has_more, page.next_before_open_ms
         except DeepReplayCancelled:
             raise

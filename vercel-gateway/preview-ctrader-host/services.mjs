@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-const redisNamespace = /^tradelab\.integratedpreview\.ctrader\.(?:flow|handoff)$/;
+const redisNamespace = /^tradelab\.integratedpreview\.ctrader\.(?:flow|code|handoff)$/;
 const noncePattern = /^[A-Za-z0-9_-]{43}$/;
 const accountListOperation = 2149; // Open API GetAccountListByAccessTokenReq
 const viewScope = value => value === 0 || value === '0' || value === 'SCOPE_VIEW';
