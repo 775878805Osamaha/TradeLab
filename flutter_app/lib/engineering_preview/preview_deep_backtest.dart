@@ -110,8 +110,9 @@ final class PreviewDeepCoverage {
     // requested calendar start is rounded up to its first admitted candle.
     final stride = interval.inMilliseconds;
     final mod = start.difference(firstUtc).inMilliseconds % stride;
-    final snapped =
-        mod == 0 ? start : start.add(Duration(milliseconds: stride - mod));
+    final snapped = mod == 0
+        ? start
+        : start.add(Duration(milliseconds: stride - mod));
     return (start: snapped, end: end);
   }
 }
@@ -205,20 +206,19 @@ Future<void> showPreviewDeepBacktest(
   PreviewDeepDriverDiscovery? discoverDriver,
   String? strategyTitle,
   ValueChanged<PreviewDeepReceipt>? onVerified,
-}) =>
-    Navigator.of(context).push<void>(
-      PageRouteBuilder<void>(
-        fullscreenDialog: true,
-        transitionDuration: Duration.zero,
-        reverseTransitionDuration: Duration.zero,
-        pageBuilder: (_, __, ___) => PreviewDeepBacktest(
-          driver: driver,
-          discoverDriver: discoverDriver,
-          strategyTitle: strategyTitle,
-          onVerified: onVerified,
-        ),
-      ),
-    );
+}) => Navigator.of(context).push<void>(
+  PageRouteBuilder<void>(
+    fullscreenDialog: true,
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (_, __, ___) => PreviewDeepBacktest(
+      driver: driver,
+      discoverDriver: discoverDriver,
+      strategyTitle: strategyTitle,
+      onVerified: onVerified,
+    ),
+  ),
+);
 
 class PreviewDeepBacktest extends StatefulWidget {
   const PreviewDeepBacktest({
@@ -375,7 +375,10 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
         window,
         cancellation: cancellation,
         onProcessed: (next) {
-          if (!current() || !identical(_cancellation, cancellation)) return;
+          if (!current() ||
+              !identical(_cancellation, cancellation) ||
+              cancellation.requested)
+            return;
           if (next < _processed || next > count) {
             malformedProgress = true;
             cancellation.cancel();
@@ -405,6 +408,8 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     } on PreviewDeepFailure catch (error) {
       terminal = malformedProgress
           ? _Run.failed
+          : cancellation.requested
+          ? _Run.cancelled
           : switch (error.kind) {
               PreviewDeepFailureKind.budget => _Run.budget,
               PreviewDeepFailureKind.deadline => _Run.deadline,
@@ -413,7 +418,9 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
               PreviewDeepFailureKind.engine => _Run.failed,
             };
     } on Object {
-      terminal = _Run.failed;
+      terminal = !malformedProgress && cancellation.requested
+          ? _Run.cancelled
+          : _Run.failed;
     }
     if (identical(_cancellation, cancellation)) _stopTimer();
     if (!current()) {
@@ -454,58 +461,58 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
     final count = requested == null ? null : coverage!.barsIn(requested);
     final admission = switch ((coverage, requested, count)) {
       (null, _, _) when _mount != null => l(
-          'جارٍ فحص الأرشيف المحلي الموثّق…',
-          'Checking the verified local archive…',
-        ),
+        'جارٍ فحص الأرشيف المحلي الموثّق…',
+        'Checking the verified local archive…',
+      ),
       (null, _, _) => l(
-          'لا يوجد أرشيف محلي موثّق ومحمّل. التشغيل غير متاح.',
-          'No verified local archive is mounted. Run is unavailable.',
-        ),
+        'لا يوجد أرشيف محلي موثّق ومحمّل. التشغيل غير متاح.',
+        'No verified local archive is mounted. Run is unavailable.',
+      ),
       (_, null, _) => l(
-          'أدخل تاريخين صحيحين بترتيب البداية ثم النهاية.',
-          'Enter two valid dates, with the start before the end.',
-        ),
+        'أدخل تاريخين صحيحين بترتيب البداية ثم النهاية.',
+        'Enter two valid dates, with the start before the end.',
+      ),
       (_, _, null) => l(
-          'الفترة خارج التغطية أو لا تتوافق مع فواصل الشموع.',
-          'The period is outside coverage or not aligned to the candle grid.',
-        ),
+        'الفترة خارج التغطية أو لا تتوافق مع فواصل الشموع.',
+        'The period is outside coverage or not aligned to the candle grid.',
+      ),
       (final mounted?, _, final bars?) when bars > mounted.maxRunBars => l(
-          'تتجاوز الفترة ميزانية التشغيل: ${mounted.maxRunBars} شمعة.',
-          'The period exceeds the run budget: ${mounted.maxRunBars} candles.',
-        ),
+        'تتجاوز الفترة ميزانية التشغيل: ${mounted.maxRunBars} شمعة.',
+        'The period exceeds the run budget: ${mounted.maxRunBars} candles.',
+      ),
       _ => null,
     };
     final status = switch (_state) {
       _Run.idle => null,
       _Run.running => l('تشغيل', 'Running'),
       _Run.cancelling => l(
-          'طلب الإلغاء؛ بانتظار المحرك',
-          'Cancellation requested; waiting for engine',
-        ),
+        'طلب الإلغاء؛ بانتظار المحرك',
+        'Cancellation requested; waiting for engine',
+      ),
       _Run.complete => l(
-          'اكتمل بقرينة متحققة',
-          'Completed with a verified receipt',
-        ),
+        'اكتمل بقرينة متحققة',
+        'Completed with a verified receipt',
+      ),
       _Run.cancelled => l(
-          'أُلغي التشغيل، ولم يُنشر تقرير',
-          'Canceled; no report published',
-        ),
+        'أُلغي التشغيل، ولم يُنشر تقرير',
+        'Canceled; no report published',
+      ),
       _Run.budget => l(
-          'توقّف عند حد الموارد، ولم يُنشر تقرير',
-          'Resource budget exceeded; no report published',
-        ),
+        'توقّف عند حد الموارد، ولم يُنشر تقرير',
+        'Resource budget exceeded; no report published',
+      ),
       _Run.deadline => l(
-          'انتهت مهلة التشغيل، ولم يُنشر تقرير',
-          'Run deadline exceeded; no report published',
-        ),
+        'انتهت مهلة التشغيل، ولم يُنشر تقرير',
+        'Run deadline exceeded; no report published',
+      ),
       _Run.coverage => l(
-          'فشلت تغطية البيانات، ولم يُنشر تقرير',
-          'Coverage rejected; no report published',
-        ),
+        'فشلت تغطية البيانات، ولم يُنشر تقرير',
+        'Coverage rejected; no report published',
+      ),
       _Run.failed => l(
-          'فشل التشغيل، ولم يُنشر تقرير',
-          'Run failed; no report published',
-        ),
+        'فشل التشغيل، ولم يُنشر تقرير',
+        'Run failed; no report published',
+      ),
     };
     return PopScope(
       canPop: !_busy,
@@ -551,7 +558,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                       subtitle: coverage == null
                           ? l('غير محمّل', 'Not mounted')
                           : '${coverage.symbol} · ${coverage.timeframe}\n'
-                              '${l('شموع مغلقة', 'Closed candles')}: ${coverage.candles}',
+                                '${l('شموع مغلقة', 'Closed candles')}: ${coverage.candles}',
                     ),
                     if (coverage != null)
                       _DateRange(
@@ -596,13 +603,13 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                     const SizedBox(height: 4),
                     LayoutBuilder(
                       builder: (context, size) {
-                        final scale =
-                            MediaQuery.textScalerOf(context).scale(13);
+                        final scale = MediaQuery.textScalerOf(context)
+                            .scale(13);
                         final columns = size.maxWidth < 240 || scale > 26
                             ? 1
                             : size.maxWidth < 320 || scale > 18
-                                ? 2
-                                : 3;
+                            ? 2
+                            : 3;
                         final width =
                             (size.maxWidth - (columns - 1) * 4) / columns;
                         return Wrap(
@@ -623,9 +630,9 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                                   onPressed: _busy
                                       ? null
                                       : () => setState(() {
-                                            _period = period;
-                                            _reset();
-                                          }),
+                                          _period = period;
+                                          _reset();
+                                        }),
                                 ),
                               ),
                           ],
@@ -706,9 +713,11 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                           subtitle: _state == _Run.complete
                               ? '100%'
                               : _processed == _target
-                                  ? l('بانتظار النتيجة النهائية',
-                                      'Awaiting the final receipt')
-                                  : '${_processed * 100 ~/ _target}%',
+                              ? l(
+                                  'بانتظار النتيجة النهائية',
+                                  'Awaiting the final receipt',
+                                )
+                              : '${_processed * 100 ~/ _target}%',
                         ),
                     ],
                     if (_receipt?.broker case final broker?) ...[
@@ -753,7 +762,8 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         label: l('تشغيل المحاكاة', 'Run simulation'),
                         showLabel: true,
                         icon: Icons.play_arrow,
-                        onPressed: admission == null &&
+                        onPressed:
+                            admission == null &&
                                 requested != null &&
                                 count != null
                             ? () => unawaited(_run(requested, count))
@@ -777,23 +787,23 @@ class _DateRange extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              start,
-              textDirection: TextDirection.ltr,
-              style: TextStyle(color: ink, fontSize: 12),
-            ),
-            Text(
-              end,
-              textDirection: TextDirection.ltr,
-              style: TextStyle(color: ink, fontSize: 12),
-            ),
-          ],
+    padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 6),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          start,
+          textDirection: TextDirection.ltr,
+          style: TextStyle(color: ink, fontSize: 12),
         ),
-      );
+        Text(
+          end,
+          textDirection: TextDirection.ltr,
+          style: TextStyle(color: ink, fontSize: 12),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Only completed worker samples can enter the result view. Their timestamps,
@@ -808,9 +818,9 @@ class _EquityCurve extends StatelessWidget {
     final colors = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
     String day(int ms) => DateTime.fromMillisecondsSinceEpoch(
-          ms,
-          isUtc: true,
-        ).toIso8601String().substring(0, 10);
+      ms,
+      isUtc: true,
+    ).toIso8601String().substring(0, 10);
     final title = l('منحنى رصيد المحاكاة', 'Simulated equity curve');
     final detail = l(
       'عينات من التشغيل المكتمل · UTC',
@@ -898,14 +908,14 @@ class _EquityPainter extends CustomPainter {
     final first = points.first.openMs;
     final span = points.last.openMs - first;
     Offset at(PreviewDeepEquityPoint point) => Offset(
-          span == 0
-              ? rect.center.dx
-              : rect.left + rect.width * (point.openMs - first) / span,
-          spread == 0
-              ? rect.center.dy
-              : rect.bottom -
-                  rect.height * ((point.equity / norm - min / norm) / spread),
-        );
+      span == 0
+          ? rect.center.dx
+          : rect.left + rect.width * (point.openMs - first) / span,
+      spread == 0
+          ? rect.center.dy
+          : rect.bottom -
+                rect.height * ((point.equity / norm - min / norm) / spread),
+    );
     final pen = Paint()
       ..color = ink
       ..strokeWidth = 1.5

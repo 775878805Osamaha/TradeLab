@@ -90,7 +90,7 @@ class PreviewHistory:
 
         return execute_strategy_replay(self, request, checkpoint_store=checkpoint_store, cancelled=cancelled)
 
-    def execute(self, command, request, *, cancelled=None):
+    def execute(self, command, request, *, cancelled=None, processed=None):
         start_time = monotonic()
 
         def interrupted():
@@ -148,7 +148,7 @@ class PreviewHistory:
                 equity = []
                 try:
                     receipt = run_backtest(source, bound, pages(), inputs=inputs, cancelled=interrupted,
-                                           collect_equity=equity, compact_ledger=True)
+                                           collect_equity=equity, compact_ledger=True, processed=processed)
                 finally:
                     close = getattr(rows, "close", None)
                     if close is not None:

@@ -228,7 +228,8 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                  *, inputs: Mapping | None = None,
                  cancelled: Callable[[], bool] | None = None,
                  collect_equity: list[tuple[int, Decimal]] | None = None,
-                 compact_ledger: bool = False) -> BacktestReceipt:
+                 compact_ledger: bool = False,
+                 processed: Callable[[int], None] | None = None) -> BacktestReceipt:
     """Run legacy Pine semantics once across ascending partitions.
 
     Consumes no future candle ahead of the current evaluation. The agreed
@@ -317,6 +318,11 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                     fills += len(snapshot.fills)
                     peak = max(peak, snapshot.equity)
                     drawdown = max(drawdown, peak - snapshot.equity)
+                    if processed is not None and count % 256 == 0 and count < expected:
+                        # Nonterminal only: store verification and the receipt still
+                        # have to succeed before the host confirms the final count.
+                        check_cancel()
+                        processed(count)
                 if not size:
                     raise BacktestError("empty history partition")
     check_cancel()

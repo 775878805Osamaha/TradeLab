@@ -26,6 +26,15 @@ abstract interface class PreviewDeepHistoryWorker {
   Future<void> dispose();
 }
 
+abstract interface class PreviewDeepHistoryProgressWorker {
+  Future<Map<String, Object?>> deepBacktestRunWithProgress(
+    Map<String, Object?> series, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required ValueChanged<int> onProcessed,
+  });
+}
+
 abstract interface class PreviewDeepReplayWorker {
   Future<Map<String, Object?>> deepReplaySeek(
     Map<String, Object?> series, {
@@ -298,6 +307,20 @@ final class Preview34DeepBacktestDriver
         acquire: (_) => _worker(),
         use: (w, checkActive) async {
           checkActive();
+          if (w is PreviewDeepHistoryProgressWorker) {
+            return (w as PreviewDeepHistoryProgressWorker).deepBacktestRunWithProgress(
+              scope,
+              source: _script.source,
+              inputs: _script.inputs,
+              onProcessed: (value) {
+                if (!_current() || cancellation.requested) return;
+                if (value <= 0 || value >= count || value % 256 != 0) {
+                  throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+                }
+                onProcessed(value);
+              },
+            );
+          }
           return w.deepBacktestRun(
             scope,
             source: _script.source,
@@ -370,8 +393,7 @@ final class Preview34DeepBacktestDriver
           maxDrawdown: _metric(result['max_drawdown'], nonNegative: true),
         ),
       );
-      // Only confirmed terminal progress. Native wire does not give partial
-      // execution acknowledgements for this operation.
+      // The final count is emitted only from a verified receipt, never telemetry.
       onProcessed(count);
       if (cancellation.requested || !_current()) {
         throw const PreviewDeepFailure(PreviewDeepFailureKind.cancelled);

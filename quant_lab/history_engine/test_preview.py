@@ -81,6 +81,18 @@ class TestDeepBacktestProtocol(unittest.TestCase):
                        scope=IDENTITY | {"start_ms": 0, "end_ms": count*FRAME}, source=SOURCE, inputs={}) | top
         return p.handle(request)
 
+    def test_progress_is_nondecreasing_nonterminal_and_final_pin_can_still_fail(self):
+        report = []
+        p = self.protocol(TestLease(final_pin=False))
+        request = dict(version=1, generation=0, command="deep_backtest_run",
+                       scope=IDENTITY | {"start_ms": 0, "end_ms": 620*FRAME},
+                       source=SOURCE, inputs={})
+        result = p.handle(request, progress=report.append)
+        self.assertFalse(result["ok"])
+        self.assertNotIn("receipt", result)
+        self.assertEqual([event["processed"] for event in report], [256, 512])
+        self.assertTrue(all(event["event"] == "backtest_progress" for event in report))
+    
     def test_fails_without_mount_and_never_accepts_client_path(self):
         response = self.run_request(self.protocol())
         self.assertEqual(response["error"]["message"], "trusted Android history is not mounted")

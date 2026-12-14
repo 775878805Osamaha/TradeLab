@@ -196,7 +196,22 @@ void main() {
     expect(driver.cancellation.requested, true);
     expect(find.textContaining('waiting for engine'), findsOneWidget);
     expect(receipts, isEmpty);
+    driver.processed(driver.coverage.barsIn(driver.request)! + 1);
     driver.finish();
+    await tester.pumpAndSettle();
+    expect(find.text('Canceled; no report published'), findsOneWidget);
+    expect(receipts, isEmpty);
+  });
+
+  testWidgets('cancellation wins over a late transport error', (tester) async {
+    final driver = _Driver(mounted());
+    final receipts = <PreviewDeepReceipt>[];
+    await pump(tester, driver: driver, onVerified: receipts.add);
+    await tester.tap(k('deep-run'));
+    await tester.pumpAndSettle();
+    await tester.tap(k('deep-cancel'));
+    await tester.pumpAndSettle();
+    driver.result.completeError(StateError('worker disconnected'));
     await tester.pumpAndSettle();
     expect(find.text('Canceled; no report published'), findsOneWidget);
     expect(receipts, isEmpty);

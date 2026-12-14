@@ -27,8 +27,9 @@ int _startWorker((String, String, String) paths) {
   return replay.address;
 }
 
-void _closeWorker((String, int) session) => Native(session.$1)
-    .replayRelease(Pointer<ReplaySession>.fromAddress(session.$2));
+void _closeWorker((String, int) session) =>
+    Native(session.$1)
+        .replayRelease(Pointer<ReplaySession>.fromAddress(session.$2));
 
 ReplayDecodeResult _execute(_ReplayRequest request) {
   final payload = JsonUtf8Encoder().convert({
@@ -81,7 +82,7 @@ Future<ReplayDecodeResult> _runWorker(_ReplayRequest request) =>
 final class PineEmbeddedReplay
     implements PineReplayPlaybackWorker, PineReplayPreparedFrameWorker {
   PineEmbeddedReplay._(this._bridge, this._replay, this.commandTimeout)
-      : _native = Native(_bridge);
+    : _native = Native(_bridge);
 
   static Future<PineEmbeddedReplay> start({
     required String bridgePath,
@@ -129,8 +130,7 @@ final class PineEmbeddedReplay
       'scripts': scripts,
       'stride': stride,
       'checkpoints': checkpoints,
-    }))
-        .reply;
+    })).reply;
   }
 
   /// Requires an explicitly authorized checkpoint store in the signed host.
@@ -140,8 +140,7 @@ final class PineEmbeddedReplay
     }
     return (await _submit('prepare_index', {
       'targets': List<int>.of(targets),
-    }))
-        .reply;
+    })).reply;
   }
 
   Future<Map<String, Object?>> verifyIndex() async =>
@@ -151,39 +150,36 @@ final class PineEmbeddedReplay
   /// strategy archive or admit an editor/provider request URL.
   Future<Map<String, Object?>> publicHistoryWindow(
     Map<String, Object?> scope,
-  ) async =>
-      (await _submit('public_history_window', {'scope': scope})).reply;
+  ) async => (await _submit('public_history_window', {'scope': scope})).reply;
 
   /// The signed host selects any authenticated archive. No rows or file paths
   /// are allowed in these operations. Neither creates a chart Replay session.
   Future<Map<String, Object?>> deepBacktestCoverage(
     Map<String, Object?> series,
-  ) async =>
-      (await _submit('deep_backtest_coverage', {'scope': series})).reply;
+  ) async => (await _submit('deep_backtest_coverage', {'scope': series})).reply;
 
   Future<Map<String, Object?>> deepBacktestRun(
     Map<String, Object?> series, {
     required String source,
     required Map<String, Object?> inputs,
-  }) async =>
-      (await _submit('deep_backtest_run', {
-        'scope': series,
-        'source': source,
-        'inputs': inputs,
-      })).reply;
+    void Function(int)? onProcessed,
+  }) async => (await _submit('deep_backtest_run', {
+    'scope': series,
+    'source': source,
+    'inputs': inputs,
+  }, onProcessed: onProcessed)).reply;
 
   Future<Map<String, Object?>> deepReplaySeek(
     Map<String, Object?> series, {
     required String source,
     required Map<String, Object?> inputs,
     required bool persist,
-  }) async =>
-      (await _submit('deep_replay_seek', {
-        'scope': series,
-        'source': source,
-        'inputs': inputs,
-        'persist': persist,
-      })).reply;
+  }) async => (await _submit('deep_replay_seek', {
+    'scope': series,
+    'source': source,
+    'inputs': inputs,
+    'persist': persist,
+  })).reply;
 
   @override
   Future<Map<String, Object?>> seek(int cursor) async =>
@@ -202,10 +198,11 @@ final class PineEmbeddedReplay
   }
 
   Future<({Map<String, Object?> reply, PineReplayPlaybackFrame? frame})>
-      _submit(
+  _submit(
     String command,
     Map<String, Object?> fields, {
     ReplayFrameTarget? target,
+    void Function(int)? onProcessed,
   }) {
     if (_closed || _faulted || _queued >= 8) {
       return Future.error(StateError('Embedded Replay closed or queue full'));
@@ -217,6 +214,23 @@ final class PineEmbeddedReplay
       if (job == nullptr) throw StateError('Embedded Replay job unavailable');
       _active = job;
       var expired = false;
+      var progressFailed = false;
+      var lastProgress = 0;
+      final progressRead = onProcessed == null ? null : _native.processed;
+      final progressTimer = progressRead == null
+          ? null
+          : Timer.periodic(const Duration(milliseconds: 150), (_) {
+              if (_closed || expired || progressFailed) return;
+              final count = progressRead(job);
+              if (count <= lastProgress) return;
+              try {
+                onProcessed!(count);
+                lastProgress = count;
+              } on Object {
+                progressFailed = true;
+                _native.cancel(job);
+              }
+            });
       final deadline = Timer(commandTimeout, () {
         expired = true;
         _native.cancel(job);
@@ -232,6 +246,8 @@ final class PineEmbeddedReplay
           target: target,
         ));
         if (_closed) throw StateError('Embedded Replay closed');
+        if (progressFailed)
+          throw StateError('Embedded history progress rejected');
         if (expired) {
           throw TimeoutException(
             'Embedded Replay deadline exceeded',
@@ -264,6 +280,7 @@ final class PineEmbeddedReplay
         }
         rethrow;
       } finally {
+        progressTimer?.cancel();
         deadline.cancel();
         _active = null;
         // Isolate.run's reply or error comes after the native call unwinds.

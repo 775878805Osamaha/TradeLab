@@ -50,6 +50,7 @@ class NativeRuntimeTest(unittest.TestCase):
             "tl_runtime_init": (c.c_int, [c.c_char_p, c.c_char_p]),
             "tl_job_new": (p, []),
             "tl_job_is_running": (c.c_int, [p]),
+            "tl_job_processed": (c.c_uint32, [p]),
             "tl_job_cancel": (c.c_int, [p]),
             "tl_job_run": (c.c_int, [p, c.c_char_p, c.c_size_t, c.POINTER(p), c.POINTER(c.c_size_t)]),
             "tl_job_free": (None, [p]),
@@ -135,6 +136,56 @@ class NativeRuntimeTest(unittest.TestCase):
         with patch.object(native_wire, "handle", side_effect=RuntimeError("fake transport failure")):
             self.assertEqual(self.run_job(self.job(), encode(req)), (3, None))
         self.assertTrue(self.run_job(self.job(), encode(example(2, "historical")))[1]["ok"])
+
+    def test_authenticated_backtest_count_is_visible_before_cancel_without_receipt(self):
+        from contextlib import contextmanager
+        from types import SimpleNamespace
+        from history_engine.preview import PreviewHistory
+        from .replay_worker import ReplayProtocol
+
+        seen_next_page = threading.Event()
+        release = threading.Event()
+        frame = 60_000
+        total = 620
+
+        @contextmanager
+        def opening(check):
+            def rows(start, end):
+                for n in range(total):
+                    if n == 256:
+                        seen_next_page.set()
+                        if not release.wait(5):
+                            raise AssertionError("test controller timeout")
+                        check()
+                    yield (n*frame, (n+1)*frame, "10", "10", "10", "10", "1")
+            yield SimpleNamespace(first_open_ms=0, end_ms=total*frame, iter_rows=rows)
+
+        provision = PreviewHistory("BTCUSDT", frame, total*frame, "1"*64, opening, "0.01")
+        protocol = ReplayProtocol(history_provider=provision)
+        request = encode(dict(version=1, command="deep_backtest_run", generation=0,
+                              scope=dict(provider="binance", venue="spot", symbol="BTCUSDT",
+                                         timeframe_ms=frame, start_ms=0, end_ms=total*frame),
+                              source='//@version=6\nstrategy("Count")\nplot(close)', inputs={}))
+        replay = self.abi.tl_replay_new()
+        self.addCleanup(self.abi.tl_replay_free, replay)
+        job = self.job()
+        out, size, status = c.c_void_p(), c.c_size_t(), []
+        with patch.object(native_wire, "new_replay_checked", return_value=(protocol, 0)):
+            thread = threading.Thread(target=lambda: status.append(self.abi.tl_replay_run(
+                replay, job, request, len(request), c.byref(out), c.byref(size))))
+            thread.start()
+            try:
+                self.assertTrue(seen_next_page.wait(5))
+                self.assertEqual(self.abi.tl_job_processed(job), 256)
+                self.assertEqual(self.abi.tl_job_cancel(job), 0)
+                self.assertEqual(self.abi.tl_job_processed(job), 0)
+            finally:
+                release.set()
+                thread.join(5)
+            self.assertFalse(thread.is_alive())
+        self.assertEqual(status, [2])
+        self.assertIsNone(out.value)
+        self.assertEqual(size.value, 0)
 
     def test_embedded_replay_bootstrap_codes_do_not_expose_a_buffer(self):
         def run(replay, job):

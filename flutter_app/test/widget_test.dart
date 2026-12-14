@@ -79,7 +79,7 @@ void main() {
     final samples = <(double, double)>[];
     var starts = 0;
     var resets = 0;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Center(
+    await tester.pumpWidget(MaterialApp(locale: const Locale('en'), home: Scaffold(body: Center(
       child: SizedBox(width: 320, height: 40, child: ChartTimeAxisGesture(
         key: const Key('test-ruler'), plotWidth: 259,
         onStart: () => starts++,
@@ -108,7 +108,7 @@ void main() {
     expect(starts, 1);
 
     final semantics = tester.widget<Semantics>(find.byWidgetPredicate((w) =>
-      w is Semantics && w.properties.label == 'مقياس الزمن'));
+      w is Semantics && w.properties.label == 'Time scale'));
     semantics.properties.onIncrease!();
     expect(samples.last, (24.0,129.5));
     semantics.properties.onDecrease!();

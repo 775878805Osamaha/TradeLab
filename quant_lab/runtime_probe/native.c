@@ -20,7 +20,7 @@
 
 #define TL_MAX_FRAME (16u * 1024u * 1024u)
 enum phase { READY, RUNNING, CANCELLED, DONE };
-struct tl_job { _Atomic int phase; uint8_t *output; };
+struct tl_job { _Atomic int phase; _Atomic uint32_t processed; uint8_t *output; };
 
 static pthread_mutex_t init_lock = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic int native_ready;
@@ -94,6 +94,7 @@ struct tl_job *tl_job_new(void) {
     struct tl_job *job = malloc(sizeof *job);
     if (job) {
         atomic_init(&job->phase, READY);
+        atomic_init(&job->processed, 0);
         job->output = NULL;
     }
     return job;
@@ -118,6 +119,30 @@ static PyObject *check_cancel(PyObject *capsule, PyObject *unused) {
     return PyBool_FromLong(atomic_load(&job->phase) == CANCELLED);
 }
 static PyMethodDef cancel_def = {"cancelled", check_cancel, METH_NOARGS, NULL};
+
+uint32_t tl_job_processed(const struct tl_job *job) {
+    if (!job || atomic_load(&job->phase) != RUNNING) return 0;
+    uint32_t count = atomic_load(&job->processed);
+    return atomic_load(&job->phase) == RUNNING ? count : 0;
+}
+
+static PyObject *record_progress(PyObject *capsule, PyObject *report) {
+    struct tl_job *job = PyCapsule_GetPointer(capsule, "tradelab.pine.job");
+    if (!job) return NULL;
+    if (!PyDict_CheckExact(report) || atomic_load(&job->phase) != RUNNING) Py_RETURN_NONE;
+    PyObject *event = PyDict_GetItemString(report, "event");
+    PyObject *processed = PyDict_GetItemString(report, "processed");
+    if (!event || !PyUnicode_CheckExact(event) ||
+        PyUnicode_CompareWithASCIIString(event, "backtest_progress") != 0 ||
+        !processed || !PyLong_CheckExact(processed)) Py_RETURN_NONE;
+    const unsigned long count = PyLong_AsUnsignedLong(processed);
+    if (PyErr_Occurred()) return NULL;
+    // The publisher is the single native job; Dart only polls this value.
+    if (count <= UINT32_MAX && count > atomic_load(&job->processed))
+        atomic_store(&job->processed, (uint32_t)count);
+    Py_RETURN_NONE;
+}
+static PyMethodDef progress_def = {"progress", record_progress, METH_O, NULL};
 
 struct tl_replay {
     PyObject *protocol;
@@ -193,8 +218,9 @@ static int job_run(struct tl_replay *replay, struct tl_job *job,
     PyObject *data = run ? PyBytes_FromStringAndSize((const char *)request, (Py_ssize_t)size) : NULL;
     PyObject *capsule = data ? PyCapsule_New(job, "tradelab.pine.job", NULL) : NULL;
     PyObject *poll = capsule ? PyCFunction_New(&cancel_def, capsule) : NULL;
+    PyObject *progress = replay && capsule ? PyCFunction_New(&progress_def, capsule) : NULL;
     PyObject *reply = poll ? (replay
-        ? PyObject_CallFunctionObjArgs(run, replay->protocol, data, poll, NULL)
+        ? (progress ? PyObject_CallFunctionObjArgs(run, replay->protocol, data, poll, progress, NULL) : NULL)
         : PyObject_CallFunctionObjArgs(run, data, poll, NULL)) : NULL;
     char *bytes = NULL;
     if (reply && !PyBytes_AsStringAndSize(reply, &bytes, &count) && count > 0 && count <= TL_MAX_FRAME) {
@@ -208,6 +234,7 @@ static int job_run(struct tl_replay *replay, struct tl_job *job,
     }
     if (PyErr_Occurred()) PyErr_Clear();
     Py_XDECREF(reply);
+    Py_XDECREF(progress);
     Py_XDECREF(poll);
     Py_XDECREF(capsule);
     Py_XDECREF(data);

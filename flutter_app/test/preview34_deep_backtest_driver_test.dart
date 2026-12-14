@@ -31,14 +31,14 @@ final _window = (
   end: DateTime.fromMillisecondsSinceEpoch(_end, isUtc: true),
 );
 Map<String, Object?> _ack(String field, Object payload) => {
-      'version': 1,
-      'ok': true,
-      'generation': 0,
-      'cursor': null,
-      'length': null,
-      'running': false,
-      field: payload,
-    };
+  'version': 1,
+  'ok': true,
+  'generation': 0,
+  'cursor': null,
+  'length': null,
+  'running': false,
+  field: payload,
+};
 Map<String, Object?> _coverage({String symbol = 'BTCUSDT', int max = 100000}) =>
     _ack('coverage', {
       ..._scope,
@@ -53,24 +53,23 @@ Map<String, Object?> _receipt({
   String? archiveSha,
   String? sourceSha,
   int processed = 3,
-}) =>
-    _ack('receipt', {
-      ..._scope,
-      'start_ms': _first,
-      'end_ms': _end,
-      'processed': processed,
-      'sha256': _digest,
-      'source_sha256': sourceSha ?? _sourceSha,
-      'input_sha256': _digest,
-      'market_sha256': _digest,
-      'archive_sha256': archiveSha ?? _pin,
-      'fills': 2,
-      'closed_trades': 1,
-      'final_equity': '100.02',
-      'final_net_profit': '0.01',
-      'final_open_profit': '0.01',
-      'max_drawdown': '0.12',
-    });
+}) => _ack('receipt', {
+  ..._scope,
+  'start_ms': _first,
+  'end_ms': _end,
+  'processed': processed,
+  'sha256': _digest,
+  'source_sha256': sourceSha ?? _sourceSha,
+  'input_sha256': _digest,
+  'market_sha256': _digest,
+  'archive_sha256': archiveSha ?? _pin,
+  'fills': 2,
+  'closed_trades': 1,
+  'final_equity': '100.02',
+  'final_net_profit': '0.01',
+  'final_open_profit': '0.01',
+  'max_drawdown': '0.12',
+});
 
 Map<String, Object?> _replayFrame({bool future = false}) =>
     _ack('sealed_frame', {
@@ -145,7 +144,82 @@ class _Worker implements PreviewDeepHistoryWorker, PreviewDeepReplayWorker {
   }
 }
 
+class _ProgressWorker extends _Worker
+    implements PreviewDeepHistoryProgressWorker {
+  _ProgressWorker({required super.terminal});
+  void Function(int)? report;
+  @override
+  Future<Map<String, Object?>> deepBacktestRunWithProgress(
+    Map<String, Object?> scope, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required void Function(int) onProcessed,
+  }) {
+    report = onProcessed;
+    return deepBacktestRun(scope, source: source, inputs: inputs);
+  }
+}
+
 void main() {
+  test(
+    'partial native progress is shown but canceled or stale counts are ignored',
+    () async {
+      final stop = PreviewDeepCancellation();
+      final completion = Completer<Map<String, Object?>>();
+      final run = _ProgressWorker(terminal: completion.future);
+      const fullRows = 620;
+      final mount = _Worker(
+        coverage: _ack('coverage', {
+          ..._scope,
+          'first_open_ms': 0,
+          'end_ms': fullRows * _frame,
+          'rows': fullRows,
+          'max_run_bars': 100000,
+          'archive_sha256': _pin,
+        }),
+      );
+      var acquired = 0;
+      final driver = (await Preview34DeepBacktestDriver.discover(
+        spotSymbol: 'BTCUSDT',
+        timeframeMs: _frame,
+        script: _script,
+        worker: () async => acquired++ == 0 ? mount : run,
+        cancellation: PreviewDeepCancellation(),
+        current: () => true,
+      ))!;
+      final seen = <int>[];
+      final result = driver.run(
+        (
+          start: _window.start,
+          end: DateTime.fromMillisecondsSinceEpoch(
+            fullRows * _frame,
+            isUtc: true,
+          ),
+        ),
+        cancellation: stop,
+        onProcessed: seen.add,
+      );
+      final checked = expectLater(
+        result,
+        throwsA(
+          isA<PreviewDeepFailure>().having(
+            (e) => e.kind,
+            'kind',
+            PreviewDeepFailureKind.cancelled,
+          ),
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      run.report!(256);
+      expect(seen, [256]);
+      stop.cancel();
+      run.report!(512);
+      completion.complete(_receipt());
+      await checked;
+      expect(seen, [256]);
+    },
+  );
+
   test('a transport deadline is not a user cancellation', () async {
     final pending = Completer<Map<String, Object?>>();
     final mount = _Worker();
@@ -165,9 +239,15 @@ void main() {
       onProcessed: (_) => fail('timeout reported progress'),
     );
     final checked = expectLater(
-        result,
-        throwsA(isA<PreviewDeepFailure>()
-            .having((e) => e.kind, 'kind', PreviewDeepFailureKind.deadline)));
+      result,
+      throwsA(
+        isA<PreviewDeepFailure>().having(
+          (e) => e.kind,
+          'kind',
+          PreviewDeepFailureKind.deadline,
+        ),
+      ),
+    );
     await Future<void>.delayed(Duration.zero);
     pending.completeError(TimeoutException('internal'));
     await checked;
@@ -216,33 +296,37 @@ void main() {
       [
         points.first,
         {'open_ms': 2, 'equity': '100.02'},
-        points.last
+        points.last,
       ],
       [
         points.first,
         points.last,
-        {'open_ms': _end, 'equity': '100.02'}
+        {'open_ms': _end, 'equity': '100.02'},
       ],
       [
         points.first,
-        {'open_ms': _frame * 2, 'equity': '100.020'}
+        {'open_ms': _frame * 2, 'equity': '100.020'},
       ],
       [
         {'open_ms': 0, 'equity': '1e1000'},
-        points.last
+        points.last,
       ],
       List.filled(257, points.first),
     ]) {
       await expectLater(
-          evaluate(bad),
-          throwsA(isA<PreviewDeepFailure>()
-              .having((e) => e.kind, 'kind', PreviewDeepFailureKind.engine)));
+        evaluate(bad),
+        throwsA(
+          isA<PreviewDeepFailure>().having(
+            (e) => e.kind,
+            'kind',
+            PreviewDeepFailureKind.engine,
+          ),
+        ),
+      );
     }
   });
 
-  test(
-      'strategy replay uses the mounted scope, explicit persist and verified broker point',
-      () async {
+  test('strategy replay uses the mounted scope, explicit persist and verified broker point', () async {
     final mounted = _Worker();
     final current = _Worker();
     final future = _Worker(archiveReplay: _replayFrame(future: true));
@@ -274,9 +358,7 @@ void main() {
     driver.close();
   });
 
-  test(
-      'real driver boundary binds mounted identity, scope, source and archive edition',
-      () async {
+  test('real driver boundary binds mounted identity, scope, source and archive edition', () async {
     final mount = _Worker(), run = _Worker();
     var acquired = 0;
     final driver = await Preview34DeepBacktestDriver.discover(
@@ -350,9 +432,7 @@ void main() {
     },
   );
 
-  test(
-      'changed archive, changed private source, and partial result publish nothing',
-      () async {
+  test('changed archive, changed private source, and partial result publish nothing', () async {
     for (final result in [
       _receipt(archiveSha: _digest),
       _receipt(sourceSha: _digest),
@@ -388,9 +468,7 @@ void main() {
     }
   });
 
-  test(
-      'cancellation suppresses late success and holds worker lease through retirement',
-      () async {
+  test('cancellation suppresses late success and holds worker lease through retirement', () async {
     final terminal = Completer<Map<String, Object?>>();
     final retirement = Completer<void>();
     final run = _Worker(terminal: terminal.future, retirement: retirement);

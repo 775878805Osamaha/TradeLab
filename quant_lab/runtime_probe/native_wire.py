@@ -29,11 +29,11 @@ def new_replay_checked():
     return ReplayProtocol(), 0
 
 
-def handle_replay(protocol, payload, cancelled):
+def handle_replay(protocol, payload, cancelled, progress=None):
     try:
         request = json.loads(payload, object_pairs_hook=unique_object)
     except (UnicodeError, ValueError, RecursionError):
         return encode({"version": VERSION, "ok": False,
                        "generation": protocol.generation,
                        "error": {"phase": "decode", "message": "invalid JSON request"}})
-    return encode(protocol.handle(request, cancelled=cancelled))
+    return encode(protocol.handle(request, cancelled=cancelled, progress=progress))

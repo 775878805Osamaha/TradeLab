@@ -37,6 +37,8 @@ TL_API int tl_runtime_init(const char *home, const char *modules);
 TL_API uint32_t tl_runtime_abi(void);
 TL_API struct tl_job *tl_job_new(void);
 TL_API int tl_job_is_running(const struct tl_job *job);
+/* Non-final closed-bar acknowledgements only; zero outside a running job. */
+TL_API uint32_t tl_job_processed(const struct tl_job *job);
 TL_API int tl_job_cancel(struct tl_job *job);
 
 /* One call per job; call from a background isolate, never the UI thread.

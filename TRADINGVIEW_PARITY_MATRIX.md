@@ -22,3 +22,6 @@ TradeLab uses Flutter as its UI framework. Visual, functional, motion and numeri
 - Pine momentum: `ta.mom` and `ta.roc` exercise v5/v6, historical offsets, initial `na` and zero denominator locally. No new independent TradingView numerical run.
 - Deep Backtesting: cancellation now deterministically closes retained page and row iterators and publishes no partial equity; the 2025 Linux receipt was reviewed, not rerun. Not Android performance evidence.
 - cTrader owner quote streaming: reconnect and revocation were tested with synthetic peers; gaps remain flagged unverified and there is no new production quote or durable volume evidence.
+
+### Android Deep Backtesting transport: next functional evidence
+Strategy Tester now receives non-final processed-row acknowledgements from the actual Dart FFI / C job / CPython path, at a bounded cadence. These are not saved checkpoints and do not extend the authenticated work budget. The embedded transport is not the independent Binder/JNI full-Replay service. No APK or Samsung timing was produced for this change. Device testing must validate the packaged native bridge, mounted and authenticated historical archive, responsiveness, cancellation and unchanged total cap. The 2025 receipt is a Linux baseline only; over-100,000 operation remains blocked by the existing cumulative allowance.

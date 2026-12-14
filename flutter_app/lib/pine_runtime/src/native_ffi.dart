@@ -53,6 +53,11 @@ final class Native {
       .lookupFunction<Int Function(Pointer<Job>), int Function(Pointer<Job>)>(
         'tl_job_cancel',
       );
+  late final int Function(Pointer<Job>)? processed =
+      bridge.providesSymbol('tl_job_processed')
+          ? bridge.lookupFunction<Uint32 Function(Pointer<Job>),
+              int Function(Pointer<Job>)>('tl_job_processed')
+          : null;
   late final running = bridge
       .lookupFunction<Int Function(Pointer<Job>), int Function(Pointer<Job>)>(
         'tl_job_is_running',
