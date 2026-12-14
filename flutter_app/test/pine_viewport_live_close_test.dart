@@ -30,6 +30,7 @@ void main() {
               height: 400,
               child: PineViewportGesturePane(
                 candles: bars,
+                drawingWitness: true,
                 revealedOpenUtcMs: times,
                 seriesIdentity: 'BINANCE:BTCUSDT · 1m',
                 initialViewport: initial,
@@ -47,6 +48,18 @@ void main() {
       final oldIndex = follow ? previous.length - 1 : 21;
       final before = latest.chartX(
           index: oldIndex, candleCount: previous.length, plotWidth: width);
+      final crosshair = find.byKey(const ValueKey('pine-witness-crosshair'));
+      final topLeft = tester.getTopLeft(crosshair);
+      await tester.tapAt(topLeft + Offset(before, 140));
+      await tester.pump(const Duration(milliseconds: 400));
+
+      ({int index, double price})? inspection() {
+        final dynamic painter = tester.widget<CustomPaint>(crosshair).painter;
+        return painter.inspection.value as ({int index, double price})?;
+      }
+
+      final inspected = inspection();
+      expect(inspected?.index, oldIndex);
       final next = [
         ...previous.skip(slide ? 1 : 0),
         const TradeCandle(103, 109, 92, 103),
@@ -79,7 +92,66 @@ void main() {
       } else {
         expect(latest, initial);
       }
+      if (verified && !modifiedOverlap && !gap) {
+        expect(inspection(),
+            (index: oldIndex - (slide ? 1 : 0), price: inspected!.price));
+      } else {
+        expect(inspection(), isNull);
+      }
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('verified historical prepend keeps the inspected candle and x',
+      (tester) async {
+    const candle = TradeCandle(100, 105, 95, 102);
+    const style = PineViewportWitnessStyle(reserveCompactLegend: true);
+    const viewport =
+        ChartViewport(barWidth: 12, scrollBars: 20, rightMarginBars: 2);
+    final previous = List<TradeCandle>.filled(64, candle);
+    final opens = [for (var i = 0; i < 64; i++) (i + 8) * 60000];
+    late ChartViewport latest;
+    late double width;
+    Widget host(List<TradeCandle> bars, List<int> times) => MaterialApp(
+          home: PineViewportGesturePane(
+            candles: bars,
+            revealedOpenUtcMs: times,
+            seriesIdentity: 'BINANCE:BTCUSDT · 1m',
+            initialViewport: viewport,
+            witnessStyle: style,
+            drawingWitness: true,
+            onRequestOlderHistory: () {},
+            plot: (view, scale, size) {
+              latest = view;
+              width = size.width;
+              return const SizedBox.expand();
+            },
+          ),
+        );
+    final crosshair = find.byKey(const ValueKey('pine-witness-crosshair'));
+    ({int index, double price})? inspection() {
+      final dynamic painter = tester.widget<CustomPaint>(crosshair).painter;
+      return painter.inspection.value as ({int index, double price})?;
+    }
+
+    await tester.pumpWidget(host(previous, opens));
+    const oldIndex = 30;
+    final x = latest.chartX(
+        index: oldIndex, candleCount: previous.length, plotWidth: width);
+    await tester.tapAt(tester.getTopLeft(crosshair) + Offset(x, 140));
+    await tester.pump(const Duration(milliseconds: 400));
+    final inspected = inspection();
+    expect(inspected?.index, oldIndex);
+
+    final next = [...List<TradeCandle>.filled(8, candle), ...previous.take(56)];
+    final nextOpens = [for (var i = 0; i < 64; i++) i * 60000];
+    await tester.pumpWidget(host(next, nextOpens));
+
+    expect(inspection(), (index: oldIndex + 8, price: inspected!.price));
+    expect(
+        latest.chartX(
+            index: oldIndex + 8, candleCount: next.length, plotWidth: width),
+        closeTo(x, 1e-12));
+    expect(tester.takeException(), isNull);
+  });
 }

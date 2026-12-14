@@ -4,6 +4,9 @@ import {createRedisForegroundTicketStore} from './foreground-read-tickets.mjs';
 import {createOwnerForegroundRuntime} from './owner-foreground-runtime.mjs';
 import {createDurableOwnerDelivery,createOwnerHandoff,createRedisOwnerHandoffStore} from './owner-data-handoff.mjs';
 
+import {createOwnerDataCallback,createOwnerDataCallbackResponse} from './owner-data-callback.mjs';
+import {createOwnerDataRedeem} from './owner-data-http.mjs';
+
 const prefix='tl-preview:{owner-data-v1}:';
 const callbackUrl='https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback';
 const opaque=/^[A-Za-z0-9_-]{43}$/;
@@ -77,6 +80,14 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
   }
   return {
     findOwnerBinding,
+    async authorizeMobileSession(token,signal){
+      const current=await session(token,signal);
+      if(!current)return false;
+      await market.assertSessionActive(current.b.lease);
+      signal?.throwIfAborted();
+      // Recheck the authority after the market call; it may have been revoked.
+      return (await session(token,signal))?.raw===current.raw;
+    },
     async verifyMobileOwner(token,signal,account){
       const current=await session(token,signal);
       if(!current||current.b.account!==account)return null;
@@ -141,5 +152,18 @@ export function composeDurableVercelOwnerData({enabled=false,market,expectedOrig
   return {server:createOwnerForegroundRuntime({enabled:true,market,store,expectedOrigin,
     verifyMobileOwner:admission.verifyMobileOwner,findOwnerBinding:admission.findOwnerBinding,now:options.now}),
     completeOwnerGrant:admission.completeOwnerGrant,revokeMobileSession:admission.revokeMobileSession,
-    ...(delivery?{delivery}:{})};
+    ...(delivery?{delivery, redeemRequest:createOwnerDataRedeem({enabled:true,delivery,
+      authorizeSession:admission.authorizeMobileSession,now:options.now})}:{})};
+}
+
+// Assemble callback, foreground access and app redemption with one shared
+// owner authority. Callsites still own the protected invitation transport.
+export function composeOwnerDataBrowser({enabled=false,browser,handoffKey,...options}={}){
+  if(!enabled)return composeDurableVercelOwnerData(options);
+  if(!Buffer.isBuffer(handoffKey)||handoffKey.length!==32)throw Error('owner_browser_handoff_config');
+  const flow=createOwnerDataCallback({...browser,now:options.now});
+  const runtime=composeDurableVercelOwnerData({...options,enabled:true,handoffKey,
+    authorizeCallback:flow.authorizeCallback});
+  return {...runtime, issueOwnerRedirect:flow.issue,
+    callbackRequest:createOwnerDataCallbackResponse({enabled:true,flow,delivery:runtime.delivery})};
 }

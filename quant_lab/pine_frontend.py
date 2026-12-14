@@ -83,16 +83,16 @@ INDICATOR_OPTIONS = {"title": str, "shorttitle": str, "overlay": bool,
                      "max_boxes_count": int, "max_lines_count": int, "max_labels_count": int, "dynamic_requests": bool}
 STRATEGY_COMMANDS={"strategy.entry","strategy.order","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"}
 _TRADE_ENTRY_GETTERS={"entry_price":"float","size":"float","entry_bar_index":"int",
-                      "commission":"float","entry_id":"string"}
+                      "commission":"float","entry_id":"string","profit":"float","profit_percent":"float"}
 STRATEGY_GETTER_TYPES={
     **{f"strategy.opentrades.{name}": kind for name,kind in _TRADE_ENTRY_GETTERS.items()},
     **{f"strategy.closedtrades.{name}": kind for name,kind in (
-        _TRADE_ENTRY_GETTERS | {"exit_price":"float","exit_bar_index":"int","profit":"float","exit_id":"string"}
+        _TRADE_ENTRY_GETTERS | {"exit_price":"float","exit_bar_index":"int","exit_id":"string"}
     ).items()},
 }
 STRATEGY_GETTERS=set(STRATEGY_GETTER_TYPES)
 STRATEGY_VALUES={"strategy.wintrades","strategy.losstrades","strategy.eventrades","strategy.position_size","strategy.position_avg_price","strategy.opentrades","strategy.closedtrades",
-                 "strategy.netprofit","strategy.equity","strategy.openprofit","strategy.margin_liquidation_price"}
+                 "strategy.netprofit","strategy.netprofit_percent","strategy.equity","strategy.openprofit","strategy.openprofit_percent","strategy.margin_liquidation_price"}
 STRATEGY_CONSTANTS={"strategy.long":"long","strategy.short":"short","strategy.fixed":"fixed",
                     "strategy.commission.percent":"percent",
                     **{f"strategy.oca.{mode}":f"strategy.oca.{mode}" for mode in ("none","cancel","reduce")}}

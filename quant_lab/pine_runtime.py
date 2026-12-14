@@ -1364,6 +1364,11 @@ class PineRuntime:
                         return trade.entry_id
                     if k=="entry_bar_index":
                         return trade.entry_bar
+                    if k=="profit":
+                        return float(trade.openprofit)
+                    if k=="profit_percent":
+                        value=broker.trade_profit_percent(trade)
+                        return None if value is None else float(value)
                     return float(getattr(trade,k))
                 trade=broker.closed_trade_at(i)
                 if trade is None:
@@ -1374,6 +1379,9 @@ class PineRuntime:
                     return getattr(trade,k)
                 if k=="profit":
                     return float(trade.net_profit)
+                if k=="profit_percent":
+                    value=broker.trade_profit_percent(trade)
+                    return None if value is None else float(value)
                 if k=="commission":
                     return float(trade.entry_fee+trade.exit_fee)
                 if k.endswith("_bar_index"):

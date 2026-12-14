@@ -82,3 +82,9 @@ Preview 35 remains the installed comparison baseline. Stage 36 source does not p
 - Owner callback handoff code: encrypted, short-lived and proof-bound; wrong proof cannot consume a handoff and successful consumption is atomic. Offline integration suite only; no new Production callback, owner grant or broker quotes.
 - Account-scoped cTrader history: bounded exclusive reads over closed SQLite pages, verified locally across restart. Not yet wired as Android Replay or Backtesting authority.
 - Symbol search: provider catalog overlap deduplicated without removing separately sourced symbols. Widget regression; visual, motion and Samsung performance not certified.
+
+### Owner data handoff, live crosshair, and strategy profit metrics
+
+- The disabled-by-default owner data browser composition binds the invited DEMO account, browser OAuth state and native app proof. Its callback can return only the pinned App Link with an opaque ticket fragment; redemption is non-cacheable, checks active authority, and consumes the matching proof once. End-to-end local command-double testing is not protected Vercel or real Redis qualification. Neither production routing nor Android app acceptance was activated.
+- Chart crosshair now retains a verified inspected candle across an overlapping live close or historical prepend; suspect overlap, gaps and unauthenticated Replay do not inherit cursor state. Fourteen local Flutter tests passed; new motion is not qualified on Android.
+- Pine v5/v6 strategy profit and return percentages use the same fee-aware lot ledger with signed position semantics. Thirty-two local broker tests include partial closes and disk-backed Replay restore. No independent TradingView native capture was compared.

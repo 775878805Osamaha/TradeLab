@@ -320,6 +320,27 @@ class PineBroker:
         return ((self._mark - p.price) * p.direction * p.quantity * self.config.point_value
                 - p.entry_fee)
 
+    def trade_profit_percent(self, trade: OpenTradeState | ClosedTrade):
+        """Net P&L per lot, normalized by the corresponding entry notional."""
+        if isinstance(trade, OpenTradeState):
+            pnl, quantity = trade.openprofit, abs(trade.quantity_signed)
+        else:
+            pnl, quantity = trade.net_profit, trade.quantity
+        entry_value = trade.entry_price * quantity * self.config.point_value
+        return self._percent(pnl, entry_value)
+
+    @staticmethod
+    def _percent(amount, denominator):
+        return amount * 100 / denominator if denominator else None
+
+    @property
+    def netprofit_percent(self):
+        return self._percent(self.netprofit, self.config.initial_capital)
+
+    @property
+    def openprofit_percent(self):
+        return self._percent(self.openprofit, self.config.initial_capital + self.netprofit)
+
     @property
     def equity(self):
         return self.config.initial_capital + self.netprofit + self.openprofit

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {randomBytes} from 'node:crypto';
-import {createDurableOwnerAdmission,composeDurableVercelOwnerData} from './durable-owner-admission.mjs';
+import {createHash,randomBytes} from 'node:crypto';
+import {createDurableOwnerAdmission,composeDurableVercelOwnerData,composeOwnerDataBrowser} from './durable-owner-admission.mjs';
 
 test('authenticated callback persists a DEMO binding across instances and logout retires it atomically',async()=>{
   const memory=new Map();let exchange=0,closed=false,time=100000;
@@ -63,4 +63,67 @@ test('disabled composition installs no callback handler and never reads Redis',(
   const stopped=composeDurableVercelOwnerData({fetcher:()=>assert.fail()});
   assert.equal(stopped.completeOwnerGrant,undefined);
   assert.equal(stopped.revokeMobileSession,undefined);
+});
+
+test('owner browser callback across runtimes establishes one DEMO grant and can hand it to the verified app',async()=>{
+  const values=new Map();
+  const now=()=>100000;
+  let exchanged=0;
+  const market={
+    async exchangeAdmittedCode({code,scope,accountId}){
+      assert.equal(code,'provider-code');assert.equal(scope,'accounts');assert.equal(accountId,'42');
+      exchanged++;
+      return {sessionId:'L'.repeat(43),expires:180000};
+    },
+    async assertSessionActive(id){assert.equal(id,'L'.repeat(43));},
+    async revokeSession(){assert.fail('unexpected rollback');},
+    stream(){assert.fail('unexpected stream');},
+    details(){assert.fail('unexpected market metadata');},
+  };
+  const verifier='V'.repeat(43),challenge=createHash('sha256').update(verifier).digest('base64url');
+  const opts={enabled:true,market,now,origin:'https://offline-test.upstash.io',
+    redisToken:'fixture-test-redis-token',mobileKey:randomBytes(32),handoffKey:randomBytes(32),
+    browser:{clientId:'46509_fixture',key:randomBytes(32),async consumeOwnerInvitation(ctx,input){
+      if(ctx.trusted!==true||input.challenge!==challenge||input.invite!=='I'.repeat(43))return null;
+      return {owner:'owner-fixture',account:42,demo:true,permission:'SCOPE_VIEW',challenge,expiresUtcMs:130000};
+    }},
+    async fetcher(_url,req){
+      const [op,k,...args]=JSON.parse(req.body);
+      let result;
+      if(op==='SET'){
+        result=values.has(k)?null:'OK';
+        if(result)values.set(k,args[0]);
+      }else if(op==='GET')result=values.get(k)??null;
+      else if(op==='EVAL'&&args[0]===2&&k.includes('PSETEX')){
+        const [,a,b,r]=args;
+        result=values.has(a)||values.has(b)?0:1;
+        if(result){values.set(a,r);values.set(b,r);}
+      }else if(op==='EVAL'&&args[0]===1&&k.includes('DEL')){
+        const [,id,r]=args;
+        result=values.get(id)===r&&values.delete(id)?1:0;
+      }else assert.fail('unexpected Redis command');
+      return {ok:true,json:async()=>({result})};
+    },
+  };
+  const origin='https://tradelab-ctrader-preview-ro.vercel.app',prefix='/auth/ctrader/preview34';
+  const first=composeOwnerDataBrowser(opts),second=composeOwnerDataBrowser(opts);
+  const redirect=await first.issueOwnerRedirect({trusted:true},{challenge,invite:'I'.repeat(43)});
+  const callback=new URL(origin+prefix+'/callback');
+  callback.searchParams.set('code','provider-code');
+  callback.searchParams.set('state',new URL(redirect.location).searchParams.get('state'));
+  const request=new Request(callback,{headers:{cookie:redirect.setCookie.split(';')[0]}});
+  const delivered=await second.callbackRequest(request);
+  assert.equal(delivered.status,303);
+  assert.equal((await first.callbackRequest(request)).status,404);
+  assert.equal(exchanged,1);
+  const ticket=new URL(delivered.headers.get('location')).hash.slice('#data_ticket='.length);
+  const redeem=new Request(origin+prefix+'/data-redeem',{method:'POST',
+    headers:{'content-type':'application/json'},body:JSON.stringify({ticket,verifier})});
+  const success=await first.redeemRequest(redeem);
+  assert.equal(success.status,200);
+  const json=await success.json();
+  assert.equal(json.permission,'read_only');
+  assert.equal(json.expiresUtcMs,180000);
+  assert.equal(Object.keys(json).length,3);
+  assert.equal(composeOwnerDataBrowser().callbackRequest,undefined);
 });

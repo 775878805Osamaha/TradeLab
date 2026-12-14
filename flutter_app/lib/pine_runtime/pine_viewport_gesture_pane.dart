@@ -454,6 +454,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               widget.seriesIdentity == oldWidget.seriesIdentity
           ? _verifiedHistoryPrepend(oldWidget.candles, nextTimes, plot.width)
           : null;
+      final previousTimes = _axisTimes;
       _axisTimes = nextTimes;
       if (prepended != null && plot != null) {
         _viewport = _viewport.afterVerifiedHistoryPrepend(
@@ -468,7 +469,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             _multitouch || _drawingEditStart != null) {
           _interruptInput(notify: false);
         }
-        _inspection.value = null;
+        _remapInspection(previousTimes, oldIndexToNewIndex: prepended);
       } else if (shift == null) {
         // Replay cursor changes, gaps, and context replacements still reset.
         _reset();
@@ -482,10 +483,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           newCount: newCount,
           newIndex: oldCount - 1 - shift,
         );
-        // An in-progress gesture or index-based inspection cannot continue
-        // against a replaced ordinal window. Keep zoom and manual price scale.
+        // An in-progress gesture cannot continue against a replaced ordinal
+        // window. A completed inspection can follow its confirmed candle.
         _interruptInput(notify: false);
-        _inspection.value = null;
+        _remapInspection(previousTimes, oldIndexToNewIndex: -shift);
         _pending = null;
         _pendingSecond = null;
       }
@@ -499,6 +500,23 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         }
       }
     }
+  }
+
+  void _remapInspection(List<int> previousTimes,
+      {required int oldIndexToNewIndex}) {
+    final inspection = _inspection.value;
+    if (inspection == null) return;
+    final previousIndex = inspection.index;
+    final nextIndex = previousIndex + oldIndexToNewIndex;
+    // Never reassign a crosshair to the adjacent candle if its original
+    // inspected open rolled out of the verified overlap.
+    _inspection.value = previousIndex >= 0 &&
+            previousIndex < previousTimes.length &&
+            nextIndex >= 0 &&
+            nextIndex < _axisTimes.length &&
+            previousTimes[previousIndex] == _axisTimes[nextIndex]
+        ? (index: nextIndex, price: inspection.price)
+        : null;
   }
 
   int? _verifiedHistoryPrepend(
