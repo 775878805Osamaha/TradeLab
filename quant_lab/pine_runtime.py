@@ -1650,6 +1650,14 @@ class PineRuntime:
                 if type(raw) is not str or not __import__("re").fullmatch(r"[A-Za-z0-9_.-]+:[A-Za-z0-9_./!-]+",raw):
                     raise t.error("ticker transformation requires a known standard symbol identifier")
                 return raw if name=="ticker.standard" else PineTicker(raw,"heikinashi")
+            elif name in {"math.todegrees","math.toradians"}:
+                a=v[0]
+                if a is None:
+                    return None
+                if not number(a):
+                    raise t.error("angle conversion requires numeric input")
+                result=(math.degrees if name=="math.todegrees" else math.radians)(a)
+                return result if math.isfinite(result) else None
             elif name in {"math.floor","math.ceil"}:
                 a=v[0]
                 if a is None:
@@ -1832,7 +1840,7 @@ class PineRuntime:
                     return e.value
                 if e.value in {"line.new","box.new","label.new","table.new"}:
                     return e.value.split(".")[0]
-                if e.value in {"str.tonumber","color.r","color.g","color.b","color.t","math.abs","math.round_to_mintick"}:
+                if e.value in {"str.tonumber","color.r","color.g","color.b","color.t","math.abs","math.round_to_mintick","math.todegrees","math.toradians"}:
                     return "float"
                 if e.value in {"str.length","str.pos","time","time_close","math.floor","math.ceil","ta.barssince"}:
                     return "int"

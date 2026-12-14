@@ -39,10 +39,15 @@ export function createOwnerHistoryService({authorizeOwner,bindingKey,market,jour
       signal?.throwIfAborted();
       const run=journal.start(scope,from,to);
       if(run.cursor===null)return {status:run.status,cursor:null};
-      const page=await market.historyPage(lease,{symbol,period,from,to:run.cursor},signal);
+      const page=await market.historyPage(lease,{symbol,period,from:run.workStart??from,to:run.cursor},signal);
       signal?.throwIfAborted();
       await market.assertSessionActive(lease);
       return journal.commit(scope,run.cursor,page);
+    },
+    async gaps(context,binding,{symbol,period,from,to,limit}){
+      const {owner,lease,account}=await admitted(context,binding);
+      await market.assertSessionActive(lease);
+      return journal.gaps({owner,account,symbol,period},{from,to,limit});
     },
     async readClosed(context,binding,{symbol,period,from,to,limit}){
       const {owner,lease,account}=await admitted(context,binding);
