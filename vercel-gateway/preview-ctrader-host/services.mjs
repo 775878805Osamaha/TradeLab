@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 
-const redisNamespace = /^tradelab\.integratedpreview\.ctrader\.(?:flow|code|handoff)$/;
+const redisNamespace = /^tradelab\.integratedpreview\.ctrader\.(?:flow|code|handoff|owner_invite)$/;
 const noncePattern = /^[A-Za-z0-9_-]{43}$/;
 const accountListOperation = 2149; // Open API GetAccountListByAccessTokenReq
 const viewScope = value => value === 0 || value === '0' || value === 'SCOPE_VIEW';
@@ -14,7 +14,7 @@ export function redisClaimOnce({origin, token, fetcher = fetch, now = Date.now})
   return async (namespace,nonce,expires) => {
     const remaining = expires - now();
     if (!redisNamespace.test(namespace) || !noncePattern.test(nonce) ||
-        !Number.isSafeInteger(remaining) || remaining <= 0 || remaining > 600000) return false;
+        !Number.isSafeInteger(remaining) || remaining <= 0 || remaining > (namespace === 'tradelab.integratedpreview.ctrader.owner_invite' ? 2700000 : 600000)) return false;
     // Durable atomic test-and-set with TTL, not GET followed by SET. Store only
     // a digest of the namespace + nonce, never a ticket or user credential.
     const key = 'tl-preview:' + createHash('sha256').update(namespace+'\0'+nonce).digest('hex');
