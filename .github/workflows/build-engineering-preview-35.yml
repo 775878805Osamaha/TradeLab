@@ -21,29 +21,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 8
           persist-credentials: false
       - name: Verify owner-approved source and wait for its four CI gates
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD^)" = "$APPROVED_SOURCE"
-          test "$(git diff-tree --no-commit-id --name-only -r HEAD)" = '.github/workflows/build-engineering-preview-35.yml'
-          for run in 49361379771 49361379875 49361379775 49361379774; do
+          git merge-base --is-ancestor "$APPROVED_SOURCE" HEAD
+          test "$(git diff --name-only "$APPROVED_SOURCE" HEAD)" = '.github/workflows/build-engineering-preview-35.yml'
+          for workflow in 447191437 412056414 441352135 411324818; do
             success=false
             for attempt in {1..60}; do
-              data="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run")"
-              jq -e --arg sha "$APPROVED_SOURCE" '.head_sha == $sha and .event == "pull_request"' <<<"$data" >/dev/null
-              if [[ "$(jq -r '.status' <<<"$data")" == completed ]]; then
-                jq -e '.conclusion == "success"' <<<"$data" >/dev/null
+              data="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&event=pull_request&per_page=10")"
+              run="$(jq -c --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .event == "pull_request")][0] // {}' <<<"$data")"
+              if [[ "$(jq -r '.status' <<<"$run")" == completed ]]; then
+                jq -e '.conclusion == "success"' <<<"$run" >/dev/null
                 success=true
                 break
               fi
               sleep 15
             done
             test "$success" = true
-            printf 'Verified successful source CI run: %s\n' "$run"
+            printf 'Verified successful CI run on the identical application source: %s\n' "$(jq -r '.id' <<<"$run")"
           done
           git checkout --detach "$APPROVED_SOURCE"
           test "$(git rev-parse HEAD)" = "$APPROVED_SOURCE"
