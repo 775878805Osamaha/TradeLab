@@ -1,0 +1,120 @@
+import {createCipheriv,createDecipheriv,randomBytes} from 'node:crypto';
+const idOk=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{43}$/.test(s);
+const nonce=()=>randomBytes(32).toString('base64url');
+const failure=code=>{throw new Error(code)};
+const token=s=>typeof s==='string'&&s.length>0&&s.length<=2048&&/^[!-~]+$/.test(s);
+const scope=s=>s===0||s==='0'||s==='SCOPE_VIEW';
+const rawAccount=s=>typeof s==='string'&&/^[1-9][0-9]{0,15}$/.test(s)&&Number.isSafeInteger(Number(s));
+
+export async function requestRefresh({clientId,clientSecret,refresh,fetcher=fetch,now=Date.now}) {
+  if(!token(clientId)||!token(clientSecret)||!token(refresh))failure('refresh_config');
+  const url=new URL('https://openapi.ctrader.com/apps/token');
+  url.search=new URLSearchParams({grant_type:'refresh_token',refresh_token:refresh,client_id:clientId,client_secret:clientSecret});
+  try {
+    const res=await fetcher(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6500),
+      headers:{Accept:'application/json'}});
+    if(!res.ok)failure('refresh_failed');
+    const msg=await res.json(), seconds=Number(msg.expiresIn);
+    if(msg.errorCode||!token(msg.accessToken)||!token(msg.refreshToken)||!Number.isSafeInteger(seconds)||
+       seconds<=0||seconds>90*86400)failure('refresh_failed');
+    return {access:msg.accessToken,refresh:msg.refreshToken,until:now()+seconds*1000};
+  } catch { failure('refresh_failed'); }
+}
+
+// Redis only sees authenticated ciphertext. A refresh reservation overwrites the old
+// token before contacting the provider; an ambiguous/crashed exchange is never retried.
+export function createReadLeaseVault({key,store,attest,refresh,now=Date.now,lifeMs=30*86400000,refreshEarlyMs=60000}){
+  if(!Buffer.isBuffer(key)||key.length!==32||!Number.isSafeInteger(lifeMs)||lifeMs<1000||
+     lifeMs>30*86400000||!Number.isSafeInteger(refreshEarlyMs)||refreshEarlyMs<0)failure('vault_config');
+  const secret=Buffer.from(key);
+  const aad=id=>Buffer.from('tradelab.ctrader.demo.view.v1\0'+id);
+  function seal(id,msg){
+    const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',secret,iv);
+    c.setAAD(aad(id));
+    const ct=Buffer.concat([c.update(JSON.stringify(msg),'utf8'),c.final()]);
+    return Buffer.concat([iv,c.getAuthTag(),ct]).toString('base64url');
+  }
+  function open(id,blob){
+    try {
+      if(typeof blob!=='string'||blob.length>9000)failure('vault_corrupt');
+      const x=Buffer.from(blob,'base64url');if(x.length<29||x.toString('base64url')!==blob)failure('vault_corrupt');
+      const d=createDecipheriv('aes-256-gcm',secret,x.subarray(0,12));
+      d.setAAD(aad(id));d.setAuthTag(x.subarray(12,28));
+      return JSON.parse(Buffer.concat([d.update(x.subarray(28)),d.final()]).toString('utf8'));
+    } catch { failure('vault_corrupt'); }
+  }
+  function validate(grant){
+    if(!grant||!token(grant.access)||!token(grant.refresh)||!Number.isSafeInteger(grant.until)||
+       grant.until<=now()||grant.until>now()+90*86400000)failure('invalid_grant');
+    return {access:grant.access,refresh:grant.refresh,until:grant.until};
+  }
+  async function verify(grant,accountId){
+    const a=await attest(grant.access);
+    if(!a||!scope(a.permissionScope)||!Array.isArray(a.accounts)||a.accounts.length<1||
+       a.accounts.length>32||a.accounts.some(x=>x?.isLive!==false||!rawAccount(x?.accountId))||
+       !a.accounts.some(x=>x.accountId===accountId))failure('view_only_not_attested');
+  }
+  async function admit({grant,accountId}){
+    if(!rawAccount(accountId))failure('invalid_account');
+    const g=validate(grant);await verify(g,accountId);validate(g);
+    const id=nonce(),ends=now()+lifeMs;
+    if(!await store.compareAndSet(id,null,seal(id,{kind:'ready',accountId,ends,...g}),ends))failure('store_conflict');
+    return {sessionId:id,expires:ends};
+  }
+  async function use(id,op){
+    if(!idOk(id)||typeof op!=='function')failure('invalid_session');
+    const old=await store.read(id);if(old==null)failure('session_missing');
+    const saved=open(id,old);
+    if(saved.kind!=='ready'||!rawAccount(saved.accountId)||!Number.isSafeInteger(saved.ends)||saved.ends<=now())
+      failure('reauthorization_required');
+    if(saved.until-now()>refreshEarlyMs) return op({access:saved.access,accountId:saved.accountId});
+    const pending=seal(id,{kind:'refreshing',ends:saved.ends,rotation:nonce()});
+    if(!await store.compareAndSet(id,old,pending,saved.ends))failure('retry_session_read');
+    let refreshed;
+    try {
+      refreshed=validate(await refresh(saved.refresh));
+      if(refreshed.refresh===saved.refresh)failure('refresh_not_rotated');
+      await verify(refreshed,saved.accountId);validate(refreshed);
+      if(saved.ends<=now())failure('reauthorization_required');
+      const fresh=seal(id,{kind:'ready',accountId:saved.accountId,ends:saved.ends,...refreshed});
+      if(!await store.compareAndSet(id,pending,fresh,saved.ends))failure('session_retired');
+    } catch {
+      // Do not delete or restore another process's data, even on provider timeout.
+      if(saved.ends>now())try {await store.compareAndSet(id,pending,seal(id,{kind:'revoked',ends:saved.ends}),saved.ends);}catch{}
+      failure('reauthorization_required');
+    }
+    return op({access:refreshed.access,accountId:saved.accountId});
+  }
+  return {admit,use};
+}
+
+const casLua="local v=redis.call('GET',KEYS[1]); if ARGV[1]=='absent' then if v then return 0 end elseif v~=ARGV[2] then return 0 end; redis.call('SET',KEYS[1],ARGV[3],'PX',ARGV[4]); return 1";
+export function createRedisVaultStore({origin,token:bearer,fetcher=fetch,now=Date.now}) {
+  const u=new URL(origin);
+  if(u.origin!==origin||u.protocol!=='https:'||!/^[a-z0-9-]+\.upstash\.io$/.test(u.hostname)||
+     !token(bearer)||bearer.length<16)failure('vault_store_config');
+  const k=id=>idOk(id)?'tl-preview:demo-view-vault:'+id:failure('invalid_session');
+  async function cmd(command){
+    try{
+      const res=await fetcher(origin,{method:'POST',redirect:'error',cache:'no-store',
+        headers:{Authorization:'Bearer '+bearer,'Content-Type':'application/json'},
+        body:JSON.stringify(command),signal:AbortSignal.timeout(3000)});
+      if(!res.ok)failure('vault_store_unavailable');
+      const body=await res.json();
+      if(body?.error||!Object.hasOwn(body,'result'))failure('vault_store_unavailable');
+      return body.result;
+    }catch{failure('vault_store_unavailable');}
+  }
+  return {
+    async read(id){const r=await cmd(['GET',k(id)]);if(r!==null&&typeof r!=='string')failure('vault_store_unavailable');return r;},
+    async compareAndSet(id,expected,newBlob,expires){
+      const ttl=expires-now();
+      if(!Number.isSafeInteger(ttl)||ttl<=0||ttl>30*86400000||
+         (expected!==null&&(typeof expected!=='string'||expected.length>9000))||
+         typeof newBlob!=='string'||newBlob.length>9000)failure('vault_store_write');
+      const r=await cmd(['EVAL',casLua,'1',k(id),expected===null?'absent':'present',expected??'',newBlob,String(ttl)]);
+      if(r!==0&&r!==1)failure('vault_store_unavailable');
+      return r===1;
+    },
+  };
+}
