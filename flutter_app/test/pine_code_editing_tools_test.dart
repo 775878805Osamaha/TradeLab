@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_code_editor.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
 
 TextEditingValue value(String text, int caret) => TextEditingValue(
   text: text,
@@ -71,6 +72,32 @@ void main() {
     expect(c.matchingBracket()?.start, c.text.length - 1);
     c.value = c.value.copyWith(composing: const TextRange(start: 8, end: 10));
     expect(c.matchingBracket(), isNull);
+  });
+
+  testWidgets('diagnostic details exposes the whole message without editing', (
+    tester,
+  ) async {
+    final source = PineSourceController(text: 'plot(close)');
+    const message = 'Cannot compile the current draft. Review the full error.';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PineCodeEditor(
+            controller: source,
+            diagnostic: const PineDiagnostic('compile', message),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('pine-diagnostic-details')));
+    await tester.pumpAndSettle();
+    final details = find.byWidgetPredicate(
+      (widget) => widget is SelectableText && widget.data == message,
+    );
+    expect(details, findsOneWidget);
+    expect(source.text, 'plot(close)');
+    await tester.pumpWidget(const SizedBox());
+    source.dispose();
   });
 
   testWidgets('matching bracket navigates without editing the draft', (

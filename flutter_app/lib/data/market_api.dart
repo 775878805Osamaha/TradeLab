@@ -26,14 +26,31 @@ class MarketApi {
 
   void close() => _client.close();
 
-  Future<Map<String, dynamic>> _json(Uri url, {String? token, Object? body}) async {
+  Future<Map<String, dynamic>> _json(Uri url, {String? token, Object? body, bool Function()? retryReadIf}) async {
     final headers = <String, String>{'Accept': 'application/json'};
     if (token != null) headers['Authorization'] = 'Bearer $token';
     if (body != null) headers['Content-Type'] = 'application/json';
+    Future<http.Response> get() =>
+        _client.get(url, headers: headers).timeout(const Duration(seconds: 22));
+    Future<http.Response> read() async {
+      final elapsed = Stopwatch()..start();
+      try {
+        return await get();
+      } on http.ClientException {
+        // A single retry only for an early transport failure on an opted-in
+        // read. Never retry a timeout, HTTP response, or OAuth mutation.
+        if (retryReadIf == null ||
+            elapsed.elapsed >= const Duration(seconds: 2) ||
+            !retryReadIf()) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 180));
+        if (!retryReadIf()) rethrow;
+        return get();
+      }
+    }
     final http.Response response;
     try {
       response = body == null
-          ? await _client.get(url, headers: headers).timeout(const Duration(seconds: 22))
+          ? await read()
           : await _client.post(url, headers: headers, body: jsonEncode(body))
               .timeout(const Duration(seconds: 22));
     } catch (_) {
@@ -227,6 +244,7 @@ class MarketApi {
     int? fromTimestampMs,
     int maxBars = 900,
     bool olderPage = false,
+    bool Function()? retryReadIf,
   }) async {
     if (maxBars < 1 ||
         maxBars > (olderPage ? 128 : 900) ||
@@ -242,6 +260,9 @@ class MarketApi {
     };
     final id = await symbolId(token: token, accountId: accountId,
         symbol: symbol);
+    if (retryReadIf != null && !retryReadIf()) {
+      throw const MarketDataException('تم إلغاء طلب شموع cTrader.');
+    }
     final requestedEnd = before.toUtc().millisecondsSinceEpoch;
     final frame = ctraderCandleLookback(timeframe);
     // Intraday time frames have exact minute boundaries. Historical
@@ -267,7 +288,7 @@ class MarketApi {
       'accountId': accountId, 'symbolId': '$id', 'period': period,
       'from': '$startMs', 'to': '$endMs', 'count': '$maxBars',
       if (olderPage) 'page': 'older',
-    }), token: token);
+    }), token: token, retryReadIf: retryReadIf);
     if (data['source'] != 'ctrader' || data['period'] != period ||
         '${data['symbolId']}' != '$id' ||
         '${data['accountId']}' != accountId) {

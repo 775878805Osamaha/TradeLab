@@ -9,6 +9,48 @@ import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('closed-page transport recovery repeats exact cursor once if still current',
+      () async {
+    final cutoff = DateTime.utc(2025, 1, 1, 12);
+    for (final retired in [false, true]) {
+      var current = true;
+      final pages = <Uri>[];
+      final api = MarketApi(client: MockClient((request) async {
+        if (request.url.path == '/v1/symbols') {
+          return http.Response(jsonEncode({
+            'accountId': '7',
+            'symbols': [{'symbolName': 'XAUUSD', 'symbolId': 42}],
+          }), 200);
+        }
+        pages.add(request.url);
+        if (pages.length == 1) {
+          if (retired) current = false;
+          throw http.ClientException('connection dropped');
+        }
+        return http.Response(jsonEncode({
+          'accountId': '7', 'source': 'ctrader', 'symbolId': '42', 'period': 'M5',
+          'hasMore': false, 'queryMode': 'count_back',
+          'candles': [{
+            'timestamp': cutoff.millisecondsSinceEpoch - 600000,
+            'open': 2200, 'high': 2204, 'low': 2199, 'close': 2203, 'volume': 13,
+          }],
+        }), 200);
+      }));
+      addTearDown(api.close);
+      final page = api.ctraderCandles(token: 'fixture', accountId: '7',
+          symbol: 'XAUUSD', timeframe: '5m', before: cutoff,
+          olderPage: true, maxBars: 128, retryReadIf: () => current);
+      if (retired) {
+        await expectLater(page, throwsA(isA<MarketDataException>()));
+        expect(pages, hasLength(1));
+      } else {
+        expect(await page, hasLength(1));
+        expect(pages, hasLength(2));
+        expect(pages.last, pages.first);
+      }
+    }
+  });
+
   test('captured XAUUSD M3 reference remains exact in a simulated cTrader chart and CSV',
       () async {
     final fixture = jsonDecode(File(

@@ -455,6 +455,7 @@ final class Preview34CTrader extends ChangeNotifier {
             : DateTime.fromMillisecondsSinceEpoch(beforeUtcMs - 1, isUtc: true),
         maxBars: beforeUtcMs == null ? 900 : preview34HistoryPageSize,
         olderPage: beforeUtcMs != null,
+        retryReadIf: () => _current(stamp) && canRead,
       );
     } on MarketDataException catch (error) {
       if (error.sessionExpired && _current(stamp)) disconnect();
@@ -486,4 +487,3 @@ final class Preview34CTrader extends ChangeNotifier {
     super.dispose();
   }
 }
-

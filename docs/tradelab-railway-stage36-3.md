@@ -1,4 +1,5 @@
 # Stage 36.3: Railway hosting decision and acceptance
+> Superseded: the owner stopped the Railway option. Do not provision or deploy via this historical proposal. See the Vercel foreground design.
 ## Isolate costs before provisioning
 The connected account exposes one personal workspace and one existing unrelated OMEX project. The connector does not expose the subscription or remaining credit. A billing screenshot with payment details hidden, or a verified dashboard session, is required to certify account eligibility. Do not infer a Trial plan from the project name.
 

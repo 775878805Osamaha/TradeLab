@@ -54,3 +54,6 @@ Preview 35 remains the installed comparison baseline. Stage 36 source does not p
 - Indicator legend: each series uses its painter's color and distinct label; a narrow-layout test was added. No claim about TradingView chart pixels or indicator numerical equivalence.
 - Pine matrix reshape and submatrix: local runtime and collection tests, without independent provider/Android qualification.
 - Deep Replay: malformed page size rejects before disk reads and streamed iterators close on rejected outcomes. Prior limits, 638 anchors and 4170 transition reference remain unchanged; no new Samsung benchmark.
+
+### Existing-infrastructure follow-up
+- Close-only cTrader recovery and Pine diagnostics are functional candidates. WebSocket/HTTP recovery was exercised with controlled market fixtures on localhost, not on Vercel or Samsung. No new parity evidence on Android.
