@@ -70,3 +70,21 @@ Local transport tests run the generated packages and check original path/query,
 separate unchanged asset association, cookie/redirect propagation, fallback,
 disabled mode and rejection of wrong hosts and unmounted routes. These tests
 use fixtures, not the deployed Vercel/Redis environment or Samsung App Links.
+
+The operator-only `node scripts/qualify-owner-redis.mjs` preflight is not included
+in any deployed function. It requires the existing protected Production
+execution environment to inject its KV REST settings, plus the per-execution
+`PREVIEW_CTRADER_RUN_OWNER_REDIS_QA=true` opt-in. It exercises two independent
+service instances and the real Redis commands with random, expiring fixture
+identities. It makes zero broker requests. It checks one-use invitation,
+callback and app handoff, wrong proofs, read-only receipt, cross-worker revocation,
+and emits no session, credential, account, endpoint or secret. It does not
+change the Production alias or certify Spotware/Android redirects.
+
+Local verification: both preflight tests passed with an actual Redis 7.2.17
+binary on loopback, including concurrent Lua compare/delete, encrypted vault
+read and revocation; only the expired-by-TTL replay guard and revoked vault
+record can remain. SHA-256 of the upstream source archive:
+`07c679c013fd82513299733bddf91999bbbc830351ec9ea985a533b09a595d76`.
+The loopback adapter is not the deployed Upstash HTTP service. The latter
+remains unverified for this owner-data path.
