@@ -427,6 +427,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final timesChanged =
         !listEquals(oldWidget.revealedOpenUtcMs, widget.revealedOpenUtcMs) ||
             oldWidget.candles.length != widget.candles.length;
+    // A stable plot callback may read the latest candle frame through its
+    // owner. Equal bounds/viewport are not proof that the plot is unchanged.
+    // Retain the cached child for inspection-only changes, not new series data.
+    if (timesChanged ||
+        !identical(oldWidget.candles, widget.candles) ||
+        oldWidget.seriesIdentity != widget.seriesIdentity) {
+      _plotKey = null;
+      _cachedPlot = null;
+    }
     if (timesChanged) {
       final nextTimes = PineWitnessTimeAxis.validated(
         widget.revealedOpenUtcMs,

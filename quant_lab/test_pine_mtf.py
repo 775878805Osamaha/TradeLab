@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 from pine_mtf import FixedTimeframeFeed, TimedValue
 
@@ -60,6 +61,31 @@ class PineMTFTest(unittest.TestCase):
         self.assertEqual(source.security(120, 15, lookahead="on", offset=1), 5)
         self.assertIsNone(source.security(120, 15, lookahead="on", offset=1, gaps="on"))
 
+    def test_lower_expression_fields_match_closed_prefix(self):
+        data = [(0, 10), (5, 20), (10, 30), (30, 40), (55, 999)]
+        source = feed(5, [(t, SimpleNamespace(close=v)) for t, v in data])
+        self.assertEqual(source.security(0, 20, field="close"), 30)
+        self.assertEqual(source.security(20, 20, lookahead="on", offset=1,
+                                         field="close"), 30)
+        self.assertEqual(source.security(40, 20, lookahead="on",
+                                         field="bar_index"), 4)
+        for start in (0, 20, 40):
+            prefix = feed(5, [(v.open_ms, v.value) for v in source.samples
+                              if v.open_ms + 5 <= start + 20])
+            for field in ("close", "bar_index"):
+                for lookahead in ("on", "off"):
+                    self.assertEqual(source.security(start, 20, field=field,
+                                                     lookahead=lookahead),
+                                     prefix.security(start, 20, field=field,
+                                                     lookahead=lookahead))
+
+    def test_lower_intrabar_offsets_reject_future_or_invalid_types(self):
+        source = feed(5, [(0, 10), (5, 20), (20, 999)])
+        self.assertEqual(source.lower_tf(0, 20, offset=1), (None, 10))
+        for offset in (-1, True, 0.5):
+            with self.assertRaisesRegex(ValueError, "invalid lower_tf offset"):
+                source.lower_tf(0, 20, offset=offset)
+
     def test_validation(self):
         for values in ([(0, 1), (0, 2)], [(60, 1), (0, 2)], [(61, 1)], [(False, 1)]):
             with self.assertRaises(ValueError):
@@ -76,3 +102,4 @@ class PineMTFTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+

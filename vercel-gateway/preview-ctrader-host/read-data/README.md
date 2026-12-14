@@ -16,3 +16,21 @@ Evidence: targeted Node suite passed 13 cases on real SQLite files, including a 
 Disjoint requests queue only their own intervals; overlap is subtracted against registered work windows. Empty, calendar-unknown, and not-yet-closed windows persist exponential backoff and stop for review after five attempts. Other eligible windows continue.
 The owner service closes a SQLite lease fence before broker-store cleanup. History append checks that same fence **inside BEGIN IMMEDIATE**, not via an external last-minute check. A second process revoking after preflight but before commit is covered by a regression test. Production volume opening fails on Vercel, volatile/unmounted paths, or a mismatched deployment marker and requires a lease at commit. Actual provider restart qualification still needs a dedicated mounted volume.
 A bounded owner quote read uses the existing read-only spot subscription. It rejects stale/invalid/mis-scoped ticks, normalizes Bid/Ask/Spread and detaches on completion or timeout. That is not a qualified continuous stream, reconnect/backfill strategy or production observation.
+
+## Stage 36.2: private composition and hosted restart acceptance
+The certificate-only Vercel route delegates to `createPreviewCTraderHandler({enabled:false})` in `../vercel/readonly.mjs`; the diagnostic readiness route delegates to the same handler. A successful App Links response does not activate this route. Do not toggle it or route public requests into the worker.
+
+`openPrivateReadRuntime` composes verified volume admission, SQLite's lease fence, the encrypted DEMO market adapter, and owner checks. The caller must supply independently verified owner and callback admission, and the existing Redis atomic claim adapter for the separate `data_code` namespace. Do not create request-derived owner identities or skip state verification. No public route or actual callback has been wired by importing this composition.
+
+Qualification image only, with no OAuth credentials, public port or trading code:
+```sh
+docker build -f preview-ctrader-host/read-data/Dockerfile.qualification -t tradelab-volume-proof .
+# From vercel-gateway. Mount the SAME qualified volume at /mnt/history.
+# Its private .tradelab-history-volume marker must already exist.
+# Run the image on that mount with args 'write', then restart/recreate the instance
+# and run it again with args 'verify'. Use the same randomly generated
+# TL_HISTORY_RESTART_CHALLENGE (32–96 base64url characters) for both.
+# TL_HISTORY_VOLUME=/mnt/history and TL_HISTORY_MARKER matching the mounted identity.
+# The mount and marker must be readable/writable by the image user (UID 1000).
+```
+Keep the provider volume ID and both redacted result receipts. The test checks SQLite durability across distinct processes locally; it is not evidence for a hosted restart. A private persistent service, actual restart, owner gateway routing and broker authorization remain separate operational steps.

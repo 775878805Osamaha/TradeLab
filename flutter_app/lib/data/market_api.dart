@@ -140,8 +140,12 @@ class MarketApi {
     }).toList(growable: false);
   }
 
-  Future<int> symbolId({required String token, required String accountId,
-    required String symbol}) async {
+  /// Actual broker catalog, isolated by OAuth token and selected account.
+  /// Keys are canonical provider codes; suffixes are never guessed or removed.
+  Future<Map<String, int>> ctraderSymbolCatalog({
+    required String token,
+    required String accountId,
+  }) async {
     if (_symbolListToken != token) {
       _symbolLists.clear();
       _symbolListToken = token;
@@ -149,13 +153,20 @@ class MarketApi {
     final pending = _symbolLists.putIfAbsent(accountId,
         () => _fetchSymbolList(token: token, accountId: accountId));
     try {
-      final id = (await pending)[_normalizeCTraderSymbol(symbol)];
-      if (id != null) return id;
+      return await pending;
     } catch (_) {
-      // A rejected request must be retryable on the next deliberate refresh.
-      if (identical(_symbolLists[accountId], pending)) _symbolLists.remove(accountId);
+      if (identical(_symbolLists[accountId], pending)) {
+        _symbolLists.remove(accountId);
+      }
       rethrow;
     }
+  }
+
+  Future<int> symbolId({required String token, required String accountId,
+    required String symbol}) async {
+    final catalog = await ctraderSymbolCatalog(token: token, accountId: accountId);
+    final id = catalog[_normalizeCTraderSymbol(symbol)];
+    if (id != null) return id;
     throw MarketDataException('رمز $symbol غير متاح لدى وسيط حساب cTrader المحدد.');
   }
 
@@ -187,7 +198,7 @@ class MarketApi {
       }
       ids[name] = id;
     }
-    return ids;
+    return Map.unmodifiable(ids);
   }
 
   /// cTrader Trendbars are broker OHLC, not Range candles or synthetic

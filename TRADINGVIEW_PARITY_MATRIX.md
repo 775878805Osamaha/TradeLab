@@ -36,3 +36,15 @@ Strategy Tester now receives non-final processed-row acknowledgements from the a
 | Pine numeric arrays | Not applicable | Added five namespace/method reductions and v5/v6 local execution coverage | Not applicable | Local fixtures only; no independent TradingView verification | Not measured |
 
 Preview 35 remains the installed comparison baseline. Stage 36 source does not produce or approve a new APK. The registered broker preview uses a different package and certificate than Preview 35; supplying the Dart origin to the old package cannot qualify it. Private durable hosting, Production authorization, real broker data and Samsung acceptance remain separate gates.
+
+### Stage 36.2: independent qualification obligations
+
+| Surface | Visual | Functional | Motion | Numerical | Android performance |
+|---|---|---|---|---|---|
+| Watchlist filters | No matched capture | Content-sized controls | Device traces missing | N/A | Not measured |
+| Settings header | No matched capture | Header and actions persist during scroll | Device traces missing | N/A | Not measured |
+| Shared compact panels | No matched capture | Pinned title/close; body scroll regression | Device traces missing | N/A | Not measured |
+| Fixed-scale chart updates | No matched capture | New OHLCV/time frame invalidates cached pixels | No gesture parity claim | No new TradingView comparison | Not measured |
+| cTrader symbol catalog | No matched capture | Account-scoped provider IDs with retired-session fencing; production off | N/A | No live broker data acquired | Not measured |
+| Pine lower-timeframe reads | N/A | Scalar field extraction and future-offset rejection | N/A | Sparse archive closed-prefix comparison; external reference not captured | Not measured |
+| Pine Editor / Strategy Tester / Replay / remaining drawing and indicator tools | Not qualified | No completeness claim | Not qualified | Not qualified | Not measured |

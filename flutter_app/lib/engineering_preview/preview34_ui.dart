@@ -21,22 +21,22 @@ class PreviewPalette {
       forBrightness(Theme.of(context).brightness);
   static PreviewPalette forBrightness(Brightness brightness) =>
       brightness == Brightness.dark
-          ? const PreviewPalette(
-              Color(0xff0e0f12),
-              Color(0xff191b21),
-              Color(0xff2a2e39),
-              Color(0xfff0f3fa),
-              Color(0xffa0a7b4),
-              Color(0xff82a8ff),
-            )
-          : const PreviewPalette(
-              Color(0xffffffff),
-              Color(0xfff0f3fa),
-              Color(0xffe0e3eb),
-              Color(0xff131722),
-              Color(0xff5d6676),
-              Color(0xff2456d8),
-            );
+      ? const PreviewPalette(
+          Color(0xff0e0f12),
+          Color(0xff191b21),
+          Color(0xff2a2e39),
+          Color(0xfff0f3fa),
+          Color(0xffa0a7b4),
+          Color(0xff82a8ff),
+        )
+      : const PreviewPalette(
+          Color(0xffffffff),
+          Color(0xfff0f3fa),
+          Color(0xffe0e3eb),
+          Color(0xff131722),
+          Color(0xff5d6676),
+          Color(0xff2456d8),
+        );
 }
 
 ThemeData preview34Theme(
@@ -45,21 +45,22 @@ ThemeData preview34Theme(
   List<String>? fontFamilyFallback,
 }) {
   final p = PreviewPalette.forBrightness(brightness);
-  final scheme = ColorScheme.fromSeed(
-    seedColor: p.accent,
-    brightness: brightness,
-  ).copyWith(
-    primary: p.accent,
-    surface: p.surface,
-    onSurface: p.ink,
-    onSurfaceVariant: p.muted,
-    outline: p.line,
-    outlineVariant: p.line,
-    surfaceContainer: p.surface,
-    surfaceContainerLow: p.surface,
-    surfaceContainerHigh: p.layer,
-    surfaceContainerHighest: p.layer,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: p.accent,
+        brightness: brightness,
+      ).copyWith(
+        primary: p.accent,
+        surface: p.surface,
+        onSurface: p.ink,
+        onSurfaceVariant: p.muted,
+        outline: p.line,
+        outlineVariant: p.line,
+        surfaceContainer: p.surface,
+        surfaceContainerLow: p.surface,
+        surfaceContainerHigh: p.layer,
+        surfaceContainerHighest: p.layer,
+      );
   return ThemeData(
     brightness: brightness,
     colorScheme: scheme,
@@ -251,20 +252,20 @@ class PreviewSectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 4),
-        child: Semantics(
-          header: true,
-          child: Text(
-            title,
-            style: TextStyle(
-              color: PreviewPalette.of(context).muted,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              height: 1.25,
-            ),
-          ),
+    padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 4),
+    child: Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: TextStyle(
+          color: PreviewPalette.of(context).muted,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          height: 1.25,
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Retains EditableText's IME, autofill and selection. Only the field chrome
@@ -352,8 +353,8 @@ class _PreviewActionState extends State<PreviewAction> {
     final ink = !enabled
         ? colors.muted
         : active
-            ? colors.accent
-            : colors.ink;
+        ? colors.accent
+        : colors.ink;
     final symbol = widget.icon == null
         ? null
         : PreviewGlyph(widget.icon!, color: ink, size: widget.iconSize);
@@ -362,7 +363,8 @@ class _PreviewActionState extends State<PreviewAction> {
             widget.visibleLabel ?? widget.label,
             maxLines: widget.labelLines ?? (widget.stacked ? 2 : 1),
             overflow: TextOverflow.ellipsis,
-            textAlign: widget.labelAlignment ??
+            textAlign:
+                widget.labelAlignment ??
                 (widget.stacked ? TextAlign.center : TextAlign.start),
             style: TextStyle(
               color: ink,
@@ -545,35 +547,34 @@ class _PreviewRowActionState extends State<_PreviewRowAction> {
 
   @override
   Widget build(BuildContext context) => FocusableActionDetector(
-        onShowFocusHighlight: (value) =>
-            setState(() => _focusHighlight = value),
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              widget.onTap();
-              return null;
-            },
-          ),
+    onShowFocusHighlight: (value) => setState(() => _focusHighlight = value),
+    actions: {
+      ActivateIntent: CallbackAction<ActivateIntent>(
+        onInvoke: (_) {
+          widget.onTap();
+          return null;
         },
-        child: Semantics(
-          button: true,
-          onTap: widget.onTap,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: widget.onTap,
-            child: DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                border: _focusHighlight
-                    ? Border.all(color: PreviewPalette.of(context).accent)
-                    : null,
-              ),
-              child: widget.child,
-            ),
+      ),
+    },
+    child: Semantics(
+      button: true,
+      onTap: widget.onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
+        onTap: widget.onTap,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: _focusHighlight
+                ? Border.all(color: PreviewPalette.of(context).accent)
+                : null,
           ),
+          child: widget.child,
         ),
-      );
+      ),
+    ),
+  );
 }
 
 /// Owned sheet chrome. Flutter supplies focus, back and accessibility only.
@@ -629,17 +630,16 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) =>
-      reducedMotion
-          ? child
-          : SlideTransition(
-              position: animation
-                  .drive(CurveTween(curve: Curves.easeOutCubic))
-                  .drive(
-                    Tween<Offset>(begin: const Offset(0, .8), end: Offset.zero),
-                  ),
-              child: child,
-            );
+  ) => reducedMotion
+      ? child
+      : SlideTransition(
+          position: animation
+              .drive(CurveTween(curve: Curves.easeOutCubic))
+              .drive(
+                Tween<Offset>(begin: const Offset(0, .8), end: Offset.zero),
+              ),
+          child: child,
+        );
 
   @override
   Widget buildPage(
@@ -650,8 +650,9 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
     return SafeArea(
       bottom: false,
       child: Padding(
-        padding:
-            EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
         child: Align(
           alignment: Alignment.bottomCenter,
           child: ConstrainedBox(
@@ -659,18 +660,25 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
             child: fitContent
                 ? LayoutBuilder(
                     builder: (context, bounds) => ConstrainedBox(
-                      constraints:
-                          BoxConstraints(maxHeight: bounds.maxHeight * .94),
+                      constraints: BoxConstraints(
+                        maxHeight: bounds.maxHeight * .94,
+                      ),
                       child: _frame(
                         context,
-                        SingleChildScrollView(
-                          keyboardDismissBehavior:
-                              ScrollViewKeyboardDismissBehavior.onDrag,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [_header(context), child],
-                          ),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _header(context),
+                            Flexible(
+                              child: SingleChildScrollView(
+                                key: const ValueKey('preview-panel-content'),
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                child: child,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -704,31 +712,31 @@ class _PreviewPanelRoute<T> extends PopupRoute<T> {
   }
 
   Widget _gripper(BuildContext context) => Center(
-        child: Padding(
-          padding: const EdgeInsets.only(top: 9, bottom: 3),
-          child: SizedBox(
-            width: 38,
-            height: 4,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: PreviewPalette.of(context).muted.withAlpha(117),
-                borderRadius: BorderRadius.circular(4),
-              ),
-            ),
+    child: Padding(
+      padding: const EdgeInsets.only(top: 9, bottom: 3),
+      child: SizedBox(
+        width: 38,
+        height: 4,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: PreviewPalette.of(context).muted.withAlpha(117),
+            borderRadius: BorderRadius.circular(4),
           ),
         ),
-      );
+      ),
+    ),
+  );
 
   Widget _header(BuildContext context) => PreviewChromeBar(
-        title: title,
-        actions: [
-          PreviewAction(
-            label: previewLabel(context, 'إغلاق', 'Close'),
-            icon: Icons.close,
-            onPressed: () => Navigator.pop(context),
-          ),
-        ],
-      );
+    title: title,
+    actions: [
+      PreviewAction(
+        label: previewLabel(context, 'إغلاق', 'Close'),
+        icon: Icons.close,
+        onPressed: () => Navigator.pop(context),
+      ),
+    ],
+  );
 
   Widget _frame(BuildContext context, Widget scroll) {
     final p = PreviewPalette.of(context);

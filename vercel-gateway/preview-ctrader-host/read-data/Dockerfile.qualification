@@ -1,0 +1,7 @@
+# Build with vercel-gateway as the context. Qualification only, no exposed port.
+FROM node:24-bookworm-slim
+WORKDIR /opt/tradelab
+COPY --chown=node:node preview-ctrader-host/read-data/durable-volume.mjs preview-ctrader-host/read-data/history-journal.mjs preview-ctrader-host/read-data/volume-qualification.mjs ./
+USER node
+ENTRYPOINT ["node", "/opt/tradelab/volume-qualification.mjs"]
+CMD ["verify"]

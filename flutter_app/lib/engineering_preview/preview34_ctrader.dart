@@ -388,9 +388,8 @@ final class Preview34CTrader extends ChangeNotifier {
   /// to decide whether a symbol exists.
   Future<List<TradeSymbol>> supportedIndices() async {
     if (!canRead) return const [];
-    final stamp = _generation;
-    final token = _token!;
-    final account = _accounts[_selected!].id;
+    final catalog = await brokerSymbolCatalog();
+    if (catalog.isEmpty) return const [];
     const candidates = [
       TradeSymbol('US500', 'مؤشر أسهم أمريكا 500', InstrumentKind.equityIndex, TradeSource.ctrader),
       TradeSymbol('US30', 'مؤشر أسهم أمريكا 30', InstrumentKind.equityIndex, TradeSource.ctrader),
@@ -400,19 +399,24 @@ final class Preview34CTrader extends ChangeNotifier {
       TradeSymbol('UK100', 'مؤشر أسهم بريطانيا 100', InstrumentKind.equityIndex, TradeSource.ctrader),
       TradeSymbol('JP225', 'مؤشر أسهم اليابان 225', InstrumentKind.equityIndex, TradeSource.ctrader),
     ];
-    final resolved = await Future.wait(candidates.map((symbol) async {
-      try {
-        await _market.symbolId(token: token, accountId: account, symbol: symbol.code);
-        return symbol;
-      } on MarketDataException catch (error) {
-        if (error.sessionExpired && _current(stamp)) disconnect();
-        return null;
-      } on Object {
-        return null;
-      }
-    }));
-    if (!_current(stamp) || !canRead) return const [];
-    return List.unmodifiable(resolved.whereType<TradeSymbol>());
+    return List.unmodifiable(
+        candidates.where((symbol) => catalog.containsKey(symbol.code)));
+  }
+
+  /// Discovers every validated provider code without assuming its asset class.
+  Future<Map<String, int>> brokerSymbolCatalog() async {
+    if (!canRead) return const {};
+    final stamp = _generation;
+    try {
+      final catalog = await _market.ctraderSymbolCatalog(
+          token: _token!, accountId: _accounts[_selected!].id);
+      return _current(stamp) && canRead ? catalog : const {};
+    } on MarketDataException catch (error) {
+      if (error.sessionExpired && _current(stamp)) disconnect();
+      return const {};
+    } on Object {
+      return const {};
+    }
   }
 
   /// An older page is scoped to the same verified account and excludes the

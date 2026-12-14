@@ -88,77 +88,89 @@ class Preview34Settings extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
-    return ListView(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PreviewChromeBar(
           key: const ValueKey('preview34-settings-header'),
           title: l('الإعدادات', 'Settings'),
         ),
-        PreviewSectionLabel(l('العرض', 'Display')),
-        _SettingsRoute(
-          key: const ValueKey('preview34-theme-choice'),
-          icon: dark ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
-          title: l('المظهر', 'Appearance'),
-          subtitle: dark ? l('داكن', 'Dark') : l('فاتح', 'Light'),
-          onTap: () => unawaited(_theme(context)),
-        ),
-        _SettingsRoute(
-          key: const ValueKey('preview34-language-choice'),
-          icon: Icons.swap_vert,
-          title: l('لغة العرض', 'Display language'),
-          subtitle: locale.languageCode == 'ar' ? 'العربية' : 'English',
-          onTap: () => unawaited(_language(context)),
-        ),
-        PreviewSectionLabel(l('البيانات والحساب', 'Data and account')),
-        _SettingsRoute(
-          key: const ValueKey('preview34-account'),
-          icon: Icons.bookmark_border,
-          title: l('الحساب ومصادر السوق', 'Account & market sources'),
-          subtitle: l(
-            'جلسة محلية · محاكاة فقط',
-            'Local session · Simulation only',
-          ),
-          onTap: () =>
-              unawaited(showPreview34Account(context, cTrader: cTrader)),
-        ),
-        if (openPublicHistory case final open?)
-          _SettingsRoute(
-            key: const ValueKey('preview34-public-history'),
-            icon: Icons.history,
-            title: l('تنزيل تاريخ Binance', 'Binance history downloads'),
-            subtitle: l('BTCUSDT وETHUSDT · دقيقة واحدة',
-                'BTCUSDT & ETHUSDT · 1 minute'),
-            onTap: () => unawaited(
-                showPreview34PublicHistory(context, openWorker: open)),
-          ),
-        const _OwnerHistorySettingsRoute(),
-        PreviewSectionLabel(l('متقدم', 'Advanced')),
-        _SettingsRoute(
-          key: const ValueKey('preview34-advanced-diagnostics'),
-          icon: Icons.insights_outlined,
-          title: l('أدوات التشخيص', 'Diagnostics'),
-          subtitle: l(
-            'يبدأ التسجيل بطلبك فقط',
-            'Recording starts only on request',
-          ),
-          onTap: () => unawaited(
-            showPreviewPanel<void>(
-              context,
-              l('أدوات التشخيص', 'Diagnostics'),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  PreviewRow(
-                    title: l('تشخيص الإعدادات', 'Settings diagnostics'),
-                    subtitle: l(
-                      'لقياس حركة الشارت، افتح التشخيص من قائمة الشارت.',
-                      'For chart interactions, open diagnostics from the chart menu.',
+        Expanded(
+          child: ListView(
+            children: [
+              PreviewSectionLabel(l('العرض', 'Display')),
+              _SettingsRoute(
+                key: const ValueKey('preview34-theme-choice'),
+                icon: dark
+                    ? Icons.dark_mode_outlined
+                    : Icons.light_mode_outlined,
+                title: l('المظهر', 'Appearance'),
+                subtitle: dark ? l('داكن', 'Dark') : l('فاتح', 'Light'),
+                onTap: () => unawaited(_theme(context)),
+              ),
+              _SettingsRoute(
+                key: const ValueKey('preview34-language-choice'),
+                icon: Icons.swap_vert,
+                title: l('لغة العرض', 'Display language'),
+                subtitle: locale.languageCode == 'ar' ? 'العربية' : 'English',
+                onTap: () => unawaited(_language(context)),
+              ),
+              PreviewSectionLabel(l('البيانات والحساب', 'Data and account')),
+              _SettingsRoute(
+                key: const ValueKey('preview34-account'),
+                icon: Icons.bookmark_border,
+                title: l('الحساب ومصادر السوق', 'Account & market sources'),
+                subtitle: l(
+                  'جلسة محلية · محاكاة فقط',
+                  'Local session · Simulation only',
+                ),
+                onTap: () =>
+                    unawaited(showPreview34Account(context, cTrader: cTrader)),
+              ),
+              if (openPublicHistory case final open?)
+                _SettingsRoute(
+                  key: const ValueKey('preview34-public-history'),
+                  icon: Icons.history,
+                  title: l('تنزيل تاريخ Binance', 'Binance history downloads'),
+                  subtitle: l(
+                    'BTCUSDT وETHUSDT · دقيقة واحدة',
+                    'BTCUSDT & ETHUSDT · 1 minute',
+                  ),
+                  onTap: () => unawaited(
+                    showPreview34PublicHistory(context, openWorker: open),
+                  ),
+                ),
+              const _OwnerHistorySettingsRoute(),
+              PreviewSectionLabel(l('متقدم', 'Advanced')),
+              _SettingsRoute(
+                key: const ValueKey('preview34-advanced-diagnostics'),
+                icon: Icons.insights_outlined,
+                title: l('أدوات التشخيص', 'Diagnostics'),
+                subtitle: l(
+                  'يبدأ التسجيل بطلبك فقط',
+                  'Recording starts only on request',
+                ),
+                onTap: () => unawaited(
+                  showPreviewPanel<void>(
+                    context,
+                    l('أدوات التشخيص', 'Diagnostics'),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        PreviewRow(
+                          title: l('تشخيص الإعدادات', 'Settings diagnostics'),
+                          subtitle: l(
+                            'لقياس حركة الشارت، افتح التشخيص من قائمة الشارت.',
+                            'For chart interactions, open diagnostics from the chart menu.',
+                          ),
+                        ),
+                        const PinePreviewDiagnosticsPanel(),
+                      ],
                     ),
                   ),
-                  const PinePreviewDiagnosticsPanel(),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
       ],
@@ -166,8 +178,10 @@ class Preview34Settings extends StatelessWidget {
   }
 }
 
-Future<void> showPreview34Account(BuildContext context,
-    {Preview34CTrader? cTrader}) async {
+Future<void> showPreview34Account(
+  BuildContext context, {
+  Preview34CTrader? cTrader,
+}) async {
   await showPreviewPanel<void>(
     context,
     previewLabel(context, 'الحساب ومصادر السوق', 'Account & market sources'),
@@ -224,12 +238,16 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
       Preview34CTraderPhase.unavailable => l('غير متصل', 'Disconnected'),
       Preview34CTraderPhase.disconnected => l('غير متصل', 'Disconnected'),
       Preview34CTraderPhase.checking => l('جارٍ التحقق', 'Verifying'),
-      Preview34CTraderPhase.authorizing =>
-        l('بانتظار موافقتك', 'Waiting for consent'),
+      Preview34CTraderPhase.authorizing => l(
+        'بانتظار موافقتك',
+        'Waiting for consent',
+      ),
       Preview34CTraderPhase.selecting => l('اختر حسابًا', 'Select an account'),
       Preview34CTraderPhase.ready => l('قراءة فقط', 'Read-only'),
-      Preview34CTraderPhase.rejected =>
-        l('الربط غير متاح', 'Connection unavailable'),
+      Preview34CTraderPhase.rejected => l(
+        'الربط غير متاح',
+        'Connection unavailable',
+      ),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -240,14 +258,17 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
           status: title,
           description: switch (phase) {
             Preview34CTraderPhase.unavailable => l(
-                'الربط المعزول غير مهيأ. القراءة فقط بعد موافقة منفصلة.',
-                'Isolated authorization is not configured. Read-only after separate approval.',
-              ),
+              'الربط المعزول غير مهيأ. القراءة فقط بعد موافقة منفصلة.',
+              'Isolated authorization is not configured. Read-only after separate approval.',
+            ),
             Preview34CTraderPhase.rejected => l(
-                'تعذر التحقق من الربط المعزول أو صلاحية القراءة.',
-                'The isolated link or read-only permission could not be verified.'),
-            _ => l('بيانات الذهب والعملات فقط. لا أوامر تداول.',
-                'Gold and forex data only. No broker orders.'),
+              'تعذر التحقق من الربط المعزول أو صلاحية القراءة.',
+              'The isolated link or read-only permission could not be verified.',
+            ),
+            _ => l(
+              'يعرض التطبيق بيانات الأسواق المؤهلة للحساب. لا أوامر تداول.',
+              'Shows qualified market data for the account. No broker orders.',
+            ),
           },
         ),
         if (client != null &&
@@ -269,8 +290,10 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
                   ? l('حقيقي · قراءة فقط', 'Live · Read-only')
                   : l('تجريبي · قراءة فقط', 'Demo · Read-only'),
               trailing: client.selectedIndex == index
-                  ? PreviewGlyph(Icons.check,
-                      color: PreviewPalette.of(context).accent)
+                  ? PreviewGlyph(
+                      Icons.check,
+                      color: PreviewPalette.of(context).accent,
+                    )
                   : null,
               onTap: () => client.selectAccount(index),
             ),
@@ -342,11 +365,7 @@ class _SettingsRoute extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 10),
-                PreviewGlyph(
-                  Icons.chevron_right,
-                  color: p.muted,
-                  size: 16,
-                ),
+                PreviewGlyph(Icons.chevron_right, color: p.muted, size: 16),
               ],
             ),
           ),
@@ -380,39 +399,48 @@ class _ProviderStatus extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            LayoutBuilder(builder: (context, bounds) {
-              final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
-              final title = Text(
-                provider,
-                textDirection: TextDirection.ltr,
-                style: TextStyle(
-                    color: p.ink, fontSize: 15, fontWeight: FontWeight.w700),
-              );
-              final state = Text(
-                status,
-                style: TextStyle(
-                    color: p.muted, fontSize: 12, fontWeight: FontWeight.w600),
-              );
-              if (bounds.maxWidth < 190 * scale) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [title, state],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  title,
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: state),
+            LayoutBuilder(
+              builder: (context, bounds) {
+                final scale = MediaQuery.textScalerOf(context).scale(12) / 12;
+                final title = Text(
+                  provider,
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(
+                    color: p.ink,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
                   ),
-                ],
-              );
-            }),
+                );
+                final state = Text(
+                  status,
+                  style: TextStyle(
+                    color: p.muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                );
+                if (bounds.maxWidth < 190 * scale) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [title, state],
+                  );
+                }
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    title,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: state,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
             const SizedBox(height: 4),
             Text(description, style: TextStyle(color: p.muted, fontSize: 12)),
           ],
@@ -435,22 +463,22 @@ class _SettingChoice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-        selected: selected,
-        child: PreviewRow(
-          title: label,
-          trailing: selected
-              ? Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 16),
-                  child: PreviewGlyph(
-                    Icons.check,
-                    color: PreviewPalette.of(context).accent,
-                    size: 17,
-                  ),
-                )
-              : null,
-          onTap: onTap,
-        ),
-      );
+    selected: selected,
+    child: PreviewRow(
+      title: label,
+      trailing: selected
+          ? Padding(
+              padding: const EdgeInsetsDirectional.only(end: 16),
+              child: PreviewGlyph(
+                Icons.check,
+                color: PreviewPalette.of(context).accent,
+                size: 17,
+              ),
+            )
+          : null,
+      onTap: onTap,
+    ),
+  );
 }
 
 /// Lives with Settings, so closing/reopening a sheet cannot forget an active

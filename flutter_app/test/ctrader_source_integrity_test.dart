@@ -130,6 +130,8 @@ void main() {
               {'symbolName': 'XAUUSD', 'symbolId': 42},
               {'symbolName': 'EURUSD', 'symbolId': 50},
               {'symbolName': 'EUR/USD', 'symbolId': 50},
+              {'symbolName': 'OIL.CFD', 'symbolId': 89},
+              {'symbolName': 'OLD.CFD', 'symbolId': 90, 'archived': true},
             ]
           }),
           200);
@@ -140,6 +142,10 @@ void main() {
     await expectLater(resolve('EURUSD'), throwsA(isA<MarketDataException>()));
     echo = '7';
     expect(await resolve('eur/usd'), 50);
+    final catalog = await api.ctraderSymbolCatalog(token: 'same', accountId: '7');
+    expect(catalog, {'EURUSD': 50, 'OIL.CFD': 89});
+    expect(() => catalog['OTHER'] = 99, throwsUnsupportedError);
+    expect(await resolve('oil.cfd'), 89);
     await expectLater(resolve('XAUUSD'), throwsA(isA<MarketDataException>()));
   });
 

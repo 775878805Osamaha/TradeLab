@@ -59,6 +59,8 @@ class FixedTimeframeFeed:
         end = self._chart_bounds(chart_open_ms, chart_interval_ms)
         if self.interval_ms > chart_interval_ms:
             raise ValueError("lower_tf does not accept a higher timeframe")
+        if type(offset) is not int or offset < 0:
+            raise ValueError("invalid lower_tf offset")
         i, j = self._indices(chart_open_ms, end)
         return tuple(self._value(k, offset, field) for k in range(i, j))
 
@@ -85,7 +87,7 @@ class FixedTimeframeFeed:
                 # Carry the previous nonempty chart bucket's selected intrabar.
                 prior_bucket = self._opens[i - 1] // chart_interval_ms * chart_interval_ms
                 i, j = self._indices(prior_bucket, prior_bucket + chart_interval_ms)
-            return self._value(i if lookahead == "on" else j - 1, offset)
+            return self._value(i if lookahead == "on" else j - 1, offset, field)
 
         if self.interval_ms > chart_interval_ms and lookahead == "on":
             if not offset and not allow_future:
@@ -128,3 +130,4 @@ class IncrementalFixedFeed(FixedTimeframeFeed):
             raise ValueError("invalid incremental requested observation")
         self.samples.append(sample)
         self._opens.append(sample.open_ms)
+
