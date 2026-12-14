@@ -233,6 +233,7 @@ final class Preview34CTrader extends ChangeNotifier {
   String? get ownerChallenge => _ownerInvitationOpened ? null : _ownerChallenge;
   int? get selectedIndex => _selected;
   int get generation => _generation;
+  bool get hasAuthoritativeBrokerCatalog => _ownerData;
   bool get canRead =>
       !_closed &&
       phase == Preview34CTraderPhase.ready &&
@@ -538,59 +539,78 @@ final class Preview34CTrader extends ChangeNotifier {
     _status(Preview34CTraderPhase.ready);
   }
 
+  static const _indexDescriptors = [
+    TradeSymbol(
+      'US500',
+      'مؤشر أسهم أمريكا 500',
+      InstrumentKind.equityIndex,
+      TradeSource.ctrader,
+    ),
+    TradeSymbol(
+      'US30',
+      'مؤشر أسهم أمريكا 30',
+      InstrumentKind.equityIndex,
+      TradeSource.ctrader,
+    ),
+    TradeSymbol(
+      'USTEC',
+      'مؤشر التقنية الأمريكي',
+      InstrumentKind.equityIndex,
+      TradeSource.ctrader,
+    ),
+    TradeSymbol(
+      'US100',
+      'مؤشر أسهم أمريكا 100',
+      InstrumentKind.equityIndex,
+      TradeSource.ctrader,
+    ),
+    TradeSymbol(
+      'DE40',
+      'مؤشر أسهم ألمانيا 40',
+      InstrumentKind.equityIndex,
+      TradeSource.ctrader,
+    ),
+    TradeSymbol(
+      'UK100',
+      'مؤشر أسهم بريطانيا 100',
+      InstrumentKind.equityIndex,
+      TradeSource.ctrader,
+    ),
+    TradeSymbol(
+      'JP225',
+      'مؤشر أسهم اليابان 225',
+      InstrumentKind.equityIndex,
+      TradeSource.ctrader,
+    ),
+  ];
+
   /// Only show index codes the selected broker's catalog resolves exactly.
-  /// Do not infer suffix aliases, share picks across accounts, or read prices
-  /// to decide whether a symbol exists.
   Future<List<TradeSymbol>> supportedIndices() async {
-    if (!canRead) return const [];
     final catalog = await brokerSymbolCatalog();
-    if (catalog.isEmpty) return const [];
-    const candidates = [
-      TradeSymbol(
-        'US500',
-        'مؤشر أسهم أمريكا 500',
-        InstrumentKind.equityIndex,
-        TradeSource.ctrader,
-      ),
-      TradeSymbol(
-        'US30',
-        'مؤشر أسهم أمريكا 30',
-        InstrumentKind.equityIndex,
-        TradeSource.ctrader,
-      ),
-      TradeSymbol(
-        'USTEC',
-        'مؤشر التقنية الأمريكي',
-        InstrumentKind.equityIndex,
-        TradeSource.ctrader,
-      ),
-      TradeSymbol(
-        'US100',
-        'مؤشر أسهم أمريكا 100',
-        InstrumentKind.equityIndex,
-        TradeSource.ctrader,
-      ),
-      TradeSymbol(
-        'DE40',
-        'مؤشر أسهم ألمانيا 40',
-        InstrumentKind.equityIndex,
-        TradeSource.ctrader,
-      ),
-      TradeSymbol(
-        'UK100',
-        'مؤشر أسهم بريطانيا 100',
-        InstrumentKind.equityIndex,
-        TradeSource.ctrader,
-      ),
-      TradeSymbol(
-        'JP225',
-        'مؤشر أسهم اليابان 225',
-        InstrumentKind.equityIndex,
-        TradeSource.ctrader,
-      ),
-    ];
     return List.unmodifiable(
-      candidates.where((symbol) => catalog.containsKey(symbol.code)),
+      _indexDescriptors.where((symbol) => catalog.containsKey(symbol.code)),
+    );
+  }
+
+  /// Only the newly paired owner-data lane has an authoritative raw catalog.
+  /// Unknown codes remain unclassified rather than guessing the asset type.
+  Future<List<TradeSymbol>> supportedMarkets() async {
+    if (!_ownerData) return supportedIndices();
+    if (!canRead) return const [];
+    final stamp = _generation;
+    final catalog = await brokerSymbolCatalog();
+    if (!_current(stamp) || !canRead) return const [];
+    if (catalog.isEmpty)
+      throw const FormatException('Owner catalog unavailable');
+    final known = {
+      for (final symbol in [...tradeSymbols, ..._indexDescriptors])
+        if (symbol.source == TradeSource.ctrader) symbol.code: symbol,
+    };
+    return List.unmodifiable(
+      catalog.keys.map((code) =>
+          known[code] ??
+          TradeSymbol(
+              code, code, InstrumentKind.brokerMarket, TradeSource.ctrader)),
     );
   }
 

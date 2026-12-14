@@ -31,6 +31,41 @@ void main() {
     expect(find.byKey(const ValueKey('preview34-pick-XAUUSD')), findsNothing);
   });
 
+  testWidgets(
+      'owner catalog displays only verified broker codes without guessing the asset class',
+      (tester) async {
+    const metalCode = TradeSymbol(
+      'SILVER.demo',
+      'SILVER.demo',
+      InstrumentKind.brokerMarket,
+      TradeSource.ctrader,
+    );
+    final catalog = Completer<List<TradeSymbol>>();
+    await tester.pumpWidget(MaterialApp(
+      home: Preview34SymbolPicker(
+        brokerIndices: catalog.future,
+        authoritativeBrokerCatalog: true,
+      ),
+    ));
+    const local = ValueKey('preview34-pick-XAUUSD');
+    expect(find.byKey(local), findsNothing);
+    catalog.complete([metalCode]);
+    await tester.pumpAndSettle();
+    expect(find.byKey(local), findsNothing);
+    final filter = find.byKey(const ValueKey('market-filter-brokerMarket'));
+    expect(filter, findsOneWidget);
+    await tester.ensureVisible(filter);
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('preview34-pick-SILVER.demo')),
+        findsOneWidget);
+    expect(find.byKey(indexFilter), findsNothing);
+    expect(
+        previewFindSymbols('cTrader:silver.demo',
+            extra: [metalCode], showLocalBroker: false),
+        [metalCode]);
+  });
+
   testWidgets('broker discovery failure leaves built-in symbols available',
       (tester) async {
     final catalog = Completer<List<TradeSymbol>>();

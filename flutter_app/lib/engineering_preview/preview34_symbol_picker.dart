@@ -14,6 +14,7 @@ List<TradeSymbol> previewFindSymbols(
   String raw, {
   InstrumentKind? category,
   List<TradeSymbol> extra = const [],
+  bool showLocalBroker = true,
 }) {
   final query = raw.toLowerCase().trim();
   final split = query.split(':');
@@ -29,10 +30,13 @@ List<TradeSymbol> previewFindSymbols(
   // catalog. Merge by provider + normalized code before filtering, retaining
   // the known local labels while keeping identically named other venues distinct.
   final catalog = <(TradeSource, String), TradeSymbol>{};
-  for (final symbol in [...tradeSymbols, ...extra]) {
+  for (final symbol in [
+    ...tradeSymbols.where((symbol) => showLocalBroker || symbol.source != TradeSource.ctrader),
+    ...extra,
+  ]) {
     catalog.putIfAbsent((
       symbol.source,
-      symbol.code.toUpperCase(),
+      symbol.kind == InstrumentKind.brokerMarket ? symbol.code : symbol.code.toUpperCase(),
     ), () => symbol);
   }
   for (final (order, symbol) in catalog.values.indexed) {
@@ -45,7 +49,7 @@ List<TradeSymbol> previewFindSymbols(
       matches.add((symbol: symbol, rank: 3, order: order));
       continue;
     }
-    final code = symbol.code.toLowerCase();
+    final code = symbol.code.toLowerCase().replaceAll(_symbolSeparators, '');
     final exact = compact == code;
     final prefix = compact.isNotEmpty && code.startsWith(compact);
     final descriptive =
@@ -70,24 +74,33 @@ List<TradeSymbol> previewFindSymbols(
 Future<TradeSymbol?> showPreviewSymbolPicker(
   BuildContext context, {
   Future<List<TradeSymbol>>? brokerIndices,
+  bool authoritativeBrokerCatalog = false,
 }) => Navigator.of(context).push<TradeSymbol>(
   PageRouteBuilder<TradeSymbol>(
     fullscreenDialog: true,
     transitionDuration: Duration.zero,
     reverseTransitionDuration: Duration.zero,
     pageBuilder: (_, __, ___) =>
-        Preview34SymbolPicker(brokerIndices: brokerIndices),
+        Preview34SymbolPicker(
+          brokerIndices: brokerIndices,
+          authoritativeBrokerCatalog: authoritativeBrokerCatalog,
+        ),
   ),
 );
 
 class Preview34SymbolPicker extends StatefulWidget {
-  const Preview34SymbolPicker({super.key, this.brokerIndices});
+  const Preview34SymbolPicker({
+    super.key, this.brokerIndices, this.authoritativeBrokerCatalog = false,
+  });
   final Future<List<TradeSymbol>>? brokerIndices;
+  final bool authoritativeBrokerCatalog;
   @override
   State<Preview34SymbolPicker> createState() => _Preview34SymbolPickerState();
 }
 
 class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
+  bool _hasKind(InstrumentKind kind) => _extra.any((symbol) => symbol.kind == kind);
+
   String _query = '';
   InstrumentKind? _category;
   bool _didSelect = false;
@@ -107,7 +120,10 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.brokerIndices, widget.brokerIndices)) {
       _extra = const [];
-      if (_category == InstrumentKind.equityIndex) _category = null;
+      if (_category == InstrumentKind.equityIndex ||
+          _category == InstrumentKind.brokerMarket) {
+        _category = null;
+      }
       _loadBrokerIndices();
     }
   }
@@ -145,7 +161,10 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
     // Do not pick on a blank or provider-only search, even if the category
     // or catalog currently contains just one symbol.
     if (raw.split(':').last.replaceAll(_symbolSeparators, '').isEmpty) return;
-    final choices = previewFindSymbols(raw, category: _category, extra: _extra);
+    final choices = previewFindSymbols(
+      raw, category: _category, extra: _extra,
+      showLocalBroker: !widget.authoritativeBrokerCatalog,
+    );
     if (choices.length == 1) _select(choices.single);
   }
 
@@ -164,7 +183,8 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
               InstrumentKind.crypto,
               InstrumentKind.forex,
               InstrumentKind.gold,
-              if (_extra.isNotEmpty) InstrumentKind.equityIndex,
+              if (_hasKind(InstrumentKind.equityIndex)) InstrumentKind.equityIndex,
+              if (_hasKind(InstrumentKind.brokerMarket)) InstrumentKind.brokerMarket,
             ])
               Semantics(
                 selected: _category == kind,
@@ -218,6 +238,7 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
       _query,
       category: _category,
       extra: _extra,
+      showLocalBroker: !widget.authoritativeBrokerCatalog,
     );
     final codeCounts = <String, int>{};
     for (final symbol in choices) {
@@ -289,7 +310,8 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
                     padding: const EdgeInsetsDirectional.only(start: 8, end: 8),
                     child: PreviewMarketFilters(
                       selected: _category,
-                      includeIndices: _extra.isNotEmpty,
+                      includeIndices: _hasKind(InstrumentKind.equityIndex),
+                      includeBrokerMarkets: _hasKind(InstrumentKind.brokerMarket),
                       onSelect: (kind) => setState(() => _category = kind),
                     ),
                   ),

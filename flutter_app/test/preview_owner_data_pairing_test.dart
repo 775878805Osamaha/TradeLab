@@ -102,7 +102,9 @@ void main() {
       expect(c.phase, Preview34CTraderPhase.selecting);
       expect(c.accountOptions.single.live, isFalse);
       c.selectAccount(0);
-      expect(await c.brokerSymbolCatalog(), {'GOLD.demo': 5});
+      final discovered = (await c.supportedMarkets()).single;
+      expect(discovered.code, 'GOLD.demo');
+      expect(discovered.kind, InstrumentKind.brokerMarket);
       expect(calls, ['$_base/data-redeem', '/v1/owner-read/symbols']);
     },
   );

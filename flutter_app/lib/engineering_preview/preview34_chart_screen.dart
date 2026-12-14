@@ -1396,10 +1396,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final generation = broker?.generation;
     final result = await showPreviewSymbolPicker(
       context,
-      brokerIndices: broker?.supportedIndices(),
+      brokerIndices: broker?.supportedMarkets(),
+      authoritativeBrokerCatalog: broker?.hasAuthoritativeBrokerCatalog == true,
     );
     if (!mounted || !widget.active || result == null) return;
-    if (result.kind == InstrumentKind.equityIndex &&
+    final brokerDiscovered = result.kind == InstrumentKind.equityIndex ||
+        result.kind == InstrumentKind.brokerMarket ||
+        (result.source == TradeSource.ctrader && broker?.hasAuthoritativeBrokerCatalog == true);
+    if (brokerDiscovered &&
         (!identical(broker, widget.cTrader) ||
             broker?.generation != generation ||
             broker?.canRead != true)) {
