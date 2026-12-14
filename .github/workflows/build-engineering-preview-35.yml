@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      APPROVED_SOURCE: 0c1826983b5c1d35a814ca4be0c226524d21fcba
+      APPROVED_SOURCE: 8b06abe8057f560530b1c958e2e0584ff1e1e1d0
     steps:
       - uses: actions/checkout@v4
         with:
