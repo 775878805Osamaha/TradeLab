@@ -1,0 +1,15 @@
+{
+  "gateway_node": {
+    "passed": 80,
+    "failed": 0,
+    "integration": "repository cTrader transport with synthetic WebSocket peer and actual SQLite file"
+  },
+  "pine_hlcc4": {
+    "passed": 6,
+    "failed": 0
+  },
+  "public_gateway_changed": false,
+  "real_cTrader_data_qualified": false,
+  "real_refresh_qualified": false,
+  "android_or_tradingview_visual_qualified": false
+}

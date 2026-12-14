@@ -3,7 +3,7 @@ import {createDemoMarketReader} from './read-market.mjs';
 
 const callback='https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback';
 
-export function createReadOnlyCTraderData({vaultKey,store,demoOnlyGateway,clientId,clientSecret,fetcher=fetch,now=Date.now}) {
+export function createReadOnlyCTraderData({vaultKey,store,demoOnlyGateway,clientId,clientSecret,fetcher=fetch,now=Date.now,confirmedCalendarThrough}) {
   if(!demoOnlyGateway||typeof demoOnlyGateway.channel!=='function'||
      typeof clientId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(clientId)||
      typeof clientSecret!=='string'||!clientSecret||clientSecret.length>1024||/\s/.test(clientSecret))
@@ -17,7 +17,7 @@ export function createReadOnlyCTraderData({vaultKey,store,demoOnlyGateway,client
   };
   const vault=createReadLeaseVault({key:vaultKey,store,attest,now,
     refresh:refresh=>requestRefresh({clientId,clientSecret,refresh,fetcher,now})});
-  const market=createDemoMarketReader({vault,demoChannel:demo,now});
+  const market=createDemoMarketReader({vault,demoChannel:demo,now,confirmedCalendarThrough});
   return {
     // Host must call only after exact callback+state and durable one-use code
     // admission. There is intentionally no HTTP route in this module.
