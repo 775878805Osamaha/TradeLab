@@ -24,4 +24,4 @@ if [[ "${4:-}" == --full-replay ]]; then
        quant_lab/runtime_probe/full_replay_jni.c "$py" -o "$out/libtl_full_replay_jni.so"
 fi
 "$readelf" --dyn-syms --wide "$out/libtradelab_pine.so" | awk '/GLOBAL.*DEFAULT.*tl_/ {print $NF}' | sort > "$out/exports.txt"
-diff -u <(printf '%s\n' tl_job_cancel tl_job_free tl_job_is_running tl_job_new tl_job_run tl_replay_free tl_replay_new tl_replay_run tl_runtime_abi tl_runtime_init) "$out/exports.txt"
+diff -u <(printf '%s\n' tl_job_cancel tl_job_free tl_job_is_running tl_job_new tl_job_processed tl_job_run tl_replay_free tl_replay_new tl_replay_run tl_runtime_abi tl_runtime_init) "$out/exports.txt"
