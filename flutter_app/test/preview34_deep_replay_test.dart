@@ -287,6 +287,57 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('cancelled forward lookup keeps and resumes from verified cursor',
+      (tester) async {
+    final driver = Driver();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+          body: Preview34DeepReplayPane(driver: driver, onExit: () {})),
+    ));
+    Finder by(String value) => find.byKey(ValueKey(value));
+    Future<void> tap(String value) => tester.tap(by(value));
+    await tap('preview34-deep-replay-date');
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        by('preview34-history-date-input'), '2026-12-13 13:20');
+    await tester.pumpAndSettle();
+    await tap('preview34-history-date-submit');
+    await tester.pumpAndSettle();
+    final first = stop - 3 * step;
+    final chart = find.byType(PineWorkspaceChart);
+    int shown() => tester
+        .widget<PineWorkspaceChart>(chart)
+        .historicalCandles
+        .last
+        .closeUtcMs;
+    driver.requests.single.$2.complete([bar(first)]);
+    await tester.pumpAndSettle();
+
+    await tap('preview34-deep-replay-next');
+    await tester.pump();
+    await tap('preview34-deep-replay-cancel');
+    await tester.pump();
+    expect(shown(), first);
+    expect(
+      tester.widget<PreviewAction>(by('preview34-deep-replay-next')).onPressed,
+      isNull,
+    );
+    // A native result delivered after cancel must not replace the visible frame.
+    driver.requests.last.$2.complete([bar(first + step)]);
+    await tester.pumpAndSettle();
+    expect(shown(), first);
+    expect(by('preview34-deep-replay-retry'), findsNothing);
+
+    await tap('preview34-deep-replay-next');
+    await tester.pump();
+    expect(
+        driver.requests.map((r) => r.$1), [first, first + step, first + step]);
+    driver.requests.last.$2.complete([bar(first + step)]);
+    await tester.pumpAndSettle();
+    expect(shown(), first + step);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('checkpoint save and rejection retain the verified position',
       (tester) async {
     final driver = StrategyDriver();
@@ -406,10 +457,20 @@ void main() {
     expect(driver.requests.last.$1, first + 2 * step);
     driver.requests.last.$2.complete(const []);
     await tester.pumpAndSettle();
-    expect(find.byType(PineWorkspaceChart), findsNothing);
+    expect(find.byType(PineWorkspaceChart), findsOneWidget);
+    expect(tester.getRect(chart), chartRect);
     expect(
-        find.text('Position could not be verified. No fallback candles shown.'),
-        findsOneWidget);
+      tester
+          .widget<PineWorkspaceChart>(chart)
+          .historicalCandles
+          .last
+          .closeUtcMs,
+      first + step,
+    );
+    expect(
+      find.text('Seek failed · showing the last verified position'),
+      findsOneWidget,
+    );
     await tester.pump(const Duration(seconds: 3));
     expect(driver.requests, hasLength(3));
     await tap('preview34-deep-replay-retry');

@@ -122,6 +122,50 @@ void main() {
     },
   );
 
+  testWidgets('a second contact before touch slop suppresses later fling',
+      (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    const initial = ChartViewport(
+      barWidth: 12, scrollBars: 20, rightMarginBars: 2,
+    );
+    late ChartViewport viewport;
+    await tester.pumpWidget(MaterialApp(
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 400, height: 420,
+          child: PineViewportGesturePane(
+            initialViewport: initial,
+            candles: List<TradeCandle>.filled(
+              320, const TradeCandle(125, 140, 110, 127),
+            ),
+            witnessStyle: const PineViewportWitnessStyle(fling: true),
+            plot: (v, _, __) {
+              viewport = v;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      ),
+    ));
+    final held = await tester.startGesture(const Offset(70, 140));
+    final second = await tester.startGesture(const Offset(130, 140));
+    await second.up(timeStamp: const Duration(milliseconds: 5));
+    for (var i = 1; i <= 5; i++) {
+      await held.moveTo(Offset(70 + i * 31.0, 140),
+          timeStamp: Duration(milliseconds: 10 * i + 5));
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    await held.up(timeStamp: const Duration(milliseconds: 56));
+    await tester.pump();
+    expect(viewport.scrollBars, greaterThan(initial.scrollBars));
+    final released = viewport;
+    await tester.pump(const Duration(milliseconds: 160));
+    expect(viewport, released);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 320));
+  });
+
   for (final direction in const [-1.0, 1.0]) {
     testWidgets(
       'fling stops scheduling once the $direction chart edge clamps',

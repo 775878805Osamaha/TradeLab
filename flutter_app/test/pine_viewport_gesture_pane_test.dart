@@ -403,17 +403,20 @@ void main() {
 
         final beforeAxis = viewport;
         final oldSpan = scale.maximum - scale.minimum;
-        final anchorPrice = scale.price(105);
+        // Ruler ownership and zoom stay anchored to physical contact, not
+        // the centroid after Flutter accepts the gesture past touch slop.
+        const priceDownY = 80.0;
+        final anchorPrice = scale.price(priceDownY);
         geometry['priceSpanBefore'] = oldSpan;
-        final price = await tester.startGesture(const Offset(450, 80));
+        final price = await tester.startGesture(const Offset(450, priceDownY));
         await price.moveBy(const Offset(0, 25));
         await price.moveBy(const Offset(0, 28));
         await price.up();
         await tester.pump();
         expect(viewport, beforeAxis);
         expect(scale.maximum - scale.minimum, greaterThan(oldSpan));
-        expect(scale.price(105), closeTo(anchorPrice, 1e-7));
-        geometry['priceAnchorDrift'] = (scale.price(105) - anchorPrice).abs();
+        expect(scale.price(priceDownY), closeTo(anchorPrice, 1e-7));
+        geometry['priceAnchorDrift'] = (scale.price(priceDownY) - anchorPrice).abs();
         geometry['priceSpanAfter'] = scale.maximum - scale.minimum;
         await capture('price');
 
@@ -425,7 +428,7 @@ void main() {
           candleCount: rows.length,
         )!;
         final startAx = x(timeAnchor);
-        final time = await tester.startGesture(Offset(startAx + 30, 289));
+        final time = await tester.startGesture(Offset(startAx, 289));
         await time.moveBy(const Offset(-30, 0));
         await time.moveBy(const Offset(-32, 0));
         await time.up();

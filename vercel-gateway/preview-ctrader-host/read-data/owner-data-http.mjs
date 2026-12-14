@@ -5,9 +5,9 @@ const path='/auth/ctrader/preview34/data-redeem';
 const token=/^[A-Za-z0-9_-]{43}$/;
 const credentialPattern=/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
 const reject=()=>new Response(null,{status:404,headers:{'Cache-Control':'no-store'}});
-const jsonHeader=/^application\/json(?:; charset=utf-8)?$/i;
+export const ownerDataJsonHeader=/^application\/json(?:; charset=utf-8)?$/i;
 
-async function parseBody(req,signal){
+export async function readOwnerDataBody(req,signal){
   const expected=req.headers.get('content-length');
   if(expected!==null&&(!/^[1-9][0-9]{0,2}$/.test(expected)||Number(expected)>256))
     throw Error('invalid body');
@@ -42,11 +42,11 @@ export function createOwnerDataRedeem({enabled=false,delivery,authorizeSession,n
     const allowed=req.headers.get('origin');
     if(!enabled||req.url!==origin+path||req.method!=='POST'||
        (allowed!==null&&allowed!==origin)||req.headers.has('authorization')||
-       req.headers.has('cookie')||!jsonHeader.test(req.headers.get('content-type')??''))
+       req.headers.has('cookie')||!ownerDataJsonHeader.test(req.headers.get('content-type')??''))
       return reject();
     const signal=AbortSignal.any([req.signal,AbortSignal.timeout(6500)]);
     try{
-      const parsed=await parseBody(req,signal);
+      const parsed=await readOwnerDataBody(req,signal);
       if(!parsed||Object.keys(parsed).length!==2||typeof parsed.ticket!=='string'||
          !token.test(parsed.ticket)||typeof parsed.verifier!=='string'||
          !/^[A-Za-z0-9._~-]{43,128}$/.test(parsed.verifier))return reject();

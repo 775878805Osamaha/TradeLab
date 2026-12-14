@@ -83,10 +83,11 @@ test('owner browser callback across runtimes establishes one DEMO grant and can 
   const verifier='V'.repeat(43),challenge=createHash('sha256').update(verifier).digest('base64url');
   const opts={enabled:true,market,now,origin:'https://offline-test.upstash.io',
     redisToken:'fixture-test-redis-token',mobileKey:randomBytes(32),handoffKey:randomBytes(32),
-    browser:{clientId:'46509_fixture',key:randomBytes(32),async consumeOwnerInvitation(ctx,input){
-      if(ctx.trusted!==true||input.challenge!==challenge||input.invite!=='I'.repeat(43))return null;
-      return {owner:'owner-fixture',account:42,demo:true,permission:'SCOPE_VIEW',challenge,expiresUtcMs:130000};
-    }},
+    browser:{clientId:'46509_fixture',key:randomBytes(32)},
+    async authorizeInvitationIssuer(ctx){
+      if(ctx?.trusted!==true)return null;
+      return {owner:'owner-fixture',account:42,demo:true,permission:'SCOPE_VIEW'};
+    },
     async fetcher(_url,req){
       const [op,k,...args]=JSON.parse(req.body);
       let result;
@@ -107,11 +108,28 @@ test('owner browser callback across runtimes establishes one DEMO grant and can 
   };
   const origin='https://tradelab-ctrader-preview-ro.vercel.app',prefix='/auth/ctrader/preview34';
   const first=composeOwnerDataBrowser(opts),second=composeOwnerDataBrowser(opts);
-  const redirect=await first.issueOwnerRedirect({trusted:true},{challenge,invite:'I'.repeat(43)});
+  assert.equal(await first.issueOwnerInvitation({trusted:false},{challenge}),null);
+  const {invite}=await first.issueOwnerInvitation({trusted:true},{challenge});
+  const startUri=origin+prefix+'/data-start';
+  const body=JSON.stringify({challenge,invite});
+  const start=headers=>new Request(startUri,{method:'POST',headers,body});
+  const browserHeaders={'content-type':'application/json',origin,'sec-fetch-site':'same-origin'};
+  const page=await second.startRequest(new Request(startUri));
+  assert.equal(page.status,200);
+  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/);
+  const html=await page.text();
+  assert.ok(!html.includes(invite));
+  assert.match(html,/history.replaceState/);
+  assert.equal((await second.startRequest(start({...browserHeaders,origin:'https://other.invalid'}))).status,404);
+  assert.equal((await second.startRequest(start({...browserHeaders,'sec-fetch-site':'cross-site'}))).status,404);
+  const started=await second.startRequest(start(browserHeaders));
+  assert.equal(started.status,200);
+  assert.equal((await first.startRequest(start(browserHeaders))).status,404);
+  const redirect=await started.json();
   const callback=new URL(origin+prefix+'/callback');
   callback.searchParams.set('code','provider-code');
   callback.searchParams.set('state',new URL(redirect.location).searchParams.get('state'));
-  const request=new Request(callback,{headers:{cookie:redirect.setCookie.split(';')[0]}});
+  const request=new Request(callback,{headers:{cookie:started.headers.get('set-cookie').split(';')[0]}});
   const delivered=await second.callbackRequest(request);
   assert.equal(delivered.status,303);
   assert.equal((await first.callbackRequest(request)).status,404);
@@ -126,4 +144,7 @@ test('owner browser callback across runtimes establishes one DEMO grant and can 
   assert.equal(json.expiresUtcMs,180000);
   assert.equal(Object.keys(json).length,3);
   assert.equal(composeOwnerDataBrowser().callbackRequest,undefined);
+  assert.equal(composeOwnerDataBrowser().issueOwnerInvitation,undefined);
+  assert.throws(()=>composeOwnerDataBrowser({...opts,browser:{...opts.browser,
+    consumeOwnerInvitation:async()=>null}}),/ambiguous_invitation_authority/);
 });

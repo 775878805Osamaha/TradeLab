@@ -34,3 +34,8 @@ docker build -f preview-ctrader-host/read-data/Dockerfile.qualification -t trade
 # The mount and marker must be readable/writable by the image user (UID 1000).
 ```
 Keep the provider volume ID and both redacted result receipts. The test checks SQLite durability across distinct processes locally; it is not evidence for a hosted restart. A private persistent service, actual restart, owner gateway routing and broker authorization remain separate operational steps.
+
+## Owner invitation and browser start (source-only)
+When a hosting adapter supplies a verified operator authority, `composeOwnerDataBrowser` can issue and revoke a short-lived Redis invitation for the operator's exact DEMO account and native app proof. A mismatched proof must not consume the invitation; competing instances use an atomic compare-and-delete. The issue/revoke functions are server-only, not HTTP routes. Never derive the operator's identity or account from request input.
+
+The composed browser start handler reads the invite and app challenge from the fragment client-side, clears the fragment, then POSTs them only to the pinned origin on explicit user action. It returns only a narrowly validated official accounts-scope consent destination and a bounded state cookie. Callback delivery and mobile redemption remain separate authorities. Local tests cover the composed flow across independent runtime instances using a Redis command double. No Vercel rewrite, protected real Redis qualification, owner invitation, broker session or device authorization is part of this change.

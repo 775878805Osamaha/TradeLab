@@ -6,6 +6,8 @@ import {createDurableOwnerDelivery,createOwnerHandoff,createRedisOwnerHandoffSto
 
 import {createOwnerDataCallback,createOwnerDataCallbackResponse} from './owner-data-callback.mjs';
 import {createOwnerDataRedeem} from './owner-data-http.mjs';
+import {createOwnerDataStart} from './owner-data-start.mjs';
+import {createOwnerDataInvitations,createRedisOwnerInvitationStore} from './owner-data-invitation.mjs';
 
 const prefix='tl-preview:{owner-data-v1}:';
 const callbackUrl='https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback';
@@ -158,12 +160,21 @@ export function composeDurableVercelOwnerData({enabled=false,market,expectedOrig
 
 // Assemble callback, foreground access and app redemption with one shared
 // owner authority. Callsites still own the protected invitation transport.
-export function composeOwnerDataBrowser({enabled=false,browser,handoffKey,...options}={}){
+export function composeOwnerDataBrowser({enabled=false,browser,handoffKey,authorizeInvitationIssuer,...options}={}){
   if(!enabled)return composeDurableVercelOwnerData(options);
   if(!Buffer.isBuffer(handoffKey)||handoffKey.length!==32)throw Error('owner_browser_handoff_config');
-  const flow=createOwnerDataCallback({...browser,now:options.now});
+  if(authorizeInvitationIssuer!==undefined&&browser?.consumeOwnerInvitation!==undefined)
+    throw Error('ambiguous_invitation_authority');
+  const invitations=authorizeInvitationIssuer===undefined?null:createOwnerDataInvitations({
+    authorizeIssuer:authorizeInvitationIssuer,now:options.now,
+    store:createRedisOwnerInvitationStore({origin:options.origin,token:options.redisToken,fetcher:options.fetcher}),
+  });
+  const flow=createOwnerDataCallback({...browser,now:options.now,
+    consumeOwnerInvitation:invitations?.consume??browser?.consumeOwnerInvitation});
   const runtime=composeDurableVercelOwnerData({...options,enabled:true,handoffKey,
     authorizeCallback:flow.authorizeCallback});
   return {...runtime, issueOwnerRedirect:flow.issue,
+    ...(invitations?{issueOwnerInvitation:invitations.issue,revokeOwnerInvitation:invitations.revoke,
+      startRequest:createOwnerDataStart({enabled:true,issueOwnerRedirect:flow.issue})}:{}),
     callbackRequest:createOwnerDataCallbackResponse({enabled:true,flow,delivery:runtime.delivery})};
 }

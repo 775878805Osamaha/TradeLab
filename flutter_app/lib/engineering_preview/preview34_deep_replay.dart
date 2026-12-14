@@ -12,7 +12,8 @@ export 'preview34_deep_replay_driver.dart';
 
 /// Keeps geometry and drawings attached to one series between UTC seeks.
 /// A rewind hides the old frame before I/O. Forward stepping or playback
-/// may retain only the previously verified, strictly older frame until commit.
+/// retain only the previously verified, strictly older frame until commit, even
+/// if the new position cannot be verified or the user stops the request.
 final class Preview34DeepReplayPane extends StatefulWidget {
   const Preview34DeepReplayPane({
     super.key,
@@ -74,12 +75,9 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
   void _schedulePlayback() {
     _playbackTimer?.cancel();
     _playbackTimer = null;
-    final position = _target;
     final driver = widget.driver;
-    if (!_foreground || !_playing || _busy || !_visible || position == null) {
-      return;
-    }
-    final next = position + driver.durationMs;
+    if (!_foreground || !_playing || _busy || !_visible) return;
+    final next = _rows.last.closeUtcMs + driver.durationMs;
     if (next > driver.sealedThroughMs) {
       setState(_stopPlayback);
       return;
@@ -170,9 +168,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       if (mounted && stamp == _generation && identical(driver, widget.driver)) {
         setState(() {
           _stopPlayback();
-          // A failed storage request does not invalidate an already-verified
-          // candle frame. Keep it visible and allow a deliberate save retry.
-          if (!preserveSave) _visible = false;
+          // A failed or missing response cannot replace the displayed
+          // verified prefix. Rewinds already hid their later frame.
           _busy = _saving = false;
           _saveFailed = preserveSave;
           _failed = !preserveSave;
@@ -194,7 +191,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     widget.driver.cancel();
     setState(() {
       _stopPlayback();
-      if (!_saving) _visible = false;
+      if (_visible) _target = _rows.last.closeUtcMs;
       _busy = _saving = _saveFailed = false;
       // The native worker may still hold the session until its outstanding
       // call retires. Do not let a new seek race that disposal.
@@ -260,7 +257,8 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
   Widget build(BuildContext context) {
     final driver = widget.driver;
     String l(String ar, String en) => previewLabel(context, ar, en);
-    final position = _target;
+    final requested = _target;
+    final position = _visible ? _rows.last.closeUtcMs : null;
     final strategy =
         driver is Preview34VerifiedStrategyReplayDriver ? driver : null;
     final verified = _visible ? _outcome : null;
@@ -275,7 +273,6 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
         !_retiring &&
         position != null &&
         position + step <= driver.sealedThroughMs;
-    final shownPosition = _visible ? _rows.last.closeUtcMs : null;
     return ColoredBox(
       color: Theme.of(context).colorScheme.surface,
       child: Column(
@@ -378,14 +375,40 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
           // the first verification must not pull the chart upward.
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Text(
-              shownPosition == null
-                  ? l('لا موضع موثّق بعد', 'No verified position')
-                  : '${DateTime.fromMillisecondsSinceEpoch(shownPosition, isUtc: true).toIso8601String().substring(0, 16).replaceFirst('T', ' ')} UTC',
-              key: const Key('preview34-deep-replay-close'),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textDirection: shownPosition == null ? null : TextDirection.ltr,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Flexible(
+                  child: Text(
+                    position == null
+                        ? l('لا موضع موثّق بعد', 'No verified position')
+                        : '${DateTime.fromMillisecondsSinceEpoch(position, isUtc: true).toIso8601String().substring(0, 16).replaceFirst('T', ' ')} UTC',
+                    key: const Key('preview34-deep-replay-close'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textDirection: position == null ? null : TextDirection.ltr,
+                  ),
+                ),
+                if (_visible && (_failed || _retiring)) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 2,
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _retiring
+                            ? l('جارٍ إيقاف الطلب…', 'Stopping seek…')
+                            : l(
+                                'تعذّر الانتقال · الموضع السابق الموثّق',
+                                'Seek failed · showing the last verified position',
+                              ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           LayoutBuilder(builder: (context, constraints) {
@@ -444,14 +467,14 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                     label: l('إلغاء الانتقال', 'Cancel seek'),
                     onPressed: _cancel,
                   )
-                : !_visible && position != null
+                : (!_visible || _failed) && requested != null
                     ? PreviewAction(
                         key: const Key('preview34-deep-replay-retry'),
                         icon: Icons.refresh,
                         label: l('إعادة المحاولة', 'Retry seek'),
                         onPressed: !_foreground || _retiring
                             ? null
-                            : () => unawaited(_seek(position)),
+                            : () => unawaited(_seek(requested)),
                       )
                     : strategy != null && canStep && position != null
                         ? PreviewAction(

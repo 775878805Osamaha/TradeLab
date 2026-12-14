@@ -1478,6 +1478,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               onPointerDown: (event) {
                 _stopFling();
                 final first = _horizontalScale._positions.isEmpty;
+                // A second contact need not cross Flutter's touch slop to
+                // make this group ineligible for one-finger inertia.
+                if (!first) _multitouch = true;
                 final preview = witness?.reserveCompactLegend == true;
                 final onRuler = preview &&
                     !(Offset.zero & plotSize).contains(event.localPosition);
