@@ -100,3 +100,14 @@ messages and a bounded metadata deadline never invent classifications or hide
 an otherwise valid code. The client preserves broker names and makes labels
 searchable; it does not infer them from suffix, prefix, or assumed broker
 coverage. Fixtures do not certify what this owner's broker actually offers.
+
+The private operator module (`scripts/owner-operator.mjs`) is also outside the
+Vercel package. It exposes no CLI or HTTP issuance route and does not return
+or log the invitation. Its trusted host must pin the owner, exact DEMO account,
+and release SHA in protected configuration, implement a fresh verifier for the
+hosted Redis proof, protected staging, exact callback, Android App Links and
+compatible signed build, and supply private delivery for the proven owner's
+app challenge. Clients cannot choose the account or provide release evidence.
+Unverified delivery attempts retire the invitation when possible; otherwise
+its existing five-minute expiration remains in force. This is a tested
+operator boundary, not proof that a live verifier or invitation exists.

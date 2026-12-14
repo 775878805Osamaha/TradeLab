@@ -5,7 +5,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-from history_engine.backtest import BacktestError
+from history_engine.backtest import BacktestCancelled, BacktestError, run_backtest
 from history_engine.jobs import HistoryJobCancelled, backtest_indexed, sync_binance_archives
 from history_engine.store import Candle, HistoryStore, SeriesKey
 from runtime_probe.contract import MAX_ROWS
@@ -88,6 +88,27 @@ class HistoryJobsTest(unittest.TestCase):
         self.assertEqual(report.receipt.bars, 600)
         self.assertEqual(report.receipt.closed_trades, 1)
         self.assertEqual(report.receipt.fills, 2)
+        self.assertEqual(report.receipt, run_backtest(TEST, report.receipt.scope, (self.rows,)))
+
+    def test_indexed_backtest_never_pulls_past_cancel_or_first_missing_slot(self):
+        end = START + 600 * FRAME
+        for cancelled in (False, True):
+            with self.subTest(cancelled=cancelled):
+                pulls, closes = [], []
+                def rows(*_args, **_kwargs):
+                    try:
+                        for row in self.rows[int(not cancelled):]:
+                            pulls.append(row.open_ms)
+                            yield row
+                    finally:
+                        closes.append(True)
+                error = BacktestCancelled if cancelled else BacktestError
+                with self.assertRaises(error):
+                    backtest_indexed(SimpleNamespace(iter_rows=rows), self.key, TEST,
+                                     start_ms=START, end_ms=end, closed_at_ms=end,
+                                     cancelled=lambda: cancelled and bool(pulls))
+                self.assertEqual(len(pulls), 1)
+                self.assertEqual(closes, [True])
 
     def test_existing_native_limit_rejected_before_read(self):
         class NoRead:

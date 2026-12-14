@@ -165,6 +165,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(line(0), same(base));
 
+    await tap(Offset(x, 65));
+    Future<void> positionAction(String label) async {
+      await tester.tap(find.byTooltip('Drawing style'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+
+    await positionAction('Lock drawing position');
+    final locked = line(0);
+    await drag(Offset(xOf(locked), size.height / 2), const Offset(52, 0));
+    expect(line(0), same(locked), reason: 'locked handle passes drag to chart');
+    expect(view.scrollBars, greaterThan(0));
+    await positionAction('Unlock drawing position');
+    await drag(Offset(xOf(locked), size.height / 2), const Offset(52, 0));
+    expect(line(0).first.openUtcMs, greaterThan(locked.first.openUtcMs));
+    await tester.tap(undo);
+    await tester.pumpAndSettle();
+    await tester.tap(undo);
+    await tester.pumpAndSettle();
+    expect(line(0), same(locked), reason: 'position lock is undoable');
+    await tester.tap(find.byTooltip('Reset chart view'));
+    await tester.pumpAndSettle();
+
     await place('Horizontal ray', const Offset(165, 135));
     final ray = line(1);
     expect(ray.kind.name, 'horizontalRay');

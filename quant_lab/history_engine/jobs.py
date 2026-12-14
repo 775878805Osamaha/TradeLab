@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
-from itertools import islice
+from itertools import chain, islice
 
 from runtime_probe.contract import MAX_ROWS
 
@@ -121,8 +121,14 @@ def backtest_indexed(store, key, source, *, start_ms, end_ms, closed_at_ms,
     rows = iter(store.iter_rows(key, from_open_ms=start_ms, before_open_ms=end_ms,
                                closed_at_ms=end_ms))
     def chunks():
-        while page := tuple(islice(rows, WRITE_BATCH)):
-            yield page
+        while True:
+            try:
+                first = next(rows)
+            except StopIteration:
+                return
+            # Signal a nonempty page without pre-reading its remaining rows.
+            # The evaluator checks cancellation and continuity at each pull.
+            yield chain((first,), islice(rows, WRITE_BATCH - 1))
     try:
         receipt = run_backtest(source, scope, chunks(), inputs=inputs, cancelled=cancelled)
     finally:

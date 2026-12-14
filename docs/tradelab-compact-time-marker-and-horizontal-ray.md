@@ -26,3 +26,13 @@ ruler/gesture regression, and compact RTL/LTR toolbar checks.
 This is functional Flutter evidence. It does not qualify physical Android
 touch, match TradingView captures, change device performance estimates, or
 persist a new app layout format. No APK was built.
+
+## Position lock
+
+Drawing style now has a reversible Lock/Unlock drawing position action in
+English and Arabic, guarded by existing view/edit capabilities. A locked
+drawing stays selectable and styleable, but hides move handles and lets drag
+on its body pan the chart. Both lock transitions participate in the existing
+undo/redo history. This is a session-local editing feature, not a security
+permission or a persistent layout change. The revised drawing widget
+journey and two existing drawing suites passed 22/22 in Linux Flutter.

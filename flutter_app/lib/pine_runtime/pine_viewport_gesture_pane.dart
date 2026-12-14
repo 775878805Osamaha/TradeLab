@@ -179,6 +179,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     _drawingEditStart = null;
   }
 
+  static const _togglePositionLock = 61;
+
   void _applyDrawingStyle(PineWitnessTrend observed, int option) {
     final index = _selectedDrawing;
     if (index == null || index >= _drawings.length ||
@@ -187,6 +189,17 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     var width = observed.strokeWidth;
     var palette = observed.palette;
     var pattern = observed.pattern;
+    if (option == _togglePositionLock) {
+      if (_drawingEditStart != null ||
+          widget.witnessStyle?.editDrawings != true) return;
+      setState(() {
+        _endGesture();
+        _recordDrawingChange();
+        _drawings = [..._drawings]..[index] =
+            observed.copyWith(positionLocked: !observed.positionLocked);
+      });
+      return;
+    }
     if (option >= 30 && option < 30 + PineWitnessLinePattern.values.length) {
       pattern = PineWitnessLinePattern.values[option - 30];
     } else if (option >= 20 && option < 20 + PineWitnessTrend.colors.length) {
@@ -756,6 +769,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final i = _selectedDrawing;
     if (i == null) return null;
     final drawing = _drawings[i];
+    if (drawing.positionLocked) return null;
     final projected = _drawingProjection(drawing, plot, scale);
     if (projected == null) return null;
     return PineWitnessTrend.nearestVisibleHandle(
@@ -1029,6 +1043,12 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       previewLabel(context, 'تنسيق الرسم', 'Drawing style'),
       Builder(
         builder: (panel) => Column(children: [
+          PreviewRow(
+            title: observed.positionLocked
+                ? previewLabel(panel, 'إلغاء قفل موضع الرسم', 'Unlock drawing position')
+                : previewLabel(panel, 'قفل موضع الرسم', 'Lock drawing position'),
+            onTap: () => Navigator.pop(panel, _togglePositionLock),
+          ),
           for (final (value, ar, en, checked, enabled) in [
             for (var i = 1; i <= 3; i++)
               (
@@ -1564,6 +1584,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     final selected = _selectedDrawing;
                     _translationStart = _editingHandle == null &&
                             selected != null &&
+                            !_drawings[selected].positionLocked &&
                             _drawingAt(event.localPosition, plotSize, scale) ==
                                 selected
                         ? _drawings[selected]
@@ -2669,12 +2690,14 @@ final class PineWitnessTrend {
     this.channelAnchor,
     this.palette = 0,
     this.pattern = PineWitnessLinePattern.solid,
+    this.positionLocked = false,
   });
   final PineWitnessAnchor first, last;
   final PineWitnessDrawingKind kind;
   final double strokeWidth;
   final int levelMask, palette;
   final PineWitnessLinePattern pattern;
+  final bool positionLocked;
   final PineWitnessFibLevels levels;
   final PineWitnessAnchor? channelAnchor;
   static const colors = <Color?>[
@@ -2698,6 +2721,7 @@ final class PineWitnessTrend {
       levelMask == other.levelMask &&
       identical(levels, other.levels) &&
       palette == other.palette &&
+      positionLocked == other.positionLocked &&
       pattern == other.pattern;
 
   PineWitnessTrend copyWith({
@@ -2708,6 +2732,7 @@ final class PineWitnessTrend {
     PineWitnessFibLevels? levels,
     int? palette,
     PineWitnessLinePattern? pattern,
+    bool? positionLocked,
     PineWitnessAnchor? channelAnchor,
   }) =>
       PineWitnessTrend(
@@ -2719,6 +2744,7 @@ final class PineWitnessTrend {
         levels: levels ?? this.levels,
         palette: palette ?? this.palette,
         pattern: pattern ?? this.pattern,
+        positionLocked: positionLocked ?? this.positionLocked,
         channelAnchor: channelAnchor ?? this.channelAnchor,
       );
 
@@ -3360,7 +3386,7 @@ final class _TrendPainter extends CustomPainter {
             }
           }
         }
-        if (selected == i) {
+        if (selected == i && !line.positionLocked) {
           for (final handle
               in lines[i].controlPoints(a, b, plot, parallel?.control)) {
             canvas.drawCircle(handle, 4, ink);
