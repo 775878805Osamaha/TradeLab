@@ -9,7 +9,7 @@ permissions:
   actions: read
 concurrency:
   group: isolated-tradelab-engineering-preview-35
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   arm64-profile:
@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      APPROVED_SOURCE: 8b06abe8057f560530b1c958e2e0584ff1e1e1d0
+      APPROVED_SOURCE: d00f42d41040bdeb612d3880d25e89f25edab44f
     steps:
       - uses: actions/checkout@v4
         with:
