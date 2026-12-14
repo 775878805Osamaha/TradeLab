@@ -1,0 +1,24 @@
+# Public Binance historical evidence and integration scope
+
+Production data was not replaced or repaired. The source is Binance Spot.
+
+## Read-only public dataset audit
+- The prior 1m BTCUSDT/ETHUSDT manifest records 8,580,344 eligible rows (4,290,172 per symbol), SHA-256 `37857305735528e88680322da49b6ecf5fca60d982fd52aa5feb7647fdcd9c78`. This is not full history continuity or ingestion into Android.
+- The separate **BTCUSDT 5m** daily/monthly comparison remains quarantined for eight monthly partitions. The reviewed receipt has SHA-256 `2dcbade8d97f73c227bd74696898e5bacdd306b3c57d038dd882791d63403294`. Do not mix this grid with the 1m manifest.
+- On 2026-12-14 the public Binance Spot REST endpoint `https://data-api.binance.vision/api/v3/klines` returned HTTP 200 for all five missing 5m windows, with both immediate boundary opens present and zero opens inside. Query per window was BTCUSDT/5m, start one candle before the interval, end one candle after, limit 64. Three initial queries had transport errors, then returned HTTP 200 when retried. This is corroboration from the public API, not proof of why the provider lacks the rows, authorization to fill them, or resolution of the separately anomalous archive months.
+
+| Inclusive UTC start ms | Exclusive UTC end ms | Expected 5m opens | REST observed inside |
+|---:|---:|---:|---:|
+| 1587780000000 | 1587789000000 | 30 | 0 |
+| 1593309600000 | 1593322200000 | 42 | 0 |
+| 1606716000000 | 1606719600000 | 12 | 0 |
+| 1614996000000 | 1615001400000 | 18 | 0 |
+| 1632898800000 | 1632906000000 | 24 | 0 |
+
+Binance Spot archive metadata documents microsecond timestamps from 2025-01-01; these historical REST probes were milliseconds and used pre-2025 ranges. No mixed-unit normalization change was made. [Official archive documentation](https://github.com/binance/binance-public-data) and [official Spot REST documentation](https://developers.binance.com/en/docs/products/spot/rest-api/market-data-endpoints).
+
+## Prior Linux result, not re-executed
+Verified existing receipt SHA-256 `bec7597b2dc136ec1f02d7d2a17af807906aa75863651f99724f0aa11327b810`: 525,600 BTCUSDT 1m rows from official 2025 files, 420.765 s wall, 418.388 s CPU, RSS 19.5 MiB, public witness 124 closes and 249 fills. It is a baseline for the earlier Linux evaluator, not a measurement of this commit or Android. The separate sealed Android transport keeps its 100,000-row cap and rejects the full-year job. The cancellation change has a targeted partition-equivalence and cleanup regression, not a replacement benchmark.
+
+## cTrader scope
+New bounded owner-gated quote stream reconnects and retires old socket listeners, coalesces while a consumer is busy, and marks discontinuities as unverified instead of pretending to backfill. This is snapshot delivery, not lossless ticks or completed market history. Tested with synthetic peers and the existing transport implementation; live market/session restore and hosted durable database still unqualified. No public endpoints installed and no market writes enabled.

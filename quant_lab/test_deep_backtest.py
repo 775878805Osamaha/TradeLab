@@ -112,3 +112,26 @@ if bar_index == 4097
         self.assertNotEqual(candidate.strategy_sha256, changed.strategy_sha256)
         symbol = run_backtest(alpha, replace(SCOPE, symbol="TEST:OTHER"), [BARS])
         self.assertNotEqual(candidate.market_sha256, symbol.market_sha256)
+
+    def test_held_provider_iterators_close_before_cancelled_run_returns(self):
+        seen = []
+        def rows():
+            try:
+                for idx, bar in enumerate(BARS):
+                    seen.append(idx)
+                    yield bar
+            finally:
+                seen.append("rows closed")
+        held_rows = rows()
+        def pages():
+            try:
+                yield held_rows
+            finally:
+                seen.append("pages closed")
+        held_pages = pages()
+        samples = []
+        with self.assertRaises(BacktestCancelled):
+            run_backtest(SOURCE, SCOPE, held_pages,
+                         cancelled=lambda: 2 in seen, collect_equity=samples)
+        self.assertEqual(seen, [0, 1, 2, "rows closed", "pages closed"])
+        self.assertEqual(samples, [])

@@ -16,3 +16,9 @@ No estimated percentages. An implementation or synthetic result does not certify
 | Display, touch and indexed p99 | Uncertified | N/A | No new presented FPS or touch-to-present measurements | Not an engine throughput result | Android presentation trace, CPU/PSS and ARM64 indexed p99 <500 ms |
 
 TradeLab uses Flutter as its UI framework. Visual, functional, motion and numerical checks remain separate; do not publish a parity/release claim until all four have matching evidence.
+
+### Master continuation: targeted regressions
+- Flutter historical calendar: choosing the current trading day with a stored time beyond the latest closed candle clamps to the latest admitted candle instead of midnight; widget coverage also preserves the 2017/archive-origin and closed-only behavior. Functional Linux Flutter evidence only.
+- Pine momentum: `ta.mom` and `ta.roc` exercise v5/v6, historical offsets, initial `na` and zero denominator locally. No new independent TradingView numerical run.
+- Deep Backtesting: cancellation now deterministically closes retained page and row iterators and publishes no partial equity; the 2025 Linux receipt was reviewed, not rerun. Not Android performance evidence.
+- cTrader owner quote streaming: reconnect and revocation were tested with synthetic peers; gaps remain flagged unverified and there is no new production quote or durable volume evidence.

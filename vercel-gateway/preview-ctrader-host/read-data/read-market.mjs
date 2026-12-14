@@ -1,3 +1,4 @@
+import {runDemoSpotStream} from './spot-stream.mjs';
 import {createSpotObservation} from './spot-observation.mjs';
 const minute=60000;
 // ProtoOATrendbarPeriod. Session-calendar bars have no universal fixed width.
@@ -33,6 +34,9 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
         if(Number(s?.symbolId)!==symbol)reject('wrong_symbol');
         return s;
       });
+    },
+    stream(session,{symbol,assertOwner,deliver,signal}){
+      return runDemoSpotStream({vault,channel:demoChannel,session,symbol,assertOwner,deliver,signal,now});
     },
     firstFreshQuote(session,symbol,signal){
       if(!pos(symbol))reject('invalid_symbol');

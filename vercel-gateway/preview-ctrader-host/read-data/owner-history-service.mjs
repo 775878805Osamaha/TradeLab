@@ -46,6 +46,15 @@ export function createOwnerHistoryService({authorizeOwner,bindingKey,market,jour
       journal.assertLease({owner,account},lease);
       return rows;
     },
+    async streamQuotes(context,binding,{symbol,deliver,signal}){
+      const {owner,account,lease}=await admitted(context,binding);
+      const assertOwner=async()=>{
+        await admitted(context,binding);
+        await market.assertSessionActive(lease);
+        journal.assertLease({owner,account},lease);
+      };
+      return market.stream(lease,{symbol,deliver,signal,assertOwner});
+    },
     async firstFreshQuote(context,binding,symbol,signal){
       const {owner,account,lease}=await admitted(context,binding);
       journal.assertLease({owner,account},lease);

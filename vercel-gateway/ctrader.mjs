@@ -107,6 +107,7 @@ class Channel {
     this.pending=new Map();
     this.listeners=new Map();
     this.subscribing=new Map();
+    this.spotDisconnectHandlers=new Set();
     this.authorized=new Set();
     this.authorizing=new Map();
     this.connecting=null;
@@ -173,6 +174,11 @@ class Channel {
           this.pending.delete(key);
         }
         this.listeners.clear();
+        const retired=[...this.spotDisconnectHandlers];
+        this.spotDisconnectHandlers.clear();
+        for(const callback of retired) {
+          try{callback();}catch{/* One observer must not block the rest. */}
+        }
       };
       socket.on('close',fail);
       socket.on('error',fail);
@@ -370,6 +376,27 @@ class Channel {
     if(result.hasMore===true)return {ticks:[],hasMore:true};
     const ticks=normalizeHistoricalBidTicks(result.tickData||[],from,to);
     return {ticks,hasMore:false};
+  }
+  async subscribeWithLifecycle(accountId,accessToken,symbolId,cb,onDisconnected) {
+    // Pin lifecycle to the authorized socket, not just an account/symbol key.
+    await this.account(accountId,accessToken);
+    const socket=this.socket;
+    if(typeof onDisconnected!=='function'||!socket||socket.readyState!==WebSocket.OPEN)
+      throw Error('ctrader_subscription_not_connected');
+    this.spotDisconnectHandlers.add(onDisconnected);
+    try{
+      const stop=await this.subscribe(accountId,accessToken,symbolId,quote=>{
+        if(this.socket===socket&&socket.readyState===WebSocket.OPEN)cb(quote);
+      });
+      if(this.socket!==socket||socket.readyState!==WebSocket.OPEN){
+        stop();
+        throw Error('ctrader_subscription_retired');
+      }
+      return ()=>{
+        this.spotDisconnectHandlers.delete(onDisconnected);
+        stop();
+      };
+    }catch(e){this.spotDisconnectHandlers.delete(onDisconnected);throw e;}
   }
   async subscribe(accountId,accessToken,symbolId,cb) {
     await this.account(accountId,accessToken);

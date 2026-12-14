@@ -1,6 +1,7 @@
 """Source-only closed history backtest. Not a Preview transport or data importer."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass
 from decimal import Decimal
@@ -203,6 +204,26 @@ def _bar(row, expected_open, period):
     return bar
 
 
+@contextmanager
+def _owned_history_iterator(iterator):
+    """Release provider cursors deterministically before any receipt escapes."""
+    close = getattr(iterator, "close", None)
+    try:
+        yield iterator
+    except BaseException as exc:
+        if callable(close):
+            try:
+                close()
+            except Exception:
+                # Never turn a cancellation (or bad candle) into success or
+                # replace the original failure with a secondary close error.
+                exc.add_note("historical iterator close also failed")
+        raise
+    else:
+        if callable(close):
+            close()
+
+
 def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterable[tuple]],
                  *, inputs: Mapping | None = None,
                  cancelled: Callable[[], bool] | None = None,
@@ -256,48 +277,48 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
     drawdown = Decimal(0)
     # Check cancellation before triggering the next upstream page, not only
     # after a provider has already fetched it.
-    pages = iter(partitions)
-    while True:
-        check_cancel()
-        try:
-            page = next(pages)
-        except StopIteration:
-            break
-        check_cancel()
-        try:
-            rows = iter(page)
-        except TypeError as exc:
-            raise BacktestError("invalid historical partition") from exc
-        size = 0
+    with _owned_history_iterator(iter(partitions)) as pages:
         while True:
             check_cancel()
             try:
-                row = next(rows)
+                page = next(pages)
             except StopIteration:
                 break
-            check_cancel()
-            size += 1
-            if size > MAX_PARTITION_ROWS:
-                raise BacktestError("history partition exceeds the bounded adapter size")
-            if count >= expected:
-                raise BacktestError("history contains rows beyond the exact range")
-            bar = _bar(row, scope.start_ms + count * scope.timeframe_ms, scope.timeframe_ms)
-            last = count + 1 == expected
-            output = runtime.step(bar, dataset_last=last, last_confirmed_history=last)
-            statement = runtime.last_strategy_receipt
-            snapshot = statement.post_fill
-            _digest(markets, row)
-            _digest(results, (output.bar_index, output.plots, statement))
-            if samples is not None and count == next_sample:
-                samples.append((row[0], snapshot.equity))
-                if len(samples) < sample_count:
-                    next_sample = len(samples) * (expected - 1) // (sample_count - 1)
-            count += 1
-            fills += len(snapshot.fills)
-            peak = max(peak, snapshot.equity)
-            drawdown = max(drawdown, peak - snapshot.equity)
-        if not size:
-            raise BacktestError("empty history partition")
+            try:
+                rows = iter(page)
+            except TypeError as exc:
+                raise BacktestError("invalid historical partition") from exc
+            with _owned_history_iterator(rows):
+                size = 0
+                while True:
+                    check_cancel()
+                    try:
+                        row = next(rows)
+                    except StopIteration:
+                        break
+                    check_cancel()
+                    size += 1
+                    if size > MAX_PARTITION_ROWS:
+                        raise BacktestError("history partition exceeds the bounded adapter size")
+                    if count >= expected:
+                        raise BacktestError("history contains rows beyond the exact range")
+                    bar = _bar(row, scope.start_ms + count * scope.timeframe_ms, scope.timeframe_ms)
+                    last = count + 1 == expected
+                    output = runtime.step(bar, dataset_last=last, last_confirmed_history=last)
+                    statement = runtime.last_strategy_receipt
+                    snapshot = statement.post_fill
+                    _digest(markets, row)
+                    _digest(results, (output.bar_index, output.plots, statement))
+                    if samples is not None and count == next_sample:
+                        samples.append((row[0], snapshot.equity))
+                        if len(samples) < sample_count:
+                            next_sample = len(samples) * (expected - 1) // (sample_count - 1)
+                    count += 1
+                    fills += len(snapshot.fills)
+                    peak = max(peak, snapshot.equity)
+                    drawdown = max(drawdown, peak - snapshot.equity)
+                if not size:
+                    raise BacktestError("empty history partition")
     check_cancel()
     if count != expected:
         raise BacktestError("incomplete closed history coverage")

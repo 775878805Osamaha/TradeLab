@@ -15,7 +15,7 @@ from math import fsum, isfinite
 _ARITY = {
     "sma": (2,), "ema": (2,), "rma": (2,), "rsi": (2,), "atr": (4,),
     "highest": (2,), "lowest": (2,), "highestbars": (2,), "lowestbars": (2,),
-    "pivothigh": (3,), "pivotlow": (3,), "change": (1, 2),
+    "pivothigh": (3,), "pivotlow": (3,), "change": (1, 2), "mom": (2,), "roc": (2,),
     "crossover": (2,), "crossunder": (2,), "cross": (2,),
 }
 TA_NAMES = frozenset(_ARITY)
@@ -191,7 +191,7 @@ class TACall:
             return center if matches else None
 
         length = args[1] if len(args) == 2 else 1
-        if name == "change":
+        if name in {"change", "mom", "roc"}:
             self._configure((length,), window=length + 1 if type(length) is int else None)
             self._values.append(sample)
             if len(self._values) <= length or sample is None or self._values[0] is None:
@@ -200,7 +200,13 @@ class TACall:
                 if type(sample) is not type(self._values[0]):
                     raise ValueError("change input cannot mix boolean and numeric")
                 return self._values[0] != sample
-            return sample - self._values[0]
+            prior = self._values[0]
+            if name == "roc":
+                if prior == 0:
+                    return None
+                result = 100.0 * (sample - prior) / prior
+                return result if math.isfinite(result) else None
+            return sample - prior
 
         self._configure((length,), window=length)
         self._values.append(sample)

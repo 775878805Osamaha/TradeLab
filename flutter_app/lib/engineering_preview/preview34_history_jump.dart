@@ -128,11 +128,13 @@ class _Preview34HistoryDateFormState extends State<_Preview34HistoryDateForm> {
     if (!mounted || chosen == null) return;
     final sameTime = DateTime.utc(
         chosen.year, chosen.month, chosen.day, draft.hour, draft.minute);
-    final value = preview34HistoryUtcMinute(sameTime.millisecondsSinceEpoch);
-    final fallback = chosen.isBefore(earliest) ? earliest : chosen;
-    _setDraft(_covered(_parse(value))
-        ? value
-        : preview34HistoryUtcMinute(fallback.millisecondsSinceEpoch));
+    final bounded = sameTime.isAfter(latest)
+        ? latest
+        : sameTime.isBefore(earliest)
+            ? earliest
+            : sameTime;
+    final value = preview34HistoryUtcMinute(bounded.millisecondsSinceEpoch);
+    if (_covered(_parse(value))) _setDraft(value);
   }
 
   Future<void> _chooseTime() async {

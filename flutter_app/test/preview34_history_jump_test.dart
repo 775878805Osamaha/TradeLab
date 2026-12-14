@@ -184,6 +184,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('calendar preserves time unless clamped to last closed candle',
+      (tester) async {
+    Preview34HistoryTarget? selected;
+    await tester.binding.setSurfaceSize(const Size(360, 540));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => TextButton(
+        child: const Text('Open boundary calendar'),
+        onPressed: () async => selected = await showPreview34HistoryJump(
+          context, interval: '5m', clock: clock),
+      ),
+    ))));
+    await tester.tap(find.text('Open boundary calendar'));
+    await tester.pumpAndSettle();
+    Finder by(String key) => find.byKey(ValueKey(key));
+    final input = by('preview34-history-date-input');
+    await tester.enterText(input, '2026-12-12 21:00');
+    await tester.pumpAndSettle();
+    await tester.tap(by('preview34-history-calendar'));
+    await tester.pumpAndSettle();
+    final today = by('preview34-calendar-day-2026-12-13');
+    await tester.ensureVisible(today);
+    await tester.tap(today);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(input).controller!.text, '2026-12-13 13:35');
+    expect(selected, isNull);
+    final submit = by('preview34-history-date-submit');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(selected?.openUtcMs, DateTime.utc(2026, 12, 13, 13, 35).millisecondsSinceEpoch);
+    expect(selected?.closeUtcMs, DateTime.utc(2026, 12, 13, 13, 40).millisecondsSinceEpoch);
+  });
+
   testWidgets('calendar reaches 2017 directly and respects archive origin',
       (tester) async {
     Preview34HistoryTarget? selected;
