@@ -65,6 +65,16 @@ class LocalCTraderHistory:
         return self._store.coverage(self.key, start_ms=start, end_ms=cutoff,
                                     gap_limit=gap_limit)
 
+    def read_closed_page(self, *, start, cutoff, before=None, limit=PAGE_ROWS):
+        """Read a bounded account-scoped window without crossing either end."""
+        self._scope(start, cutoff)
+        require(before is None or (type(before) is int and start <= before <= cutoff),
+                "ctrader_read_cursor")
+        return self._store.read_page(
+            self.key, from_open_ms=start, before_open_ms=before,
+            closed_at_ms=cutoff, limit=limit,
+        )
+
     def commit_page(self, page, *, start, cutoff, requested_to):
         scope = self._scope(start,cutoff)
         frame = self.key.timeframe_ms

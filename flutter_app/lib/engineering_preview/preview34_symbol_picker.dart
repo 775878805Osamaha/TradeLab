@@ -25,7 +25,17 @@ List<TradeSymbol> previewFindSymbols(
   final compact = name.replaceAll(_symbolSeparators, '');
   final words = name.split(_querySeparators).where((word) => word.isNotEmpty);
   final matches = <({TradeSymbol symbol, int rank, int order})>[];
-  for (final (order, symbol) in [...tradeSymbols, ...extra].indexed) {
+  // A provider can list first-party markets already present in the local
+  // catalog. Merge by provider + normalized code before filtering, retaining
+  // the known local labels while keeping identically named other venues distinct.
+  final catalog = <(TradeSource, String), TradeSymbol>{};
+  for (final symbol in [...tradeSymbols, ...extra]) {
+    catalog.putIfAbsent((
+      symbol.source,
+      symbol.code.toUpperCase(),
+    ), () => symbol);
+  }
+  for (final (order, symbol) in catalog.values.indexed) {
     if (category != null && symbol.kind != category) continue;
     if (qualifier != null) {
       final venue = previewVenue(symbol).toLowerCase();
@@ -209,6 +219,14 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
       category: _category,
       extra: _extra,
     );
+    final codeCounts = <String, int>{};
+    for (final symbol in choices) {
+      codeCounts.update(
+        symbol.code.toUpperCase(),
+        (value) => value + 1,
+        ifAbsent: () => 1,
+      );
+    }
     final p = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
     return Scaffold(
@@ -335,7 +353,11 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
                       }
                       final symbol = choices[index];
                       return _SymbolResult(
-                        key: ValueKey('preview34-pick-${symbol.code}'),
+                        key: ValueKey(
+                          codeCounts[symbol.code.toUpperCase()] == 1
+                              ? 'preview34-pick-${symbol.code}'
+                              : 'preview34-pick-${symbol.source.name}-${symbol.code}',
+                        ),
                         symbol: symbol,
                         onSelect: () => _select(symbol),
                       );

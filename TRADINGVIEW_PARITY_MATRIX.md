@@ -77,3 +77,8 @@ Preview 35 remains the installed comparison baseline. Stage 36 source does not p
 - Symbol picker: account catalog loading/failure and count, with local search preserved; no matched TradingView Android screenshots.
 - History: broker gap declarations checked before commit and account-scoped absent intervals remain queryable after SQLite restart. Not a qualified daily/weekly/monthly calendar, sealed Replay authority or Android persistence.
 - Pine: realized break-even trade count uses existing broker ledger; local v5/v6 event classification tests only.
+
+### Continuous engineering follow-up
+- Owner callback handoff code: encrypted, short-lived and proof-bound; wrong proof cannot consume a handoff and successful consumption is atomic. Offline integration suite only; no new Production callback, owner grant or broker quotes.
+- Account-scoped cTrader history: bounded exclusive reads over closed SQLite pages, verified locally across restart. Not yet wired as Android Replay or Backtesting authority.
+- Symbol search: provider catalog overlap deduplicated without removing separately sourced symbols. Widget regression; visual, motion and Samsung performance not certified.

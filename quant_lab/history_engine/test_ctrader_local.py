@@ -68,3 +68,26 @@ class CTraderHistoryTests(TestCase):
                                  (2,2,((60000,180000),)))
                 other=LocalCTraderHistory(store,**{**args,"account":8}).coverage(**scope)
                 self.assertEqual(other.stored_rows,0)
+
+    def test_closed_read_page_after_restart_bounds_both_ends_and_keeps_accounts_isolated(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "history.sqlite"
+            args = dict(owner="fixture", account=7, symbol_id=42, period="M1")
+            with HistoryStore(path) as store:
+                history = LocalCTraderHistory(store, **args)
+                history.commit_page(page(list(map(candle, (60000, 120000, 180000, 240000))),
+                                         "range_lower_edge_reached"),
+                                    start=60000, cutoff=300000, requested_to=240000)
+            with HistoryStore(path) as store:
+                history = LocalCTraderHistory(store, **args)
+                scope = dict(start=120000, cutoff=240000, limit=1)
+                newest = history.read_closed_page(**scope)
+                self.assertEqual([c.open_ms for c in newest.rows], [180000])
+                self.assertEqual(newest.next_before_open_ms, 180000)
+                oldest = history.read_closed_page(**scope, before=newest.next_before_open_ms)
+                self.assertEqual([c.open_ms for c in oldest.rows], [120000])
+                self.assertFalse(oldest.has_more)
+                other = LocalCTraderHistory(store, **{**args, "account": 8})
+                self.assertEqual(other.read_closed_page(**scope).rows, ())
+                with self.assertRaisesRegex(HistoryError, "ctrader_read_cursor"):
+                    history.read_closed_page(**scope, before=300000)

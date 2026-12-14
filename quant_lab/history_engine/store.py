@@ -196,14 +196,14 @@ class HistoryStore:
             end = min(end,cut-key.timeframe_ms+1)
         return self._rows(key,0 if start is None else start,end)
 
-    def read_page(self,key,*,before_open_ms=None,limit=PAGE_ROWS,closed_at_ms=None):
+    def read_page(self,key,*,from_open_ms=None,before_open_ms=None,limit=PAGE_ROWS,closed_at_ms=None):
         require(type(key) is SeriesKey,"history_key")
         require(type(limit) is int and 1 <= limit <= PAGE_ROWS,"history_page_limit")
-        before,cut = map(_bound,(before_open_ms,closed_at_ms))
+        start,before,cut = map(_bound,(from_open_ms,before_open_ms,closed_at_ms))
         end = MAX_MS+1 if before is None else before
         if cut is not None:
             end = min(end,cut-key.timeframe_ms+1)
-        with closing(self._rows(key,0,end,reverse=True)) as stream:
+        with closing(self._rows(key,0 if start is None else start,end,reverse=True)) as stream:
             rows = tuple(islice(stream,limit+1))
         more = len(rows) > limit
         ordered = tuple(reversed(rows[:limit]))

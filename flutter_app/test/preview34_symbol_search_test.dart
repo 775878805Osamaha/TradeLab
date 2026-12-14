@@ -30,6 +30,28 @@ void main() {
     expect(codes('xauusd', category: InstrumentKind.crypto), isEmpty);
   });
 
+  test('merges duplicate broker rows without hiding another venue', () {
+    const duplicate = TradeSymbol(
+      'xauusd',
+      'Duplicate',
+      InstrumentKind.gold,
+      TradeSource.ctrader,
+    );
+    const other = TradeSymbol(
+      'XAUUSD',
+      'Other venue',
+      InstrumentKind.crypto,
+      TradeSource.binance,
+    );
+    final matches = previewFindSymbols('XAU/USD', extra: [duplicate, other]);
+    expect(matches, hasLength(2));
+    expect(matches.first, same(tradeSymbols.first));
+    expect(matches.last, same(other));
+    expect(previewFindSymbols('cTrader:XAUUSD', extra: [duplicate, other]), [
+      tradeSymbols.first,
+    ]);
+  });
+
   Future<void> openPicker(
     WidgetTester tester,
     ValueChanged<TradeSymbol?> onSelected, {

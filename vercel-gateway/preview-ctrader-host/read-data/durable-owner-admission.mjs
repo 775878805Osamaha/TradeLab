@@ -2,6 +2,7 @@
 import {createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {createRedisForegroundTicketStore} from './foreground-read-tickets.mjs';
 import {createOwnerForegroundRuntime} from './owner-foreground-runtime.mjs';
+import {createDurableOwnerDelivery,createOwnerHandoff,createRedisOwnerHandoffStore} from './owner-data-handoff.mjs';
 
 const prefix='tl-preview:{owner-data-v1}:';
 const callbackUrl='https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback';
@@ -83,14 +84,15 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
       signal?.throwIfAborted();
       return current.b.owner;
     },
-    async completeOwnerGrant(context,callback,signal){
+    async completeOwnerGrant(context,callback,signal,{requireAppChallenge=false}={}){
       // authorizeCallback MUST establish owner-only admission and exact state
       // from the registered provider callback before returning a grant.
       const g=await authorizeCallback(context,callback,signal);
       const ttl=g?.expires-now();
       if(typeof g?.owner!=='string'||!oid.test(g.owner)||!positive(g.account)||
          typeof g.code!=='string'||!/^[!-~]{1,2048}$/.test(g.code)||g.scope!=='accounts'||
-         g.redirectUri!==callbackUrl||!Number.isSafeInteger(ttl)||ttl<1||ttl>600000)
+         g.redirectUri!==callbackUrl||!Number.isSafeInteger(ttl)||ttl<1||ttl>600000||
+         (requireAppChallenge&&(typeof g.appChallenge!=='string'||!opaque.test(g.appChallenge))))
         throw Error('owner_callback_rejected');
       if(await redis(['SET',claimKey(g.code),'1','NX','PX',String(ttl+60000)],signal)!=='OK')
         throw Error('owner_callback_claimed');
@@ -109,7 +111,7 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
             json,String(liveFor)],signal)!==1)throw Error('owner_binding_exists');
         // Caller must deliver the app credential using a protected one-use
         // handoff, never log it or put it in a browser URL.
-        return {credential,expiresUtcMs:expires};
+        return {credential,expiresUtcMs:expires,...(requireAppChallenge?{appChallenge:g.appChallenge}:{})};
       }catch(e){
         await market.revokeSession(granted.sessionId);
         throw e;
@@ -127,12 +129,17 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
   };
 }
 
-export function composeDurableVercelOwnerData({enabled=false,market,expectedOrigin,...options}={}){
+export function composeDurableVercelOwnerData({enabled=false,market,expectedOrigin,handoffKey,...options}={}){
   if(!enabled)return {server:createOwnerForegroundRuntime({enabled:false,expectedOrigin})};
   const admission=createDurableOwnerAdmission({...options,market});
   const store=createRedisForegroundTicketStore({origin:options.origin,token:options.redisToken,
     fetcher:options.fetcher,now:options.now});
+  const delivery=handoffKey===undefined?null:createDurableOwnerDelivery({
+    admission,handoff:createOwnerHandoff({store:createRedisOwnerHandoffStore({origin:options.origin,
+      token:options.redisToken,fetcher:options.fetcher}),encryptionKey:handoffKey,now:options.now}),
+  });
   return {server:createOwnerForegroundRuntime({enabled:true,market,store,expectedOrigin,
     verifyMobileOwner:admission.verifyMobileOwner,findOwnerBinding:admission.findOwnerBinding,now:options.now}),
-    completeOwnerGrant:admission.completeOwnerGrant,revokeMobileSession:admission.revokeMobileSession};
+    completeOwnerGrant:admission.completeOwnerGrant,revokeMobileSession:admission.revokeMobileSession,
+    ...(delivery?{delivery}:{})};
 }
