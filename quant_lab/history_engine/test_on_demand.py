@@ -1,11 +1,17 @@
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from io import BytesIO
+from unittest.mock import patch
 from unittest import TestCase
 
-from history_engine.binance_archive import BinanceArchiveError, BinanceArchiveKey
+from history_engine.binance_archive import (BinanceArchiveError, BinanceArchiveKey,
+    VerifiedBinanceArchive, verify_binance_archive)
 from history_engine.on_demand import ArchiveCatalog, ArchivePageCache, Review
 from history_engine.schema import Candle, HistoryError, SeriesKey
+
+from .test_binance_archive import checksum, package, row as csv_row
+from hashlib import sha256
 
 DAY = 86400000
 PIN = "a" * 64
@@ -45,6 +51,43 @@ class ArchiveCatalogTest(TestCase):
             (september.start_ms,september.end_ms,"quarantined_period"),
             (september.end_ms,end,"unreviewed_period"),
         ))
+
+    def test_verified_partial_page_does_not_rescan_validated_zip_suffix(self):
+        minute = 60_000
+        key = BinanceArchiveKey("BTCUSDT", "1m", "daily", "2024-08-01")
+        first = int(datetime(2024, 8, 1, tzinfo=timezone.utc).timestamp() * 1000)
+        payload = package(key, [csv_row(first + i * minute, interval=minute)
+                                for i in range(1440) if i != 7])
+        pin = sha256(payload).hexdigest()
+        catalog = ArchiveCatalog(SeriesKey("binance", "BTCUSDT", minute),
+                                 [Review(key, pin, 1439)])
+        seen, closed = [], []
+        original = VerifiedBinanceArchive.iter_rows
+
+        def track(source, **args):
+            iterator = original(source, **args)
+            try:
+                for candle in iterator:
+                    seen.append(candle[0])
+                    yield candle
+            finally:
+                iterator.close()
+                closed.append(True)
+
+        with verify_binance_archive(key, BytesIO(payload), checksum(key, payload),
+                                    expected_sha256=pin, now=NOW) as verified:
+            @contextmanager
+            def downloader(*args, **kwargs):
+                self.assertEqual(verified.row_count, 1439)
+                yield verified
+            with patch.object(VerifiedBinanceArchive, "iter_rows", track):
+                end = first + 8 * minute
+                window = catalog.window(start_ms=first + 5 * minute, end_ms=end,
+                                        closed_at_ms=end, downloader=downloader, now=NOW)
+        self.assertEqual([r.open_ms for r in window.rows], [first + i * minute for i in (5, 6)])
+        self.assertEqual(window.gaps, ((first + 7 * minute, end, "absent_in_verified_archive"),))
+        self.assertEqual(len(seen), 8)  # 7 preceding rows and one exclusive-boundary witness.
+        self.assertEqual(closed, [True])
 
     def test_rejects_future_oversized_overlapping_and_other_venue(self):
         a = month("2025-01",1)

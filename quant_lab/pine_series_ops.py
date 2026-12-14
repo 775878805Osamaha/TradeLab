@@ -58,7 +58,7 @@ class SeriesCall:
                 raise ValueError("ta.valuewhen currently supports simple scalar sources")
             if args[0]:
                 self.values.append(v)
-            return self.values[-1-args[2]] if len(self.values)>args[2] else False if type(v) is bool else None
+            return self.values[-1-args[2]] if len(self.values)>args[2] else None
         raise ValueError("unsupported series helper")
 
 

@@ -35,3 +35,16 @@ rejection, failed-future suppression, realtime confirmation, and authenticated
 Replay reopening on public synthetic candles. This does not qualify external
 input sources, default-session VWAP, a private strategy, or full TradingView
 parity. Definitions: [TradingView chart information](https://www.tradingview.com/pine-script-docs/concepts/chart-information/).
+
+## Typed positional `ta.valuewhen`
+
+The local runtime preserves the source's inferred type through initial
+missing occurrences: integer timestamps and values are not converted to
+floating point, and color occurrences preserve RGBA. The bounded event
+window commits only at bar close. v5 keeps a missing boolean result
+distinct from `false`; v6's boolean source result cannot be missing.
+Synthetic tests cover unconfirmed rollback and authenticated Replay
+checkpoint reopening. This does not claim native TradingView capture,
+full qualifier checking, or new named-argument support.
+References: [TradingView example using integer time and float price](https://www.tradingview.com/pine-script-docs/language/variable-declarations/),
+[TradingView v6 boolean migration details](https://www.tradingview.com/pine-script-docs/migration-guides/to-pine-version-6/#boolean-values-cannot-be-na).

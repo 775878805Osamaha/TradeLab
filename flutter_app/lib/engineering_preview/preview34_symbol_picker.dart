@@ -8,6 +8,20 @@ import 'preview34_ui.dart';
 final _symbolSeparators = RegExp(r'[\s/._-]+');
 final _querySeparators = RegExp(r'[\s:/. _-]+');
 
+String _compactTicker(String value) =>
+    value.toLowerCase().trim().replaceAll(_symbolSeparators, '');
+
+/// Match an explicit ticker, including separators. The caller must still
+/// resolve the venue/category against its approved search results.
+bool previewExplicitTicker(String query, TradeSymbol symbol) {
+  final parts = query.split(':');
+  if (parts.length > 2 || (parts.length == 2 && parts.first.trim().isEmpty)) {
+    return false;
+  }
+  final candidate = _compactTicker(parts.last);
+  return candidate.isNotEmpty && candidate == _compactTicker(symbol.code);
+}
+
 /// Accepts familiar pasted forms such as XAU/USD and venue:code. The venue
 /// qualifier only narrows the approved catalog; it never creates a provider.
 List<TradeSymbol> previewFindSymbols(
@@ -23,7 +37,7 @@ List<TradeSymbol> previewFindSymbols(
   }
   final qualifier = split.length == 2 ? split.first.trim() : null;
   final name = split.last.trim();
-  final compact = name.replaceAll(_symbolSeparators, '');
+  final compact = _compactTicker(name);
   final words = name.split(_querySeparators).where((word) => word.isNotEmpty);
   final matches = <({TradeSymbol symbol, int rank, int order})>[];
   // A provider can list first-party markets already present in the local
@@ -49,7 +63,7 @@ List<TradeSymbol> previewFindSymbols(
       matches.add((symbol: symbol, rank: 3, order: order));
       continue;
     }
-    final code = symbol.code.toLowerCase().replaceAll(_symbolSeparators, '');
+    final code = _compactTicker(symbol.code);
     final exact = compact == code;
     final prefix = compact.isNotEmpty && code.startsWith(compact);
     final descriptive =

@@ -9,7 +9,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from threading import Lock
 
-from .binance_archive import BinanceArchiveKey, BinanceArchiveError, download_binance_archive
+from .binance_archive import (BinanceArchiveKey, BinanceArchiveError,
+                              VerifiedBinanceArchive, download_binance_archive)
 from .schema import PAGE_ROWS, SHA, SeriesKey, _bound, _row, require
 
 _MAX_PARTS = 3660
@@ -116,18 +117,36 @@ class ArchiveCatalog:
                 next_open = lo
                 observed = 0
                 previous = part.start_ms - frame
-                for raw in source.iter_rows(check_cancelled=check_cancelled):
-                    check_cancelled()
-                    row = _row(raw,frame)
-                    if not previous < row.open_ms < part.end_ms or observed >= part.rows:
-                        raise BinanceArchiveError("reviewed Binance archive sequence changed")
-                    previous = row.open_ms
-                    observed += 1
-                    if lo <= row.open_ms < hi:
-                        gap(next_open,row.open_ms,"absent_in_verified_archive")
-                        rows.append(row)
-                        next_open = row.end_ms
-                if observed != part.rows:
+                # A production handle already validated its whole immutable ZIP,
+                # including CRC, strict row order, and the reviewed count. A
+                # partial price page need not parse that validated suffix again.
+                # Other archive adapters still owe a full count and order check.
+                may_stop = type(source) is VerifiedBinanceArchive and hi < part.end_ms
+                stopped = False
+                stream = iter(source.iter_rows(check_cancelled=check_cancelled))
+                try:
+                    for raw in stream:
+                        check_cancelled()
+                        row = _row(raw,frame)
+                        if not previous < row.open_ms < part.end_ms or observed >= part.rows:
+                            raise BinanceArchiveError("reviewed Binance archive sequence changed")
+                        previous = row.open_ms
+                        observed += 1
+                        if may_stop and row.open_ms >= hi:
+                            stopped = True
+                            break
+                        if lo <= row.open_ms < hi:
+                            gap(next_open,row.open_ms,"absent_in_verified_archive")
+                            rows.append(row)
+                            next_open = row.end_ms
+                            if may_stop and next_open == hi:
+                                stopped = True
+                                break
+                finally:
+                    close = getattr(stream, "close", None)
+                    if close is not None:
+                        close()
+                if not stopped and observed != part.rows:
                     raise BinanceArchiveError("reviewed Binance archive row count changed")
                 gap(next_open,hi,"absent_in_verified_archive")
         gap(cursor,end,"unreviewed_period")

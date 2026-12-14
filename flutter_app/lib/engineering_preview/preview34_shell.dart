@@ -16,7 +16,7 @@ import 'preview34_ui.dart';
 import 'preview34_settings.dart';
 import 'preview34_session.dart' show NativePreview34PineSession;
 import 'preview34_market_table.dart';
-import 'preview34_symbol_picker.dart' show previewFindSymbols;
+import 'preview34_symbol_picker.dart' show previewExplicitTicker, previewFindSymbols;
 
 class Preview34Shell extends StatefulWidget {
   const Preview34Shell({
@@ -251,16 +251,14 @@ class _Preview34MarketsState extends State<Preview34Markets> {
   void _submitSearch(String raw) {
     // Leave broad, blank or venue-only searches in the list rather than
     // unexpectedly opening the one symbol that happens to survive a filter.
-    if (!RegExp(r'[A-Za-z0-9\u0620-\u064a]').hasMatch(raw.split(':').last)) {
-      return;
-    }
     final matching = previewFindSymbols(
       raw,
       category: _category,
     ).map((symbol) => symbol.code).toSet();
     final eligible = widget.watch
         .visible(favoritesOnly: _only, category: _category)
-        .where((symbol) => matching.contains(symbol.code))
+        .where((symbol) =>
+            matching.contains(symbol.code) && previewExplicitTicker(raw, symbol))
         .take(2)
         .toList(growable: false);
     if (eligible.length != 1) return;

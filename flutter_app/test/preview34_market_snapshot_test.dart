@@ -273,6 +273,16 @@ void main() {
       await tester.pumpAndSettle();
       Finder key(String k) => find.byKey(Key(k));
       final search = find.byType(TextField);
+      await tester.enterText(search, 'Gold');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(selected, isNull, reason: 'descriptive matches must stay in search');
+      expect(key('preview34-market-row-XAUUSD'), findsOneWidget);
+      await tester.enterText(search, 'cTrader:XAU/USD');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(selected, 'XAUUSD');
+      selected = null;
       await tester.enterText(search, 'cTrader:XAU/USD');
       await tester.pumpAndSettle();
       expect(key('preview34-market-row-XAUUSD'), findsOneWidget);
@@ -280,8 +290,11 @@ void main() {
       await tester.tap(key('market-XAUUSD'));
       expect(selected, 'XAUUSD');
 
+      selected = null;
       await tester.enterText(search, 'Binance:XAU/USD');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
+      expect(selected, isNull);
       expect(key('preview34-market-empty'), findsOneWidget);
       expect(key('preview34-market-row-XAUUSD'), findsNothing);
       await tester.tap(key('preview34-market-clear-filters'));

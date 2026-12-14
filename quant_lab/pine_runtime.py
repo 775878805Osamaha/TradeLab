@@ -1163,6 +1163,21 @@ class PineRuntime:
                 v=(*v,bar.volume)
             elif fn=="vwap":
                 v=(*v[:2],bar.volume,*v[2:])
+            if fn=="valuewhen" and len(v)==3:
+                event,source,occurrence=v
+                event=condition(event,t)
+                is_color=type(source) is PineColor or (
+                    source is None and inferred_expression(e.args[1])=="color")
+                if type(source) is PineColor:
+                    # An immutable packed scalar preserves alpha and keeps the
+                    # existing bounded TA window/checkpoint representation.
+                    source=(source.r<<24)|(source.g<<16)|(source.b<<8)|source.a
+                result=ta_call(t,fn,(event,source,occurrence))
+                if is_color and result is not None:
+                    return PineColor(*result.to_bytes(4,"big"))
+                if result is None and not v5 and type(source) is bool:
+                    return False
+                return result
             if fn=="barssince":
                 v=(*v,self.count)
             if fn in {"tr","supertrend","dmi"}:
@@ -1814,6 +1829,8 @@ class PineRuntime:
                     "time":"int","time_close":"int","bar_index":"int",
                     **dict.fromkeys(PRICE_AVERAGE_FIELDS, "float")} if requested else {}
             if e.tag=="name":
+                if e.value in palette:
+                    return "color"
                 if e.value in MATH_CONSTANTS:
                     return "float"
                 if e.value in STRATEGY_VALUES:
@@ -1855,6 +1872,11 @@ class PineRuntime:
                 if values <= {"int","float"}:
                     return "float" if "float" in values or e.value=="/" else "int"
             if e.tag=="call":
+                if (e.value=="ta.valuewhen" and len(e.args)==3 and "ta" not in current
+                        and ("function",e.value) not in self.functions):
+                    return inferred_expression(e.args[1],requested)
+                if e.value in {"color.new","color.rgb"}:
+                    return "color"
                 if e.value in STRATEGY_GETTER_TYPES:
                     return STRATEGY_GETTER_TYPES[e.value]
                 if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum","ta.vwma","ta.hma","ta.mfi","ta.vwap"}:
