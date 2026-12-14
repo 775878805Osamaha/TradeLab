@@ -203,7 +203,7 @@ export function composeOwnerDataBrowser({enabled=false,browser,handoffKey,author
         signal?.throwIfAborted();
         if(binding?.demo!==true||binding.permission!=='SCOPE_VIEW')return false;
         return retireOwnerBinding(binding.owner,binding.account,signal);
-      },
-      startRequest:createOwnerDataStart({enabled:true,issueOwnerRedirect:flow.issue})}:{}),
+      }}:{}),
+    startRequest:createOwnerDataStart({enabled:true,issueOwnerRedirect:flow.issue}),
     callbackRequest:createOwnerDataCallbackResponse({enabled:true,flow,delivery:runtime.delivery})};
 }

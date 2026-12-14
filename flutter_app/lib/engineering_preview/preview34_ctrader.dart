@@ -17,6 +17,7 @@ import '../pine_runtime/pine_chart_adapter.dart';
 import 'preview34_closed_candles.dart'
     show preview34ClosedCandleLimit, preview34HistoryPageSize;
 import 'preview_fixture.dart';
+import 'preview_owner_chart_cache.dart';
 
 enum Preview34CTraderPhase {
   unavailable,
@@ -162,10 +163,12 @@ final class Preview34CTrader extends ChangeNotifier {
     http.Client? client,
     DateTime Function()? clock,
     bool ownerData = false,
+    PreviewOwnerChartCache? chartCache,
   })  : _origin = ownerData && dedicatedOrigin != _ownerQuoteOrigin
             ? null
             : _dedicatedOrigin(dedicatedOrigin),
         _ownerData = ownerData && dedicatedOrigin == _ownerQuoteOrigin,
+        _chartCache = chartCache,
         _verifiedLink = verifiedAppLink,
         _launch = launch,
         _clock = clock ?? DateTime.now {
@@ -187,6 +190,7 @@ final class Preview34CTrader extends ChangeNotifier {
     const origin = String.fromEnvironment('TRADELAB_PREVIEW_CTRADER_ORIGIN');
     final state = Preview34CTrader(
       dedicatedOrigin: origin,
+      chartCache: PreviewOwnerChartCache.shared,
       ownerData: const bool.fromEnvironment(
         'TRADELAB_PREVIEW_CTRADER_OWNER_DATA',
       ),
@@ -206,6 +210,7 @@ final class Preview34CTrader extends ChangeNotifier {
 
   final Uri? _origin;
   final bool _ownerData;
+  final PreviewOwnerChartCache? _chartCache;
   final Future<bool> Function(String host) _verifiedLink;
   final Future<bool> Function(Uri url) _launch;
   final DateTime Function() _clock;
@@ -761,7 +766,8 @@ final class Preview34CTrader extends ChangeNotifier {
     final List<MarketBar> data;
     try {
       data = _ownerData
-          ? await _loadOwnerHistory(stamp, symbol, interval, width, upperClose)
+          ? await _loadOwnerHistory(
+              stamp, account.id, symbol, interval, width, upperClose)
           : await _market.ctraderCandles(
               token: _token!,
               accountId: account.id,
@@ -804,6 +810,7 @@ final class Preview34CTrader extends ChangeNotifier {
 
   Future<List<MarketBar>> _loadOwnerHistory(
     int stamp,
+    String account,
     TradeSymbol symbol,
     String interval,
     int width,
@@ -905,6 +912,18 @@ final class Preview34CTrader extends ChangeNotifier {
                 next >= from &&
                 next == parsed.first.timestamp - 1 ||
             status == 'range_lower_edge_reached' && next == null)) {
+      return const [];
+    }
+    await _chartCache?.remember(
+      account: account,
+      symbol: capability.symbol,
+      code: symbol.code,
+      width: width,
+      page: parsed,
+      isCurrent: () =>
+          _current(stamp) && canRead && capability.expires.isAfter(_clock()),
+    );
+    if (!_current(stamp) || !canRead || !capability.expires.isAfter(_clock())) {
       return const [];
     }
     return List.unmodifiable(parsed);

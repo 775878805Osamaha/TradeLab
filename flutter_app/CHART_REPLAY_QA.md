@@ -115,3 +115,16 @@ when expanded. No Android-device motion or TradingView parity evidence.
 - authenticated cTrader OAuth and runtime market feed on a real device;
 - workload-specific performance budgets and device frame-timing results;
 - full migrated Kotlin trading ledger parity and production-ready APK.
+
+### Owner cTrader chart cache
+
+A fresh, ticket-authorized and fully validated fixed-width closed-candle page is
+reconciled against dedicated on-device SQLite storage. Account, exact broker
+symbol ID and catalog code, interval width and open time identify each row.
+Conflicting stored OHLCV rejects the page transaction; exact overlap is
+idempotent. The cache retains at most 8,192 total candles across namespaces, and
+the chart never extends a response with cached rows or fills gaps. A retired
+generation or expired ticket cannot publish results; retirement observed inside
+the transaction rolls it back. Storage contains no credential or raw provider
+response. This database is separate from the verified archive and is not a
+source for Replay, Deep Backtesting, authorization or offline chart reads.

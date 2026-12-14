@@ -1,0 +1,139 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/chart/chart_viewport.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
+
+void main() {
+  const initial = ChartViewport(
+    barWidth: 12,
+    scrollBars: 40,
+    rightMarginBars: 2,
+  );
+  final candles = List.filled(320, const TradeCandle(125, 140, 110, 127));
+  late ChartViewport view;
+  late ChartPriceScale price;
+  (double, double, double) domain(ChartPriceScale scale) =>
+      (scale.minimum, scale.maximum, scale.height);
+
+  Future<void> mount(WidgetTester tester, [String language = 'en']) =>
+      tester.pumpWidget(MaterialApp(
+        locale: Locale(language),
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        home: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 500,
+            height: 330,
+            child: PineViewportGesturePane(
+              initialViewport: initial,
+              candles: candles,
+              witnessStyle:
+                  const PineViewportWitnessStyle(reserveCompactLegend: true),
+              plot: (viewport, scale, _) {
+                view = viewport;
+                price = scale;
+                return const SizedBox.expand();
+              },
+            ),
+          ),
+        ),
+      ));
+
+  Future<void> doubleTap(WidgetTester tester, Offset point) async {
+    await tester.tapAt(point);
+    await tester.pump(const Duration(milliseconds: 45));
+    await tester.tapAt(point);
+    await tester.pump(const Duration(milliseconds: 320));
+  }
+
+  testWidgets('compact ruler touches reset one axis; gutter resets neither',
+      (tester) async {
+    await mount(tester);
+    final autoscale = price;
+    const vertical = Offset(465, 110);
+    const horizontal = Offset(150, 320);
+    Future<void> drag(Offset point, Offset shift) async {
+      final finger = await tester.startGesture(point);
+      await finger.moveBy(shift);
+      await tester.pump();
+      await finger.moveBy(shift);
+      await tester.pump();
+      await finger.up();
+      await tester.pump(const Duration(milliseconds: 320));
+    }
+
+    await drag(vertical, const Offset(0, 32));
+    final manual = price;
+    expect(manual, isNot(autoscale));
+    await drag(horizontal, const Offset(32, 0));
+    final zoomed = view;
+    expect(zoomed, isNot(initial));
+    expect(price, manual);
+
+    await doubleTap(tester, const Offset(475, 320));
+    expect((view, price), (zoomed, manual));
+    await doubleTap(tester, horizontal);
+    expect((view, price), (initial, manual));
+
+    await drag(horizontal, const Offset(32, 0));
+    final zoomedAgain = view;
+    await doubleTap(tester, vertical);
+    expect((view, domain(price)), (zoomedAgain, domain(autoscale)));
+    await doubleTap(tester, const Offset(150, 120));
+    expect((view, domain(price)), (initial, domain(autoscale)));
+  });
+
+  testWidgets(
+      'compact rulers expose localized separate semantic and key actions',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    await mount(tester);
+    final autoscale = price;
+    Future<void> invoke(String label, SemanticsAction action) async {
+      final node = tester.getSemantics(find.bySemanticsLabel(label));
+      expect(node.getSemanticsData().hasAction(action), isTrue);
+      node.owner!.performAction(node.id, action);
+      await tester.pump();
+    }
+
+    await invoke('Price scale', SemanticsAction.increase);
+    final manual = price;
+    expect(manual.maximum - manual.minimum,
+        lessThan(autoscale.maximum - autoscale.minimum));
+    expect(view, initial);
+    await invoke('Time scale', SemanticsAction.increase);
+    final zoomed = view;
+    expect(zoomed, isNot(initial));
+    expect(price, manual);
+    await invoke('Price scale', SemanticsAction.tap);
+    expect((view, domain(price)), (zoomed, domain(autoscale)));
+    await invoke('Time scale', SemanticsAction.tap);
+    expect((view, domain(price)), (initial, domain(autoscale)));
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(view, initial);
+    expect(price, isNot(autoscale));
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.pump();
+    expect(domain(price), domain(autoscale));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(view, isNot(initial));
+    expect(domain(price), domain(autoscale));
+
+    await mount(tester, 'ar');
+    expect(find.bySemanticsLabel('مقياس السعر'), findsOneWidget);
+    expect(find.bySemanticsLabel('مقياس الزمن'), findsOneWidget);
+    await invoke('مقياس الزمن', SemanticsAction.tap);
+    expect(view, initial);
+    semantics.dispose();
+  });
+}

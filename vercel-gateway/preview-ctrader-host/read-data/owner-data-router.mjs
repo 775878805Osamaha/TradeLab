@@ -11,6 +11,7 @@ const routes=new Map([
   ['/v1/owner-read/ticket',['ticketRequest',new Set(['POST'])]],
   ['/v1/owner-read/history',['historyRequest',new Set(['GET'])]],
 ]);
+export const ownerDataPaths=Object.freeze([...routes.keys()]);
 const reject=()=>new Response(null,{status:404,headers:{'Cache-Control':'no-store',
   'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}});
 

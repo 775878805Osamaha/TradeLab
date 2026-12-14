@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 
 import '../chart/chart_price_text_formatter.dart';
 import '../engineering_preview/preview34_glyph.dart';
@@ -240,7 +241,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   bool _cancelled = false;
   bool _movedHorizontally = false;
   bool _previewGroupStartedOnRuler = false;
-  bool _previewPriceRulerDoubleTap = false;
+  _GestureKind? _previewDoubleTapTarget;
   Size? _previewGestureGeometry;
   bool get _retainLeadingHistory =>
       widget.witnessStyle?.reserveCompactLegend == true;
@@ -617,6 +618,58 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     _movedHorizontally = false;
     _editingHandle = null;
     _translationStart = null;
+  }
+
+  _GestureKind _targetAt(Offset point, Size plot) =>
+      point.dy >= plot.height
+          ? (point.dx >= plot.width ? _GestureKind.gutter : _GestureKind.time)
+          : (point.dx >= plot.width ? _GestureKind.price : _GestureKind.plot);
+
+  void _resetRuler(_GestureKind target, Size plot, int count) {
+    setState(() {
+      _interruptInput(notify: false);
+      if (target == _GestureKind.price) {
+        _manualPrice = null;
+      } else {
+        _viewport = widget.initialViewport;
+      }
+      _inspection.value = null;
+    });
+    if (target == _GestureKind.time) {
+      _historyIntent(_viewport, plot.width, count, towardOlder: false);
+    }
+  }
+
+  bool get _canUseRulerAction =>
+      _appInteractive &&
+      _tickerVisible &&
+      !_drawing &&
+      _horizontalScale._positions.isEmpty;
+
+  void _rulerAction(_GestureKind target, Size plot, int count,
+      ChartPriceScale scale, double? change) {
+    if (!_canUseRulerAction) return;
+    if (change == null) {
+      _resetRuler(target, plot, count);
+      return;
+    }
+    _stopFling();
+    if (target == _GestureKind.price) {
+      final current = _manualPrice ?? scale;
+      final next =
+          current.dragPriceAxis(deltaY: -change, focalY: plot.height / 2);
+      if (next != current) setState(() => _manualPrice = next);
+    } else {
+      final next = _viewport.dragTimeAxis(
+        deltaX: change,
+        anchorX: plot.width / 2,
+        plotWidth: plot.width,
+        candleCount: count,
+        retainLeadingHistory: true,
+      );
+      _historyIntent(next, plot.width, count, towardOlder: false);
+      if (next != _viewport) setState(() => _viewport = next);
+    }
   }
 
   void _inspect(Offset point, Size plotSize, ChartPriceScale scale) {
@@ -1283,25 +1336,26 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             onDoubleTapDown: !_retainLeadingHistory || _drawing
                 ? null
                 : (detail) {
-                    final position = detail.localPosition;
-                    _previewPriceRulerDoubleTap = position.dx >= plotSize.width &&
-                        position.dy >= 0 &&
-                        position.dy < plotSize.height;
+                    _previewDoubleTapTarget =
+                        _targetAt(detail.localPosition, plotSize);
                   },
             onDoubleTap: _drawing
                 ? null
                 : () {
                     if (!_acceptsInput) return;
-                    if (_retainLeadingHistory && _previewPriceRulerDoubleTap) {
-                      setState(() {
-                        _interruptInput(notify: false);
-                        _manualPrice = null;
-                        _inspection.value = null;
-                      });
-                    } else {
-                      setState(_reset);
+                    final target =
+                        (_retainLeadingHistory ? _previewDoubleTapTarget : null)
+                            ?? _GestureKind.plot;
+                    _previewDoubleTapTarget = null;
+                    switch (target) {
+                      case _GestureKind.gutter:
+                        return;
+                      case _GestureKind.price:
+                      case _GestureKind.time:
+                        _resetRuler(target, plotSize, count);
+                      case _GestureKind.plot:
+                        setState(_reset);
                     }
-                    _previewPriceRulerDoubleTap = false;
                   },
             onTapUp: (details) {
               if (!_acceptsInput) return;
@@ -1334,13 +1388,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               // retain single-finger ownership of the touched surface.
               final origin = details.pointerCount == 1 ? _plotDown : null;
               final start = origin ?? p;
-              _kind = start.dy >= plotSize.height
-                  ? (start.dx >= plotSize.width
-                      ? _GestureKind.gutter
-                      : _GestureKind.time)
-                  : (start.dx >= plotSize.width
-                      ? _GestureKind.price
-                      : _GestureKind.plot);
+              _kind = _targetAt(start, plotSize);
               _lastPointer = p;
               _axisAnchor = start;
               _plotGesture = ChartTouchGesture();
@@ -1649,6 +1697,27 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       ),
                     ),
                   ),
+                  if (_retainLeadingHistory && !_drawing)
+                    for (final (target, rect) in [
+                      (
+                        _GestureKind.price,
+                        Offset(plotSize.width, 0) &
+                            Size(priceWidth, plotSize.height),
+                      ),
+                      (
+                        _GestureKind.time,
+                        Offset(0, plotSize.height) &
+                            Size(plotSize.width, timeHeight),
+                      ),
+                    ])
+                      Positioned.fromRect(
+                        rect: rect,
+                        child: _CompactRulerActions(
+                          price: target == _GestureKind.price,
+                          action: (change) => _rulerAction(
+                              target, plotSize, count, scale, change),
+                        ),
+                      ),
                   // Inspecting a point must not rebuild widgets or lay out every
                   // ruler label on each pointer sample. Only this overlay repaints.
                   Positioned.fill(
@@ -1677,6 +1746,76 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           );
         },
       );
+}
+
+// Action-only layer: it exposes separately focusable rulers without adding a
+// competing hit target in the chart's existing touch gesture arena.
+final class _CompactRulerActions extends StatefulWidget {
+  const _CompactRulerActions({required this.price, required this.action});
+
+  final bool price;
+  final void Function(double?) action;
+
+  @override
+  State<_CompactRulerActions> createState() => _CompactRulerActionsState();
+}
+
+final class _CompactRulerActionsState extends State<_CompactRulerActions> {
+  bool _highlight = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final price = widget.price;
+    final label = price
+        ? previewLabel(context, 'مقياس السعر', 'Price scale')
+        : previewLabel(context, 'مقياس الزمن', 'Time scale');
+    return Semantics(
+      container: true,
+      label: label,
+      hint: previewLabel(context, 'اضغط لإعادة ضبط المقياس',
+          'Activate to reset this scale'),
+      onIncrease: () => widget.action(24),
+      onDecrease: () => widget.action(-24),
+      onTap: () => widget.action(null),
+      child: FocusableActionDetector(
+        onShowFocusHighlight: (value) => setState(() => _highlight = value),
+        shortcuts: <ShortcutActivator, Intent>{
+          SingleActivator(price
+              ? LogicalKeyboardKey.arrowUp
+              : LogicalKeyboardKey.arrowRight): const _CompactRulerIntent(24),
+          SingleActivator(price
+              ? LogicalKeyboardKey.arrowDown
+              : LogicalKeyboardKey.arrowLeft): const _CompactRulerIntent(-24),
+          const SingleActivator(LogicalKeyboardKey.home):
+              const _CompactRulerIntent(null),
+        },
+        actions: <Type, Action<Intent>>{
+          _CompactRulerIntent: CallbackAction<_CompactRulerIntent>(
+            onInvoke: (intent) {
+              widget.action(intent.change);
+              return null;
+            },
+          ),
+        },
+        child: IgnorePointer(
+          child: _highlight
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                        color: Theme.of(context).colorScheme.secondary),
+                  ),
+                  child: const SizedBox.expand(),
+                )
+              : const SizedBox.expand(),
+        ),
+      ),
+    );
+  }
+}
+
+final class _CompactRulerIntent extends Intent {
+  const _CompactRulerIntent(this.change);
+  final double? change;
 }
 
 /// Tracks real horizontal separation (not Euclidean pinch scale). When the

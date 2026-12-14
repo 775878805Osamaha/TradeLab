@@ -1,12 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ctrader.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_owner_chart_cache.dart';
 
 const _root = 'https://tradelab-ctrader-preview-ro.vercel.app';
 const _base = '/auth/ctrader/preview34';
@@ -33,6 +37,8 @@ Map<String, Object> _lease() => {
     };
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  sqfliteFfiInit();
   test(
     'owner ticket uses only pinned redemption and its bound DEMO account',
     () async {
@@ -149,10 +155,17 @@ void main() {
     const step = 300000;
     final now = _now.millisecondsSinceEpoch;
     final calls = <String>[];
+    final directory = await Directory.systemTemp.createTemp('owner-chart-wire-');
+    final path = p.join(directory.path, 'chart.sqlite');
+    addTearDown(() async {
+      await databaseFactoryFfi.deleteDatabase(path);
+      await directory.delete(recursive: true);
+    });
     var variant = 'good';
     final waitHistory = Completer<void>();
     final stale = Completer<http.Response>();
     final c = Preview34CTrader(
+      chartCache: PreviewOwnerChartCache(factory: databaseFactoryFfi, path: path),
       ownerData: true,
       dedicatedOrigin: _root,
       clock: () => _now,
@@ -194,7 +207,7 @@ void main() {
               'open': 2000,
               'high': 2003,
               'low': 1999,
-              'close': 2002,
+              'close': variant == 'conflict' ? 2001 : 2002,
               'volume': 18,
             };
         return _json({
@@ -222,6 +235,8 @@ void main() {
     final older =
         await c.load(gold, '5m', beforeUtcMs: current.candles.first.openUtcMs);
     expect(older.candles.last.closeUtcMs, current.candles.first.openUtcMs);
+    variant = 'conflict';
+    await expectLater(c.load(gold, '5m'), throwsFormatException);
     variant = 'gap';
     await expectLater(c.load(gold, '5m'), throwsFormatException);
     variant = 'open';

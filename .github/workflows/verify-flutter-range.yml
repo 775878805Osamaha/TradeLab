@@ -90,6 +90,8 @@ jobs:
             test/preview34_full_replay_ipc_test.dart test/preview49_worker_lifecycle_test.dart test/preview_replay_worker_lease_test.dart test/pine_preview_native_scope_test.dart \
             test/pine_chart_surface_ownership_test.dart test/pine_guided_inputs_test.dart \
             test/pine_gesture_inertia_lifecycle_test.dart test/pine_local_completion_test.dart test/preview34_market_snapshot_test.dart
+      - name: Verify compact chart ruler input and accessibility
+        run: flutter test test/pine_preview_ruler_controls_test.dart
       - name: Verify isolated Pine overlay pixels and gesture pass-through
         env:
           TRADELAB_VISUAL_OUTPUT_DIR: ${{ runner.temp }}/pine-visual-evidence
@@ -259,6 +261,7 @@ jobs:
             test/ctrader_candle_stitcher_test.dart \
             test/ctrader_account_selection_test.dart \
             test/market_candle_store_test.dart \
+            test/preview_owner_chart_cache_test.dart \
             test/market_api_test.dart \
             test/market_account_layout_test.dart \
             test/market_daily_change_test.dart \

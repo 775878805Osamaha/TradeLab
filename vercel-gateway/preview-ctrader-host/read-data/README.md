@@ -39,3 +39,34 @@ Keep the provider volume ID and both redacted result receipts. The test checks S
 When a hosting adapter supplies a verified operator authority, `composeOwnerDataBrowser` can issue and revoke a short-lived Redis invitation for the operator's exact DEMO account and native app proof. A mismatched proof must not consume the invitation; competing instances use an atomic compare-and-delete. The issue/revoke functions are server-only, not HTTP routes. Never derive the operator's identity or account from request input.
 
 The composed browser start handler reads the invite and app challenge from the fragment client-side, clears the fragment, then POSTs them only to the pinned origin on explicit user action. It returns only a narrowly validated official accounts-scope consent destination and a bounded state cookie. Callback delivery and mobile redemption remain separate authorities. Local tests cover the composed flow across independent runtime instances using a Redis command double. No Vercel rewrite, protected real Redis qualification, owner invitation, broker session or device authorization is part of this change.
+
+### Dedicated owner-data deployment candidate (not enabled)
+
+From this gateway with lockfile-installed dependencies, run
+`node scripts/package-owner-vercel.mjs /new/path/.vercel/output` (create the parent,
+not `output`). This only builds a local Vercel Build Output API v3 directory. It
+places each handler at its exact registered filesystem path, including the
+existing certificate-only App Links response, without rewrites, internal route
+selectors, legacy OAuth endpoints or a published operator interface. Candidate
+entry points are limited to exact-host owner browser admission, callback,
+return, session redemption, catalog, ticket issue and closed-candle pagination;
+the legacy readiness path remains explicitly disabled and does not imply owner
+data readiness. The HTTP deployment does not claim cTrader live quotes.
+
+Do not stage with a command or API that could move the Production alias or copy
+the existing Production-only broker/Redis credentials to Preview. This build
+requires the exact owner-data activation flag, registered application/origin/
+callback, existing verified leaf certificate and the existing project KV and
+OAuth inputs. Runtime additionally rejects absent, malformed, duplicate or
+zero 32-byte server key material for callback, mobile credential, encrypted
+handoff and encrypted vault. Those are separate from Android signing; never
+print or bundle their values. Merely generating the package cannot make an
+invitation, access cTrader or touch Redis. After verifying deployment protection,
+qualify Redis and the independently authenticated operator before any app
+invitation. A generated deployment hostname is not a substitute for the
+registered callback hostname; never spoof it to manufacture a passing result.
+
+Local transport tests run the generated packages and check original path/query,
+separate unchanged asset association, cookie/redirect propagation, fallback,
+disabled mode and rejection of wrong hosts and unmounted routes. These tests
+use fixtures, not the deployed Vercel/Redis environment or Samsung App Links.
