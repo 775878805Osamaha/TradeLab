@@ -39,14 +39,14 @@ test('partial range expands both ways, preserves old cursor and persists cross-p
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
 test('rollback and uncertainty preserve checkpoint; no page or asserted close committed',()=>{
- const dir=mkdtempSync(join(tmpdir(),'tl-phase3-')),db=openHistoryJournal(join(dir,'candles.db'));
+ const dir=mkdtempSync(join(tmpdir(),'tl-phase3-'));let time=Date.now();const db=openHistoryJournal(join(dir,'candles.db'),{now:()=>time});
  try{
    db.start(scope,60000,180000);
    assert.throws(()=>db.commit(scope,180000,{...page([120000,180000]),
      candles:[row(120000),{...row(180000),low:15}]}),/invalid_candle/);
    assert.equal(db.status(scope).cursor,180000);
    assert.deepEqual(db.rows(scope,{from:60000,to:180000}),[]);
-   assert.equal(db.commit(scope,180000,{...page([]),status:'broker_empty_truncated'}).cursor,180000);
+   const retry=db.commit(scope,180000,{...page([]),status:'broker_empty_truncated'});assert.equal(retry.cursor,180000);time=retry.retryAt;
    assert.equal(db.commit(scope,180000,{...page([]),status:'range_has_no_closed_bars'}).cursor,180000);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });

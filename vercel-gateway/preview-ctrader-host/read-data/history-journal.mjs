@@ -11,7 +11,7 @@ const hash=s=>createHash('sha256').update(s).digest('hex');
 // One server-owned DB on a stable volume, never ephemeral Vercel function storage.
 // Caller must authorize the owner before entering this API. Scope is resolved on
 // the server, never taken from a query string or candle payload.
-export function openHistoryJournal(path){
+export function openHistoryJournal(path,{now=Date.now,requireLease=false}={}){
   const db=new DatabaseSync(path);
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=2500;
     CREATE TABLE IF NOT EXISTS runs(k TEXT PRIMARY KEY, start INTEGER NOT NULL, end INTEGER NOT NULL,
@@ -24,9 +24,25 @@ export function openHistoryJournal(path){
       cursor INTEGER, status TEXT NOT NULL, last_hash TEXT, PRIMARY KEY(k,end));
     CREATE TABLE IF NOT EXISTS history_gaps(k TEXT NOT NULL, lo INTEGER NOT NULL, hi INTEGER NOT NULL,
       reason TEXT NOT NULL, PRIMARY KEY(k,lo,hi));
-    CREATE INDEX IF NOT EXISTS work_windows_pending ON work_windows(k,status,end);`);
+    CREATE INDEX IF NOT EXISTS work_windows_pending ON work_windows(k,status,end);
+    CREATE TABLE IF NOT EXISTS owner_fences(lease TEXT PRIMARY KEY, owner TEXT NOT NULL,
+      account INTEGER NOT NULL, expires INTEGER NOT NULL, revoked INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS window_retries(k TEXT NOT NULL, ending INTEGER NOT NULL,
+      attempts INTEGER NOT NULL, not_before INTEGER NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(k,ending));`);
   const find=db.prepare('SELECT start,end,cursor,status,last_hash FROM runs WHERE k=?');
-  const nextWindow=db.prepare("SELECT start,end,cursor,status,last_hash FROM work_windows WHERE k=? AND status='continue' ORDER BY end DESC LIMIT 1");
+  const nextWindow=db.prepare("SELECT w.start,w.end,w.cursor,w.status,w.last_hash FROM work_windows w LEFT JOIN window_retries r ON w.k=r.k AND w.end=r.ending WHERE w.k=? AND w.status='continue' AND (r.not_before IS NULL OR r.not_before<=?) ORDER BY w.end DESC LIMIT 1");
+  const nextRetry=db.prepare("SELECT MIN(r.not_before) AS at FROM window_retries r JOIN work_windows w ON w.k=r.k AND w.end=r.ending WHERE w.k=? AND w.status='continue'");
+  const retryCount=db.prepare('SELECT attempts FROM window_retries WHERE k=? AND ending=?');
+  const saveRetry=db.prepare('INSERT INTO window_retries VALUES(?,?,?,?,?) ON CONFLICT(k,ending) DO UPDATE SET attempts=excluded.attempts,not_before=excluded.not_before,reason=excluded.reason');
+  const dropRetry=db.prepare('DELETE FROM window_retries WHERE k=? AND ending=?');
+  const blocked=db.prepare("SELECT 1 AS yes FROM work_windows WHERE k=? AND status='needs_review' LIMIT 1");
+  const getFence=db.prepare('SELECT owner,account,expires,revoked FROM owner_fences WHERE lease=?');
+  const atomicClose=db.prepare('UPDATE owner_fences SET revoked=1 WHERE lease=? AND owner=? AND account=? AND revoked=0');
+  function assertFence(scope,lease){
+    const f=getFence.get(lease);
+    if(!f||f.revoked!==0||f.expires<=now()||f.owner!==scope.owner||f.account!==scope.account)
+      reject('history_lease_revoked');
+  }
   const windows=db.prepare('INSERT INTO work_windows VALUES(?,?,?,?,?,?)');
   const prev=db.prepare('SELECT t FROM candles WHERE k=? AND t<? ORDER BY t DESC LIMIT 1');
   const nextBar=db.prepare('SELECT t FROM candles WHERE k=? AND t>? ORDER BY t ASC LIMIT 1');
@@ -34,8 +50,12 @@ export function openHistoryJournal(path){
   const putGap=db.prepare("INSERT OR IGNORE INTO history_gaps VALUES(?,?,?,'unclassified')");
   function statusFor(k){
     const r=find.get(k); if(!r)return r;
-    const w=nextWindow.get(k);
-    return w?{...r,cursor:w.cursor,status:'continue',workStart:w.start,workEnd:w.end}:r;
+    const w=nextWindow.get(k,now());
+    if(w)return {...r,cursor:w.cursor,status:'continue',workStart:w.start,workEnd:w.end};
+    const due=nextRetry.get(k)?.at;
+    if(due!=null)return {...r,cursor:null,status:'retry_deferred',retryAt:due};
+    if(blocked.get(k))return {...r,cursor:null,status:'needs_review'};
+    return {...r,cursor:null};
   }
   const old=db.prepare('SELECT payload FROM candles WHERE k=? AND t=?');
   const write=db.prepare('INSERT INTO candles VALUES(?,?,?)');
@@ -58,11 +78,15 @@ export function openHistoryJournal(path){
         // Upgrade a Phase 2 journal in place; retain its rows, receipts and exact cursor.
         if(!db.prepare('SELECT 1 AS found FROM work_windows WHERE k=? LIMIT 1').get(k))
           windows.run(k,r.start,r.end,r.cursor,r.status,r.last_hash);
-        if(to<r.start||from>r.end)reject('disjoint_history_range');
-        // Only missing lower and upper intervals are queued. Existing work, including
-        // a partial cursor, remains intact; a window never moves a cursor forward.
-        if(from<r.start)windows.run(k,from,r.start-1,r.start-1,'continue',null);
-        if(to>r.end)windows.run(k,r.end+1,to,to,'continue',null);
+        // Subtract registered windows; disjoint requests do not queue the bridge.
+        const covered=db.prepare('SELECT start,end FROM work_windows WHERE k=? AND end>=? AND start<=? ORDER BY start').all(k,from,to);
+        let left=from;
+        for(const c of covered){
+          if(left<c.start)windows.run(k,left,c.start-1,c.start-1,'continue',null);
+          left=Math.max(left,c.end+1);
+          if(left>to)break;
+        }
+        if(left<=to)windows.run(k,left,to,to,'continue',null);
         db.prepare('UPDATE runs SET start=?,end=? WHERE k=?').run(Math.min(from,r.start),Math.max(to,r.end),k);
       }
       r=statusFor(k);
@@ -70,7 +94,7 @@ export function openHistoryJournal(path){
       return r;
     }catch(e){db.exec('ROLLBACK');throw e;}
   }
-  function commit(scope,cursor,page){
+  function commit(scope,cursor,page,{lease}={}){
     const k=key(scope);
     if(!ts(cursor)||!page||!Array.isArray(page.candles)||page.candles.length>128)reject('invalid_page');
     if(!['continue','range_lower_edge_reached','broker_empty_unverified','broker_empty_truncated',
@@ -82,11 +106,23 @@ export function openHistoryJournal(path){
     if(!Array.isArray(page.uncertainGaps)||page.uncertainGaps.length>127)reject('invalid_gaps');
     db.exec('BEGIN IMMEDIATE');
     try{
-      const r=nextWindow.get(k);
+      if(requireLease||lease!==undefined) {
+        if(typeof lease!=='string')reject('history_lease_revoked');
+        assertFence(scope,lease);
+      }
+      const r=nextWindow.get(k,now());
       if(!r||r.cursor!==cursor)reject('stale_checkpoint');
       if(r.status!=='continue')reject('run_finished');
       const retry=['broker_empty_unverified','broker_empty_truncated','calendar_confirmation_required','range_has_no_closed_bars'].includes(page.status);
-      if(retry){db.exec('ROLLBACK');return {status:page.status,cursor};}
+      if(retry){
+        const attempts=(retryCount.get(k,r.end)?.attempts??0)+1;
+        const retryAt=now()+Math.min(60000,1000*2**Math.min(attempts-1,6));
+        saveRetry.run(k,r.end,attempts,retryAt,page.status);
+        if(attempts>=5)db.prepare("UPDATE work_windows SET status='needs_review' WHERE k=? AND end=?").run(k,r.end);
+        db.exec('COMMIT');
+        return {status:page.status,cursor,retryAt,needsReview:attempts>=5};
+      }
+      dropRetry.run(k,r.end);
       if(page.status==='continue'&&page.nextTo<r.start)reject('cursor_outside_range');
       let previous=0;
       const rows=page.candles.map(b=>{
@@ -118,7 +154,7 @@ export function openHistoryJournal(path){
       receipt.run(k,cursor,next,digest,page.status,rows.length);
       db.prepare('UPDATE work_windows SET cursor=?,status=?,last_hash=? WHERE k=? AND end=?')
         .run(next,page.status,digest,k,r.end);
-      const queued=nextWindow.get(k);
+      const queued=nextWindow.get(k,now());
       const effective=queued?'continue':page.status;
       const current=queued?.cursor??null;
       db.prepare('UPDATE runs SET cursor=?,status=?,last_hash=? WHERE k=?').run(current,effective,digest,k);
@@ -127,6 +163,14 @@ export function openHistoryJournal(path){
     }catch(e){db.exec('ROLLBACK');throw e;}
   }
   return {start,commit,status:scope=>statusFor(key(scope)),
+    bindLease({lease,owner,account,expires}) {
+      if(typeof lease!=='string'||!/^[A-Za-z0-9_-]{43}$/.test(lease)||!validKey(owner)||!ts(account)||!ts(expires)||expires<=now())reject('bad_lease_fence');
+      db.prepare('INSERT INTO owner_fences VALUES(?,?,?,?,0)').run(lease,owner,account,expires);
+    },
+    assertLease(scope,lease){assertFence(scope,lease);},
+    revokeLease(scope,lease){
+      return atomicClose.run(lease,scope.owner,scope.account).changes===1;
+    },
     gaps(scope,{from,to,limit=256}){
       if(!ts(from)||!ts(to)||from>to||!ts(limit)||limit>4096)reject('bad_range');
       return db.prepare('SELECT lo,hi,reason FROM history_gaps WHERE k=? AND hi>? AND lo<? ORDER BY lo LIMIT ?')

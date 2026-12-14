@@ -35,7 +35,8 @@ test('authorized owner → real transport code → SQLite checkpoint → restart
    }
    close(){this.readyState=3;this.emit('close');}
  }
- let j=openHistoryJournal(file);
+ let currentTime=Date.now(); const clock=()=>currentTime;
+ let j=openHistoryJournal(file,{now:clock});
  try {
    const upstream=new CTraderGateway('fixture','fixture',{socketFactory:()=>{socket=new S();return socket;}});
    const d=new Map(),store={read:async k=>d.get(k)??null,compareAndSet:async(k,e,n)=>{if((d.get(k)??null)!==e)return false;d.set(k,n);return true;}};
@@ -48,10 +49,11 @@ test('authorized owner → real transport code → SQLite checkpoint → restart
    await assert.rejects(svc.symbols(other,b),/owner_session_mismatch/);
    assert.deepEqual(await svc.symbols(context,b),[{id:4,name:'FIXTURE'}]);
    const a={symbol:4,period:'M2',from:60000,to:360000};
-   const empty=await svc.historyStep(context,b,a);assert.deepEqual(empty,{cursor:360000,status:'broker_empty_truncated'});
+   const empty=await svc.historyStep(context,b,a);assert.equal(empty.cursor,360000);assert.equal(empty.status,'broker_empty_truncated');
+   currentTime=empty.retryAt;
    truncated=false;
    const first=await svc.historyStep(context,b,a);assert.equal(first.cursor,179999);
-   j.close();j=openHistoryJournal(file);svc=make();
+   j.close();j=openHistoryJournal(file,{now:clock});svc=make();
    const end=await svc.historyStep(context,b,a);assert.equal(end.status,'range_lower_edge_reached');
    assert.deepEqual((await svc.readClosed(context,b,a)).map(r=>r[0]),[60000,120000,180000,360000]);
    const history=req.filter(([t])=>t===2137).map(([,p])=>p);

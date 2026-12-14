@@ -3,16 +3,16 @@ No estimated percentages. An implementation or synthetic result does not certify
 
 | Surface | Visual | Functional | Gesture/motion | Numerical | Next acceptance evidence |
 |---|---|---|---|---|---|
-| Candles, axes, crosshair, symbol/timeframe picker | Partial desktop evidence only | Existing chart and selected tools | Synthetic interactions; no matching device trace | Earlier matched chart crops are limited; new cTrader candles unavailable | Same-phone captures and paired traces; verify wick, body, timestamp, anchor and presentation |
+| Candles, axes, crosshair, symbol/timeframe picker | Partial desktop evidence only | Existing chart and selected tools | Bilingual scale controls with keyboard focus/zoom/reset under Flutter widget test; no matching device trace | Earlier matched chart crops are limited; new cTrader candles unavailable | Same-phone captures and paired traces; verify wick, body, timestamp, anchor and presentation |
 | Watchlist, Markets, search, navigation, settings | Uncertified | Preview UI exists; verify each control | Uncertified | N/A | English/Arabic, LTR/RTL, dark/light and display density on Android |
 | Drawing: lines, channels, Fibonacci, Gann, Elliott | Uncertified | Selected lines/channels/Fibonacci only; no Gann/Elliott parity | Uncertified | Reference outputs needed | Per-tool hit, drag, undo and endpoint comparison |
 | Multiple charts and chart settings | Open | Not certified | Open | N/A | Documented chart layouts, linked cursor and per-pane settings |
 | Volume Profile / Anchored VWAP | Open | No qualification | Open | Reference session and anchors missing | Identical volume source, bins and anchor; do not treat missing volume as zero |
 | Pine editor and strategy tester | Uncertified | Tested preview workflow, not full compatibility | Uncertified | Current fixture coverage only | Identical inputs; compare each fill, close, plot and alert |
-| Pine price sources and angle units | N/A | Local v5/v6 regression coverage | N/A | hlcc4 and angle conversions locally tested; no new original TradingView run | Compare original Pine logs; don't infer broader engine completeness |
+| Pine price sources and angle units | N/A | Local v5/v6 regression coverage | N/A | hlcc4, angle conversions and eight scalar math functions locally tested; domain behavior not qualified against TradingView | Compare original Pine logs; don't infer broader engine completeness |
 | AHV10, Fractal, Forever and broker emulator | N/A | Earlier frozen local qualification only | N/A | No new reference run performed; Forever resource gate open | Original event/plot/trade comparison and phone eligibility at unchanged cap |
 | Bar Replay / Deep Replay | Uncertified | Earlier Samsung synthetic worker restoration; no new phone test | Uncertified | Original 4170/4170 & 638 anchors from prior Termux scope; p99 threshold open | Android app traces plus exact original transitions and no future data |
-| cTrader history | N/A | Owner-bound journal and protocol integration tested with synthetic peer; no production durable host | N/A | No real market dataset collected in this phase | Dedicated persistent host, new read-only grant, symbol/timing source checks |
+| cTrader history | N/A | Owner-bound journal, bounded quote read, backoff and cross-process revocation fence tested with synthetic peer; no production durable host | N/A | No real market dataset collected in this phase | Dedicated persistent host, new read-only grant, symbol/timing source checks |
 | Display, touch and indexed p99 | Uncertified | N/A | No new presented FPS or touch-to-present measurements | Not an engine throughput result | Android presentation trace, CPU/PSS and ARM64 indexed p99 <500 ms |
 
 TradeLab uses Flutter as its UI framework. Visual, functional, motion and numerical checks remain separate; do not publish a parity/release claim until all four have matching evidence.

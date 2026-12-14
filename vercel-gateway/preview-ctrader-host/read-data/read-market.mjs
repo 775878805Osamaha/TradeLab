@@ -1,3 +1,4 @@
+import {createSpotObservation} from './spot-observation.mjs';
 const minute=60000;
 // ProtoOATrendbarPeriod. Session-calendar bars have no universal fixed width.
 export const periods=Object.freeze({
@@ -31,6 +32,40 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
         const s=await demoChannel.symbolDetails(account,access,symbol);
         if(Number(s?.symbolId)!==symbol)reject('wrong_symbol');
         return s;
+      });
+    },
+    firstFreshQuote(session,symbol,signal){
+      if(!pos(symbol))reject('invalid_symbol');
+      return invoke(session,async(account,access)=>{
+        signal?.throwIfAborted();
+        const details=await demoChannel.symbolDetails(account,access,symbol);
+        if(Number(details?.symbolId)!==symbol)reject('wrong_symbol');
+        signal?.throwIfAborted();
+        const normalize=createSpotObservation({account,symbol,digits:details.digits,now});
+        let unsubscribe,settled=false,timer,abort;
+        try {
+          return await new Promise((resolve,rejectPromise)=>{
+            function done(error,value){
+              if(settled)return;
+              settled=true;
+              if(error)rejectPromise(error);else resolve(value);
+            }
+            abort=()=>done(Error('spot_cancelled'));
+            signal?.addEventListener('abort',abort,{once:true});
+            if(signal?.aborted)return abort();
+            timer=setTimeout(()=>done(Error('spot_no_fresh_quote')),3000);
+            Promise.resolve().then(()=>demoChannel.subscribe(account,access,symbol,packet=>{
+              if(settled)return;
+              const q=normalize(packet);
+              if(q)done(null,q);
+            })).then(close=>{unsubscribe=close;if(settled){unsubscribe=null;close();}},
+              ()=>done(Error('spot_subscription_failed'))).catch(()=>done(Error('spot_subscription_failed')));
+          });
+        } finally {
+          clearTimeout(timer);
+          signal?.removeEventListener('abort',abort);
+          if(unsubscribe)unsubscribe();
+        }
       });
     },
     // UTC milliseconds. One page per bounded invocation; callers atomically
