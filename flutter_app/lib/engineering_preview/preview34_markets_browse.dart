@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../data/tradelab_data.dart';
 import '../data/watchlist_controller.dart';
 import 'preview34_market_table.dart';
+import 'preview34_market_quote_details.dart';
 import 'preview34_symbol_picker.dart';
 import 'preview34_ui.dart';
 
@@ -123,6 +124,21 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
     );
   }
 
+  Future<void> _details(TradeSymbol symbol) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final row = previewMarketSnapshot(
+      [symbol], widget.quotes, widget.clock().millisecondsSinceEpoch,
+      sort: PreviewMarketSort.listed, descending: false,
+    ).single;
+    // Re-admit at tap time; a card built moments earlier is not authority.
+    await showPreviewPanel<void>(
+      context,
+      previewLabel(context, 'تفاصيل السوق', 'Quote details'),
+      Preview34QuoteDetails(symbol: row.symbol, admitted: row.stat),
+      fitContent: true,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
@@ -195,6 +211,7 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                     symbol: row.symbol,
                     stat: row.stat,
                     onChart: () => _open(row.symbol),
+                    onDetails: () => _details(row.symbol),
                     onWatchlists: widget.watch == null
                         ? null : () => _watchlists(row.symbol),
                   ),
@@ -212,10 +229,12 @@ class _PublicMarketCard extends StatelessWidget {
       required this.symbol,
       required this.stat,
       required this.onChart,
+      required this.onDetails,
       this.onWatchlists});
   final TradeSymbol symbol;
   final PreviewMarketStat? stat;
   final VoidCallback onChart;
+  final VoidCallback onDetails;
   final VoidCallback? onWatchlists;
 
   static String _asOf(int timestamp) {
@@ -269,6 +288,12 @@ class _PublicMarketCard extends StatelessWidget {
                     ? TextAlign.right : TextAlign.left,
                 style: TextStyle(
                     color: p.ink, fontSize: 16, fontWeight: FontWeight.w700)),
+          ),
+          PreviewAction(
+            key: ValueKey('preview34-markets-details-$code'),
+            label: l('تفاصيل سوق $code', '$code quote details'),
+            icon: Icons.info_outline,
+            onPressed: onDetails,
           ),
           if (onWatchlists != null)
             PreviewAction(

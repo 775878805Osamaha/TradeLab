@@ -53,6 +53,32 @@ abstract interface class PreviewDeepReplayWorker {
   });
 }
 
+abstract interface class PreviewDeepAdjacentReplayWorker {
+  Future<Map<String, Object?>> deepReplayStep(
+    Map<String, Object?> series, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required bool persist,
+    required String direction,
+    required String archiveSha256,
+  });
+}
+
+bool _unsupportedAdjacentReply(Map<String, Object?> reply) {
+  final error = reply['error'];
+  return _exact(reply, {'version', 'ok', 'generation', 'cursor', 'error'}) &&
+      reply['version'] is int &&
+      reply['version'] == 1 &&
+      reply['generation'] is int &&
+      reply['generation'] == 0 &&
+      reply['ok'] == false &&
+      reply['cursor'] == null &&
+      error is Map &&
+      error.length == 2 &&
+      error['type'] == 'ContractError' &&
+      error['message'] == 'unknown Replay command';
+}
+
 typedef PreviewDeepWorkerFactory = Future<PreviewDeepHistoryWorker> Function();
 
 final _hash = RegExp(r'^[0-9a-f]{64}$');
@@ -629,6 +655,7 @@ final class Preview34DeepBacktestDriver
 final class _VerifiedArchiveReplayDriver
     implements
         Preview34VerifiedStrategyReplayDriver,
+        Preview34AdjacentStrategyReplayDriver,
         Preview34BoundedDeepReplayDriver {
   _VerifiedArchiveReplayDriver(this._owner, this.interval);
   final Preview34DeepBacktestDriver _owner;
@@ -658,10 +685,32 @@ final class _VerifiedArchiveReplayDriver
   Future<List<PineChartCandle>> read(int closeUtcMs) =>
       readVerified(closeUtcMs, persist: false);
 
+  int? _lastVerifiedClose;
+  bool _adjacentUnsupported = false;
+
   @override
-  Future<List<PineChartCandle>> readVerified(
+  Future<List<PineChartCandle>> stepVerified(
+    int currentCloseUtcMs, {
+    required bool forward,
+  }) async {
+    if (currentCloseUtcMs != _lastVerifiedClose) {
+      throw const PreviewDeepFailure(PreviewDeepFailureKind.coverage);
+    }
+    return _readVerified(
+      currentCloseUtcMs + (forward ? durationMs : -durationMs),
+      persist: false,
+      adjacentFrom: currentCloseUtcMs,
+    );
+  }
+
+  @override
+  Future<List<PineChartCandle>> readVerified(int closeUtcMs, {required bool persist}) =>
+      _readVerified(closeUtcMs, persist: persist);
+
+  Future<List<PineChartCandle>> _readVerified(
     int closeUtcMs, {
     required bool persist,
+    int? adjacentFrom,
   }) async {
     final first = _owner.coverage.firstUtc.millisecondsSinceEpoch;
     final cursor = (closeUtcMs - first) ~/ durationMs;
@@ -684,6 +733,22 @@ final class _VerifiedArchiveReplayDriver
           checkActive();
           if (worker is! PreviewDeepReplayWorker) {
             throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+          }
+          if (adjacentFrom != null &&
+              !_adjacentUnsupported &&
+              worker is PreviewDeepAdjacentReplayWorker) {
+            final adjacent = await (worker as PreviewDeepAdjacentReplayWorker)
+                .deepReplayStep(
+              {...scope, 'close_ms': adjacentFrom},
+              source: _owner._script.source,
+              inputs: _owner._script.inputs,
+              persist: false,
+              direction: closeUtcMs > adjacentFrom ? 'forward' : 'backward',
+              archiveSha256: _owner._archiveSha,
+            );
+            checkActive();
+            if (!_unsupportedAdjacentReply(adjacent)) return adjacent;
+            _adjacentUnsupported = true;
           }
           return (worker as PreviewDeepReplayWorker).deepReplaySeek(
             scope,
@@ -779,6 +844,7 @@ final class _VerifiedArchiveReplayDriver
         checkpointSaved: saved,
         equity: equity,
       );
+      _lastVerifiedClose = closeUtcMs;
       return verified;
     } finally {
       if (identical(_request, cancellation)) _request = null;

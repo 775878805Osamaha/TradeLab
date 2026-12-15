@@ -200,6 +200,77 @@ void main() {
       expect(lines().last.hidden, isFalse);
       await tap(undo);
       expect(lines(), hasLength(2));
+      final originalAngle = lines().last;
+      if (ar) {
+        final scale = find.byTooltip('مقياس السعر');
+        await tap(scale);
+        await tap(find.text('لوغاريتمي'));
+        await tap(scale);
+        await tap(find.text('عكس مقياس السعر'));
+      }
+      await tools();
+      await tap(key('drawing-open-objects'));
+      await tap(key('drawing-object-select-1'));
+      final style = find.byTooltip(ar ? 'تنسيق الرسم' : 'Drawing style');
+      final input = key('drawing-angle-value');
+      Future<void> editor() async {
+        await tap(style);
+        await tap(key('drawing-exact-angle'));
+      }
+
+      await editor();
+      await tester.enterText(input, ar ? '−١٢٫٥' : '22.5');
+      await tap(key('drawing-angle-cancel'));
+      expect(lines().last, same(originalAngle));
+
+      await editor();
+      await tester.enterText(input, '90');
+      await tap(key('drawing-angle-apply'));
+      expect(input, findsOneWidget);
+      expect(lines().last, same(originalAngle));
+      await tester.enterText(input, ar ? '−١٢٫٥' : '22.5');
+      await tester.pumpAndSettle();
+      await _capture(tester, figure, '$language-390-angle-editor');
+      await tap(key('drawing-angle-apply'));
+      expect(input, findsNothing);
+      final angle = lines().last;
+      expect(angle.first, originalAngle.first);
+      expect(angle.last.openUtcMs, originalAngle.last.openUtcMs);
+      expect(angle.last.price, isNot(originalAngle.last.price));
+      expect(lines().first, same(original));
+      final rendered =
+          tester.widget<CustomPaint>(candlePainter).painter! as PineWorkspaceCandlePainter;
+      final times = _fixture(tradeSymbols[4], '5m', ar)
+          .candles.map((c) => c.openUtcMs).toList();
+      final projected = angle.endpoints(times, rendered.viewport, rendered.scale,
+          tester.getSize(candlePainter))!;
+      expect(pineProjectedTrendAngle(projected.$1, projected.$2),
+          closeTo(ar ? -12.5 : 22.5, 1e-7));
+      if (ar) {
+        expect(rendered.scale.usesLogarithmic, isTrue);
+        expect(rendered.scale.inverted, isTrue);
+      }
+      const scope = (symbol: 'BTCUSDT', timeframe: '5m');
+      final shelf = PineDrawingShelfCodec.encode(scope, [angle], times);
+      expect(PineDrawingShelfCodec.decode(scope, shelf, times).single.last, angle.last);
+      expect(angle.endpoints(times.takeWhile((t) => t < angle.last.openUtcMs)
+          .toList(), rendered.viewport, rendered.scale, tester.getSize(candlePainter)), isNull);
+      await _capture(tester, figure, '$language-390-angle-final');
+      await tap(undo);
+      expect(lines().last, same(originalAngle));
+      // Undo intentionally clears selection; re-select before opening style.
+      await tools();
+      await tap(key('drawing-open-objects'));
+      await tap(key('drawing-object-select-1'));
+      await tap(style);
+      await tap(find.text(ar ? 'قفل موضع الرسم' : 'Lock drawing position'));
+      final locked = lines().last;
+      expect(locked.positionLocked, isTrue);
+      await tap(style);
+      expect(tester.widget<PreviewRow>(key('drawing-exact-angle')).onTap, isNull);
+      await tap(find.byTooltip(ar ? 'إغلاق' : 'Close'));
+      expect(lines().last, same(locked));
+
       expect(candlePainter, findsOneWidget);
       expect(marketLoads, 1);
       expect(accountOpens, 0);

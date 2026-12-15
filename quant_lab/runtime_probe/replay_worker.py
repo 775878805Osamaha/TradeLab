@@ -32,6 +32,7 @@ class ReplayProtocol:
         "deep_backtest_preflight": {"scope", "selection"},
         "deep_backtest_run": {"scope", "source", "inputs"},
         "deep_replay_seek": {"scope", "source", "inputs", "persist"},
+        "deep_replay_step": {"scope", "source", "inputs", "persist", "direction", "archive_sha256"},
     }
 
     def __init__(self, *, checkpoint_store=None, index_authorization=None, history_provider=None):
@@ -105,7 +106,7 @@ class ReplayProtocol:
                     require(len(encode(envelope | result)) <= MAX_MESSAGE,
                             "history response exceeds wire limit")
 
-                if cmd == "deep_replay_seek":
+                if cmd in {"deep_replay_seek", "deep_replay_step"}:
                     result = self._history_provider.seek_strategy(
                         request, checkpoint_store=self._checkpoint_store, cancelled=cancelled,
                         validate_response=validate_history_response)

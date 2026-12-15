@@ -18,7 +18,14 @@ final class PreviewMarketStat {
     this.last,
     this.changePercent,
     this.closeTime,
+  ) : rollingWindow = null;
+
+  const PreviewMarketStat._provider(
+    this.symbol, this.last, this.changePercent, this.closeTime,
+    this.rollingWindow,
   );
+
+  final PreviewSpot24hWindow? rollingWindow;
   final String symbol;
   final double last, changePercent;
   final int closeTime;
@@ -44,13 +51,66 @@ final class PreviewMarketStat {
         pct < -100) {
       throw const FormatException('Ticker stale or malformed');
     }
-    return PreviewMarketStat(expected, last, pct, end);
+    return PreviewMarketStat._provider(expected, last, pct, end,
+        PreviewSpot24hWindow._decode(data, end));
   }
 
   bool freshAt(int now) => now - closeTime <= 90000 && closeTime - now <= 5000;
 
   int previewExpiryAt(int acceptedAt) =>
       math.min(closeTime + 90001, acceptedAt + 10000);
+}
+
+/// Optional bounded FULL ticker fields. Strings keep the provider's exact
+/// decimal digits. This is not a candle, nor is it an executable quote.
+final class PreviewSpot24hWindow {
+  const PreviewSpot24hWindow._({
+    required this.startTime,
+    required this.open,
+    required this.high,
+    required this.low,
+    required this.last,
+    required this.baseVolume,
+    required this.quoteVolume,
+    required this.tradeCount,
+  });
+
+  final int startTime;
+  final String open, high, low, last, baseVolume, quoteVolume;
+  final int tradeCount;
+
+  static final _decimal = RegExp(r'^([0-9]{1,16})(?:\.([0-9]{1,18}))?$');
+
+  static ({String text, BigInt units})? _parse(Object? value) {
+    if (value is! String || value.length > 35) return null;
+    final parsed = _decimal.firstMatch(value);
+    if (parsed == null || parsed.end != value.length) return null;
+    return (text: value, units: BigInt.parse(
+      '${parsed[1]}${(parsed[2] ?? '').padRight(18, '0')}',
+    ));
+  }
+
+  static PreviewSpot24hWindow? _decode(Map<String, dynamic> data, int end) {
+    final start = data['openTime'], count = data['count'];
+    if (start is! int || start <= 0 ||
+        end > 253402300799999 ||
+        end - start != const Duration(days: 1).inMilliseconds ||
+        count is! int || count < 0 || count > 9007199254740991) return null;
+    final open = _parse(data['openPrice']), high = _parse(data['highPrice']),
+        low = _parse(data['lowPrice']), last = _parse(data['lastPrice']),
+        base = _parse(data['volume']), quote = _parse(data['quoteVolume']);
+    if (open == null || high == null || low == null || last == null ||
+        base == null || quote == null || low.units.sign <= 0 ||
+        open.units < low.units || open.units > high.units ||
+        last.units < low.units || last.units > high.units ||
+        (count == 0 && (base.units.sign != 0 || quote.units.sign != 0)) ||
+        (count > 0 && (base.units.sign <= 0 || quote.units.sign <= 0))) return null;
+    return PreviewSpot24hWindow._(
+      startTime: start, open: open.text, high: high.text, low: low.text,
+      last: last.text, baseVolume: base.text, quoteVolume: quote.text,
+      tradeCount: count,
+    );
+  }
 }
 
 final class PreviewSpotStats {

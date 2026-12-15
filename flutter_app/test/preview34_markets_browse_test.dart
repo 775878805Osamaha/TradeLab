@@ -349,6 +349,152 @@ void main() {
     });
   }
 
+  test('FULL Spot window rejects incoherent OHLC, volume or interval on exact decimals', () {
+    final end = DateTime.utc(2025, 12, 1, 12).millisecondsSinceEpoch;
+    final raw = <String, Object?>{
+      'symbol': 'ETHUSDT', 'closeTime': end, 'openTime': end - 86400000,
+      'lastPrice': '2.000000000000000001', 'priceChangePercent': '2.34',
+      'openPrice': '1.9000', 'highPrice': '2.000000000000000001',
+      'lowPrice': '1.8000', 'volume': '100.00000001',
+      'quoteVolume': '199.123456780000000000', 'count': 4,
+    };
+    final valid = PreviewMarketStat.decode('ETHUSDT', raw, end);
+    expect(valid.rollingWindow?.last, '2.000000000000000001');
+    expect(valid.rollingWindow?.quoteVolume, '199.123456780000000000');
+    expect(valid.rollingWindow?.tradeCount, 4);
+    for (final invalid in [
+      {...raw, 'highPrice': '2.000000000000000000'},
+      {...raw, 'openPrice': '1.799999999999999999'},
+      {...raw, 'openTime': end - 86399999},
+      {...raw, 'quoteVolume': '-1.0'},
+      {...raw, 'volume': null},
+      {...raw, 'count': -1},
+      {...raw, 'count': 0},
+    ]) {
+      final rejectedWindow = PreviewMarketStat.decode('ETHUSDT', invalid, end);
+      expect(rejectedWindow.rollingWindow, isNull);
+      expect(rejectedWindow.symbol, 'ETHUSDT',
+        reason: 'Retain the independently admitted lightweight ticker');
+    }
+    expect(() => PreviewMarketStat.decode('BTCUSDT', raw, end), throwsFormatException);
+    expect(() => PreviewMarketStat.decode('ETHUSDT', raw, end + 90001), throwsFormatException);
+  });
+
+  for (final locale in ['ar', 'en']) {
+    testWidgets('$locale quote details pins exact rolling values, no stale reopen or routing',
+        (t) async {
+      final ar = locale == 'ar';
+      t.view.physicalSize = const Size(240, 710);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+
+      final held = Platform.environment['TRADELAB_MARKETS_PUBLIC_RECEIPT'];
+      final body = held == null ? null : jsonDecode(File(held).readAsStringSync()) as Map;
+      if (body != null) expect(body['source'], 'Binance Spot');
+      var now = body?['atUtcMs'] as int? ?? DateTime.utc(2025, 12, 1, 12).millisecondsSinceEpoch;
+      final raw = body == null ? <String, dynamic>{
+        'symbol': 'ETHUSDT', 'closeTime': now, 'openTime': now - 86400000,
+        'lastPrice': '123.45678900', 'priceChangePercent': '-2.75',
+        'openPrice': '126.94682600', 'highPrice': '130.05000000',
+        'lowPrice': '121.45000000', 'volume': '10000.12345678',
+        'quoteVolume': '1500027.69382910', 'count': 532,
+      } : (body['quotes']['ETHUSDT']['response'] as Map).cast<String, dynamic>();
+      final admitted = PreviewMarketStat.decode('ETHUSDT', raw, now);
+      final quotes = ValueNotifier<Map<String, PreviewMarketStat>>({'ETHUSDT': admitted});
+      addTearDown(quotes.dispose);
+      var refreshes = 0, chartOpens = 0;
+      await t.pumpWidget(RepaintBoundary(
+        key: _capturer,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          locale: Locale(locale),
+          theme: preview34Theme(ar ? Brightness.dark : Brightness.light,
+            fontFamily: capture == null ? null : ar ? 'MarketsArabic' : 'MarketsLatin',
+            fontFamilyFallback: capture == null ? null : const ['MarketsLatin', 'MarketsArabic']),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.25)),
+            child: child!,
+          ),
+          home: Scaffold(body: ValueListenableBuilder<Map<String, PreviewMarketStat>>(
+            valueListenable: quotes,
+            builder: (context, data, _) => Preview34MarketsBrowse(
+              quotes: data, refreshing: false, onRefresh: () => refreshes++,
+              onChart: (_) => chartOpens++, clock: () => DateTime.fromMillisecondsSinceEpoch(now, isUtc: true),
+            ),
+          )),
+        ),
+      ));
+      await t.pumpAndSettle();
+      final input = find.descendant(of: _key('preview34-markets-browse'),
+        matching: find.byType(TextField));
+      await t.enterText(input, 'BINANCE:ETHUSDT');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pumpAndSettle();
+
+      Future<void> details() async {
+        final action = _key('preview34-markets-details-ETHUSDT');
+        expect(action.hitTestable(), findsOneWidget);
+        await t.tap(action);
+        await t.pumpAndSettle();
+      }
+      String metric(String name) => t.widget<SelectableText>(_key('preview34-quote-$name')).data!;
+      String utc(int ms) => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true)
+        .toIso8601String().replaceFirst('T', ' ').replaceFirst('Z', ' UTC');
+
+      await details();
+      expect(find.text('Binance Spot · ETHUSDT'), findsOneWidget);
+      expect(metric('end'), utc(raw['closeTime'] as int));
+      expect(metric('last'), raw['lastPrice']);
+      Future<void> captureDetails(String section) async {
+        if (capture == null) return;
+        await t.runAsync(() async {
+          final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(_capturer));
+          final image = await boundary.toImage(pixelRatio: 1);
+          try {
+            final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            File('$capture/TradeLab-QuoteDetails-$locale-$section-Linux.png')
+                .writeAsBytesSync(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+      await captureDetails('overview');
+      expect(metric('start'), utc(raw['openTime'] as int));
+      expect(metric('open'), raw['openPrice']);
+      expect(metric('high'), raw['highPrice']);
+      expect(metric('low'), raw['lowPrice']);
+      expect(metric('base-volume'), raw['volume']);
+      expect(metric('quote-volume'), raw['quoteVolume']);
+      expect(metric('trades'), '${raw['count']}');
+      await t.ensureVisible(_key('preview34-quote-trades'));
+      await t.pumpAndSettle();
+      final footerCenter = t.getCenter(_key('preview34-quote-trades'));
+      expect(footerCenter.dy, inInclusiveRange(0, 710));
+      await captureDetails('volume');
+      now += 120000;
+      // Even when the old value remains in the dependency, the already-open
+      // snapshot stays frozen while a new route must reject the stale entry.
+      quotes.value = {'ETHUSDT': admitted};
+      await t.pumpAndSettle();
+      expect(metric('last'), raw['lastPrice'],
+        reason: 'An open historical snapshot does not rebind to another price.');
+      expect(metric('end'), utc(raw['closeTime'] as int));
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(input).controller!.text, 'BINANCE:ETHUSDT');
+      await details();
+      expect(_key('preview34-quote-unavailable'), findsOneWidget);
+      expect(_key('preview34-quote-last'), findsNothing);
+      expect(refreshes, 0);
+      expect(chartOpens, 0);
+      expect(t.takeException(), isNull);
+    });
+  }
+
   final receipt = Platform.environment['TRADELAB_MARKETS_PUBLIC_RECEIPT'];
   for (final locale in ['ar', 'en']) {
     testWidgets(

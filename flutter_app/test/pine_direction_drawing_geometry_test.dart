@@ -44,4 +44,33 @@ void main() {
     expect(pineProjectedTrendAngle(Offset.zero, const Offset(double.nan, 0)),
         isNull);
   });
+
+  test('exact angle solves raw price in regular/log and both orientations', () {
+    final regular = ChartPriceScale(0, 400, 100);
+    final log = ChartPriceScale(100, 400, 100, logarithmic: true);
+    final inverted = ChartPriceScale(100, 400, 100,
+        logarithmic: true, inverted: true);
+    double? solve(double degrees, double dx, ChartPriceScale scale) =>
+        PineTrendAngleEdit.endpoint(
+          degrees: degrees, dx: dx, firstPrice: 200, scale: scale);
+    expect(solve(45, 25, regular), closeTo(300, 1e-9));
+    expect(solve(-45, 25, regular), closeTo(100, 1e-9));
+    expect(solve(135, -25, regular), closeTo(300, 1e-9));
+    expect(solve(-135, -25, regular), closeTo(100, 1e-9));
+    expect(solve(180, -25, regular), 200);
+    expect(solve(45, 25, log), closeTo(282.8427124746, 1e-9));
+    expect(solve(45, 25, inverted), closeTo(141.4213562373, 1e-9));
+    expect(solve(90, 25, regular), isNull);
+    expect(solve(-90, -25, regular), isNull);
+    expect(solve(135, 25, regular), isNull);
+    expect(solve(-45, -25, regular), isNull);
+    expect(solve(45, 0, regular), isNull);
+    expect(solve(89.9999999, 25, log), isNull); // overflowing price
+    expect(PineTrendAngleEdit.parse('−١٢٫٥'), -12.5);
+    expect(PineTrendAngleEdit.parse('−۱۸۰'), 180);
+    expect(PineTrendAngleEdit.parse('181'), isNull);
+    expect(PineTrendAngleEdit.parse('NaN'), isNull);
+    expect(PineTrendAngleEdit.parse('Infinity'), isNull);
+  });
+
 }

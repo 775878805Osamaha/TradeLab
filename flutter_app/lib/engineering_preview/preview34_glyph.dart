@@ -23,6 +23,7 @@ class PreviewGlyph extends StatelessWidget {
 
   static final supported = Set<IconData>.unmodifiable(<IconData>{
     Icons.bookmark_border,
+    Icons.info_outline,
     Icons.content_copy,
     Icons.folder_open_outlined,
     Icons.show_chart,
@@ -126,6 +127,10 @@ class _GlyphPainter extends CustomPainter {
       case Icons.content_copy:
         p([8.5, 5, 8.5, 3.5, 20, 3.5, 20, 16.5, 18.5, 16.5]);
         rect(4, 7, 12.5, 13.5, 1.2);
+      case Icons.info_outline:
+        ring(12, 12, 8.5);
+        dot(12, 8, 1);
+        p([12, 11.5, 12, 16.5]);
       case Icons.bookmark_border:
         p([6, 4, 18, 4, 18, 21, 12, 17, 6, 21], close: true);
       case Icons.candlestick_chart:

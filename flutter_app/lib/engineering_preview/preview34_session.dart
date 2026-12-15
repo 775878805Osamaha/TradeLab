@@ -468,7 +468,7 @@ class NativePreview34PineSession implements Preview34PineSession {
 }
 
 final class _PreviewEmbeddedHistoryWorker
-    implements PreviewDeepHistoryWorker, PreviewDeepHistoryProgressWorker, PreviewDeepHistoryPreflightWorker, PreviewDeepReplayWorker, Preview34PublicHistoryWorker {
+    implements PreviewDeepHistoryWorker, PreviewDeepHistoryProgressWorker, PreviewDeepHistoryPreflightWorker, PreviewDeepReplayWorker, PreviewDeepAdjacentReplayWorker, Preview34PublicHistoryWorker {
   _PreviewEmbeddedHistoryWorker(this._worker, this._afterRelease);
   final PineEmbeddedReplay _worker;
   final void Function() _afterRelease;
@@ -504,6 +504,23 @@ final class _PreviewEmbeddedHistoryWorker
     required void Function(int) onProcessed,
   }) => _worker.deepBacktestRun(series, source: source, inputs: inputs,
     onProcessed: onProcessed);
+
+  @override
+  Future<Map<String, Object?>> deepReplayStep(
+    Map<String, Object?> series, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required bool persist,
+    required String direction,
+    required String archiveSha256,
+  }) => _worker.deepReplayStep(
+    series,
+    source: source,
+    inputs: inputs,
+    persist: persist,
+    direction: direction,
+    archiveSha256: archiveSha256,
+  );
 
   @override
   Future<Map<String, Object?>> deepReplaySeek(

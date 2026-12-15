@@ -72,6 +72,99 @@ class SealedStrategyReplayTests(unittest.TestCase):
         self.assertEqual(frame["rows"], [list(r) for r in self.rows[max(0, cursor - 128):cursor]])
         return frame
 
+    def test_authenticated_adjacent_step_restores_exact_frames_and_denies_edges(self):
+        reads = []
+        history = self.history
+
+        @contextmanager
+        def tracking(check):
+            with history.open_history(check) as lease:
+                rows = lease.iter_rows
+
+                def observe(start, end):
+                    reads.append((start, end))
+                    return rows(start, end)
+
+                lease.iter_rows = observe
+                yield lease
+
+        def step(worker, current, direction, **changes):
+            request = self.command(current)
+            return worker.handle(request | {
+                "command": "deep_replay_step", "direction": direction,
+                "archive_sha256": history.archive_sha256,
+            } | changes)
+
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            self.result(ReplayProtocol(history_provider=history, checkpoint_store=store),
+                        220, persist=True)
+        with ReplayCheckpointSegmentStore(self.checkpoints, segment_span=128,
+                binary_payload=True, compact_binary_delta=True) as store:
+            worker = ReplayProtocol(history_provider=replace(history, open_history=tracking),
+                                    checkpoint_store=store)
+            oracle = ReplayProtocol(history_provider=history)
+            for current, direction, target in ((220, "forward", 221), (221, "backward", 220)):
+                with self.subTest(direction=direction):
+                    reads.clear()
+                    reply = step(worker, current, direction)
+                    self.assertTrue(reply["ok"], reply)
+                    got = reply["sealed_frame"]
+                    self.assertEqual(got["frame_sha256"], self.result(oracle, target)["frame_sha256"])
+                    self.assertEqual(got["processed"], target - 220)
+                    self.assertEqual(got["checkpoint_cursor"], 220)
+                    self.assertTrue(reads)
+                    self.assertTrue(all(a < b <= FIRST + target*PERIOD for a,b in reads))
+
+            for current, direction, message in (
+                (1, "backward", "no adjacent closed Replay candle"),
+                (N, "forward", "no adjacent closed Replay candle"),
+                (0, "forward", "sealed Replay does not cover the requested close"),
+                (220, True, "invalid sealed Replay direction"),
+            ):
+                with self.subTest(current=current, direction=direction):
+                    reads.clear()
+                    denied = step(worker, current, direction)
+                    self.assertFalse(denied["ok"])
+                    self.assertEqual(denied["error"]["message"], message)
+                    self.assertNotIn("sealed_frame", denied)
+                    self.assertEqual(reads, [])
+
+    def test_step_rejects_stale_archive_before_opening_and_cannot_cross_job_cap(self):
+        opens = []
+
+        @contextmanager
+        def envelope(check):
+            # Mirror the trusted mount contract; the cap must be enforced
+            # before any attempt to inspect an anchor or candle.
+            from types import SimpleNamespace
+            from runtime_probe.contract import MAX_ROWS
+            opens.append(True)
+            def rows(start, end):
+                self.fail("over-budget step read candle data")
+            yield SimpleNamespace(first_open_ms=FIRST, end_ms=FIRST + (MAX_ROWS + 2)*PERIOD,
+                                  iter_rows=rows)
+
+        from runtime_probe.contract import MAX_ROWS
+        mounted = replace(self.history, open_history=envelope,
+                          closed_at_ms=FIRST + (MAX_ROWS + 2)*PERIOD)
+        worker = ReplayProtocol(history_provider=mounted)
+        request = self.command(MAX_ROWS) | {
+            "command": "deep_replay_step", "direction": "forward",
+            "archive_sha256": mounted.archive_sha256,
+        }
+        stale = worker.handle(request | {"archive_sha256": "b"*64})
+        self.assertEqual(stale["error"]["message"], "stale sealed Replay archive")
+        self.assertEqual(opens, [])
+        for submitted in (request, self.command(MAX_ROWS + 1) | {
+            "command": "deep_replay_step", "direction": "backward",
+            "archive_sha256": mounted.archive_sha256,
+        }):
+            denied = worker.handle(submitted)
+            self.assertEqual(denied["error"]["message"], "history exceeds the approved job bar budget")
+            self.assertNotIn("sealed_frame", denied)
+        self.assertEqual(opens, [True, True])
+
     def test_real_pine_and_broker_restore_then_rewind_without_partial_warmup(self):
         oracle = PineReplaySession(
             [Bar(t, end, *map(float, fields)) for t, end, *fields in self.rows],

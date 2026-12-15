@@ -261,6 +261,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   static const _editScenarioTarget = 75;
   static const _editResistance = 76;
   static const _editExactCoordinates = 77;
+  static const _editAngle = 78;
 
   void _applyDrawingStyle(PineWitnessTrend observed, int option) {
     final index = _selectedDrawing;
@@ -336,6 +337,71 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _recordDrawingChange();
       _drawings = [..._drawings]..[index] =
           observed.copyWith(first: value.first, last: value.last);
+    });
+  }
+
+  Future<void> _editTrendAngle(PineWitnessTrend observed) async {
+    if (observed.kind != PineWitnessDrawingKind.trendAngle ||
+        observed.positionLocked || !_drawingRevealed(observed)) return;
+    final layout = _drawingLayout;
+    final line = layout?.forDrawing(observed);
+    if (layout == null || line == null) return;
+    final dx = line.last.dx - line.first.dx;
+    final angle = pineProjectedTrendAngle(line.first, line.last);
+    if (dx == 0 || angle == null) return;
+    _stopFling();
+    final scope = _drawingObjectScopes;
+    final series = widget.seriesIdentity;
+    final scale = layout._scale;
+    final shown = widget.displayScaleCandles ?? widget.candles;
+    final initialManual = _manualPrice;
+    double? endpoint(double degrees) => PineTrendAngleEdit.endpoint(
+        degrees: degrees, dx: dx, firstPrice: observed.first.price, scale: scale);
+    final value = await showPreviewPanel<double>(
+      context, previewLabel(context, 'ضبط زاوية العرض', 'Set view angle'),
+      _TrendAngleEditor(angle, endpoint, forward: dx > 0),
+      fitContent: true,
+    );
+    if (!mounted || value == null || scope != _drawingObjectScopes ||
+        series != widget.seriesIdentity || !_appInteractive || !_tickerVisible ||
+        !widget.drawingWitness || widget.witnessStyle?.editDrawings != true ||
+        _drawingEditStart != null || !_drawingRevealed(observed)) return;
+    final index = _selectedDrawing;
+    if (index == null || index >= _drawings.length ||
+        !identical(_drawings[index], observed)) return;
+
+    final current = _drawingLayout;
+    final currentLine = current?.forDrawing(observed);
+    final currentScale = current?._scale;
+    if (current == null || currentLine == null || currentScale == null ||
+        current._size.width != layout._size.width ||
+        (currentLine.last.dx - currentLine.first.dx - dx).abs() > 1e-8 ||
+        !listEquals(shown, widget.displayScaleCandles ?? widget.candles) ||
+        initialManual?.minimum != _manualPrice?.minimum ||
+        initialManual?.maximum != _manualPrice?.maximum ||
+        (currentScale.height == scale.height &&
+            (currentScale.minimum != scale.minimum ||
+                currentScale.maximum != scale.maximum)) ||
+        currentScale.logarithmic != scale.logarithmic ||
+        currentScale.inverted != scale.inverted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text(previewLabel(context,
+          'تغيّر الشارت. افتح ضبط الزاوية مجددًا.',
+          'The chart changed. Open angle settings again.')),
+      ));
+      return;
+    }
+    // The editor captures the visible scale before the keyboard may shrink
+    // the panel. Commit raw price from that original display transform.
+    if ((value - angle).abs() <= 1e-7) return;
+    final raw = endpoint(value);
+    if (raw == null || raw == observed.last.price) return;
+    final next = observed.copyWith(
+        last: (openUtcMs: observed.last.openUtcMs, price: raw));
+    setState(() {
+      _endGesture();
+      _recordDrawingChange();
+      _drawings = [..._drawings]..[index] = next;
     });
   }
 
@@ -2542,6 +2608,19 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               onTap: observed.positionLocked
                   ? null : () => Navigator.pop(panel, _editExactCoordinates),
             ),
+          if (observed.kind == PineWitnessDrawingKind.trendAngle)
+            PreviewRow(
+              key: const Key('drawing-exact-angle'),
+              title: previewLabel(panel, 'ضبط زاوية العرض', 'Set view angle'),
+              subtitle: observed.positionLocked
+                  ? previewLabel(panel, 'ألغِ القفل لتغيير الموضع', 'Unlock to edit the angle')
+                  : observed.first.openUtcMs == observed.last.openUtcMs
+                      ? previewLabel(panel, 'اختر شمعتين مختلفتين لضبط الزاوية', 'Use two different candles to set an angle')
+                      : previewLabel(panel, 'احتفظ بنقطتي الوقت وعدّل الميل', 'Keep candle times and edit slope'),
+              onTap: observed.positionLocked ||
+                      observed.first.openUtcMs == observed.last.openUtcMs
+                  ? null : () => Navigator.pop(panel, _editAngle),
+            ),
           if (observed.kind.isFibResistance)
             PreviewRow(
               key: const Key('drawing-fib-resistance-settings'),
@@ -2623,6 +2702,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       await _editAnnotationText(observed);
     } else if (option == _editExactCoordinates) {
       await _editDrawingCoordinates(observed);
+    } else if (option == _editAngle) {
+      await _editTrendAngle(observed);
     } else if (option == _editResistance) {
       await _editFibResistance(observed);
     } else if (option == _editScenarioTarget) {

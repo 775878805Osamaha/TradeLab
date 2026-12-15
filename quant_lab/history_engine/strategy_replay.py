@@ -98,6 +98,14 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
     target = scope["close_ms"]
     require(type(target) is int and 0 < target <= history.closed_at_ms and
             target % history.timeframe_ms == 0, "invalid sealed Replay close")
+    stepping = "direction" in request
+    if stepping:
+        direction = request["direction"]
+        require(type(direction) is str and direction in {"forward", "backward"},
+                "invalid sealed Replay direction")
+        prior_pin = request.get("archive_sha256")
+        require(type(prior_pin) is str and prior_pin == history.archive_sha256,
+                "stale sealed Replay archive")
     source, inputs, persist = request["source"], request["inputs"], request["persist"]
     require(type(source) is str and 0 < len(source.encode("utf-8")) <= MAX_SOURCE,
             "invalid Replay source")
@@ -120,6 +128,13 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
             require(type(first) is int and type(end) is int and
                     0 <= first < target <= end <= history.closed_at_ms and first % period == end % period == 0,
                     "sealed Replay does not cover the requested close")
+            if stepping:
+                # The supplied close represents a real existing cursor in
+                # this mount, not permission to enter from outside the range.
+                BacktestScope("binance", history.symbol, period, first, target, end,
+                              MAX_ROWS).expected_bars()
+                target += period if direction == "forward" else -period
+                require(first < target <= end, "no adjacent closed Replay candle")
             # Scope always starts at the verified immutable archive origin;
             # requests cannot substitute a last-128 or arbitrary warm-up cutoff.
             model = BacktestScope("binance", history.symbol, period, first, target, end, MAX_ROWS)

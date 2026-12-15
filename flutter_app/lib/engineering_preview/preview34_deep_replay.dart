@@ -95,7 +95,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       }
       // Schedule only after the previous verified seek has finished. Never
       // skip ahead to make up for a slow read, failed page, or archive gap.
-      unawaited(_seek(next, fromPlayback: true));
+      unawaited(_seek(next, fromPlayback: true, adjacent: true));
     });
   }
 
@@ -120,9 +120,11 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
     int closeUtcMs, {
     bool persist = false,
     bool fromPlayback = false,
+    bool adjacent = false,
   }) async {
     if (!_foreground || _busy || _retiring) return;
     final driver = widget.driver;
+    final previous = _visible ? _rows.last.closeUtcMs : null;
     final stamp = ++_generation;
     final preserveSave =
         persist && _visible && _rows.last.closeUtcMs == closeUtcMs;
@@ -140,7 +142,12 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
       _target = closeUtcMs;
     });
     try {
-      final result = driver is Preview34VerifiedStrategyReplayDriver
+      final result = adjacent && previous != null &&
+              (closeUtcMs - previous).abs() == driver.durationMs &&
+              driver is Preview34AdjacentStrategyReplayDriver
+          ? await (driver as Preview34AdjacentStrategyReplayDriver)
+              .stepVerified(previous, forward: closeUtcMs > previous)
+          : driver is Preview34VerifiedStrategyReplayDriver
           ? await driver.readVerified(closeUtcMs, persist: persist)
           : await driver.read(closeUtcMs);
       final rows = verifyPreview34DeepReplayPage(
@@ -428,7 +435,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                 onPressed: canStep &&
                         position != null &&
                         position >= firstOpen + step * 2
-                    ? () => unawaited(_seek(position - step))
+                    ? () => unawaited(_seek(position - step, adjacent: true))
                     : null,
               ),
               PreviewAction(
@@ -438,7 +445,7 @@ class _Preview34DeepReplayPaneState extends State<Preview34DeepReplayPane>
                 onPressed: canStep &&
                         position != null &&
                         position + step <= driver.sealedThroughMs
-                    ? () => unawaited(_seek(position + step))
+                    ? () => unawaited(_seek(position + step, adjacent: true))
                     : null,
               ),
               PreviewAction(

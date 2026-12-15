@@ -32,6 +32,14 @@ abstract interface class Preview34VerifiedStrategyReplayDriver
       {required bool persist});
 }
 
+/// Optional exact one-candle operation on an already verified archive frame.
+abstract interface class Preview34AdjacentStrategyReplayDriver {
+  Future<List<PineChartCandle>> stepVerified(
+    int currentCloseUtcMs, {
+    required bool forward,
+  });
+}
+
 /// This driver is online Binance closed history, not the native archive.
 /// It never requests a page extending past the exact session cursor.
 final class Preview34BinanceDeepReplayDriver

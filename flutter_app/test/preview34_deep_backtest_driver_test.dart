@@ -192,7 +192,101 @@ Map<String, Object?> _preflight({String? pin, int covered = 2}) =>
       'archive_sha256': pin ?? _pin,
     });
 
+Map<String, Object?> _oneFrame({String? archive}) {
+  final result = _replayFrame();
+  final frame = result['sealed_frame']! as Map<String, Object?>;
+  final rows = frame['rows']! as List;
+  frame.addAll({
+    'close_ms': _frame,
+    'cursor': 1,
+    'archive_sha256': archive ?? _pin,
+    'checkpoint_cursor': null,
+    'processed': 1,
+    'rows': [rows.first],
+    'tick': {'bar_index': 0, 'confirmed': true},
+    'strategy_step': {
+      'time': 0, 'time_close': _frame, 'post_fill': {'equity': '100.01'},
+    },
+  });
+  return result;
+}
+
+class _AdjacentWorker extends _Worker implements PreviewDeepAdjacentReplayWorker {
+  _AdjacentWorker(this.reply) : super(archiveReplay: _oneFrame());
+  final Map<String, Object?> reply;
+  int seeks = 0, steps = 0;
+  String? direction, archive;
+
+  @override
+  Future<Map<String, Object?>> deepReplayStep(
+    Map<String, Object?> scope, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required bool persist,
+    required String direction,
+    required String archiveSha256,
+  }) async {
+    query = scope;
+    steps++;
+    this.direction = direction;
+    archive = archiveSha256;
+    return reply;
+  }
+
+  @override
+  Future<Map<String, Object?>> deepReplaySeek(
+    Map<String, Object?> scope, {
+    required String source,
+    required Map<String, Object?> inputs,
+    required bool persist,
+  }) {
+    seeks++;
+    return super.deepReplaySeek(scope, source: source, inputs: inputs, persist: persist);
+  }
+}
+
 void main() {
+  for (final mode in ['verified', 'legacy', 'stale', 'wrong archive', 'wrong close']) {
+    test('adjacent archive Replay checks exact frame and uses fallback only for legacy: $mode', () async {
+      final reply = switch (mode) {
+        'verified' => _oneFrame(),
+        'wrong archive' => _oneFrame(archive: _digest),
+        'wrong close' => _replayFrame(),
+        _ => <String, Object?>{
+          'version': 1, 'ok': false, 'generation': 0, 'cursor': null,
+          'error': {
+            'type': 'ContractError',
+            'message': mode == 'legacy' ? 'unknown Replay command' : 'stale sealed Replay archive',
+          },
+        },
+      };
+      final adjacent = _AdjacentWorker(reply);
+      final workers = [_Worker(), _Worker(), adjacent];
+      var current = 0;
+      final driver = (await Preview34DeepBacktestDriver.discover(
+        spotSymbol: 'BTCUSDT', timeframeMs: _frame, script: _script,
+        worker: () async => workers[current++],
+        cancellation: PreviewDeepCancellation(), current: () => true,
+      ))!;
+      final archive = driver.createSealedReplay()!;
+      expect((await archive.read(2*_frame)).last.closeUtcMs, 2*_frame);
+      final stepping = archive as Preview34AdjacentStrategyReplayDriver;
+      final result = stepping.stepVerified(2*_frame, forward: false);
+      if (mode == 'verified' || mode == 'legacy') {
+        expect((await result).last.closeUtcMs, _frame);
+      } else {
+        await expectLater(result, throwsA(isA<PreviewDeepFailure>()));
+        expect((archive as Preview34VerifiedStrategyReplayDriver).outcome, isNull);
+      }
+      expect(adjacent.steps, 1);
+      expect(adjacent.seeks, mode == 'legacy' ? 1 : 0);
+      expect(adjacent.query!['close_ms'], mode == 'legacy' ? _frame : 2*_frame);
+      expect(adjacent.direction, 'backward');
+      expect(adjacent.archive, _pin);
+      expect(adjacent.disposals, 1);
+    });
+  }
+
   test('preflight is additive and accepts only exact current archive answers', () async {
     final stale = Completer<Map<String, Object?>>();
     final valid = _PreflightWorker(Future.value(_preflight()));
