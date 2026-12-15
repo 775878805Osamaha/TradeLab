@@ -35,6 +35,7 @@ part 'pine_polyline_geometry.dart';
 part 'pine_curved_geometry.dart';
 part 'pine_freehand_geometry.dart';
 part 'pine_wave_geometry.dart';
+part 'pine_position_scenario.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -253,6 +254,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   static const _togglePositionLock = 61;
   static const _editAppearance = 62;
   static const _editPositionPrices = 63;
+  static const _editScenarioTarget = 75;
 
   void _applyDrawingStyle(PineWitnessTrend observed, int option) {
     final index = _selectedDrawing;
@@ -302,6 +304,33 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _drawings = [..._drawings]..[index] = _fencePlotTextUpdate(value);
     });
   }
+
+  Future<void> _editPositionScenario(PineWitnessTrend observed) async {
+    final original = observed.scenarioTarget;
+    if (original == null || observed.positionLocked) return;
+    final scope = _drawingObjectScopes;
+    final target = await showPreviewPanel<PineScenarioTarget>(
+      context, previewLabel(context, 'هدف السيناريو', 'Scenario target'),
+      _PositionScenarioEditor(original,
+          positiveOnly: _manualPrice?.usesLogarithmic ?? _logarithmic),
+    );
+    if (!mounted || target == null || target == original ||
+        scope != _drawingObjectScopes || !_drawingRevealed(observed) ||
+        !widget.drawingWitness || widget.witnessStyle?.editDrawings != true ||
+        _drawingEditStart != null) return;
+    final index = _selectedDrawing;
+    if (index == null || index >= _drawings.length ||
+        !identical(_drawings[index], observed)) return;
+    setState(() {
+      _endGesture();
+      _recordDrawingChange();
+      _drawings = [..._drawings]..[index] = observed.copyWith(scenarioTarget: target);
+    });
+  }
+
+  String _scenarioPlacementInstruction() => _pending == null
+      ? previewLabel(context, 'حدّد مصدر السيناريو', 'Place scenario source')
+      : previewLabel(context, 'حدّد السعر والمدة للهدف', 'Place target price and horizon');
 
   Future<void> _editPosition(PineWitnessTrend observed) async {
     final series = widget.seriesIdentity;
@@ -1339,6 +1368,19 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
   void _tap(Offset point, Size plot, ChartPriceScale scale) {
     if (_placingAnnotation || !point.isFinite || !(Offset.zero & plot).contains(point)) return;
+    if (_drawingKind == PineWitnessDrawingKind.positionScenario && _pending != null) {
+      final source = _pending!;
+      final target = PinePositionScenario.pick(
+          source, point, _axisTimes, _viewport, scale, plot);
+      if (target == null) return;
+      _recordDrawingChange();
+      _drawings = [..._drawings, PineWitnessTrend(source, source,
+          kind: _drawingKind, scenarioTarget: target,
+          pattern: PineWitnessLinePattern.dashed)];
+      _pending = null;
+      _drawing = false;
+      return;
+    }
     if (_drawingKind == PineWitnessDrawingKind.anchoredText) {
       if (_axisTimes.isEmpty) return;
       final anchor = PinePlotTextAnchor.pick(point, plot, _axisTimes.last);
@@ -1558,6 +1600,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         if (projected.anchoredVwap!.hit(point)) return i;
         continue;
       }
+      if (projected.scenario case final scenario?) {
+        if (scenario.hit(point, drawing.strokeWidth)) return i;
+        continue;
+      }
       if (projected.wave case final wave?) {
         if (wave.hit(point, drawing.strokeWidth)) return i;
         continue;
@@ -1645,6 +1691,22 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (index == null || handle == null || origin == null) return;
     final endpoint = handle.index;
     final old = _drawings[index];
+    if (old.kind == PineWitnessDrawingKind.positionScenario) {
+      final at = PineWitnessTrend.draggedHandle(handle.position, origin, focal);
+      final picked = endpoint == 0
+          ? PineWitnessTrend.pick(at, _axisTimes, _viewport, scale, plot) : old.first;
+      final target = endpoint == 1
+          ? PinePositionScenario.pick(old.first, at, _axisTimes, _viewport, scale, plot)
+          : old.scenarioTarget;
+      if (picked == null || target == null) return;
+      final updated = old.copyWith(first: picked, last: picked, scenarioTarget: target);
+      if (old.sameAnchorsAndStyle(updated)) return;
+      setState(() {
+        _drawingEditStart ??= _drawings;
+        _drawings = [..._drawings]..[index] = updated;
+      });
+      return;
+    }
     if (old.kind == PineWitnessDrawingKind.anchoredText) {
       _movePlotText(index, old, PineWitnessTrend.draggedHandle(
           handle.position, origin, focal), plot);
@@ -1728,6 +1790,18 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         start == null ||
         origin == null ||
         !(Offset.zero & plot).contains(point)) return;
+    if (start.kind == PineWitnessDrawingKind.positionScenario) {
+      final shift = (point.dx - origin.dx) / _viewport.barWidth;
+      if (!shift.isFinite) return;
+      final updated = start.translated(_axisTimes, scale,
+          barDelta: shift.round(), verticalPixels: point.dy - origin.dy);
+      if (updated == null || updated.sameAnchorsAndStyle(_drawings[index])) return;
+      setState(() {
+        _drawingEditStart ??= _drawings;
+        _drawings = [..._drawings]..[index] = updated;
+      });
+      return;
+    }
     if (start.kind.isFreehand) {
       final samples = PineFreehandGeometry.moved(start.freehandSamples, _axisTimes,
           scale, (point.dx - origin.dx) / _viewport.barWidth, point.dy - origin.dy);
@@ -1895,6 +1969,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (drawing.kind == PineWitnessDrawingKind.anchoredVwap) {
       return projection.anchoredVwap!.visible(plot);
     }
+    if (projection.scenario case final scenario?) return scenario.visible;
     if (projection.wave case final wave?) return wave.visible;
     if (projection.freehand case final stroke?) {
       return stroke.visible(PineFreehandGeometry.width(drawing.kind, drawing.strokeWidth));
@@ -2161,6 +2236,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             ),
             (PineWitnessDrawingKind.longPosition, 'رسم مركز شراء', 'Long position drawing'),
             (PineWitnessDrawingKind.shortPosition, 'رسم مركز بيع', 'Short position drawing'),
+            (PineWitnessDrawingKind.positionScenario, 'سيناريو سعري يدوي', 'Position scenario'),
             (PineWitnessDrawingKind.priceRange, 'نطاق السعر', 'Price range'),
             (PineWitnessDrawingKind.timeRange, 'نطاق الوقت', 'Time range'),
             (
@@ -2370,6 +2446,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 : previewLabel(panel, 'قفل موضع الرسم', 'Lock drawing position'),
             onTap: () => Navigator.pop(panel, _togglePositionLock),
           ),
+          if (observed.kind == PineWitnessDrawingKind.positionScenario)
+            PreviewRow(
+              key: const Key('drawing-scenario-target'),
+              title: previewLabel(panel, 'سعر الهدف ومدته', 'Target price and horizon'),
+              subtitle: previewLabel(panel, 'رسم يدوي، بلا أوامر', 'Manual drawing, no orders'),
+              onTap: observed.positionLocked
+                  ? null : () => Navigator.pop(panel, _editScenarioTarget),
+            ),
           if (observed.kind.isPosition)
             PreviewRow(
               key: const Key('drawing-position-prices'),
@@ -2435,6 +2519,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       await _editDrawingAppearance(observed);
     } else if (option == _editAnnotation) {
       await _editAnnotationText(observed);
+    } else if (option == _editScenarioTarget) {
+      await _editPositionScenario(observed);
     } else if (option == _editPositionPrices) {
       await _editPosition(observed);
     } else {
@@ -2511,6 +2597,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.crossLine => Icons.add,
                           PineWitnessDrawingKind.horizontalRay =>
                             Icons.arrow_right_alt,
+                          PineWitnessDrawingKind.positionScenario => Icons.flag_outlined,
                           PineWitnessDrawingKind.elliottImpulse || PineWitnessDrawingKind.elliottCorrection ||
                           PineWitnessDrawingKind.elliottTriangle ||
                           PineWitnessDrawingKind.elliottDoubleCombo ||
@@ -3307,7 +3394,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       ),
                     ),
                   ),
-                  if (_drawing && (_drawingKind.isWave || _drawingKind.isFreehand || _drawingKind.isPosition || _drawingKind.isHarmonic || _drawingKind.isOrientedShape || _drawingKind.isPriceAnnotation || _drawingKind.isCurved))
+                  if (_drawing && (_drawingKind == PineWitnessDrawingKind.positionScenario || _drawingKind.isWave || _drawingKind.isFreehand || _drawingKind.isPosition || _drawingKind.isHarmonic || _drawingKind.isOrientedShape || _drawingKind.isPriceAnnotation || _drawingKind.isCurved))
                     Positioned(
                       bottom: timeHeight + 6,
                       left: 8,
@@ -3324,6 +3411,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                               child: Text(_drawingKind.isPosition ? _positionPlacementInstruction() :
                                   _drawingKind.isOrientedShape ? _orientedPlacementInstruction() :
+                                  _drawingKind == PineWitnessDrawingKind.positionScenario ? _scenarioPlacementInstruction() :
                                   _drawingKind.isWave ? _wavePlacementInstruction() :
                                   _drawingKind.isFreehand ? previewLabel(context, 'اسحب للرسم ثم ارفع إصبعك', 'Drag to draw, then release') :
                                   _drawingKind.isPriceAnnotation ? _annotationPlacementInstruction() :
@@ -4219,7 +4307,8 @@ enum PineWitnessDrawingKind {
   elliottCorrection,
   elliottTriangle,
   elliottDoubleCombo,
-  elliottTripleCombo;
+  elliottTripleCombo,
+  positionScenario;
 
   String get waveLabels => switch (this) {
     elliottImpulse => '012345',
@@ -4431,6 +4520,7 @@ final class PineWitnessTrend {
     this._first,
     this._last, {
     this.plotTextAnchor,
+    this.scenarioTarget,
     this.freehandSamples = const [],
     this.kind = PineWitnessDrawingKind.trend,
     this.strokeWidth = 2,
@@ -4465,6 +4555,7 @@ final class PineWitnessTrend {
   }) : assert(kind == PineWitnessDrawingKind.anchoredText
           ? _first == null && _last == null && plotTextAnchor != null
           : _first != null && _last != null && plotTextAnchor == null),
+       assert((kind == PineWitnessDrawingKind.positionScenario) == (scenarioTarget != null)),
        _gannMask = gannMask, _pathArrows = pathArrows,
        levels = levels ?? (kind == PineWitnessDrawingKind.fibTimeZone
         ? PineWitnessFibLevels.timeZone : kind == PineWitnessDrawingKind.trendFibTime
@@ -4476,6 +4567,7 @@ final class PineWitnessTrend {
   PineWitnessAnchor get first => _first!;
   PineWitnessAnchor get last => _last!;
   final PinePlotTextAnchor? plotTextAnchor;
+  final PineScenarioTarget? scenarioTarget;
   final List<PineFreehandSample> freehandSamples;
   final PineWitnessDrawingKind kind;
   final double strokeWidth;
@@ -4531,6 +4623,7 @@ final class PineWitnessTrend {
   bool hasLevel(int index) => levelMask & (1 << index) != 0;
 
   bool sameAnchorsAndStyle(PineWitnessTrend other) =>
+      scenarioTarget == other.scenarioTarget &&
       listEquals(freehandSamples, other.freehandSamples) &&
       _first == other._first &&
       _last == other._last &&
@@ -4564,6 +4657,7 @@ final class PineWitnessTrend {
     PineWitnessAnchor? first,
     PineWitnessAnchor? last,
     PinePlotTextAnchor? plotTextAnchor,
+    PineScenarioTarget? scenarioTarget,
     List<PineFreehandSample>? freehandSamples,
     double? strokeWidth,
     int? levelMask,
@@ -4604,6 +4698,7 @@ final class PineWitnessTrend {
         first ?? _first,
         last ?? _last,
         plotTextAnchor: plotTextAnchor ?? this.plotTextAnchor,
+        scenarioTarget: scenarioTarget ?? this.scenarioTarget,
         freehandSamples: freehandSamples == null ? this.freehandSamples : List.unmodifiable(freehandSamples),
         kind: form,
         strokeWidth: strokeWidth ?? this.strokeWidth,
@@ -4645,6 +4740,7 @@ final class PineWitnessTrend {
   ) =>
       switch (kind) {
         PineWitnessDrawingKind.horizontal => true,
+        PineWitnessDrawingKind.positionScenario => first == last,
         PineWitnessDrawingKind.anchoredText => false,
         PineWitnessDrawingKind.brush || PineWitnessDrawingKind.highlighter => true,
         PineWitnessDrawingKind.elliottImpulse ||
@@ -4963,6 +5059,15 @@ final class PineWitnessTrend {
     }
 
     final a = move(first);
+    if (kind == PineWitnessDrawingKind.positionScenario) {
+      final target = scenarioTarget;
+      if (a == null || target == null) return null;
+      final price = verticalPixels == 0 ? target.price :
+          scale.price(scale.y(target.price) + verticalPixels);
+      final shifted = (slots: target.slots, price: price);
+      return PinePositionScenario.valid(shifted)
+          ? copyWith(first: a, last: a, scenarioTarget: shifted) : null;
+    }
     final b = move(last);
     final original = channelAnchor;
     final c = original == null ? null : move(original);
@@ -5076,6 +5181,7 @@ final class PineWitnessTrend {
         kind.isCurved ||
         kind.isFreehand ||
         kind.isWave ||
+        kind == PineWitnessDrawingKind.positionScenario ||
         kind.isChain ||
         kind.isPriceAnnotation ||
         kind.isOrientedShape ||
@@ -5113,7 +5219,7 @@ typedef PineWitnessChannelRails = ({Offset from, Offset to, Offset control});
 final class PineWitnessDrawingProjection {
   const PineWitnessDrawingProjection._(this.first, this.last, this.parallel,
       {this.vertex, this.priceChannel, this.regression, this.fibExtension,
-       this.vwapFit, this.anchoredVwap, this.position, this.fibTime, this.gann, this.harmonic, this.orientedShape, this.annotation, this.chain, this.curved, this.freehand, this.wave});
+       this.vwapFit, this.anchoredVwap, this.position, this.fibTime, this.gann, this.harmonic, this.orientedShape, this.annotation, this.chain, this.curved, this.freehand, this.wave, this.scenario});
 
   final Offset first, last;
   final PineWitnessChannelRails? parallel;
@@ -5130,6 +5236,7 @@ final class PineWitnessDrawingProjection {
   final PineCurvedGeometry? curved;
   final PineFreehandGeometry? freehand;
   final PineWaveGeometry? wave;
+  final PinePositionScenario? scenario;
   final PineAnchoredVwapFit? vwapFit;
   final PineAnchoredVwapGeometry? anchoredVwap;
   final PinePositionGeometry? position;
@@ -5254,6 +5361,7 @@ final class PineWitnessDrawingProjection {
         drawing.kind.isCurved ||
         drawing.kind.isFreehand ||
         drawing.kind.isWave ||
+        drawing.kind == PineWitnessDrawingKind.positionScenario ||
         drawing.kind.isChain ||
         drawing.kind.isPriceAnnotation ||
         drawing.kind.isOrientedShape ||
@@ -5282,6 +5390,11 @@ final class PineWitnessDrawingProjection {
     PineRegressionTrendFit? fit,
     PineAnchoredVwapFit? anchoredFit,
   }) {
+    if (drawing.kind == PineWitnessDrawingKind.positionScenario) {
+      final scenario = PinePositionScenario.project(drawing, times, viewport, scale, plot);
+      return scenario == null ? null : PineWitnessDrawingProjection._(
+          scenario.source, scenario.destination, null, scenario: scenario);
+    }
     if (drawing.kind.isWave) {
       final wave = PineWaveGeometry.project(drawing, times, viewport, scale, plot);
       return wave == null ? null : PineWitnessDrawingProjection._(
@@ -5666,7 +5779,25 @@ final class _TrendPainter extends CustomPainter {
           ..strokeWidth = lines[i].strokeWidth
           ..color = drawingColor;
         final parallel = projected.parallel;
-        if (projected.wave case final wave?) {
+        if (projected.scenario case final scenario?) {
+          if (!scenario.visible) continue;
+          _stroke(canvas, scenario.source, scenario.destination, ink, line.pattern);
+          final ar = noteDirection == TextDirection.rtl;
+          final rawSource = PinePriceAnnotationGeometry.formattedPrice(line.first.price, annotationDigits);
+          final rawTarget = PinePriceAnnotationGeometry.formattedPrice(scenario.target.price, annotationDigits);
+          final length = scenario.target.slots;
+          for (final (point, text) in [
+            (scenario.source, ar ? 'مصدر: \u2066$rawSource\u2069' : 'Source: $rawSource'),
+            (scenario.destination, ar
+                ? 'هدف يدوي: \u2066$rawTarget · +$length\u2069 خانات'
+                : 'Manual target: $rawTarget · +$length slots'),
+          ]) {
+            if (!scenario.clip.contains(point)) continue;
+            canvas.drawCircle(point, 4, ink);
+            _label(canvas, text, point.translate(7, -19),
+                direction: noteDirection, baseStyle: noteStyle);
+          }
+        } else if (projected.wave case final wave?) {
           if (!wave.visible) continue;
           canvas.save();
           canvas.clipRect(wave.clip);
@@ -6298,6 +6429,7 @@ final class _TrendPainter extends CustomPainter {
          !lines[index].kind.isOrientedShape &&
          !lines[index].kind.isHarmonic &&
          !lines[index].kind.isWave &&
+         lines[index].kind != PineWitnessDrawingKind.positionScenario &&
          !lines[index].kind.isGann &&
          !lines[index].kind.isFibTime &&
          lines[index].kind != PineWitnessDrawingKind.fibExtension &&
@@ -6346,6 +6478,19 @@ final class _TrendPainter extends CustomPainter {
     }
     return [
       ...pins,
+      if (projected.scenario case final scenario?)
+        for (final (point, label) in [
+          (scenario.source, arabic ? 'سعر المصدر ${line.first.price}' : 'Source price ${line.first.price}'),
+          (scenario.destination, arabic
+              ? 'هدف يدوي ${scenario.target.price} بعد ${scenario.target.slots} خانات'
+              : 'Manual target ${scenario.target.price} after ${scenario.target.slots} slots'),
+        ])
+          if (scenario.clip.contains(point))
+            CustomPainterSemantics(
+              rect: Rect.fromCenter(center: point, width: 44, height: 44)
+                  .intersect(scenario.clip),
+              properties: SemanticsProperties(label: label, textDirection: noteDirection),
+            ),
       if (projected.wave case final wave?)
         for (final (j, point) in wave.points.indexed)
           if (wave.clip.contains(point))

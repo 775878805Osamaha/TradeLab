@@ -194,3 +194,36 @@ class ArchiveCatalogTest(TestCase):
         cache = ArchivePageCache(ArchiveCatalog(SERIES,[a]),downloader=downloader,utc_now=lambda: NOW)
         self.assertEqual(cache.window(**slots).rows,(row(a.start_ms),))
         self.assertEqual(opens,[a.archive])
+
+    def test_cancelled_archive_cursor_is_not_advanced_and_close_error_is_secondary(self):
+        review = month("2025-01", 1)
+        catalog = ArchiveCatalog(SERIES, [review])
+        counts = {"next": 0, "close": 0}
+        cancelled = False
+
+        class Cursor:
+            def __iter__(self):
+                return self
+            def __next__(self):
+                counts["next"] += 1
+                return row(review.start_ms)
+            def close(self):
+                counts["close"] += 1
+                raise RuntimeError("secondary close failure")
+
+        @contextmanager
+        def downloader(key, **kwargs):
+            nonlocal cancelled
+            cancelled = True
+            yield SimpleNamespace(key=key, sha256=PIN, row_count=1,
+                                  iter_rows=lambda **_: Cursor())
+
+        def check():
+            if cancelled:
+                raise InterruptedError("cancelled archive page")
+
+        end = review.start_ms + DAY
+        with self.assertRaisesRegex(InterruptedError, "cancelled archive page"):
+            catalog.window(start_ms=review.start_ms, end_ms=end, closed_at_ms=end,
+                           downloader=downloader, check_cancelled=check, now=NOW)
+        self.assertEqual(counts, {"next": 0, "close": 1})

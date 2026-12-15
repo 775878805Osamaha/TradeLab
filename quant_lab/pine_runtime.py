@@ -38,7 +38,10 @@ from pine_ta_statistics import TA_STATISTICS_NAMES
 from pine_ta_stage12 import TA_STAGE12_NAMES, TAStage12Call
 from pine_series_ops import SERIES_TA_NAMES, SeriesCall, lagged_expression
 from pine_alerts import ALERT_FREQUENCIES, AlertIteration
-from pine_tabular_collections import PineMap, PineMatrix, construct_map, construct_matrix, dispatch_map, dispatch_matrix
+from pine_tabular_collections import (
+    MAP_NAMED_PARAMETERS, MATRIX_NAMED_PARAMETERS, PineMap, PineMatrix,
+    construct_map, construct_matrix, dispatch_map, dispatch_matrix, matrix_product_work,
+)
 from pine_drawings import DRAWING_CONSTANTS, DRAWING_OPERATIONS, PineDrawingRef, PineDrawingError, PineDrawingStore
 from pine_collections import PineArray, PineCollectionError, ARRAY_FACTORIES, ARRAY_OPTION_SIGNATURES, construct_array, dispatch_array
 
@@ -1208,34 +1211,45 @@ class PineRuntime:
                     restore_binding(n,receipt)
 
         def dispatch_collection(dispatch, method, receiver, *args):
+            nonlocal remaining
+            if dispatch is dispatch_matrix and method == "mult" and len(args) == 1:
+                work=matrix_product_work(receiver,args[0])
+                if work > remaining:
+                    raise PineCollectionError("matrix.mult exceeds the per-update statement budget")
+                remaining-=work
             if journal is not None:
                 journal.record_collection(receiver, method)
             return dispatch(method, receiver, *args)
 
-        def dispatch_named_matrix(method,pos,kws,t):
-            bounds=("from_row","to_row","from_column","to_column")
-            signatures={
-                "fill": (("id","value",*bounds),2),
-                "submatrix": (("id",*bounds),1),
-                "reverse": (("id",),1),
-            }
-            signature=signatures.get(method)
-            if signature is None:
-                raise t.error("named arguments are not implemented for this matrix method")
+        def dispatch_named_tabular(namespace,method,pos,kws,t):
+            matrix=namespace=="matrix"
+            if matrix and method in {"fill","submatrix"}:
+                bounds=("from_row","to_row","from_column","to_column")
+                names=("id","value",*bounds) if method=="fill" else ("id",*bounds)
+                required=2 if method=="fill" else 1
+            else:
+                signatures=MATRIX_NAMED_PARAMETERS if matrix else MAP_NAMED_PARAMETERS
+                names=signatures.get(method)
+                if names is None:
+                    raise t.error(f"named arguments are not implemented for {namespace}.{method}")
+                required=len(names)
             try:
-                names,required=signature
                 selected=bind_args(pos,kws,names,required=required)
-                obj=selected["id"]
-                if not isinstance(obj,PineMatrix):
-                    raise PineCollectionError("matrix operation requires a non-na PineMatrix ID")
-                values=()
-                if method!="reverse":
+                obj=selected[names[0]]
+                receiver_type=PineMatrix if matrix else PineMap
+                if not isinstance(obj,receiver_type):
+                    raise PineCollectionError(f"{namespace} operation requires a non-na {receiver_type.__name__} ID")
+                if matrix and method in {"fill","submatrix"}:
                     defaults=(0,obj.row_count,0,obj.column_count)
                     values=tuple(selected.get(name,default) for name,default in zip(bounds,defaults))
                     if method=="fill":
                         values=(selected["value"],*values)
-                return dispatch_collection(dispatch_matrix,method,obj,*values)
+                else:
+                    values=tuple(selected[name] for name in names[1:])
+                return dispatch_collection(dispatch_matrix if matrix else dispatch_map,method,obj,*values)
             except ValueError as error:
+                if isinstance(error,PineError):
+                    raise
                 raise t.error(str(error)) from error
 
         def dispatch_array_options(method,pos,kws,t):
@@ -1260,8 +1274,9 @@ class PineRuntime:
                 return invoke_drawing(obj.kind+"."+method,(obj,*pos),kws,t)
             if isinstance(obj,PineArray) and method in ARRAY_OPTION_SIGNATURES:
                 return dispatch_array_options(method,(obj,*pos),kws,t)
-            if kws and isinstance(obj,PineMatrix):
-                return dispatch_named_matrix(method,(obj,*pos),kws,t)
+            if kws and isinstance(obj,(PineMatrix,PineMap)):
+                return dispatch_named_tabular("matrix" if isinstance(obj,PineMatrix) else "map",
+                                              method,(obj,*pos),kws,t)
             if kws:
                 raise t.error("named built-in collection method arguments are not implemented")
             try:
@@ -1698,9 +1713,9 @@ class PineRuntime:
             if tag=="call" and e.value.startswith(("map.","matrix.")):
                 name,op=e.value.split(".",1)
                 pos,kws=args_values(e.args,t)
-                if name=="matrix" and kws:
-                    return dispatch_named_matrix(op,pos,kws,t)
-                if kws or not pos:
+                if kws:
+                    return dispatch_named_tabular(name,op,pos,kws,t)
+                if not pos:
                     raise t.error("requires positional tabular receiver and arguments")
                 try:
                     return dispatch_collection(dispatch_map if name=="map" else dispatch_matrix, op,pos[0],*pos[1:])
@@ -1839,10 +1854,8 @@ class PineRuntime:
                         return dispatch_array_options(method,(obj,*pos),kws,t)
                     if isinstance(obj,(PineMap,PineMatrix)):
                         pos,kws=args_values(e.args,t)
-                        if kws and isinstance(obj,PineMatrix):
-                            return invoke_postfix(obj,method,pos,kws,t)
                         if kws:
-                            raise t.error("named tabular method arguments are not implemented")
+                            return invoke_postfix(obj,method,pos,kws,t)
                         try:
                             return dispatch_collection(dispatch_map if isinstance(obj,PineMap) else dispatch_matrix, method,obj,*pos)
                         except PineCollectionError as error:

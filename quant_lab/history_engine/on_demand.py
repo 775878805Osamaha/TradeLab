@@ -125,7 +125,12 @@ class ArchiveCatalog:
                 stopped = False
                 stream = iter(source.iter_rows(check_cancelled=check_cancelled))
                 try:
-                    for raw in stream:
+                    while True:
+                        check_cancelled()
+                        try:
+                            raw = next(stream)
+                        except StopIteration:
+                            break
                         check_cancelled()
                         row = _row(raw,frame)
                         if not previous < row.open_ms < part.end_ms or observed >= part.rows:
@@ -142,9 +147,17 @@ class ArchiveCatalog:
                             if may_stop and next_open == hi:
                                 stopped = True
                                 break
-                finally:
+                except BaseException as error:
                     close = getattr(stream, "close", None)
-                    if close is not None:
+                    if callable(close):
+                        try:
+                            close()
+                        except Exception:
+                            error.add_note("archive row cursor close also failed")
+                    raise
+                else:
+                    close = getattr(stream, "close", None)
+                    if callable(close):
                         close()
                 if not stopped and observed != part.rows:
                     raise BinanceArchiveError("reviewed Binance archive row count changed")
@@ -187,11 +200,13 @@ class ArchivePageCache:
         try:
             retained = self._last
             if retained is not None and (retained.start_ms,retained.end_ms) == (first,end):
+                check_cancelled()
                 return retained
             window = self._catalog.window(
                 start_ms=first,end_ms=end,closed_at_ms=closed_at_ms,
                 downloader=self._downloader,now=self._utc_now(),check_cancelled=check_cancelled,
             )
+            check_cancelled()
             self._last = window
             return window
         finally:

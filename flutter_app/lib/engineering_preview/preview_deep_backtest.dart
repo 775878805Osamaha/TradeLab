@@ -176,6 +176,52 @@ final class PreviewDeepBrokerSummary {
 
 typedef PreviewDeepEquityPoint = ({int openMs, double equity, double? drawdown});
 
+typedef PreviewDeepSampleMeasurement = ({
+  int firstMs,
+  int lastMs,
+  int observedSamples,
+  double equityChange,
+  double? drawdownChange,
+});
+
+/// Compare two witnessed worker samples in UTC order. No interpolation,
+/// reconstruction from intervening candles, or trade-PnL claim.
+PreviewDeepSampleMeasurement? previewDeepMeasureSamples(
+  List<PreviewDeepEquityPoint> points,
+  int a,
+  int b,
+) {
+  final start = math.min(a, b), end = math.max(a, b);
+  if (start < 0 || end >= points.length || start == end) return null;
+  final first = points[start], last = points[end];
+  var previous = -1;
+  for (var i = start; i <= end; i++) {
+    final point = points[i];
+    if (point.openMs <= previous ||
+        point.openMs > 253402300799999 ||
+        !point.equity.isFinite) return null;
+    previous = point.openMs;
+  }
+  final delta = last.equity - first.equity;
+  if (!delta.isFinite) return null;
+  final low = first.drawdown, high = last.drawdown;
+  final lossChange = low != null &&
+          high != null &&
+          low.isFinite &&
+          high.isFinite &&
+          low >= 0 &&
+          high >= 0
+      ? high - low
+      : null;
+  return (
+    firstMs: first.openMs,
+    lastMs: last.openMs,
+    observedSamples: end - start + 1,
+    equityChange: delta,
+    drawdownChange: lossChange,
+  );
+}
+
 final class PreviewDeepCancellation {
   final _requested = Completer<void>();
   bool get requested => _requested.isCompleted;
@@ -764,30 +810,29 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                 decoration: BoxDecoration(
                   border: Border(top: BorderSide(color: colors.line)),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    if (_busy)
-                      PreviewAction(
-                        key: const ValueKey('deep-cancel'),
-                        label: l('إلغاء التشغيل', 'Cancel run'),
-                        showLabel: true,
-                        onPressed: _state == _Run.cancelling ? null : _cancel,
-                      )
-                    else
-                      PreviewAction(
-                        key: const ValueKey('deep-run'),
-                        label: l('تشغيل المحاكاة', 'Run simulation'),
-                        showLabel: true,
-                        icon: Icons.play_arrow,
-                        onPressed:
-                            admission == null &&
-                                requested != null &&
-                                count != null
-                            ? () => unawaited(_run(requested, count))
-                            : null,
-                      ),
-                  ],
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: _busy
+                      ? PreviewAction(
+                          key: const ValueKey('deep-cancel'),
+                          label: l('إلغاء التشغيل', 'Cancel run'),
+                          showLabel: true,
+                          labelLines: 2,
+                          onPressed: _state == _Run.cancelling ? null : _cancel,
+                        )
+                      : PreviewAction(
+                          key: const ValueKey('deep-run'),
+                          label: l('تشغيل المحاكاة', 'Run simulation'),
+                          showLabel: true,
+                          labelLines: 2,
+                          icon: Icons.play_arrow,
+                          onPressed:
+                              admission == null &&
+                                  requested != null &&
+                                  count != null
+                              ? () => unawaited(_run(requested, count))
+                              : null,
+                        ),
                 ),
               ),
             ],
@@ -836,7 +881,7 @@ class _EquityCurve extends StatefulWidget {
 }
 
 class _EquityCurveState extends State<_EquityCurve> {
-  int? _selection;
+  int? _selection, _anchor;
   bool _drawdown = false;
   List<PreviewDeepEquityPoint> get points => widget.points;
 
@@ -844,7 +889,7 @@ class _EquityCurveState extends State<_EquityCurve> {
   void didUpdateWidget(covariant _EquityCurve oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.points, points)) {
-      _selection = null;
+      _selection = _anchor = null;
       _drawdown = false;
     }
   }
@@ -868,8 +913,10 @@ class _EquityCurveState extends State<_EquityCurve> {
         hi = mid;
       }
     }
-    _select(lo > 0 && instant - points[lo - 1].openMs <= points[lo].openMs - instant
-        ? lo - 1 : lo);
+    _select(
+        lo > 0 && instant - points[lo - 1].openMs <= points[lo].openMs - instant
+            ? lo - 1
+            : lo);
   }
 
   @override
@@ -877,28 +924,35 @@ class _EquityCurveState extends State<_EquityCurve> {
     final colors = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
     String day(int ms) => DateTime.fromMillisecondsSinceEpoch(
-      ms,
-      isUtc: true,
-    ).toIso8601String().substring(0, 10);
+          ms,
+          isUtc: true,
+        ).toIso8601String().substring(0, 10);
     final hasDrawdown = points.every((point) => point.drawdown != null);
     final title = _drawdown
         ? l('منحنى التراجع', 'Drawdown curve')
         : l('منحنى رصيد المحاكاة', 'Simulated equity curve');
     final detail = _drawdown
-        ? l('التراجع عن أعلى رصيد عند إغلاق الشموع · UTC', 'Loss from the running bar-close equity peak · UTC')
+        ? l('التراجع عن أعلى رصيد عند إغلاق الشموع · UTC',
+            'Loss from the running bar-close equity peak · UTC')
         : l(
-      'عينات من التشغيل المكتمل · UTC',
-      'Samples from the completed run · UTC',
-    );
+            'عينات من التشغيل المكتمل · UTC',
+            'Samples from the completed run · UTC',
+          );
     String sampleLabel(int index) {
-      final point=points[index];
-      return '${DateTime.fromMillisecondsSinceEpoch(point.openMs,isUtc:true).toIso8601String()} · ${_drawdown ? point.drawdown : point.equity}';
+      final point = points[index];
+      return '${DateTime.fromMillisecondsSinceEpoch(point.openMs, isUtc: true).toIso8601String()} · ${_drawdown ? point.drawdown : point.equity}';
     }
-    final selected = _selection;
+
+    final selected = _selection, anchor = _anchor;
+    final measurement = anchor == null || selected == null
+        ? null
+        : previewDeepMeasureSamples(points, anchor, selected);
+
     final selectedLabel = selected == null ? null : sampleLabel(selected);
     final next = selected == points.length - 1 ? null : (selected ?? -1) + 1;
     final previous = selected == null || selected == 0 ? null : selected - 1;
-    final inspect = l('المس المنحنى لفحص عينة', 'Touch the curve to inspect a sample');
+    final inspect =
+        l('المس المنحنى لفحص عينة', 'Touch the curve to inspect a sample');
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 14, 10),
       child: Column(
@@ -946,44 +1000,63 @@ class _EquityCurveState extends State<_EquityCurve> {
             textDirection: TextDirection.ltr,
             child: Column(
               children: [
-                LayoutBuilder(builder: (_, constraints) => Semantics(
-                  label: '$title · $detail',
-                  value: selectedLabel ?? l('لا توجد عينة محددة', 'No sample selected'),
-                  increasedValue: next == null ? null : sampleLabel(next),
-                  decreasedValue: previous == null ? null : sampleLabel(previous),
-                  onIncrease: next == null ? null : () => _select(next),
-                  onDecrease: previous == null ? null : () => _select(previous),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapUp: (event) => _pick(event.localPosition.dx, constraints.maxWidth),
-                    onHorizontalDragStart: (event) => _pick(event.localPosition.dx, constraints.maxWidth),
-                    onHorizontalDragUpdate: (event) => _pick(event.localPosition.dx, constraints.maxWidth),
-                    child: SizedBox(
-                      width: double.infinity,
-                      height: 112,
-                      child: CustomPaint(
-                        key: Key(_drawdown ? 'deep-drawdown-curve' : 'deep-equity-curve'),
-                        painter: _EquityPainter(
-                          points, colors.accent, colors.line, _selection, _drawdown,
-                        ),
-                      ),
-                    ),
-                  ),
-                )),
+                LayoutBuilder(
+                    builder: (_, constraints) => Semantics(
+                          label: '$title · $detail',
+                          value: selectedLabel ??
+                              l('لا توجد عينة محددة', 'No sample selected'),
+                          increasedValue:
+                              next == null ? null : sampleLabel(next),
+                          decreasedValue:
+                              previous == null ? null : sampleLabel(previous),
+                          onIncrease: next == null ? null : () => _select(next),
+                          onDecrease:
+                              previous == null ? null : () => _select(previous),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapUp: (event) => _pick(
+                                event.localPosition.dx, constraints.maxWidth),
+                            onHorizontalDragStart: (event) => _pick(
+                                event.localPosition.dx, constraints.maxWidth),
+                            onHorizontalDragUpdate: (event) => _pick(
+                                event.localPosition.dx, constraints.maxWidth),
+                            child: SizedBox(
+                              width: double.infinity,
+                              height: 112,
+                              child: CustomPaint(
+                                key: Key(_drawdown
+                                    ? 'deep-drawdown-curve'
+                                    : 'deep-equity-curve'),
+                                painter: _EquityPainter(
+                                  points,
+                                  colors.accent,
+                                  colors.line,
+                                  _selection,
+                                  _anchor,
+                                  _drawdown,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
+                    Expanded(
+                        child: Text(
                       day(points.first.openMs),
                       key: const Key('deep-equity-first'),
                       style: TextStyle(color: colors.muted, fontSize: 11),
-                    ),
-                    if (points.last.openMs != points.first.openMs)
-                      Text(
+                    )),
+                    if (points.last.openMs != points.first.openMs) ...[
+                      const SizedBox(width: 6),
+                      Expanded(
+                          child: Text(
                         day(points.last.openMs),
                         key: const Key('deep-equity-last'),
+                        textAlign: TextAlign.end,
                         style: TextStyle(color: colors.muted, fontSize: 11),
-                      ),
+                      )),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -992,20 +1065,143 @@ class _EquityCurveState extends State<_EquityCurve> {
                   key: const ValueKey('deep-equity-sample'),
                   style: TextStyle(color: colors.muted, fontSize: 12),
                 ),
+                if (points.length > 1)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      SizedBox(width: 44, child: Transform.flip(
+                        flipX: true,
+                        child: PreviewAction(
+                          key: const Key('deep-curve-previous'),
+                          label: l('العينة السابقة', 'Previous sample'),
+                          icon: Icons.chevron_right,
+                          onPressed: previous == null ? null : () => _select(previous),
+                        ),
+                      )),
+                      const SizedBox(width: 8),
+                      SizedBox(width: 44, child: PreviewAction(
+                        key: const Key('deep-curve-next'),
+                        label: l('العينة التالية', 'Next sample'),
+                        icon: Icons.chevron_right,
+                        onPressed: next == null ? null : () => _select(next),
+                      )),
+                    ],
+                  ),
               ],
             ),
           ),
+          if (points.length > 1 && selected != null) ...[
+            const SizedBox(height: 4),
+            OutlinedButton(
+              key: const Key('deep-curve-measure'),
+              onPressed: () =>
+                  setState(() => _anchor = anchor == null ? selected : null),
+              child: Text(anchor == null
+                  ? l('قياس من هذه العينة', 'Measure from this sample')
+                  : l('مسح القياس', 'Clear measurement')),
+            ),
+            if (anchor != null && selected == anchor)
+              Text(
+                  l('اختر عينة ثانية من المنحنى.',
+                      'Select a second point on the curve.'),
+                  key: const Key('deep-curve-measure-pending'),
+                  style: TextStyle(color: colors.muted)),
+            if (anchor != null && selected != anchor && measurement == null)
+              Text(
+                  l('لم يتأكد قياس هاتين العينتين.',
+                      'This sample span could not be measured.'),
+                  style: TextStyle(color: colors.muted)),
+            if (measurement != null) _MeasuredSamples(measurement),
+          ],
         ],
       ),
     );
   }
 }
 
+class _MeasuredSamples extends StatelessWidget {
+  const _MeasuredSamples(this.span);
+  final PreviewDeepSampleMeasurement span;
+
+  static String _time(int ms) {
+    final iso =
+        DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String();
+    return '${iso.split('.').first.replaceFirst('T', ' ')} UTC';
+  }
+
+  static String _signed(double number) {
+    if (number == 0) return '0';
+    final str = number.toStringAsPrecision(10).split('e');
+    final significand = str.first.contains('.')
+        ? str.first
+            .replaceFirst(RegExp(r'0+$'), '')
+            .replaceFirst(RegExp(r'\.$'), '')
+        : str.first;
+    final clean = str.length == 1 ? significand : '${significand}e${str[1]}';
+    return '${number > 0 ? '+' : ''}$clean';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    Widget cell(String label, String value, String id) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: TextStyle(color: p.muted, fontSize: 11)),
+            Text(value,
+                key: Key(id),
+                textDirection: TextDirection.ltr,
+                style: TextStyle(
+                    color: p.ink, fontSize: 14, fontWeight: FontWeight.w700)),
+          ]),
+        );
+    return Semantics(
+        liveRegion: true,
+        child: Container(
+          key: const Key('deep-curve-measured-span'),
+          width: double.infinity,
+          margin: const EdgeInsets.only(top: 7),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+              color: p.layer,
+              border: Border.all(color: p.line),
+              borderRadius: BorderRadius.circular(8)),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+                l('الفرق بين عينتين مرصودتين',
+                    'Difference between observed samples'),
+                style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
+            cell(
+                l('أول عينة وآخر عينة', 'First and last sample'),
+                '${_time(span.firstMs)}\n${_time(span.lastMs)}',
+                'deep-curve-measured-utc'),
+            cell(
+                l('العينات المرصودة، لا عدد الشموع',
+                    'Observed samples, not bar count'),
+                '${span.observedSamples}',
+                'deep-curve-measured-count'),
+            cell(l('تغيّر الرصيد', 'Equity change'), _signed(span.equityChange),
+                'deep-curve-measured-equity'),
+            if (span.drawdownChange case final loss?)
+              cell(
+                  l('تغيّر قيمة التراجع عند الإغلاق',
+                      'Close drawdown amount change'),
+                  _signed(loss),
+                  'deep-curve-measured-loss'),
+          ]),
+        ));
+  }
+}
+
 class _EquityPainter extends CustomPainter {
-  const _EquityPainter(this.points, this.ink, this.grid, this.selection, this.drawdown);
+  const _EquityPainter(this.points, this.ink, this.grid, this.selection,
+      this.anchor, this.drawdown);
   final List<PreviewDeepEquityPoint> points;
   final Color ink, grid;
-  final int? selection;
+  final int? selection, anchor;
   final bool drawdown;
 
   @override
@@ -1019,7 +1215,8 @@ class _EquityPainter extends CustomPainter {
       final y = rect.top + rect.height * line / 2;
       canvas.drawLine(Offset(rect.left, y), Offset(rect.right, y), guide);
     }
-    double value(PreviewDeepEquityPoint point) => drawdown ? point.drawdown! : point.equity;
+    double value(PreviewDeepEquityPoint point) =>
+        drawdown ? point.drawdown! : point.equity;
     var min = drawdown ? 0.0 : points.first.equity;
     var max = min;
     var norm = 1.0;
@@ -1032,15 +1229,37 @@ class _EquityPainter extends CustomPainter {
     final first = points.first.openMs;
     final span = points.last.openMs - first;
     Offset at(PreviewDeepEquityPoint point) => Offset(
-      span == 0
-          ? rect.center.dx
-          : rect.left + rect.width * (point.openMs - first) / span,
-      spread == 0
-          ? (drawdown ? rect.top : rect.center.dy)
-          : drawdown
-              ? rect.top + rect.height * (value(point) / norm) / spread
-              : rect.bottom - rect.height * ((value(point) / norm - min / norm) / spread),
-    );
+          span == 0
+              ? rect.center.dx
+              : rect.left + rect.width * (point.openMs - first) / span,
+          spread == 0
+              ? (drawdown ? rect.top : rect.center.dy)
+              : drawdown
+                  ? rect.top + rect.height * (value(point) / norm) / spread
+                  : rect.bottom -
+                      rect.height *
+                          ((value(point) / norm - min / norm) / spread),
+        );
+    if (anchor case final left? when selection != null) {
+      final a = at(points[left]), b = at(points[selection!]);
+      canvas.drawRect(
+          Rect.fromLTRB(math.min(a.dx, b.dx), rect.top, math.max(a.dx, b.dx),
+              rect.bottom),
+          Paint()..color = ink.withValues(alpha: .10));
+      canvas.drawLine(
+          Offset(a.dx, rect.top),
+          Offset(a.dx, rect.bottom),
+          Paint()
+            ..color = ink.withValues(alpha: .85)
+            ..strokeWidth = 1);
+      canvas.drawCircle(
+          a,
+          4,
+          Paint()
+            ..color = ink
+            ..strokeWidth = 1.3
+            ..style = PaintingStyle.stroke);
+    }
     final pen = Paint()
       ..color = ink
       ..strokeWidth = 1.5
@@ -1060,8 +1279,12 @@ class _EquityPainter extends CustomPainter {
     canvas.drawCircle(last, 2.5, pen);
     if (selection case final index?) {
       final focus = at(points[index]);
-      canvas.drawLine(Offset(focus.dx, rect.top), Offset(focus.dx, rect.bottom),
-        Paint()..color = ink.withValues(alpha: .55)..strokeWidth = 1);
+      canvas.drawLine(
+          Offset(focus.dx, rect.top),
+          Offset(focus.dx, rect.bottom),
+          Paint()
+            ..color = ink.withValues(alpha: .55)
+            ..strokeWidth = 1);
       canvas.drawCircle(focus, 4, pen);
     }
   }
@@ -1072,5 +1295,6 @@ class _EquityPainter extends CustomPainter {
       ink != oldDelegate.ink ||
       grid != oldDelegate.grid ||
       selection != oldDelegate.selection ||
+      anchor != oldDelegate.anchor ||
       drawdown != oldDelegate.drawdown;
 }

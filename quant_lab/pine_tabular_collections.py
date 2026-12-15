@@ -1,6 +1,8 @@
 """Bounded, typed Pine v6 map and matrix IDs for the offline VM."""
 from __future__ import annotations
 
+import math
+
 from pine_collections import MAX_ARRAY_SIZE, PineArray, PineCollectionError, _integer
 
 MAX_MAP_PAIRS = MAX_ARRAY_SIZE // 2
@@ -16,10 +18,32 @@ _MATRIX_ARITY = {
     "get": 2, "set": 3, "rows": 0, "columns": 0, "elements_count": 0,
     "row": 1, "col": 1, "copy": 0, "transpose": 0,
     "swap_rows": 2, "swap_columns": 2, "reshape": 2, "submatrix": range(5),
-    "fill": range(1, 6), "reverse": 0,
+    "fill": range(1, 6), "reverse": 0, "sum": 1, "diff": 1, "mult": 1,
 }
 MAP_METHODS = frozenset(_MAP_ARITY)
 MATRIX_METHODS = frozenset(_MATRIX_ARITY)
+
+# Fixed-arity parameters documented in the public namespace API. Range
+# defaults for fill/submatrix are receiver-dependent and bound by the VM.
+MAP_NAMED_PARAMETERS = {
+    **{name: ("id",) for name in ("size", "clear", "keys", "values", "copy")},
+    **{name: ("id", "key") for name in ("get", "contains", "remove")},
+    "put": ("id", "key", "value"),
+}
+MATRIX_NAMED_PARAMETERS = {
+    **{name: ("id",) for name in ("rows", "columns", "elements_count",
+                                   "copy", "transpose", "reverse")},
+    "get": ("id", "row", "column"),
+    "set": ("id", "row", "column", "value"),
+    "row": ("id", "row"),
+    "col": ("id", "column"),
+    "swap_rows": ("id", "row1", "row2"),
+    "swap_columns": ("id", "column1", "column2"),
+    "reshape": ("id", "rows", "columns"),
+    "sum": ("id1", "id2"),
+    "diff": ("id1", "id2"),
+    "mult": ("id1", "id2"),
+}
 _MISSING = object()
 
 
@@ -203,11 +227,113 @@ def construct_matrix(factory, element_type, *args, reference_type=None):
     return PineMatrix(element_type, *args, reference_type=reference_type)
 
 
+def _matrix_binary(method, left, right):
+    kind = left.element_type
+    if kind not in {"int", "float"}:
+        raise PineCollectionError(f"matrix.{method} requires a numeric matrix")
+    if isinstance(right, PineMatrix):
+        if (right.element_type != kind or right.row_count != left.row_count
+                or right.column_count != left.column_count):
+            raise PineCollectionError(f"matrix.{method} requires matching shape and element type")
+        pairs = zip(left._items, right._items)
+    else:
+        scalar = left._policy._coerce(right)
+        if scalar is None:
+            raise PineCollectionError(f"matrix.{method} requires a concrete numeric scalar")
+        pairs = ((value, scalar) for value in left._items)
+
+    result = left._blank_like(left.row_count, left.column_count)
+    for i, (a, b) in enumerate(pairs):
+        if a is not None and b is not None:
+            value = a + b if method == "sum" else a - b
+            if kind == "int" and not -(2**63) <= value < 2**63:
+                raise PineCollectionError(f"matrix.{method} result outside supported integer range")
+            result._items[i] = left._policy._coerce(value)
+    return result
+
+
+def matrix_product_work(left, right):
+    """Validate the admitted product and bound work before result allocation."""
+    if not isinstance(left, PineMatrix) or left.element_type not in {"int", "float"}:
+        raise PineCollectionError("matrix.mult requires a numeric matrix")
+    kind = left.element_type
+    inner = left.column_count
+    if isinstance(right, PineMatrix):
+        if not inner or right.element_type != kind or right.row_count != inner:
+            raise PineCollectionError("matrix.mult requires compatible numeric matrix dimensions and types")
+        outputs = left.row_count * right.column_count
+        work = outputs * inner
+    elif isinstance(right, PineArray):
+        if not inner or right.element_type != kind or len(right) != inner:
+            raise PineCollectionError("matrix.mult requires a compatible typed column vector")
+        outputs = left.row_count
+        work = outputs * inner
+    else:
+        if left._policy._coerce(right) is None:
+            raise PineCollectionError("matrix.mult requires a concrete scalar")
+        outputs = work = len(left._items)
+    if outputs > 10_000 or work > 100_000:
+        raise PineCollectionError("matrix.mult exceeds the bounded local product size")
+    return max(1, work)
+
+
+def _matrix_product(left, right):
+    matrix_product_work(left, right)
+    rows, inner = left.row_count, left.column_count
+
+    def typed(value):
+        if left.element_type == "int" and not -(2**63) <= value < 2**63:
+            raise PineCollectionError("matrix.mult result outside supported integer range")
+        return left._policy._coerce(value)
+
+    if not isinstance(right, (PineMatrix, PineArray)):
+        scalar = left._policy._coerce(right)
+        out = left._blank_like(rows, inner)
+        for i, value in enumerate(left._items):
+            if value is not None:
+                out._items[i] = typed(value * scalar)
+        return out
+
+    result_is_matrix = isinstance(right, PineMatrix)
+    width = right.column_count if result_is_matrix else 1
+    out = left._blank_like(rows, width) if result_is_matrix else PineArray(left.element_type)
+    for row in range(rows):
+        for col in range(width):
+            x_off = row * inner
+
+            def products():
+                for k in range(inner):
+                    x, y = left._items[x_off+k], right._items[k*width+col]
+                    yield x * y
+
+            # Keep missingness explicit rather than treating an unwitnessed
+            # input coefficient as a real zero.
+            if any(left._items[x_off+k] is None or right._items[k*width+col] is None
+                   for k in range(inner)):
+                value = None
+            else:
+                try:
+                    value = typed(sum(products()) if left.element_type == "int" else math.fsum(products()))
+                except (OverflowError, ValueError) as exc:
+                    if isinstance(exc, PineCollectionError):
+                        raise
+                    raise PineCollectionError("matrix.mult result must be finite") from exc
+            if result_is_matrix:
+                out._items[row*width+col] = value
+            else:
+                out._items.append(value)
+    return out
+
+
 def dispatch_matrix(method, receiver, *args):
     if not isinstance(receiver, PineMatrix):
         raise PineCollectionError("matrix operation requires a non-na PineMatrix ID")
     method = _method(method, "matrix", _MATRIX_ARITY, args)
     rows, cols, items = receiver._rows, receiver._columns, receiver._items
+    if method in {"sum", "diff"}:
+        return _matrix_binary(method, receiver, args[0])
+    if method == "mult":
+        return _matrix_product(receiver, args[0])
     if method == "rows":
         return rows
     if method == "columns":

@@ -69,7 +69,7 @@ void main() {
               (openUtcMs: 992 * 60000, price: kind.isPosition ? 70.0 : 45.0);
           final line = PineWitnessTrend(
             kind == PineWitnessDrawingKind.anchoredText ? null : first,
-            kind == PineWitnessDrawingKind.anchoredText ? null : kind.singleAnchor && kind != PineWitnessDrawingKind.horizontal
+            kind == PineWitnessDrawingKind.anchoredText ? null : (kind.singleAnchor || kind == PineWitnessDrawingKind.positionScenario) && kind != PineWitnessDrawingKind.horizontal
                 ? first
                 : (
                     openUtcMs: (kind == PineWitnessDrawingKind.signpost ? 992 : kind.isHarmonic || kind.isWave ? 993 : 997) * 60000,
@@ -78,6 +78,7 @@ void main() {
                         : 80.0
                   ),
             kind: kind,
+            scenarioTarget: kind == PineWitnessDrawingKind.positionScenario ? (slots: 3, price: 81.0) : null,
             extraPathAnchors: kind.isWave ? [for (var j = 2; j < kind.waveLabels.length; j++) (openUtcMs: (992 + j) * 60000, price: j.isEven ? 55.0 : 90.0)] : const [],
             freehandSamples: kind.isFreehand ? [(anchor: first, fraction: .1), (anchor: (openUtcMs: 997 * 60000, price: 80.0), fraction: -.2)] : const [],
             plotTextAnchor: kind == PineWitnessDrawingKind.anchoredText

@@ -31,6 +31,26 @@ final class FootprintInterval {
   final BigInt buy, sell;
   final List<FootprintLevel> levels;
   BigInt get delta => buy - sell;
+
+  /// Highest actual base-asset volume in this closed interval; on an exact
+  /// tie prefer the lower band. Neither volume nor price is interpolated.
+  late final FootprintLevel? pointOfControl = _findPointOfControl();
+
+  FootprintLevel? _findPointOfControl() {
+    FootprintLevel? best;
+    var peak = BigInt.zero;
+    for (final band in levels) {
+      final total = band.buy + band.sell;
+      if (best == null ||
+          total > peak ||
+          (total == peak && band.priceFloor < best.priceFloor)) {
+        best = band;
+        peak = total;
+      }
+    }
+    return best;
+  }
+
   int get trades => lastTradeOrdinal - firstTradeOrdinal + 1;
 }
 

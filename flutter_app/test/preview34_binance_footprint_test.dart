@@ -95,6 +95,23 @@ void main() {
     expect(() => _admit([_fixture.first, _fixture[2]]), throwsFormatException);
   });
 
+  test('point of control chooses the lower actual band on an exact tie', () {
+    final snapshot = _admit([
+      _trade(0, 999, 10001, '999', true),
+      _trade(1, 1001, 10001, '0.003', true),
+      _trade(2, 1500, 10004, '0.003', false),
+      _trade(3, 2000, 10020, '999', false),
+    ]);
+    final event = BinanceTradeFootprint.fromSnapshot(snapshot,
+            intervalMs: 1000, ticksPerLevel: 1)
+        .tape
+        .events
+        .single;
+    expect(snapshot.formatPrice(event.pointOfControl!.priceFloor), '100.01');
+    expect(
+        qty(event.pointOfControl!.buy + event.pointOfControl!.sell), '0.003');
+  });
+
   test(
       'independent bucket-first price aggregation across 900 prints, 18 settings and all witness cutoffs',
       () {
@@ -276,10 +293,74 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    final unchangedWitness = t.widget<Text>(witness).data;
+    final ranked = [...latest.levels]..sort((a, b) {
+        final byVolume = (b.buy + b.sell).compareTo(a.buy + a.sell);
+        return byVolume == 0 ? a.priceFloor.compareTo(b.priceFloor) : byVolume;
+      });
+    final point = find.byKey(const Key('preview34-binance-footprint-poc'));
+    final bandLow = snapshot.formatPrice(ranked.first.priceFloor);
+    final bandHigh = snapshot.formatPrice(ranked.first.priceCeiling);
+    final bandLabel = bandLow == bandHigh ? bandLow : '$bandLow–$bandHigh';
+    expect(t.widget<Text>(point).data,
+        'POC: $bandLabel · ${qty(ranked.first.buy + ranked.first.sell)}');
+    if (public == null) {
+      expect(find.byKey(const Key('preview34-binance-footprint-poc-row')),
+          findsOneWidget);
+    }
+    final originalPoint = t.widget<Text>(point).data;
+    final firstBand = latest.levels.first;
+    final metric = find.byKey(
+        Key('preview34-binance-footprint-value-${firstBand.priceFloor}'));
+    Future<void> chooseMode(String mode) async {
+      final button = find.byKey(Key('preview34-binance-footprint-cells-$mode'));
+      await t.ensureVisible(button);
+      await t.tap(button);
+      await t.pumpAndSettle();
+    }
+
+    final modeRects = [
+      for (final mode in ['sides', 'total', 'delta'])
+        t.getRect(find.byKey(Key('preview34-binance-footprint-cells-$mode'))),
+    ];
+    expect(modeRects.map((r) => r.top).toSet(), hasLength(1));
+    for (final rect in modeRects) {
+      expect(rect.height, greaterThanOrEqualTo(44));
+      expect(rect.width, greaterThanOrEqualTo(44));
+    }
+
+    await chooseMode('total');
+    expect(
+        find.descendant(
+            of: metric,
+            matching: find.text(qty(firstBand.buy + firstBand.sell))),
+        findsOneWidget);
+    await chooseMode('delta');
+    expect(
+        find.descendant(
+            of: metric,
+            matching: find.text(qty(firstBand.buy - firstBand.sell))),
+        findsOneWidget);
+    expect(t.widget<Text>(witness).data, unchangedWitness);
+    expect(t.widget<Text>(point).data, originalPoint);
+    final input = find.byKey(const Key('preview34-binance-footprint-band'));
+    final apply = find.byKey(const Key('preview34-binance-footprint-apply'));
+    Future<void> applyBand(String band) async {
+      await t.ensureVisible(input);
+      await t.pumpAndSettle();
+      await t.enterText(input, band);
+      await t.ensureVisible(apply);
+      await t.pumpAndSettle();
+      expect(apply.hitTestable(), findsOneWidget);
+      await t.tap(apply);
+      await t.pumpAndSettle();
+    }
+
     if (evidence != null) {
-      await t.enterText(
-          find.byKey(const Key('preview34-binance-footprint-band')), '100');
-      await t.tap(find.byKey(const Key('preview34-binance-footprint-apply')));
+      await applyBand('100');
+      final route = find.ancestor(of: input, matching: find.byType(SingleChildScrollView)).first;
+      final scroll = find.descendant(of: route, matching: find.byType(Scrollable)).first;
+      t.state<ScrollableState>(scroll).position.jumpTo(0);
       await t.pumpAndSettle();
       expect(t.widget<Text>(total).data, contains(qty(latest.buy)));
       final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
@@ -297,22 +378,20 @@ void main() {
       File(evidence).writeAsBytesSync(bytes!);
     }
 
-    final input = find.byKey(const Key('preview34-binance-footprint-band'));
-    final apply = find.byKey(const Key('preview34-binance-footprint-apply'));
-    await t.enterText(input, '0');
-    await t.tap(apply);
-    await t.pumpAndSettle();
+    await applyBand('0');
     expect(find.byKey(const Key('preview34-binance-footprint-invalid')),
         findsOneWidget);
     expect(t.widget<Text>(total).data, contains(qty(latest.buy)));
-    await t.enterText(input, '٤٠');
-    await t.tap(apply);
-    await t.pumpAndSettle();
+    await applyBand('٤٠');
     expect(find.byKey(const Key('preview34-binance-footprint-invalid')),
         findsNothing);
     expect(t.widget<Text>(total).data, contains(qty(latest.buy)));
-    await t.tap(
-        find.byKey(const Key('preview34-binance-footprint-duration-10000')));
+    final noInterval =
+        find.byKey(const Key('preview34-binance-footprint-duration-10000'));
+    await t.ensureVisible(noInterval);
+    await t.pumpAndSettle();
+    expect(noInterval.hitTestable(), findsOneWidget);
+    await t.tap(noInterval);
     await t.pumpAndSettle();
     expect(find.byKey(const Key('preview34-binance-footprint-empty')),
         findsOneWidget);

@@ -14,12 +14,15 @@ class Preview34BinanceFootprint extends StatefulWidget {
   State<Preview34BinanceFootprint> createState() => _FootprintState();
 }
 
+enum _FootprintCells { sides, total, delta }
+
 class _FootprintState extends State<Preview34BinanceFootprint> {
   final _bands = TextEditingController(text: '20');
   final _rows = ScrollController();
   final _times = ScrollController();
   int _width = 20, _duration = 1000, _selected = 0;
   bool _invalid = false;
+  _FootprintCells _cells = _FootprintCells.sides;
   late BinanceTradeFootprint _model;
 
   @override
@@ -90,15 +93,27 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
     final events = _model.tape.events;
     final selected = events.elementAtOrNull(_selected);
     final levels = selected?.levels ?? const <FootprintLevel>[];
+    final control = selected?.pointOfControl;
     final peak = levels.fold(BigInt.zero, (p, level) {
-      final max = level.buy > level.sell ? level.buy : level.sell;
-      return p > max ? p : max;
+      final magnitude = switch (_cells) {
+        _FootprintCells.sides =>
+          level.buy > level.sell ? level.buy : level.sell,
+        _FootprintCells.total => level.buy + level.sell,
+        _FootprintCells.delta => (level.buy - level.sell).abs(),
+      };
+      return p > magnitude ? p : magnitude;
     });
+    String bandLabel(FootprintLevel level) {
+      final low = snapshot.formatPrice(level.priceFloor);
+      final high = snapshot.formatPrice(level.priceCeiling);
+      return low == high ? low : '$low–$high';
+    }
+
     const sell = Color(0xfff23645), buy = Color(0xff089981);
 
     return Scaffold(
         body: SafeArea(child: LayoutBuilder(builder: (context, box) {
-      final boardHeight = math.max(179.0, box.maxHeight - 407);
+      final boardHeight = math.max(179.0, box.maxHeight - 466);
       return Column(children: [
         Row(children: [
           SizedBox(
@@ -226,21 +241,56 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                       },
                     )),
               ),
-              Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: Row(children: [
-                    Expanded(
-                        child: Text(l('بيع مبادر', 'Aggressor sell'),
-                            style: const TextStyle(color: sell))),
-                    Expanded(
-                        child: Text(l('مستوى السعر', 'Price band'),
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: palette.muted))),
-                    Expanded(
-                        child: Text(l('شراء مبادر', 'Aggressor buy'),
-                            textAlign: TextAlign.right,
-                            style: const TextStyle(color: buy))),
-                  ])),
+              Row(children: [
+                for (final (mode, ar, en) in const [
+                  (_FootprintCells.sides, 'شراء / بيع', 'Buy / Sell'),
+                  (_FootprintCells.total, 'الإجمالي', 'Total'),
+                  (_FootprintCells.delta, 'الصافي', 'Delta'),
+                ])
+                  Expanded(
+                    child: PreviewAction(
+                      key: Key('preview34-binance-footprint-cells-${mode.name}'),
+                      label: l(ar, en),
+                      showLabel: true,
+                      horizontalPadding: 3,
+                      labelLines: 2,
+                      labelAlignment: TextAlign.center,
+                      tabIndicator: true,
+                      selected: mode == _cells,
+                      onPressed: () => setState(() => _cells = mode),
+                    ),
+                  ),
+              ]),
+              if (_cells == _FootprintCells.sides)
+                Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(l('بيع مبادر', 'Aggressor sell'),
+                              style: const TextStyle(color: sell))),
+                      Expanded(
+                          child: Text(l('مستوى السعر', 'Price band'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: palette.muted))),
+                      Expanded(
+                          child: Text(l('شراء مبادر', 'Aggressor buy'),
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(color: buy))),
+                    ]))
+              else
+                Row(children: [
+                  Expanded(child: Text(l('مستوى السعر', 'Price band'))),
+                  Expanded(
+                      child: Text(_cells == _FootprintCells.total
+                          ? l('إجمالي حجم الأصل', 'Total base volume')
+                          : l('الصافي: شراء − بيع', 'Delta: buy - sell'))),
+                ]),
+              if (control != null)
+                Text(
+                    l('أعلى حجم (POC): ${bandLabel(control)} · ${_v(control.buy + control.sell)}',
+                        'POC: ${bandLabel(control)} · ${_v(control.buy + control.sell)}'),
+                    key: const Key('preview34-binance-footprint-poc'),
+                    style: TextStyle(color: palette.accent, fontSize: 11)),
               const SizedBox(height: 5),
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -258,29 +308,64 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                         itemExtent: 35,
                         itemBuilder: (context, i) {
                           final level = levels[i];
-                          final low = snapshot.formatPrice(level.priceFloor);
-                          final high = snapshot.formatPrice(level.priceCeiling);
-                          final band = low == high ? low : '$low–$high';
+                          final isPoc = control?.priceFloor == level.priceFloor;
+                          final band = bandLabel(level);
+                          final delta = level.buy - level.sell;
+                          final value = _cells == _FootprintCells.total
+                              ? level.buy + level.sell
+                              : delta;
+                          final bandText = Text(
+                            band,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: 10,
+                                color: isPoc ? palette.accent : palette.ink,
+                                fontWeight: isPoc ? FontWeight.w700 : null),
+                          );
                           return DecoratedBox(
+                            key: isPoc
+                                ? const Key(
+                                    'preview34-binance-footprint-poc-row')
+                                : null,
                             decoration: BoxDecoration(
-                                color: i.isEven ? palette.layer : null,
+                                color: isPoc
+                                    ? palette.accent.withValues(alpha: .09)
+                                    : i.isEven
+                                        ? palette.layer
+                                        : null,
                                 border: Border(
-                                    bottom: BorderSide(color: palette.line))),
-                            child: Row(children: [
-                              Expanded(
-                                  child: _cell(level.sell, peak, sell, true,
-                                      palette.ink)),
-                              Expanded(
-                                  child: Text(band,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      textAlign: TextAlign.center,
-                                      style: TextStyle(
-                                          fontSize: 10, color: palette.ink))),
-                              Expanded(
-                                  child: _cell(level.buy, peak, buy, false,
-                                      palette.ink)),
-                            ]),
+                                    bottom: BorderSide(
+                                        color: isPoc
+                                            ? palette.accent
+                                            : palette.line))),
+                            child: _cells == _FootprintCells.sides
+                                ? Row(children: [
+                                    Expanded(
+                                        child: _cell(level.sell, peak, sell,
+                                            true, palette.ink)),
+                                    Expanded(child: bandText),
+                                    Expanded(
+                                        child: _cell(level.buy, peak, buy,
+                                            false, palette.ink)),
+                                  ])
+                                : Row(children: [
+                                    Expanded(child: bandText),
+                                    Expanded(
+                                        child: _cell(
+                                            value,
+                                            peak,
+                                            _cells == _FootprintCells.total
+                                                ? palette.accent
+                                                : value.isNegative
+                                                    ? sell
+                                                    : buy,
+                                            true,
+                                            palette.ink,
+                                            key: Key(
+                                                'preview34-binance-footprint-value-${level.priceFloor}'))),
+                                  ]),
                           );
                         },
                       ),
@@ -308,12 +393,13 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
     })));
   }
 
-  Widget _cell(
-      BigInt quantity, BigInt peak, Color color, bool left, Color ink) {
+  Widget _cell(BigInt quantity, BigInt peak, Color color, bool left, Color ink,
+      {Key? key}) {
     final share = peak == BigInt.zero
         ? 0.0
-        : ((quantity * BigInt.from(1000)) ~/ peak).toInt() / 1000;
+        : ((quantity.abs() * BigInt.from(1000)) ~/ peak).toInt() / 1000;
     return Stack(
+        key: key,
         alignment: left ? Alignment.centerLeft : Alignment.centerRight,
         children: [
           FractionallySizedBox(

@@ -11,6 +11,7 @@ import {promisify} from 'node:util';
 import {createPrivatePasskeyRegistrar,privatePasskeyAuthority} from './owner-passkey-enroll.mjs';
 import {createPrivatePasskeyEnrollmentStore} from './owner-passkey-enroll-store.mjs';
 import {createPrivatePasskeyCustody} from './owner-passkey-custody.mjs';
+import {createOwnerPasskeyProof} from '../preview-ctrader-host/read-data/owner-passkey-proof.mjs';
 import {createRedisOwnerPasskeyStore} from '../preview-ctrader-host/read-data/owner-passkey-redis.mjs';
 const origin='https://tradelab-ctrader-preview-ro.vercel.app',rpID=new URL(origin).hostname;
 const nonce=()=>randomBytes(32).toString('base64url');
@@ -153,6 +154,27 @@ test('isolated Redis fences a revoked authority and existing enrollment atomical
     assert.equal(enrolled.owner,pins.owner);
     assert.deepEqual(Buffer.from(enrolled.credential.publicKey),cose);
     assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([authority,base+':enrollment',base+':custody']));
+    // Continue the same privately enrolled credential into the runtime. No
+    // manually seeded credential, synthetic account discovery, or hosted calls.
+    const proof=createOwnerPasskeyProof({store:runtime});
+    const challenge=nonce();
+    const verification=await proof.begin(challenge);
+    assert.ok(verification);
+    const verified=await proof.finish(verification.browser,
+      assertion(verification.options,enrolled.credential.userHandle,{count:4}));
+    assert.equal(verified?.appChallenge,challenge);
+    assert.equal(verified?.account,pins.account);
+    const waiting=await proof.begin(nonce());
+    assert.ok(waiting);
+    assert.deepEqual(await custody.retire(op,{expectedRevision:2,operationId:nonce()}),
+      {phase:'retired',revision:3,repeated:false});
+    assert.equal(await proof.consumeProof(verified),null,'retirement blocks a completed proof not yet consumed');
+    assert.equal(await proof.finish(waiting.browser,
+      assertion(waiting.options,enrolled.credential.userHandle,{count:5})),null);
+    assert.equal(await proof.begin(nonce()),null);
+    assert.equal(await runtime.readOwner(),null);
+    assert.equal(JSON.parse(await command(['GET',base+':enrollment'])).retired,true);
+    assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([base+':enrollment',base+':custody']));
 }));
 
 test('private custody pins origin/operator, bounds initial enrollment, and retires permanently',

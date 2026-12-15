@@ -49,6 +49,8 @@ abstract final class PineDrawingShelfCodec {
                 for (final sample in drawing.freehandSamples)
                   [sample.anchor.openUtcMs, sample.anchor.price, sample.fraction],
               ],
+            if (drawing.scenarioTarget case final target?)
+              'scenarioTarget': [target.slots, target.price],
             'third': point(drawing.channelAnchor),
             if (drawing.fourthAnchor != null) 'fourth': point(drawing.fourthAnchor),
             if (drawing.fifthAnchor != null) 'fifth': point(drawing.fifthAnchor),
@@ -238,6 +240,21 @@ abstract final class PineDrawingShelfCodec {
       } else if (e.containsKey('plotPoint') || e.containsKey('availableFrom')) {
         throw const FormatException('Unexpected anchored text coordinates');
       }
+      PineScenarioTarget? scenarioTarget;
+      if (kind == PineWitnessDrawingKind.positionScenario) {
+        final rawTarget = e['scenarioTarget'];
+        if (rawTarget is! List || rawTarget.length != 2 ||
+            rawTarget[0] is! int || rawTarget[1] is! num) {
+          throw const FormatException('Invalid position scenario target');
+        }
+        scenarioTarget = (slots: rawTarget[0] as int,
+            price: (rawTarget[1] as num).toDouble());
+        if (!PinePositionScenario.valid(scenarioTarget)) {
+          throw const FormatException('Invalid position scenario target');
+        }
+      } else if (e.containsKey('scenarioTarget')) {
+        throw const FormatException('Unexpected position scenario target');
+      }
       final first = isPlotText ? null : point(e['first']);
       final last = isPlotText ? null : point(e['last']);
       final samples = <PineFreehandSample>[];
@@ -318,6 +335,7 @@ abstract final class PineDrawingShelfCodec {
         last,
         kind: kind,
         plotTextAnchor: plotTextAnchor,
+        scenarioTarget: scenarioTarget,
         freehandSamples: List.unmodifiable(samples),
         channelAnchor: third,
         fourthAnchor: fourth, fifthAnchor: fifth,
