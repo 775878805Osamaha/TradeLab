@@ -103,17 +103,43 @@ void main() {
     expect(find.text('no-quote'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets(
+      'a retired in-flight quote upgrade is closed once without listening',
+      (tester) async {
+    final pending = Completer<WebSocket>();
+    final socket = _FixtureSocket();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(PreviewCTraderForeground(
+      capability: PreviewQuoteCapability(
+        symbol: 7,
+        ticket: 'b' * 43,
+        expires: DateTime.now().add(const Duration(seconds: 45)),
+      ),
+      dial: (_) => pending.future,
+      builder: (_, __) => const SizedBox(),
+    ));
+    await tester.pumpWidget(const SizedBox());
+    pending.complete(socket);
+    await tester.pump();
+    expect(socket.messages.hasListener, isFalse);
+    expect(socket.closeCalls, 1);
+  });
 }
 
 class _FixtureSocket implements WebSocket {
   final messages = StreamController<dynamic>(sync: true);
+  var closeCalls = 0;
   @override
   StreamSubscription<dynamic> listen(void Function(dynamic)? onData,
           {Function? onError, void Function()? onDone, bool? cancelOnError}) =>
       messages.stream.listen(onData,
           onError: onError, onDone: onDone, cancelOnError: cancelOnError);
   @override
-  Future<void> close([int? code, String? reason]) => messages.close();
+  Future<void> close([int? code, String? reason]) async {
+    closeCalls++;
+    unawaited(messages.close());
+  }
+
   @override
   int? get closeCode => null;
   @override

@@ -7,7 +7,7 @@ from unittest import TestCase
 
 from history_engine.binance_archive import BinanceArchiveError, BinanceArchiveKey
 from history_engine.reconcile import audit_daily_replacement
-from history_engine.schema import Candle, SeriesKey
+from history_engine.schema import Candle, HistoryError, SeriesKey
 from history_engine.store import HistoryStore
 
 
@@ -45,6 +45,28 @@ class DailyReplacementTest(TestCase):
         self.assertTrue(result.published)
         self.assertEqual(len(list(self.store.iter_rows(self.series))),29)
         self.assertEqual(self.audit(True),result)
+
+    def test_completed_replacement_must_match_newly_validated_daily_rows(self):
+        original_feed = self.feed
+
+        @contextmanager
+        def alternate(key, **kwargs):
+            with original_feed(key, **kwargs) as archive:
+                if key.start_date.day == 1:
+                    candle = next(archive.iter_rows())._replace(close="10.5")
+                    archive.iter_rows = lambda **_: iter((candle,))
+                yield archive
+
+        # Model a legacy locally self-consistent edition with the same source
+        # fingerprint but rows different from the revalidated daily stream.
+        self.feed = alternate
+        old = self.audit(True)
+        self.feed = original_feed
+        current = self.audit()
+        self.assertNotEqual(current.rows_sha256, old.rows_sha256)
+        with self.assertRaisesRegex(HistoryError, "history_part_changed"):
+            self.audit(True)
+        self.assertEqual(next(self.store.iter_rows(self.series)).close, "10.5")
 
     def test_omission_or_wrong_daily_hash_never_publishes(self):
         for wrong in ("missing","digest"):

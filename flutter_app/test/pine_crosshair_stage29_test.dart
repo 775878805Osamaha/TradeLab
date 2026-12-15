@@ -8,6 +8,62 @@ import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_witness_chrome.dart';
 
 void main() {
+  testWidgets('compact OHLC and volume follow the inspected revealed candle',
+      (tester) async {
+    final bars = List.generate(80, (i) =>
+        TradeCandle(110 + i / 4, 160 + i / 4, 90 + i / 4, 120 + i / 4));
+    final volume = List.generate(80, (i) => (100 + i).toDouble());
+    var plotBuilds = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 360,
+          height: 400,
+          child: PineViewportGesturePane(
+            candles: bars,
+            revealedOpenUtcMs: List.generate(80, (i) => 1000 + i * 60000),
+            witnessStyle: PineViewportWitnessStyle(
+              reserveCompactLegend: true,
+              chrome: PineViewportWitnessChrome(
+                title: 'BTC', volumeUnit: 'BTC', revealedVolumes: volume,
+              ),
+            ),
+            plot: (_, __, ___) {
+              plotBuilds++;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      ),
+    ));
+    PineWitnessLegendPainter legend() => tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint))
+        .map((widget) => widget.painter)
+        .whereType<PineWitnessLegendPainter>()
+        .single;
+    expect(legend().candle, same(bars.last));
+    expect(legend().volume, volume.last);
+    final initialBuilds = plotBuilds;
+    final hold = await tester.startGesture(const Offset(123, 165));
+    await tester.pump(const Duration(milliseconds: 550));
+    final dynamic crosshair = tester.widget<CustomPaint>(
+      find.byKey(const ValueKey('pine-witness-crosshair')),
+    ).painter;
+    final int index = crosshair.inspection.value.index;
+    expect(index, lessThan(bars.length - 1));
+    expect(legend().candle, same(bars[index]));
+    expect(legend().volume, volume[index]);
+    await hold.moveBy(const Offset(30, 0));
+    await tester.pump();
+    final int moved = crosshair.inspection.value.index;
+    expect(moved, greaterThan(index));
+    expect(legend().candle, same(bars[moved]));
+    expect(plotBuilds, initialBuilds, reason: 'inspection rebuilds only the legend');
+    await hold.up();
+    await tester.pump(const Duration(milliseconds: 350));
+  });
+
   testWidgets('compact historical crosshair renders a wider dated UTC badge',
       (tester) async {
     await tester.pumpWidget(MaterialApp(

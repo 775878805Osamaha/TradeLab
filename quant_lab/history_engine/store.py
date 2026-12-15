@@ -307,7 +307,7 @@ class HistoryStore:
             if completed is None:
                 db.execute("INSERT INTO completed_parts VALUES(?,?,?,?,?,?,?,?,?)",(*identity,*expected))
 
-    def part_digest(self,key,provenance_id,*,check_cancelled=None):
+    def part_digest(self,key,provenance_id,*,expected_coverage=None,check_cancelled=None):
         """Return the pinned source digest only for verified, complete coverage."""
         self._validate_edition(key,provenance_id)
         identity = (*key.identity(),provenance_id)
@@ -315,6 +315,7 @@ class HistoryStore:
                                  +WHERE+" AND logical_id=?",identity).fetchone()
         if row is None:
             return None
+        require(expected_coverage is None or row == expected_coverage,"history_part_changed")
         pin = self._conn.execute("SELECT sha FROM editions WHERE "+WHERE+" AND logical_id=?",identity).fetchone()
         require(pin is not None and type(pin[0]) is str and SHA.fullmatch(pin[0]),"history_edition_missing_or_changed")
         self._verify_part(key,*row,check_cancelled=check_cancelled)

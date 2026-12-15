@@ -106,7 +106,8 @@ def audit_daily_replacement(store, series, month, *, rejected_month_sha256, dail
         _check(cancelled)
         digest = checksum.hexdigest()
         if publish:
-            pinned = store.part_digest(series,part_id)
+            pinned = store.part_digest(series,part_id,expected_coverage=(first,end,count,digest),
+                                       check_cancelled=lambda: _check(cancelled))
             if pinned is not None and pinned != fingerprint:
                 raise BinanceArchiveError("daily replacement evidence changed after publication")
             # Verify no exact historical conflicts before any new write.
@@ -137,6 +138,7 @@ def audit_daily_replacement(store, series, month, *, rejected_month_sha256, dail
                         store.ingest(series,batch,provenance_id=part_id,sha256=fingerprint,allow_gaps=True)
                     _check(cancelled)
                     store.complete_part(series,part_id,fingerprint,first_open_ms=first,end_ms=end,
-                                        row_count=count,row_sha256=digest)
+                                        row_count=count,row_sha256=digest,
+                                        check_cancelled=lambda: _check(cancelled))
     return DailyReplacementReceipt(series.identity(),month.period,rejected_month_sha256,
                                    len(keys),count,digest,fingerprint,publish)

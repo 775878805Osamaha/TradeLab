@@ -1878,16 +1878,41 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       width: plotSize.width,
                       height: plotSize.height,
                       child: IgnorePointer(
-                        child: CustomPaint(
-                          painter: PineWitnessLegendPainter(
-                            chrome,
-                            widget.candles.last,
-                            scale,
-                            volumes?.last,
-                            colors,
-                            compact: compact,
-                          ),
-                        ),
+                        child: compact
+                            ? RepaintBoundary(
+                                child: ValueListenableBuilder(
+                                  valueListenable: _inspection,
+                                  builder: (_, inspection, __) {
+                                    var index = count - 1;
+                                    if (inspection != null &&
+                                        inspection.index >= 0 &&
+                                        inspection.index < count) {
+                                      final x = _viewport.chartX(
+                                          index: inspection.index,
+                                          candleCount: count,
+                                          plotWidth: plotSize.width);
+                                      final y = scale.y(inspection.price);
+                                      if ((Offset.zero & plotSize)
+                                          .contains(Offset(x, y))) {
+                                        index = inspection.index;
+                                      }
+                                    }
+                                    return CustomPaint(
+                                      key: const ValueKey('compact-chart-ohlc-legend'),
+                                      painter: PineWitnessLegendPainter(
+                                        chrome, widget.candles[index], scale,
+                                        volumes?[index], colors, compact: true,
+                                      ),
+                                    );
+                                  },
+                                ),
+                              )
+                            : CustomPaint(
+                                painter: PineWitnessLegendPainter(
+                                  chrome, widget.candles.last, scale,
+                                  volumes?.last, colors,
+                                ),
+                              ),
                       ),
                     ),
                   if (widget.drawingWitness && !_drawingsHidden &&

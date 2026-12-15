@@ -233,16 +233,21 @@ class _PreviewCTraderForegroundState extends State<PreviewCTraderForeground>
         () => (widget.dial ?? _dial)(grant),
       );
       var accepted = true;
+      Future<void>? retirement;
+      bool canAccept() =>
+          accepted && _current(stamp) && grant.expires.isAfter(DateTime.now());
+      Future<void> retireUpgrade(WebSocket socket) =>
+          retirement ??= Future<void>.sync(() async {
+            try {
+              await socket.close();
+            } on Exception {
+              // A disconnected socket may have already retired at transport.
+            }
+          });
       unawaited(
         pending.then<void>(
           (lateSocket) async {
-            if (!accepted || !_current(stamp)) {
-              try {
-                await lateSocket.close();
-              } on Exception {
-                /* Already retired. */
-              }
-            }
+            if (!canAccept()) await retireUpgrade(lateSocket);
             _opening = false;
           },
           onError: (Object _, StackTrace __) {
@@ -257,8 +262,8 @@ class _PreviewCTraderForegroundState extends State<PreviewCTraderForeground>
           throw TimeoutException('Quote upgrade');
         },
       );
-      if (!accepted || !_current(stamp)) {
-        await socket.close();
+      if (!canAccept()) {
+        await retireUpgrade(socket);
         return;
       }
       _socket = socket;
