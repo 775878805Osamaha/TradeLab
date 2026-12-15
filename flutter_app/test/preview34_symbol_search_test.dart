@@ -56,6 +56,7 @@ void main() {
     WidgetTester tester,
     ValueChanged<TradeSymbol?> onSelected, {
     bool rtl = false,
+    List<TradeSymbol>? broker,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -72,7 +73,11 @@ void main() {
           builder: (context) => Scaffold(
             body: TextButton(
               onPressed: () async {
-                onSelected(await showPreviewSymbolPicker(context));
+                onSelected(await showPreviewSymbolPicker(
+                  context,
+                  brokerIndices: broker == null ? null : Future.value(broker),
+                  authoritativeBrokerCatalog: broker != null,
+                ));
               },
               child: const Text('Open picker'),
             ),
@@ -206,6 +211,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(selected?.code, 'ETHUSDT');
     expect(selected?.source, TradeSource.binance);
+  });
+
+  testWidgets('IME prefers the literal verified code to suffix suggestions',
+      (tester) async {
+    const exact = TradeSymbol('EURUSD', 'Euro', InstrumentKind.brokerMarket, TradeSource.ctrader);
+    const dotted = TradeSymbol('EUR.USD', 'Euro variant', InstrumentKind.brokerMarket, TradeSource.ctrader);
+    const suffixed = TradeSymbol('EURUSDm', 'Euro mini', InstrumentKind.brokerMarket, TradeSource.ctrader);
+    TradeSymbol? selected;
+    await openPicker(tester, (value) => selected = value,
+        broker: const [exact, dotted, suffixed]);
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'cTrader:EUR/USD');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(selected, isNull, reason: 'two normalized broker codes are ambiguous');
+    expect(find.byType(Preview34SymbolPicker), findsOneWidget);
+    await tester.enterText(field, 'cTrader:EURUSD');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(selected?.code, exact.code);
+    expect(selected?.source, TradeSource.ctrader);
+    expect(find.byType(Preview34SymbolPicker), findsNothing);
   });
 
   testWidgets('hardware keyboard activates the focused result', (tester) async {

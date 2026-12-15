@@ -179,6 +179,24 @@ class _Preview34SymbolPickerState extends State<Preview34SymbolPicker> {
       raw, category: _category, extra: _extra,
       showLocalBroker: !widget.authoritativeBrokerCatalog,
     );
+    // An exact catalog code must not be blocked by prefix suggestions, but
+    // never resolve a collision between venues or between normalized codes.
+    final enteredCode = raw.split(':').last.trim().toLowerCase();
+    final literal = choices
+        .where((symbol) => symbol.code.toLowerCase() == enteredCode)
+        .take(2)
+        .toList(growable: false);
+    if (literal.isNotEmpty) {
+      if (literal.length == 1) _select(literal.single);
+      return;
+    }
+    final exact = choices.where((symbol) => previewExplicitTicker(raw, symbol))
+        .take(2)
+        .toList(growable: false);
+    if (exact.isNotEmpty) {
+      if (exact.length == 1) _select(exact.single);
+      return;
+    }
     if (choices.length == 1) _select(choices.single);
   }
 

@@ -190,4 +190,33 @@ void main() {
     expect(after.last.candle.close, 14);
   });
 
+  test('archived overlap is not resubmitted as an insert', () async {
+    final account = 'skip-insert-${DateTime.now().microsecondsSinceEpoch}';
+    const unknown = MarketBar(1700000220000, TradeCandle(10, 12, 9, 11));
+    const known = MarketBar(1700000220000,
+        TradeCandle(10, 12, 9, 11, sourceVolume: 0));
+    await MarketCandleStore.archive(gold, '3m', account, [unknown]);
+
+    final factory = databaseFactoryFfi;
+    final path = '${await factory.getDatabasesPath()}/tradelab_market_candles.db';
+    final db = await factory.openDatabase(path);
+    final key = MarketCandleStore.key(gold, '3m', account);
+    const trigger = 'forbid_duplicate_fixture_insert';
+    await db.execute('''
+      CREATE TRIGGER $trigger BEFORE INSERT ON candle_history
+      WHEN NEW.cache_key = '$key'
+       AND EXISTS (SELECT 1 FROM candle_history
+                   WHERE cache_key = NEW.cache_key AND timestamp_ms = NEW.timestamp_ms)
+      BEGIN SELECT RAISE(ABORT, 'redundant insert reached SQLite'); END
+    ''');
+    try {
+      await MarketCandleStore.archive(gold, '3m', account, [known]);
+      await MarketCandleStore.archive(gold, '3m', account, [known]);
+      final restored = await MarketCandleStore.read(gold, '3m', account);
+      expect(restored.single.candle.sourceVolume, 0);
+    } finally {
+      await db.execute('DROP TRIGGER IF EXISTS $trigger');
+    }
+  });
+
 }

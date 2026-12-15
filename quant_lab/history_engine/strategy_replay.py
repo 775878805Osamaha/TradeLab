@@ -19,7 +19,8 @@ from pine_replay_session import ReplayCancelled
 from pine_runtime import PineRuntime
 from runtime_probe.contract import MAX_MESSAGE, MAX_ROWS, MAX_SOURCE, encode, require, to_wire
 
-from .backtest import BacktestScope, _bar, _owned_history_iterator, _price
+from .backtest import (BacktestScope, _backtest_price_parser, _bar,
+                       _owned_history_iterator, _price)
 
 _REPLAY_KEY = "archive"
 _VISIBLE_ROWS = 128
@@ -48,15 +49,24 @@ def _commitment(history, first, end, series, timeframe, source, inputs, *, cance
 
 def _iter_bars(lease, first, end, period, check):
     opening = first
+    # An anchor-only or short visual-prefix scan does not need a cache.
+    probe_at = first + 128 * period
+    parse_price, cache_info = (_backtest_price_parser() if end >= probe_at
+                               else (_price, None))
     with _owned_history_iterator(iter(lease.iter_rows(first, end))) as rows:
         while opening < end:
             check()
             row = next(rows, None)
             require(row is not None, "sealed Replay data is incomplete")
-            bar = _bar(row, opening, period)
+            bar = _bar(row, opening, period, parse_price=parse_price)
             require(bar.time_close <= end, "sealed Replay close exceeds the cursor")
             yield row, bar
             opening += period
+            if cache_info is not None and opening == probe_at:
+                sample = cache_info()
+                cache_info = None
+                if sample.hits < sample.misses:
+                    parse_price = _price
         check()
         require(next(rows, None) is None, "sealed Replay lease returned a future row")
 

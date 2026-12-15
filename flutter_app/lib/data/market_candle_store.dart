@@ -199,15 +199,18 @@ class MarketCandleStore {
         // history behind Replay's back. SQLite serializes this transaction.
         final timestamps = page.map((bar) => bar.timestamp).toList(growable: false);
         final archived = await txn.query('candle_history',
-          columns: ['timestamp_ms', 'open', 'high', 'low', 'close'],
+          columns: ['timestamp_ms', 'open', 'high', 'low', 'close', 'source_volume'],
           where: 'cache_key = ? AND timestamp_ms IN (${List.filled(page.length, '?').join(',')})',
           whereArgs: [cacheKey, ...timestamps],
         );
         final incoming = <int, MarketBar>{
           for (final bar in page) bar.timestamp: bar,
         };
+        final knownVolumeByTime = <int, bool>{};
         for (final row in archived) {
-          final candle = incoming[row['timestamp_ms'] as int]!.candle;
+          final timestamp = row['timestamp_ms'] as int;
+          knownVolumeByTime[timestamp] = row['source_volume'] != null;
+          final candle = incoming[timestamp]!.candle;
           if ((row['open'] as num).toDouble() != candle.open ||
               (row['high'] as num).toDouble() != candle.high ||
               (row['low'] as num).toDouble() != candle.low ||
@@ -219,6 +222,17 @@ class MarketCandleStore {
         }
         final batch = txn.batch();
         for (final bar in page) {
+          final knownVolume = knownVolumeByTime[bar.timestamp];
+          if (knownVolume != null) {
+            // The transaction has already verified immutable OHLC. Existing
+            // rows require no write unless previously missing volume arrives.
+            if (bar.candle.sourceVolume case final volume? when !knownVolume) {
+              batch.update('candle_history', {'source_volume': volume},
+                where: 'cache_key = ? AND timestamp_ms = ? AND source_volume IS NULL',
+                whereArgs: [cacheKey, bar.timestamp]);
+            }
+            continue;
+          }
           batch.insert('candle_history', {
             'cache_key': cacheKey,
             'timestamp_ms': bar.timestamp,
@@ -228,13 +242,8 @@ class MarketCandleStore {
             'close': bar.candle.close,
             'source_volume': bar.candle.sourceVolume,
           }, conflictAlgorithm: ConflictAlgorithm.ignore);
-          if (bar.candle.sourceVolume case final volume?) {
-            batch.update('candle_history', {'source_volume': volume},
-              where: 'cache_key = ? AND timestamp_ms = ? AND source_volume IS NULL',
-              whereArgs: [cacheKey, bar.timestamp]);
-          }
         }
-        await batch.commit(noResult: true);
+        if (batch.length > 0) await batch.commit(noResult: true);
       }
       if (markFresh) {
         await txn.insert('candle_sync', {

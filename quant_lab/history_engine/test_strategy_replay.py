@@ -5,6 +5,7 @@ from dataclasses import replace
 from contextlib import contextmanager
 from unittest.mock import patch
 
+from history_engine import backtest, strategy_replay
 from history_engine.preview import PreviewHistory
 from history_engine.schema import SeriesKey
 from history_engine.sealed import SealedHistory, seal_rows
@@ -160,6 +161,23 @@ class SealedStrategyReplayTests(unittest.TestCase):
             self.assertEqual(recovered["frame_sha256"], expected["frame_sha256"])
             self.assertEqual(len(reads), 2)
             self.assertNotIn((FIRST + 256 * PERIOD, FIRST + 257 * PERIOD), reads)
+
+    def test_sealed_replay_reuses_decimals_without_changing_exact_frame(self):
+        worker = ReplayProtocol(history_provider=self.history)
+        original = strategy_replay._bar
+        with patch.object(backtest, "_price", wraps=backtest._price) as uncached:
+            def uncached_bar(row, start, period, **_):
+                return original(row, start, period, parse_price=uncached)
+            with patch.object(strategy_replay, "_bar", uncached_bar):
+                reference = self.result(worker, 139)
+            self.assertEqual(uncached.call_count, 139 * 5)
+        with patch.object(backtest, "_price", wraps=backtest._price) as parsed:
+            def observed_bar(row, start, period, *, parse_price=None):
+                return original(row, start, period, parse_price=parse_price or parsed)
+            with patch.object(strategy_replay, "_bar", observed_bar):
+                frame = self.result(worker, 139)
+            self.assertEqual(parsed.call_count, 20)
+        self.assertEqual(frame, reference)
 
     def test_worker_never_requests_a_row_after_the_exact_reveal(self):
         observed = []
