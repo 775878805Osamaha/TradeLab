@@ -37,7 +37,6 @@ import 'preview34_symbol_picker.dart';
 import 'preview34_full_replay_ipc.dart';
 import 'preview34_full_replay_pane.dart';
 import 'preview34_replay_transport.dart';
-import 'preview34_glyph.dart';
 import 'preview34_indicator_library.dart';
 import 'preview34_indicator_studies.dart';
 import 'preview34_study_frame.dart';
@@ -2620,13 +2619,11 @@ class _ChartChoice extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.icon,
     this.ltr = false,
   });
 
   final String label;
   final bool selected, ltr;
-  final IconData? icon;
   final VoidCallback onTap;
 
   @override
@@ -2642,10 +2639,8 @@ class _ChartChoice extends StatelessWidget {
         selected: selected,
         showLabel: true,
         size: 48,
-        // Terse interval labels need less space than icon-and-text
-        // choices. Keep the same 48dp touch target and text scale.
+        // Keep the same 48dp touch target for terse interval labels.
         horizontalPadding: ltr ? 4 : 12,
-        icon: icon,
         onPressed: onTap,
       ),
     );
