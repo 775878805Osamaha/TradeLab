@@ -1,0 +1,158 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ctrader.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_settings.dart';
+
+const _root = 'https://tradelab-ctrader-preview-ro.vercel.app';
+const _prefix = '/auth/ctrader/preview34';
+const _token = 'fixture.app.readOnly';
+final _now = DateTime.utc(2026, 1, 12, 12);
+http.Response _json(Map<String, Object?> value) => http.Response(
+    jsonEncode(value), 200, headers:{'Content-Type':'application/json'});
+
+Future<void> _capture(WidgetTester t, String name) async {
+  final output = Platform.environment['TRADELAB_ACCOUNT_EVIDENCE'];
+  if (output == null) return;
+  final boundary = t.renderObject<RenderRepaintBoundary>(
+    find.byKey(const Key('account-evidence')));
+  final bytes = await t.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio:1);
+    try {
+      final png = (await image.toByteData(format:ui.ImageByteFormat.png))!;
+      return png.buffer.asUint8List(png.offsetInBytes,png.lengthInBytes);
+    } finally { image.dispose(); }
+  });
+  Directory(output).createSync(recursive:true);
+  File('$output/$name.png').writeAsBytesSync(bytes!);
+}
+
+void main() {
+  for (final (lang, brightness) in const [('en',Brightness.light),('ar',Brightness.dark)]) {
+    testWidgets('account center $lang verifies, syncs and retires only its broker session', (t) async {
+      t.view.physicalSize=const Size(360,720);
+      t.view.devicePixelRatio=1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      Future<void> font(String key, String env) async {
+        final path=Platform.environment[env];
+        if (path == null) return;
+        await (FontLoader(key)..addFont(Future.value(
+          ByteData.sublistView(File(path).readAsBytesSync())))).load();
+      }
+      await font('AccountArabic','TRADELAB_ACCOUNT_FONT_AR');
+      await font('AccountLatin','TRADELAB_ACCOUNT_FONT_EN');
+      final launched=<Uri>[];
+      final paths=<String>[];
+      final now=_now.millisecondsSinceEpoch;
+      final expires=now+600000;
+      final lease={'accountId':'12345678','expiresUtcMs':expires,'permission':'read_only'};
+      bool allowRetire=false;
+      final broker=Preview34CTrader(ownerData:true,autoSync:true,dedicatedOrigin:_root,
+        verifiedAppLink:(host) async=>host=='tradelab-ctrader-preview-ro.vercel.app',
+        launch:(url) async { launched.add(url); return true; },
+        clock:()=>_now,
+        client:MockClient((req) async {
+          final path=req.url.path;
+          paths.add(path);
+          expect(req.url.origin,_root);
+          expect(req.followRedirects,isFalse);
+          if (path=='$_prefix/data-redeem') {
+            expect(req.headers['authorization'],isNull);
+            return _json({...lease,'sessionToken':_token});
+          }
+          if (path=='/v1/owner-read/history') {
+            expect(req.headers['authorization'],'Bearer ${'R' * 43}');
+          } else {
+            expect(req.headers['authorization'],'Bearer $_token');
+          }
+          return switch(path) {
+            '/v1/owner-read/session' => _json({...lease,'demo':true}),
+            '/v1/owner-read/symbols' => _json({'symbols':[{'id':12,'name':'GOLD.TEST'}]}),
+            '/v1/owner-read/ticket' => _json({'symbol':12,'ticket':'R' * 43,'expiresUtcMs':now+45000}),
+            '/v1/owner-read/snapshot' => _json({'symbol':12,'type':'quote',
+              'timestamp':now,'bid':2301,'ask':2302,'spread':1,'gapUnverified':true,
+              'expiresUtcMs':now+1500}),
+            '/v1/owner-read/history' => _json({'status':'range_lower_edge_reached',
+              'nextTo':null,'uncertainGaps':[],'candles':[
+                {'timestamp':now-300000,'open':2300,'high':2305,'low':2295,'close':2302,'volume':8},
+              ]}),
+            '/v1/owner-read/session/revoke' => () {
+              expect(req.method,'POST');expect(req.body,'{}');
+              return http.Response('',allowRetire ? 204 : 404);
+            }(),
+            _ => throw StateError('Unexpected account-management route: $path'),
+          };
+        }),
+      );
+      addTearDown(broker.dispose);
+      final opened=<TradeSymbol>[];
+      final locale=Locale(lang);
+      await t.pumpWidget(RepaintBoundary(key:const Key('account-evidence'),child:MaterialApp(
+        debugShowCheckedModeBanner:false,
+        locale:locale,supportedLocales:const [Locale('ar'),Locale('en')],
+        localizationsDelegates:GlobalMaterialLocalizations.delegates,
+        theme:ThemeData(brightness:brightness,
+          fontFamily:Platform.environment['TRADELAB_ACCOUNT_FONT_AR']==null?null:
+            lang=='ar'?'AccountArabic':'AccountLatin',
+          fontFamilyFallback:const ['AccountArabic','AccountLatin']),
+        home:Scaffold(body:Preview34Settings(dark:brightness==Brightness.dark,
+          locale:locale,onDark:(_){},onLocale:(_){},cTrader:broker,
+          onOpenBrokerChart:opened.add)),
+      )));
+      Future<void> hit(String id) async {
+        final target=find.byKey(ValueKey(id));
+        expect(target,findsOneWidget);
+        await t.ensureVisible(target);
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+      await hit('preview34-ctrader-settings');
+      await _capture(t,'$lang-unlinked');
+      await hit('preview34-ctrader-connect');
+      expect(broker.phase,Preview34CTraderPhase.authorizing);
+      expect(launched,isEmpty,reason:'App Links/installation alone cannot start owner OAuth.');
+      final proof=broker.ownerChallenge!;
+      final next='$_root$_prefix/data-start#invite=${'A'*43}&challenge=$proof';
+      expect(await broker.openOwnerInvitation(next),isTrue);
+      await broker.acceptReturn(Uri.parse(
+        '$_root/tradelab-preview34/ctrader-return#data_ticket=${'B'*43}'));
+      await t.pumpAndSettle();
+      expect(broker.phase,Preview34CTraderPhase.selecting);
+      expect(paths,['$_prefix/data-redeem']);
+      await hit('preview34-ctrader-account-0');
+      expect(broker.sync,PreviewCTraderSync.historyReady);
+      expect(broker.catalogCount,1);
+      expect(broker.sampleCandles,1);
+      expect(broker.snapshot?.bid,2301);
+      expect(find.byKey(const ValueKey('preview34-ctrader-snapshot')),findsOneWidget);
+      expect(paths.where((p)=>p=='/v1/owner-read/history'),hasLength(1));
+      await _capture(t,'$lang-linked');
+      await hit('preview34-ctrader-open-chart');
+      expect(opened.single.code,'GOLD.TEST');
+      await hit('preview34-ctrader-settings');
+      await hit('preview34-ctrader-update');
+      expect(paths.where((p)=>p=='/v1/owner-read/history'),hasLength(2));
+      await hit('preview34-ctrader-revoke');
+      expect(broker.revokeFailed,isTrue);
+      expect(broker.canRead,isFalse);
+      expect(broker.snapshot,isNull);
+      expect(find.byKey(const ValueKey('preview34-ctrader-update')),findsNothing);
+      allowRetire=true;
+      await hit('preview34-ctrader-revoke');
+      expect(broker.phase,Preview34CTraderPhase.disconnected);
+      expect(broker.accountOptions,isEmpty);
+      await t.pumpWidget(const SizedBox.shrink());
+      await t.pumpAndSettle();
+    });
+  }
+}

@@ -53,6 +53,13 @@ class _Preview34ShellState extends State<Preview34Shell> {
   final _quoteExpiry = <String, Timer>{};
   bool _quoting = false;
 
+  void _openSymbol(TradeSymbol symbol) {
+    if (!mounted) return;
+    setState(() => _tab = 1);
+    _symbol.value = symbol;
+    _symbol.value = null;
+  }
+
   static Future<PreviewQuoteCapability?> _issueOwnerQuote(
     Preview34CTrader broker,
     TradeSymbol symbol,
@@ -145,11 +152,7 @@ class _Preview34ShellState extends State<Preview34Shell> {
               quotes: Map.unmodifiable(_quotes),
               refreshing: _quoting,
               onRefresh: () => unawaited(_refresh()),
-              onSelected: (value) {
-                setState(() => _tab = 1);
-                _symbol.value = value;
-                _symbol.value = null;
-              },
+              onSelected: _openSymbol,
             ),
             TickerMode(
               enabled: _tab == 1,
@@ -162,7 +165,8 @@ class _Preview34ShellState extends State<Preview34Shell> {
                     widget.issueQuoteCapability ??
                     (previewCTraderOwnerQuotes ? _issueOwnerQuote : null),
                 onAccount: () =>
-                    unawaited(showPreview34Account(context, cTrader: _ctrader)),
+                    unawaited(showPreview34Account(context, cTrader: _ctrader,
+                        onOpenBrokerChart: _openSymbol)),
                 onImmersive: (expanded) {
                   if (mounted && expanded != _immersive)
                     setState(() => _immersive = expanded);
@@ -171,6 +175,7 @@ class _Preview34ShellState extends State<Preview34Shell> {
             ),
             Preview34Settings(
               cTrader: _ctrader,
+              onOpenBrokerChart: _openSymbol,
               openPublicHistory:
                   defaultTargetPlatform == TargetPlatform.android &&
                       widget.marketLoader == null

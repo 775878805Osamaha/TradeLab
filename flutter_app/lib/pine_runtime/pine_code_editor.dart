@@ -637,7 +637,56 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
   final _find = TextEditingController();
   final _replacement = TextEditingController();
   final _findFocus = FocusNode();
+  final _lineInput = TextEditingController();
+  final _lineFocus = FocusNode();
   bool _searchOpen = false;
+  bool _replaceExpanded = false;
+  bool _lineOpen = false;
+  bool _invalidLine = false;
+
+  void _setLineOpen(bool open) {
+    if (open && !widget.enabled) return;
+    final selection = widget.controller.selection;
+    if (open && !_lineOpen) {
+      final line = widget.controller.lineForOffset(
+          math.max(0, selection.extentOffset)).number;
+      _lineInput.value = TextEditingValue(
+        text: '$line',
+        selection: TextSelection(baseOffset: 0, extentOffset: '$line'.length),
+      );
+    }
+    setState(() {
+      _lineOpen = open;
+      _invalidLine = false;
+      if (open) _searchOpen = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_lineOpen) {
+        _lineFocus.requestFocus();
+      } else if (!_searchOpen && widget.enabled) {
+        _focus.requestFocus();
+      }
+    });
+  }
+
+  void _goToLine(double height, TextStyle style, TextScaler scaler) {
+    if (!widget.enabled || !_lineInput.value.composing.isCollapsed) return;
+    final normalized = String.fromCharCodes(_lineInput.text.trim().runes.map(
+      (digit) => digit >= 0x660 && digit <= 0x669 ? digit - 0x630
+          : digit >= 0x6f0 && digit <= 0x6f9 ? digit - 0x6c0 : digit,
+    ));
+    final line = RegExp(r'^[0-9]+$').hasMatch(normalized)
+        ? int.tryParse(normalized) : null;
+    final offset = line == null
+        ? null : widget.controller.offsetForLocation(line, 1);
+    if (offset == null) {
+      setState(() => _invalidLine = true);
+      return;
+    }
+    _setLineOpen(false);
+    _reveal(TextRange.collapsed(offset), height, style, scaler);
+  }
 
   void _showSearch() => _setSearchOpen(!_searchOpen);
 
@@ -646,7 +695,11 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
       if (open) _findFocus.requestFocus();
       return;
     }
-    setState(() => _searchOpen = open);
+    setState(() {
+      _searchOpen = open;
+      if (open) _lineOpen = false;
+      if (!open) _replaceExpanded = false;
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       if (_searchOpen) {
@@ -864,9 +917,11 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                   ),
                   child: Row(
                     children: [
-                      const SizedBox(width: 10),
-                      const _PineToolIcon(_PineTool.code),
-                      const SizedBox(width: 6),
+                      if (bounds.maxWidth >= 272) ...[
+                        const SizedBox(width: 10),
+                        const _PineToolIcon(_PineTool.code),
+                        const SizedBox(width: 6),
+                      ],
                       Expanded(
                         child: inlineRail
                             ? LayoutBuilder(
@@ -906,6 +961,17 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                         onPressed: _showSearch,
                       ),
                       PreviewAction(
+                        key: const ValueKey('pine-go-to-line'),
+                        label: l('انتقل إلى سطر', 'Go to line'),
+                        visibleLabel: '#',
+                        showLabel: true,
+                        selected: _lineOpen,
+                        flatSelection: true,
+                        onPressed: widget.enabled
+                            ? () => _setLineOpen(!_lineOpen)
+                            : null,
+                      ),
+                      PreviewAction(
                         key: const ValueKey('pine-matching-bracket'),
                         label: l(
                           'انتقل إلى القوس المطابق',
@@ -939,6 +1005,60 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                     ],
                   ),
                 ),
+                if (_lineOpen)
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: ink.surface,
+                      border: Border(bottom: BorderSide(color: ink.line)),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Row(children: [
+                        Expanded(
+                          child: TextField(
+                            key: const ValueKey('pine-line-number'),
+                            controller: _lineInput,
+                            focusNode: _lineFocus,
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.go,
+                            textDirection: TextDirection.ltr,
+                            enableIMEPersonalizedLearning: false,
+                            onEditingComplete: _lineInput.clearComposing,
+                            onSubmitted: (_) =>
+                                _goToLine(measured.height, style, scaler),
+                            onChanged: (_) {
+                              if (_invalidLine) {
+                                setState(() => _invalidLine = false);
+                              }
+                            },
+                            decoration: previewFieldDecoration(context,
+                              label: l(
+                                'رقم السطر (1–${widget.controller.lineCount})',
+                                'Line number (1–${widget.controller.lineCount})',
+                              ),
+                            ).copyWith(
+                              errorText: _invalidLine
+                                  ? l('رقم سطر خارج النطاق',
+                                      'Line number out of range')
+                                  : null,
+                            ),
+                          ),
+                        ),
+                        PreviewAction(
+                          key: const ValueKey('pine-confirm-line'),
+                          label: l('انتقال', 'Go'),
+                          showLabel: true,
+                          onPressed: () =>
+                              _goToLine(measured.height, style, scaler),
+                        ),
+                        PreviewAction(
+                          label: l('إغلاق', 'Close'),
+                          icon: Icons.close,
+                          onPressed: () => _setLineOpen(false),
+                        ),
+                      ]),
+                    ),
+                  ),
                 if (_searchOpen)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -1007,9 +1127,24 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                       focusCode: false,
                                     ),
                             ),
+                            if (compactKeyboard && widget.enabled)
+                              PreviewAction(
+                                key: const ValueKey('pine-replace-disclosure'),
+                                label: _replaceExpanded
+                                    ? l('إخفاء الاستبدال', 'Hide replace')
+                                    : l('إظهار الاستبدال', 'Show replace'),
+                                icon: Icons.swap_vert,
+                                selected: _replaceExpanded,
+                                flatSelection: true,
+                                onPressed: () => setState(() {
+                                  _replaceExpanded = !_replaceExpanded;
+                                  if (!_replaceExpanded) _findFocus.requestFocus();
+                                }),
+                              ),
                           ],
                         ),
-                        if (widget.enabled)
+                        if (widget.enabled &&
+                            (!compactKeyboard || _replaceExpanded))
                           Row(
                             children: [
                               Expanded(
@@ -1317,9 +1452,18 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
             _setSearchOpen(true),
         const SingleActivator(LogicalKeyboardKey.keyF, meta: true): () =>
             _setSearchOpen(true),
-        if (_searchOpen)
-          const SingleActivator(LogicalKeyboardKey.escape): () =>
-              _setSearchOpen(false),
+        const SingleActivator(LogicalKeyboardKey.keyG, control: true): () =>
+            _setLineOpen(true),
+        const SingleActivator(LogicalKeyboardKey.keyG, meta: true): () =>
+            _setLineOpen(true),
+        if (_searchOpen || _lineOpen)
+          const SingleActivator(LogicalKeyboardKey.escape): () {
+            if (_lineOpen) {
+              _setLineOpen(false);
+            } else {
+              _setSearchOpen(false);
+            }
+          },
       },
       child: editor,
     );
@@ -1333,6 +1477,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     _find.dispose();
     _replacement.dispose();
     _findFocus.dispose();
+    _lineInput.dispose();
+    _lineFocus.dispose();
     _undo.dispose();
     super.dispose();
   }

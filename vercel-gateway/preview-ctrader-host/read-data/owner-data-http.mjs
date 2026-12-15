@@ -108,3 +108,66 @@ export function createOwnerDataSymbols({enabled=false,readSymbols}={}){
     }catch{return reject();}
   };
 }
+
+// This is self-service for an already paired mobile credential, never an
+// operator endpoint. There is no caller-supplied owner, lease or account.
+export function createOwnerMobileSessionHttp({active,revoke,snapshot,now=Date.now}){
+  if(typeof active!=='function'||typeof revoke!=='function'||typeof snapshot!=='function')
+    throw Error('owner_mobile_session_config');
+  const base=origin+'/v1/owner-read/session';
+  const noStore={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
+  async function handle(req,retiring){
+    const requestOrigin=req.headers.get('origin'), auth=req.headers.get('authorization')??'';
+    const credential=auth.startsWith('Bearer ')?auth.slice(7):'';
+    if(req.url!==(retiring?base+'/revoke':base)||req.method!==(retiring?'POST':'GET')||
+       (requestOrigin!==null&&requestOrigin!==origin)||req.headers.has('cookie')||
+       credential.length>180||!credentialPattern.test(credential)||
+       (retiring&&!ownerDataJsonHeader.test(req.headers.get('content-type')??'')))return reject();
+    const signal=AbortSignal.any([req.signal,AbortSignal.timeout(8000)]);
+    try{
+      if(retiring){
+        const body=await readOwnerDataBody(req,signal);
+        if(!body||Array.isArray(body)||typeof body!=='object'||Object.keys(body).length!==0)
+          return reject();
+        const retired=await revoke(credential,signal);
+        if(retired!==true)return reject();
+        signal.throwIfAborted();
+        return new Response(null,{status:204,headers:noStore});
+      }
+      const info=await active(credential,signal);
+      signal.throwIfAborted();
+      if(info?.scope!=='SCOPE_VIEW'||info.demo!==true||
+         !Number.isSafeInteger(info.account)||info.account<1||
+         !Number.isSafeInteger(info.expires)||info.expires<=now())return reject();
+      return Response.json({accountId:String(info.account),expiresUtcMs:info.expires,
+          permission:'read_only',demo:true},{headers:noStore});
+    }catch{return reject();}
+  }
+  return {sessionRequest:req=>handle(req,false),sessionRevokeRequest:req=>handle(req,true),
+    async snapshotRequest(req){
+      const requestOrigin=req.headers.get('origin'),auth=req.headers.get('authorization')??'';
+      const credential=auth.startsWith('Bearer ')?auth.slice(7):'';
+      const url=new URL(req.url),symbol=Number(url.searchParams.get('symbol'));
+      if(req.method!=='GET'||!Number.isSafeInteger(symbol)||symbol<1||
+         req.url!==origin+'/v1/owner-read/snapshot?symbol='+symbol||
+         (requestOrigin!==null&&requestOrigin!==origin)||req.headers.has('cookie')||
+         credential.length>180||!credentialPattern.test(credential))return reject();
+      const signal=AbortSignal.any([req.signal,AbortSignal.timeout(8500)]);
+      try{
+        const read=await snapshot(credential,symbol,signal),q=read?.quote;
+        signal.throwIfAborted();
+        const t=now(),oldest=read?.oldestSideUtcMs;
+        if(!Number.isSafeInteger(oldest)||oldest<=t-2000||oldest>q?.timestamp||
+           q?.provider!=='ctrader'||q.symbol!==symbol||!Number.isSafeInteger(q.timestamp)||
+           q.timestamp>t||q.timestamp<=t-2000||
+           ![q.bid,q.ask,q.spread].every(Number.isFinite)||
+           q.bid<=0||q.ask<q.bid||q.spread<0||
+           Math.abs(q.ask-q.bid-q.spread)>Math.abs(q.ask-q.bid)*1e-7+1e-10)
+          return reject();
+        const {timestamp,bid,ask,spread}=q;
+        // One fresh sample; it establishes no continuity or candle history.
+        return Response.json({type:'quote',symbol,timestamp,bid,ask,spread,
+          gapUnverified:true,expiresUtcMs:oldest+2000},{headers:noStore});
+      }catch{return reject();}
+    }};
+}

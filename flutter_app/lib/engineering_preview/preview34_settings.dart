@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../data/tradelab_data.dart' show TradeSymbol;
 import 'package:flutter/services.dart';
 
 import '../pine_runtime/pine_preview_diagnostics.dart';
@@ -18,6 +19,7 @@ class Preview34Settings extends StatelessWidget {
     required this.onDark,
     required this.onLocale,
     this.cTrader,
+    this.onOpenBrokerChart,
     this.openPublicHistory,
   });
 
@@ -26,6 +28,7 @@ class Preview34Settings extends StatelessWidget {
   final ValueChanged<bool> onDark;
   final ValueChanged<Locale> onLocale;
   final Preview34CTrader? cTrader;
+  final ValueChanged<TradeSymbol>? onOpenBrokerChart;
   final PreviewPublicArchiveWorkerFactory? openPublicHistory;
 
   Future<void> _theme(BuildContext context) async {
@@ -126,7 +129,16 @@ class Preview34Settings extends StatelessWidget {
                   'Local session · Simulation only',
                 ),
                 onTap: () =>
-                    unawaited(showPreview34Account(context, cTrader: cTrader)),
+                    unawaited(showPreview34Account(context, cTrader: cTrader,
+                        onOpenBrokerChart: onOpenBrokerChart)),
+              ),
+              _SettingsRoute(
+                key: const ValueKey('preview34-ctrader-settings'),
+                icon: Icons.link,
+                title: 'cTrader',
+                subtitle: l('حساب تجريبي · قراءة فقط', 'Demo account · Read-only'),
+                onTap: () => unawaited(showPreview34CTrader(context, cTrader: cTrader,
+                    onOpenBrokerChart: onOpenBrokerChart)),
               ),
               if (openPublicHistory case final open?)
                 _SettingsRoute(
@@ -182,6 +194,7 @@ class Preview34Settings extends StatelessWidget {
 Future<void> showPreview34Account(
   BuildContext context, {
   Preview34CTrader? cTrader,
+  ValueChanged<TradeSymbol>? onOpenBrokerChart,
 }) async {
   await showPreviewPanel<void>(
     context,
@@ -215,8 +228,12 @@ Future<void> showPreview34Account(
             else
               ListenableBuilder(
                 listenable: cTrader,
-                builder: (_, __) =>
-                    _PreviewCTraderAccountRows(connection: cTrader),
+                builder: (_, __) => _PreviewCTraderAccountRows(
+                    connection: cTrader,
+                    onOpenChart: onOpenBrokerChart == null ? null : (symbol) {
+                      Navigator.pop(panel);
+                      onOpenBrokerChart(symbol);
+                    }),
               ),
           ],
         );
@@ -226,16 +243,34 @@ Future<void> showPreview34Account(
   );
 }
 
+Future<void> showPreview34CTrader(BuildContext context, {
+  Preview34CTrader? cTrader,
+  ValueChanged<TradeSymbol>? onOpenBrokerChart,
+}) async {
+  await showPreviewPanel<void>(context, 'cTrader', Builder(builder:(panel) =>
+    cTrader == null ? const _PreviewCTraderAccountRows()
+      : ListenableBuilder(listenable: cTrader, builder: (_, __) =>
+          _PreviewCTraderAccountRows(connection: cTrader,
+            onOpenChart: onOpenBrokerChart == null ? null : (symbol) {
+              Navigator.pop(panel);
+              onOpenBrokerChart(symbol);
+            }))), fitContent: true);
+}
+
 class _PreviewCTraderAccountRows extends StatelessWidget {
-  const _PreviewCTraderAccountRows({this.connection});
+  const _PreviewCTraderAccountRows({this.connection, this.onOpenChart});
   final Preview34CTrader? connection;
+  final ValueChanged<TradeSymbol>? onOpenChart;
 
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final client = connection;
     final phase = client?.phase ?? Preview34CTraderPhase.unavailable;
-    final title = switch (phase) {
+    final title = client?.revoking == true ? l('جارٍ إلغاء الجلسة', 'Retiring session')
+        : client?.revokeFailed == true ? l('القراءة موقوفة محليًا', 'Reads paused locally')
+        : client?.sessionExpired == true ? l('انتهت الجلسة', 'Session expired')
+        : switch (phase) {
       Preview34CTraderPhase.unavailable => l('غير متصل', 'Disconnected'),
       Preview34CTraderPhase.disconnected => l('غير متصل', 'Disconnected'),
       Preview34CTraderPhase.checking => l('جارٍ التحقق', 'Verifying'),
@@ -277,7 +312,11 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
                 phase == Preview34CTraderPhase.rejected))
           PreviewRow(
             key: const ValueKey('preview34-ctrader-connect'),
-            title: l('ربط للقراءة فقط', 'Connect read-only'),
+            title: client.sessionExpired || phase == Preview34CTraderPhase.rejected
+                ? l('إعادة ربط حساب cTrader', 'Reconnect cTrader account')
+                : l('ربط حساب cTrader', 'Connect cTrader account'),
+            subtitle: l('قراءة فقط؛ التطبيق يفتح المسار الرسمي عند اجتياز التحقق.',
+                'Read-only; opens the official flow after verification.'),
             onTap: () => unawaited(client.connect()),
           ),
         if (client != null &&
@@ -293,10 +332,13 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
           for (final (index, account) in client.accountOptions.indexed)
             PreviewRow(
               key: ValueKey('preview34-ctrader-account-$index'),
-              title: l('حساب ${index + 1}', 'Account ${index + 1}'),
-              subtitle: account.live
-                  ? l('حقيقي · قراءة فقط', 'Live · Read-only')
+              title: l('حساب ${index + 1} · •${account.accountSuffix}',
+                  'Account ${index + 1} · •${account.accountSuffix}'),
+              subtitle: [
+                account.live ? l('حقيقي · قراءة فقط', 'Live · Read-only')
                   : l('تجريبي · قراءة فقط', 'Demo · Read-only'),
+                if (account.broker.isNotEmpty) account.broker,
+              ].join(' · '),
               trailing: client.selectedIndex == index
                   ? PreviewGlyph(
                       Icons.check,
@@ -305,13 +347,55 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
                   : null,
               onTap: () => client.selectAccount(index),
             ),
+        if (client != null && client.hasAuthoritativeBrokerCatalog &&
+            phase == Preview34CTraderPhase.ready) ...[
+          PreviewSectionLabel(l('مزامنة السوق', 'Market sync')),
+          PreviewRow(
+            key: const ValueKey('preview34-ctrader-sync-status'),
+            title: switch (client.sync) {
+              PreviewCTraderSync.idle => l('في الانتظار', 'Not synced'),
+              PreviewCTraderSync.checking => l('جارٍ التحقق وجلب البيانات', 'Checking and fetching data'),
+              PreviewCTraderSync.catalogReady => l('تزامنت الرموز فقط', 'Catalog synced; history unavailable'),
+              PreviewCTraderSync.historyReady => l('تم التحقق من الرموز وعينة التاريخ', 'Catalog and history sample verified'),
+              PreviewCTraderSync.failed => l('تعذرت المزامنة', 'Sync could not be verified'),
+            },
+            subtitle: client.catalogCount == 0 ? null : l(
+              '${client.catalogCount} رمزًا · ${client.sampleCandles} شمعة مغلقة',
+              '${client.catalogCount} symbols · ${client.sampleCandles} closed candles'),
+          ),
+          if (client.snapshot case final quote?)
+            PreviewRow(
+              key: const ValueKey('preview34-ctrader-snapshot'),
+              title: l('لقطة سعر حديثة', 'Fresh price snapshot'),
+              subtitle: 'BID ${quote.bid} · ASK ${quote.ask} · SPREAD ${quote.spread}',
+            ),
+          if (client.canRead && client.sync != PreviewCTraderSync.checking)
+            PreviewRow(key: const ValueKey('preview34-ctrader-update'),
+              title: l('تحديث بيانات cTrader', 'Refresh cTrader data'),
+              onTap: () => unawaited(client.syncSelectedAccount())),
+          if (client.syncedSymbol case final symbol? when client.canRead && onOpenChart != null)
+            PreviewRow(
+              key: const ValueKey('preview34-ctrader-open-chart'),
+              title: l('فتح شارت الوسيط', 'Open broker chart'),
+              subtitle: symbol.code,
+              onTap: () => onOpenChart!(symbol),
+            ),
+          if (client.canRevoke)
+            PreviewRow(key: const ValueKey('preview34-ctrader-revoke'),
+              title: client.revokeFailed ? l('إعادة محاولة إلغاء الجلسة', 'Retry session retirement')
+                  : l('إلغاء جلسة الربط على الخادم', 'Retire linked session on server'),
+              subtitle: l('يفصل جلسة TradeLab ولا يغيّر إعدادات حساب cTrader.',
+                'Ends this TradeLab session without changing cTrader account settings.'),
+              onTap: () => unawaited(client.revokeSelectedSession())),
+        ],
         if (client != null &&
             phase != Preview34CTraderPhase.unavailable &&
             phase != Preview34CTraderPhase.disconnected &&
             phase != Preview34CTraderPhase.rejected)
           PreviewRow(
-            title: l('قطع الاتصال', 'Disconnect'),
-            onTap: client.disconnect,
+            key: const ValueKey('preview34-ctrader-disconnect'),
+            title: l('قطع الاتصال محليًا', 'Disconnect on this device'),
+            onTap: client.revoking ? null : client.disconnect,
           ),
       ],
     );

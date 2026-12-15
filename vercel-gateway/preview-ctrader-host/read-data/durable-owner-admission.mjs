@@ -5,7 +5,7 @@ import {composeOwnerForegroundRuntime} from './owner-foreground-runtime.mjs';
 import {createDurableOwnerDelivery,createOwnerHandoff,createRedisOwnerHandoffStore} from './owner-data-handoff.mjs';
 
 import {createOwnerDataCallback,createOwnerDataCallbackResponse} from './owner-data-callback.mjs';
-import {createOwnerDataRedeem,createOwnerDataSymbols} from './owner-data-http.mjs';
+import {createOwnerDataRedeem,createOwnerDataSymbols,createOwnerMobileSessionHttp} from './owner-data-http.mjs';
 import {createOwnerDataStart} from './owner-data-start.mjs';
 import {createOwnerDataInvitations,createRedisOwnerInvitationStore} from './owner-data-invitation.mjs';
 
@@ -112,6 +112,13 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
       if((await activeMobileSession(token,signal))?.lease!==current.lease)return null;
       return rows;
     },
+    async readMobileSnapshot(token,symbol,signal){
+      const before=await activeMobileSession(token,signal);
+      if(!before||typeof market.firstFreshQuote!=='function')return null;
+      const quote=await market.firstFreshQuote(before.lease,symbol,signal,{withFreshness:true});
+      const after=await activeMobileSession(token,signal);
+      return after?.lease===before.lease&&after.account===before.account?quote:null;
+    },
     async authorizeMobileSession(token,signal){return !!await activeMobileSession(token,signal);},
     async verifyMobileBinding(token,signal,account){
       const current=await session(token,signal);
@@ -186,6 +193,8 @@ export function composeDurableVercelOwnerData({enabled=false,market,expectedOrig
     verifyMobileBinding:admission.verifyMobileBinding,findOwnerBinding:admission.findOwnerBinding,now:options.now}),
     completeOwnerGrant:admission.completeOwnerGrant,revokeMobileSession:admission.revokeMobileSession,
     retireOwnerBinding:admission.retireOwnerBinding,
+    ...createOwnerMobileSessionHttp({active:admission.activeMobileSession,
+      revoke:admission.revokeMobileSession,snapshot:admission.readMobileSnapshot,now:options.now}),
     ...(delivery?{delivery, redeemRequest:createOwnerDataRedeem({enabled:true,delivery,
       authorizeSession:admission.activeMobileSession,now:options.now}),
       symbolsRequest:createOwnerDataSymbols({enabled:true,readSymbols:admission.readMobileSymbols})}:{})};

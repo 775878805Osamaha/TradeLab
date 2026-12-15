@@ -1,4 +1,5 @@
 import 'preview_ctrader_foreground.dart';
+import 'preview_ctrader_pending_return.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -29,7 +30,8 @@ enum Preview34CTraderPhase {
   rejected,
 }
 
-typedef Preview34CTraderAccount = ({String broker, bool live});
+typedef Preview34CTraderAccount = ({String broker, bool live, String accountSuffix});
+enum PreviewCTraderSync { idle, checking, catalogReady, historyReady, failed }
 
 const _prefix = '/auth/ctrader/preview34';
 const _returnPath = '/tradelab-preview34/ctrader-return';
@@ -75,6 +77,9 @@ bool _validBrokerLabel(Object? value) =>
 
 const _ownerSymbolsRoute = '/v1/owner-read/symbols';
 const _ownerHistoryRoute = '/v1/owner-read/history';
+const _ownerSessionRoute = '/v1/owner-read/session';
+const _ownerSnapshotRoute = '/v1/owner-read/snapshot';
+const _ownerRevokeRoute = '$_ownerSessionRoute/revoke';
 const _ownerRedeemRoute = '$_prefix/data-redeem';
 const _ownerStartRoute = '$_prefix/data-start';
 final _ownerOpaque = RegExp(r'^[A-Za-z0-9_-]{43}$');
@@ -118,8 +123,14 @@ final class _PinnedPreviewMarketClient extends http.BaseClient {
                 (request.method == 'GET' &&
                         url.path == _ownerSymbolsRoute &&
                         (!url.hasQuery || url.query == 'taxonomy=1') ||
+                    request.method == 'GET' &&
+                        url.path == _ownerSessionRoute && !url.hasQuery ||
+                    request.method == 'GET' &&
+                        url.path == _ownerSnapshotRoute &&
+                        url.queryParametersAll.length == 1 &&
+                        url.queryParametersAll['symbol']?.length == 1 ||
                     request.method == 'POST' &&
-                        url.path == _ownerRedeemRoute &&
+                        const {_ownerRedeemRoute, _ownerRevokeRoute}.contains(url.path) &&
                         !url.hasQuery) ||
             !ownerData &&
                 request.method == 'GET' &&
@@ -176,12 +187,16 @@ final class Preview34CTrader extends ChangeNotifier {
     http.Client? client,
     DateTime Function()? clock,
     bool ownerData = false,
+    bool autoSync = false,
     PreviewOwnerChartCache? chartCache,
+    PreviewCTraderPendingReturnStore? pendingReturnStore,
   })  : _origin = ownerData && dedicatedOrigin != _ownerQuoteOrigin
             ? null
             : _dedicatedOrigin(dedicatedOrigin),
         _ownerData = ownerData && dedicatedOrigin == _ownerQuoteOrigin,
         _chartCache = chartCache,
+        _autoSync = autoSync,
+        _pendingStore = pendingReturnStore,
         _verifiedLink = verifiedAppLink,
         _launch = launch,
         _clock = clock ?? DateTime.now {
@@ -197,6 +212,9 @@ final class Preview34CTrader extends ChangeNotifier {
     );
     _market = MarketApi(client: _client, gateway: origin.origin);
     _phase = Preview34CTraderPhase.disconnected;
+    if (_ownerData && _pendingStore != null) {
+      _pendingRestore = _restorePendingReturn();
+    }
   }
 
   factory Preview34CTrader.forBuild() {
@@ -204,6 +222,8 @@ final class Preview34CTrader extends ChangeNotifier {
     final state = Preview34CTrader(
       dedicatedOrigin: origin,
       chartCache: PreviewOwnerChartCache.shared,
+      autoSync: true,
+      pendingReturnStore: const SecurePreviewCTraderPendingReturnStore(),
       ownerData: const bool.fromEnvironment(
         'TRADELAB_PREVIEW_CTRADER_OWNER_DATA',
       ),
@@ -213,10 +233,19 @@ final class Preview34CTrader extends ChangeNotifier {
       launch: (url) => launchUrl(url, mode: LaunchMode.externalApplication),
     );
     if (state._origin != null) {
-      state._links = AppLinks().uriLinkStream.listen(
-            (link) => unawaited(state.acceptReturn(link)),
-            onError: (Object _) {}, // The pending challenge can safely expire.
-          );
+      final links = AppLinks();
+      state._links = links.uriLinkStream.listen(
+        (link) => unawaited(state.acceptReturn(link)),
+        onError: (Object _) {},
+      );
+      unawaited(() async {
+        try {
+          final first = await links.getInitialLink();
+          if (first != null) await state.acceptReturn(first);
+        } on Object {
+          // The warm link stream and local expiry still apply.
+        }
+      }());
     }
     return state;
   }
@@ -224,6 +253,10 @@ final class Preview34CTrader extends ChangeNotifier {
   final Uri? _origin;
   final bool _ownerData;
   final PreviewOwnerChartCache? _chartCache;
+  final bool _autoSync;
+  final PreviewCTraderPendingReturnStore? _pendingStore;
+  Future<void> _pendingIo = Future<void>.value();
+  Future<void>? _pendingRestore;
   final Future<bool> Function(String host) _verifiedLink;
   final Future<bool> Function(Uri url) _launch;
   final DateTime Function() _clock;
@@ -236,16 +269,40 @@ final class Preview34CTrader extends ChangeNotifier {
   String? _verifier, _token, _ownerChallenge;
   bool _ownerInvitationOpened = false;
   DateTime? _flowUntil, _leaseUntil;
+  int? _serverUntilMs;
+  bool _expired = false, _revoking = false, _revokeFailed = false;
+  PreviewCTraderSync _sync = PreviewCTraderSync.idle;
+  int _catalogCount = 0, _sampleCandles = 0, _syncRevision = 0;
+  TradeSymbol? _syncedSymbol;
+  PreviewBidAsk? _snapshot;
+  Timer? _snapshotExpiry;
+  int? _snapshotUntilMs;
   List<CTraderAccount> _accounts = const [];
   int? _selected;
   var _phase = Preview34CTraderPhase.unavailable;
 
   Preview34CTraderPhase get phase => _phase;
+  PreviewCTraderSync get sync => _sync;
+  int get catalogCount => _catalogCount;
+  int get sampleCandles => _sampleCandles;
+  TradeSymbol? get syncedSymbol => _syncedSymbol;
+  PreviewBidAsk? get snapshot {
+    final value = _snapshot;
+    final until = _snapshotUntilMs;
+    return canRead && value != null && until != null &&
+        _clock().millisecondsSinceEpoch < until ? value : null;
+  }
+  bool get sessionExpired => _expired;
+  bool get revoking => _revoking;
+  bool get revokeFailed => _revokeFailed;
+  bool get canRevoke => !_closed && _ownerData && !_revoking &&
+      _token != null && (_leaseUntil?.isAfter(_clock()) ?? false);
   List<Preview34CTraderAccount> get accountOptions => List.unmodifiable([
         for (final account in _accounts)
           (
             broker: String.fromCharCodes(account.broker.runes.take(70)),
             live: account.isLive,
+            accountSuffix: account.id.substring(max(0, account.id.length - 4)),
           ),
       ]);
   String? get ownerChallenge => _ownerInvitationOpened ? null : _ownerChallenge;
@@ -254,6 +311,8 @@ final class Preview34CTrader extends ChangeNotifier {
   bool get hasAuthoritativeBrokerCatalog => _ownerData;
   bool get canRead =>
       !_closed &&
+      !_revoking &&
+      !_revokeFailed &&
       phase == Preview34CTraderPhase.ready &&
       _selected != null &&
       _token != null &&
@@ -295,13 +354,78 @@ final class Preview34CTrader extends ChangeNotifier {
 
   bool _current(int stamp) => !_closed && stamp == _generation;
 
-  void _clear() {
+  Future<T> _serializePending<T>(Future<T> Function() call) {
+    final operation = _pendingIo.then((_) => call());
+    _pendingIo = operation.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return operation;
+  }
+
+  Future<void> _restorePendingReturn() async {
+    final store = _pendingStore!;
+    final stamp = _generation;
+    try {
+      await _serializePending(() async {
+        final text = await store.read();
+        if (!_current(stamp) || phase != Preview34CTraderPhase.disconnected || text == null) return;
+        final value = text.length <= 512 ? jsonDecode(text) : null;
+        final now = _clock().millisecondsSinceEpoch;
+        if (value is! Map || value.length != 4 || value['origin'] != _ownerQuoteOrigin ||
+            value['verifier'] is! String || !_ownerOpaque.hasMatch(value['verifier'] as String) ||
+            value['issuedUtcMs'] is! int || value['expiresUtcMs'] is! int) {
+          await store.clear();
+          return;
+        }
+        final issued = value['issuedUtcMs'] as int, expires = value['expiresUtcMs'] as int;
+        if (issued > now || expires <= now || expires <= issued || expires-issued > 600000) {
+          await store.clear();
+          return;
+        }
+        _verifier = value['verifier'] as String;
+        _ownerInvitationOpened = true;
+        _flowUntil = DateTime.fromMillisecondsSinceEpoch(expires,isUtc:true);
+        _timer = Timer(Duration(milliseconds:expires-now), () => _reject(stamp));
+        _status(Preview34CTraderPhase.authorizing);
+      });
+    } on Object {
+      if (!_current(stamp)) return;
+      // Corrupt or inaccessible storage cannot establish return authority.
+      await _serializePending(store.clear).catchError((Object _) {});
+    }
+  }
+
+  Future<bool> _persistPendingReturn(int stamp) async {
+    final store = _pendingStore;
+    if (!_ownerData || store == null) return _current(stamp);
+    final verifier = _verifier, expires = _flowUntil?.millisecondsSinceEpoch;
+    return _serializePending(() async {
+      final issued = _clock().millisecondsSinceEpoch;
+      if (!_current(stamp) || verifier == null || expires == null || expires <= issued ||
+          expires - issued > 600000 || !_ownerInvitationOpened) return false;
+      await store.write(jsonEncode({
+        'origin': _ownerQuoteOrigin, 'verifier': verifier,
+        'issuedUtcMs': issued, 'expiresUtcMs': expires,
+      }));
+      return _current(stamp) && (_flowUntil?.isAfter(_clock()) ?? false);
+    });
+  }
+
+  void _clear({bool retirePending = true}) {
     _generation++;
+    final store = _pendingStore;
+    if (retirePending && _ownerData && store != null) {
+      unawaited(_serializePending(store.clear).catchError((Object _) {}));
+    }
     _timer?.cancel();
     _timer = null;
     _verifier = _token = _ownerChallenge = null;
     _ownerInvitationOpened = false;
     _flowUntil = _leaseUntil = null;
+    _serverUntilMs = null;
+    _expired = _revoking = _revokeFailed = false;
+    _sync = PreviewCTraderSync.idle;
+    _catalogCount = _sampleCandles = 0;
+    _syncedSymbol = null;
+    _dropSnapshot();
     _accounts = const [];
     _selected = null;
     if (_origin != null) _market.forgetCTraderSymbols();
@@ -312,6 +436,48 @@ final class Preview34CTrader extends ChangeNotifier {
     _clear();
     _phase = Preview34CTraderPhase.disconnected;
     notifyListeners();
+  }
+
+  void _expireSession() {
+    if (_closed || _origin == null) return;
+    _clear();
+    _expired = true;
+    _status(Preview34CTraderPhase.disconnected);
+  }
+
+  /// Retires only the installed app's own binding. A local disconnect is
+  /// distinct from an acknowledged server retirement.
+  Future<bool> revokeSelectedSession() async {
+    if (!canRevoke) return false;
+    final token = _token!;
+    final stamp = ++_generation;
+    _revoking = true;
+    _revokeFailed = false;
+    _sync = PreviewCTraderSync.idle;
+    _catalogCount = _sampleCandles = 0;
+    _syncedSymbol = null;
+    _dropSnapshot();
+    notifyListeners();
+    if (!_current(stamp)) return false;
+    var retired = false;
+    try {
+      final res = await _client.post(_route(_ownerRevokeRoute), headers: {
+        'Authorization': 'Bearer $token', 'Content-Type': 'application/json',
+      }, body: '{}').timeout(const Duration(seconds: 10));
+      retired = res.statusCode == 204 && res.bodyBytes.isEmpty;
+    } on Object {
+      // Transport failure is not a receipt of remote revocation.
+    }
+    if (!_current(stamp)) return false;
+    if (retired) {
+      disconnect();
+    } else {
+      _revoking = false;
+      // Retain the credential only for an explicit retry, never for reads.
+      _revokeFailed = true;
+      notifyListeners();
+    }
+    return retired;
   }
 
   void _reject(int stamp) {
@@ -336,6 +502,8 @@ final class Preview34CTrader extends ChangeNotifier {
   }
 
   Future<void> connect() async {
+    final restore = _pendingRestore;
+    if (restore != null) await restore;
     final origin = _origin;
     if (_closed ||
         origin == null ||
@@ -434,6 +602,8 @@ final class Preview34CTrader extends ChangeNotifier {
     try {
       if (await _verifiedLink(origin.host) &&
           _current(stamp) &&
+          await _persistPendingReturn(stamp) &&
+          _current(stamp) &&
           await _launch(url)) {
         return _current(stamp);
       }
@@ -445,6 +615,8 @@ final class Preview34CTrader extends ChangeNotifier {
   }
 
   Future<void> acceptReturn(Uri link) async {
+    final restore = _pendingRestore;
+    if (restore != null) await restore;
     final verifier = _verifier;
     final stamp = _generation;
     if (_closed ||
@@ -483,6 +655,20 @@ final class Preview34CTrader extends ChangeNotifier {
     if (!_current(stamp)) return; // A listener may disconnect synchronously.
     try {
       if (!await _verifiedLink(_origin.host) || !_current(stamp)) {
+        _reject(stamp);
+        return;
+      }
+      final store = _pendingStore;
+      if (_ownerData && store != null) {
+        // Consume the device's proof before asking the server to redeem.
+        // No HTTP is allowed after a failed secure-storage retirement.
+        if (!await _serializePending(() async {
+          if (!_current(stamp)) return false;
+          await store.clear();
+          return _current(stamp);
+        })) return;
+      }
+      if (!(_flowUntil?.isAfter(_clock()) ?? false)) {
         _reject(stamp);
         return;
       }
@@ -529,6 +715,7 @@ final class Preview34CTrader extends ChangeNotifier {
         }
         final remaining = Duration(milliseconds: expires - millis);
         if (remaining < duration) duration = remaining;
+        _serverUntilMs = expires;
         accounts = [CTraderAccount(id, '', false)];
       } else {
         accounts = await _market.accounts(token);
@@ -542,7 +729,7 @@ final class Preview34CTrader extends ChangeNotifier {
       }
       _timer?.cancel();
       _leaseUntil = _clock().add(duration);
-      _timer = Timer(duration, disconnect);
+      _timer = Timer(duration, _expireSession);
       _token = token;
       _accounts = List.unmodifiable(accounts);
       _flowUntil = null;
@@ -555,7 +742,7 @@ final class Preview34CTrader extends ChangeNotifier {
 
   void selectAccount(int index) {
     if (_closed ||
-        _token == null ||
+        _token == null || _revoking || _revokeFailed ||
         !(_leaseUntil?.isAfter(_clock()) ?? false) ||
         index < 0 ||
         index >= _accounts.length ||
@@ -564,7 +751,101 @@ final class Preview34CTrader extends ChangeNotifier {
     }
     _generation++;
     _selected = index;
+    _sync = PreviewCTraderSync.idle;
+    _catalogCount = _sampleCandles = 0;
+    _syncedSymbol = null;
+    _dropSnapshot();
     _status(Preview34CTraderPhase.ready);
+    if (_autoSync && _ownerData) unawaited(syncSelectedAccount());
+  }
+
+  /// Fetch one bounded history page, never a full-market fan-out on sign-in.
+  /// Live quotes remain a foreground chart subscription, not this status.
+  Future<void> syncSelectedAccount() async {
+    if (!_ownerData || !canRead || _sync == PreviewCTraderSync.checking) return;
+    final stamp = _generation, revision = ++_syncRevision;
+    final account = _accounts[_selected!].id;
+    final token = _token!;
+    bool current() => _current(stamp) && revision == _syncRevision && canRead;
+    _sync = PreviewCTraderSync.checking;
+    _catalogCount = _sampleCandles = 0;
+    _syncedSymbol = null;
+    _dropSnapshot();
+    notifyListeners();
+    if (!current()) return;
+    try {
+      final ack = await _client.get(_route(_ownerSessionRoute), headers: {
+        'Authorization': 'Bearer $token', 'Accept': 'application/json',
+      }).timeout(const Duration(seconds: 6));
+      if (!current()) return;
+      if (ack.statusCode != 200 || ack.bodyBytes.length > 1024) {
+        throw const FormatException('Broker session is not verified');
+      }
+      final session = jsonDecode(ack.body);
+      if (session is! Map || session.length != 4 || session['accountId'] != account ||
+          session['permission'] != 'read_only' || session['demo'] != true ||
+          session['expiresUtcMs'] != _serverUntilMs) {
+        throw const FormatException('Broker session changed');
+      }
+      final markets = await supportedMarkets();
+      if (!current()) return;
+      if (markets.isEmpty) throw const FormatException('No broker catalog');
+      _catalogCount = markets.length;
+      final symbol = markets.first;
+      _syncedSymbol = symbol;
+      // One optional serverless snapshot. A real stream is still a separate
+      // foreground subscription and a snapshot cannot fabricate price bars.
+      unawaited(_syncSnapshot(stamp, revision, symbol));
+      try {
+        final fixture = await load(symbol, '5m');
+        if (!current()) return;
+        _sampleCandles = fixture.candles.length;
+        _sync = PreviewCTraderSync.historyReady;
+      } on Object {
+        if (!current()) return;
+        _sync = PreviewCTraderSync.catalogReady;
+      }
+    } on Object {
+      if (!current()) return;
+      _sync = PreviewCTraderSync.failed;
+    }
+    notifyListeners();
+  }
+
+  void _dropSnapshot() {
+    _snapshotExpiry?.cancel();
+    _snapshotExpiry = null;
+    _snapshotUntilMs = null;
+    _snapshot = null;
+  }
+
+  Future<void> _syncSnapshot(int stamp, int revision, TradeSymbol symbol) async {
+    bool current() => _current(stamp) && _syncRevision == revision && canRead;
+    try {
+      final id = (await brokerSymbolCatalog())[symbol.code];
+      if (id == null || !current()) return;
+      final res = await _client.get(_route(_ownerSnapshotRoute)
+        .replace(queryParameters:{'symbol':'$id'}), headers:{
+          'Authorization':'Bearer ${_token!}', 'Accept':'application/json',
+        }).timeout(const Duration(seconds:9));
+      if (!current() || res.statusCode != 200 || res.bodyBytes.length > 1024) return;
+      final now = _clock().millisecondsSinceEpoch, data = jsonDecode(res.body);
+      final expires = data is Map<String,dynamic> ? data['expiresUtcMs'] : null;
+      final quote = PreviewBidAsk.decode(res.body,id,now);
+      if (quote == null || quote.utcMs > now || quote.utcMs <= now-2000 ||
+          expires is! int || expires <= now || expires > quote.utcMs+2000) return;
+      _dropSnapshot();
+      _snapshot = quote;
+      _snapshotUntilMs = expires;
+      _snapshotExpiry = Timer(Duration(milliseconds:expires-now), () {
+        if (!current() || !identical(_snapshot, quote)) return;
+        _dropSnapshot();
+        notifyListeners();
+      });
+      notifyListeners();
+    } on Object {
+      // Catalog/history success does not promise a fresh market snapshot.
+    }
   }
 
   static const _indexDescriptors = [
@@ -1008,7 +1289,9 @@ final class Preview34CTrader extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
-    _clear();
+    // Explicit disconnect retires persisted proof; losing an app process
+    // while the official browser is open must not strand its one return.
+    _clear(retirePending: false);
     unawaited(_links?.cancel());
     if (_origin != null) _market.close();
     super.dispose();

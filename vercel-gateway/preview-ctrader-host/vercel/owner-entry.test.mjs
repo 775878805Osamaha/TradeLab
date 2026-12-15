@@ -83,7 +83,7 @@ test('exact original host and path, preserved state and cookie, unchanged certif
       return new Response(null,{status:303,headers:{'Set-Cookie':'fixture=; Secure; HttpOnly','Location':'https://'+host+'/tradelab-preview34/ctrader-return#data_ticket=fixture'}});
     };
     const runtime=Object.fromEntries(['startRequest','callbackRequest','redeemRequest','symbolsRequest',
-      'ticketRequest','historyRequest'].map(name=>[name,observe]));
+      'ticketRequest','historyRequest','sessionRequest','sessionRevokeRequest','snapshotRequest'].map(name=>[name,observe]));
     await witness(createOwnerDeploymentHandler({env,loadRuntime:()=>runtime}),async get=>{
       for(const path of ['/api/readonly?__tl=callback','/v1/owner-read/retire','/v1/owner-read/quotes',
         '/auth/ctrader/preview34/x/../callback?state=fixture','/auth/ctrader/preview34/callback/']){

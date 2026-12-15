@@ -1,5 +1,5 @@
 // Executed only on the exact dedicated deployment. Server-side operator
-// issuance/revocation is not addressable from this HTTP runtime.
+// actions are not addressable here; only a paired app may retire its own session.
 import {createReadOnlyCTraderData} from '../read-data/broker-data.mjs';
 import {createRedisVaultStore} from '../read-data/read-lease.mjs';
 import {createOwnerDataInvitations,createRedisOwnerInvitationStore} from '../read-data/owner-data-invitation.mjs';

@@ -90,7 +90,7 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
     stream(session,{symbol,assertOwner,deliver,signal}){
       return runDemoSpotStream({vault,channel:demoChannel,session,symbol,assertOwner,deliver,signal,now});
     },
-    firstFreshQuote(session,symbol,signal){
+    firstFreshQuote(session,symbol,signal,{withFreshness=false}={}){
       if(!pos(symbol))reject('invalid_symbol');
       return invoke(session,signal,async(account,access)=>{
         signal?.throwIfAborted();
@@ -115,7 +115,7 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
             function publish(candidate){
               const current=now();
               if(candidate&&candidate.quote.timestamp<=current&&current-candidate.oldestSideUtcMs<=freshnessMs)
-                done(null,candidate.quote);
+                done(null,withFreshness?candidate:candidate.quote);
             }
             Promise.resolve().then(()=>{
               if(settled)return null;

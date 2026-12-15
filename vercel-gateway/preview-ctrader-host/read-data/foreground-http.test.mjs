@@ -58,7 +58,7 @@ test('wrong origin, query override, stale lease and a page in flight during revo
 test('owner function dispatch is disabled by default; no alias, operator or certificate route',async()=>{
   const expectHandled=req=>new Response(req.url,{status:200});
   const runtime=Object.fromEntries(['startRequest','callbackRequest','redeemRequest','symbolsRequest',
-    'ticketRequest','historyRequest'].map(x=>[x,expectHandled]));
+    'ticketRequest','historyRequest','sessionRequest','sessionRevokeRequest','snapshotRequest'].map(x=>[x,expectHandled]));
   assert.throws(()=>createOwnerDataRouter({runtime:{},enabled:true}),/configuration/);
   assert.equal((await createOwnerDataRouter({runtime})(new Request(history+args))).status,404);
   const active=createOwnerDataRouter({runtime,enabled:true});

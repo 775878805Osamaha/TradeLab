@@ -1,0 +1,7 @@
+# Fixed-tick Renko projection (engine only)
+
+A bounded, causal calculation is implemented for the **classic fixed-box** mode over authenticated source tick observations selected by a future caller. It takes exact positive integer price ticks in source order, starts its grid at the first observed tick, continues at +1 box, and reverses at +2 boxes from the previous close in the opposite direction. Each brick retains its originating event ordinal and timestamp. A price gap can render several bricks on one event but does not create several market events, an intrabar path, or executable prices. No partial/projection brick is emitted.
+
+[TradingView’s Renko documentation](https://www.tradingview.com/support/solutions/43000502284-understanding-renko-charts/) distinguishes tick-accurate Renko from its chart-resolution close/OHLC construction. This implementation does not claim identical seed/grid, ATR, percent, close- or OHLC-based Renko, or pixel parity. For TradingView reference comparisons the pricing basis, seed, tick/lower-timeframe source, confirmation policy and venue must first be matched. No picker entry is enabled; the next integration is verified tick admission, variable event indexing, and a source-preserving display adapter. Broker/strategy execution must continue to use raw market events.
+
+The maximum projected brick count is capped before allocation. Invalid or over-budget input changes neither the stream anchor nor the last committed source marker. Run `flutter test test/fixed_tick_renko_test.dart`.

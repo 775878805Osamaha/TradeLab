@@ -10,6 +10,9 @@ const routes=new Map([
   ['/v1/owner-read/symbols',['symbolsRequest',new Set(['GET'])]],
   ['/v1/owner-read/ticket',['ticketRequest',new Set(['POST'])]],
   ['/v1/owner-read/history',['historyRequest',new Set(['GET'])]],
+  ['/v1/owner-read/session',['sessionRequest',new Set(['GET'])]],
+  ['/v1/owner-read/snapshot',['snapshotRequest',new Set(['GET'])]],
+  ['/v1/owner-read/session/revoke',['sessionRevokeRequest',new Set(['POST'])]],
 ]);
 export const ownerDataPaths=Object.freeze([...routes.keys()]);
 const reject=()=>new Response(null,{status:404,headers:{'Cache-Control':'no-store',

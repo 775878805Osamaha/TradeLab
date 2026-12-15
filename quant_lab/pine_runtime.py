@@ -893,7 +893,9 @@ class PineRuntime:
                             raise ValueError("live requested data supports raw fields only")
                         field,off=item.value if item.tag=="history" else (item.value,0)
                         val=raw_observation(feed,field=field,offset=off,chart_open=bar.time,asof=asof,
-                                            developing=preview,gaps=gaps,lower=not security)
+                                            developing=preview,gaps=gaps,lower=not security,
+                                            confirmed_fixed_bucket=(security and lookahead=="on" and off>0
+                                                and type(feed) is FixedTimeframeFeed and context[1]>nominal))
                         if not security:
                             typ="int" if field in {"bar_index","time","time_close"} else "float"
                             val=PineArray(typ,val,reference_type=ref_type)

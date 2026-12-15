@@ -1,0 +1,146 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_code_editor.dart';
+
+Finder key(String name) => find.byKey(ValueKey(name));
+const original = '// @version=6\n';
+final String sourceText = original +
+    List.generate(120, (i) => 'price_$i = close + $i').join('\n');
+
+Future<void> capture(WidgetTester tester, String file) async {
+  final folder = Platform.environment['TRADELAB_PINE_NAV_RENDER'];
+  if (folder == null) return;
+  final boundary =
+      tester.renderObject<RenderRepaintBoundary>(key('pine-nav-capture'));
+  await tester.runAsync(() async {
+    final image = await boundary.toImage();
+    try {
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+      File('$folder/$file.png').writeAsBytesSync(
+          bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+    } finally {
+      image.dispose();
+    }
+  });
+}
+
+void main() {
+  final fonts = Platform.environment['TRADELAB_PINE_NAV_FONT_DIR'];
+  if (fonts != null) {
+    setUpAll(() async {
+      for (final (family, name) in [
+        ('NotoSans-Regular', 'NotoSans-Regular'),
+        ('NotoSansArabic-Regular', 'NotoSansArabic-Regular'),
+        ('monospace', 'NotoSansMono-Regular'),
+      ]) {
+        final loader = FontLoader(family)
+          ..addFont(Future.value(ByteData.sublistView(
+            File('$fonts/$name.ttf').readAsBytesSync(),
+          )));
+        await loader.load();
+      }
+    });
+  }
+
+  Future<PineSourceController> mount(WidgetTester tester, String locale,
+      Brightness brightness) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 252);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final source = PineSourceController(text: sourceText);
+    addTearDown(source.dispose);
+    final theme = preview34Theme(brightness);
+    await tester.pumpWidget(RepaintBoundary(
+      key: const Key('pine-nav-capture'),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        locale: Locale(locale),
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        theme: fonts == null ? theme : theme.copyWith(
+          textTheme: theme.textTheme.apply(
+            fontFamily: 'NotoSans-Regular',
+            fontFamilyFallback: const ['NotoSansArabic-Regular'],
+          ),
+        ),
+        home: Scaffold(
+          body: PineCodeEditor(
+            controller: source,
+            compactForKeyboard: true,
+            localizePreviewTools: true,
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    return source;
+  }
+
+  for (final (locale, brightness) in [
+    ('en', Brightness.light), ('ar', Brightness.dark),
+  ]) {
+    final id = '$locale-${brightness.name}';
+    testWidgets('compact search leaves buffer visible until Replace: $id',
+        (tester) async {
+      final source = await mount(tester, locale, brightness);
+      await tester.tap(find.byTooltip(
+          locale == 'ar' ? 'بحث واستبدال' : 'Find and replace'));
+      await tester.pumpAndSettle();
+      await tester.enterText(key('pine-find'), 'close');
+      await tester.pumpAndSettle();
+      final viewport = key('pine-code-horizontal');
+      final height = tester.getSize(viewport).height;
+      debugPrint('$id compact Find code viewport: $height dp');
+      await capture(tester, '$id-find');
+      expect(key('pine-replacement'), findsNothing);
+      await tester.tap(key('pine-replace-disclosure'));
+      await tester.pumpAndSettle();
+      expect(key('pine-replacement'), findsOneWidget);
+      expect(tester.getSize(viewport).height, lessThan(height - 35));
+      await tester.enterText(key('pine-replacement'), 'open');
+      await tester.tap(find.text(locale == 'ar' ? 'استبدال' : 'Replace'));
+      await tester.pumpAndSettle();
+      expect(source.text, contains('price_0 = open + 0'));
+      await tester.tap(key('pine-replace-disclosure'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(key('pine-find')).controller!.text, 'close');
+      expect(tester.getSize(viewport).height, height);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('go to line validates range and scrolls code without edits: $id',
+        (tester) async {
+      final source = await mount(tester, locale, brightness);
+      final before = source.selection;
+      expect(key('pine-go-to-line'), findsOneWidget);
+      await tester.tap(key('pine-go-to-line'));
+      await tester.pumpAndSettle();
+      await tester.enterText(key('pine-line-number'), '1234');
+      await tester.tap(key('pine-confirm-line'));
+      await tester.pumpAndSettle();
+      expect(find.text(locale == 'ar'
+          ? 'رقم سطر خارج النطاق' : 'Line number out of range'), findsOneWidget);
+      expect(source.selection, before);
+      await tester.enterText(key('pine-line-number'), locale == 'ar' ? '٨٨' : '88');
+      await tester.pumpAndSettle();
+      await capture(tester, '$id-go-to-line');
+      await tester.testTextInput.receiveAction(TextInputAction.go);
+      await tester.pumpAndSettle();
+      expect(source.selection.extentOffset, source.offsetForLocation(88, 1));
+      expect(key('pine-line-number'), findsNothing);
+      final field = tester.widget<TextField>(key('pine-code-field'));
+      expect(field.scrollController!.offset, greaterThan(1000));
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(source.text, sourceText);
+      expect(tester.takeException(), isNull);
+    });
+  }
+}

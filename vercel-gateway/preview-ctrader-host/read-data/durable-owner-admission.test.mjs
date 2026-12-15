@@ -78,6 +78,11 @@ test('owner browser callback across runtimes establishes one DEMO grant and can 
     async assertSessionActive(id){assert.equal(id,'L'.repeat(43));},
     async revokeSession(){retired=true;},
     async symbols(id){assert.equal(id,'L'.repeat(43));return [{id:19,name:'Example.demo',secret:'never serialize'}];},
+    async firstFreshQuote(id,symbol,_signal,options){
+      assert.equal(id,'L'.repeat(43));assert.deepEqual(options,{withFreshness:true});
+      return {oldestSideUtcMs:now()-(symbol===19?750:2100),
+        quote:{provider:'ctrader',symbol,timestamp:now(),bid:2,ask:2.5,spread:.5,secret:'never serialize'}};
+    },
     stream(){assert.fail('unexpected stream');},
     details(){assert.fail('unexpected market metadata');},
   };
@@ -158,8 +163,35 @@ test('owner browser callback across runtimes establishes one DEMO grant and can 
   assert.equal(catalog.headers.get('cache-control'),'no-store');
   assert.deepEqual(await catalog.json(),{symbols:[{id:19,name:'Example.demo'}]});
   assert.equal(await second.retireOwnerSession({trusted:false}),false);
-  assert.equal(await second.retireOwnerSession({trusted:true}),true);
+  const sessionPath=origin+'/v1/owner-read/session';
+  const headers={authorization:'Bearer '+json.sessionToken};
+  const view=()=>new Request(sessionPath,{headers});
+  const revoke=(body='{}',extra={})=>new Request(sessionPath+'/revoke',{
+    method:'POST',headers:{...headers,'content-type':'application/json',...extra},body,
+  });
+  const health=await second.sessionRequest(view());
+  assert.equal(health.status,200);
+  assert.deepEqual(await health.json(),{accountId:'42',expiresUtcMs:180000,
+    permission:'read_only',demo:true});
+  assert.equal((await first.sessionRevokeRequest(revoke('{"accountId":"777"}'))).status,404);
+  assert.equal((await first.sessionRevokeRequest(revoke('{}',{cookie:'x=1'}))).status,404);
+  assert.equal((await first.sessionRevokeRequest(revoke('{}',{authorization:'Bearer rejected.fake.token'}))).status,404);
+  assert.equal((await second.sessionRequest(view())).status,200);
+  const price=(symbol,tail='')=>new Request(origin+'/v1/owner-read/snapshot?symbol='+symbol+tail,{headers});
+  assert.equal((await second.snapshotRequest(price(19,'&account=77'))).status,404);
+  assert.equal((await second.snapshotRequest(price(20))).status,404,'rejects the stale oldest price side');
+  const observed=await second.snapshotRequest(price(19));
+  assert.equal(observed.status,200);
+  assert.deepEqual(await observed.json(),{type:'quote',symbol:19,timestamp:now(),
+    bid:2,ask:2.5,spread:.5,gapUnverified:true,expiresUtcMs:now()+1250});
+
+  const ack=await first.sessionRevokeRequest(revoke());
+  assert.equal(ack.status,204);
+  assert.equal(ack.body,null);
   assert.equal(retired,true);
+  assert.equal((await second.sessionRequest(view())).status,404);
+  assert.equal((await second.snapshotRequest(price(19))).status,404);
+  assert.equal((await second.sessionRevokeRequest(revoke())).status,404);
   assert.equal((await first.symbolsRequest(symbols())).status,404);
   assert.equal(await first.retireOwnerSession({trusted:true}),false);
   assert.equal(composeOwnerDataBrowser().callbackRequest,undefined);

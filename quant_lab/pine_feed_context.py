@@ -106,7 +106,7 @@ class RequestObservation:
 
 
 def raw_observation(feed, *, field, offset, chart_open, asof, developing=None,
-                    gaps="off", lower=False):
+                    gaps="off", lower=False, confirmed_fixed_bucket=False):
     """Strict causal projection, using explicit observed close edges.
 
     For a higher/same timeframe, an active preview supplies offset zero,
@@ -131,9 +131,18 @@ def raw_observation(feed, *, field, offset, chart_open, asof, developing=None,
 
     if lower:
         return tuple(extract(i-offset) for i in range(bisect_left(opens,chart_open),end))
+    if developing is not None and gaps=="off" and end and developing.time < feed.samples[end-1].value.time_close:
+        raise ValueError("developing feed overlaps a sealed observation")
+    if confirmed_fixed_bucket:
+        # Positive lookahead offsets address the bucket's preceding sealed
+        # samples: never require a developing bar or inspect a future value.
+        bucket=chart_open//feed.interval_ms*feed.interval_ms
+        position=min(end,bisect_left(opens,bucket))
+        if gaps=="on" and (chart_open!=bucket or position==0 or
+                          opens[position-1]!=bucket-feed.interval_ms):
+            return None
+        return extract(position-offset)
     if developing is not None and gaps=="off":
-        if end and developing.time < feed.samples[end-1].value.time_close:
-            raise ValueError("developing feed overlaps a sealed observation")
         if not offset:
             return end if field=="bar_index" else getattr(developing,field)
         return extract(end-offset)

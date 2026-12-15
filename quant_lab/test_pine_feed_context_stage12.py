@@ -85,6 +85,31 @@ plot(request.security("EX:B", "2", high, gaps=barmerge.gaps_on), "confirm")
                          request_observation=RequestObservation(4*MIN)).plots),
                          {'active':999,'previous':20,'confirm':999})
 
+    def test_confirmed_htf_offset_matches_realtime_without_developing_bars(self):
+        body = """plot(request.security("EX:B","2",close[1],lookahead=barmerge.lookahead_on),"carry")
+plot(request.security("EX:B","2",close[1],gaps=barmerge.gaps_on,lookahead=barmerge.lookahead_on),"pulse")
+plot(request.security("EX:B","2",time_close[2],lookahead=barmerge.lookahead_on),"older")
+"""
+        contiguous = [bar(i, v, 2*MIN) for i,v in enumerate((20,30,40,999))]
+        sparse = [contiguous[i] for i in (0,2,3)]
+        for version in (5,6):
+            for data in (contiguous,sparse):
+                with self.subTest(version=version,sparse=len(data)==3):
+                    args=dict(chart_symbol='EX:A',chart_timeframe='1',feeds={('EX:B','2'):data})
+                    source=f'//@version={version}\nindicator("confirmed HTF")\n{body}'
+                    historical,live = PineRuntime(source,**args),PineRuntime(source,**args)
+                    ctx=RequestContext('realtime')
+                    expected=[historical.step(bar(i,10)).plots for i in range(6)]
+                    actual=[live.step(bar(i,10),mode='realtime',request_context=ctx,
+                                 request_observation=RequestObservation((i+1)*MIN)).plots
+                            for i in range(6)]
+                    self.assertEqual(actual,expected)
+                    self.assertEqual(dict(actual[2]),{'carry':20,'pulse':20,'older':None})
+                    self.assertEqual(dict(actual[4]),{'carry':20 if len(data)==3 else 30,
+                        'pulse':None if len(data)==3 else 30,
+                        'older':None if len(data)==3 else 2*MIN})
+                    self.assertNotIn(999,[pair[1] for row in actual for pair in row])
+
     def test_archived_gate_rejects_swapped_events_and_missing_bars(self):
         expected={(i, i+1):() for i in range(576)}
         expected[(1,2)]=(('FVG',),)*17+(('LIQUIDITY_SWEEP',),)*140

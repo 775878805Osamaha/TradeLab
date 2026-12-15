@@ -232,14 +232,18 @@ void main() {
     expect(ChartScaleSettings.decode('{"scaleMode":"broken"}').scaleMode, 'تلقائي');
   });
 
-  testWidgets('eight OHLC renderers draw distinct actual pixels in both axis directions', (tester) async {
+  testWidgets('ten OHLC renderers draw distinct actual pixels in both axis directions', (tester) async {
     final data = List.generate(80, (i) {
       final p = 100 + i * .5 + math.sin(i * .45) * 4;
       final close = p + (i.isEven ? 1.2 : -.8);
       return TradeCandle(p, math.max(p, close) + 2, math.min(p, close) - 1, close);
     });
     final kinds = ChartKind.values.where(ChartSeriesRenderer.handles).toList();
-    expect(kinds.length, 8);
+    const expected = {ChartKind.bars, ChartKind.hollowCandles, ChartKind.line,
+      ChartKind.markedLine, ChartKind.steppedLine, ChartKind.area,
+      ChartKind.hlcArea, ChartKind.baseline, ChartKind.columns, ChartKind.highLow};
+    expect(kinds.toSet(), expected);
+    expect(kinds, hasLength(expected.length));
     for (final inverted in [false, true]) {
       final pixels = <String>{};
       final scale = ChartPriceScale.visible(data, viewport, 300, 200,
@@ -267,7 +271,7 @@ void main() {
         expect(signature, isNotNull);
         pixels.add(signature!);
       }
-      expect(pixels.length, 8, reason: 'Do not route distinct chart types to one renderer.');
+      expect(pixels.length, expected.length, reason: 'Every admitted type has distinct pixels.');
     }
   });
 }
