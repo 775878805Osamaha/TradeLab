@@ -842,12 +842,17 @@ class PineRuntime:
                 self.remote_contexts[key]=(child,feed.calculated([]) if observed else IncrementalFixedFeed(feed.interval_ms))
             child,series=self.remote_contexts[key]
             cutoff=bar.time_close if live_lower_asof is None else live_lower_asof
-            # A fixed-grid lagged expression may execute only the previous
-            # requested buckets. Never evaluate the active bucket even on
-            # the chart close that also closes that bucket.
-            if (security and lookahead=="on" and offset and not observed and
+            # Do not evaluate the active higher bucket for a lagged
+            # request, even when it closes on the same chart close. An
+            # observed feed must use the selected prior candle's actual close.
+            if (security and lookahead=="on" and offset and
                     feed.interval_ms>(live_fixed_interval or nominal)):
-                cutoff=bar.time//feed.interval_ms*feed.interval_ms
+                if observed:
+                    cutoff=feed.confirmed_lookahead_cutoff(bar.time,offset)
+                    if cutoff is None:
+                        return series,offset
+                else:
+                    cutoff=bar.time//feed.interval_ms*feed.interval_ms
             if security and lookahead=="on" and feed.interval_ms>nominal and not offset:
                 cutoff=feed.diagnostic_cutoff(bar.time,cutoff) if observed else (bar.time//feed.interval_ms+1)*feed.interval_ms
             for i in range(child.count,len(feed.samples)):

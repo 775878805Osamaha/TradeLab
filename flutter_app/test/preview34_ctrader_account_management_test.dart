@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -16,12 +17,14 @@ import 'package:tradelab_flutter/engineering_preview/preview_ctrader_pending_ret
 
 class _PendingFixture implements PreviewCTraderPendingReturnStore {
   String? _value;
+  Future<void> Function()? onClear;
+  bool get hasPending => _value != null;
   @override
   Future<String?> read() async => _value;
   @override
   Future<void> write(String value) async { _value=value; }
   @override
-  Future<void> clear() async { _value=null; }
+  Future<void> clear() async { await onClear?.call(); _value=null; }
 }
 
 const _root = 'https://tradelab-ctrader-preview-ro.vercel.app';
@@ -48,6 +51,109 @@ Future<void> _capture(WidgetTester t, String name) async {
 }
 
 void main() {
+  for (final (lang, brightness) in const [
+    ('en', Brightness.light), ('ar', Brightness.dark),
+  ]) {
+    testWidgets('pending connection cancellation is honest and retryable ($lang)', (t) async {
+      t.view.physicalSize = const Size(360, 720);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      for (final (family, env) in const [
+        ('AccountArabic', 'TRADELAB_ACCOUNT_FONT_AR'),
+        ('AccountLatin', 'TRADELAB_ACCOUNT_FONT_EN'),
+      ]) {
+        final path = Platform.environment[env];
+        if (path != null) {
+          final font = FontLoader(family)..addFont(Future.value(
+            ByteData.sublistView(File(path).readAsBytesSync()),
+          ));
+          await font.load();
+        }
+      }
+      final requests = <String>[];
+      var launches = 0;
+      final store = _PendingFixture();
+      final broker = Preview34CTrader(
+        ownerData: true, ownerSelfService: true, pendingReturnStore: store,
+        dedicatedOrigin: _root, verifiedAppLink: (_) async => true,
+        clock: () => _now, launch: (_) async { launches++; return true; },
+        client: MockClient((request) async {
+          requests.add(request.url.path);
+          expect(request.url.path, '$_prefix/owner-connect/readiness');
+          return _json({
+            'enabled': true, 'protocol': 'tradelab.ctrader.owner-connect.v1',
+            'scope': 'accounts', 'ownerVerification': 'passkey_uv_required',
+            'demoOnly': true,
+          });
+        }),
+      );
+      addTearDown(broker.dispose);
+      final locale = Locale(lang);
+      await t.pumpWidget(RepaintBoundary(
+        key: const Key('account-evidence'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false, locale: locale,
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: ThemeData(brightness: brightness,
+            fontFamily: Platform.environment['TRADELAB_ACCOUNT_FONT_AR'] == null
+                ? null : lang == 'ar' ? 'AccountArabic' : 'AccountLatin',
+            fontFamilyFallback: const ['AccountArabic', 'AccountLatin']),
+          home: Scaffold(body: Preview34Settings(dark: brightness == Brightness.dark,
+            locale: locale, onDark: (_) {}, onLocale: (_) {}, cTrader: broker)),
+        ),
+      ));
+      Finder key(String value) => find.byKey(ValueKey(value));
+      Future<void> tap(String id, {bool settle=true}) async {
+        final wanted=key(id);
+        await t.ensureVisible(wanted);
+        await t.tap(wanted);
+        if (settle) {
+          await t.pumpAndSettle();
+        } else {
+          await t.pump();
+        }
+      }
+      await tap('preview34-ctrader-settings');
+      await tap('preview34-ctrader-connect');
+      expect(launches, 1);
+      expect(store.hasPending, isTrue);
+      expect(broker.phase, Preview34CTraderPhase.authorizing);
+      expect(key('preview34-ctrader-disconnect'), findsNothing);
+      final clearing = Completer<void>();
+      store.onClear = () => clearing.future;
+      await tap('preview34-ctrader-cancel-pending', settle: false);
+      expect(broker.phase, Preview34CTraderPhase.disconnected);
+      expect(broker.pendingCancellation, PreviewCTraderPendingCancellation.clearing);
+      expect(key('preview34-ctrader-connect'), findsNothing);
+      expect(find.text(lang == 'ar' ? 'جارٍ إلغاء محاولة الربط' : 'Canceling the link attempt'),
+          findsOneWidget);
+      final oldReturn = Uri.parse('$_root/tradelab-preview34/ctrader-return')
+          .replace(fragment: 'data_ticket=${'R' * 43}');
+      await broker.acceptReturn(oldReturn);
+      expect(requests, ['$_prefix/owner-connect/readiness']);
+      clearing.completeError(StateError('synthetic storage failure'));
+      await t.pumpAndSettle();
+      expect(broker.pendingCancellation, PreviewCTraderPendingCancellation.failed);
+      expect(store.hasPending, isTrue);
+      expect(key('preview34-ctrader-connect'), findsNothing);
+      expect(find.text(lang == 'ar' ? 'تعذّر مسح محاولة الربط من هذا الجهاز' :
+          'Could not clear the pending link on this device'), findsOneWidget);
+      await _capture(t, '$lang-pending-cancel-retry');
+      await broker.connect();
+      expect(launches, 1);
+      store.onClear = null;
+      await tap('preview34-ctrader-cancel-pending');
+      expect(store.hasPending, isFalse);
+      expect(broker.pendingCancellation, PreviewCTraderPendingCancellation.idle);
+      expect(key('preview34-ctrader-connect'), findsOneWidget);
+      await broker.acceptReturn(oldReturn);
+      expect(requests, ['$_prefix/owner-connect/readiness']);
+      expect(t.takeException(), isNull);
+    });
+  }
+
   for (final (lang, brightness, selfService) in const [
     ('en',Brightness.light,false),('ar',Brightness.dark,false),
     ('en',Brightness.light,true),('ar',Brightness.dark,true),

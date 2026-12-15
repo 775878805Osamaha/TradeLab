@@ -32,7 +32,8 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
   final _boxInput = TextEditingController(text: '1');
   final _reversalInput = TextEditingController(text: '3');
   PineClosePointFigure? _model;
-  MarketEventAddress? _selected;
+  MarketEventAddress? _selected, _inspected;
+  int? _inspectedPriceUnits;
   int _box = 0, _column = -1;
   int _priceCenter = 1, _right = 0;
   int _minBox = 1, _maxBox = 1;
@@ -43,6 +44,21 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
   void initState() {
     super.initState();
     _apply(1, 3);
+  }
+
+  @override
+  void didUpdateWidget(covariant Preview34PointFigurePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.symbol != oldWidget.symbol ||
+        !identical(widget.source, oldWidget.source)) {
+      final prior = _model;
+      _model = null;
+      _selected = _inspected = null;
+      _inspectedPriceUnits = null;
+      _apply(
+          prior == null ? 1 : prior.boxUnits / PineClosePointFigure.unitScale,
+          prior?.reversalBoxes ?? 3);
+    }
   }
 
   @override
@@ -71,6 +87,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
         boxSize: size,
         reversalBoxes: reversal,
       );
+      final centerUnits = _priceCenter * (_model?.boxUnits ?? model.boxUnits);
       _model = model;
       _invalid = false;
       _minBox = 1;
@@ -84,7 +101,37 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
         }
         _maxBox = math.max(_maxBox, math.max(run.firstBox, run.lastBox));
       }
-      _latest();
+      final prior = _inspected;
+      if (prior == null) {
+        _latest();
+        return;
+      }
+      final tape = model.tape;
+      final exact = tape.addressForSource(
+        sourceOrdinal: prior.sourceOrdinal,
+        sourceUtcMs: prior.sourceUtcMs,
+        intraSourceOrdinal: prior.intraSourceOrdinal,
+        revealedSourceCount: tape.source.length,
+      );
+      final hit = exact == null
+          ? null
+          : tape.resolve(exact, revealedSourceCount: tape.source.length);
+      _selected = exact;
+      if (hit == null) {
+        _column = -1;
+        _priceCenter = (centerUnits ~/ model.boxUnits).clamp(_minBox, _maxBox);
+        _right = _right.clamp(0, _lastColumn);
+        return;
+      }
+      final run = hit.display;
+      final units = _inspectedPriceUnits!;
+      final oldGridIndex = units ~/ model.boxUnits;
+      final exactBox = units % model.boxUnits == 0 &&
+          oldGridIndex >= math.min(run.firstBox, run.lastBox) &&
+          oldGridIndex <= math.max(run.firstBox, run.lastBox);
+      _box = exactBox ? oldGridIndex : run.lastBox;
+      _column = run.column;
+      _showInspection();
     } on FormatException {
       _invalid = true;
     } on RangeError {
@@ -94,7 +141,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
 
   int get _lastColumn => _model?.tape.events.lastOrNull?.column ?? 0;
 
-  void _latest() {
+  void _latest({bool pin = false}) {
     final model = _model!;
     final last = model.tape.events.lastOrNull;
     _selected = model.tape.addressAt(model.tape.events.length - 1,
@@ -103,6 +150,16 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
     _column = last?.column ?? -1;
     _priceCenter = _box;
     _right = last?.column ?? 0;
+    if (pin && last != null) {
+      _inspected = _selected;
+      _inspectedPriceUnits = _box * model.boxUnits;
+    }
+  }
+
+  void _showInspection() {
+    if (_selected == null || _column < 0) return;
+    _right = _column;
+    _priceCenter = _box;
   }
 
   void _pan(int columns, int boxes) {
@@ -158,9 +215,9 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
                   'Invalid setting or unverified history. Reversal needs at least two boxes.'),
               key: const Key('preview34-point-figure-invalid'),
               style: TextStyle(color: palette.muted, fontSize: 12)),
-        if (model != null && selection == null)
+        if (model != null && model.tape.events.isEmpty)
           Text(l('لم يبلغ السعر مستوى أي صندوق.', 'No grid box was reached.')),
-        if (model != null && selection != null) ...[
+        if (model != null && model.tape.events.isNotEmpty) ...[
           Wrap(children: [
             _nav('older', l('أعمدة أقدم', 'Earlier columns'), '‹',
                 _right == 0 ? null : () => _pan(-4, 0)),
@@ -171,7 +228,12 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
             _nav('down', l('السعر الأدنى', 'Lower prices'), '-',
                 _priceCenter == _minBox ? null : () => _pan(0, -6)),
             _nav('latest', l('آخر صندوق', 'Latest box'), l('الأحدث', 'Latest'),
-                _latest),
+                () => _latest(pin: true)),
+            _nav(
+                'inspection',
+                l('اعرض الصندوق المحدد', 'Show selected box'),
+                l('المحدد', 'Selected'),
+                selection == null ? null : _showInspection),
           ]),
           SizedBox(
             height: widget.height,
@@ -224,9 +286,10 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
                         revealedSourceCount: model.tape.source.length);
                     if (tap != null) {
                       setState(() {
-                        _selected = tap;
+                        _inspected = _selected = tap;
                         _column = column;
                         _box = box;
+                        _inspectedPriceUnits = box * model.boxUnits;
                       });
                     }
                   },
@@ -261,6 +324,14 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
             }),
           ),
           const SizedBox(height: 6),
+          if (selection == null)
+            Text(
+                l('الإغلاق المحدد لا ينتج صندوقًا بهذا الإعداد.',
+                    'The inspected close emits no box at this setting.'),
+                key:
+                    const Key('preview34-point-figure-inspection-unavailable')),
+        ],
+        if (model != null && selection != null) ...[
           Text(
               l('مستوى الصندوق المحسوب: ${_format(model.priceForBox(_box))}',
                   'Synthetic box level: ${_format(model.priceForBox(_box))}'),
@@ -293,7 +364,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
 
   Widget _nav(String key, String label, String caption, VoidCallback? action) =>
       SizedBox(
-        width: key == 'latest' ? 72 : 44,
+        width: key == 'latest' || key == 'inspection' ? 72 : 44,
         child: PreviewAction(
           key: Key('preview34-point-figure-$key'),
           label: label,

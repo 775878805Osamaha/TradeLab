@@ -133,3 +133,18 @@ low, while `false` returns `na`. This does not change the underlying
 Supertrend or DMI algorithms. The confirmed context is isolated during
 realtime revisions, Replay restores, and prior-confirmed requested feeds.
 See the [Pine built-ins reference](https://www.tradingview.com/pine-script-docs/language/built-ins/).
+
+### Calculated higher-timeframe lag across observed session edges
+
+For the already admitted historical and Replay observed-session format,
+`request.security(symbol, timeframe, expression[n], lookahead=barmerge.lookahead_on)`
+with a positive offset evaluates child rows only through the selected
+earlier requested candle's **actual close**. A shortened active candle
+cannot run or poison an earlier confirmed value just because it closes on
+the same chart candle. The feed's existing offset and gap rules are used;
+there is no new live observed-session scope, inferred calendar or fill.
+
+`quant_lab/test_pine_observed_htf_cutoff.py` includes an intentionally
+failing array expression on an unselected shortened candle and checks that
+it fails only when that candle is selected, plus independent [1]/[2] and
+gapped projection references and exact Replay continuation after restore.

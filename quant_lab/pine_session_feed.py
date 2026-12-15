@@ -45,6 +45,13 @@ class ObservedTimeframeFeed:
         result._value_prefix=values
         return result
 
+    def confirmed_lookahead_cutoff(self, start, offset):
+        """Actual close of the selected prior requested candle, not this chart close."""
+        if type(offset) is not int or offset < 1:
+            raise ValueError("confirmed lookahead requires a positive observed offset")
+        selected = bisect_right(self._opens, start) - 1 - offset
+        return None if selected < 0 else self._closes[selected]
+
     def diagnostic_cutoff(self, start, default):
         i = bisect_right(self._opens,start)-1
         return self._closes[i] if i>=0 and start < self._closes[i] else default

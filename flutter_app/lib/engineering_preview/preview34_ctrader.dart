@@ -30,6 +30,8 @@ enum Preview34CTraderPhase {
   rejected,
 }
 
+enum PreviewCTraderPendingCancellation { idle, clearing, failed }
+
 typedef Preview34CTraderAccount = ({String broker, bool live, String accountSuffix});
 enum PreviewCTraderSync { idle, checking, catalogReady, historyReady, failed }
 
@@ -425,7 +427,45 @@ final class Preview34CTrader extends ChangeNotifier {
     });
   }
 
+  PreviewCTraderPendingCancellation _pendingCancellation =
+      PreviewCTraderPendingCancellation.idle;
+  PreviewCTraderPendingCancellation get pendingCancellation => _pendingCancellation;
+  bool get canCancelPendingConnection =>
+      !_closed &&
+      _pendingCancellation != PreviewCTraderPendingCancellation.clearing &&
+      (_pendingCancellation == PreviewCTraderPendingCancellation.failed ||
+          phase == Preview34CTraderPhase.checking ||
+          phase == Preview34CTraderPhase.authorizing);
+
+  /// Stop accepting the old return at once, then retire the persisted proof
+  /// in the same queue as its write. Failure is not a durable cancellation
+  /// receipt and must not start a fresh flow on top of the old proof.
+  Future<bool> cancelPendingConnection() async {
+    if (!canCancelPendingConnection) return false;
+    _clear(retirePending: false);
+    final stamp = _generation;
+    _pendingCancellation = PreviewCTraderPendingCancellation.clearing;
+    final store = _pendingStore;
+    // Queue retirement before notifying: closing this view in a listener
+    // must not cancel the device-local deletion already requested by the user.
+    final retirement = _ownerData && store != null ? _serializePending(store.clear) : null;
+    _status(Preview34CTraderPhase.disconnected);
+    try {
+      await retirement;
+      if (!_current(stamp)) return false;
+      _pendingCancellation = PreviewCTraderPendingCancellation.idle;
+      notifyListeners();
+      return true;
+    } on Object {
+      if (!_current(stamp)) return false;
+      _pendingCancellation = PreviewCTraderPendingCancellation.failed;
+      notifyListeners();
+      return false;
+    }
+  }
+
   void _clear({bool retirePending = true}) {
+    _pendingCancellation = PreviewCTraderPendingCancellation.idle;
     _generation++;
     final store = _pendingStore;
     if (retirePending && _ownerData && store != null) {
@@ -448,7 +488,12 @@ final class Preview34CTrader extends ChangeNotifier {
   }
 
   void disconnect() {
-    if (_closed || _origin == null) return;
+    if (_closed || _origin == null ||
+        _pendingCancellation == PreviewCTraderPendingCancellation.clearing) return;
+    if (canCancelPendingConnection) {
+      unawaited(cancelPendingConnection());
+      return;
+    }
     _clear();
     _phase = Preview34CTraderPhase.disconnected;
     notifyListeners();
@@ -523,6 +568,7 @@ final class Preview34CTrader extends ChangeNotifier {
     final origin = _origin;
     if (_closed ||
         origin == null ||
+        _pendingCancellation != PreviewCTraderPendingCancellation.idle ||
         !{
           Preview34CTraderPhase.disconnected,
           Preview34CTraderPhase.rejected,

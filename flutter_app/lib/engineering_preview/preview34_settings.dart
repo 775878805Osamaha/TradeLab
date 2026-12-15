@@ -267,7 +267,13 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final client = connection;
     final phase = client?.phase ?? Preview34CTraderPhase.unavailable;
-    final title = client?.revoking == true ? l('جارٍ إلغاء الجلسة', 'Retiring session')
+    final pending = client?.pendingCancellation ?? PreviewCTraderPendingCancellation.idle;
+    final title = pending == PreviewCTraderPendingCancellation.clearing
+        ? l('جارٍ إلغاء محاولة الربط', 'Canceling the link attempt')
+        : pending == PreviewCTraderPendingCancellation.failed
+        ? l('تعذّر مسح محاولة الربط من هذا الجهاز',
+            'Could not clear the pending link on this device')
+        : client?.revoking == true ? l('جارٍ إلغاء الجلسة', 'Retiring session')
         : client?.revokeFailed == true ? l('القراءة موقوفة محليًا', 'Reads paused locally')
         : client?.sessionExpired == true ? l('انتهت الجلسة', 'Session expired')
         : switch (phase) {
@@ -307,6 +313,7 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
           },
         ),
         if (client != null &&
+            pending == PreviewCTraderPendingCancellation.idle &&
             (phase == Preview34CTraderPhase.disconnected ||
                 phase == Preview34CTraderPhase.rejected))
           PreviewRow(
@@ -317,6 +324,18 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
             subtitle: l('قراءة فقط؛ التطبيق يفتح المسار الرسمي عند اجتياز التحقق.',
                 'Read-only; opens the official flow after verification.'),
             onTap: () => unawaited(client.connect()),
+          ),
+        if (client?.canCancelPendingConnection == true)
+          PreviewRow(
+            key: const ValueKey('preview34-ctrader-cancel-pending'),
+            title: pending == PreviewCTraderPendingCancellation.failed
+                ? l('إعادة محاولة مسح الربط', 'Retry clearing the pending link')
+                : l('إلغاء محاولة الربط', 'Cancel cTrader link'),
+            subtitle: l(
+              'يمسح الطلب المعلّق على هذا الجهاز فقط، ولا يلغي جلسة على الخادم.',
+              'Clears the pending request on this device only; does not retire a server session.',
+            ),
+            onTap: () => unawaited(client!.cancelPendingConnection()),
           ),
         if (client != null &&
             phase == Preview34CTraderPhase.authorizing &&
@@ -388,9 +407,8 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
               onTap: () => unawaited(client.revokeSelectedSession())),
         ],
         if (client != null &&
-            phase != Preview34CTraderPhase.unavailable &&
-            phase != Preview34CTraderPhase.disconnected &&
-            phase != Preview34CTraderPhase.rejected)
+            (phase == Preview34CTraderPhase.selecting ||
+                phase == Preview34CTraderPhase.ready))
           PreviewRow(
             key: const ValueKey('preview34-ctrader-disconnect'),
             title: l('قطع الاتصال محليًا', 'Disconnect on this device'),

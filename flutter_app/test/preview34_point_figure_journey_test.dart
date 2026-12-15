@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -8,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_point_figure_panel.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_line_break_panel.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 
@@ -154,7 +156,32 @@ void main() {
     await t.pumpAndSettle();
     expect(
         find.byKey(const Key('preview34-point-figure-invalid')), findsNothing);
-    expect(t.widget<Text>(level).data, isNot(priceBefore));
+    expect(t.widget<Text>(level).data, 'Synthetic box level: 105');
+    expect(t.widget<Text>(market).data, 'Original market close: 105.4');
+    final exactTime = t.widget<Text>(time).data;
+
+    await t.enterText(size, '10');
+    await t.tap(apply);
+    await t.pumpAndSettle();
+    expect(plot, findsOneWidget);
+    expect(market, findsNothing);
+    expect(
+        find.byKey(const Key('preview34-point-figure-inspection-unavailable')),
+        findsOneWidget);
+    await t.enterText(size, '1');
+    await t.enterText(reversal, '3');
+    await t.tap(apply);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(market).data, 'Original market close: 105.4');
+    expect(t.widget<Text>(time).data, exactTime);
+    expect(t.widget<Text>(level).data, 'Synthetic box level: 104');
+    final pan = find.byKey(const Key('preview34-point-figure-up'));
+    await t.ensureVisible(pan);
+    await t.tap(pan);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('preview34-point-figure-inspection')));
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(time).data, exactTime);
     await t.tap(find.byKey(const Key('preview34-point-figure-exit')));
     await t.pumpAndSettle();
     expect(t.element(old), same(ordinary));
@@ -188,4 +215,82 @@ void main() {
     expect(find.text('Synthetic box level: 10'), findsNothing);
     expect(t.takeException(), isNull);
   });
+  final receipt = Platform.environment['TRADELAB_COMPARE_PUBLIC_15M_RECEIPT'];
+  testWidgets('whole closed BTCUSDT public window uses original tape close',
+      (t) async {
+    final evidence =
+        Platform.environment['TRADELAB_POINT_FIGURE_PUBLIC_EVIDENCE'];
+    final archive = jsonDecode(File(receipt!).readAsStringSync()) as Map;
+    expect(archive['provider'], 'Binance Spot');
+    expect(archive['interval'], '15m');
+    final rows = (archive['series'] as Map)['BTCUSDT'] as List;
+    expect(rows, hasLength(80));
+    final source = [
+      for (final row in rows.cast<List>())
+        PineChartCandle(
+            TradeCandle(
+                double.parse(row[2] as String),
+                double.parse(row[3] as String),
+                double.parse(row[4] as String),
+                double.parse(row[5] as String),
+                sourceVolume: double.parse(row[6] as String)),
+            row[0] as int,
+            row[1] as int),
+    ];
+    t.view.physicalSize = const Size(390, 770);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    if (evidence != null) {
+      final raw = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+          .readAsBytesSync();
+      for (final font in ['PointFigureEvidence', 'sans-serif']) {
+        await (FontLoader(font)
+              ..addFont(Future.value(ByteData.sublistView(raw))))
+            .load();
+      }
+    }
+    const root = Key('public-pnf-root');
+    await t.pumpWidget(RepaintBoundary(
+        key: root,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+              fontFamily: evidence == null ? null : 'PointFigureEvidence'),
+          home: Preview34HistoricalEventRoute(
+            symbol: 'BINANCE:BTCUSDT',
+            interval: '15m',
+            source: source,
+            kind: Preview34HistoricalEventKind.pointAndFigure,
+          ),
+        )));
+    final size = find.byKey(const Key('preview34-point-figure-size'));
+    await t.enterText(size, '100');
+    await t.tap(find.byKey(const Key('preview34-point-figure-apply')));
+    await t.pumpAndSettle();
+    final raw = t
+        .widget<Text>(find.byKey(const Key('preview34-point-figure-market')))
+        .data!;
+    final time = t
+        .widget<Text>(
+            find.byKey(const Key('preview34-point-figure-source-time')))
+        .data!;
+    final stamp = DateTime.parse(time).millisecondsSinceEpoch;
+    final original = source.singleWhere((bar) => bar.closeUtcMs == stamp);
+    expect(raw, 'Original market close: ${original.candle.close}');
+    expect(t.takeException(), isNull);
+    if (evidence != null) {
+      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+      final bytes = await t.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+        } finally {
+          image.dispose();
+        }
+      });
+      File(evidence).writeAsBytesSync(bytes!);
+    }
+  }, skip: receipt == null);
 }
