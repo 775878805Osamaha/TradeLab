@@ -149,16 +149,26 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
             if engines is None:
                 engines = seed()
             runtime = engines[0][1]
-            for _candle, bar in _iter_bars(lease, first + anchor * period, target, period, check):
+            evaluated_from = first + anchor * period
+            visible_from = max(first, target - _VISIBLE_ROWS * period)
+            evaluated_visible = []
+            for candle, bar in _iter_bars(lease, evaluated_from, target, period, check):
+                if candle[0] >= visible_from:
+                    evaluated_visible.append(candle)
                 runtime.chart_meta["chart.right_visible_bar_time"] = bar.time
                 tick = runtime.step(bar, mode="replay", dataset_last=bar.time_close == end,
                                     request_context=context)
                 rows = ((_REPLAY_KEY, tick, runtime.last_strategy_receipt),)
             require(runtime.count == cursor and runtime.last_close == target and len(rows) == 1,
                     "unverified sealed Replay state")
-            visible = [row for row, _ in _iter_bars(
-                lease, max(first, target - _VISIBLE_ROWS * period), target, period, check,
+            # Those evaluated rows just passed the same sealed, exact-range
+            # iterator as the visible chart. Only the skipped portion before
+            # a restored checkpoint needs an extra read.
+            visible = [] if evaluated_from <= visible_from else [row for row, _ in _iter_bars(
+                lease, visible_from, evaluated_from, period, check,
             )]
+            visible.extend(evaluated_visible)
+            require(len(visible) == min(cursor, _VISIBLE_ROWS), "unverified sealed Replay frame")
             frame = identity | {
                 "cursor": cursor, "close_ms": target, "archive_sha256": history.archive_sha256,
                 "source_sha256": sha256(source.encode("utf-8")).hexdigest(),

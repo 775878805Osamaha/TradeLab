@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {createServer,request} from 'node:http';
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs';
+import {cpSync,mkdtempSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {pathToFileURL} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import test from 'node:test';
 import {createOwnerDeploymentHandler,deploymentPaths} from './owner-entry.mjs';
 import {createOwnerDeploymentRuntime} from './owner-runtime.mjs';
-import {packageOwnerVercel} from '../../scripts/package-owner-vercel.mjs';
+import {packageOwnerVercel,verifiedWsRuntime} from '../../scripts/package-owner-vercel.mjs';
 
 const host='tradelab-ctrader-preview-ro.vercel.app',auth='/auth/ctrader/preview34';
 const links='/.well-known/assetlinks.json';
@@ -50,6 +50,27 @@ test('candidate directory exposes only exact paths, not operator URLs or a rewri
       const serve=(await import(pathToFileURL(join(dir,vc.handler)).href)).default;
       assert.equal(typeof serve,'function');
     }
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('candidate verifies installed dependency bytes and omits stray files',()=>{
+  const dir=mkdtempSync(join(tmpdir(),'tl-owner-dependency-'));
+  try{
+    const ws=join(dir,'ws');
+    cpSync(fileURLToPath(new URL('../../node_modules/ws/',import.meta.url)),ws,{recursive:true});
+    writeFileSync(join(ws,'unrelated.fixture'),'outside the dependency inventory');
+    const paths=verifiedWsRuntime(ws).map(([path])=>path);
+    assert.ok(paths.includes('wrapper.mjs'));
+    assert.ok(!paths.includes('unrelated.fixture'));
+    assert.ok(!paths.includes('README.md'));
+    const index=join(ws,'index.js');
+    const original=readFileSync(index);
+    writeFileSync(index,'altered fixture bytes');
+    assert.throws(()=>verifiedWsRuntime(ws),/ws_release_inventory_mismatch/);
+    const elsewhere=join(dir,'identical-original.js');
+    writeFileSync(elsewhere,original);
+    rmSync(index);
+    symlinkSync(elsewhere,index);
+    assert.throws(()=>verifiedWsRuntime(ws),/ws_release_inventory_mismatch/);
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
 test('exact original host and path, preserved state and cookie, unchanged certificate with no enablement',async()=>{

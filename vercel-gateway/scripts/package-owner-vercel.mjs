@@ -1,6 +1,7 @@
 // Generate a prebuilt candidate only. This program cannot deploy, link a
 // project, read environment files, or add HTTP endpoints for operator actions.
-import {cpSync,mkdirSync,writeFileSync} from 'node:fs';
+import {cpSync,lstatSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
 import {resolve,join,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {deploymentPaths} from '../preview-ctrader-host/vercel/owner-entry.mjs';
@@ -20,7 +21,27 @@ const included=[
 ];
 const config={launcherType:'Nodejs',runtime:'nodejs22.x',handler:'preview-ctrader-host/vercel/owner-entry.mjs',
   shouldAddHelpers:false,maxDuration:25};
+const npmLock=JSON.parse(readFileSync(join(gateway,'package-lock.json'),'utf8'));
+const wsLock=JSON.parse(readFileSync(join(gateway,'scripts/owner-ws-runtime.lock.json'),'utf8'));
+
+// Freeze a finite inventory of regular files from the exact npm archive.
+// No local symlinks or files not in the reviewed inventory enter the package.
+export function verifiedWsRuntime(root){
+  const locked=npmLock.packages['node_modules/ws'];
+  if(locked.version!==wsLock.version||locked.integrity!==wsLock.integrity||
+     !lstatSync(root).isDirectory()||!lstatSync(join(root,'lib')).isDirectory())
+    throw Error('ws_release_inventory_mismatch');
+  return Object.entries(wsLock.sha256).map(([path,expected])=>{
+    const full=join(root,path);
+    if(!lstatSync(full).isFile())throw Error('ws_release_inventory_mismatch');
+    const bytes=readFileSync(full);
+    if(createHash('sha256').update(bytes).digest('hex')!==expected)
+      throw Error('ws_release_inventory_mismatch');
+    return [path,bytes];
+  });
+}
 export function packageOwnerVercel(output){
+  const ws=verifiedWsRuntime(join(gateway,'node_modules/ws'));
   // Refuse to merge with a prior output, which might contain other routes.
   mkdirSync(output);
   const funcs=join(output,'functions');
@@ -34,9 +55,11 @@ export function packageOwnerVercel(output){
       mkdirSync(dirname(target),{recursive:true});
       cpSync(join(gateway,file),target);
     }
-    // Only the lockfile-pinned runtime dependency; no env files, deploy
-    // credentials, dependency metadata for other packages, or repo contents.
-    cpSync(join(gateway,'node_modules/ws'),join(dir,'node_modules/ws'),{recursive:true,dereference:true});
+    for(const [path,bytes] of ws){
+      const target=join(dir,'node_modules/ws',path);
+      mkdirSync(dirname(target),{recursive:true});
+      writeFileSync(target,bytes,{flag:'wx'});
+    }
     writeFileSync(join(dir,'.vc-config.json'),JSON.stringify(config)+'\n');
   }
 }

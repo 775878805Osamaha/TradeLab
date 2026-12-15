@@ -3,10 +3,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from dataclasses import replace
 from contextlib import contextmanager
+from unittest.mock import patch
 
 from history_engine.preview import PreviewHistory
 from history_engine.schema import SeriesKey
-from history_engine.sealed import seal_rows
+from history_engine.sealed import SealedHistory, seal_rows
 from pine_replay_checkpoint_segments import ReplayCheckpointSegmentStore
 from pine_replay_session import PineReplaySession, ReplayScript
 from pine_runtime import Bar
@@ -119,12 +120,16 @@ class SealedStrategyReplayTests(unittest.TestCase):
                 yield lease
 
         worker = ReplayProtocol(history_provider=replace(authenticated, open_history=tracked))
-        frame = self.result(worker, 139)
+        real_rows = SealedHistory._rows
+        decoded = []
+        def tracked_block(archive, index, check_cancelled=None):
+            decoded.append(index)
+            return real_rows(archive, index, check_cancelled)
+        with patch.object(SealedHistory, "_rows", tracked_block):
+            frame = self.result(worker, 139)
         self.assertEqual(frame["processed"], 139)
-        self.assertEqual(observed, [
-            (FIRST, FIRST + 139 * PERIOD),
-            (FIRST + 11 * PERIOD, FIRST + 139 * PERIOD),
-        ])
+        self.assertEqual(decoded, [0, 1])
+        self.assertEqual(observed, [(FIRST, FIRST + 139 * PERIOD)])
 
     def test_no_mounted_authority_gaps_or_future_publish_nothing(self):
         commands = [
