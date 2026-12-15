@@ -7,6 +7,7 @@ import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_close_line_break.dart';
 import 'preview34_ui.dart';
+import 'preview34_event_axis_pinch.dart';
 import 'preview34_kagi_panel.dart';
 import 'preview34_point_figure_panel.dart';
 
@@ -397,29 +398,53 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
                   textDirection: TextDirection.ltr,
                   child: Row(children: [
                     Expanded(
-                        child: SingleChildScrollView(
-                      key: const Key('preview34-line-break-event-scroll'),
-                      controller: _scroll,
-                      scrollDirection: Axis.horizontal,
-                      reverse: true,
-                      child: GestureDetector(
-                        onTapUp: (event) {
-                          final offset =
-                              (event.localPosition.dx / step).floor();
-                          if (offset < 0 || offset >= _shown.length) return;
-                          final exact = model.tape.addressAt(
-                              _firstEvent + offset,
-                              revealedSourceCount: model.tape.source.length);
-                          setState(() => _inspected = _selected = exact);
-                        },
-                        child: CustomPaint(
-                          key: const Key('preview34-line-break-event-plot'),
-                          size: Size(total, height),
-                          painter: _Lines(_shown, selectedIndex, step, y,
-                              p.accent, p.line, p.muted, first, end),
-                        ),
-                      ),
-                    )),
+                        child: Preview34EventAxisPinch(
+                            controller: _scroll,
+                            eventCount: _shown.length,
+                            projection: _shown,
+                            zoom: _zoom,
+                            steps: _zoomSteps,
+                            onZoom: (value) => setState(() => _zoom = value),
+                            builder: (_, physics, suppressTap) =>
+                                SingleChildScrollView(
+                                  physics: physics,
+                                  key: const Key(
+                                      'preview34-line-break-event-scroll'),
+                                  controller: _scroll,
+                                  scrollDirection: Axis.horizontal,
+                                  reverse: true,
+                                  child: GestureDetector(
+                                    onTapUp: (event) {
+                                      if (suppressTap()) return;
+                                      final offset =
+                                          (event.localPosition.dx / step)
+                                              .floor();
+                                      if (offset < 0 || offset >= _shown.length)
+                                        return;
+                                      final exact = model.tape.addressAt(
+                                          _firstEvent + offset,
+                                          revealedSourceCount:
+                                              model.tape.source.length);
+                                      setState(
+                                          () => _inspected = _selected = exact);
+                                    },
+                                    child: CustomPaint(
+                                      key: const Key(
+                                          'preview34-line-break-event-plot'),
+                                      size: Size(total, height),
+                                      painter: _Lines(
+                                          _shown,
+                                          selectedIndex,
+                                          step,
+                                          y,
+                                          p.accent,
+                                          p.line,
+                                          p.muted,
+                                          first,
+                                          end),
+                                    ),
+                                  ),
+                                ))),
                     SizedBox(
                       key: const Key('preview34-line-break-visible-axis'),
                       height: height,

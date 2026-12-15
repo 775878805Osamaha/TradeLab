@@ -3,7 +3,7 @@ import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
   const scope = (symbol: 'BTCUSDT', timeframe: '5m');
-  const times = [60000, 120000, 180000, 240000, 300000];
+  const times = [60000, 120000, 180000, 240000, 300000, 360000];
   test(
       'current tools round-trip shapes and position/style, scope remains exact',
       () {
@@ -22,6 +22,7 @@ void main() {
                         ? (openUtcMs: a.openUtcMs, price: b.price)
                         : b,
             kind: kind,
+            extraPathAnchors: kind.isWave ? [for (var j = 2; j < kind.waveLabels.length; j++) (openUtcMs: (j + 1) * 60000, price: j.isEven ? 11.0 : 20.0)] : const [],
             freehandSamples: kind.isFreehand ? [(anchor: a, fraction: .1), (anchor: b, fraction: -.2)] : const [],
             plotTextAnchor: kind == PineWitnessDrawingKind.anchoredText
                 ? PinePlotTextAnchor.fromFractions(.3, .4, a.openUtcMs) : null,

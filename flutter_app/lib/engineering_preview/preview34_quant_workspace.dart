@@ -1,49 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'preview34_ui.dart';
+import 'preview34_quant_report_store.dart';
+import 'preview34_quant_saved_reports.dart';
 
-typedef PreviewQuantWindowId = (String, int, int);
-
-/// Summary only. No candles, credentials, strategies or broker/account data.
-@immutable
-final class PreviewQuantWindow {
-  const PreviewQuantWindow({
-    required this.interval,
-    required this.firstClose,
-    required this.lastClose,
-    required this.samples,
-    required this.btc,
-    required this.eth,
-    required this.correlation,
-  });
-
-  final String interval;
-  final int firstClose, lastClose, samples;
-  final double btc, eth;
-  final double? correlation;
-
-  PreviewQuantWindowId get id => (interval, firstClose, lastClose);
-
-  bool get isValid {
-    final size = switch (interval) { '5m' => 300000, '15m' => 900000, _ => 0 };
-    final r = correlation;
-    return size > 0 &&
-        firstClose > 0 &&
-        lastClose <= 253402300799999 &&
-        firstClose % size == 0 &&
-        lastClose - firstClose == samples * size &&
-        samples >= 7 &&
-        samples <= 255 &&
-        btc.isFinite &&
-        eth.isFinite &&
-        (r == null || (r.isFinite && r.abs() <= 1));
-  }
-}
+export 'preview34_quant_report_store.dart'
+    show PreviewQuantWindow, PreviewQuantWindowId;
 
 enum PreviewQuantAdd { added, existing, full, invalid }
 
 /// App-session research shelf. Clearing or exiting the app removes summaries.
 class PreviewQuantWorkspace extends ChangeNotifier {
+  final reports = PreviewQuantReportStore();
   final _windows = <PreviewQuantWindow>[];
   List<PreviewQuantWindow> get windows => List.unmodifiable(_windows);
 
@@ -62,6 +32,12 @@ class PreviewQuantWorkspace extends ChangeNotifier {
     _windows.removeWhere((w) => w.id == id);
     if (original != _windows.length) notifyListeners();
   }
+
+  @override
+  void dispose() {
+    reports.dispose();
+    super.dispose();
+  }
 }
 
 class Preview34QuantWorkspaceScreen extends StatefulWidget {
@@ -77,6 +53,58 @@ class _Preview34QuantWorkspaceScreenState
     extends State<Preview34QuantWorkspaceScreen> {
   PreviewQuantWindowId? _selection;
   bool _compare = false;
+
+  PreviewQuantReportResult? _pinResult;
+  PreviewQuantWindowId? _pinSubject;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.workspace.reports.load());
+  }
+
+  Future<void> _pin(PreviewQuantWindow window) async {
+    final result = await widget.workspace.reports.pin(window);
+    if (!mounted) return;
+    setState(() {
+      _pinSubject = window.id;
+      _pinResult = result;
+    });
+  }
+
+  Widget _pinAction(BuildContext context, PreviewQuantWindow window) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final p = PreviewPalette.of(context);
+    final store = widget.workspace.reports;
+    final pinned = store.reports.any((r) => r.window.id == window.id);
+    final result = _pinSubject == window.id ? _pinResult : null;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      OutlinedButton(
+        key: ValueKey(
+            'preview-quant-pin-${window.interval}-${window.firstClose}-${window.lastClose}'),
+        onPressed: pinned ||
+                store.writing ||
+                store.state != PreviewQuantReportState.ready
+            ? null
+            : () => unawaited(_pin(window)),
+        child: Text(pinned
+            ? l('محفوظ على الجهاز', 'Saved on this device')
+            : l('حفظ التقرير على الجهاز', 'Save report on device')),
+      ),
+      if (result == PreviewQuantReportResult.full)
+        Text(
+            l('بلغت حد التقارير المحفوظة. احذف تقريرًا أولًا.',
+                'Saved report limit reached. Delete one before saving.'),
+            key: const Key('preview-quant-report-limit'),
+            style: TextStyle(color: p.muted)),
+      if (store.state == PreviewQuantReportState.unavailable ||
+          result == PreviewQuantReportResult.unavailable ||
+          result == PreviewQuantReportResult.invalid)
+        Text(l('لم يتأكد حفظ التقرير.', 'Report save not confirmed.'),
+            key: const Key('preview-quant-report-pin-error'),
+            style: TextStyle(color: p.muted)),
+    ]);
+  }
 
   static String _date(int ms) =>
       '${DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String().substring(0, 16).replaceFirst('T', ' ')} UTC';
@@ -114,6 +142,7 @@ class _Preview34QuantWorkspaceScreenState
             textDirection: TextDirection.ltr,
             style: TextStyle(
                 color: p.ink, fontSize: 16, fontWeight: FontWeight.w700)),
+        _pinAction(context, window),
         field(l('نطاق الإغلاقات', 'Closed window'),
             '${_date(window.firstClose)}\n${_date(window.lastClose)}'),
         field(l('أزواج العوائد / الشموع', 'Return pairs / candles'),
@@ -161,7 +190,8 @@ class _Preview34QuantWorkspaceScreenState
             ]),
         Expanded(
             child: ListenableBuilder(
-          listenable: widget.workspace,
+          listenable:
+              Listenable.merge([widget.workspace, widget.workspace.reports]),
           builder: (context, _) {
             final entries = widget.workspace.windows;
             final selected =
@@ -182,6 +212,17 @@ class _Preview34QuantWorkspaceScreenState
                         'Add up to two verified windows from Market comparison research. No new downloads or forecasts.'),
                     style: TextStyle(color: p.muted)),
                 const SizedBox(height: 12),
+                TextButton(
+                  key: const Key('preview-quant-open-saved'),
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                        builder: (_) => Preview34QuantSavedReports(
+                              reports: widget.workspace.reports,
+                            )),
+                  ),
+                  child: Text(l('التقارير المحفوظة على الجهاز',
+                      'Saved reports on this device')),
+                ),
                 if (selected == null)
                   Text(l('لم تُضف نوافذ بعد.', 'No windows added yet.'),
                       key: const Key('preview-quant-empty'),

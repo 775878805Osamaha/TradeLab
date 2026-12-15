@@ -72,12 +72,13 @@ void main() {
             kind == PineWitnessDrawingKind.anchoredText ? null : kind.singleAnchor && kind != PineWitnessDrawingKind.horizontal
                 ? first
                 : (
-                    openUtcMs: (kind == PineWitnessDrawingKind.signpost ? 992 : kind.isHarmonic ? 993 : 997) * 60000,
+                    openUtcMs: (kind == PineWitnessDrawingKind.signpost ? 992 : kind.isHarmonic || kind.isWave ? 993 : 997) * 60000,
                     price: kind == PineWitnessDrawingKind.longPosition
                         ? 50.0
                         : 80.0
                   ),
             kind: kind,
+            extraPathAnchors: kind.isWave ? [for (var j = 2; j < kind.waveLabels.length; j++) (openUtcMs: (992 + j) * 60000, price: j.isEven ? 55.0 : 90.0)] : const [],
             freehandSamples: kind.isFreehand ? [(anchor: first, fraction: .1), (anchor: (openUtcMs: 997 * 60000, price: 80.0), fraction: -.2)] : const [],
             plotTextAnchor: kind == PineWitnessDrawingKind.anchoredText
                 ? PinePlotTextAnchor.fromFractions(.3, .4, first.openUtcMs) : null,

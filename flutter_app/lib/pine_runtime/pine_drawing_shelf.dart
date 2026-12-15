@@ -271,7 +271,9 @@ abstract final class PineDrawingShelfCodec {
           (kind == PineWitnessDrawingKind.path ? PinePolylineGeometry.endArrow : 0);
       if (vertices is! List || vertices.length > PinePolylineGeometry.maxVertices - 2 ||
           polyClosed is! bool || pathArrows is! int ||
-          (!kind.isChain && (vertices.isNotEmpty || polyClosed)) ||
+          (!kind.isChain && polyClosed) ||
+          (!kind.isChain && !kind.isWave && vertices.isNotEmpty) ||
+          (kind.isWave && vertices.length != kind.waveLabels.length - 2) ||
           (kind.hasEndpointArrows ? pathArrows < 0 || pathArrows > 3 : pathArrows != 0)) {
         throw const FormatException('Invalid drawing chain properties');
       }
@@ -280,11 +282,15 @@ abstract final class PineDrawingShelfCodec {
           closed: polyClosed, arrows: pathArrows)) {
         throw const FormatException('Invalid drawing chain vertices');
       }
+      if (kind.isWave && !PineWaveGeometry.valid(kind, [first!, last!, ...extra])) {
+        throw const FormatException('Invalid Elliott wave vertices');
+      }
       if ((kind.threeAnchors || kind.isHarmonic || kind == PineWitnessDrawingKind.doubleCurve) != (third != null) ||
           (kind.isHarmonic || kind == PineWitnessDrawingKind.doubleCurve) != (fourth != null) ||
           (kind.isHarmonic && kind.patternLabels.length == 5) != (fifth != null) ||
           showLabels is! bool || showRatios is! bool ||
-          (!kind.isHarmonic && (!showLabels || !showRatios)) ||
+          (!kind.isHarmonic && !showRatios) ||
+          (!kind.isHarmonic && !kind.isWave && !showLabels) ||
           (kind.isHarmonic && !PineHarmonicGeometry.valid(kind, [first!, last!, third!, fourth!, if (fifth != null) fifth])) ||
 
           (!isPlotText && !PineWitnessTrend.hasArea(kind, first!, last!))) {

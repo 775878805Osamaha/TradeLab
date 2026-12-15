@@ -99,12 +99,13 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
                 enabled: _draft.polyClosed || PinePolylineGeometry.valid(
                     _draft.kind, PinePolylineGeometry.anchors(_draft), closed: true, arrows: 0)),
           ]),
-        if (_draft.kind.isHarmonic)
+        if (_draft.kind.isHarmonic || _draft.kind.isWave)
           group(l('تسميات النموذج', 'Pattern labels'), [
-            option('pattern-labels', l('حروف النقاط', 'Point letters'),
+            option('pattern-labels', _draft.kind.isWave
+                ? l('رموز نقاط الموجة', 'Wave point labels') : l('حروف النقاط', 'Point letters'),
                 _draft.patternLabelsVisible, () => _draft = _draft.copyWith(
                     patternLabelsVisible: !_draft.patternLabelsVisible)),
-            option('pattern-ratios', l('النسب المقاسة', 'Measured ratios'),
+            if (_draft.kind.isHarmonic) option('pattern-ratios', l('النسب المقاسة', 'Measured ratios'),
                 _draft.patternRatiosVisible, () => _draft = _draft.copyWith(
                     patternRatiosVisible: !_draft.patternRatiosVisible)),
           ]),

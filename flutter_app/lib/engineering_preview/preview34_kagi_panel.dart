@@ -5,6 +5,7 @@ import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_close_kagi.dart';
 import 'preview34_ui.dart';
+import 'preview34_event_axis_pinch.dart';
 
 class Preview34KagiPanel extends StatefulWidget {
   const Preview34KagiPanel(
@@ -294,35 +295,46 @@ class _KagiState extends State<Preview34KagiPanel> {
                 textDirection: TextDirection.ltr,
                 child: Row(children: [
                   Expanded(
-                      child: SingleChildScrollView(
-                    key: const Key('preview34-kagi-event-scroll'),
-                    reverse: true,
-                    scrollDirection: Axis.horizontal,
-                    controller: _scroll,
-                    child: GestureDetector(
-                      onTapUp: (tap) {
-                        final i = (tap.localPosition.dx / step).floor();
-                        if (i < 0 || i >= _legs.length) return;
-                        _inspect(_legs[i].last);
-                      },
-                      child: CustomPaint(
-                        key: const Key('preview34-kagi-plot'),
-                        size: Size(total, height),
-                        painter: _KagiPainter(
-                            _legs,
-                            selected,
-                            selection?.display.tip,
-                            step,
-                            y,
-                            p.accent,
-                            p.line,
-                            p.muted,
-                            first,
-                            end,
-                            connectorAhead),
-                      ),
-                    ),
-                  )),
+                      child: Preview34EventAxisPinch(
+                          controller: _scroll,
+                          eventCount: _legs.length,
+                          projection: _legs,
+                          zoom: _zoom,
+                          steps: _steps,
+                          onZoom: (value) => setState(() => _zoom = value),
+                          builder: (_, physics, suppressTap) =>
+                              SingleChildScrollView(
+                                physics: physics,
+                                key: const Key('preview34-kagi-event-scroll'),
+                                reverse: true,
+                                scrollDirection: Axis.horizontal,
+                                controller: _scroll,
+                                child: GestureDetector(
+                                  onTapUp: (tap) {
+                                    if (suppressTap()) return;
+                                    final i =
+                                        (tap.localPosition.dx / step).floor();
+                                    if (i < 0 || i >= _legs.length) return;
+                                    _inspect(_legs[i].last);
+                                  },
+                                  child: CustomPaint(
+                                    key: const Key('preview34-kagi-plot'),
+                                    size: Size(total, height),
+                                    painter: _KagiPainter(
+                                        _legs,
+                                        selected,
+                                        selection?.display.tip,
+                                        step,
+                                        y,
+                                        p.accent,
+                                        p.line,
+                                        p.muted,
+                                        first,
+                                        end,
+                                        connectorAhead),
+                                  ),
+                                ),
+                              ))),
                   SizedBox(
                     key: const Key('preview34-kagi-axis'),
                     height: height,

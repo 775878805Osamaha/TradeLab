@@ -6,6 +6,7 @@ reference_type bridge validates opaque runtime IDs without importing the VM.
 """
 from __future__ import annotations
 
+from bisect import bisect_left, bisect_right
 from copy import deepcopy
 import math
 import re
@@ -129,13 +130,23 @@ _METHOD_ARITIES = {
     "copy": 0, "reverse": 0, "includes": 1, "indexof": 1, "lastindexof": 1,
     "fill": (1, 3), "join": 1, "sort": (0, 1), "sort_indices": (0, 1),
     "avg": 0, "sum": 0, "min": 0, "max": 0, "range": 0,
-    "concat": 1, "stdev": (0, 1), "variance": (0, 1),
+    "concat": 1, "stdev": (0, 1), "variance": (0, 1), "abs": 0,
+    "binary_search": 1, "binary_search_leftmost": 1, "binary_search_rightmost": 1,
 }
 
 ARRAY_METHODS = frozenset(_METHOD_ARITIES)
 ARRAY_ORDER_METHODS = frozenset({"sort", "sort_indices"})
 ARRAY_DISPERSION_METHODS = frozenset({"stdev", "variance"})
-ARRAY_OPTION_METHODS = ARRAY_ORDER_METHODS | ARRAY_DISPERSION_METHODS
+_ARRAY_SEARCH_METHODS = frozenset({
+    "binary_search", "binary_search_leftmost", "binary_search_rightmost",
+})
+ARRAY_OPTION_SIGNATURES = {
+    **{method: (("id", "order"), 1) for method in ARRAY_ORDER_METHODS},
+    **{method: (("id", "biased"), 1) for method in ARRAY_DISPERSION_METHODS},
+    **{method: (("id", "val"), 2) for method in _ARRAY_SEARCH_METHODS},
+    "abs": (("id",), 1),
+    "concat": (("id1", "id2"), 2),
+}
 ARRAY_FACTORIES = frozenset({"from", "new_int", "new_float", "new_bool", "new_string"})
 
 
@@ -235,6 +246,38 @@ def _dispersion(method: str, receiver: PineArray, biased: bool) -> float | None:
     return result
 
 
+def _search_numeric(method: str, receiver: PineArray, target: Any) -> int:
+    if (receiver.element_type not in {"int", "float"} or type(target) not in (int, float)
+            or type(target) is float and not math.isfinite(target)):
+        raise PineCollectionError(f"array.{method} requires a numeric array and finite target")
+    values = receiver._items
+    previous = None
+    for value in values:
+        if value is None or previous is not None and value < previous:
+            raise PineCollectionError(f"array.{method} requires an ascending array without missing values")
+        previous = value
+    if not values:
+        return -1
+    if method == "binary_search_leftmost":
+        left = bisect_left(values, target)
+        if left < len(values) and values[left] == target:
+            return left
+        return max(0, left - 1)
+    if method == "binary_search_rightmost":
+        right = bisect_right(values, target)
+        return right - 1 if right and values[right - 1] == target else right
+    lo, hi = 0, len(values) - 1
+    while lo <= hi:
+        i = (lo + hi) // 2
+        if values[i] == target:
+            return i
+        if values[i] < target:
+            lo = i + 1
+        else:
+            hi = i - 1
+    return -1
+
+
 def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
     """Dispatch namespace and method syntax to the same array operation."""
     if not isinstance(receiver, PineArray):
@@ -252,6 +295,14 @@ def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
     items = receiver._items
     if method in ARRAY_DISPERSION_METHODS:
         return _dispersion(method, receiver, args[0] if args else True)
+    if method in _ARRAY_SEARCH_METHODS:
+        return _search_numeric(method, receiver, args[0])
+    if method == "abs":
+        if receiver.element_type not in {"int", "float"}:
+            raise PineCollectionError("array.abs requires a numeric array")
+        return PineArray(receiver.element_type,
+                         (None if value is None else abs(value) for value in items),
+                         receiver._reference_type)
     if method == "concat":
         other = args[0]
         if not isinstance(other, PineArray) or other.element_type != receiver.element_type or other is receiver:
