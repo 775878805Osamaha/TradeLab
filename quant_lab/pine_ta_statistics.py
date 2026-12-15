@@ -5,13 +5,14 @@ Directional Movement article. Fixed lengths only. Sparse DMI and degenerate
 regression behavior are explicitly defined below, not native-verified.
 """
 from collections import deque
+from fractions import Fraction
 from itertools import islice
 from math import exp, floor, fsum, isfinite, sqrt
 
 from pine_ta import _Average
 
 
-TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank"})
+TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw", "range", "cog", "percentile_nearest_rank", "percentile_linear_interpolation"})
 _MAX_LENGTH = 10_000
 
 
@@ -246,7 +247,7 @@ class TAStatisticsCall:
         name = self.name
         arity = {"dmi": (5,), "bb": (3,), "bbw": (3,), "dev": (2,), "linreg": (3,), "wma": (2,), "roc": (2,),
                  "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,), "kc": (4,), "kcw": (4,), "range": (2,), "cog": (2,),
-                 "percentile_nearest_rank": (3,)}
+                 "percentile_nearest_rank": (3,), "percentile_linear_interpolation": (3,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
         if name in {"kc", "kcw"}:
@@ -282,6 +283,32 @@ class TAStatisticsCall:
                 highest, lowest, close = highest / scale, lowest / scale, close / scale
                 span = highest - lowest
             return -100 * ((highest - close) / span)
+        if name == "percentile_linear_interpolation":
+            value = _number(args[0])
+            length = args[1]
+            percentage = _number(args[2])
+            if percentage is not None and not 0 <= percentage <= 100:
+                raise ValueError("linear percentile percentage must be in [0, 100]")
+            self._lengths((length,))
+            if self._window is None:
+                self._window = deque(maxlen=length)
+            # Unlike nearest rank, a missing bar remains in this lookback.
+            self._window.append(value)
+            if percentage is None or len(self._window) != length or None in self._window:
+                return None
+            ordered = sorted(self._window)
+            if percentage == 0:
+                return float(ordered[0])
+            if percentage == 100:
+                return float(ordered[-1])
+            numerator, denominator = percentage.as_integer_ratio()
+            divisor = 100 * denominator
+            lo, weight = divmod((length - 1) * numerator, divisor)
+            if not weight:
+                return float(ordered[lo])
+            # A convex combination can be finite even when hi - lo overflows.
+            return float((Fraction(ordered[lo]) * (divisor - weight)
+                          + Fraction(ordered[lo + 1]) * weight) / divisor)
         if name == "percentile_nearest_rank":
             value = _number(args[0])
             length = args[1]

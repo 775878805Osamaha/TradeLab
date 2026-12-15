@@ -2222,7 +2222,7 @@ class PineRuntime:
                     return "color"
                 if e.value in STRATEGY_GETTER_TYPES:
                     return STRATEGY_GETTER_TYPES[e.value]
-                if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum","ta.vwma","ta.hma","ta.mfi","ta.vwap","ta.correlation","ta.linreg","ta.cci","ta.wpr","ta.alma","ta.swma","ta.tsi","ta.cmo","ta.cog","ta.percentile_nearest_rank"}:
+                if e.value in {"ta.sma","ta.ema","ta.rma","ta.atr","ta.rsi","ta.highest","ta.lowest","ta.pivothigh","ta.pivotlow","ta.tr","ta.cum","ta.vwma","ta.hma","ta.mfi","ta.vwap","ta.correlation","ta.linreg","ta.cci","ta.wpr","ta.alma","ta.swma","ta.tsi","ta.cmo","ta.cog","ta.percentile_nearest_rank","ta.percentile_linear_interpolation"}:
                     return "float"
                 if e.value in {"ta.highestbars","ta.lowestbars"}:
                     return "int"
