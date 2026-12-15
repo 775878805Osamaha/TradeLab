@@ -7,8 +7,10 @@ regression behavior are explicitly defined below, not native-verified.
 from collections import deque
 from math import exp, floor, fsum, isfinite, sqrt
 
+from pine_ta import _Average
 
-TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma"})
+
+TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi"})
 _MAX_LENGTH = 10_000
 
 
@@ -162,12 +164,37 @@ class TAStatisticsCall:
         total = fsum(weights)
         return fsum(sample * (weight / total) for sample, weight in zip(self._window, weights))
 
+    def _tsi(self, args):
+        current = _number(args[0])
+        short, long = args[1:]
+        self._lengths((short, long))
+        prior = self._previous[0]
+        if current is None or prior is None:
+            self._previous = (current, None, None)
+            return None
+        delta = current - prior
+        if not isfinite(delta):
+            raise ValueError("TSI price change must be finite")
+        self._previous = (current, None, None)
+        if self._smoothers is None:
+            self._smoothers = tuple(_Average("ema", n) for n in (long, short, long, short))
+        signed_long, signed_short, absolute_long, absolute_short = self._smoothers
+        signed = signed_short.add(signed_long.add(delta))
+        absolute = absolute_short.add(absolute_long.add(abs(delta)))
+        if not isfinite(signed) or not isfinite(absolute):
+            raise ValueError("TSI smoothing outside finite range")
+        if not absolute:
+            return None
+        return max(-1.0, min(1.0, signed / absolute))
+
     def update(self, *args):
         name = self.name
         arity = {"dmi": (5,), "bb": (3,), "bbw": (3,), "dev": (2,), "linreg": (3,), "wma": (2,), "roc": (2,),
-                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,)}
+                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
+        if name == "tsi":
+            return self._tsi(args)
         if name in {"alma", "swma"}:
             return self._smooth(args)
         if name == "dmi":

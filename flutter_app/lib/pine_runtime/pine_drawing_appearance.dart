@@ -221,8 +221,10 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
           ),
         ),
         Text(
-            l('تظهر الملاحظة عند تحديد الرسم فقط.',
-                'The note appears only when the drawing is selected.'),
+            _draft.kind.isPriceAnnotation
+                ? l('يظهر النص داخل الشرح على الشارت.', 'Text stays inside the chart annotation.')
+                : l('تظهر الملاحظة عند تحديد الرسم فقط.',
+                    'The note appears only when the drawing is selected.'),
             style: TextStyle(color: p.muted, fontSize: 12)),
         const SizedBox(height: 6),
         Wrap(alignment: WrapAlignment.end, spacing: 6, children: [
@@ -241,7 +243,8 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
             selected: true,
             onPressed: () {
               final note = _note.text.trim();
-              if (!PineWitnessTrend.validNote(note)) {
+              if (!PineWitnessTrend.validNote(note) ||
+                  (_draft.kind == PineWitnessDrawingKind.callout && note.isEmpty)) {
                 setState(() => _invalid = true);
                 return;
               }

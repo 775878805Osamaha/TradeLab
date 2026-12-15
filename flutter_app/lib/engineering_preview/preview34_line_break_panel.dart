@@ -144,20 +144,40 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
   static const _zoomSteps = [12.0, 21.0, 35.0, 52.0];
   final _scroll = ScrollController();
   int _zoom = 1;
+  double _pixels = 0;
+
+  void _moved() {
+    if (!mounted ||
+        !_scroll.hasClients ||
+        (_pixels - _scroll.offset).abs() < .5) return;
+    setState(() => _pixels = _scroll.offset);
+  }
 
   @override
   void dispose() {
+    _scroll.removeListener(_moved);
     _scroll.dispose();
     super.dispose();
   }
 
   void _setZoom(int next, int selectedIndex) {
     setState(() => _zoom = next);
+    _center(selectedIndex);
+  }
+
+  void _center(int selectedIndex) {
+    final next = _zoom, lookback = _lookback, shown = _shown;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients || _zoom != next) return;
+      if (!mounted ||
+          !_scroll.hasClients ||
+          _zoom != next ||
+          _lookback != lookback ||
+          !identical(_shown, shown)) return;
       final pos = _scroll.position;
-      final fromLatest =
-          (_shown.length - selectedIndex - .5) * _zoomSteps[next];
+      if (_shown.isEmpty) return;
+      final step =
+          math.max(_zoomSteps[next], pos.viewportDimension / _shown.length);
+      final fromLatest = (_shown.length - selectedIndex - .5) * step;
       final offset = (fromLatest - pos.viewportDimension / 2).clamp(
         0.0,
         pos.maxScrollExtent,
@@ -167,7 +187,7 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
   }
 
   int _lookback = 3, _firstEvent = 0;
-  MarketEventAddress? _selected;
+  MarketEventAddress? _selected, _inspected;
   PineCloseLineBreak? _model;
   List<PriceBreakLine> _shown = const [];
 
@@ -175,6 +195,7 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
   void initState() {
     super.initState();
     _project();
+    _scroll.addListener(_moved);
   }
 
   @override
@@ -185,14 +206,14 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
         oldWidget.revealedSourceCount != widget.revealedSourceCount) {
       if (!identical(oldWidget.source, widget.source) ||
           oldWidget.symbol != widget.symbol) {
-        _selected = null;
+        _inspected = _selected = null;
       }
       _project();
     }
   }
 
   void _project() {
-    final previous = _selected;
+    final previous = _inspected ?? _selected;
     _selected = null;
     try {
       final revealed = widget.revealedSourceCount ?? widget.source.length;
@@ -221,7 +242,9 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
           _selected = exact;
         }
       }
-      _selected ??= tape.addressAt(visible - 1, revealedSourceCount: revealed);
+      if (_inspected == null && _selected == null) {
+        _selected = tape.addressAt(visible - 1, revealedSourceCount: revealed);
+      }
     } on FormatException {
       _model = null;
       _shown = const [];
@@ -244,18 +267,8 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
     final selection = resolved?.display;
     final source = resolved?.market;
     final selectedIndex =
-        resolved == null ? 0 : resolved.eventIndex - _firstEvent;
-    final low = _shown.fold(
-      double.infinity,
-      (n, line) => math.min(n, line.low),
-    );
-    final high = _shown.fold(
-      double.negativeInfinity,
-      (n, line) => math.max(n, line.high),
-    );
+        resolved == null ? -1 : resolved.eventIndex - _firstEvent;
     final height = widget.plotHeight;
-    double y(double value) =>
-        18 + (height - 54) * (high - value) / (high - low);
 
     return Padding(
       padding: const EdgeInsets.all(14),
@@ -296,12 +309,20 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
                     onPressed: () => setState(() {
                       _lookback = n;
                       _project();
+                      final exact = _selected;
+                      final tape = _model?.tape;
+                      if (_inspected != null && exact != null && tape != null) {
+                        final restored = tape.resolve(exact,
+                            revealedSourceCount: tape.source.length);
+                        if (restored != null)
+                          _center(restored.eventIndex - _firstEvent);
+                      }
                     }),
                   ),
                 ),
             ],
           ),
-          if (selection == null)
+          if (_shown.isEmpty)
             Text(
               model == null
                   ? l('تعذر التحقق من النافذة.', 'Window verification failed.')
@@ -326,13 +347,19 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
                       label: l(ar, en),
                       onPressed: _zoom + delta >= 0 &&
                               _zoom + delta < _zoomSteps.length
-                          ? () => _setZoom(_zoom + delta, selectedIndex)
+                          ? () => _setZoom(
+                              _zoom + delta,
+                              selectedIndex >= 0
+                                  ? selectedIndex
+                                  : _shown.length - 1)
                           : null,
                     ),
                   ),
-                Text(
-                  l('تكبير محور الأحداث', 'Event-axis zoom'),
-                  style: TextStyle(color: p.muted),
+                Expanded(
+                  child: Text(
+                    l('تكبير محور الأحداث', 'Event-axis zoom'),
+                    style: TextStyle(color: p.muted),
+                  ),
                 ),
               ],
             ),
@@ -346,103 +373,113 @@ class _LineBreakPanelState extends State<Preview34LineBreakPanel> {
             const SizedBox(height: 6),
             SizedBox(
               height: height,
-              child: Row(
-                children: [
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, box) {
-                        final step = math.max(
-                          _zoomSteps[_zoom],
-                          box.maxWidth / _shown.length,
-                        );
-                        return Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: SingleChildScrollView(
-                            key: const Key('preview34-line-break-event-scroll'),
-                            controller: _scroll,
-                            scrollDirection: Axis.horizontal,
-                            reverse: true,
-                            child: GestureDetector(
-                              onTapUp: (event) => setState(() {
-                                final offset =
-                                    (event.localPosition.dx / step).floor();
-                                if (offset >= 0 && offset < _shown.length) {
-                                  _selected = model.tape.addressAt(
-                                    _firstEvent + offset,
-                                    revealedSourceCount:
-                                        model.tape.source.length,
-                                  );
-                                }
-                              }),
-                              child: CustomPaint(
-                                key: const Key(
-                                  'preview34-line-break-event-plot',
-                                ),
-                                size: Size(_shown.length * step, height),
-                                painter: _Lines(
-                                  _shown,
-                                  selectedIndex,
-                                  step,
-                                  y,
-                                  p.accent,
-                                  p.line,
-                                  p.muted,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  SizedBox(
-                    height: height,
-                    width: 55,
-                    child: Stack(children: [
-                      for (final v in [high, (low + high) / 2, low])
-                        Positioned(
-                          top: y(v) - 7,
-                          left: 4,
-                          right: 0,
-                          height: 14,
-                          child: Text(
-                            v.toStringAsPrecision(6),
-                            textDirection: TextDirection.ltr,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 10, color: p.muted),
-                          ),
+              child: LayoutBuilder(builder: (context, bounds) {
+                const axisWidth = 65.0;
+                final viewport = math.max(1.0, bounds.maxWidth - axisWidth);
+                final step =
+                    math.max(_zoomSteps[_zoom], viewport / _shown.length);
+                final total = _shown.length * step;
+                final left = (total - viewport - _pixels)
+                    .clamp(0.0, math.max(0.0, total - viewport));
+                final first = (left / step).floor().clamp(0, _shown.length - 1);
+                final end = ((left + viewport) / step)
+                    .ceil()
+                    .clamp(first + 1, _shown.length);
+                var low = _shown[first].low, high = _shown[first].high;
+                for (var i = first + 1; i < end; i++) {
+                  low = math.min(low, _shown[i].low);
+                  high = math.max(high, _shown[i].high);
+                }
+                final middle = low + (high - low) / 2;
+                double y(double value) =>
+                    18 + (height - 54) * (high - value) / (high - low);
+                return Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(children: [
+                    Expanded(
+                        child: SingleChildScrollView(
+                      key: const Key('preview34-line-break-event-scroll'),
+                      controller: _scroll,
+                      scrollDirection: Axis.horizontal,
+                      reverse: true,
+                      child: GestureDetector(
+                        onTapUp: (event) {
+                          final offset =
+                              (event.localPosition.dx / step).floor();
+                          if (offset < 0 || offset >= _shown.length) return;
+                          final exact = model.tape.addressAt(
+                              _firstEvent + offset,
+                              revealedSourceCount: model.tape.source.length);
+                          setState(() => _inspected = _selected = exact);
+                        },
+                        child: CustomPaint(
+                          key: const Key('preview34-line-break-event-plot'),
+                          size: Size(total, height),
+                          painter: _Lines(_shown, selectedIndex, step, y,
+                              p.accent, p.line, p.muted, first, end),
                         ),
-                    ]),
-                  ),
-                ],
-              ),
+                      ),
+                    )),
+                    SizedBox(
+                      key: const Key('preview34-line-break-visible-axis'),
+                      height: height,
+                      width: axisWidth,
+                      child: Stack(children: [
+                        for (final (name, value) in [
+                          ('high', high),
+                          ('mid', middle),
+                          ('low', low),
+                        ])
+                          Positioned(
+                              top: y(value) - 7,
+                              left: 4,
+                              right: 0,
+                              height: 14,
+                              child: Text(value.toStringAsPrecision(7),
+                                  key: Key('preview34-line-break-axis-$name'),
+                                  textDirection: TextDirection.ltr,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style:
+                                      TextStyle(fontSize: 10, color: p.muted))),
+                      ]),
+                    ),
+                  ]),
+                );
+              }),
             ),
             const SizedBox(height: 6),
-            Text(
-              l(
-                'الخط المحسوب: ${selection.open} ← ${selection.close}',
-                'Synthetic line: ${selection.open} to ${selection.close}',
+            if (selection == null)
+              Text(
+                  l('لم يُنتج الإغلاق المحدد خطًا في الإعداد الحالي.',
+                      'The inspected close has no line in this setting.'),
+                  key: const Key('preview34-line-break-inspection-unavailable'))
+            else ...[
+              Text(
+                l(
+                  'الخط المحسوب: ${selection.open} ← ${selection.close}',
+                  'Synthetic line: ${selection.open} to ${selection.close}',
+                ),
+                key: const Key('preview34-line-break-selection'),
+                style: TextStyle(color: p.ink),
               ),
-              key: const Key('preview34-line-break-selection'),
-              style: TextStyle(color: p.ink),
-            ),
-            Text(
-              l(
-                'إغلاق السوق الأصلي: ${source!.candle.close}',
-                'Original market close: ${source.candle.close}',
+              Text(
+                l(
+                  'إغلاق السوق الأصلي: ${source!.candle.close}',
+                  'Original market close: ${source.candle.close}',
+                ),
+                key: const Key('preview34-line-break-market-close'),
               ),
-              key: const Key('preview34-line-break-market-close'),
-            ),
-            Text(
-              DateTime.fromMillisecondsSinceEpoch(
-                source.closeUtcMs,
-                isUtc: true,
-              ).toIso8601String(),
-              textDirection: TextDirection.ltr,
-              key: const Key('preview34-line-break-source-time'),
-              style: TextStyle(color: p.muted, fontSize: 12),
-            ),
+              Text(
+                DateTime.fromMillisecondsSinceEpoch(
+                  source.closeUtcMs,
+                  isUtc: true,
+                ).toIso8601String(),
+                textDirection: TextDirection.ltr,
+                key: const Key('preview34-line-break-source-time'),
+                style: TextStyle(color: p.muted, fontSize: 12),
+              ),
+            ],
           ],
         ],
       ),
@@ -459,9 +496,11 @@ class _Lines extends CustomPainter {
     this.accent,
     this.grid,
     this.label,
+    this.first,
+    this.end,
   );
   final List<PriceBreakLine> lines;
-  final int index;
+  final int index, first, end;
   final double step;
   final double Function(double) y;
   final Color accent, grid, label;
@@ -475,19 +514,15 @@ class _Lines extends CustomPainter {
         Paint()..color = grid,
       );
     }
-    final x = (index + .5) * step;
-    canvas.drawLine(
-      Offset(x, 0),
-      Offset(x, size.height - 20),
-      Paint()..color = accent,
-    );
-    final selectedY = y(lines[index].close);
-    canvas.drawLine(
-      Offset(0, selectedY),
-      Offset(size.width, selectedY),
-      Paint()..color = accent.withValues(alpha: .45),
-    );
-    for (var i = 0; i < lines.length; i++) {
+    if (index >= first && index < end) {
+      final x = (index + .5) * step;
+      canvas.drawLine(
+          Offset(x, 0), Offset(x, size.height - 20), Paint()..color = accent);
+      final selectedY = y(lines[index].close);
+      canvas.drawLine(Offset(0, selectedY), Offset(size.width, selectedY),
+          Paint()..color = accent.withValues(alpha: .45));
+    }
+    for (var i = first; i < end; i++) {
       final line = lines[i];
       final inset = math.max(4.0, step * .2);
       final left = i * step + inset;
@@ -533,6 +568,8 @@ class _Lines extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _Lines old) =>
+      first != old.first ||
+      end != old.end ||
       old.lines != lines ||
       old.index != index ||
       old.step != step ||

@@ -15,6 +15,8 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
     PineWitnessDrawingKind.extendedLine => l('خط ممتد', 'Extended line'),
     PineWitnessDrawingKind.crossLine => l('خط متقاطع', 'Cross line'),
     PineWitnessDrawingKind.rotatedRectangle => l('مستطيل مائل', 'Rotated rectangle'),
+    PineWitnessDrawingKind.priceNote => l('ملاحظة سعرية', 'Price note'),
+    PineWitnessDrawingKind.callout => l('شرح بإشارة', 'Callout'),
     PineWitnessDrawingKind.circle => l('دائرة', 'Circle'),
     PineWitnessDrawingKind.rectangle => l('مستطيل', 'Rectangle'),
     PineWitnessDrawingKind.ellipse => l('شكل بيضاوي', 'Ellipse'),

@@ -125,6 +125,7 @@ class PineSourceController extends TextEditingController {
     'ta.stdev',
     'ta.supertrend',
     'ta.swma',
+    'ta.tsi',
     'ta.valuewhen',
     'ta.vwma',
     'ta.wma',

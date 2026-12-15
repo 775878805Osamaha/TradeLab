@@ -205,4 +205,77 @@ void main() {
     expect(t.getSize(plot).width, width);
     expect(t.takeException(), isNull);
   });
+  testWidgets(
+      'paint axis uses visible confirmed lines and follows historical pan',
+      (t) async {
+    t.view.physicalSize = const Size(320, 690);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final source = [for (var i = 0; i < 520; i++) row(i, 100.0 + i)];
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+      child: Preview34LineBreakPanel(symbol: 'BINANCE:BTCUSDT', source: source),
+    ))));
+    await t.pumpAndSettle();
+    double axis(String name) => double.parse(t
+        .widget<Text>(find.byKey(Key('preview34-line-break-axis-$name')))
+        .data!);
+    final latest = axis('high'), floor = axis('low');
+    expect(latest, 619);
+    expect(floor, greaterThan(590));
+    expect(latest - floor, lessThan(20));
+    final scroll = t.widget<SingleChildScrollView>(
+        find.byKey(const Key('preview34-line-break-event-scroll')));
+    scroll.controller!.jumpTo(scroll.controller!.position.maxScrollExtent);
+    await t.pumpAndSettle();
+    expect(axis('low'), 139);
+    expect(axis('high'), lessThan(160));
+    expect(find.text('Original market close: 619.0'), findsOneWidget,
+        reason:
+            'panning rescales the paint but does not invent a different inspection');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('lookback cannot silently substitute a different market close',
+      (t) async {
+    final source = [
+      for (final (i, p)
+          in [100.0, 105.0, 110.0, 102.0, 99.0, 96.0, 98.0, 106.0].indexed)
+        row(i, p),
+    ];
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+      child: Preview34LineBreakPanel(symbol: 'BINANCE:BTCUSDT', source: source),
+    ))));
+    await t.pumpAndSettle();
+    final one = find.byKey(const Key('preview34-line-break-lookback-1'));
+    final three = find.byKey(const Key('preview34-line-break-lookback-3'));
+    final plot = find.byKey(const Key('preview34-line-break-event-plot'));
+    await t.tap(one);
+    await t.pumpAndSettle();
+    final model = PineCloseLineBreak.fromRevealed(source, source.length,
+        linesToCompare: 1, maxLines: source.length);
+    final event = model.lines.indexWhere((line) => line.close == 102);
+    expect(event, greaterThanOrEqualTo(0));
+    final eventStep = t.getSize(plot).width / model.lines.length;
+    await t.tapAt(t.getTopLeft(plot) + Offset((event + .5) * eventStep, 60));
+    await t.pumpAndSettle();
+    final raw = find.byKey(const Key('preview34-line-break-market-close'));
+    final time = find.byKey(const Key('preview34-line-break-source-time'));
+    expect(t.widget<Text>(raw).data, 'Original market close: 102.0');
+    final addressUtc = t.widget<Text>(time).data;
+    await t.tap(three);
+    await t.pumpAndSettle();
+    expect(plot, findsOneWidget);
+    expect(find.byKey(const Key('preview34-line-break-inspection-unavailable')),
+        findsOneWidget);
+    expect(raw, findsNothing);
+    await t.tap(one);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(raw).data, 'Original market close: 102.0');
+    expect(t.widget<Text>(time).data, addressUtc);
+  });
 }

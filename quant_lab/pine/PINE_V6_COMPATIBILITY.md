@@ -91,3 +91,19 @@ Local Pine v5/v6 execution now accepts function/method matrix fill over an exist
   Independent formula, positional gaps, open-bar updates, and Replay rewind
   tests are in `quant_lab/test_pine_weighted_smoothers.py`; this is not a
   TradingView-native comparison or a claim for dynamic lengths.
+
+### True Strength Index across v5 and v6
+
+`ta.tsi(source, short_length, long_length)` returns the bounded Pine ratio
+(−1 to +1), not the standalone chart indicator's ×100 display percentage.
+It computes a long EMA followed by a short EMA for both the signed source
+change and its absolute value. Both lengths use the existing fixed 1–10,000
+bound. This emulator's first-finite EMA initialization is used. A zero
+absolute smoother or a missing adjacent sample yields `na`; missing
+changes freeze the smoothers and never bridge a gap. Vendor warm-up,
+missing-data behavior, and names for named arguments are not certified.
+
+References: [TradingView TSI formula](https://www.tradingview.com/support/solutions/43000592290-true-strength-index/)
+and [Pine ratio and display example](https://www.tradingview.com/pine-script-docs/visuals/levels/).
+Independent exact-rational tests in `quant_lab/test_pine_tsi.py` cover
+provisional revisions, rewind, and prior-confirmed higher-frame requests.

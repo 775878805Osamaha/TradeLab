@@ -191,6 +191,7 @@ abstract final class PineDrawingShelfCodec {
           (!kind.isRawChannel &&
               (!midline || extendLeft || extendRight)) ||
           !PineWitnessTrend.validNote(note) ||
+          (kind == PineWitnessDrawingKind.callout && note.trim().isEmpty) ||
           (fill != PineWitnessFill.original && !kind.canFill) ||
           !stroke.isFinite ||
           stroke < 1 ||
