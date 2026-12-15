@@ -12,16 +12,28 @@ const same=(a,b)=>a.length===b.length&&timingSafeEqual(Buffer.from(a,'ascii'),Bu
 const clearCookie=cookieName+'=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax';
 const bounded=(value,pattern)=>typeof value==='string'&&pattern.test(value);
 
-export function createOwnerDataCallback({clientId,key,consumeOwnerInvitation,now=Date.now}){
+export function createOwnerDataCallback({clientId,key,consumeOwnerInvitation,passkeyAuthority,now=Date.now}){
   if(!bounded(clientId,/^46509_[A-Za-z0-9_-]{1,120}$/)||!Buffer.isBuffer(key)||key.length!==32||
-     typeof consumeOwnerInvitation!=='function')throw Error('owner_data_callback_config');
+     typeof consumeOwnerInvitation!=='function'||
+     (passkeyAuthority!==undefined&&(typeof passkeyAuthority?.consumeProof!=='function'||
+       typeof passkeyAuthority?.revalidateBinding!=='function')))throw Error('owner_data_callback_config');
   const secret=Buffer.from(key);
   const mac=value=>createHmac('sha256',secret).update('tradelab-owner-data-browser-v1\0'+value).digest('base64url');
   const encode=v=>Buffer.from(JSON.stringify(v)).toString('base64url');
   function validBinding(v){
     return bounded(v?.owner,ownerId)&&Number.isSafeInteger(v?.account)&&v.account>0&&
       Number.isSafeInteger(v.expires)&&v.expires>now()&&v.expires<=now()+300000&&
-      bounded(v?.challenge,opaque)&&bounded(v?.state,opaque);
+      bounded(v?.challenge,opaque)&&bounded(v?.state,opaque)&&
+      (!Object.hasOwn(v,'ownerEpoch')||bounded(v.ownerEpoch,opaque));
+  }
+  function redirect(value){
+    if(!validBinding(value))return null;
+    const encoded=encode(value);
+    const target=new URL('https://id.ctrader.com/my/settings/openapi/grantingaccess/');
+    target.search=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,scope:'accounts',
+      product:'web',state:value.state});
+    return {location:target.href,setCookie:cookieName+'='+encoded+'.'+mac(encoded)+
+      '; Max-Age='+Math.ceil((value.expires-now())/1000)+'; Path=/; Secure; HttpOnly; SameSite=Lax'};
   }
   return {
     clearCookie,
@@ -33,12 +45,19 @@ export function createOwnerDataCallback({clientId,key,consumeOwnerInvitation,now
         challenge,state:randomBytes(32).toString('base64url')};
       signal?.throwIfAborted();
       if(a?.demo!==true||a?.permission!=='SCOPE_VIEW'||a?.challenge!==challenge||!validBinding(value))return null;
-      const encoded=encode(value);
-      const target=new URL('https://id.ctrader.com/my/settings/openapi/grantingaccess/');
-      target.search=new URLSearchParams({client_id:clientId,redirect_uri:redirectUri,scope:'accounts',
-        product:'web',state:value.state});
-      return {location:target.href,setCookie:cookieName+'='+encoded+'.'+mac(encoded)+
-        '; Max-Age='+Math.ceil((value.expires-now())/1000)+'; Path=/; Secure; HttpOnly; SameSite=Lax'};
+      return redirect(value);
+    },
+    // API for the internal, pre-admitted device flow only; not a route or
+    // a public substitute for consumeOwnerInvitation.
+    async issueFromPasskey(proof,signal){
+      if(passkeyAuthority===undefined)return null;
+      signal?.throwIfAborted();
+      const a=await passkeyAuthority.consumeProof(proof,signal);
+      signal?.throwIfAborted();
+      if(a?.demo!==true||a.permission!=='SCOPE_VIEW')return null;
+      return redirect({owner:a.owner,account:a.account,ownerEpoch:a.epoch,
+        expires:Math.min(a.expiresUtcMs,now()+300000),challenge:a.appChallenge,
+        state:randomBytes(32).toString('base64url')});
     },
     async authorizeCallback(_context,req,signal){
       signal?.throwIfAborted();
@@ -59,6 +78,12 @@ export function createOwnerDataCallback({clientId,key,consumeOwnerInvitation,now
            !bounded(sig,opaque)||!same(sig,mac(encoded)))return null;
         const binding=JSON.parse(Buffer.from(encoded,'base64url').toString('utf8'));
         if(!validBinding(binding)||!same(states[0],binding.state))return null;
+        if(Object.hasOwn(binding,'ownerEpoch')){
+          if(!passkeyAuthority||!await passkeyAuthority.revalidateBinding({epoch:binding.ownerEpoch,
+              owner:binding.owner,account:binding.account},signal))return null;
+          signal?.throwIfAborted();
+          if(!validBinding(binding))return null;
+        }
         return {owner:binding.owner,account:binding.account,expires:binding.expires,
           appChallenge:binding.challenge,code:codes[0],scope:'accounts',redirectUri};
       }catch{return null;}

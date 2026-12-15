@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../replay/replay_intrabar_window.dart';
 import 'market_api.dart';
+import 'ctrader_bid_renko.dart';
 import 'tradelab_data.dart';
 
 typedef MarketDailyChange = ({double amount, double percent});
@@ -375,6 +376,27 @@ class MarketController extends ChangeNotifier {
     );
     _requireCTraderScope(scope, account);
     return ticks;
+  }
+
+  /// Standalone synthetic projection; no order, Pine, or UI caller uses it
+  /// as a market stream. Reject pre-return if the account generation changed.
+  Future<CTraderBidRenkoSnapshot> historicalBidRenko(
+    TradeSymbol symbol, {
+    required int fromMs, required int toMs, required int boxTicks,
+    required int maxBricks,
+  }) {
+    final account = accountId;
+    final scope = _ctraderScope;
+    final token = _token;
+    if (symbol.source != TradeSource.ctrader || account == null || token == null ||
+        !accounts.any((a) => a.id == account && !a.isLive)) {
+      throw const MarketDataException('يتطلب Renko تاريخ BID موثّقًا من حساب cTrader تجريبي.');
+    }
+    return CTraderBidRenko.load(
+      _api, token: token, accountId: account, symbol: symbol.code,
+      fromMs: fromMs, toMs: toMs, boxTicks: boxTicks, maxBricks: maxBricks,
+      assertCurrent: () => _requireCTraderScope(scope, account),
+    );
   }
 
   Future<double> pointSize(TradeSymbol symbol) async {

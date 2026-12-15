@@ -831,6 +831,15 @@ class PineRuntime:
                 raise t.error("request requires a bound symbol")
             try:
                 context=(symbol,timeframe_seconds(frame)*1000)
+                if not security:
+                    ignore_timeframe=args.get("ignore_invalid_timeframe",False)
+                    if type(ignore_timeframe) is not bool:
+                        raise ValueError("ignore_invalid_timeframe requires a boolean")
+                    nominal=self.nominal_chart_ms or bar.time_close-bar.time
+                    if context[1]>nominal:
+                        if not ignore_timeframe:
+                            raise ValueError("lower_tf does not accept a higher timeframe")
+                        return tuple(None for _ in selection.args) if selection.tag=="tuple" else None
                 feed=self.feeds.get(context)
                 if scoped and (isinstance(ticker,PineTicker) or isinstance(feed,ObservedTimeframeFeed)):
                     raise ValueError("nested requests do not accept transformed or observed feeds")
@@ -863,8 +872,6 @@ class PineRuntime:
                     if security:
                         missing=[None for _ in items]
                     else:
-                        if context[1]>nominal:
-                            raise ValueError("lower_tf does not accept a higher timeframe")
                         missing=[PineArray(inferred_expression(item,requested=True) or "float",
                                            (),reference_type=ref_type) for item in items]
                     if self.audit_requests and len(unavailable_requests)<256:
@@ -881,8 +888,6 @@ class PineRuntime:
                     nominal=self.nominal_chart_ms or bar.time_close-bar.time
                     if lookahead not in ("off","on") or max(nominal,context[1])%min(nominal,context[1]):
                         raise ValueError("invalid live requested lookahead or resolution")
-                    if not security and context[1]>nominal:
-                        raise ValueError("lower_tf does not accept a higher timeframe")
                     if security and context[1]<nominal:
                         raise ValueError("live lower-frame scalar merge is unsupported; use lower_tf")
                     asof=request_observation.asof_ms
@@ -1942,12 +1947,15 @@ class PineRuntime:
                     values={inferred_expression(a,requested) for a in e.args}
                     if values <= {"int","float"}:
                         return "float" if "float" in values else "int"
-                if e.value=="request.security":
+                if e.value in ("request.security","request.security_lower_tf"):
                     expression=next((kw.args[0] for kw in e.args if kw.tag=="kw" and kw.value=="expression"),None)
                     if expression is None and len(e.args)>=3 and e.args[2].tag!="kw":
                         expression=e.args[2]
-                    if expression is not None:
-                        return inferred_expression(expression,requested=True)
+                    if expression is not None and expression.tag!="tuple":
+                        element=inferred_expression(expression,requested=True)
+                        if e.value=="request.security_lower_tf":
+                            return f"array<{element or 'float'}>"
+                        return element
             return None
 
         def switch_value(s):

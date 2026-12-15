@@ -15,7 +15,8 @@ void main() {
     expect(ChartKind.values.where((k) => k.implemented).toList(), [
       ChartKind.bars, ChartKind.candles, ChartKind.hollowCandles,
       ChartKind.line, ChartKind.markedLine, ChartKind.steppedLine,
-      ChartKind.area, ChartKind.hlcArea, ChartKind.highLow,
+      ChartKind.area, ChartKind.hlcArea, ChartKind.baseline, ChartKind.columns,
+      ChartKind.highLow,
       ChartKind.heikinAshi, ChartKind.range,
     ]);
   });

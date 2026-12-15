@@ -60,6 +60,8 @@ class PreviewGlyph extends StatelessWidget {
     Icons.north_east,
     Icons.open_in_full,
     Icons.crop_landscape,
+    Icons.circle_outlined,
+    Icons.change_history,
     Icons.stacked_line_chart,
     Icons.square_foot,
     Icons.ssid_chart,
@@ -248,6 +250,10 @@ class _GlyphPainter extends CustomPainter {
         p([4, 20, 20, 4]);
         p([4, 13, 4, 20, 11, 20]);
         p([13, 4, 20, 4, 20, 11]);
+      case Icons.circle_outlined:
+        canvas.drawOval(const Rect.fromLTWH(3.5, 6, 17, 12), ink);
+      case Icons.change_history:
+        p([12, 4, 21, 20, 3, 20], close: true);
       case Icons.crop_landscape:
         rect(4, 6, 16, 12, 0);
         dot(4, 6, 1.5);

@@ -768,6 +768,8 @@ def compile_pine(source):
         if expr.tag == "call" and expr.value in REMOTE_NAMES:
             # Pure series projection is validated separately from chart-local bindings.
             argc = ("symbol","timeframe","expression","gaps","lookahead","ignore_invalid_symbol") if expr.value=="request.security" else ("symbol","timeframe","expression","ignore_invalid_symbol")
+            # The fifth positional lower_tf argument is currency, not this named flag.
+            named_only = ("ignore_invalid_timeframe",) if expr.value=="request.security_lower_tf" else ()
             positional=0; named=False; args={}
             for arg in expr.args:
                 if arg.tag=="kw":
@@ -776,7 +778,7 @@ def compile_pine(source):
                     key,child=argc[positional],arg; positional+=1
                 else:
                     raise expr.token.error("invalid request arguments")
-                if key not in argc or key in args:
+                if (key not in argc and key not in named_only) or key in args:
                     raise expr.token.error(f"unknown or duplicate request argument: {key}")
                 args[key]=child
             if not all(k in args for k in argc[:3]):

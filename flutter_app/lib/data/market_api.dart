@@ -360,7 +360,14 @@ class MarketApi {
     required String symbol,
     required int fromMs,
     required int toMs,
+    bool requireAccountEcho = false,
+    int tickLimit = 1000000,
+    void Function()? assertCurrent,
   }) async {
+    if (tickLimit < 1 || tickLimit > 1000000) {
+      throw ArgumentError.value(tickLimit, 'tickLimit');
+    }
+    assertCurrent?.call();
     if (fromMs < 0 || toMs < fromMs ||
         toMs - fromMs > const Duration(days: 6).inMilliseconds) {
       throw const MarketDataException(
@@ -368,13 +375,13 @@ class MarketApi {
     }
     final id = await symbolId(
       token: token, accountId: accountId, symbol: symbol);
-    const maxTicks = 1000000;
     const maxRequests = 4096;
     const maxPageTicks = 100000;
     var requests = 0;
     final results = <MarketTick>[];
 
     Future<void> loadInterval(int fromMs, int toMs) async {
+      assertCurrent?.call();
       requests++;
       if (requests > maxRequests) {
         throw const MarketDataException(
@@ -384,9 +391,11 @@ class MarketApi {
         'accountId': accountId, 'symbolId': '$id',
         'from': '$fromMs', 'to': '$toMs',
       }), token: token);
+      assertCurrent?.call();
       if (data['source'] != 'ctrader' ||
           data['quoteType'] != 'bid' ||
-          (data.containsKey('accountId') && '${data['accountId']}' != accountId) ||
+          ((requireAccountEcho || data.containsKey('accountId')) &&
+              '${data['accountId']}' != accountId) ||
           '${data['symbolId']}' != '$id' ||
           data['hasMore'] is! bool) {
         throw const MarketDataException(
@@ -408,7 +417,7 @@ class MarketApi {
 
       final rows = data['ticks'];
       if (rows is! List || rows.length > maxPageTicks ||
-          results.length + rows.length > maxTicks) {
+          results.length + rows.length > tickLimit) {
         throw const MarketDataException(
             'تجاوزت تيكات cTrader الحد الآمن للذاكرة أو حجم الصفحة.');
       }
@@ -438,10 +447,22 @@ class MarketApi {
 
   Future<double> ctraderPointSize({required String token, required String accountId,
     required String symbol}) async {
+    final digits = await ctraderPriceDigits(token: token, accountId: accountId,
+        symbol: symbol);
+    var point = 1.0;
+    for (var i = 0; i < digits; i++) {point /= 10;}
+    return point;
+  }
+
+  Future<int> ctraderPriceDigits({required String token, required String accountId,
+    required String symbol, void Function()? assertCurrent}) async {
+    assertCurrent?.call();
     final id = await symbolId(token: token, accountId: accountId, symbol: symbol);
+    assertCurrent?.call();
     final data = await _json(_gateway('/v1/symbol-detail', {
       'accountId': accountId, 'symbolId': '$id',
     }), token: token);
+    assertCurrent?.call();
     if (data['source'] != 'ctrader' ||
         '${data['accountId']}' != accountId || '${data['symbolId']}' != '$id') {
       throw const MarketDataException('تعذر التحقق من دقة تسعير cTrader.');
@@ -450,9 +471,7 @@ class MarketApi {
     if (digits is! int || digits < 0 || digits > 10) {
       throw const MarketDataException('دقة تسعير الرمز غير متاحة من cTrader.');
     }
-    var point = 1.0;
-    for (var i = 0; i < digits; i++) {point /= 10;}
-    return point;
+    return digits;
   }
 
   Future<MarketQuote> ctraderQuote({required String token, required String accountId,

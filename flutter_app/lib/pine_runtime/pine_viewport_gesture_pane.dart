@@ -852,16 +852,18 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _drawing = false;
       return;
     }
-    if (_drawingKind == PineWitnessDrawingKind.channel) {
+    if (_drawingKind.threeAnchors) {
       if (_pending == null) {
         _pending = next;
       } else if (_pendingSecond == null) {
-        if (_pending!.openUtcMs != next.openUtcMs) _pendingSecond = next;
+        if (PineWitnessTrend.hasArea(_drawingKind, _pending!, next)) {
+          _pendingSecond = next;
+        }
       } else {
         final candidate = PineWitnessTrend(_pending!, _pendingSecond!,
             kind: _drawingKind, channelAnchor: next);
-        if (candidate.channelProjection(_axisTimes, _viewport, scale, plot) ==
-            null) return;
+        if (PineWitnessDrawingProjection.project(
+            candidate, _axisTimes, _viewport, scale, plot) == null) return;
         _recordDrawingChange();
         _drawings = [..._drawings, candidate];
         _pending = _pendingSecond = null;
@@ -900,7 +902,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       point,
       plot,
       drawing.controlPoints(projected.first, projected.last, plot,
-          projected.parallel?.control),
+          projected.control),
     );
   }
 
@@ -910,6 +912,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       final drawing = _drawings[i];
       final projected = _drawingProjection(drawing, plot, scale);
       if (projected == null) continue;
+      if (drawing.kind == PineWitnessDrawingKind.ellipse ||
+          drawing.kind == PineWitnessDrawingKind.triangle) {
+        if (projected.hitFilledShape(drawing.kind, point)) return i;
+        continue;
+      }
       if (drawing.kind.usesProjectedStroke
           ? projected.strokes(drawing.kind, plot).any((segment) =>
               PineWitnessTrend.distanceToSegment(
@@ -959,8 +966,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       return;
     final updated =
         old.copyWith(first: first, last: last, channelAnchor: third);
-    if (old.kind == PineWitnessDrawingKind.channel &&
-        updated.channelProjection(_axisTimes, _viewport, scale, plot) == null)
+    if (old.kind.threeAnchors &&
+        PineWitnessDrawingProjection.project(
+            updated, _axisTimes, _viewport, scale, plot) == null)
       return;
     setState(() {
       _drawingEditStart ??= _drawings;
@@ -1040,6 +1048,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             (PineWitnessDrawingKind.extendedLine, 'خط ممتد', 'Extended line'),
             (PineWitnessDrawingKind.crossLine, 'خط متقاطع', 'Cross line'),
             (PineWitnessDrawingKind.rectangle, 'مستطيل', 'Rectangle'),
+            (PineWitnessDrawingKind.ellipse, 'شكل بيضاوي', 'Ellipse'),
+            (PineWitnessDrawingKind.triangle, 'مثلث', 'Triangle'),
             (
               PineWitnessDrawingKind.fibonacci,
               'تصحيح فيبوناتشي',
@@ -1377,6 +1387,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.crossLine => Icons.add,
                           PineWitnessDrawingKind.horizontalRay =>
                             Icons.arrow_right_alt,
+                          PineWitnessDrawingKind.ellipse => Icons.circle_outlined,
+                          PineWitnessDrawingKind.triangle => Icons.change_history,
                           PineWitnessDrawingKind.rectangle =>
                             Icons.crop_landscape,
                           PineWitnessDrawingKind.fibonacci =>
@@ -2893,7 +2905,11 @@ enum PineWitnessDrawingKind {
   horizontalRay,
   ray,
   extendedLine,
-  crossLine;
+  crossLine,
+  ellipse,
+  triangle;
+
+  bool get threeAnchors => this == channel || this == triangle;
 
   bool get singleAnchor =>
       this == horizontal || this == vertical || this == horizontalRay ||
@@ -3109,10 +3125,12 @@ final class PineWitnessTrend {
           first == last,
         PineWitnessDrawingKind.channel => first.openUtcMs != last.openUtcMs,
         PineWitnessDrawingKind.rectangle ||
+        PineWitnessDrawingKind.ellipse ||
         PineWitnessDrawingKind.fibonacci =>
           first.openUtcMs != last.openUtcMs && first.price != last.price,
         PineWitnessDrawingKind.trend ||
         PineWitnessDrawingKind.ray ||
+        PineWitnessDrawingKind.triangle ||
         PineWitnessDrawingKind.extendedLine ||
         PineWitnessDrawingKind.measure =>
           first != last,
@@ -3431,6 +3449,11 @@ final class PineWitnessTrend {
     ChartPriceScale scale,
     Size plot,
   ) {
+    if (kind == PineWitnessDrawingKind.triangle) {
+      final shape = PineWitnessDrawingProjection.project(
+          this, times, viewport, scale, plot);
+      return shape == null ? null : (shape.first, shape.last);
+    }
     if (kind.singleAnchor) {
       return _singleAnchorSegment(times, viewport, scale, plot);
     }
@@ -3452,10 +3475,40 @@ typedef PineWitnessChannelRails = ({Offset from, Offset to, Offset control});
 /// The same positions drive painting, hit testing and controls. Resolve
 /// channel anchors once rather than projecting the first two a second time.
 final class PineWitnessDrawingProjection {
-  const PineWitnessDrawingProjection._(this.first, this.last, this.parallel);
+  const PineWitnessDrawingProjection._(this.first, this.last, this.parallel, {this.vertex});
 
   final Offset first, last;
   final PineWitnessChannelRails? parallel;
+  final Offset? vertex;
+  Offset? get control => vertex ?? parallel?.control;
+  Rect get ellipseBounds => Rect.fromPoints(first, last);
+
+  static double _side(Offset a, Offset b, Offset p) {
+    final edge = b - a;
+    final point = p - a;
+    return edge.dx * point.dy - edge.dy * point.dx;
+  }
+
+  bool hitFilledShape(PineWitnessDrawingKind kind, Offset point) {
+    if (kind == PineWitnessDrawingKind.ellipse) {
+      final bounds = ellipseBounds;
+      if (bounds.isEmpty) return false;
+      final d = point - bounds.center;
+      final x = d.dx / (bounds.width / 2 + 4);
+      final y = d.dy / (bounds.height / 2 + 4);
+      return x * x + y * y <= 1;
+    }
+    if (kind != PineWitnessDrawingKind.triangle || vertex == null) return false;
+    final c = vertex!;
+    final a = _side(first, last, point);
+    final b = _side(last, c, point);
+    final d = _side(c, first, point);
+    if ((a >= 0 && b >= 0 && d >= 0) ||
+        (a <= 0 && b <= 0 && d <= 0)) return true;
+    return PineWitnessTrend.distanceToSegment(point, first, last) <= 4 ||
+        PineWitnessTrend.distanceToSegment(point, last, c) <= 4 ||
+        PineWitnessTrend.distanceToSegment(point, c, first) <= 4;
+  }
 
   /// Labels may be edge-clamped only while their geometry touches the plot.
   /// Otherwise an offscreen drawing leaves a phantom label at the clip edge.
@@ -3510,6 +3563,9 @@ final class PineWitnessDrawingProjection {
     ChartPriceScale scale,
     Size plot,
   ) {
+    if (drawing.kind == PineWitnessDrawingKind.triangle) {
+      return project(drawing, times, viewport, scale, plot);
+    }
     final endpoints = drawing.endpoints(times, viewport, scale, plot);
     if (endpoints == null) return null;
     return PineWitnessDrawingProjection._(endpoints.$1, endpoints.$2,
@@ -3535,6 +3591,14 @@ final class PineWitnessDrawingProjection {
     if (a == null) return null;
     final b = drawing.last == drawing.first ? a : point(drawing.last);
     if (b == null) return null;
+    if (drawing.kind == PineWitnessDrawingKind.triangle) {
+      final anchor = drawing.channelAnchor;
+      final c = anchor == null ? null : point(anchor);
+      if (c == null) return null;
+      final area = _side(a, b, c).abs();
+      if (!area.isFinite || area < 0.01) return null;
+      return PineWitnessDrawingProjection._(a, b, null, vertex: c);
+    }
     if (drawing.kind == PineWitnessDrawingKind.channel) {
       final anchor = drawing.channelAnchor;
       final c = anchor == null ? null : point(anchor);
@@ -3650,7 +3714,7 @@ final class _TrendPainter extends CustomPainter {
   }
 
   void _stroke(Canvas canvas, Offset a, Offset b, Paint ink,
-      PineWitnessLinePattern pattern) {
+      PineWitnessLinePattern pattern, {double phase = 0}) {
     if (pattern == PineWitnessLinePattern.solid) {
       canvas.drawLine(a, b, ink);
       return;
@@ -3677,7 +3741,7 @@ final class _TrendPainter extends CustomPainter {
     final dotted = pattern == PineWitnessLinePattern.dotted;
     final step = dotted ? 6.0 : 11.0;
     if (!begin.isFinite || !end.isFinite) return;
-    final start = (begin / step).floorToDouble() * step;
+    final start = ((begin + phase) / step).floorToDouble() * step - phase;
     // Bounded even if huge offscreen coordinates round adjacent dash positions
     // to the same floating-point value.
     final limit =
@@ -3716,7 +3780,46 @@ final class _TrendPainter extends CustomPainter {
           ..strokeWidth = lines[i].strokeWidth
           ..color = drawingColor;
         final parallel = projected.parallel;
-        if (lines[i].kind == PineWitnessDrawingKind.rectangle) {
+        if (line.kind == PineWitnessDrawingKind.ellipse) {
+          final bounds = projected.ellipseBounds;
+          if (bounds.isEmpty) continue;
+          canvas.drawOval(bounds, Paint()..color = drawingColor.withAlpha(40));
+          if (line.pattern == PineWitnessLinePattern.solid) {
+            canvas.drawOval(bounds, Paint()
+              ..color = drawingColor
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = ink.strokeWidth);
+          } else {
+            // Bound sampling independently of off-screen anchor distances.
+            final center = bounds.center;
+            Offset sample(int i) {
+              final angle = 2 * math.pi * i / 64;
+              return center.translate(
+                bounds.width / 2 * math.cos(angle),
+                bounds.height / 2 * math.sin(angle),
+              );
+            }
+            var last = sample(0);
+            var traveled = 0.0;
+            for (var j = 1; j <= 64; j++) {
+              final next = sample(j);
+              final step = line.pattern == PineWitnessLinePattern.dotted ? 6 : 11;
+              _stroke(canvas, last, next, ink, line.pattern, phase: traveled % step);
+              traveled += (next - last).distance;
+              last = next;
+            }
+          }
+        } else if (line.kind == PineWitnessDrawingKind.triangle) {
+          final c = projected.vertex!;
+          canvas.drawPath(Path()
+            ..moveTo(a.dx, a.dy)
+            ..lineTo(b.dx, b.dy)
+            ..lineTo(c.dx, c.dy)
+            ..close(), Paint()..color = drawingColor.withAlpha(40));
+          _stroke(canvas, a, b, ink, line.pattern);
+          _stroke(canvas, b, c, ink, line.pattern);
+          _stroke(canvas, c, a, ink, line.pattern);
+        } else if (lines[i].kind == PineWitnessDrawingKind.rectangle) {
           final rect = Rect.fromPoints(a, b);
           canvas.drawRect(rect, Paint()..color = drawingColor.withAlpha(40));
           if (lines[i].pattern == PineWitnessLinePattern.solid) {
@@ -3794,7 +3897,7 @@ final class _TrendPainter extends CustomPainter {
         }
         if (selected == i && !line.positionLocked) {
           for (final handle
-              in lines[i].controlPoints(a, b, plot, parallel?.control)) {
+              in lines[i].controlPoints(a, b, plot, projected.control)) {
             canvas.drawCircle(handle, 4, ink);
           }
         }

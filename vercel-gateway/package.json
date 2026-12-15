@@ -11,6 +11,7 @@
     "check": "node --check api/index.mjs && node --check session.mjs && node --check ctrader.mjs && node --check tick-response.mjs"
   },
   "dependencies": {
+    "@simplewebauthn/server": "14.2.0",
     "ws": "^8.18.0"
   }
 }

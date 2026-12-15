@@ -365,6 +365,37 @@ void main() {
     await tap(const Offset(43, 75));
     expect(painter().selected, isNull, reason: 'ray must not extend behind A');
     await captureDrawingOverlay('after-placement');
+    await place('Ellipse', const Offset(25, 12));
+    await tap(const Offset(103, 93));
+    final ellipse = line(6);
+    expect(ellipse.kind.name, 'ellipse');
+    await tap(const Offset(62, 52));
+    expect(painter().selected, 6, reason: 'ellipse interior owns selection');
+    await tap(const Offset(26, 13));
+    expect(painter().selected, isNot(6),
+        reason: 'bounding corner is not part of ellipse fill');
+
+    await place('Triangle', const Offset(213, 22));
+    await tap(const Offset(307, 22));
+    await tap(const Offset(257, 22));
+    expect((painter().lines as List<PineWitnessTrend>), hasLength(7),
+        reason: 'collinear third point must not commit');
+    await tap(const Offset(260, 98));
+    final triangle = line(7);
+    expect(triangle.kind.name, 'triangle');
+    await tap(const Offset(256, 56));
+    expect(painter().selected, 7, reason: 'triangle interior owns selection');
+    final thirdX = view.chartX(
+        index: times.indexOf(triangle.channelAnchor!.openUtcMs),
+        plotWidth: size.width, candleCount: times.length);
+    await drag(Offset(thirdX, 98), const Offset(-46, 30));
+    expect(line(7).first, triangle.first);
+    expect(line(7).last, triangle.last);
+    expect(line(7).channelAnchor, isNot(triangle.channelAnchor));
+    await tester.tap(undo);
+    await tester.pumpAndSettle();
+    expect(line(7), same(triangle));
+    await captureDrawingOverlay('after-filled-shapes');
     expect(tester.takeException(), isNull);
   });
 }
