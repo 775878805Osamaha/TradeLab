@@ -1482,7 +1482,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     ChartKind.bars, ChartKind.candles, ChartKind.hollowCandles,
     ChartKind.line, ChartKind.markedLine, ChartKind.steppedLine,
     ChartKind.area, ChartKind.hlcArea, ChartKind.baseline,
-    ChartKind.columns, ChartKind.highLow,
+    ChartKind.columns, ChartKind.highLow, ChartKind.heikinAshi,
   ];
 
   String _priceStyleLabel(BuildContext context, ChartKind kind) => previewLabel(
@@ -1505,6 +1505,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       ChartKind.baseline => 'Baseline',
       ChartKind.columns => 'Columns',
       ChartKind.highLow => 'High–low',
+      ChartKind.heikinAshi => 'Heikin-Ashi',
       _ => throw StateError('Unsupported chart presentation'),
     },
   );
@@ -1517,8 +1518,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       Builder(builder: (panel) => Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(previewLabel(panel, 'العرض من أسعار السوق الأصلية',
-              'Display from original market prices'),
+          Text(previewLabel(panel, 'عرض السعر · هايكين آشي شموع محسوبة',
+              'Price display · Heikin-Ashi is synthetic'),
             style: TextStyle(color: PreviewPalette.of(panel).muted, fontSize: 12)),
           const SizedBox(height: 8),
           LayoutBuilder(builder: (context, bounds) {

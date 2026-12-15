@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -111,6 +112,7 @@ void main() {
     Future<void> place(String name, Offset point) async {
       await tester.tap(find.byTooltip('Drawing tools'));
       await tester.pumpAndSettle();
+      expect(find.text(name), findsOneWidget, reason: "Drawing Tools must expose $name");
       await tester.ensureVisible(find.text(name));
       await tester.pumpAndSettle();
       await tester.tap(find.text(name));
@@ -305,6 +307,64 @@ void main() {
     expect(channel.kind, PineWitnessDrawingKind.channel);
     expect(xOf(channel), closeTo(110, view.barWidth / 2));
     expect(channel.channelAnchor, isNotNull);
+    Future<void> captureDrawingOverlay(String name) async {
+      final folder = Platform.environment['TRADELAB_CONSTRUCTION_DRAWINGS_RENDER'];
+      if (folder == null) return;
+      final overlay = painter() as CustomPainter;
+      await tester.runAsync(() async {
+        final recorder = ui.PictureRecorder();
+        final canvas = Canvas(recorder);
+        canvas.drawColor(const Color(0xfff7f9fc), BlendMode.src);
+        overlay.paint(canvas, size);
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(size.width.ceil(), size.height.ceil());
+        try {
+          final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          File('$folder/$name.png').writeAsBytesSync(
+              png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes));
+        } finally {
+          image.dispose();
+          picture.dispose();
+        }
+      });
+    }
+    await captureDrawingOverlay('before-placement');
+    await place('Ray', const Offset(105, 110));
+    await tap(const Offset(185, 155));
+    final placedRay = line(3);
+    expect(placedRay.kind.name, 'ray');
+    await place('Extended line', const Offset(95, 238));
+    await tap(const Offset(170, 240));
+    final extended = line(4);
+    expect(extended.kind.name, 'extendedLine');
+    await place('Cross line', const Offset(210, 292));
+    final cross = line(5);
+    expect(cross.kind.name, 'crossLine');
+    expect(cross.first, cross.last);
+    await tap(Offset(68, 292));
+    expect(painter().selected, 5, reason: 'the cross horizontal arm owns taps');
+    await tap(Offset(xOf(cross), 365));
+    expect(painter().selected, 5, reason: 'the cross vertical arm owns taps');
+    await drag(Offset(xOf(cross), 292), const Offset(42, -42));
+    expect(line(5).first.openUtcMs, greaterThan(cross.first.openUtcMs));
+    expect(line(5).first.price, greaterThan(cross.first.price));
+    expect(line(5).first, line(5).last);
+    await tester.tap(undo);
+    await tester.pumpAndSettle();
+    expect(line(5), same(cross));
+    await tap(const Offset(36, 236));
+    expect(painter().selected, 4, reason: 'extended stroke is selectable upstream');
+    await tap(const Offset(266, 201));
+    expect(painter().selected, 3, reason: 'ray stroke is selectable beyond B');
+    await drag(const Offset(266, 201), const Offset(-35, 25));
+    expect(line(3).first.openUtcMs, lessThan(placedRay.first.openUtcMs));
+    expect(line(3).last.openUtcMs, lessThan(placedRay.last.openUtcMs));
+    await tester.tap(undo);
+    await tester.pumpAndSettle();
+    expect(line(3), same(placedRay));
+    await tap(const Offset(43, 75));
+    expect(painter().selected, isNull, reason: 'ray must not extend behind A');
+    await captureDrawingOverlay('after-placement');
     expect(tester.takeException(), isNull);
   });
 }

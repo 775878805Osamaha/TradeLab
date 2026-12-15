@@ -124,9 +124,6 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(e.step(bar()).plots, (("Plot", 3),))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 class MatrixFillReverseExecution(unittest.TestCase):
     def test_scoped_matrix_transform_executes_v5_and_v6(self):
         body = """var matrix<int> m = matrix.new<int>(2, 3, 0)
@@ -139,3 +136,33 @@ plot(m.get(0, 0) + 10 * m.get(0, 2) + 100 * m.get(1, 2))"""
                 e = PineRuntime(f'//@version={version}\nindicator("matrix")\n{body}')
                 self.assertEqual(e.step(bar()).plots, (("Plot", 7),))
                 self.assertEqual(e.step(bar(1)).plots, (("Plot", 7),))
+
+    def test_named_matrix_transforms_in_namespace_and_method_forms(self):
+        body = """var matrix<int> m = matrix.new<int>(2, 3, 0)
+getGrid() => m
+if bar_index == 0
+    m.fill(value=1, from_row=1)
+    matrix.fill(id=m, value=7, from_column=1, to_column=2)
+    getGrid().fill(value=3, from_row=1, from_column=2)
+    matrix.reverse(id=m)
+view = m.submatrix(from_column=1)
+plot(view.get(0, 0) + 10 * view.get(0, 1) + 100 * view.get(1, 0) + 1000 * view.get(1, 1))"""
+        for version in (5, 6):
+            with self.subTest(version=version):
+                e = PineRuntime(f'//@version={version}\nindicator("matrix")\n{body}')
+                self.assertEqual(e.step(bar()).plots, (("Plot", 717),))
+                self.assertEqual(e.step(bar(1)).plots, (("Plot", 717),))
+
+    def test_named_matrix_call_diagnoses_invalid_arguments(self):
+        for op, message in (
+            ("m.fill(from_row=1)", "requires|missing"),
+            ("m.fill(id=m, value=1)", "duplicate"),
+            ("m.submatrix(unknown=1)", "unexpected|unknown"),
+            ("matrix.reverse(id=1)", "PineMatrix"),
+        ):
+            with self.subTest(op=op), self.assertRaisesRegex(PineError, message):
+                PineRuntime(script('m = matrix.new<int>(2, 3, 0)\n' + op)).step(bar())
+
+
+if __name__ == "__main__":
+    unittest.main()

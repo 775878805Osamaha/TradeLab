@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../chart/chart_viewport.dart';
+import '../chart/chart_heikin_ashi_cache.dart';
 import '../chart/chart_type_sheet.dart' show ChartKind;
 import '../chart/chart_series_renderer.dart';
 import '../chart/chart_symbol_settings.dart';
@@ -135,6 +136,15 @@ final class PineWorkspaceChart extends StatelessWidget {
     final candles = List<TradeCandle>.unmodifiable(
       revealed.map((row) => row.candle),
     );
+    final synthetic = chartKind == ChartKind.heikinAshi;
+    // Only the already revealed prefix can enter the transform. Neither
+    // strategy overlays, fills nor the raw market legend see these candles.
+    final displayCandles = synthetic
+        ? ChartHeikinAshiCache().valuesFor(candles, Object())
+        : candles;
+    final syntheticNotice = Directionality.of(context) == TextDirection.rtl
+        ? 'هايكين آشي · محسوبة | OHLC السوق'
+        : 'Heikin-Ashi · synthetic | Market OHLC';
     final prefix = revealed is List<PineChartCandle>
         ? revealed
         : revealed.toList(growable: false);
@@ -161,7 +171,7 @@ final class PineWorkspaceChart extends StatelessWidget {
             reserveCompactLegend: fillAvailableSpace,
             fitPriceLabels: fillAvailableSpace,
             chrome: PineViewportWitnessChrome(
-              title: fullWitnessLabel!,
+              title: synthetic ? "$syntheticNotice · $fullWitnessLabel" : fullWitnessLabel!,
               volumeUnit: '',
               revealedVolumes: volumes,
               // The runtime does not claim quote precision for imported matches.
@@ -172,7 +182,7 @@ final class PineWorkspaceChart extends StatelessWidget {
         : null;
     return Semantics(
       label:
-          'شارت Pine التجريبي، ${candles.length} شمعة و${replay == null ? runs.length : scriptKeys.length} مسار',
+          '${synthetic ? '$syntheticNotice. ' : ''}شارت Pine التجريبي، ${candles.length} شمعة و${replay == null ? runs.length : scriptKeys.length} مسار',
       child: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
@@ -187,7 +197,7 @@ final class PineWorkspaceChart extends StatelessWidget {
             rightMarginBars: 0.5,
           );
           final scale = ChartPriceScale.visible(
-            candles,
+            displayCandles,
             viewport,
             width,
             height,
@@ -203,7 +213,7 @@ final class PineWorkspaceChart extends StatelessWidget {
                     ? PineWorkspacePriceStylePainter(candles, viewport, scale,
                         chartKind, colors.primary, baselineLevel, priceInput)
                     : PineWorkspaceCandlePainter(
-                        candles,
+                        displayCandles,
                         viewport,
                         scale,
                         enhanced
@@ -272,6 +282,7 @@ final class PineWorkspaceChart extends StatelessWidget {
               onRequestOlderHistory: onRequestOlderHistory,
               onCancelOlderHistory: onCancelOlderHistory,
               candles: candles,
+              displayScaleCandles: synthetic ? displayCandles : null,
               drawingWitness: drawingWitness,
               revealedOpenUtcMs: List<int>.unmodifiable(
                 revealed.map((row) => row.openUtcMs),

@@ -1094,6 +1094,32 @@ class PineRuntime:
                 journal.record_collection(receiver, method)
             return dispatch(method, receiver, *args)
 
+        def dispatch_named_matrix(method,pos,kws,t):
+            bounds=("from_row","to_row","from_column","to_column")
+            signatures={
+                "fill": (("id","value",*bounds),2),
+                "submatrix": (("id",*bounds),1),
+                "reverse": (("id",),1),
+            }
+            signature=signatures.get(method)
+            if signature is None:
+                raise t.error("named arguments are not implemented for this matrix method")
+            try:
+                names,required=signature
+                selected=bind_args(pos,kws,names,required=required)
+                obj=selected["id"]
+                if not isinstance(obj,PineMatrix):
+                    raise PineCollectionError("matrix operation requires a non-na PineMatrix ID")
+                values=()
+                if method!="reverse":
+                    defaults=(0,obj.row_count,0,obj.column_count)
+                    values=tuple(selected.get(name,default) for name,default in zip(bounds,defaults))
+                    if method=="fill":
+                        values=(selected["value"],*values)
+                return dispatch_collection(dispatch_matrix,method,obj,*values)
+            except ValueError as error:
+                raise t.error(str(error)) from error
+
         def invoke_postfix(obj,method,pos,kws,t):
             if ("method",method) in self.functions:
                 result=user_invoke(self.functions[("method",method)],(obj,*pos),kws,t,fallback=True)
@@ -1103,6 +1129,8 @@ class PineRuntime:
                 return invoke_drawing("chart.point.copy",(obj,*pos),kws,t)
             if isinstance(obj,PineDrawingRef):
                 return invoke_drawing(obj.kind+"."+method,(obj,*pos),kws,t)
+            if kws and isinstance(obj,PineMatrix):
+                return dispatch_named_matrix(method,(obj,*pos),kws,t)
             if kws:
                 raise t.error("named built-in collection method arguments are not implemented")
             try:
@@ -1505,6 +1533,8 @@ class PineRuntime:
             if tag=="call" and e.value.startswith(("map.","matrix.")):
                 name,op=e.value.split(".",1)
                 pos,kws=args_values(e.args,t)
+                if name=="matrix" and kws:
+                    return dispatch_named_matrix(op,pos,kws,t)
                 if kws or not pos:
                     raise t.error("requires positional tabular receiver and arguments")
                 try:
@@ -1603,6 +1633,8 @@ class PineRuntime:
                         return invoke_drawing(obj.kind+"."+method,(obj,*pos),kws,t)
                     if isinstance(obj,(PineMap,PineMatrix)):
                         pos,kws=args_values(e.args,t)
+                        if kws and isinstance(obj,PineMatrix):
+                            return invoke_postfix(obj,method,pos,kws,t)
                         if kws:
                             raise t.error("named tabular method arguments are not implemented")
                         try:

@@ -16,7 +16,7 @@ import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
 
 const _styles = ['candles','bars','hollowCandles','line','markedLine',
-  'steppedLine','area','hlcArea','baseline','columns','highLow'];
+  'steppedLine','area','hlcArea','baseline','columns','highLow','heikinAshi'];
 final _raw = [
   for (var n = 0; n < 48; n++)
     PineChartCandle(
@@ -134,6 +134,19 @@ void main() {
         await choose(kind);
         hashes[kind] = await capture(t, root, '$name-$kind');
       }
+      final ha = t.widget<PineViewportGesturePane>(pane);
+      expect(ha.candles.first, same(bars.first.candle));
+      expect(ha.displayScaleCandles, hasLength(bars.length));
+      final synthetic = ha.displayScaleCandles!;
+      final first = bars.first.candle;
+      expect(synthetic.first.open, (first.open + first.close) / 2);
+      expect(synthetic.first.close,
+          (first.open + first.high + first.low + first.close) / 4);
+      expect(synthetic[1].open,
+          (synthetic.first.open + synthetic.first.close) / 2);
+      expect(synthetic.first.sourceVolume, isNull);
+      expect(ha.witnessStyle!.chrome!.title,
+          contains(name == 'ar' ? 'OHLC السوق' : 'Market OHLC'));
       expect(hashes.values.toSet(), hasLength(_styles.length),
           reason: 'all choices produce distinct actual rendered price graphics');
       await open('preview34-chart-type-row');

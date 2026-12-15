@@ -55,6 +55,7 @@ final class PineViewportGesturePane extends StatefulWidget {
   const PineViewportGesturePane({
     super.key,
     required this.candles,
+    this.displayScaleCandles,
     required this.plot,
     this.revealedOpenUtcMs = const [],
     this.drawingWitness = false,
@@ -67,6 +68,9 @@ final class PineViewportGesturePane extends StatefulWidget {
   });
 
   final List<TradeCandle> candles;
+  /// Presentation-only candles, with the same indices. Raw candles remain
+  /// authoritative for the market legend and inspected price.
+  final List<TradeCandle>? displayScaleCandles;
   final PineViewportPlot plot;
   final bool drawingWitness;
 
@@ -906,8 +910,12 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       final drawing = _drawings[i];
       final projected = _drawingProjection(drawing, plot, scale);
       if (projected == null) continue;
-      if (drawing.hitBody(point, projected.first, projected.last, scale,
-          parallel: projected.parallel)) {
+      if (drawing.kind.usesProjectedStroke
+          ? projected.strokes(drawing.kind, plot).any((segment) =>
+              PineWitnessTrend.distanceToSegment(
+                  point, segment.$1, segment.$2) <= 10)
+          : drawing.hitBody(point, projected.first, projected.last, scale,
+              parallel: projected.parallel)) {
         return i;
       }
     }
@@ -1028,6 +1036,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             (PineWitnessDrawingKind.horizontal, 'خط أفقي', 'Horizontal line'),
             (PineWitnessDrawingKind.vertical, 'خط عمودي', 'Vertical line'),
             (PineWitnessDrawingKind.horizontalRay, 'شعاع أفقي', 'Horizontal ray'),
+            (PineWitnessDrawingKind.ray, 'شعاع', 'Ray'),
+            (PineWitnessDrawingKind.extendedLine, 'خط ممتد', 'Extended line'),
+            (PineWitnessDrawingKind.crossLine, 'خط متقاطع', 'Cross line'),
             (PineWitnessDrawingKind.rectangle, 'مستطيل', 'Rectangle'),
             (
               PineWitnessDrawingKind.fibonacci,
@@ -1361,6 +1372,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             Icons.horizontal_rule,
                           PineWitnessDrawingKind.vertical =>
                             Icons.vertical_align_center,
+                          PineWitnessDrawingKind.ray => Icons.north_east,
+                          PineWitnessDrawingKind.extendedLine => Icons.open_in_full,
+                          PineWitnessDrawingKind.crossLine => Icons.add,
                           PineWitnessDrawingKind.horizontalRay =>
                             Icons.arrow_right_alt,
                           PineWitnessDrawingKind.rectangle =>
@@ -1521,7 +1535,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           }
           final scale = _manualPrice ??
               _scaleMemo.valuesFor(
-                widget.candles,
+                widget.displayScaleCandles ?? widget.candles,
                 _viewport,
                 plotSize.width,
                 plotSize.height,
@@ -2876,10 +2890,17 @@ enum PineWitnessDrawingKind {
   measure,
   channel,
   vertical,
-  horizontalRay;
+  horizontalRay,
+  ray,
+  extendedLine,
+  crossLine;
 
   bool get singleAnchor =>
-      this == horizontal || this == vertical || this == horizontalRay;
+      this == horizontal || this == vertical || this == horizontalRay ||
+      this == crossLine;
+
+  bool get usesProjectedStroke =>
+      this == ray || this == extendedLine || this == crossLine;
 }
 
 enum PineWitnessLinePattern { solid, dashed, dotted }
@@ -3083,13 +3104,16 @@ final class PineWitnessTrend {
       switch (kind) {
         PineWitnessDrawingKind.horizontal => true,
         PineWitnessDrawingKind.vertical ||
-        PineWitnessDrawingKind.horizontalRay =>
+        PineWitnessDrawingKind.horizontalRay ||
+        PineWitnessDrawingKind.crossLine =>
           first == last,
         PineWitnessDrawingKind.channel => first.openUtcMs != last.openUtcMs,
         PineWitnessDrawingKind.rectangle ||
         PineWitnessDrawingKind.fibonacci =>
           first.openUtcMs != last.openUtcMs && first.price != last.price,
         PineWitnessDrawingKind.trend ||
+        PineWitnessDrawingKind.ray ||
+        PineWitnessDrawingKind.extendedLine ||
         PineWitnessDrawingKind.measure =>
           first != last,
       };
@@ -3194,7 +3218,8 @@ final class PineWitnessTrend {
       switch (kind) {
         PineWitnessDrawingKind.horizontal => [Offset(plot.width / 2, a.dy)],
         PineWitnessDrawingKind.vertical => [Offset(a.dx, plot.height / 2)],
-        PineWitnessDrawingKind.horizontalRay => [a],
+        PineWitnessDrawingKind.horizontalRay ||
+        PineWitnessDrawingKind.crossLine => [a],
         _ => [a, b, if (parallel != null) parallel],
       };
 
@@ -3392,6 +3417,7 @@ final class PineWitnessTrend {
     }
     final a = project(first, times, viewport, scale, plot);
     if (a == null) return null;
+    if (kind == PineWitnessDrawingKind.crossLine) return (a, a);
     if (kind == PineWitnessDrawingKind.horizontalRay) {
       if (a.dx >= plot.width || a.dy < 0 || a.dy >= plot.height) return null;
       return (a, Offset(plot.width, a.dy));
@@ -3433,6 +3459,42 @@ final class PineWitnessDrawingProjection {
 
   /// Labels may be edge-clamped only while their geometry touches the plot.
   /// Otherwise an offscreen drawing leaves a phantom label at the clip edge.
+  /// Visible finite strokes for the three construction-line tools. The
+  /// original anchors stay separate so clipping cannot invent edit handles.
+  Iterable<(Offset, Offset)> strokes(
+      PineWitnessDrawingKind kind, Size plot) sync* {
+    if (!kind.usesProjectedStroke ||
+        !plot.isFinite || plot.width <= 0 || plot.height <= 0) return;
+    if (kind == PineWitnessDrawingKind.crossLine) {
+      if (first.dy >= 0 && first.dy < plot.height) {
+        yield (Offset(0, first.dy), Offset(plot.width, first.dy));
+      }
+      if (first.dx >= 0 && first.dx < plot.width) {
+        yield (Offset(first.dx, 0), Offset(first.dx, plot.height));
+      }
+      return;
+    }
+    final delta = last - first;
+    if (!delta.isFinite || delta == Offset.zero) return;
+    var low = kind == PineWitnessDrawingKind.ray ? 0.0 : double.negativeInfinity;
+    var high = double.infinity;
+    bool clip(double start, double step, double size) {
+      if (step == 0) return start >= 0 && start < size;
+      final near = -start / step;
+      final far = (size - start) / step;
+      low = math.max(low, math.min(near, far));
+      high = math.min(high, math.max(near, far));
+      return low < high;
+    }
+
+    if (!clip(first.dx, delta.dx, plot.width) ||
+        !clip(first.dy, delta.dy, plot.height) ||
+        !low.isFinite || !high.isFinite) return;
+    final a = first + delta * low;
+    final b = first + delta * high;
+    if (a.isFinite && b.isFinite && a != b) yield (a, b);
+  }
+
   static bool hasVisibleExtent(Offset a, Offset b, Size plot) =>
       a.isFinite &&
       b.isFinite &&
@@ -3708,6 +3770,10 @@ final class _TrendPainter extends CustomPainter {
                 level.from.translate(3, -12),
               );
             }
+          }
+        } else if (line.kind.usesProjectedStroke) {
+          for (final (from, to) in projected.strokes(line.kind, plot)) {
+            _stroke(canvas, from, to, ink, line.pattern);
           }
         } else {
           _stroke(canvas, a, b, ink, lines[i].pattern);
