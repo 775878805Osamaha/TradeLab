@@ -18,3 +18,16 @@ also verify refresh in a 360×208 pane. Capture mode
 `TRADELAB_WATCH_SEARCH_FONT_DIR` with Noto Sans and Noto Sans Arabic to use full
 glyph coverage in screenshot mode. This is not a Samsung Android render or
 a TradingView comparison; the in-repo chart screenshot depicts another screen.
+
+A broadened search is temporary. Returning to **Current filters** restores
+the active list and instrument category without clearing the query. Clearing
+the query restores the pre-search browse offset and original scope.
+Exact matches preserve both venue and ticker identity when opened by either
+the row or the keyboard. Switching to Chart and back does not discard the
+query or chosen temporary scope.
+
+The 320×620 English and Arabic widget journey uses the actual preview
+navigation. It opens an exact Binance result from outside a saved list's
+filter and restores the original filtered list after returning. Quotes in
+this test are unavailable; the row shows a placeholder rather than inferring
+a price.

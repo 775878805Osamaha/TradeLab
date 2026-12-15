@@ -342,26 +342,31 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   String _annotationPlacementInstruction() => _pending == null
-      ? previewLabel(context, 'حدّد نقطة الإشارة', 'Place annotation point')
-      : previewLabel(context, 'حدّد موضع النص', 'Place text box');
+      ? _drawingKind == PineWitnessDrawingKind.chartText
+          ? previewLabel(context, 'حدّد موضع النص', 'Place text')
+          : previewLabel(context, 'حدّد نقطة الإشارة', 'Place annotation point')
+      : _drawingKind == PineWitnessDrawingKind.signpost
+          ? previewLabel(context, 'حدّد ارتفاع النص عموديًا', 'Place label vertically')
+          : previewLabel(context, 'حدّد موضع النص', 'Place text box');
 
   Future<String?> _annotationText(PineWitnessTrend drawing) =>
       showPreviewPanel<String>(context,
           previewLabel(context, 'نص الشرح', 'Annotation text'),
           _AnnotationTextEditor(drawing));
 
-  bool _placingCallout = false;
+  // Text-required tools commit the placement and text as one undo transaction.
+  bool _placingAnnotation = false;
   PineWitnessTrend? _openPin;
   Offset? _pinDoubleTapAt;
-  void _completeCallout(PineWitnessTrend pending) {
-    if (_placingCallout) return;
-    _placingCallout = true;
+  void _completeAnnotation(PineWitnessTrend pending) {
+    if (_placingAnnotation) return;
+    _placingAnnotation = true;
     final series = widget.seriesIdentity;
     final scope = _drawingObjectScopes;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       bool fresh() => mounted && widget.seriesIdentity == series &&
           scope == _drawingObjectScopes && _drawing && _appInteractive &&
-          _drawingKind == PineWitnessDrawingKind.callout && _pending == pending.first &&
+          _drawingKind == pending.kind && _pending == pending.first &&
           widget.drawingWitness && widget.witnessStyle?.editDrawings == true &&
           _drawings.length < 64 && _drawingRevealed(pending);
       try {
@@ -377,7 +382,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           }
         });
       } finally {
-        _placingCallout = false;
+        _placingAnnotation = false;
       }
     });
   }
@@ -1249,7 +1254,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   void _tap(Offset point, Size plot, ChartPriceScale scale) {
-    if (!point.isFinite || !(Offset.zero & plot).contains(point)) return;
+    if (_placingAnnotation || !point.isFinite || !(Offset.zero & plot).contains(point)) return;
     final next = PineWitnessTrend.pick(
       point,
       _axisTimes,
@@ -1303,9 +1308,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       return;
     }
     if (_drawingKind.singleAnchor) {
-      final candidate = PineWitnessTrend(next, next, kind: _drawingKind);
+      final candidate = PineWitnessTrend(next, next, kind: _drawingKind,
+          fill: _drawingKind == PineWitnessDrawingKind.chartText
+              ? PineWitnessFill.none : PineWitnessFill.original);
       if (candidate.kind == PineWitnessDrawingKind.anchoredVwap &&
           !_canApplyVwap(candidate, notify: true)) return;
+      if (_drawingKind.requiresAnnotationText) {
+        _pending = next;
+        _completeAnnotation(candidate);
+        return;
+      }
       _recordDrawingChange();
       _drawings = [..._drawings, candidate];
       _drawing = false;
@@ -1342,10 +1354,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final first = _pending;
     if (first == null) {
       _pending = next;
-    } else if (PineWitnessTrend.hasArea(_drawingKind, first, next)) {
-      final candidate = PineWitnessTrend(first, next, kind: _drawingKind);
-      if (candidate.kind == PineWitnessDrawingKind.callout) {
-        _completeCallout(candidate);
+      return;
+    }
+    final last = _drawingKind == PineWitnessDrawingKind.signpost
+        ? (openUtcMs: first.openUtcMs, price: next.price) : next;
+    if (PineWitnessTrend.hasArea(_drawingKind, first, last)) {
+      final candidate = PineWitnessTrend(first, last, kind: _drawingKind);
+      if (candidate.kind.requiresAnnotationText) {
+        _completeAnnotation(candidate);
         return;
       }
       if (candidate.kind.isOrientedShape && PineWitnessDrawingProjection.project(
@@ -1523,7 +1539,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         (openUtcMs: next.openUtcMs, price: old.first.price),
       _ => endpoint == 0 ? baseNext : old.first,
     };
-    final last = old.kind.singleAnchor
+    final last = old.kind == PineWitnessDrawingKind.signpost
+        ? (openUtcMs: first.openUtcMs, price: endpoint == 1 ? next.price : old.last.price)
+        : old.kind.singleAnchor
         ? first
         : endpoint == 1
             ? baseNext
@@ -1927,6 +1945,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             (PineWitnessDrawingKind.curve, 'منحنى', 'Curve'),
             (PineWitnessDrawingKind.doubleCurve, 'منحنى مزدوج', 'Double curve'),
             (PineWitnessDrawingKind.polyline, 'خط متعدد النقاط', 'Polyline'),
+            (PineWitnessDrawingKind.chartText, 'نص على الشارت', 'Chart text'),
+            (PineWitnessDrawingKind.signpost, 'لافتة عمودية', 'Signpost'),
             (PineWitnessDrawingKind.priceNote, 'ملاحظة سعرية', 'Price note'),
             (PineWitnessDrawingKind.callout, 'شرح بإشارة', 'Callout'),
             (PineWitnessDrawingKind.priceLabel, 'ملصق السعر', 'Price label'),
@@ -2304,6 +2324,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.crossLine => Icons.add,
                           PineWitnessDrawingKind.horizontalRay =>
                             Icons.arrow_right_alt,
+                          PineWitnessDrawingKind.chartText => Icons.text_fields,
+                          PineWitnessDrawingKind.signpost => Icons.signpost_outlined,
                           PineWitnessDrawingKind.priceNote || PineWitnessDrawingKind.callout => Icons.comment_outlined,
                           PineWitnessDrawingKind.priceLabel => Icons.label_outline,
                           PineWitnessDrawingKind.pin => Icons.push_pin_outlined,
@@ -3968,16 +3990,20 @@ enum PineWitnessDrawingKind {
   path,
   polyline,
   curve,
-  doubleCurve;
+  doubleCurve,
+  chartText,
+  signpost;
 
   bool get isCurved => this == curve || this == doubleCurve;
   bool get hasEndpointArrows => this == path || isCurved;
 
   bool get isChain => this == path || this == polyline;
 
+  bool get requiresAnnotationText => this == callout || this == chartText || this == signpost;
+
   bool get hasPriceText => this == priceNote || this == priceLabel;
 
-  bool get isPriceAnnotation => this == priceNote || this == callout || this == priceLabel || this == pin;
+  bool get isPriceAnnotation => this == priceNote || this == priceLabel || this == pin || requiresAnnotationText;
 
   bool get isOrientedShape => this == rotatedRectangle || this == circle;
 
@@ -4004,7 +4030,7 @@ enum PineWitnessDrawingKind {
 
   bool get singleAnchor =>
       this == horizontal || this == vertical || this == horizontalRay ||
-      this == crossLine || this == anchoredVwap || this == priceLabel || this == pin;
+      this == crossLine || this == anchoredVwap || this == priceLabel || this == pin || this == chartText;
 
   bool get usesProjectedStroke =>
       this == ray || this == extendedLine || this == crossLine;
@@ -4350,6 +4376,7 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.crossLine ||
         PineWitnessDrawingKind.anchoredVwap ||
         PineWitnessDrawingKind.priceLabel ||
+        PineWitnessDrawingKind.chartText ||
         PineWitnessDrawingKind.pin =>
           first == last,
         PineWitnessDrawingKind.channel ||
@@ -4361,6 +4388,8 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.trendFibTime ||
         PineWitnessDrawingKind.timeRange => first.openUtcMs != last.openUtcMs,
         PineWitnessDrawingKind.priceRange => first.price != last.price,
+        PineWitnessDrawingKind.signpost =>
+          first.openUtcMs == last.openUtcMs && first.price != last.price,
         PineWitnessDrawingKind.rectangle ||
         PineWitnessDrawingKind.ellipse ||
         PineWitnessDrawingKind.gannBox ||
@@ -5021,7 +5050,11 @@ final class PineWitnessDrawingProjection {
       final lastX = viewport.chartX(index: times.length - 1,
           candleCount: times.length, plotWidth: plot.width);
       final clip = (Offset.zero & plot).intersect(Rect.fromLTRB(firstX, 0, lastX, plot.height));
-      final annotation = drawing.kind.singleAnchor
+      if (drawing.kind == PineWitnessDrawingKind.signpost &&
+          !PineWitnessTrend.hasArea(drawing.kind, drawing.first, drawing.last)) return null;
+      final annotation = drawing.kind == PineWitnessDrawingKind.chartText
+          ? PinePriceAnnotationGeometry(a, a, clip, hasLeader: false)
+          : drawing.kind.singleAnchor
           ? PinePriceAnnotationGeometry.atPoint(a, clip)
           : PinePriceAnnotationGeometry(a, b, clip);
       return annotation == null ? null :
@@ -5543,8 +5576,10 @@ final class _TrendPainter extends CustomPainter {
           try {
             canvas.save();
             canvas.clipRect(annotation.clip);
-            _stroke(canvas, annotation.point, card.leaderEnd, ink, line.pattern);
-            if (!isPin) canvas.drawCircle(annotation.point, 3.2, ink);
+            if (annotation.hasLeader) {
+              _stroke(canvas, annotation.point, card.leaderEnd, ink, line.pattern);
+              if (!isPin) canvas.drawCircle(annotation.point, 3.2, ink);
+            }
             final box = RRect.fromRectAndRadius(card.box, const Radius.circular(6));
             if (line.fillEnabled) {
               final neutral = foreground.computeLuminance() >= .4
@@ -5552,8 +5587,10 @@ final class _TrendPainter extends CustomPainter {
               canvas.drawRRect(box, Paint()..color = Color.alphaBlend(
                   drawingColor.withAlpha(line.fillAlpha(34)), neutral));
             }
-            canvas.drawRRect(box, Paint()..color = drawingColor
-                ..strokeWidth = ink.strokeWidth..style = PaintingStyle.stroke);
+            if (annotation.hasLeader || line.fillEnabled) {
+              canvas.drawRRect(box, Paint()..color = drawingColor
+                  ..strokeWidth = ink.strokeWidth..style = PaintingStyle.stroke);
+            }
             card.text.paint(canvas, card.box.topLeft.translate(8, 6));
             canvas.restore();
           } finally {

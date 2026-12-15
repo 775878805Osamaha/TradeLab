@@ -18,9 +18,11 @@ void main() {
                 ? a
                 : kind == PineWitnessDrawingKind.longPosition
                     ? (openUtcMs: b.openUtcMs, price: 8.0)
-                    : b,
+                    : kind == PineWitnessDrawingKind.signpost
+                        ? (openUtcMs: a.openUtcMs, price: b.price)
+                        : b,
             kind: kind,
-            note: kind == PineWitnessDrawingKind.callout ? 'Local note' : '',
+            note: kind.requiresAnnotationText ? 'Local note' : '',
             fourthAnchor: kind.isHarmonic || kind == PineWitnessDrawingKind.doubleCurve ? (openUtcMs: 240000, price: 28.0) : null,
             fifthAnchor: kind.patternLabels.length == 5 ? (openUtcMs: 300000, price: 16.0) : null,
             channelAnchor: kind.isHarmonic ? (openUtcMs: 180000, price: 13.0) :

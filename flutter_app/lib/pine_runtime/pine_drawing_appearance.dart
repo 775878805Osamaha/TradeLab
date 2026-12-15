@@ -264,7 +264,7 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
             onPressed: () {
               final note = _note.text.trim();
               if (!PineWitnessTrend.validNote(note) ||
-                  (_draft.kind == PineWitnessDrawingKind.callout && note.isEmpty)) {
+                  (_draft.kind.requiresAnnotationText && note.isEmpty)) {
                 setState(() => _invalid = true);
                 return;
               }

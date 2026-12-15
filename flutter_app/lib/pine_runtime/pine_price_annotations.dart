@@ -3,7 +3,9 @@ part of 'pine_viewport_gesture_pane.dart';
 /// The first original price is content; the second original candle/price
 /// positions the text box. No inferred timestamp or price is created.
 final class PinePriceAnnotationGeometry {
-  const PinePriceAnnotationGeometry(this.point, this.labelPoint, this.clip);
+  const PinePriceAnnotationGeometry(this.point, this.labelPoint, this.clip,
+      {this.hasLeader = true});
+  final bool hasLeader;
   final Offset point, labelPoint;
   final Rect clip;
 
@@ -116,8 +118,10 @@ final class PinePriceAnnotationGeometry {
   bool hit(PineAnnotationCard card, Offset position) =>
       clip.contains(position) &&
       (card.box.inflate(5).contains(position) ||
-          PineWitnessTrend.distanceToSegment(position, point, card.leaderEnd) <=
-              7);
+          hasLeader &&
+              PineWitnessTrend.distanceToSegment(
+                      position, point, card.leaderEnd) <=
+                  7);
 }
 
 final class PineAnnotationCard {
@@ -197,7 +201,7 @@ final class _AnnotationTextEditorState extends State<_AnnotationTextEditor> {
               onPressed: () {
                 final value = _text.text.trim();
                 if (!PineWitnessTrend.validNote(value) ||
-                    (widget.drawing.kind == PineWitnessDrawingKind.callout &&
+                    (widget.drawing.kind.requiresAnnotationText &&
                         value.isEmpty)) {
                   setState(() => _invalid = true);
                   return;

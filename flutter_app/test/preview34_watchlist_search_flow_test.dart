@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -6,6 +7,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/data/watchlist_controller.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_market_table.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_shell.dart';
@@ -41,12 +46,167 @@ void main() {
       final loader = FontLoader(name)
         ..addFont(Future.value(ByteData.sublistView(
           File(fonts == null
-              ? 'test/fixtures/fonts/$file'
-              : '$fonts/${name == 'WatchWitnessArabic' ? 'NotoSansArabic-Regular.ttf' : 'NotoSans-Regular.ttf'}')
+                  ? 'test/fixtures/fonts/$file'
+                  : '$fonts/${name == 'WatchWitnessArabic' ? 'NotoSansArabic-Regular.ttf' : 'NotoSans-Regular.ttf'}')
               .readAsBytesSync(),
         )));
       await loader.load();
     }
+  });
+
+  for (final locale in ['ar', 'en']) {
+    testWidgets(
+        '$locale saved scope follows exact Watchlist → Chart → Watchlist',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 620);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      FlutterSecureStorage.setMockInitialValues({
+        'tradelab-preview34-watchlist-v1': jsonEncode({
+          'version': 1,
+          'favorites': ['ETHUSDT'],
+          'collections': [
+            {
+              'id': 1,
+              'name': 'Scoped Lab',
+              'symbols': ['EURUSD', 'ETHUSDT']
+            }
+          ],
+          'activeCollection': 1,
+          'nextCollectionId': 2,
+        }),
+      });
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      final chartLoads = <(TradeSource, String)>[];
+      await tester.pumpWidget(RepaintBoundary(
+        key: const Key('capture'),
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          locale: Locale(locale),
+          supportedLocales: const [Locale('en'), Locale('ar')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          theme: preview34Theme(
+              locale == 'ar' ? Brightness.dark : Brightness.light,
+              fontFamily:
+                  locale == 'ar' ? 'WatchWitnessArabic' : 'WatchWitnessLatin',
+              fontFamilyFallback: const [
+                'WatchWitnessLatin',
+                'WatchWitnessArabic'
+              ]),
+          home: Preview34Shell(
+            dark: locale == 'ar',
+            onDark: (_) {},
+            locale: Locale(locale),
+            onLocale: (_) {},
+            statsLoader: (_) async => throw StateError('No quote in this test'),
+            marketLoader: (symbol, frame) async {
+              chartLoads.add((symbol.source, symbol.code));
+              return PreviewFixture(
+                  '',
+                  'BINANCE:${symbol.code}',
+                  '5',
+                  [
+                    for (var i = 0; i < 24; i++)
+                      PineChartCandle(
+                          const TradeCandle(10, 10, 10, 10, sourceVolume: 1),
+                          i * 300000,
+                          (i + 1) * 300000)
+                  ],
+                  const [],
+                  null);
+            },
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      Future<void> click(String target) async {
+        await tester.ensureVisible(key(target));
+        await tester.tap(key(target));
+        await tester.pumpAndSettle();
+      }
+
+      final input = find.byType(TextField);
+      await click('preview34-tab-0');
+      await click('market-filter-forex');
+      expect(find.text('Scoped Lab'), findsOneWidget);
+      expect(key('market-EURUSD'), findsOneWidget);
+      expect(key('market-ETHUSDT'), findsNothing);
+
+      await tester.enterText(input, 'BINANCE:ETHUSDT');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(key('market-ETHUSDT'), findsNothing);
+      await click('preview34-market-clear-filters');
+      expect(key('market-ETHUSDT'), findsOneWidget);
+      expect(
+          find.descendant(
+              of: key('preview34-price-ETHUSDT'), matching: find.text('—')),
+          findsOneWidget);
+      await capture(tester, '$locale-320-scoped-search-broadened');
+      final action =
+          tester.widget<PreviewAction>(key('preview34-market-expand-scope'));
+      expect(
+          action.label,
+          locale == 'ar'
+              ? 'العودة للفلاتر الحالية'
+              : 'Return to current filters');
+
+      await tester.tap(input);
+      await tester.pump();
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(tester.widget<PreviewAction>(key('preview34-symbol')).label,
+          'ETHUSDT');
+      expect(chartLoads.last, (TradeSource.binance, 'ETHUSDT'));
+      await click('preview34-tab-0');
+      expect(
+          tester.widget<TextField>(input).controller!.text, 'BINANCE:ETHUSDT');
+      await click('preview34-market-expand-scope');
+      expect(key('market-ETHUSDT'), findsNothing);
+      await tester.enterText(input, '');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pumpAndSettle();
+      expect(find.text('Scoped Lab'), findsOneWidget);
+      expect(key('market-EURUSD'), findsOneWidget);
+      expect(key('market-ETHUSDT'), findsNothing);
+      await capture(tester, '$locale-320-scoped-search-restored');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('rapid query changes restore the preceding browse scroll',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 208);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final watch = WatchlistController();
+    addTearDown(watch.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+      body: Preview34Markets(
+          watch: watch,
+          quotes: const {},
+          refreshing: false,
+          onRefresh: () {},
+          onSelected: (_) {}),
+    )));
+    final rows = key('preview34-market-rows');
+    await tester.drag(rows, const Offset(0, -88));
+    await tester.pumpAndSettle();
+    double offset() => tester.widget<ListView>(rows).controller!.offset;
+    final before = offset();
+    expect(before, greaterThan(0));
+    await tester.enterText(find.byType(TextField), 'ETHUSDT');
+    await tester.pumpAndSettle();
+    expect(offset(), 0);
+    await tester.enterText(find.byType(TextField), 'BTCUSDT');
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pumpAndSettle();
+    expect(offset(), closeTo(before, 0.01));
+    expect(tester.takeException(), isNull);
   });
 
   for (final code in ['en', 'ar']) {
@@ -77,8 +237,12 @@ void main() {
             localizationsDelegates: GlobalMaterialLocalizations.delegates,
             theme: theme.copyWith(
               textTheme: theme.textTheme.apply(
-                fontFamily: code == 'ar' ? 'WatchWitnessArabic' : 'WatchWitnessLatin',
-                fontFamilyFallback: const ['WatchWitnessLatin', 'WatchWitnessArabic'],
+                fontFamily:
+                    code == 'ar' ? 'WatchWitnessArabic' : 'WatchWitnessLatin',
+                fontFamilyFallback: const [
+                  'WatchWitnessLatin',
+                  'WatchWitnessArabic'
+                ],
               ),
             ),
             home: Scaffold(

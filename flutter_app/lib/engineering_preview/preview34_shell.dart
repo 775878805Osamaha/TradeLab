@@ -252,6 +252,10 @@ class _Preview34MarketsState extends State<Preview34Markets> {
   late bool _compactQuotes = widget.watch.compactQuotes;
   String _query = '';
   int _searchRevision = 0;
+  bool _broadenedSearch = false;
+  final _rowsScroll = ScrollController(keepScrollOffset: false);
+  double _savedBrowseOffset = 0;
+  int _scrollRevision = 0;
   InstrumentKind? _category;
   late var _quoteOrder = widget.watch.quoteOrder;
   PreviewMarketSort get _sort => _quoteOrder.field;
@@ -271,6 +275,9 @@ class _Preview34MarketsState extends State<Preview34Markets> {
       _activeListId = widget.watch.activeCollectionId;
       _activeListName = widget.watch.activeCollectionName;
       _only = _activeListId != null;
+      _broadenedSearch = false;
+      _savedBrowseOffset = 0;
+      _jumpRows(0);
       _compactQuotes = widget.watch.compactQuotes;
       _quoteOrder = widget.watch.quoteOrder;
       widget.watch.addListener(_syncQuotePreferences);
@@ -288,6 +295,9 @@ class _Preview34MarketsState extends State<Preview34Markets> {
         if (active != _activeListId) {
           _activeListId = active;
           _only = active != null;
+          _broadenedSearch = false;
+          _savedBrowseOffset = 0;
+          _jumpRows(0);
         }
         _activeListName = name;
         _compactQuotes = compact;
@@ -299,6 +309,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
   @override
   void dispose() {
     widget.watch.removeListener(_syncQuotePreferences);
+    _rowsScroll.dispose();
     super.dispose();
   }
 
@@ -307,17 +318,56 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     // unexpectedly opening the one symbol that happens to survive a filter.
     final matching = previewFindSymbols(
       raw,
-      category: _category,
-    ).map((symbol) => symbol.code).toSet();
+      category: _effectiveCategory,
+    ).map((symbol) => (symbol.source, symbol.code)).toSet();
     final eligible = widget.watch
-        .visible(favoritesOnly: _only, category: _category)
+        .visible(favoritesOnly: _effectiveOnly, category: _effectiveCategory)
         .where((symbol) =>
-            matching.contains(symbol.code) && previewExplicitTicker(raw, symbol))
+            matching.contains((symbol.source, symbol.code)) &&
+            previewExplicitTicker(raw, symbol))
         .take(2)
         .toList(growable: false);
     if (eligible.length != 1) return;
+    _openSearchResult(eligible.single);
+  }
+
+  void _openSearchResult(TradeSymbol symbol) {
     FocusManager.instance.primaryFocus?.unfocus();
-    widget.onSelected(eligible.single);
+    widget.onSelected(symbol);
+  }
+
+  void _jumpRows(double offset) {
+    final revision = ++_scrollRevision;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || revision != _scrollRevision || !_rowsScroll.hasClients) return;
+      final position = _rowsScroll.position;
+      if (!position.hasContentDimensions) return;
+      _rowsScroll.jumpTo(offset.clamp(0.0, position.maxScrollExtent).toDouble());
+    });
+  }
+
+  void _changeQuery(String value) {
+    final before = _query.trim();
+    final next = value.trim();
+    if (before == next) return;
+    final start = before.isEmpty && next.isNotEmpty;
+    final finish = before.isNotEmpty && next.isEmpty;
+    if (start) _savedBrowseOffset = _rowsScroll.hasClients ? _rowsScroll.offset : 0;
+    setState(() {
+      _query = value;
+      if (finish) _broadenedSearch = false;
+    });
+    _jumpRows(finish ? _savedBrowseOffset : 0);
+  }
+
+  void _applyScope(InstrumentKind? category, bool only) {
+    setState(() {
+      _category = category;
+      _only = only;
+      _broadenedSearch = false;
+      _savedBrowseOffset = 0;
+    });
+    _jumpRows(0);
   }
 
   void _clearFilters() {
@@ -326,16 +376,22 @@ class _Preview34MarketsState extends State<Preview34Markets> {
       _query = '';
       _category = null;
       _only = false;
+      _broadenedSearch = false;
+      _savedBrowseOffset = 0;
       _searchRevision++;
     });
+    _jumpRows(0);
   }
 
   bool get _hasScopeFilter => _only || _category != null;
+  bool get _effectiveOnly => !_broadenedSearch && _only;
+  InstrumentKind? get _effectiveCategory => _broadenedSearch ? null : _category;
 
-  void _searchAllSymbols() => setState(() {
-    _only = false;
-    _category = null;
-  });
+  void _toggleSearchScope({bool toggle = true}) {
+    if (_query.trim().isEmpty || !_hasScopeFilter) return;
+    setState(() => _broadenedSearch = toggle ? !_broadenedSearch : true);
+    _jumpRows(0);
+  }
 
   Widget _searchStatus(BuildContext context, int count) {
     final p = PreviewPalette.of(context);
@@ -367,11 +423,15 @@ class _Preview34MarketsState extends State<Preview34Markets> {
           if (_hasScopeFilter)
             PreviewAction(
               key: const Key('preview34-market-expand-scope'),
-              label: l('البحث في كل الرموز', 'Search all symbols'),
-              visibleLabel: l('كل الرموز', 'All symbols'),
+              label: _broadenedSearch
+                  ? l('العودة للفلاتر الحالية', 'Return to current filters')
+                  : l('البحث في كل الرموز', 'Search all symbols'),
+              visibleLabel: _broadenedSearch
+                  ? l('الفلاتر الحالية', 'Current filters')
+                  : l('كل الرموز', 'All symbols'),
               showLabel: true,
               labelLines: 2,
-              onPressed: _searchAllSymbols,
+              onPressed: () => _toggleSearchScope(),
             ),
         ]),
       ),
@@ -435,11 +495,17 @@ class _Preview34MarketsState extends State<Preview34Markets> {
               key: const Key('preview34-market-clear-filters'),
               label: scopedSearch
                   ? l('البحث في كل الرموز', 'Search all symbols')
+                  : _broadenedSearch
+                  ? l('العودة للفلاتر الحالية', 'Return to current filters')
                   : noFavorites
                   ? l('عرض كل الرموز', 'Browse all symbols')
                   : l('مسح عوامل التصفية', 'Clear filters'),
               showLabel: true,
-              onPressed: scopedSearch ? _searchAllSymbols : _clearFilters,
+              onPressed: scopedSearch
+                  ? () => _toggleSearchScope(toggle: false)
+                  : _broadenedSearch
+                      ? () => _toggleSearchScope()
+                      : _clearFilters,
             ),
           ],
         ),
@@ -460,8 +526,11 @@ class _Preview34MarketsState extends State<Preview34Markets> {
       _only = true;
       _category = null;
       _query = '';
+      _broadenedSearch = false;
+      _savedBrowseOffset = 0;
       _searchRevision++;
     });
+    _jumpRows(0);
   }
 
   Future<void> _menu({bool compact = false}) async {
@@ -482,6 +551,14 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                 panel, () => unawaited(_showLists())),
             ),
             if (compact) ...[
+              if (_query.trim().isNotEmpty && _hasScopeFilter)
+                PreviewRow(
+                  key: const Key('preview34-market-compact-search-scope'),
+                  title: _broadenedSearch
+                      ? previewLabel(panel, 'العودة للفلاتر الحالية', 'Return to current filters')
+                      : previewLabel(panel, 'البحث في كل الرموز', 'Search all symbols'),
+                  onTap: () => Navigator.pop<VoidCallback>(panel, () => _toggleSearchScope()),
+                ),
               PreviewRow(
                 key: const Key('preview34-market-compact-refresh'),
                 title: widget.refreshing
@@ -494,20 +571,20 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                       }),
               ),
               PreviewMarketFilters(
-                selected: _category,
+                selected: _effectiveCategory,
                 onSelect: (kind) => Navigator.pop<VoidCallback>(
                   panel,
-                  () => setState(() => _category = kind),
+                  () => _applyScope(kind, _effectiveOnly),
                 ),
               ),
               PreviewRow(
                 title: previewLabel(panel, 'المفضلة', 'Favorites'),
-                subtitle: _only
+                subtitle: _effectiveOnly
                     ? previewLabel(panel, 'عرض المفضلة فقط', 'Favorites only')
                     : previewLabel(panel, 'عرض كل الرموز', 'All symbols'),
                 onTap: () => Navigator.pop<VoidCallback>(
                   panel,
-                  () => setState(() => _only = !_only),
+                  () => _applyScope(_effectiveCategory, !_effectiveOnly),
                 ),
               ),
             ],
@@ -650,7 +727,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                 child: PreviewSearch(
                   key: ValueKey(_searchRevision),
                   label: l('ابحث عن رمز أو سوق', 'Search symbol or venue'),
-                  onChanged: (value) => setState(() => _query = value),
+                  onChanged: _changeQuery,
                   onSubmitted: _submitSearch,
                 ),
               ),
@@ -674,8 +751,8 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                 children: [
                   Expanded(
                     child: PreviewMarketFilters(
-                      selected: _category,
-                      onSelect: (v) => setState(() => _category = v),
+                      selected: _effectiveCategory,
+                      onSelect: (v) => _applyScope(v, _effectiveOnly),
                     ),
                   ),
                   PreviewAction(
@@ -683,9 +760,9 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                     label: _activeListName == null
                         ? l('المفضلة', 'Favorites')
                         : l('رموز القائمة', 'Watchlist symbols'),
-                    icon: _only ? Icons.star : Icons.star_border,
-                    selected: _only,
-                    onPressed: () => setState(() => _only = !_only),
+                    icon: _effectiveOnly ? Icons.star : Icons.star_border,
+                    selected: _effectiveOnly,
+                    onPressed: () => _applyScope(_effectiveCategory, !_effectiveOnly),
                   ),
                 ],
               ),
@@ -767,31 +844,31 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                       builder: (context, _) {
                         // Use the chart picker's provider-qualified search,
                         // without replacing the user's watchlist sort order.
-                        final matchingCodes = _query.trim().isEmpty
+                        final matchingSymbols = _query.trim().isEmpty
                             ? null
                             : previewFindSymbols(
                                 _query,
-                                category: _category,
-                              ).map((symbol) => symbol.code).toSet();
+                                category: _effectiveCategory,
+                              ).map((symbol) => (symbol.source, symbol.code)).toSet();
                         final visible = previewMarketSnapshot(
                           widget.watch
                               .visible(
-                                favoritesOnly: _only,
-                                category: _category,
+                                favoritesOnly: _effectiveOnly,
+                                category: _effectiveCategory,
                               )
                               .where(
-                                (s) => matchingCodes?.contains(s.code) ?? true,
+                                (s) => matchingSymbols?.contains((s.source, s.code)) ?? true,
                               ),
                           widget.quotes,
                           DateTime.now().millisecondsSinceEpoch,
                           sort: _sort,
                           descending: _descending,
                         );
-                        final searching = matchingCodes != null;
+                        final searching = matchingSymbols != null;
                         if (visible.isEmpty) {
                           return _emptyResults(
                             context,
-                            scopedSearch: searching && _hasScopeFilter,
+                            scopedSearch: searching && _hasScopeFilter && !_broadenedSearch,
                             noFavorites: !searching &&
                                 _only &&
                                 widget.watch.visible(favoritesOnly: true).isEmpty,
@@ -807,6 +884,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                         };
                         final rows = ListView.builder(
                           key: const Key('preview34-market-rows'),
+                          controller: _rowsScroll,
                           findChildIndexCallback: (key) => positions[key],
                           keyboardDismissBehavior:
                               ScrollViewKeyboardDismissBehavior.onDrag,
@@ -1036,7 +1114,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                               'Quote unavailable',
                                             )
                                           : '$value · $changeText',
-                                      onTap: () => widget.onSelected(symbol),
+                                      onTap: () => _openSearchResult(symbol),
                                       child: ConstrainedBox(
                                         constraints: const BoxConstraints(
                                           minHeight: 48,
