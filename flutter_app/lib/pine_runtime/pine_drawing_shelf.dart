@@ -204,6 +204,15 @@ abstract final class PineDrawingShelfCodec {
           !PineWitnessTrend.hasArea(kind, first, last)) {
         throw const FormatException('Invalid drawing shape');
       }
+      if (kind.isPosition &&
+          (third == null ||
+              (first.openUtcMs == last.openUtcMs &&
+                  first.openUtcMs == third.openUtcMs) ||
+              PinePositionDistances.validate(
+                      kind, first.price, last.price, third.price) ==
+                  null)) {
+        throw const FormatException('Invalid position drawing');
+      }
       drawings.add(PineWitnessTrend(
         first,
         last,

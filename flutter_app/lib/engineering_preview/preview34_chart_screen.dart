@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import '../data/binance_trade_range.dart';
+import '../data/binance_trade_tpo_rest.dart';
+import 'preview34_tpo_pilot.dart';
 import 'preview34_binance_range.dart';
 import 'preview34_binance_footprint.dart';
 import 'preview34_volume_candles.dart';
@@ -83,6 +85,7 @@ class Preview34ChartScreen extends StatefulWidget {
     required this.onImmersive,
     this.loadMarket,
     this.loadRange,
+    this.loadTpo,
     this.cTrader,
     this.issueQuoteCapability,
     this.loadOlderMarket,
@@ -100,6 +103,7 @@ class Preview34ChartScreen extends StatefulWidget {
   // Injected for deterministic host acceptance, never by the Android entrypoint.
   final PreviewMarketLoader? loadMarket;
   final Future<BinanceTradeRange> Function(TradeSymbol)? loadRange;
+  final Preview34TpoLoader? loadTpo;
   final Preview34CTrader? cTrader;
   // Optional read-only capability port. It is separate from all OAuth tokens.
   final PreviewQuoteCapabilityIssuer? issueQuoteCapability;
@@ -1602,6 +1606,17 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               onTap: () => Navigator.pop(panel, ChartKind.volumeCandles),
             ),
           ],
+          if (_tpoAvailable) ...[
+            const SizedBox(height: 6),
+            _PriceStyleTile(
+              key: const Key('preview34-type-timePriceOpportunity'),
+              kind: ChartKind.timePriceOpportunity,
+              label: previewLabel(panel, 'فرصة السعر الزمني · اختبار ETHUSDT',
+                  'Time Price Opportunity · ETHUSDT pilot'),
+              selected: false,
+              onTap: () => Navigator.pop(panel, ChartKind.timePriceOpportunity),
+            ),
+          ],
           if (_lineBreakAvailable) ...[
             const SizedBox(height: 8),
             _PriceStyleTile(
@@ -1635,6 +1650,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       )),
       fitContent: true,
     );
+    if (kind == ChartKind.timePriceOpportunity) {
+      if (mounted && _current(scope)) await _showTpoPilot();
+      return;
+    }
     final tradeKind = switch (kind) {
       ChartKind.range => Preview34BinanceTradeKind.range,
       ChartKind.renko => Preview34BinanceTradeKind.renko,
@@ -1767,6 +1786,68 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   bool get _rangeAvailable =>
       !_rangeLoading && _lineBreakAvailable &&
       (widget.loadMarket == null || widget.loadRange != null);
+
+  bool get _tpoAvailable =>
+      !_rangeLoading && _lineBreakAvailable &&
+      _symbol.code == preview34TpoSymbol &&
+      (widget.loadMarket == null || widget.loadTpo != null);
+
+  Future<void> _showTpoPilot() async {
+    if (!_tpoAvailable) return;
+    final scope = _context;
+    final settings = await showPreviewPanel<Preview34TpoRequest>(
+      context,
+      previewLabel(context, 'فرصة السعر الزمني · اختبار ETHUSDT',
+          'Time Price Opportunity · ETHUSDT pilot'),
+      const Preview34TpoRequestPanel(),
+      fitContent: true,
+    );
+    if (!mounted || !_current(scope) || !_tpoAvailable || settings == null) return;
+    final operation = Completer<void>();
+    bool current() => _current(scope) && !operation.isCompleted &&
+        _lineBreakAvailable && _symbol.code == preview34TpoSymbol;
+    setState(() {
+      _rangeRequest = operation;
+      _status = null;
+    });
+    final end = settings.startUtcMs + preview34TpoPeriod.inMilliseconds;
+    BinanceTpoRestReceipt? receipt;
+    try {
+      receipt = await (widget.loadTpo?.call(settings, current, operation.future) ??
+          BinanceTpoRest.load(
+            symbol: preview34TpoSymbol,
+            startUtcMs: settings.startUtcMs,
+            endUtcMs: end,
+            blockMinutes: preview34TpoBlockMinutes,
+            rowTicks: settings.rowTicks,
+            current: current,
+            abort: operation.future,
+          ));
+      // Validate the result even across the injectable host acceptance port.
+      final profile = receipt.profile;
+      if (receipt.symbol != preview34TpoSymbol ||
+          profile.startUtcMs != settings.startUtcMs || profile.endUtcMs != end ||
+          profile.blockMinutes != preview34TpoBlockMinutes ||
+          profile.blockCount != 2 || profile.rowTicks != settings.rowTicks) {
+        throw const FormatException('Unmatched TPO pilot request');
+      }
+    } catch (_) {
+      receipt = null;
+      if (current()) {
+        setState(() => _status = previewLabel(context,
+            'تعذر التحقق من الفترتين من صفقات ETHUSDT. لم يُفتح شارت TPO.',
+            'ETHUSDT trade coverage could not be verified. TPO was not opened.'));
+      }
+    } finally {
+      if (mounted && identical(_rangeRequest, operation)) {
+        setState(() => _rangeRequest = null);
+      }
+    }
+    if (!current() || receipt == null) return;
+    final qualified = receipt;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => Preview34TpoPilot(receipt: qualified)));
+  }
 
   Future<void> _showBinanceTradeChart(Preview34BinanceTradeKind kind) async {
     if (!_rangeAvailable) return;

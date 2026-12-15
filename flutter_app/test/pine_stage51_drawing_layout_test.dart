@@ -65,15 +65,27 @@ void main() {
           inverted: inverted,
         );
         for (final kind in PineWitnessDrawingKind.values) {
-          const first = (openUtcMs: 992 * 60000, price: 45.0);
+          final first =
+              (openUtcMs: 992 * 60000, price: kind.isPosition ? 70.0 : 45.0);
           final line = PineWitnessTrend(
             first,
             kind.singleAnchor && kind != PineWitnessDrawingKind.horizontal
                 ? first
-                : (openUtcMs: 997 * 60000, price: 80.0),
+                : (
+                    openUtcMs: 997 * 60000,
+                    price: kind == PineWitnessDrawingKind.longPosition
+                        ? 50.0
+                        : 80.0
+                  ),
             kind: kind,
-            channelAnchor:
-                kind.threeAnchors ? (openUtcMs: 995 * 60000, price: 130) : null,
+            channelAnchor: kind.threeAnchors
+                ? (
+                    openUtcMs: 995 * 60000,
+                    price: kind == PineWitnessDrawingKind.shortPosition
+                        ? 45.0
+                        : 130.0
+                  )
+                : null,
           );
           final current = PineWitnessDrawingProjection.project(
             line,

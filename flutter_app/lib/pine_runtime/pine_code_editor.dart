@@ -80,6 +80,7 @@ class PineSourceController extends TextEditingController {
     'high',
     'hline',
     'indicator',
+    'input',
     'input.bool',
     'input.float',
     'input.int',

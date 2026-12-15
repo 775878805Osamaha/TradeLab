@@ -12,9 +12,19 @@ void main() {
     const c = (openUtcMs: 180000, price: 27.0);
     final all = [
       for (final kind in PineWitnessDrawingKind.values)
-        PineWitnessTrend(a, kind.singleAnchor ? a : b,
+        PineWitnessTrend(
+            a,
+            kind.singleAnchor
+                ? a
+                : kind == PineWitnessDrawingKind.longPosition
+                    ? (openUtcMs: b.openUtcMs, price: 8.0)
+                    : b,
             kind: kind,
-            channelAnchor: kind.threeAnchors ? c : null,
+            channelAnchor: kind == PineWitnessDrawingKind.shortPosition
+                ? (openUtcMs: c.openUtcMs, price: 8.0)
+                : kind.threeAnchors
+                    ? c
+                    : null,
             strokeWidth: 3,
             palette: 2,
             positionLocked: true,

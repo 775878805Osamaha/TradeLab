@@ -170,7 +170,7 @@ final class PreviewDeepBrokerSummary {
   final List<PreviewDeepEquityPoint> equityCurve;
 }
 
-typedef PreviewDeepEquityPoint = ({int openMs, double equity});
+typedef PreviewDeepEquityPoint = ({int openMs, double equity, double? drawdown});
 
 final class PreviewDeepCancellation {
   final _requested = Completer<void>();
@@ -735,7 +735,7 @@ class _PreviewDeepBacktestState extends State<PreviewDeepBacktest> {
                         (l('حقوق الحساب', 'Equity'), broker.equity),
                         (l('صافي الربح', 'Net profit'), broker.netProfit),
                         (l('الربح المفتوح', 'Open profit'), broker.openProfit),
-                        (l('أقصى تراجع', 'Max drawdown'), broker.maxDrawdown),
+                        (l('أقصى تراجع عند الإغلاق', 'Max bar-close drawdown'), broker.maxDrawdown),
                       ])
                         PreviewRow(title: label, subtitle: value),
                     ],
@@ -819,12 +819,16 @@ class _EquityCurve extends StatefulWidget {
 
 class _EquityCurveState extends State<_EquityCurve> {
   int? _selection;
+  bool _drawdown = false;
   List<PreviewDeepEquityPoint> get points => widget.points;
 
   @override
   void didUpdateWidget(covariant _EquityCurve oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.points, points)) _selection = null;
+    if (!identical(oldWidget.points, points)) {
+      _selection = null;
+      _drawdown = false;
+    }
   }
 
   void _select(int index) {
@@ -858,14 +862,19 @@ class _EquityCurveState extends State<_EquityCurve> {
       ms,
       isUtc: true,
     ).toIso8601String().substring(0, 10);
-    final title = l('منحنى رصيد المحاكاة', 'Simulated equity curve');
-    final detail = l(
+    final hasDrawdown = points.every((point) => point.drawdown != null);
+    final title = _drawdown
+        ? l('منحنى التراجع', 'Drawdown curve')
+        : l('منحنى رصيد المحاكاة', 'Simulated equity curve');
+    final detail = _drawdown
+        ? l('التراجع عن أعلى رصيد عند إغلاق الشموع · UTC', 'Loss from the running bar-close equity peak · UTC')
+        : l(
       'عينات من التشغيل المكتمل · UTC',
       'Samples from the completed run · UTC',
     );
     String sampleLabel(int index) {
       final point=points[index];
-      return '${DateTime.fromMillisecondsSinceEpoch(point.openMs,isUtc:true).toIso8601String()} · ${point.equity}';
+      return '${DateTime.fromMillisecondsSinceEpoch(point.openMs,isUtc:true).toIso8601String()} · ${_drawdown ? point.drawdown : point.equity}';
     }
     final selected = _selection;
     final selectedLabel = selected == null ? null : sampleLabel(selected);
@@ -877,6 +886,40 @@ class _EquityCurveState extends State<_EquityCurve> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (hasDrawdown) ...[
+            LayoutBuilder(builder: (context, limits) {
+              final choices = [
+                PreviewAction(
+                  key: const Key('deep-curve-select-equity'),
+                  label: l('الرصيد', 'Equity'),
+                  showLabel: true,
+                  flatSelection: true,
+                  tabIndicator: true,
+                  selected: !_drawdown,
+                  onPressed: () => setState(() => _drawdown = false),
+                ),
+                PreviewAction(
+                  key: const Key('deep-curve-select-drawdown'),
+                  label: l('التراجع', 'Drawdown'),
+                  showLabel: true,
+                  flatSelection: true,
+                  tabIndicator: true,
+                  selected: _drawdown,
+                  onPressed: () => setState(() => _drawdown = true),
+                ),
+              ];
+              if (limits.maxWidth < 178 ||
+                  MediaQuery.textScalerOf(context).scale(13) > 23) {
+                return Column(children: choices);
+              }
+              return Row(children: [
+                Expanded(child: choices.first),
+                const SizedBox(width: 8),
+                Expanded(child: choices.last),
+              ]);
+            }),
+            const SizedBox(height: 8),
+          ],
           PreviewHeading(title: title),
           const SizedBox(height: 4),
           Text(detail, style: TextStyle(color: colors.muted, fontSize: 12)),
@@ -901,9 +944,9 @@ class _EquityCurveState extends State<_EquityCurve> {
                       width: double.infinity,
                       height: 112,
                       child: CustomPaint(
-                        key: const Key('deep-equity-curve'),
+                        key: Key(_drawdown ? 'deep-drawdown-curve' : 'deep-equity-curve'),
                         painter: _EquityPainter(
-                          points, colors.accent, colors.line, _selection,
+                          points, colors.accent, colors.line, _selection, _drawdown,
                         ),
                       ),
                     ),
@@ -941,10 +984,11 @@ class _EquityCurveState extends State<_EquityCurve> {
 }
 
 class _EquityPainter extends CustomPainter {
-  const _EquityPainter(this.points, this.ink, this.grid, this.selection);
+  const _EquityPainter(this.points, this.ink, this.grid, this.selection, this.drawdown);
   final List<PreviewDeepEquityPoint> points;
   final Color ink, grid;
   final int? selection;
+  final bool drawdown;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -957,13 +1001,14 @@ class _EquityPainter extends CustomPainter {
       final y = rect.top + rect.height * line / 2;
       canvas.drawLine(Offset(rect.left, y), Offset(rect.right, y), guide);
     }
-    var min = points.first.equity;
+    double value(PreviewDeepEquityPoint point) => drawdown ? point.drawdown! : point.equity;
+    var min = drawdown ? 0.0 : points.first.equity;
     var max = min;
     var norm = 1.0;
     for (final point in points) {
-      min = math.min(min, point.equity);
-      max = math.max(max, point.equity);
-      norm = math.max(norm, point.equity.abs());
+      min = math.min(min, value(point));
+      max = math.max(max, value(point));
+      norm = math.max(norm, value(point).abs());
     }
     final spread = max / norm - min / norm;
     final first = points.first.openMs;
@@ -973,9 +1018,10 @@ class _EquityPainter extends CustomPainter {
           ? rect.center.dx
           : rect.left + rect.width * (point.openMs - first) / span,
       spread == 0
-          ? rect.center.dy
-          : rect.bottom -
-                rect.height * ((point.equity / norm - min / norm) / spread),
+          ? (drawdown ? rect.top : rect.center.dy)
+          : drawdown
+              ? rect.top + rect.height * (value(point) / norm) / spread
+              : rect.bottom - rect.height * ((value(point) / norm - min / norm) / spread),
     );
     final pen = Paint()
       ..color = ink
@@ -1007,5 +1053,6 @@ class _EquityPainter extends CustomPainter {
       !identical(points, oldDelegate.points) ||
       ink != oldDelegate.ink ||
       grid != oldDelegate.grid ||
-      selection != oldDelegate.selection;
+      selection != oldDelegate.selection ||
+      drawdown != oldDelegate.drawdown;
 }

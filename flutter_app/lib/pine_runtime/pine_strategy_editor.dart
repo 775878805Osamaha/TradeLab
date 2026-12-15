@@ -909,7 +909,8 @@ class _PineGuidedOptionsState extends State<_PineGuidedOptions> {
   late bool _enabled = widget.enabled;
   late final _controllers = {
     for (final input in widget.definitions)
-      if (input.kind != PineLiteralInputKind.flag)
+      if (input.kind != PineLiteralInputKind.flag &&
+          input.kind != PineLiteralInputKind.priceSource)
         input.title: TextEditingController(
           text: (_inputs[input.site] ?? input.defaultValue).toString(),
         ),
@@ -920,7 +921,8 @@ class _PineGuidedOptionsState extends State<_PineGuidedOptions> {
     final result = Map<String, Object>.of(_inputs);
     for (final input in widget.definitions) {
       if (!result.containsKey(input.site) ||
-          input.kind == PineLiteralInputKind.flag) {
+          input.kind == PineLiteralInputKind.flag ||
+          input.kind == PineLiteralInputKind.priceSource) {
         continue;
       }
       final parsed = input.parseField(_controllers[input.title]!.text);
@@ -1011,6 +1013,7 @@ class _PineGuidedOptionsState extends State<_PineGuidedOptions> {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final active = _inputs.containsKey(input.site);
     final flag = input.kind == PineLiteralInputKind.flag;
+    final priceSource = input.kind == PineLiteralInputKind.priceSource;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1054,7 +1057,30 @@ class _PineGuidedOptionsState extends State<_PineGuidedOptions> {
               ),
             ),
           ),
-        if (active && !flag)
+        if (active && priceSource)
+          Semantics(
+            label: l('اختر مصدر السعر', 'Choose a price source'),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final field in pinePriceInputChoices)
+                  SizedBox(
+                    width: 66,
+                    child: PreviewAction(
+                      key: ValueKey(('pine-input-price-source', input.title, field)),
+                      label: field,
+                      showLabel: true,
+                      flatSelection: true,
+                      tabIndicator: true,
+                      selected: _inputs[input.site] == field,
+                      onPressed: () => setState(() => _inputs[input.site] = field),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (active && !flag && !priceSource)
           TextField(
             key: ValueKey(('pine-input-value', input.title)),
             controller: _controllers[input.title],

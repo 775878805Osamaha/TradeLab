@@ -282,11 +282,20 @@ void main() {
     ];
     final confirmed = await evaluate(points);
     expect(confirmed.broker!.equityCurve, [
-      (openMs: 0, equity: 100.01),
-      (openMs: _frame * 2, equity: 100.02),
+      (openMs: 0, equity: 100.01, drawdown: null),
+      (openMs: _frame * 2, equity: 100.02, drawdown: null),
     ]);
     expect(() => confirmed.broker!.equityCurve.clear(), throwsUnsupportedError);
+    final withDrawdown = await evaluate([
+      {...points.first, 'drawdown': '0'},
+      {...points.last, 'drawdown': '0'},
+    ]);
+    expect(withDrawdown.broker!.equityCurve.last.drawdown, 0);
     for (final bad in [
+      [points.first, {...points.last, 'drawdown': '0'}],
+      [{...points.first, 'drawdown': '0'}, points.last],
+      [{...points.first, 'drawdown': '0'}, {...points.last, 'drawdown': '-1'}],
+      [{...points.first, 'drawdown': '0'}, {...points.last, 'drawdown': '99999'}],
       null,
       [],
       [points.first],

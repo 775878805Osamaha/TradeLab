@@ -123,4 +123,66 @@ void main() {
       expect(item.inputs.containsKey('3:7'), isFalse);
     },
   );
+
+  testWidgets(
+      'generic scalars and supported built-in source use the exact call site',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const generic = '''//@version=6
+indicator("Source witness")
+float basis = input.source(close, "Main price")
+float other = input(hl2, "Other price")
+int length = input(8, "Length")
+ignored = input.source(close + 1, "Expression")
+named = input.source(defval=high, title="Named")
+plot(ta.sma(basis, length))
+''';
+    final fields = discoverPineLiteralInputs(generic);
+    expect(fields.map((item) => item.title),
+        ['Main price', 'Other price', 'Length']);
+    expect(fields.map((item) => item.site), ['3:15', '4:15', '5:14']);
+    expect(fields.first.accepts('ohlc4'), isTrue);
+    expect(fields.first.accepts('EX:OTHER'), isFalse);
+    final item = PineWorkspaceScript(
+      id: 'source-witness',
+      title: 'Source witness',
+      source: generic,
+      kind: PineLaneKind.indicator,
+    );
+    PineWorkspaceScript? saved;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+          body: Builder(
+              builder: (context) => TextButton(
+                    onPressed: () async {
+                      saved = await showPineStrategyEditor(context,
+                          workspace: PineWorkspaceSnapshot([item]),
+                          script: item);
+                    },
+                    child: const Text('Open'),
+                  ))),
+    ));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pine-inputs-open')));
+    await tester.pumpAndSettle();
+    const edit = ValueKey(('pine-input-override', 'Main price'));
+    await tester.tap(find.byKey(edit));
+    await tester.pumpAndSettle();
+    final choice = find.byKey(
+        const ValueKey(('pine-input-price-source', 'Main price', 'ohlc4')));
+    await tester.ensureVisible(choice);
+    await tester.tap(choice);
+    await tester.pumpAndSettle();
+    final apply = find.byKey(const Key('pine-guided-inputs-apply'));
+    await tester.ensureVisible(apply);
+    await tester.tap(apply);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pine-editor-apply')));
+    await tester.pumpAndSettle();
+    expect(saved?.source, generic);
+    expect(saved?.inputs, {'3:15': 'ohlc4'});
+    expect(tester.takeException(), isNull);
+  });
 }

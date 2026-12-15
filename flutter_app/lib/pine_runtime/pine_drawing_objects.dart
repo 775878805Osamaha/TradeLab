@@ -25,6 +25,10 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
     PineWitnessDrawingKind.timeRange => l('نطاق الوقت', 'Time range'),
     PineWitnessDrawingKind.priceChannel =>
       l('قناة سعرية متوازية', 'Price parallel channel'),
+    PineWitnessDrawingKind.longPosition =>
+      l('رسم مركز شراء', 'Long position drawing'),
+    PineWitnessDrawingKind.shortPosition =>
+      l('رسم مركز بيع', 'Short position drawing'),
     PineWitnessDrawingKind.anchoredVwap =>
       l('متوسط مرجّح بالحجم من نقطة', 'Anchored VWAP'),
     PineWitnessDrawingKind.regression =>

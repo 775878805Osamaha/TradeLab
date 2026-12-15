@@ -116,7 +116,15 @@ void main() {
       final store=_Store();
       var requests=0, launches=0;
       final broker=_client(store,selfService:true,verified:(_) async => verified,
-        request:(_) async { requests++; return http.Response(jsonEncode(body),status); },
+        request:(request) async {
+          requests++;
+          expect(request.method, 'GET');
+          expect(request.url, Uri.parse('$_origin/auth/ctrader/preview34/owner-connect/readiness'));
+          final headerNames = request.headers.keys.map((key) => key.toLowerCase());
+          expect(headerNames, isNot(contains('authorization')));
+          expect(headerNames, isNot(contains('cookie')));
+          return http.Response(jsonEncode(body), status);
+        },
         launch:(_) async { launches++; return true; });
       await broker.connect();
       expect(broker.phase,Preview34CTraderPhase.rejected);

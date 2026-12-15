@@ -1,6 +1,17 @@
 /// Editor hints for unambiguous literal declarations. The Pine engine still
 /// validates the source, constraints, and overrides; this is not a parser.
-enum PineLiteralInputKind { integer, decimal, flag, text }
+enum PineLiteralInputKind { integer, decimal, flag, text, priceSource }
+
+const pinePriceInputChoices = [
+  'open',
+  'high',
+  'low',
+  'close',
+  'hl2',
+  'hlc3',
+  'ohlc4',
+  'hlcc4',
+];
 
 class PineLiteralInput {
   const PineLiteralInput(this.title, this.site, this.kind, this.defaultValue);
@@ -10,20 +21,24 @@ class PineLiteralInput {
   final Object defaultValue;
 
   bool accepts(Object? value) => switch (kind) {
-    PineLiteralInputKind.integer => value is int,
-    PineLiteralInputKind.decimal => value is num && value.isFinite,
-    PineLiteralInputKind.flag => value is bool,
-    PineLiteralInputKind.text => value is String,
-  };
+        PineLiteralInputKind.integer => value is int,
+        PineLiteralInputKind.decimal => value is num && value.isFinite,
+        PineLiteralInputKind.flag => value is bool,
+        PineLiteralInputKind.text => value is String,
+        PineLiteralInputKind.priceSource =>
+          pinePriceInputChoices.contains(value),
+      };
 
   Object? parseField(String value) => switch (kind) {
-    PineLiteralInputKind.integer =>
-      _integer.hasMatch(value.trim()) ? int.tryParse(value.trim()) : null,
-    PineLiteralInputKind.decimal =>
-      _number.hasMatch(value.trim()) ? _finiteDouble(value.trim()) : null,
-    PineLiteralInputKind.flag => null,
-    PineLiteralInputKind.text => value,
-  };
+        PineLiteralInputKind.integer =>
+          _integer.hasMatch(value.trim()) ? int.tryParse(value.trim()) : null,
+        PineLiteralInputKind.decimal =>
+          _number.hasMatch(value.trim()) ? _finiteDouble(value.trim()) : null,
+        PineLiteralInputKind.flag => null,
+        PineLiteralInputKind.text => value,
+        PineLiteralInputKind.priceSource =>
+          pinePriceInputChoices.contains(value) ? value : null,
+      };
 }
 
 final _integer = RegExp(r'^[+-]?[0-9]+$');
@@ -34,7 +49,7 @@ double? _finiteDouble(String raw) {
 }
 
 final _declaration = RegExp(
-  r'''^[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*(input\.(int|float|bool|string))\([ \t]*([^,"'\\()\[\]\r\n]{1,48}|"[^"\\\r\n]{0,256}"|'[^'\\\r\n]{0,256}')[ \t]*,[ \t]*("[^"\\\x00-\x1f]{1,96}"|'[^'\\\x00-\x1f]{1,96}')[ \t]*\)[ \t]*(?://.*)?$''',
+  r'''^(?:(?:int|float|bool|string)[ \t]+)?[A-Za-z_][A-Za-z0-9_]*[ \t]*=[ \t]*(input(?:\.(int|float|bool|string|source))?)\([ \t]*([^,"'\\()\[\]\r\n]{1,48}|"[^"\\\r\n]{0,256}"|'[^'\\\r\n]{0,256}')[ \t]*,[ \t]*("[^"\\\x00-\x1f]{1,96}"|'[^'\\\x00-\x1f]{1,96}')[ \t]*\)[ \t]*(?://.*)?$''',
 );
 final _string = RegExp(r'''^(?:"[^"\\\x00-\x1f]*"|'[^'\\\x00-\x1f]*')$''');
 
@@ -56,23 +71,32 @@ List<PineLiteralInput> discoverPineLiteralInputs(String source) {
             1) {
       continue;
     }
-    final kind = switch (match[2]!) {
+    final raw = match[3]!.trim();
+    final kind = switch (match[2]) {
       'int' => PineLiteralInputKind.integer,
       'float' => PineLiteralInputKind.decimal,
       'bool' => PineLiteralInputKind.flag,
+      'string' => PineLiteralInputKind.text,
+      'source' => PineLiteralInputKind.priceSource,
+      _ when pinePriceInputChoices.contains(raw) =>
+        PineLiteralInputKind.priceSource,
+      _ when raw == 'true' || raw == 'false' => PineLiteralInputKind.flag,
+      _ when _integer.hasMatch(raw) => PineLiteralInputKind.integer,
+      _ when _number.hasMatch(raw) => PineLiteralInputKind.decimal,
       _ => PineLiteralInputKind.text,
     };
-    final raw = match[3]!.trim();
     final Object? value = switch (kind) {
       PineLiteralInputKind.integer =>
         _integer.hasMatch(raw) ? int.tryParse(raw) : null,
       PineLiteralInputKind.decimal =>
         _number.hasMatch(raw) ? _finiteDouble(raw) : null,
       PineLiteralInputKind.flag => switch (raw) {
-        'true' => true,
-        'false' => false,
-        _ => null,
-      },
+          'true' => true,
+          'false' => false,
+          _ => null,
+        },
+      PineLiteralInputKind.priceSource =>
+        pinePriceInputChoices.contains(raw) ? raw : null,
       PineLiteralInputKind.text =>
         _string.hasMatch(raw) ? raw.substring(1, raw.length - 1) : null,
     };
@@ -80,7 +104,7 @@ List<PineLiteralInput> discoverPineLiteralInputs(String source) {
       result.add(
         PineLiteralInput(
           title,
-          '${i + 1}:${line.indexOf(match[1]!) + 1}',
+          '${i + 1}:${line.indexOf(match[1]!, line.indexOf('=')) + 1}',
           kind,
           value,
         ),

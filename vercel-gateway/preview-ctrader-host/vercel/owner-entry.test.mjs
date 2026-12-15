@@ -44,6 +44,30 @@ test('unreviewed owner endpoints and incomplete route inventories fail closed',(
     assert.throws(()=>assertAuditedOwnerPaths(drift),/owner_public_route_inventory_mismatch/);
   }
 });
+test('synthetic deployed boundary keeps the unfinished owner-connect flow closed',async()=>{
+  const base=auth+'/owner-connect';
+  let loads=0;
+  const env={VERCEL_ENV:'production',PREVIEW_CTRADER_OWNER_DATA_ENABLED:'true'};
+  const handler=createOwnerDeploymentHandler({env,loadRuntime(){
+    loads++;
+    throw Error('unexpected fixture runtime');
+  }});
+  await witness(handler,async get=>{
+    for(const [method,path] of [
+      ['GET',base],['GET',base+'/readiness'],['HEAD',base+'/readiness'],
+      ['POST',base+'/options'],['POST',base+'/verify'],
+      ['GET',base+'/readiness?__tl=callback'],['POST',base+'/options?__tl=owner-connect'],
+    ]){
+      const res=await get(path,{method,headers:{host,origin:'https://'+host,'sec-fetch-site':'same-origin'}});
+      assert.equal(res.status,404);
+      assert.equal(res.headers['cache-control'],'no-store');
+      assert.equal(res.headers.location,undefined);
+      assert.equal(res.headers['set-cookie'],undefined);
+      assert.equal(res.body,'');
+    }
+  });
+  assert.equal(loads,0);
+});
 test('candidate directory exposes only exact paths, not operator URLs or a rewrite alias',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'tl-owner-build-'));
   try{

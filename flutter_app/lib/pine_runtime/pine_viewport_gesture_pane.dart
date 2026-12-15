@@ -23,6 +23,7 @@ part 'pine_price_channel.dart';
 part 'pine_regression_trend.dart';
 part 'pine_fib_extension.dart';
 part 'pine_anchored_vwap.dart';
+part 'pine_position_drawing.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -229,6 +230,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
   static const _togglePositionLock = 61;
   static const _editAppearance = 62;
+  static const _editPositionPrices = 63;
 
   void _applyDrawingStyle(PineWitnessTrend observed, int option) {
     final index = _selectedDrawing;
@@ -275,6 +277,49 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _recordDrawingChange();
       _drawings = [..._drawings]..[index] = value;
     });
+  }
+
+  Future<void> _editPosition(PineWitnessTrend observed) async {
+    final series = widget.seriesIdentity;
+    final revision = _drawingObjectScopes;
+    final value = await showPreviewPanel<PineWitnessTrend>(
+      context, previewLabel(context, 'أسعار الرسم', 'Drawing prices'),
+      _PinePositionPriceEditor(observed,
+        requirePositive: _manualPrice?.usesLogarithmic ?? _logarithmic),
+    );
+    if (!mounted || value == null || widget.seriesIdentity != series ||
+        revision != _drawingObjectScopes || !_drawingRevealed(observed) ||
+        !widget.drawingWitness || widget.witnessStyle?.editDrawings != true ||
+        observed.positionLocked || _drawingEditStart != null ||
+        value.sameAnchorsAndStyle(observed)) return;
+    final index = _selectedDrawing;
+    if (index == null || index >= _drawings.length ||
+        !identical(_drawings[index], observed)) return;
+    setState(() {
+      _endGesture();
+      _recordDrawingChange();
+      _drawings = [..._drawings]..[index] = value;
+    });
+  }
+
+  String _positionPlacementInstruction() => _pending == null
+      ? previewLabel(context, 'حدّد سعر الدخول', 'Place the entry')
+      : _pendingSecond == null
+      ? previewLabel(context, 'حدّد سعر الوقف', 'Place the stop')
+      : previewLabel(context, 'حدّد سعر الهدف', 'Place the target');
+
+  void _invalidPosition({bool sameTime = false}) {
+    final long = _drawingKind == PineWitnessDrawingKind.longPosition;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(
+      sameTime
+        ? previewLabel(context, 'اختر شمعة أخرى لتحديد عرض الرسم.',
+            'Choose another candle to set the drawing width.')
+        : long
+        ? previewLabel(context, 'للشراء: الوقف أسفل الدخول والهدف أعلى منه.',
+            'Long: stop below entry and target above entry.')
+        : previewLabel(context, 'للبيع: الوقف أعلى الدخول والهدف أسفل منه.',
+            'Short: stop above entry and target below entry.'),
+    )));
   }
 
   Future<void> _editFib(PineWitnessTrend observed) async {
@@ -936,12 +981,20 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       } else if (_pendingSecond == null) {
         if (PineWitnessTrend.hasArea(_drawingKind, _pending!, next)) {
           _pendingSecond = next;
+        } else if (_drawingKind.isPosition) {
+          _invalidPosition();
         }
       } else {
         final candidate = PineWitnessTrend(_pending!, _pendingSecond!,
             kind: _drawingKind, channelAnchor: next);
         if (PineWitnessDrawingProjection.project(
-            candidate, _axisTimes, _viewport, scale, plot) == null) return;
+            candidate, _axisTimes, _viewport, scale, plot) == null) {
+          if (_drawingKind.isPosition) {
+            _invalidPosition(sameTime: _pending!.openUtcMs == _pendingSecond!.openUtcMs &&
+                _pending!.openUtcMs == next.openUtcMs);
+          }
+          return;
+        }
         _recordDrawingChange();
         _drawings = [..._drawings, candidate];
         _pending = _pendingSecond = null;
@@ -997,6 +1050,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       if (drawing.hidden) continue;
       final projected = _drawingProjection(drawing, plot, scale);
       if (projected == null) continue;
+      if (drawing.kind.isPosition) {
+        if (projected.position!.hit(point, fill: drawing.fillEnabled)) return i;
+        continue;
+      }
       if (drawing.kind == PineWitnessDrawingKind.anchoredVwap) {
         if (projected.anchoredVwap!.hit(point)) return i;
         continue;
@@ -1102,6 +1159,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         barDelta: b - a, verticalPixels: point.dy - origin.dy);
     final old = _drawings[index];
     if (updated == null ||
+        (updated.kind.isPosition && updated.positionDistances == null) ||
         (updated.kind == PineWitnessDrawingKind.anchoredVwap && !_canApplyVwap(updated)) ||
         (updated.kind == PineWitnessDrawingKind.regression &&
          PineRegressionTrendFit.compute(updated, _axisTimes, widget.candles) == null) ||
@@ -1228,6 +1286,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final plot = _previewGestureGeometry;
     final projection = _drawingLayout?.forDrawing(drawing);
     if (plot == null || projection == null) return false;
+    if (drawing.kind.isPosition) {
+      return projection.position!.bounds.overlaps(Offset.zero & plot);
+    }
     if (drawing.kind == PineWitnessDrawingKind.anchoredVwap) {
       return projection.anchoredVwap!.visible(plot);
     }
@@ -1436,6 +1497,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               'قياس السعر والوقت',
               'Measure price and time'
             ),
+            (PineWitnessDrawingKind.longPosition, 'رسم مركز شراء', 'Long position drawing'),
+            (PineWitnessDrawingKind.shortPosition, 'رسم مركز بيع', 'Short position drawing'),
             (PineWitnessDrawingKind.priceRange, 'نطاق السعر', 'Price range'),
             (PineWitnessDrawingKind.timeRange, 'نطاق الوقت', 'Time range'),
             (
@@ -1641,6 +1704,17 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 : previewLabel(panel, 'قفل موضع الرسم', 'Lock drawing position'),
             onTap: () => Navigator.pop(panel, _togglePositionLock),
           ),
+          if (observed.kind.isPosition)
+            PreviewRow(
+              key: const Key('drawing-position-prices'),
+              title: previewLabel(panel, 'أسعار الدخول والوقف والهدف',
+                  'Entry, stop and target prices'),
+              subtitle: observed.positionLocked
+                  ? previewLabel(panel, 'ألغِ القفل لتعديل الأسعار', 'Unlock to edit prices')
+                  : previewLabel(panel, 'رسم فقط، بلا أوامر', 'Drawing only, no orders'),
+              onTap: observed.positionLocked
+                  ? null : () => Navigator.pop(panel, _editPositionPrices),
+            ),
           PreviewRow(
             key: const Key('drawing-open-appearance'),
             title: previewLabel(panel, 'المظهر والملاحظة', 'Appearance and note'),
@@ -1683,6 +1757,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       await _editFib(observed);
     } else if (option == _editAppearance) {
       await _editDrawingAppearance(observed);
+    } else if (option == _editPositionPrices) {
+      await _editPosition(observed);
     } else {
       _applyDrawingStyle(observed, option);
     }
@@ -1767,6 +1843,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.measure => Icons.square_foot,
                           PineWitnessDrawingKind.channel ||
                           PineWitnessDrawingKind.priceChannel ||
+                          PineWitnessDrawingKind.longPosition ||
+                          PineWitnessDrawingKind.shortPosition ||
                           PineWitnessDrawingKind.regression ||
                           PineWitnessDrawingKind.anchoredVwap => Icons.ssid_chart,
                           _ => Icons.draw_outlined,
@@ -2443,6 +2521,28 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       ),
                     ),
                   ),
+                  if (_drawing && _drawingKind.isPosition)
+                    Positioned(
+                      bottom: timeHeight + 6,
+                      left: 8,
+                      right: priceWidth + 8,
+                      child: IgnorePointer(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Semantics(liveRegion: true, child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).colorScheme.surface,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              child: Text(_positionPlacementInstruction(),
+                                style: Theme.of(context).textTheme.labelMedium),
+                            ),
+                          )),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -3292,16 +3392,20 @@ enum PineWitnessDrawingKind {
   priceChannel,
   regression,
   fibExtension,
-  anchoredVwap;
+  anchoredVwap,
+  longPosition,
+  shortPosition;
+
+  bool get isPosition => this == longPosition || this == shortPosition;
 
   bool get isFib => this == fibonacci || this == fibExtension;
 
   bool get isRange => this == priceRange || this == timeRange;
 
   bool get canFill => this == rectangle || this == ellipse ||
-      this == triangle || this == channel || this == priceChannel || this == regression || isFib || isRange;
+      this == triangle || this == channel || this == priceChannel || this == regression || isFib || isRange || isPosition;
 
-  bool get threeAnchors => this == channel || this == priceChannel || this == triangle || this == fibExtension;
+  bool get threeAnchors => this == channel || this == priceChannel || this == triangle || this == fibExtension || isPosition;
 
   bool get singleAnchor =>
       this == horizontal || this == vertical || this == horizontalRay ||
@@ -3509,6 +3613,15 @@ final class PineWitnessTrend {
       ? (colors[palette] ?? base)
       : base;
 
+  PinePositionDistances? get positionDistances {
+    final target = channelAnchor;
+    if (!kind.isPosition || target == null ||
+        (first.openUtcMs == last.openUtcMs && first.openUtcMs == target.openUtcMs)) {
+      return null;
+    }
+    return PinePositionDistances.validate(kind, first.price, last.price, target.price);
+  }
+
   bool hasLevel(int index) => levelMask & (1 << index) != 0;
 
   bool sameAnchorsAndStyle(PineWitnessTrend other) =>
@@ -3588,6 +3701,8 @@ final class PineWitnessTrend {
   ) =>
       switch (kind) {
         PineWitnessDrawingKind.horizontal => true,
+        PineWitnessDrawingKind.longPosition => first.price > last.price,
+        PineWitnessDrawingKind.shortPosition => first.price < last.price,
         PineWitnessDrawingKind.vertical ||
         PineWitnessDrawingKind.horizontalRay ||
         PineWitnessDrawingKind.crossLine ||
@@ -3955,7 +4070,7 @@ final class PineWitnessTrend {
   }) {
     if (kind == PineWitnessDrawingKind.triangle ||
         kind == PineWitnessDrawingKind.fibExtension ||
-        kind == PineWitnessDrawingKind.anchoredVwap ||
+        kind == PineWitnessDrawingKind.anchoredVwap || kind.isPosition ||
         kind == PineWitnessDrawingKind.priceChannel ||
         kind == PineWitnessDrawingKind.regression) {
       final shape = PineWitnessDrawingProjection.project(
@@ -3985,7 +4100,7 @@ typedef PineWitnessChannelRails = ({Offset from, Offset to, Offset control});
 final class PineWitnessDrawingProjection {
   const PineWitnessDrawingProjection._(this.first, this.last, this.parallel,
       {this.vertex, this.priceChannel, this.regression, this.fibExtension,
-       this.vwapFit, this.anchoredVwap});
+       this.vwapFit, this.anchoredVwap, this.position});
 
   final Offset first, last;
   final PineWitnessChannelRails? parallel;
@@ -3995,6 +4110,7 @@ final class PineWitnessDrawingProjection {
   final PineFibExtensionGeometry? fibExtension;
   final PineAnchoredVwapFit? vwapFit;
   final PineAnchoredVwapGeometry? anchoredVwap;
+  final PinePositionGeometry? position;
   Offset? get control => vertex ?? parallel?.control;
   Rect get ellipseBounds => Rect.fromPoints(first, last);
 
@@ -4114,7 +4230,7 @@ final class PineWitnessDrawingProjection {
   }) {
     if (drawing.kind == PineWitnessDrawingKind.triangle ||
         drawing.kind == PineWitnessDrawingKind.fibExtension ||
-        drawing.kind == PineWitnessDrawingKind.anchoredVwap ||
+        drawing.kind == PineWitnessDrawingKind.anchoredVwap || drawing.kind.isPosition ||
         drawing.kind == PineWitnessDrawingKind.priceChannel ||
         drawing.kind == PineWitnessDrawingKind.regression) {
       return project(drawing, times, viewport, scale, plot, rawCandles: rawCandles);
@@ -4174,6 +4290,19 @@ final class PineWitnessDrawingProjection {
     if (a == null) return null;
     final b = drawing.last == drawing.first ? a : point(drawing.last);
     if (b == null) return null;
+    if (drawing.kind.isPosition) {
+      final target = drawing.channelAnchor;
+      final distances = drawing.positionDistances;
+      if (target == null || distances == null ||
+          (scale.usesLogarithmic &&
+            [distances.entry, distances.stop, distances.target].any((price) => price <= 0))) {
+        return null;
+      }
+      final c = point(target);
+      if (c == null) return null;
+      return PineWitnessDrawingProjection._(a, b, null, vertex: c,
+          position: PinePositionGeometry(distances, a, b, c));
+    }
     if (drawing.kind == PineWitnessDrawingKind.fibExtension) {
       final anchor = drawing.channelAnchor;
       final c = anchor == null ? null : point(anchor);
@@ -4532,6 +4661,49 @@ final class _TrendPainter extends CustomPainter {
           canvas.drawPath(area, Paint()..color = drawingColor.withAlpha(line.fillAlpha(25)));
           _stroke(canvas, a, b, ink, lines[i].pattern);
           _stroke(canvas, parallel.from, parallel.to, ink, lines[i].pattern);
+        } else if (projected.position case final position?) {
+          if (!position.bounds.overlaps(Offset.zero & plot)) continue;
+          final riskColor = const Color(0xffce5669);
+          final rewardColor = const Color(0xff26a688);
+          if (line.fillEnabled) {
+            canvas.drawRect(position.risk, Paint()..color = riskColor.withAlpha(line.fillAlpha(45)));
+            canvas.drawRect(position.reward, Paint()..color = rewardColor.withAlpha(line.fillAlpha(50)));
+          }
+          void rail(Offset at, Color color) {
+            _stroke(canvas, Offset(position.left, at.dy), Offset(position.right, at.dy),
+                Paint()..color = color..strokeWidth = ink.strokeWidth, line.pattern);
+          }
+          rail(position.stop, riskColor);
+          rail(position.target, rewardColor);
+          rail(position.entry, drawingColor);
+          for (final x in [position.left, position.right]) {
+            _stroke(canvas, Offset(x, position.bounds.top), Offset(x, position.bounds.bottom),
+                ink, line.pattern);
+          }
+          final d = position.distances;
+          final arabic = noteDirection == TextDirection.rtl;
+          final near = position.left + 4;
+          final tagY = position.entry.dy - 17;
+          if (selected == i) {
+            for (final (at, label, rawPrice, distance) in [
+              (position.stop, arabic ? 'الوقف' : 'Stop', d.stop, d.risk),
+              (position.target, arabic ? 'الهدف' : 'Target', d.target, d.reward),
+            ]) {
+              if (at.dy >= 0 && at.dy < plot.height && (at.dy - position.entry.dy).abs() >= 18) {
+                _label(canvas, '$label ${rawPrice.toStringAsPrecision(6)} · Δ ${distance.toStringAsPrecision(4)}',
+                    Offset(near, at.dy - 15), direction: noteDirection, baseStyle: noteStyle);
+              }
+            }
+          }
+          if (position.entry.dy >= 0 && position.entry.dy < plot.height) {
+            final summary = d.summary(arabic: arabic);
+            final tag = selected == i
+                ? '$summary\n${arabic ? 'الدخول' : 'Entry'} ${d.entry.toStringAsPrecision(6)}'
+                : summary;
+            _label(canvas, tag, Offset(near, selected == i ? tagY - 12 : tagY),
+                lines: selected == i ? 2 : 1,
+                direction: noteDirection, baseStyle: noteStyle);
+          }
         } else if (projected.anchoredVwap case final curve?) {
           for (final path in curve.paths) {
             if (path.length == 1) canvas.drawCircle(path.single, 2.5, ink);
@@ -4698,6 +4870,7 @@ final class _TrendPainter extends CustomPainter {
          lines[index].kind != PineWitnessDrawingKind.regression &&
          lines[index].kind != PineWitnessDrawingKind.fibExtension &&
          lines[index].kind != PineWitnessDrawingKind.anchoredVwap &&
+         !lines[index].kind.isPosition &&
          lines[index].note.isEmpty)) {
       return const [];
     }
@@ -4723,7 +4896,29 @@ final class _TrendPainter extends CustomPainter {
     final extension = projected.fibExtension;
     final vwap = projected.vwapFit;
     final vwapEnd = projected.anchoredVwap?.endPoint;
+    final position = projected.position;
+    final arabic = noteDirection == TextDirection.rtl;
     return [
+      if (position != null && position.bounds.overlaps(bounds))
+        CustomPainterSemantics(
+          rect: position.bounds.intersect(bounds),
+          properties: SemanticsProperties(
+            label: position.distances.summary(arabic: arabic),
+            textDirection: noteDirection,
+          ),
+        ),
+      if (position != null)
+        for (final (point, label, value) in [
+          (position.entry, arabic ? 'الدخول' : 'Entry', position.distances.entry),
+          (position.stop, arabic ? 'الوقف' : 'Stop', position.distances.stop),
+          (position.target, arabic ? 'الهدف' : 'Target', position.distances.target),
+        ])
+          if (bounds.contains(point))
+            CustomPainterSemantics(
+              rect: Rect.fromCenter(center: point, width: 18, height: 18).intersect(bounds),
+              properties: SemanticsProperties(label: '$label ${value.toStringAsPrecision(6)}',
+                  textDirection: noteDirection),
+            ),
       if (vwap?.value != null && vwapEnd != null && bounds.contains(vwapEnd))
         CustomPainterSemantics(
           rect: Rect.fromCenter(center: vwapEnd, width: 24, height: 20).intersect(bounds),

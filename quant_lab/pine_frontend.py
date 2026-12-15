@@ -14,7 +14,7 @@ from pine_table_point import TABLE_OPERATIONS, TABLE_POINT_CONSTANTS, POINT_OPER
 from pine_tabular_collections import MAP_METHODS, MATRIX_METHODS
 from pine_drawings import DRAWING_CONSTANTS, DRAWING_OPERATIONS
 from pine_primitives import (COLOR_CONSTANTS, COLOR_NAMES, INPUT_NAMES, MATH_CONSTANTS, PRICE_AVERAGE_FIELDS,
-                             REQUEST_BAR_FIELDS, SCALAR_FLOAT_MATH, STRING_NAMES, PineColor)
+                             REQUEST_BAR_FIELDS, SCALAR_FLOAT_MATH, STRING_NAMES, PineColor, bind_args)
 
 
 class PineError(ValueError):
@@ -133,8 +133,38 @@ BUILTINS = BUILTINS | set(MATH_CONSTANTS) | set(VISUAL_CONSTANTS) | {"barstate.i
     "timeframe.period","timeframe.isdaily","timeframe.isweekly","timeframe.ismonthly",
     "timeframe.isminutes","timeframe.isseconds","timeframe.isintraday","timeframe.isdwm","timeframe.multiplier",
     "syminfo.tickerid","syminfo.ticker","syminfo.prefix","syminfo.type","syminfo.timezone","syminfo.mintick","syminfo.pointvalue","chart.is_standard"}
+INPUT_FORM_NAMES = frozenset({"input", "input.source"})
+INPUT_SOURCE_FIELDS = frozenset({"open", "high", "low", "close", "hl2", "hlc3", "ohlc4", "hlcc4"})
+
+
+def input_form_arguments(expr, version):
+    """Bind the generic and built-in source forms without evaluating series."""
+    names = ("defval", "title", "tooltip", "inline", "group", "display")
+    if version >= 6:
+        names += ("active",)
+    pos, kwargs = [], {}
+    for arg in expr.args:
+        if arg.tag == "kw":
+            if arg.value in kwargs:
+                raise expr.token.error(f"duplicate input argument: {arg.value}")
+            kwargs[arg.value] = arg.args[0]
+        elif kwargs:
+            raise expr.token.error("positional argument after named input argument")
+        else:
+            pos.append(arg)
+    try:
+        bound = bind_args(pos, kwargs, names, required=1)
+    except ValueError as err:
+        raise expr.token.error(str(err)) from err
+    default = bound["defval"]
+    field = default.value if default.tag == "name" and default.value in INPUT_SOURCE_FIELDS else None
+    if expr.value == "input.source" and field is None:
+        raise default.token.error("input.source requires a built-in price source in this profile")
+    return bound, field
+
+
 OPTIONAL_CALLS = ({"color."+n for n in COLOR_NAMES} | {"str."+n for n in STRING_NAMES}
-                  | {"input."+n for n in INPUT_NAMES} | REMOTE_NAMES
+                  | {"input."+n for n in INPUT_NAMES} | INPUT_FORM_NAMES | REMOTE_NAMES
                   | {"timeframe.change","timeframe.in_seconds","plot"} | TABLE_OPERATIONS | POINT_OPERATIONS | POINT_DRAWING_OPERATIONS | STRATEGY_COMMANDS | STRATEGY_GETTERS | OUTPUT_CALLS)
 
 
@@ -668,6 +698,11 @@ def compile_pine(source):
             return 0
         if expr.tag=="name":
             return qualified.get(expr.value,3)
+        if expr.tag == "call" and expr.value in INPUT_FORM_NAMES:
+            if any(f.mode == "function" and f.name == expr.value for f in functions):
+                return 3
+            _, field = input_form_arguments(expr, version)
+            return 3 if field is not None else 1
         if expr.tag=="call" and expr.value.startswith("input.") and expr.value in OPTIONAL_CALLS:
             return 1
         if (expr.tag in {"binary","unary","choice","tuple","kw"} or pure_scalar_math(expr)
@@ -908,7 +943,17 @@ def compile_pine(source):
                 raise expr.token.error(f"named arguments unsupported for {expr.value}")
             if not root and expr.value in {"indicator","strategy", "plot","plotshape","plotchar","fill"}:
                 raise expr.token.error(f"{expr.value} must be a top-level statement")
-        if expr.tag == "call" and expr.value.startswith("input.") and expr.value in OPTIONAL_CALLS:
+        if expr.tag == "call" and expr.value in INPUT_FORM_NAMES and not user_call(expr.value, visible):
+            bound, field = input_form_arguments(expr, version)
+            if field in current_function_parameters:
+                raise bound["defval"].token.error("input price source cannot refer to a parameter")
+            for key, child in bound.items():
+                if key == "defval" and field is not None:
+                    continue
+                if strength(child) > (1 if key == "active" else 0):
+                    raise child.token.error("input option must be const except input-qualified active")
+        elif (expr.tag == "call" and expr.value.startswith("input.") and expr.value in OPTIONAL_CALLS
+                and expr.value not in INPUT_FORM_NAMES):
             for arg in expr.args:
                 child=arg.args[0] if arg.tag=="kw" else arg
                 if arg.tag=="kw" and arg.value=="display" and child.tag=="name" and child.value in MODE_CONSTANTS:

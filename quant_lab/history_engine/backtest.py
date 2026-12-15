@@ -284,6 +284,7 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                  *, inputs: Mapping | None = None,
                  cancelled: Callable[[], bool] | None = None,
                  collect_equity: list[tuple[int, Decimal]] | None = None,
+                 collect_drawdown: list[Decimal] | None = None,
                  compact_ledger: bool = False,
                  processed: Callable[[int], None] | None = None) -> BacktestReceipt:
     """Run legacy Pine semantics once across ascending partitions.
@@ -294,7 +295,8 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
     Provider/source authorization and trust in the immutable feed's provenance
     belong to the owner of this adapter, not to this pure evaluator. If an
     empty output list is supplied, it receives at most 256 uniformly spaced
-    equity samples only after evaluation succeeds. Transport admission and
+    equity samples only after evaluation succeeds. Optional aligned drawdown
+    samples use the full-session running peak, not just the sampled equity. Transport admission and
     archive re-verification still precede publication by the caller. The
     history worker may use a chunked ledger for copy-on-write broker steps;
     the caller must not export the worker-local broker to a checkpoint.
@@ -307,7 +309,11 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
     expected = scope.expected_bars()
     if collect_equity is not None and (type(collect_equity) is not list or collect_equity):
         raise BacktestError("expected empty equity output list")
+    if collect_drawdown is not None and (collect_equity is None or
+            type(collect_drawdown) is not list or collect_drawdown or collect_drawdown is collect_equity):
+        raise BacktestError("expected separate empty drawdown output with equity")
     samples = [] if collect_equity is not None else None
+    drawdown_samples = [] if collect_drawdown is not None else None
     sample_count = min(expected, MAX_EQUITY_SAMPLES)
     next_sample = 0
     frozen_inputs = None if inputs is None else dict(inputs)
@@ -368,7 +374,12 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                     snapshot = statement.post_fill
                     _digest_market_row(markets, row)
                     _digest(results, (output.bar_index, output.plots, statement))
+                    peak = max(peak, snapshot.equity)
+                    from_peak = peak - snapshot.equity
+                    drawdown = max(drawdown, from_peak)
                     if samples is not None and count == next_sample:
+                        if drawdown_samples is not None:
+                            drawdown_samples.append(from_peak)
                         samples.append((row[0], snapshot.equity))
                         if len(samples) < sample_count:
                             next_sample = len(samples) * (expected - 1) // (sample_count - 1)
@@ -381,8 +392,6 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                         if sample.hits < sample.misses:
                             parse_price = _price
                     fills += len(snapshot.fills)
-                    peak = max(peak, snapshot.equity)
-                    drawdown = max(drawdown, peak - snapshot.equity)
                     if processed is not None and count % 256 == 0 and count < expected:
                         # Nonterminal only: store verification and the receipt still
                         # have to succeed before the host confirms the final count.
@@ -399,4 +408,6 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                            snapshot.openprofit, drawdown)
     if samples is not None:
         collect_equity.extend(samples)
+    if drawdown_samples is not None:
+        collect_drawdown.extend(drawdown_samples)
     return receipt

@@ -12,7 +12,8 @@ import unittest
 from unittest.mock import patch
 
 from history_engine.backtest import (BacktestCancelled, BacktestError, BacktestScope, MAX_EQUITY_SAMPLES,
-                                     _HistoricalLedger, _digest, _price, bounded_history_pages, run_backtest)
+                                     _HistoricalLedger, _bar, _digest, _price, bounded_history_pages, run_backtest)
+from pine_runtime import PineRuntime
 from pine_strategy import Fill
 from history_engine.preview import PreviewHistory
 from runtime_probe.contract import MAX_ROWS, to_wire
@@ -186,22 +187,60 @@ class TestDeepBacktestProtocol(unittest.TestCase):
         self.assertEqual([item["open_ms"] for item in curve],
                          [i*619//255*FRAME for i in range(MAX_EQUITY_SAMPLES)])
         self.assertEqual(curve[-1]["equity"], got["receipt"]["final_equity"])
+        oracle = PineRuntime(SOURCE, audit_strategy=True)
+        peak = oracle.broker.config.initial_capital
+        witnessed = {}
+        for index, raw in enumerate(candles(620)):
+            last = index == 619
+            oracle.step(_bar(raw, index * FRAME, FRAME), dataset_last=last,
+                        last_confirmed_history=last)
+            marked = oracle.last_strategy_receipt.post_fill.equity
+            peak = max(peak, marked)
+            witnessed[raw[0]] = (marked, peak - marked)
+        self.assertEqual([(Decimal(point["equity"]), Decimal(point["drawdown"])) for point in curve],
+                         [witnessed[point["open_ms"]] for point in curve])
+        self.assertEqual(Decimal(got["receipt"]["max_drawdown"]),
+                         max(loss for _, loss in witnessed.values()))
         self.assertEqual(lease.consumed, 620)
         self.assertTrue(lease.closed)
+
+    def test_sampled_drawdown_retains_a_peak_on_an_unsampled_bar(self):
+        source = """//@version=6
+strategy("peak witness", initial_capital=1000, process_orders_on_close=true)
+if bar_index == 0
+    strategy.entry("one", strategy.long, qty=1)
+"""
+        rows = []
+        for i in range(257):
+            mark = "150" if i == 255 else "100"
+            rows.append((i * FRAME, (i + 1) * FRAME, mark, mark, mark, mark, "1"))
+        equity, drawdown = [], []
+        scope = BacktestScope("binance", "BTCUSDT", FRAME, 0, 257 * FRAME, 257 * FRAME, MAX_ROWS, "0.01")
+        receipt = run_backtest(source, scope, (rows[:200], rows[200:]),
+                               collect_equity=equity, collect_drawdown=drawdown)
+        self.assertEqual((len(equity), len(drawdown)), (256, 256))
+        self.assertNotIn(255 * FRAME, [time for time, _ in equity])
+        self.assertTrue(all(value == Decimal(1000) for _, value in equity))
+        self.assertEqual(drawdown[:-1], [Decimal(0)] * 255)
+        self.assertEqual(drawdown[-1], Decimal(50))
+        self.assertEqual(receipt.max_drawdown, Decimal(50))
 
     def test_one_bar_curve_and_no_leak_of_partial_samples(self):
         p = self.protocol(TestLease(1))
         one = self.run_request(p, 1)
         self.assertTrue(one["ok"], one)
         receipt = one["receipt"]
-        self.assertEqual(receipt["equity_curve"], [{"open_ms": 0, "equity": receipt["final_equity"]}])
+        point, = receipt["equity_curve"]
+        self.assertEqual(point["open_ms"], 0)
+        self.assertEqual(point["equity"], receipt["final_equity"])
+        self.assertEqual(Decimal(point["drawdown"]), Decimal(0))
 
-        out = []
+        out, loss = [], []
         short = [tuple(candles(12))]
         with self.assertRaisesRegex(BacktestError, "incomplete"):
             run_backtest(SOURCE, BacktestScope("binance","BTCUSDT",FRAME,0,14*FRAME,
-                                              14*FRAME,MAX_ROWS), short, collect_equity=out)
-        self.assertEqual(out, [])
+                                              14*FRAME,MAX_ROWS), short, collect_equity=out, collect_drawdown=loss)
+        self.assertEqual((out, loss), ([], []))
 
     def test_compact_ledger_matches_legacy_through_multiple_blocks(self):
         n = 2600

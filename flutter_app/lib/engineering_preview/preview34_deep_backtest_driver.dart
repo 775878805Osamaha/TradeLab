@@ -80,15 +80,22 @@ List<PreviewDeepEquityPoint> _equityCurve(
   required int end,
   required int timeframe,
   required String finalEquity,
+  required String maxDrawdown,
 }) {
   if (raw is! List || raw.isEmpty || raw.length > 256) {
     throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
   }
   final points = <PreviewDeepEquityPoint>[];
   var previous = start - 1;
+  final first = raw.first;
+  final withDrawdown = first is Map && first.containsKey('drawdown');
+  final lossLimit = withDrawdown ? double.tryParse(maxDrawdown) : null;
+  if (withDrawdown && (lossLimit == null || !lossLimit.isFinite)) {
+    throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+  }
   for (final point in raw) {
     if (point is! Map<String, Object?> ||
-        !_exact(point, {'open_ms', 'equity'})) {
+        !_exact(point, {'open_ms', 'equity', if (withDrawdown) 'drawdown'})) {
       throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
     }
     final time = point['open_ms'];
@@ -104,7 +111,14 @@ List<PreviewDeepEquityPoint> _equityCurve(
         (time == end - timeframe && equity != finalEquity)) {
       throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
     }
-    points.add((openMs: time, equity: parsed));
+    final loss = withDrawdown
+        ? double.tryParse(_metric(point['drawdown'], nonNegative: true))
+        : null;
+    if (withDrawdown &&
+        (loss == null || !loss.isFinite || loss > lossLimit!)) {
+      throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+    }
+    points.add((openMs: time, equity: parsed, drawdown: loss));
     previous = time;
   }
   if (points.first.openMs != start || points.last.openMs != end - timeframe) {
@@ -371,6 +385,7 @@ final class Preview34DeepBacktestDriver
       _digest(result['input_sha256']);
       _digest(result['market_sha256']);
       final equity = _metric(result['final_equity']);
+      final maxDrawdown = _metric(result['max_drawdown'], nonNegative: true);
       final receipt = PreviewDeepReceipt(
         window: window,
         processed: count,
@@ -386,11 +401,12 @@ final class Preview34DeepBacktestDriver
                   end: window.end.millisecondsSinceEpoch,
                   timeframe: coverage.interval.inMilliseconds,
                   finalEquity: equity,
+                  maxDrawdown: maxDrawdown,
                 )
               : const [],
           netProfit: _metric(result['final_net_profit']),
           openProfit: _metric(result['final_open_profit']),
-          maxDrawdown: _metric(result['max_drawdown'], nonNegative: true),
+          maxDrawdown: maxDrawdown,
         ),
       );
       // The final count is emitted only from a verified receipt, never telemetry.

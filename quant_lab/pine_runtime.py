@@ -9,7 +9,8 @@ import math
 import operator
 
 from pine_frontend import (MODE_CONSTANTS, REMOTE_FIELDS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS, STRATEGY_GETTER_TYPES,
-                           STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, TA_NAMED_SIGNATURES, PineError, compile_pine)
+                           STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, TA_NAMED_SIGNATURES,
+                           INPUT_FORM_NAMES, INPUT_SOURCE_FIELDS, input_form_arguments, PineError, compile_pine)
 from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS,
                               TABLE_POINT_CONSTANTS, PineTableStore, PineChartPoint,
                               call_chart_point, dispatch_point_drawing)
@@ -1649,6 +1650,36 @@ class PineRuntime:
                 return tuple(map(evaluate,e.args))
             if tag == "call" and e.value in REMOTE_NAMES:
                 return request(e)
+            if tag == "call" and e.value in INPUT_FORM_NAMES:
+                try:
+                    options, field = input_form_arguments(e, self.program.version)
+                    values = {key: (field if key == "defval" and field is not None else evaluate(arg))
+                              for key, arg in options.items()}
+                    display = values.get("display", "display.all")
+                    if type(display) is not str or display not in (
+                            "display.all", "display.none", "display.status_line", "display.data_window"):
+                        raise ValueError("invalid input display option")
+                    title = values.get("title", "")
+                    override = self.inputs.get(f"{t.line}:{t.column}", self.inputs.get(title, MISSING)
+                                               if type(title) is str else MISSING)
+                    if field is not None:
+                        selected = call_input("string", (), values, override)
+                        if selected not in INPUT_SOURCE_FIELDS:
+                            raise ValueError("input price-source override must select a built-in price field")
+                        # This is the current execution context's sample, not a
+                        # literal-input cache entry or a chart-global price.
+                        value = getattr(bar, selected)
+                        if not number(value):
+                            raise ValueError("invalid input price sample")
+                        return float(value)
+                    kind = _SCALAR_TYPE_NAMES.get(type(values["defval"]))
+                    if kind is None:
+                        raise ValueError("input requires a supported constant scalar or built-in price source")
+                    return call_input(kind, (), values, override)
+                except PineError:
+                    raise
+                except ValueError as err:
+                    raise t.error(str(err)) from err
             if tag=="call" and e.value.startswith(("str.","color.","input.","timeframe.")):
                 prefix,name=e.value.split(".",1)
                 try:

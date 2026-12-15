@@ -136,15 +136,18 @@ class PreviewHistory:
                                                   "max_run_bars": MAX_ROWS, "archive_sha256": self.archive_sha256}}
             else:
                 require(first <= start < end <= last, "requested range not covered by committed history")
-                equity = []
+                equity, drawdown = [], []
                 with _owned_history_iterator(iter(lease.iter_rows(start, end))) as rows:
                     receipt = run_backtest(source, bound, bounded_history_pages(rows, WRITE_BATCH),
                                            inputs=inputs, cancelled=interrupted, collect_equity=equity,
-                                           compact_ledger=True, processed=processed)
+                                           collect_drawdown=drawdown, compact_ledger=True, processed=processed)
                 summary = asdict(receipt)
                 del summary["scope"]
                 summary["processed"] = summary.pop("bars")
-                summary["equity_curve"] = [{"open_ms": opened, "equity": value} for opened, value in equity]
+                summary["equity_curve"] = [
+                    {"open_ms": opened, "equity": value, "drawdown": loss}
+                    for (opened, value), loss in zip(equity, drawdown, strict=True)
+                ]
                 summary["sha256"] = summary.pop("strategy_sha256")
                 result = {"receipt": identity | to_wire(summary) | {
                     "start_ms": start, "end_ms": end, "archive_sha256": self.archive_sha256}}

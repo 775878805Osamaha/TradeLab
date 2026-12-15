@@ -150,16 +150,18 @@ void main() {
       openProfit: '0',
       maxDrawdown: '1',
       equityCurve: [
-        (openMs: driver.request.start.millisecondsSinceEpoch, equity: 100),
+        (openMs: driver.request.start.millisecondsSinceEpoch, equity: 100, drawdown: 0),
         (
           openMs: driver.request.start.add(const Duration(days: 5)).millisecondsSinceEpoch,
           equity: 101.25,
+          drawdown: .75,
         ),
         (
           openMs: driver.request.end
               .subtract(driver.coverage.interval)
               .millisecondsSinceEpoch,
-          equity: 103
+          equity: 103,
+          drawdown: 0,
         ),
       ],
     ));
@@ -182,7 +184,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2026-03-30T00:00:00.000Z · 103.0'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await tester.ensureVisible(k('deep-curve-select-drawdown'));
+    await tester.tap(k('deep-curve-select-drawdown'));
+    await tester.pumpAndSettle();
+    expect(k('deep-equity-curve'), findsNothing);
+    expect(find.text('Loss from the running bar-close equity peak · UTC'), findsOneWidget);
+    await tester.ensureVisible(k('deep-equity-sample'));
+    final riskPlot = tester.getRect(k('deep-drawdown-curve'));
+    await tester.tapAt(Offset(riskPlot.left + riskPlot.width * .11, riskPlot.center.dy));
+    await tester.pumpAndSettle();
+    expect(find.text('2025-04-05T00:00:00.000Z · 0.75'), findsOneWidget);
+    expect(find.text('Max bar-close drawdown'), findsOneWidget);
     await captureEvidence(tester);
+    await tester.ensureVisible(k('deep-curve-select-equity'));
+    await tester.tap(k('deep-curve-select-equity'));
+    await tester.pumpAndSettle();
+    expect(find.text('2025-04-05T00:00:00.000Z · 101.25'), findsOneWidget);
   });
 
   testWidgets('Strategy Tester opens honest no-archive route', (tester) async {
