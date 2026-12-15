@@ -119,7 +119,7 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
             # requests cannot substitute a last-128 or arbitrary warm-up cutoff.
             model = BacktestScope("binance", history.symbol, period, first, target, end, MAX_ROWS)
             cursor = model.expected_bars()
-            ticker, timeframe = f"BINANCE:{history.symbol}", model.pine_timeframe()
+            ticker, timeframe = model.pine_symbol(), model.pine_timeframe()
             route = _commitment(history, first, end, ticker, timeframe, source, inputs, cancelled=expired)
             context = RequestContext("replay", session_id=route, panel_id="sealed-archive",
                                      chart_ticker_id=ticker)

@@ -129,10 +129,13 @@ _METHOD_ARITIES = {
     "copy": 0, "reverse": 0, "includes": 1, "indexof": 1, "lastindexof": 1,
     "fill": (1, 3), "join": 1, "sort": (0, 1), "sort_indices": (0, 1),
     "avg": 0, "sum": 0, "min": 0, "max": 0, "range": 0,
+    "concat": 1, "stdev": (0, 1), "variance": (0, 1),
 }
 
 ARRAY_METHODS = frozenset(_METHOD_ARITIES)
 ARRAY_ORDER_METHODS = frozenset({"sort", "sort_indices"})
+ARRAY_DISPERSION_METHODS = frozenset({"stdev", "variance"})
+ARRAY_OPTION_METHODS = ARRAY_ORDER_METHODS | ARRAY_DISPERSION_METHODS
 ARRAY_FACTORIES = frozenset({"from", "new_int", "new_float", "new_bool", "new_string"})
 
 
@@ -179,6 +182,59 @@ def _reduce_numeric(method: str, receiver: PineArray) -> int | float | None:
     return result
 
 
+def _dispersion(method: str, receiver: PineArray, biased: bool) -> float | None:
+    if receiver.element_type not in {"int", "float"} or type(biased) is not bool:
+        raise PineCollectionError(f"array.{method} requires a numeric array and bool bias")
+    items = receiver._items
+    anchor = next((value for value in items if value is not None), None)
+    if anchor is None:
+        return None
+    count = 0
+    scale = 0
+    span_overflow = False
+    try:
+        # Measure relative to an observed value first: nearby exact integer
+        # samples must not be rounded to equal doubles before subtraction.
+        for value in items:
+            if value is None:
+                continue
+            count += 1
+            if not span_overflow:
+                delta = abs(value - anchor)
+                try:
+                    span_overflow = not math.isfinite(delta)
+                except OverflowError:
+                    span_overflow = True
+                if not span_overflow:
+                    scale = max(scale, delta)
+        degrees = count - (not biased)
+        if degrees <= 0:
+            return None
+        if span_overflow:
+            # Opposite finite samples can exceed double range only after
+            # subtraction. Divide first in this exceptional case.
+            scale = max(abs(value) for value in items if value is not None)
+            center = anchor / scale
+
+            def normalized():
+                return (value / scale - center for value in items if value is not None)
+        elif scale:
+            def normalized():
+                return ((value - anchor) / scale for value in items if value is not None)
+        else:
+            return 0.0
+        # Re-scan the existing array instead of materializing shifted,
+        # filtered and normalized copies, without changing summation order.
+        mean = math.fsum(normalized()) / count
+        spread = math.fsum((sample - mean) ** 2 for sample in normalized()) / degrees
+        result = math.sqrt(spread) * scale if method == "stdev" else (spread * scale) * scale
+    except OverflowError as exc:
+        raise PineCollectionError(f"array.{method} result must be finite") from exc
+    if not math.isfinite(result):
+        raise PineCollectionError(f"array.{method} result must be finite")
+    return result
+
+
 def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
     """Dispatch namespace and method syntax to the same array operation."""
     if not isinstance(receiver, PineArray):
@@ -194,6 +250,22 @@ def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
     if method in _NUMERIC_REDUCTIONS:
         return _reduce_numeric(method, receiver)
     items = receiver._items
+    if method in ARRAY_DISPERSION_METHODS:
+        return _dispersion(method, receiver, args[0] if args else True)
+    if method == "concat":
+        other = args[0]
+        if not isinstance(other, PineArray) or other.element_type != receiver.element_type or other is receiver:
+            raise PineCollectionError("array.concat requires distinct arrays of the same element type")
+        if len(receiver) + len(other) > MAX_ARRAY_SIZE:
+            raise PineCollectionError(f"array size cannot exceed {MAX_ARRAY_SIZE}")
+        if receiver.element_type not in _VALUE_TYPES and receiver._reference_type is not other._reference_type:
+            # The caller can bridge opaque IDs differently across runtime boundaries.
+            # Validate the complete append before changing any receiver cell.
+            appended = [receiver._coerce(value) for value in other._items]
+            items.extend(appended)
+        else:
+            items.extend(other._items)
+        return receiver
     if method in ARRAY_ORDER_METHODS:
         if receiver.element_type not in ("int","float"):
             raise PineCollectionError("array sorting supports numeric IDs only")

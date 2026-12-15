@@ -33,6 +33,7 @@ part 'pine_oriented_shapes.dart';
 part 'pine_price_annotations.dart';
 part 'pine_polyline_geometry.dart';
 part 'pine_curved_geometry.dart';
+part 'pine_freehand_geometry.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -780,13 +781,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   void _interruptInput({bool notify = true}) {
+    final hadFreehandDraft = _freehand.isNotEmpty;
+    _resetFreehand(resetContacts: true);
     _previewPreviousTapTarget = _previewCurrentTapTarget = null;
     _previewLongPressOwnsPlot = false;
     _cancelled = true;
     _stopFling();
     // Close the current recognizer sequence. A release or movement from a
     // pre-interruption contact cannot restart it or commit a drawing.
-    if (notify && _drawingEditStart != null) {
+    if (notify && (_drawingEditStart != null || hadFreehandDraft)) {
       setState(_endGesture);
     } else {
       _endGesture();
@@ -1257,6 +1260,76 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     return false;
   }
 
+  final _freehand = <PineFreehandSample>[];
+  final _freehandContacts = <int>{};
+  int? _freehandPointer;
+  Offset? _lastFreehandPixel;
+  bool get _inking => _drawing && _drawingKind.isFreehand;
+
+  void _resetFreehand({bool resetContacts = false}) {
+    _freehandPointer = null;
+    _freehand.clear();
+    _lastFreehandPixel = null;
+    if (resetContacts) _freehandContacts.clear();
+  }
+
+  void _sampleFreehand(Offset point, Size plot, ChartPriceScale scale,
+      {bool finish = false}) {
+    final next = PineFreehandGeometry.pick(point, _axisTimes, _viewport, scale, plot);
+    if (next == null) {
+      // Do not bridge a pointer excursion onto rulers or unrevealed space.
+      _resetFreehand();
+      return;
+    }
+    final prev = _lastFreehandPixel;
+    if (_freehand.isNotEmpty &&
+        (_freehand.last == next || (!finish && prev != null && (prev - point).distanceSquared < 4))) return;
+    if (_freehand.length >= PineFreehandGeometry.maxSamples) {
+      final thin = <PineFreehandSample>[_freehand.first];
+      for (var i = 2; i < _freehand.length; i += 2) {
+        if (thin.last != _freehand[i]) thin.add(_freehand[i]);
+      }
+      if (thin.last != _freehand.last) thin.add(_freehand.last);
+      _freehand..clear()..addAll(thin);
+    }
+    _freehand.add(next);
+    _lastFreehandPixel = point;
+  }
+
+  void _freehandDown(PointerDownEvent e, Size plot, ChartPriceScale scale) {
+    if (!_appInteractive || !_tickerVisible) return;
+    _freehandContacts.add(e.pointer);
+    if (_freehandContacts.length != 1) {
+      setState(_resetFreehand);
+      return;
+    }
+    if (e.buttons != kPrimaryButton || !(Offset.zero & plot).contains(e.localPosition)) return;
+    setState(() {
+      _freehandPointer = e.pointer;
+      _sampleFreehand(e.localPosition, plot, scale);
+    });
+  }
+
+  void _freehandUp(PointerEvent e, Size plot, ChartPriceScale scale, {required bool cancelled}) {
+    if (!_freehandContacts.remove(e.pointer) || e.pointer != _freehandPointer) return;
+    setState(() {
+      if (!cancelled && _appInteractive && _tickerVisible) {
+        _sampleFreehand(e.localPosition, plot, scale, finish: true);
+        if (PineFreehandGeometry.valid(_freehand) && _drawings.length < 64 &&
+            PineFreehandGeometry.project(_freehand, _axisTimes, _viewport, scale, plot) != null) {
+          final samples = List<PineFreehandSample>.unmodifiable(_freehand);
+          final stroke = PineWitnessTrend(samples.first.anchor, samples.last.anchor,
+              kind: _drawingKind, freehandSamples: samples,
+              palette: _drawingKind == PineWitnessDrawingKind.highlighter ? 3 : 0);
+          _recordDrawingChange();
+          _drawings = [..._drawings, stroke];
+          _drawing = false;
+        }
+      }
+      _resetFreehand();
+    });
+  }
+
   void _tap(Offset point, Size plot, ChartPriceScale scale) {
     if (_placingAnnotation || !point.isFinite || !(Offset.zero & plot).contains(point)) return;
     if (_drawingKind == PineWitnessDrawingKind.anchoredText) {
@@ -1404,7 +1477,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final i = _selectedDrawing;
     if (i == null) return null;
     final drawing = _drawings[i];
-    if (drawing.positionLocked || drawing.hidden) return null;
+    if (drawing.positionLocked || drawing.hidden || drawing.kind.isFreehand) return null;
     final projected = _drawingProjection(drawing, plot, scale);
     if (projected == null) return null;
     return PineWitnessTrend.nearestVisibleHandle(
@@ -1448,6 +1521,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       }
       if (drawing.kind == PineWitnessDrawingKind.anchoredVwap) {
         if (projected.anchoredVwap!.hit(point)) return i;
+        continue;
+      }
+      if (projected.freehand case final stroke?) {
+        if (stroke.hit(point, PineFreehandGeometry.width(drawing.kind, drawing.strokeWidth))) return i;
         continue;
       }
       if (projected.curved case final curve?) {
@@ -1611,6 +1688,19 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         start == null ||
         origin == null ||
         !(Offset.zero & plot).contains(point)) return;
+    if (start.kind.isFreehand) {
+      final samples = PineFreehandGeometry.moved(start.freehandSamples, _axisTimes,
+          scale, (point.dx - origin.dx) / _viewport.barWidth, point.dy - origin.dy);
+      if (samples == null) return;
+      final updated = start.copyWith(first: samples.first.anchor, last: samples.last.anchor,
+          freehandSamples: samples);
+      if (updated.sameAnchorsAndStyle(_drawings[index])) return;
+      setState(() {
+        _drawingEditStart ??= _drawings;
+        _drawings = [..._drawings]..[index] = updated;
+      });
+      return;
+    }
     if (start.kind == PineWitnessDrawingKind.anchoredText) {
       _movePlotText(index, start, start.plotTextAnchor!.project(plot) + point - origin, plot);
       return;
@@ -1748,7 +1838,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         (third == null || contains(third)) &&
         (drawing.fourthAnchor == null || contains(drawing.fourthAnchor!)) &&
         (drawing.fifthAnchor == null || contains(drawing.fifthAnchor!)) &&
-        drawing.extraPathAnchors.every(contains);
+        drawing.extraPathAnchors.every(contains) &&
+        drawing.freehandSamples.every((sample) => contains(sample.anchor));
   }
 
   bool _canSelectObject(PineWitnessTrend drawing) {
@@ -1763,6 +1854,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     }
     if (drawing.kind == PineWitnessDrawingKind.anchoredVwap) {
       return projection.anchoredVwap!.visible(plot);
+    }
+    if (projection.freehand case final stroke?) {
+      return stroke.visible(PineFreehandGeometry.width(drawing.kind, drawing.strokeWidth));
     }
     if (projection.curved case final curve?) return curve.visible(plot, drawing.strokeWidth, fill: drawing.fillEnabled);
     if (projection.chain case final chain?) return chain.visible(plot, width: drawing.strokeWidth, fill: drawing.fillEnabled);
@@ -1901,6 +1995,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   Future<void> _chooseDrawing({required bool includeTrend}) async {
+    if (_freehandContacts.isNotEmpty) setState(() => _resetFreehand());
     final series = widget.seriesIdentity;
     final drawingScope = widget.drawingShelfScope;
     final times = _axisTimes;
@@ -1985,6 +2080,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             (PineWitnessDrawingKind.rotatedRectangle, 'مستطيل مائل', 'Rotated rectangle'),
             (PineWitnessDrawingKind.circle, 'دائرة', 'Circle'),
             (PineWitnessDrawingKind.path, 'مسار بأسهم', 'Path'),
+            (PineWitnessDrawingKind.brush, 'فرشاة حرة', 'Brush'),
+            (PineWitnessDrawingKind.highlighter, 'قلم تظليل', 'Highlighter'),
             (PineWitnessDrawingKind.curve, 'منحنى', 'Curve'),
             (PineWitnessDrawingKind.doubleCurve, 'منحنى مزدوج', 'Double curve'),
             (PineWitnessDrawingKind.polyline, 'خط متعدد النقاط', 'Polyline'),
@@ -2368,6 +2465,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.crossLine => Icons.add,
                           PineWitnessDrawingKind.horizontalRay =>
                             Icons.arrow_right_alt,
+                          PineWitnessDrawingKind.brush => Icons.brush_outlined,
+                          PineWitnessDrawingKind.highlighter => Icons.highlight_outlined,
                           PineWitnessDrawingKind.anchoredText => Icons.pin_drop_outlined,
                           PineWitnessDrawingKind.chartText => Icons.text_fields,
                           PineWitnessDrawingKind.signpost => Icons.signpost_outlined,
@@ -2642,7 +2741,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     }
                   },
             onTapUp: (details) {
-              if (!_acceptsInput) return;
+              if (!_acceptsInput || _inking) return;
               // In compact mode only plot taps may change drawing selection.
               // Ruler taps have their own controls and should leave it intact.
               if (_retainLeadingHistory &&
@@ -2702,7 +2801,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 ? (_) => _previewLongPressOwnsPlot = false
                 : null,
             onScaleStart: (details) {
-              if (!_acceptsInput) return;
+              if (!_acceptsInput || _inking) return;
               final p = details.localFocalPoint;
               // Use the physical contact, not the post-slop centroid, to
               // retain single-finger ownership of the touched surface.
@@ -2726,7 +2825,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               }
             },
             onScaleUpdate: (details) {
-              if (!_acceptsInput) return;
+              if (!_acceptsInput || _inking) return;
               final kind = _kind;
               if (kind == null || kind == _GestureKind.gutter) return;
               final p = details.localFocalPoint;
@@ -2866,6 +2965,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               onPointerDown: (event) {
                 _retireViewportBookmark();
                 _stopFling();
+                if (_inking) {
+                  _freehandDown(event, plotSize, scale);
+                  return;
+                }
                 final first = _horizontalScale._positions.isEmpty;
                 // A second contact need not cross Flutter's touch slop to
                 // make this group ineligible for one-finger inertia.
@@ -2921,10 +3024,27 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   _stopFling();
                 }
               },
-              onPointerMove: (event) =>
-                  _horizontalScale.track(event.pointer, event.localPosition.dx),
-              onPointerUp: (event) => _horizontalScale.release(event.pointer),
+              onPointerMove: (event) {
+                if (_inking) {
+                  if (event.pointer == _freehandPointer) {
+                    setState(() => _sampleFreehand(event.localPosition, plotSize, scale));
+                  }
+                  return;
+                }
+                _horizontalScale.track(event.pointer, event.localPosition.dx);
+              },
+              onPointerUp: (event) {
+                if (_freehandContacts.contains(event.pointer)) {
+                  _freehandUp(event, plotSize, scale, cancelled: false);
+                  return;
+                }
+                _horizontalScale.release(event.pointer);
+              },
               onPointerCancel: (event) {
+                if (_freehandContacts.contains(event.pointer)) {
+                  _freehandUp(event, plotSize, scale, cancelled: true);
+                  return;
+                }
                 _cancelled = true;
                 _stopFling();
                 _horizontalScale.release(event.pointer);
@@ -3023,7 +3143,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       ),
                     ),
                   if (widget.drawingWitness && !_drawingsHidden &&
-                      (_drawings.isNotEmpty || _pending != null))
+                      (_drawings.isNotEmpty || _pending != null || _freehand.isNotEmpty))
                     Positioned.fill(
                       child: IgnorePointer(
                         child: CustomPaint(
@@ -3037,6 +3157,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             Theme.of(context).colorScheme.tertiary,
                             pendingSecond: _pendingSecond,
                             pendingPattern: List.unmodifiable(_patternDraft),
+                            freehandDraft: List.unmodifiable(_freehand),
+                            freehandKind: _drawingKind,
                             noteDirection: Directionality.of(context),
                             noteStyle: Theme.of(context).textTheme.bodySmall,
                             annotationDigits: chrome?.digits,
@@ -3135,7 +3257,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       ),
                     ),
                   ),
-                  if (_drawing && (_drawingKind.isPosition || _drawingKind.isHarmonic || _drawingKind.isOrientedShape || _drawingKind.isPriceAnnotation || _drawingKind.isCurved))
+                  if (_drawing && (_drawingKind.isFreehand || _drawingKind.isPosition || _drawingKind.isHarmonic || _drawingKind.isOrientedShape || _drawingKind.isPriceAnnotation || _drawingKind.isCurved))
                     Positioned(
                       bottom: timeHeight + 6,
                       left: 8,
@@ -3152,6 +3274,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                               child: Text(_drawingKind.isPosition ? _positionPlacementInstruction() :
                                   _drawingKind.isOrientedShape ? _orientedPlacementInstruction() :
+                                  _drawingKind.isFreehand ? previewLabel(context, 'اسحب للرسم ثم ارفع إصبعك', 'Drag to draw, then release') :
                                   _drawingKind.isPriceAnnotation ? _annotationPlacementInstruction() :
                                   _drawingKind.isCurved ? _curvePlacementInstruction() :
                                   previewLabel(context,
@@ -4038,7 +4161,11 @@ enum PineWitnessDrawingKind {
   doubleCurve,
   chartText,
   signpost,
-  anchoredText;
+  anchoredText,
+  brush,
+  highlighter;
+
+  bool get isFreehand => this == brush || this == highlighter;
 
   bool get isCurved => this == curve || this == doubleCurve;
   bool get hasEndpointArrows => this == path || isCurved;
@@ -4230,6 +4357,7 @@ final class PineWitnessTrend {
     this._first,
     this._last, {
     this.plotTextAnchor,
+    this.freehandSamples = const [],
     this.kind = PineWitnessDrawingKind.trend,
     this.strokeWidth = 2,
     this.levelMask = 127,
@@ -4273,6 +4401,7 @@ final class PineWitnessTrend {
   PineWitnessAnchor get first => _first!;
   PineWitnessAnchor get last => _last!;
   final PinePlotTextAnchor? plotTextAnchor;
+  final List<PineFreehandSample> freehandSamples;
   final PineWitnessDrawingKind kind;
   final double strokeWidth;
   final int levelMask, palette;
@@ -4327,6 +4456,7 @@ final class PineWitnessTrend {
   bool hasLevel(int index) => levelMask & (1 << index) != 0;
 
   bool sameAnchorsAndStyle(PineWitnessTrend other) =>
+      listEquals(freehandSamples, other.freehandSamples) &&
       _first == other._first &&
       _last == other._last &&
       plotTextAnchor?.fraction == other.plotTextAnchor?.fraction &&
@@ -4358,6 +4488,7 @@ final class PineWitnessTrend {
     PineWitnessAnchor? first,
     PineWitnessAnchor? last,
     PinePlotTextAnchor? plotTextAnchor,
+    List<PineFreehandSample>? freehandSamples,
     double? strokeWidth,
     int? levelMask,
     PineWitnessFibLevels? levels,
@@ -4391,6 +4522,7 @@ final class PineWitnessTrend {
         first ?? _first,
         last ?? _last,
         plotTextAnchor: plotTextAnchor ?? this.plotTextAnchor,
+        freehandSamples: freehandSamples == null ? this.freehandSamples : List.unmodifiable(freehandSamples),
         kind: kind,
         strokeWidth: strokeWidth ?? this.strokeWidth,
         levelMask: levelMask ?? this.levelMask,
@@ -4429,6 +4561,7 @@ final class PineWitnessTrend {
       switch (kind) {
         PineWitnessDrawingKind.horizontal => true,
         PineWitnessDrawingKind.anchoredText => false,
+        PineWitnessDrawingKind.brush || PineWitnessDrawingKind.highlighter => true,
         PineWitnessDrawingKind.longPosition => first.price > last.price,
         PineWitnessDrawingKind.shortPosition => first.price < last.price,
         PineWitnessDrawingKind.vertical ||
@@ -4717,6 +4850,12 @@ final class PineWitnessTrend {
     required double verticalPixels,
   }) {
     if (!verticalPixels.isFinite) return null;
+    if (kind.isFreehand) {
+      final samples = PineFreehandGeometry.moved(
+          freehandSamples, times, scale, barDelta.toDouble(), verticalPixels);
+      return samples == null ? null : copyWith(first: samples.first.anchor,
+          last: samples.last.anchor, freehandSamples: samples);
+    }
     final shift = kind == PineWitnessDrawingKind.horizontal ? 0 : barDelta;
     PineWitnessAnchor? move(PineWitnessAnchor anchor) {
       final i = _indexOfTime(times, anchor.openUtcMs);
@@ -4844,6 +4983,7 @@ final class PineWitnessTrend {
   }) {
     if (kind == PineWitnessDrawingKind.triangle ||
         kind.isCurved ||
+        kind.isFreehand ||
         kind.isChain ||
         kind.isPriceAnnotation ||
         kind.isOrientedShape ||
@@ -4881,7 +5021,7 @@ typedef PineWitnessChannelRails = ({Offset from, Offset to, Offset control});
 final class PineWitnessDrawingProjection {
   const PineWitnessDrawingProjection._(this.first, this.last, this.parallel,
       {this.vertex, this.priceChannel, this.regression, this.fibExtension,
-       this.vwapFit, this.anchoredVwap, this.position, this.fibTime, this.gann, this.harmonic, this.orientedShape, this.annotation, this.chain, this.curved});
+       this.vwapFit, this.anchoredVwap, this.position, this.fibTime, this.gann, this.harmonic, this.orientedShape, this.annotation, this.chain, this.curved, this.freehand});
 
   final Offset first, last;
   final PineWitnessChannelRails? parallel;
@@ -4896,6 +5036,7 @@ final class PineWitnessDrawingProjection {
   final PinePriceAnnotationGeometry? annotation;
   final PinePolylineGeometry? chain;
   final PineCurvedGeometry? curved;
+  final PineFreehandGeometry? freehand;
   final PineAnchoredVwapFit? vwapFit;
   final PineAnchoredVwapGeometry? anchoredVwap;
   final PinePositionGeometry? position;
@@ -5018,6 +5159,7 @@ final class PineWitnessDrawingProjection {
   }) {
     if (drawing.kind == PineWitnessDrawingKind.triangle ||
         drawing.kind.isCurved ||
+        drawing.kind.isFreehand ||
         drawing.kind.isChain ||
         drawing.kind.isPriceAnnotation ||
         drawing.kind.isOrientedShape ||
@@ -5046,6 +5188,12 @@ final class PineWitnessDrawingProjection {
     PineRegressionTrendFit? fit,
     PineAnchoredVwapFit? anchoredFit,
   }) {
+    if (drawing.kind.isFreehand) {
+      final stroke = PineFreehandGeometry.project(
+          drawing.freehandSamples, times, viewport, scale, plot);
+      return stroke == null ? null : PineWitnessDrawingProjection._(
+          stroke.points.first, stroke.points.last, null, freehand: stroke);
+    }
     if (drawing.kind == PineWitnessDrawingKind.anchoredText) {
       final anchor = drawing.plotTextAnchor;
       if (anchor == null || !anchor.revealed(times) || plot.isEmpty || !plot.isFinite) return null;
@@ -5289,6 +5437,8 @@ final class _TrendPainter extends CustomPainter {
     this.color, {
     this.pendingSecond,
     this.pendingPattern = const [],
+    this.freehandDraft = const [],
+    this.freehandKind = PineWitnessDrawingKind.brush,
     this.noteDirection = TextDirection.ltr,
     this.noteStyle,
     this.annotationDigits,
@@ -5301,6 +5451,8 @@ final class _TrendPainter extends CustomPainter {
   final List<PineWitnessTrend> lines;
   final PineWitnessAnchor? pending, pendingSecond;
   final List<PineWitnessAnchor> pendingPattern;
+  final List<PineFreehandSample> freehandDraft;
+  final PineWitnessDrawingKind freehandKind;
   final List<int> times;
   final ChartViewport viewport;
   final ChartPriceScale scale;
@@ -5415,6 +5567,15 @@ final class _TrendPainter extends CustomPainter {
           ..strokeWidth = lines[i].strokeWidth
           ..color = drawingColor;
         final parallel = projected.parallel;
+        if (projected.freehand case final stroke?) {
+          stroke.paint(canvas, drawingColor, line.kind, line.strokeWidth);
+          if (selected == i && !line.positionLocked) {
+            for (final p in [stroke.points.first, stroke.points.last]) {
+              canvas.drawCircle(p, 4, ink);
+            }
+          }
+          continue;
+        }
         if (line.kind == PineWitnessDrawingKind.ellipse) {
           final bounds = projected.ellipseBounds;
           if (bounds.isEmpty) continue;
@@ -5938,6 +6099,11 @@ final class _TrendPainter extends CustomPainter {
         }
       }
     }
+    if (freehandDraft.isNotEmpty) {
+      PineFreehandGeometry.project(freehandDraft, times, viewport, scale, plot)
+          ?.paint(canvas, freehandKind == PineWitnessDrawingKind.highlighter
+              ? PineWitnessTrend.colors[3]! : color, freehandKind, 2);
+    }
     if (pendingPattern.isNotEmpty) {
       Offset? prior;
       for (final anchor in pendingPattern) {
@@ -6212,6 +6378,8 @@ final class _TrendPainter extends CustomPainter {
       pending != old.pending ||
       pendingSecond != old.pendingSecond ||
       !listEquals(pendingPattern, old.pendingPattern) ||
+      !listEquals(freehandDraft, old.freehandDraft) ||
+      freehandKind != old.freehandKind ||
       noteDirection != old.noteDirection || noteStyle != old.noteStyle ||
       annotationDigits != old.annotationDigits || !identical(openPin, old.openPin) ||
       selected != old.selected ||

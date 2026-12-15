@@ -24,3 +24,19 @@ Size 10 omits the witness while other boxes remain; size 1 restores box 104.
 The optional Linux sample uses 80 closed BTCUSDT 15m candles from the
 checksummed Binance Spot 2025-12-01 public archive; no live quote or Android
 qualification.
+
+## Grid zoom
+
+Pinch adjusts visual cell size from 14 through 39 logical pixels in six
+steps, independent of synthetic box price size. The focal point stays on
+the same price/column coordinate up to whole-grid rounding and viewport
+bounds. A one-finger drag still pans the grid. The two zoom buttons are
+available without a touch gesture and recenter the selected box if one
+is pinned. Neither operation changes the witness, UTC, projection, or
+the maximum 24×24 painted cells.
+
+Flutter/Linux tests drive two separate pointers, compare pre/post grid
+coordinates, and verify synthetic level and market identity remain
+unchanged. An optional zoomed Linux capture exercises the control using
+the checksummed BTCUSDT 15m public archive from 2025-12-01; this is not a
+Samsung touch/latency measurement.

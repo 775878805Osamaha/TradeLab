@@ -11,7 +11,7 @@ from pine_tabular_collections import PineMap, PineMatrix
 
 
 _ARRAY_WRITES = frozenset(("set", "push", "pop", "shift", "unshift", "clear",
-                           "remove", "insert", "reverse", "fill", "sort"))
+                           "remove", "insert", "reverse", "fill", "sort", "concat"))
 _MAP_WRITES = frozenset(("put", "remove", "clear", "put_all"))
 _MATRIX_WRITES = frozenset(("set", "swap_rows", "swap_columns", "fill", "reverse"))
 

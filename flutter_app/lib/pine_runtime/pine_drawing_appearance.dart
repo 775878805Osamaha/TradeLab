@@ -64,7 +64,7 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
             option('color-$i', l(ar, en), _draft.palette == i,
                 () => _draft = _draft.copyWith(palette: i)),
         ]),
-        group(l('نمط الخط', 'Line pattern'), [
+        if (!_draft.kind.isFreehand) group(l('نمط الخط', 'Line pattern'), [
           for (final (value, ar, en) in const [
             (PineWitnessLinePattern.solid, 'متصل', 'Solid'),
             (PineWitnessLinePattern.dashed, 'متقطع', 'Dashed'),

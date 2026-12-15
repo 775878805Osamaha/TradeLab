@@ -40,7 +40,7 @@ from pine_series_ops import SERIES_TA_NAMES, SeriesCall, lagged_expression
 from pine_alerts import ALERT_FREQUENCIES, AlertIteration
 from pine_tabular_collections import PineMap, PineMatrix, construct_map, construct_matrix, dispatch_map, dispatch_matrix
 from pine_drawings import DRAWING_CONSTANTS, DRAWING_OPERATIONS, PineDrawingRef, PineDrawingError, PineDrawingStore
-from pine_collections import PineArray, PineCollectionError, ARRAY_FACTORIES, ARRAY_ORDER_METHODS, construct_array, dispatch_array
+from pine_collections import PineArray, PineCollectionError, ARRAY_FACTORIES, ARRAY_DISPERSION_METHODS, ARRAY_OPTION_METHODS, construct_array, dispatch_array
 
 
 
@@ -1238,10 +1238,11 @@ class PineRuntime:
             except ValueError as error:
                 raise t.error(str(error)) from error
 
-        def dispatch_array_order(method,pos,kws,t):
+        def dispatch_array_options(method,pos,kws,t):
             try:
-                selected=bind_args(pos,kws,("id","order"),required=1)
-                rest=(selected["order"],) if "order" in selected else ()
+                option = "biased" if method in ARRAY_DISPERSION_METHODS else "order"
+                selected=bind_args(pos,kws,("id",option),required=1)
+                rest=(selected[option],) if option in selected else ()
                 return dispatch_collection(dispatch_array,method,selected["id"],*rest)
             except ValueError as err:
                 if isinstance(err,PineError):
@@ -1257,8 +1258,8 @@ class PineRuntime:
                 return invoke_drawing("chart.point.copy",(obj,*pos),kws,t)
             if isinstance(obj,PineDrawingRef):
                 return invoke_drawing(obj.kind+"."+method,(obj,*pos),kws,t)
-            if isinstance(obj,PineArray) and method in ARRAY_ORDER_METHODS:
-                return dispatch_array_order(method,(obj,*pos),kws,t)
+            if isinstance(obj,PineArray) and method in ARRAY_OPTION_METHODS:
+                return dispatch_array_options(method,(obj,*pos),kws,t)
             if kws and isinstance(obj,PineMatrix):
                 return dispatch_named_matrix(method,(obj,*pos),kws,t)
             if kws:
@@ -1833,9 +1834,9 @@ class PineRuntime:
                     if isinstance(obj,PineDrawingRef):
                         pos,kws=args_values(e.args,t)
                         return invoke_drawing(obj.kind+"."+method,(obj,*pos),kws,t)
-                    if isinstance(obj,PineArray) and method in ARRAY_ORDER_METHODS:
+                    if isinstance(obj,PineArray) and method in ARRAY_OPTION_METHODS:
                         pos,kws=args_values(e.args,t)
-                        return dispatch_array_order(method,(obj,*pos),kws,t)
+                        return dispatch_array_options(method,(obj,*pos),kws,t)
                     if isinstance(obj,(PineMap,PineMatrix)):
                         pos,kws=args_values(e.args,t)
                         if kws and isinstance(obj,PineMatrix):
@@ -1847,9 +1848,9 @@ class PineRuntime:
                         except PineCollectionError as error:
                             raise t.error(str(error)) from error
             if (tag=="call" and e.value.startswith("array.") and
-                    e.value[6:] in ARRAY_ORDER_METHODS):
+                    e.value[6:] in ARRAY_OPTION_METHODS):
                 pos,kws=args_values(e.args,t)
-                return dispatch_array_order(e.value[6:],pos,kws,t)
+                return dispatch_array_options(e.value[6:],pos,kws,t)
             if tag == "array_ctor":
                 options = {}
                 positions = ("size","initial_value")

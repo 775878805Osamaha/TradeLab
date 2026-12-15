@@ -22,6 +22,7 @@ void main() {
                         ? (openUtcMs: a.openUtcMs, price: b.price)
                         : b,
             kind: kind,
+            freehandSamples: kind.isFreehand ? [(anchor: a, fraction: .1), (anchor: b, fraction: -.2)] : const [],
             plotTextAnchor: kind == PineWitnessDrawingKind.anchoredText
                 ? PinePlotTextAnchor.fromFractions(.3, .4, a.openUtcMs) : null,
             note: kind.requiresAnnotationText ? 'Local note' : '',
@@ -37,7 +38,7 @@ void main() {
             palette: 2,
             positionLocked: true,
             levelMask: 36,
-            pattern: PineWitnessLinePattern.dotted,
+            pattern: kind.isFreehand ? PineWitnessLinePattern.solid : PineWitnessLinePattern.dotted,
             levels: PineWitnessFibLevels(
               [0, .236, .382, .5, .618, .786, 1],
               ['أ', '', '', '', '', '', ''],

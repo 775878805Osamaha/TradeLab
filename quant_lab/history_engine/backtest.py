@@ -123,6 +123,12 @@ class BacktestScope:
     max_bars: int
     symbol_mintick: str | None = None
 
+    def pine_symbol(self):
+        # Keep the archive key unchanged; only the Pine chart identity is qualified.
+        if self.provider == "binance" and ":" not in self.symbol:
+            return f"BINANCE:{self.symbol}"
+        return self.symbol
+
     def pine_timeframe(self):
         seconds = self.timeframe_ms // 1000
         if seconds in {1, 5, 10, 15, 30, 45}:
@@ -333,7 +339,7 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
         tick_size = float(_price(tick_size))
         if not number(tick_size) or tick_size <= 0:
             raise BacktestError("invalid strategy minimum tick")
-    runtime = PineRuntime(source, inputs=frozen_inputs, chart_symbol=scope.symbol,
+    runtime = PineRuntime(source, inputs=frozen_inputs, chart_symbol=scope.pine_symbol(),
                           chart_timeframe=scope.pine_timeframe(),
                           chart_standard=True, symbol_mintick=tick_size,
                           audit_strategy=True)

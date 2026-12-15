@@ -44,6 +44,11 @@ abstract final class PineDrawingShelfCodec {
               'first': point(drawing._first),
               'last': point(drawing._last),
             },
+            if (drawing.kind.isFreehand)
+              'strokePoints': [
+                for (final sample in drawing.freehandSamples)
+                  [sample.anchor.openUtcMs, sample.anchor.price, sample.fraction],
+              ],
             'third': point(drawing.channelAnchor),
             if (drawing.fourthAnchor != null) 'fourth': point(drawing.fourthAnchor),
             if (drawing.fifthAnchor != null) 'fifth': point(drawing.fifthAnchor),
@@ -234,6 +239,27 @@ abstract final class PineDrawingShelfCodec {
       }
       final first = isPlotText ? null : point(e['first']);
       final last = isPlotText ? null : point(e['last']);
+      final samples = <PineFreehandSample>[];
+      if (kind.isFreehand) {
+        final entries = e['strokePoints'];
+        if (pattern != PineWitnessLinePattern.solid || entries is! List ||
+            entries.length < 2 || entries.length > PineFreehandGeometry.maxSamples) {
+          throw const FormatException('Invalid freehand stroke');
+        }
+        for (final entry in entries) {
+          if (entry is! List || entry.length != 3 || entry[2] is! num) {
+            throw const FormatException('Invalid freehand sample');
+          }
+          samples.add((anchor: point([entry[0], entry[1]]),
+              fraction: (entry[2] as num).toDouble()));
+        }
+        if (!PineFreehandGeometry.valid(samples) ||
+            samples.first.anchor != first || samples.last.anchor != last) {
+          throw const FormatException('Invalid freehand endpoints');
+        }
+      } else if (e.containsKey('strokePoints')) {
+        throw const FormatException('Unexpected freehand samples');
+      }
       final third = e['third'] == null ? null : point(e['third']);
       final fourth = e['fourth'] == null ? null : point(e['fourth']);
       final fifth = e['fifth'] == null ? null : point(e['fifth']);
@@ -281,6 +307,7 @@ abstract final class PineDrawingShelfCodec {
         last,
         kind: kind,
         plotTextAnchor: plotTextAnchor,
+        freehandSamples: List.unmodifiable(samples),
         channelAnchor: third,
         fourthAnchor: fourth, fifthAnchor: fifth,
         extraPathAnchors: List.unmodifiable(extra), polyClosed: polyClosed, pathArrows: pathArrows,

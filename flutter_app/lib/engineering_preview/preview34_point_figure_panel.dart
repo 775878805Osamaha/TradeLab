@@ -25,7 +25,9 @@ class Preview34PointFigurePanel extends StatefulWidget {
 typedef _Mark = ({int column, int box, bool rising, int segment});
 
 class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
-  static const _cell = 20.0;
+  static const _cells = [14.0, 17.0, 20.0, 25.0, 31.0, 39.0];
+  int _zoom = 2;
+  double get _cell => _cells[_zoom];
   static const _rulerWidth = 61.0;
   static const _axisHeight = 22.0;
   static const _maxColumns = 24, _maxRows = 24;
@@ -39,6 +41,7 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
   int _minBox = 1, _maxBox = 1;
   bool _invalid = false;
   var _drag = Offset.zero;
+  ({double column, double row, double cell, double scale})? _pinch;
 
   @override
   void initState() {
@@ -167,6 +170,83 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
     _priceCenter = (_priceCenter + boxes).clamp(_minBox, _maxBox);
   }
 
+  int _columns(double width, double cell) =>
+      ((width - _rulerWidth) / cell).floor().clamp(1, _maxColumns);
+  int _rows(double height, double cell) =>
+      ((height - _axisHeight) / cell).floor().clamp(1, _maxRows);
+
+  void _beginScale(
+      ScaleStartDetails details, int left, int top, int rows, int columns) {
+    _drag = Offset.zero;
+    final focal = details.localFocalPoint;
+    _pinch = details.pointerCount >= 2 &&
+            focal.dx >= 0 &&
+            focal.dx < columns * _cell &&
+            focal.dy >= 0 &&
+            focal.dy < rows * _cell
+        ? _anchor(focal, left, top, 1)
+        : null;
+  }
+
+  ({double column, double row, double cell, double scale}) _anchor(
+          Offset focal, int left, int top, double scale) =>
+      (
+        column: left + focal.dx / _cell,
+        row: top - focal.dy / _cell,
+        cell: _cell,
+        scale: scale
+      );
+
+  void _scale(ScaleUpdateDetails event, Size size, int left, int top, int rows,
+      int count) {
+    if (event.pointerCount >= 2) {
+      if (!event.scale.isFinite || event.scale <= 0) return;
+      final focal = event.localFocalPoint;
+      if (_pinch == null &&
+          (focal.dx < 0 ||
+              focal.dy < 0 ||
+              focal.dx >= count * _cell ||
+              focal.dy >= rows * _cell)) return;
+      final anchor = _pinch ??= _anchor(focal, left, top, event.scale);
+      final desired = anchor.cell * event.scale / anchor.scale;
+      var nearest = 0;
+      for (var i = 1; i < _cells.length; i++) {
+        if ((_cells[i] - desired).abs() < (_cells[nearest] - desired).abs())
+          nearest = i;
+      }
+      if (nearest == _zoom) return;
+      final cell = _cells[nearest];
+      final targetColumns = _columns(size.width, cell);
+      final targetRows = _rows(size.height, cell);
+      final targetLeft = (anchor.column - focal.dx / cell).round();
+      final targetTop = (anchor.row + focal.dy / cell).round();
+      setState(() {
+        _zoom = nearest;
+        _right = (targetLeft + targetColumns - 1).clamp(0, _lastColumn);
+        _priceCenter = (targetTop - targetRows + 1 + targetRows ~/ 2)
+            .clamp(_minBox, _maxBox);
+      });
+      return;
+    }
+    if (_pinch != null) {
+      // A remaining finger after pinch must not inject a one-finger fling.
+      _pinch = null;
+      _drag = Offset.zero;
+      return;
+    }
+    _drag += event.focalPointDelta;
+    final horizontal = (_drag.dx / _cell).truncate();
+    final vertical = (_drag.dy / _cell).truncate();
+    if (horizontal == 0 && vertical == 0) return;
+    _drag -= Offset(horizontal * _cell, vertical * _cell);
+    setState(() => _pan(-horizontal, vertical));
+  }
+
+  void _zoomButton(int delta) {
+    _zoom = (_zoom + delta).clamp(0, _cells.length - 1);
+    if (_selected != null) _showInspection();
+  }
+
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
@@ -235,13 +315,24 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
                 l('المحدد', 'Selected'),
                 selection == null ? null : _showInspection),
           ]),
+          Row(children: [
+            _nav('zoom-out', l('تصغير شبكة الصناديق', 'Zoom out grid'), '-',
+                _zoom == 0 ? null : () => _zoomButton(-1)),
+            _nav('zoom-in', l('تكبير شبكة الصناديق', 'Zoom in grid'), '+',
+                _zoom == _cells.length - 1 ? null : () => _zoomButton(1)),
+            Expanded(
+                child: Text(
+              l('تكبير الشبكة ${(_cell * 5).round()}٪',
+                  'Grid zoom ${(_cell * 5).round()}%'),
+              key: const Key('preview34-point-figure-grid-zoom'),
+              style: TextStyle(color: palette.muted, fontSize: 12),
+            )),
+          ]),
           SizedBox(
             height: widget.height,
             child: LayoutBuilder(builder: (context, bounds) {
-              final width = math.max(_cell, bounds.maxWidth - _rulerWidth);
-              final height = math.max(_cell, bounds.maxHeight - _axisHeight);
-              final count = (width / _cell).floor().clamp(1, _maxColumns);
-              final rows = (height / _cell).floor().clamp(1, _maxRows);
+              final count = _columns(bounds.maxWidth, _cell);
+              final rows = _rows(bounds.maxHeight, _cell);
               final left = math.max(0, _right - count + 1);
               final right = _right;
               final bottom = math.max(1, _priceCenter - rows ~/ 2);
@@ -293,14 +384,18 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
                       });
                     }
                   },
-                  onPanStart: (_) => _drag = Offset.zero,
-                  onPanUpdate: (event) {
-                    _drag += event.delta;
-                    final horizontal = (_drag.dx / _cell).truncate();
-                    final vertical = (_drag.dy / _cell).truncate();
-                    if (horizontal == 0 && vertical == 0) return;
-                    _drag -= Offset(horizontal * _cell, vertical * _cell);
-                    setState(() => _pan(-horizontal, vertical));
+                  onScaleStart: (event) =>
+                      _beginScale(event, left, top, rows, count),
+                  onScaleUpdate: (event) => _scale(
+                      event,
+                      Size(bounds.maxWidth, bounds.maxHeight),
+                      left,
+                      top,
+                      rows,
+                      count),
+                  onScaleEnd: (_) {
+                    _drag = Offset.zero;
+                    _pinch = null;
                   },
                   child: CustomPaint(
                     key: const Key('preview34-point-figure-plot'),

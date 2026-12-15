@@ -118,6 +118,50 @@ class TestSubmittedPreviewInputs(unittest.TestCase):
                 )
 
 
+class TestArchivePineSymbolIdentity(unittest.TestCase):
+    def test_backtest_and_replay_share_exchange_qualified_symbol(self):
+        for version in (5, 6):
+            with self.subTest(version=version):
+                lease = TestLease(count=6)
+                history = PreviewHistory("BTCUSDT", FRAME, lease.end_ms, PIN, lease.open, "0.01")
+                source = f"""//@version={version}
+strategy("Offline exchange identity")
+bool correct=syminfo.tickerid=="BINANCE:BTCUSDT" and syminfo.prefix=="BINANCE" and syminfo.ticker=="BTCUSDT"
+if bar_index==0 and correct
+    strategy.entry("origin",strategy.long,qty=2)
+if bar_index==4
+    strategy.close("origin")
+plot(correct ? 1 : 0)
+plot(strategy.netprofit)
+"""
+                script = {"source": source, "inputs": {}}
+                run = history.execute("deep_backtest_run", script | {
+                    "scope": IDENTITY | {"start_ms": 0, "end_ms": lease.end_ms},
+                })["receipt"]
+                frame = history.seek_strategy(script | {
+                    "scope": IDENTITY | {"close_ms": lease.end_ms}, "persist": False,
+                })["sealed_frame"]
+                self.assertEqual((run["fills"], run["closed_trades"], run["final_net_profit"]), (2, 1, "8.00"))
+                self.assertEqual([value for _, value in frame["tick"]["plots"]], [1, 8.0])
+                self.assertEqual(run["market_sha256"], "a04e389b67f9860d2776f2b8ed23c0905231a373771f311ad4c84e33844412c6")
+
+    def test_qualified_context_does_not_mount_an_additional_feed(self):
+        lease = TestLease(count=6)
+        history = PreviewHistory("BTCUSDT", FRAME, lease.end_ms, PIN, lease.open, "0.01")
+        script = {"source": """//@version=6
+strategy("Offline unmounted feed")
+plot(request.security(ticker.standard(syminfo.tickerid),timeframe.period,close))
+""", "inputs": {}}
+        with self.assertRaisesRegex(ValueError, "requested feed unavailable; no fallback"):
+            history.execute("deep_backtest_run", script | {
+                "scope": IDENTITY | {"start_ms": 0, "end_ms": lease.end_ms},
+            })
+        with self.assertRaisesRegex(ValueError, "requested feed unavailable; no fallback"):
+            history.seek_strategy(script | {
+                "scope": IDENTITY | {"close_ms": lease.end_ms}, "persist": False,
+            })
+
+
 class TestDeepBacktestProtocol(unittest.TestCase):
     def protocol(self, lease=None, wall=120):
         ctx = TemporaryDirectory()

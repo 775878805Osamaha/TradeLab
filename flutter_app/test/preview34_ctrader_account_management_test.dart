@@ -154,11 +154,12 @@ void main() {
     });
   }
 
-  for (final (lang, brightness, selfService) in const [
-    ('en',Brightness.light,false),('ar',Brightness.dark,false),
-    ('en',Brightness.light,true),('ar',Brightness.dark,true),
+  for (final (lang, brightness, selfService, retireBeforeSelection) in const [
+    ('en',Brightness.light,false,false),('ar',Brightness.dark,false,false),
+    ('en',Brightness.light,true,false),('ar',Brightness.dark,true,false),
+    ('en',Brightness.light,true,true),('ar',Brightness.dark,true,true),
   ]) {
-    testWidgets('account center $lang self-service=$selfService verifies, syncs and retires only its broker session', (t) async {
+    testWidgets('account center $lang self-service=$selfService early retirement=$retireBeforeSelection', (t) async {
       t.view.physicalSize=const Size(360,720);
       t.view.devicePixelRatio=1;
       addTearDown(t.view.resetPhysicalSize);
@@ -177,6 +178,7 @@ void main() {
       final expires=now+600000;
       final lease={'accountId':'12345678','expiresUtcMs':expires,'permission':'read_only'};
       bool allowRetire=false;
+      Completer<http.Response>? pendingRetirement;
       final broker=Preview34CTrader(ownerData:true,ownerSelfService:selfService,
         pendingReturnStore:selfService ? _PendingFixture() : null,autoSync:true,dedicatedOrigin:_root,
         verifiedAppLink:(host) async=>host=='tradelab-ctrader-preview-ro.vercel.app',
@@ -200,6 +202,11 @@ void main() {
             expect(req.headers['authorization'],'Bearer ${'R' * 43}');
           } else {
             expect(req.headers['authorization'],'Bearer $_token');
+          }
+          if (path == '/v1/owner-read/session/revoke' && pendingRetirement != null) {
+            expect(req.method, 'POST');
+            expect(req.body, '{}');
+            return pendingRetirement.future;
           }
           return switch(path) {
             '/v1/owner-read/session' => _json({...lease,'demo':true}),
@@ -264,6 +271,40 @@ void main() {
       await t.pumpAndSettle();
       expect(broker.phase,Preview34CTraderPhase.selecting);
       expect(paths,[if(selfService) '$_prefix/owner-connect/readiness','$_prefix/data-redeem']);
+      if (retireBeforeSelection) {
+        final revoke = find.byKey(const ValueKey('preview34-ctrader-revoke'));
+        pendingRetirement = Completer<http.Response>();
+        await t.ensureVisible(revoke);
+        await t.tap(revoke);
+        await t.pump();
+        expect(broker.revoking, isTrue);
+        expect(broker.canSelectAccount, isFalse);
+        expect(find.text(lang == 'ar' ? 'جارٍ إلغاء الجلسة' : 'Retiring session'), findsOneWidget);
+        broker.disconnect();
+        broker.selectAccount(0);
+        expect(broker.selectedIndex, isNull);
+        expect(broker.phase, Preview34CTraderPhase.selecting);
+        pendingRetirement.complete(http.Response('', 404));
+        pendingRetirement = null;
+        await t.pumpAndSettle();
+        expect(broker.revokeFailed, isTrue);
+        expect(broker.canSelectAccount, isFalse);
+        final account = find.byKey(const ValueKey('preview34-ctrader-account-0'));
+        await t.ensureVisible(account);
+        await t.tap(account);
+        await t.pumpAndSettle();
+        expect(broker.selectedIndex, isNull);
+        expect(broker.canRead, isFalse);
+        allowRetire = true;
+        await hit('preview34-ctrader-revoke');
+        expect(broker.phase, Preview34CTraderPhase.disconnected);
+        expect(broker.accountOptions, isEmpty);
+        expect(paths, ['$_prefix/owner-connect/readiness','$_prefix/data-redeem',
+          '/v1/owner-read/session/revoke','/v1/owner-read/session/revoke']);
+        await t.pumpWidget(const SizedBox.shrink());
+        await t.pumpAndSettle();
+        return;
+      }
       await hit('preview34-ctrader-account-0');
       expect(broker.sync,PreviewCTraderSync.historyReady);
       expect(broker.catalogCount,1);

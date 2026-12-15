@@ -215,6 +215,83 @@ void main() {
     expect(find.text('Synthetic box level: 10'), findsNothing);
     expect(t.takeException(), isNull);
   });
+  testWidgets('two touch zoom anchors the grid without moving the source pin',
+      (t) async {
+    t.view.physicalSize = const Size(390, 760);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final source = [
+      for (var i = 0; i < 96; i++)
+        _row(i, i.isEven ? 100 + (i % 6).toDouble() : 145 + (i % 6).toDouble()),
+    ];
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+      child: Preview34PointFigurePanel(
+          symbol: 'BINANCE:BTCUSDT', source: source, height: 350),
+    ))));
+    await t.pumpAndSettle();
+    Finder p(String suffix) =>
+        find.byKey(Key('preview34-point-figure-$suffix'));
+    final plot = p('plot');
+    final text = p('grid-zoom');
+    expect(t.widget<Text>(text).data, 'Grid zoom 100%');
+    // Pan off the right boundary and choose the middle of the price range.
+    for (var i = 0; i < 4; i++) {
+      await t.tap(p('older'));
+    }
+    for (var i = 0; i < 4; i++) {
+      await t.tap(p('down'));
+    }
+    await t.pumpAndSettle();
+    final arrival = t.getTopLeft(plot);
+    await t.tapAt(arrival + const Offset(110, 150));
+    await t.pumpAndSettle();
+    final pin = t.widget<Text>(p('source-time')).data;
+    final raw = t.widget<Text>(p('market')).data;
+    final syntheticBox = t.widget<Text>(p('level')).data;
+    dynamic board() => t.widget<CustomPaint>(plot).painter;
+    final dynamic before = board();
+    final first =
+        await t.startGesture(arrival + const Offset(76, 102), pointer: 15);
+    final second =
+        await t.startGesture(arrival + const Offset(144, 198), pointer: 16);
+    await t.pump();
+    await first.moveTo(arrival + const Offset(55, 78));
+    await second.moveTo(arrival + const Offset(165, 222));
+    await t.pump();
+    await first.moveTo(arrival + const Offset(37, 55));
+    await second.moveTo(arrival + const Offset(183, 245));
+    await t.pump();
+    await first.up();
+    await second.up();
+    await t.pumpAndSettle();
+    final dynamic after = board();
+    expect(after.cell as double, greaterThan(before.cell as double));
+    expect(after.columns as int, lessThanOrEqualTo(24));
+    expect(after.rows as int, lessThanOrEqualTo(24));
+    // Stable center at (110,150), rounding to whole grid slots only.
+    expect((after.left as int) + 110 / (after.cell as double),
+        closeTo((before.left as int) + 110 / (before.cell as double), 1.1));
+    expect((after.top as int) - 150 / (after.cell as double),
+        closeTo((before.top as int) - 150 / (before.cell as double), 1.1));
+    expect(t.widget<Text>(p('source-time')).data, pin);
+    expect(t.widget<Text>(p('market')).data, raw);
+    expect(t.widget<Text>(p('level')).data, syntheticBox);
+    expect(find.descendant(of: p('zoom-out'), matching: find.text('-')), findsOneWidget);
+    await t.tap(p('zoom-out'));
+    await t.pumpAndSettle();
+    expect(board().cell as double, lessThan(after.cell as double));
+    expect(t.widget<Text>(p('source-time')).data, pin);
+    final leftBeforeDrag = board().left as int;
+    await t.drag(plot, const Offset(80, 0));
+    await t.pumpAndSettle();
+    expect(board().left as int, lessThan(leftBeforeDrag));
+    expect(t.widget<Text>(p('source-time')).data, pin);
+    expect(t.takeException(), isNull);
+  });
+
   final receipt = Platform.environment['TRADELAB_COMPARE_PUBLIC_15M_RECEIPT'];
   testWidgets('whole closed BTCUSDT public window uses original tape close',
       (t) async {
@@ -279,6 +356,21 @@ void main() {
     final original = source.singleWhere((bar) => bar.closeUtcMs == stamp);
     expect(raw, 'Original market close: ${original.candle.close}');
     expect(t.takeException(), isNull);
+    await t.tap(find.byKey(const Key('preview34-point-figure-zoom-in')));
+    await t.pumpAndSettle();
+    expect(find.text('Grid zoom 125%'), findsOneWidget);
+    expect(
+        t
+            .widget<Text>(
+                find.byKey(const Key('preview34-point-figure-market')))
+            .data,
+        raw);
+    expect(
+        t
+            .widget<Text>(
+                find.byKey(const Key('preview34-point-figure-source-time')))
+            .data,
+        time);
     if (evidence != null) {
       final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
       final bytes = await t.runAsync(() async {

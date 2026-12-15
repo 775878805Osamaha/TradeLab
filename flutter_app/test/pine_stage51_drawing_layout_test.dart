@@ -78,6 +78,7 @@ void main() {
                         : 80.0
                   ),
             kind: kind,
+            freehandSamples: kind.isFreehand ? [(anchor: first, fraction: .1), (anchor: (openUtcMs: 997 * 60000, price: 80.0), fraction: -.2)] : const [],
             plotTextAnchor: kind == PineWitnessDrawingKind.anchoredText
                 ? PinePlotTextAnchor.fromFractions(.3, .4, first.openUtcMs) : null,
             note: kind.requiresAnnotationText ? 'Local note' : '',

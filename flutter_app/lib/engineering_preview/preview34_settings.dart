@@ -376,7 +376,7 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
                       color: PreviewPalette.of(context).accent,
                     )
                   : null,
-              onTap: () => client.selectAccount(index),
+              onTap: client.canSelectAccount ? () => client.selectAccount(index) : null,
             ),
         if (client != null && client.hasAuthoritativeBrokerCatalog &&
             phase == Preview34CTraderPhase.ready) ...[
@@ -411,14 +411,17 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
               subtitle: symbol.code,
               onTap: () => onOpenChart!(symbol),
             ),
-          if (client.canRevoke)
-            PreviewRow(key: const ValueKey('preview34-ctrader-revoke'),
-              title: client.revokeFailed ? l('إعادة محاولة إلغاء الجلسة', 'Retry session retirement')
-                  : l('إلغاء جلسة الربط على الخادم', 'Retire linked session on server'),
-              subtitle: l('يفصل جلسة TradeLab ولا يغيّر إعدادات حساب cTrader.',
-                'Ends this TradeLab session without changing cTrader account settings.'),
-              onTap: () => unawaited(client.revokeSelectedSession())),
         ],
+        if (client != null && client.canRevoke)
+          PreviewRow(
+            key: const ValueKey('preview34-ctrader-revoke'),
+            title: client.revokeFailed
+                ? l('إعادة محاولة إلغاء الجلسة', 'Retry session retirement')
+                : l('إلغاء جلسة الربط على الخادم', 'Retire linked session on server'),
+            subtitle: l('يفصل جلسة TradeLab ولا يغيّر إعدادات حساب cTrader.',
+                'Ends this TradeLab session without changing cTrader account settings.'),
+            onTap: () => unawaited(client.revokeSelectedSession()),
+          ),
         if (client != null &&
             (phase == Preview34CTraderPhase.selecting ||
                 phase == Preview34CTraderPhase.ready))

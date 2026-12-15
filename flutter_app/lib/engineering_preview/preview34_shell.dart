@@ -16,6 +16,7 @@ import 'preview34_ui.dart';
 import 'preview34_settings.dart';
 import 'preview34_session.dart' show NativePreview34PineSession;
 import 'preview34_market_table.dart';
+import 'preview34_markets_browse.dart';
 import 'preview34_quant_workspace.dart';
 import 'preview34_watchlist_collections.dart';
 import 'preview34_symbol_picker.dart' show previewExplicitTicker, previewFindSymbols;
@@ -140,9 +141,10 @@ class _Preview34ShellState extends State<Preview34Shell> {
     final p = PreviewPalette.of(context);
     final l = (String ar, String en) => previewLabel(context, ar, en);
     final tabs = [
-      (l('المراقبة', 'Watchlist'), Icons.bookmark_border),
-      (l('الشارت', 'Chart'), Icons.show_chart),
-      (l('الإعدادات', 'Settings'), Icons.settings_outlined),
+      (0, l('المراقبة', 'Watchlist'), Icons.bookmark_border),
+      (3, l('الأسواق', 'Markets'), Icons.search),
+      (1, l('الشارت', 'Chart'), Icons.show_chart),
+      (2, l('الإعدادات', 'Settings'), Icons.settings_outlined),
     ];
     return Scaffold(
       backgroundColor: p.surface,
@@ -192,6 +194,12 @@ class _Preview34ShellState extends State<Preview34Shell> {
               locale: widget.locale,
               onLocale: widget.onLocale,
             ),
+            Preview34MarketsBrowse(
+              quotes: Map.unmodifiable(_quotes),
+              refreshing: _quoting,
+              onRefresh: () => unawaited(_refresh()),
+              onChart: _openSymbol,
+            ),
           ],
         ),
       ),
@@ -207,21 +215,21 @@ class _Preview34ShellState extends State<Preview34Shell> {
                 ),
                 child: Row(
                   children: [
-                    for (var i = 0; i < tabs.length; i++)
+                    for (final (index, label, icon) in tabs)
                       Expanded(
                         child: PreviewAction(
-                          key: ValueKey('preview34-tab-$i'),
-                          label: tabs[i].$1,
+                          key: ValueKey('preview34-tab-$index'),
+                          label: label,
                           size: 48,
                           stacked: true,
-                          icon: tabs[i].$2,
+                          icon: icon,
                           iconSize: 21,
                           showLabel: true,
                           flatSelection: true,
                           tabIndicator: true,
                           indicatorAtTop: true,
-                          selected: _tab == i,
-                          onPressed: () => _select(i),
+                          selected: _tab == index,
+                          onPressed: () => _select(index),
                         ),
                       ),
                   ],

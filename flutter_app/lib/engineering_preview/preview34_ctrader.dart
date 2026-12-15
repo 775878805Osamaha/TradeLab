@@ -307,6 +307,9 @@ final class Preview34CTrader extends ChangeNotifier {
   bool get sessionExpired => _expired;
   bool get revoking => _revoking;
   bool get revokeFailed => _revokeFailed;
+  bool get canSelectAccount => !_closed && !_revoking && !_revokeFailed &&
+      (_phase == Preview34CTraderPhase.selecting || _phase == Preview34CTraderPhase.ready) &&
+      _token != null && (_leaseUntil?.isAfter(_clock()) ?? false);
   bool get canRevoke => !_closed && _ownerData && !_revoking &&
       _token != null && (_leaseUntil?.isAfter(_clock()) ?? false);
   List<Preview34CTraderAccount> get accountOptions => List.unmodifiable([
@@ -488,7 +491,7 @@ final class Preview34CTrader extends ChangeNotifier {
   }
 
   void disconnect() {
-    if (_closed || _origin == null ||
+    if (_closed || _origin == null || _revoking ||
         _pendingCancellation == PreviewCTraderPendingCancellation.clearing) return;
     if (canCancelPendingConnection) {
       unawaited(cancelPendingConnection());
@@ -506,8 +509,8 @@ final class Preview34CTrader extends ChangeNotifier {
     _status(Preview34CTraderPhase.disconnected);
   }
 
-  /// Retires only the installed app's own binding. A local disconnect is
-  /// distinct from an acknowledged server retirement.
+  /// Retires only the installed app's binding, including before selecting its
+  /// account for reads. A local disconnect is not a retirement receipt.
   Future<bool> revokeSelectedSession() async {
     if (!canRevoke) return false;
     final token = _token!;
@@ -531,7 +534,8 @@ final class Preview34CTrader extends ChangeNotifier {
     }
     if (!_current(stamp)) return false;
     if (retired) {
-      disconnect();
+      _clear();
+      _status(Preview34CTraderPhase.disconnected);
     } else {
       _revoking = false;
       // Retain the credential only for an explicit retry, never for reads.
@@ -839,9 +843,7 @@ final class Preview34CTrader extends ChangeNotifier {
   }
 
   void selectAccount(int index) {
-    if (_closed ||
-        _token == null || _revoking || _revokeFailed ||
-        !(_leaseUntil?.isAfter(_clock()) ?? false) ||
+    if (!canSelectAccount ||
         index < 0 ||
         index >= _accounts.length ||
         _selected == index) {
