@@ -6,12 +6,13 @@ from dataclasses import fields, is_dataclass
 import json
 from hashlib import sha256
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from pathlib import Path
 import unittest
 from unittest.mock import patch
 
 from history_engine.backtest import (BacktestCancelled, BacktestError, BacktestScope, MAX_EQUITY_SAMPLES,
-                                     _HistoricalLedger, _digest, bounded_history_pages, run_backtest)
+                                     _HistoricalLedger, _digest, _price, bounded_history_pages, run_backtest)
 from pine_strategy import Fill
 from history_engine.preview import PreviewHistory
 from runtime_probe.contract import MAX_ROWS, to_wire
@@ -119,6 +120,30 @@ class TestDeepBacktestProtocol(unittest.TestCase):
         self.assertGreater(actual.fills, 0)
         self.assertGreater(actual.closed_trades, 0)
         self.assertEqual(actual, baseline)
+
+    def test_cached_decimal_parser_matches_uncached_full_receipt_and_retires(self):
+        scope = BacktestScope("binance", "BTCUSDT", FRAME, 0, 620 * FRAME,
+                              620 * FRAME, MAX_ROWS)
+        with patch("history_engine.backtest._price", wraps=_price) as uncached:
+            with patch("history_engine.backtest._backtest_price_parser", return_value=(uncached, lambda: SimpleNamespace(hits=0, misses=0))):
+                expected = run_backtest(SOURCE, scope, (candles(620),))
+            self.assertEqual(uncached.call_count, 3100)
+        with patch("history_engine.backtest._price", wraps=_price) as parsed:
+            for run in range(1, 3):
+                receipt = run_backtest(SOURCE, scope,
+                                       bounded_history_pages(iter(candles(620)), 256))
+                self.assertEqual(receipt, expected)
+                self.assertEqual(parsed.call_count, run * 41)
+
+    def test_sparse_decimal_cache_is_bypassed_after_the_bounded_probe(self):
+        rows = [(i * FRAME, (i + 1) * FRAME, str(5 * i + 2), str(5 * i + 3),
+                 str(5 * i + 1), str(5 * i + 2), f"0.{10000000 + i}")
+                for i in range(256)]
+        scope = BacktestScope("binance", "BTCUSDT", FRAME, 0, 256 * FRAME,
+                              256 * FRAME, MAX_ROWS)
+        with patch("history_engine.backtest._price", wraps=_price) as parsed:
+            run_backtest(SOURCE, scope, (rows,))
+        self.assertEqual(parsed.call_count, 128 * 4 + 128 * 5)
 
     def test_progress_is_nondecreasing_nonterminal_and_final_pin_can_still_fail(self):
         report = []

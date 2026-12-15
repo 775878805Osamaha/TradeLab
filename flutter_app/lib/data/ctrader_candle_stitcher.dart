@@ -9,40 +9,58 @@ class CTraderCandleStitcher {
     List<MarketBar> existing,
     List<MarketBar> recent,
   ) {
+    void requireWithinBudget(int count) {
+      if (count > 200000) {
+        throw const MarketDataException(
+            'تجاوز التاريخ المحمّل حد الذاكرة. أعد فتح الشارت.');
+      }
+    }
+
+    requireWithinBudget(existing.length);
+    requireWithinBudget(recent.length);
     validateBars(existing);
     validateBars(recent);
     if (existing.isEmpty) return List<MarketBar>.unmodifiable(recent);
     if (recent.isEmpty) return existing;
 
-    final known = <int, MarketBar>{
-      for (final bar in existing) bar.timestamp: bar,
-    };
-    final next = <MarketBar>[...existing];
     final latest = existing.last.timestamp;
-    for (final bar in recent) {
-      final prior = known[bar.timestamp];
-      if (prior != null) {
-        if (prior.candle.open != bar.candle.open ||
-            prior.candle.high != bar.candle.high ||
-            prior.candle.low != bar.candle.low ||
-            prior.candle.close != bar.candle.close) {
-          throw const MarketDataException(
-              'تغيّرت قيم شمعة cTrader تاريخية بين طلبين؛ '
-              'أوقفنا التحديث حتى يُراجع المصدر.');
+    var appendedFrom = recent.length;
+    for (var i = 0; i < recent.length; i++) {
+      final bar = recent[i];
+      if (bar.timestamp > latest) {
+        appendedFrom = i;
+        break; // Both lists were verified to be strictly chronological.
+      }
+      // The overlap is normally much shorter than loaded chart history.
+      // Find its timestamps without building a full history-sized map.
+      var lo = 0;
+      var hi = existing.length;
+      while (lo < hi) {
+        final mid = lo + ((hi - lo) >> 1);
+        if (existing[mid].timestamp < bar.timestamp) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
         }
-      } else if (bar.timestamp > latest) {
-        next.add(bar);
-      } else {
-        // The broker returned an old candle missing from the previously
-        // displayed history. Do not silently insert bars into Replay indices.
+      }
+      if (lo == existing.length || existing[lo].timestamp != bar.timestamp) {
         throw const MarketDataException(
             'تاريخ cTrader غير متصل؛ ظهرت شموع قديمة لم تُحمّل سابقًا.');
       }
+      final prior = existing[lo].candle;
+      final incoming = bar.candle;
+      if (prior.open != incoming.open ||
+          prior.high != incoming.high ||
+          prior.low != incoming.low ||
+          prior.close != incoming.close ||
+          prior.sourceVolume != incoming.sourceVolume) {
+        throw const MarketDataException(
+            'تغيّرت قيم شمعة cTrader تاريخية بين طلبين؛ '
+            'أوقفنا التحديث حتى يُراجع المصدر.');
+      }
     }
-    if (next.length > 200000) {
-      throw const MarketDataException(
-          'تجاوز التاريخ المحمّل حد الذاكرة. أعد فتح الشارت.');
-    }
-    return List<MarketBar>.unmodifiable(next);
+    requireWithinBudget(existing.length + recent.length - appendedFrom);
+    return List<MarketBar>.unmodifiable(
+        [...existing, ...recent.skip(appendedFrom)]);
   }
 }

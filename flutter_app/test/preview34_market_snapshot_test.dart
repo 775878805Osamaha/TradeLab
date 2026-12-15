@@ -2,6 +2,7 @@ import 'dart:ui' show FontFeature;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:tradelab_flutter/data/watchlist_controller.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_shell.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
@@ -68,6 +69,38 @@ void main() {
     );
     expect(rows.map((r) => r.symbol), original);
     expect(() => rows.clear(), throwsUnsupportedError);
+  });
+
+  testWidgets('watchlist restores compact quote layout after a fresh controller',
+      (tester) async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final first = WatchlistController();
+    final restored = WatchlistController();
+    addTearDown(first.dispose);
+    addTearDown(restored.dispose);
+    Future<void> mount(WatchlistController watch) => tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: Preview34Markets(
+        watch: watch, quotes: const {}, refreshing: false,
+        onRefresh: () {}, onSelected: (_) {},
+      ))),
+    );
+    const header = Key('preview34-market-column-price');
+    await mount(first);
+    expect(find.byKey(header), findsOneWidget);
+    await tester.tap(find.byKey(const Key('preview34-market-sort')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('preview34-market-layout-mode')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(header), findsNothing);
+    await first.pendingWrites;
+    await tester.pumpWidget(const SizedBox.shrink());
+    await mount(restored);
+    expect(find.byKey(header), findsOneWidget);
+    await restored.load();
+    await tester.pump();
+    expect(find.byKey(header), findsNothing,
+        reason: 'async preferences redraw headers and compact quote rows');
+    expect(find.byKey(const ValueKey('preview34-compact-BTCUSDT')), findsOneWidget);
   });
 
   for (final locale in [const Locale('en'), const Locale('ar')]) {

@@ -241,12 +241,39 @@ class Preview34Markets extends StatefulWidget {
 
 class _Preview34MarketsState extends State<Preview34Markets> {
   bool _only = false;
-  bool _compactQuotes = false;
+  late bool _compactQuotes = widget.watch.compactQuotes;
   String _query = '';
   int _searchRevision = 0;
   InstrumentKind? _category;
   PreviewMarketSort _sort = PreviewMarketSort.listed;
   bool _descending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.watch.addListener(_syncQuoteLayout);
+  }
+
+  @override
+  void didUpdateWidget(covariant Preview34Markets oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.watch, widget.watch)) {
+      oldWidget.watch.removeListener(_syncQuoteLayout);
+      _compactQuotes = widget.watch.compactQuotes;
+      widget.watch.addListener(_syncQuoteLayout);
+    }
+  }
+
+  void _syncQuoteLayout() {
+    final compact = widget.watch.compactQuotes;
+    if (compact != _compactQuotes) setState(() => _compactQuotes = compact);
+  }
+
+  @override
+  void dispose() {
+    widget.watch.removeListener(_syncQuoteLayout);
+    super.dispose();
+  }
 
   void _submitSearch(String raw) {
     // Leave broad, blank or venue-only searches in the list rather than
@@ -388,7 +415,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
               ),
               onTap: () => Navigator.pop<VoidCallback>(
                 panel,
-                () => setState(() => _compactQuotes = !_compactQuotes),
+                () => widget.watch.setCompactQuotes(!_compactQuotes),
               ),
             ),
             for (final item in [

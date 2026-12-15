@@ -23,12 +23,14 @@ class WatchlistController extends ChangeNotifier {
   final String _preferenceKey;
   final Set<String> _favorites = {..._defaults};
   WatchlistSort _sort = WatchlistSort.sourceOrder;
+  bool _compactQuotes = false;
   int _revision = 0;
   bool _disposed = false;
   Future<void> _writes = Future.value();
 
   Set<String> get favorites => Set.unmodifiable(_favorites);
   WatchlistSort get sort => _sort;
+  bool get compactQuotes => _compactQuotes;
   bool isFavorite(String code) => _favorites.contains(code);
   Future<void> get pendingWrites => _writes;
 
@@ -46,6 +48,7 @@ class WatchlistController extends ChangeNotifier {
           ..clear()
           ..addAll(names.whereType<String>().where(allowed.contains));
       }
+      _compactQuotes = decoded['compactQuotes'] == true;
       final savedSort = decoded['sort'];
       _sort = WatchlistSort.values.firstWhere(
         (s) => s.name == savedSort,
@@ -69,12 +72,19 @@ class WatchlistController extends ChangeNotifier {
     _changed();
   }
 
+  void setCompactQuotes(bool value) {
+    if (_disposed || _compactQuotes == value) return;
+    _compactQuotes = value;
+    _changed();
+  }
+
   void _changed() {
     _revision++;
     final snapshot = jsonEncode({
       'version': 1,
       'favorites': _favorites.toList(),
       'sort': _sort.name,
+      'compactQuotes': _compactQuotes,
     });
     _writes = _writes.then((_) async {
       try {

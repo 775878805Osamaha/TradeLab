@@ -214,7 +214,18 @@ def _price(value):
     return Decimal(value)
 
 
-def _bar(row, expected_open, period):
+def _backtest_price_parser():
+    # Exact decimal strings often repeat (especially volume). Keep verified
+    # Decimals only within this one run, never in a process-wide market cache.
+    parsed = lru_cache(maxsize=512)(_price)
+
+    def read(value):
+        return parsed(value) if type(value) is str else _price(value)
+
+    return read, parsed.cache_info
+
+
+def _bar(row, expected_open, period, *, parse_price=_price):
     if not isinstance(row, tuple) or len(row) != 7:
         raise BacktestError("invalid historical candle shape")
     opened, ended, *fields = row
@@ -223,7 +234,7 @@ def _bar(row, expected_open, period):
         raise BacktestError("historical candle gap, overlap or out of range")
     if fields[-1] is None:
         raise BacktestError("history has unavailable volume; no synthetic volume permitted")
-    exact = tuple(map(_price, fields))
+    exact = tuple(map(parse_price, fields))
     o, h, l, c, v = exact
     if not 0 < l <= min(o, c) <= max(o, c) <= h or v < 0:
         raise BacktestError("invalid historical OHLCV")
@@ -321,6 +332,7 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
     count = fills = 0
     peak = runtime.broker.config.initial_capital
     drawdown = Decimal(0)
+    parse_price, price_cache_info = _backtest_price_parser()
     # Check cancellation before triggering the next upstream page, not only
     # after a provider has already fetched it.
     with _owned_history_iterator(iter(partitions)) as pages:
@@ -348,7 +360,8 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                         raise BacktestError("history partition exceeds the bounded adapter size")
                     if count >= expected:
                         raise BacktestError("history contains rows beyond the exact range")
-                    bar = _bar(row, scope.start_ms + count * scope.timeframe_ms, scope.timeframe_ms)
+                    bar = _bar(row, scope.start_ms + count * scope.timeframe_ms,
+                               scope.timeframe_ms, parse_price=parse_price)
                     last = count + 1 == expected
                     output = runtime.step(bar, dataset_last=last, last_confirmed_history=last)
                     statement = runtime.last_strategy_receipt
@@ -360,6 +373,13 @@ def run_backtest(source: str, scope: BacktestScope, partitions: Iterable[Iterabl
                         if len(samples) < sample_count:
                             next_sample = len(samples) * (expected - 1) // (sample_count - 1)
                     count += 1
+                    if count == 128:
+                        # One bounded probe; bypass the cache for routes
+                        # where real price lexemes rarely repeat.
+                        sample = price_cache_info()
+                        price_cache_info = None
+                        if sample.hits < sample.misses:
+                            parse_price = _price
                     fills += len(snapshot.fills)
                     peak = max(peak, snapshot.equity)
                     drawdown = max(drawdown, peak - snapshot.equity)
