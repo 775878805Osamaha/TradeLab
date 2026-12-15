@@ -11,7 +11,7 @@ from runtime_probe.contract import MAX_ROWS
 
 from .backtest import BacktestScope, _owned_history_iterator, bounded_history_pages, run_backtest
 from .binance_archive import BinanceArchiveKey, INTERVAL_MS, download_binance_archive
-from .schema import Candle, SeriesKey, update_row_digest
+from .schema import SHA, Candle, SeriesKey, update_row_digest
 
 # Small transfer pages aren't an increase to the Preview or native limits.
 WRITE_BATCH = 256
@@ -49,7 +49,9 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
     if interval is None:
         raise ValueError("series interval has no supported Binance archive")
     now = datetime.now(timezone.utc)
-    published, resumed, processed = [], [], 0
+    # Admit the bounded plan before any provider access or SQLite work.
+    # A malformed later period must not leave an earlier partition published.
+    plan = []
     seen = set()
     for period in periods:
         _check(cancelled)
@@ -60,6 +62,13 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
             raise ValueError("duplicate or oversized historical job plan")
         seen.add(part_id)
         expected = (pins or {}).get(period)
+        if expected is not None and (not isinstance(expected,str) or not SHA.fullmatch(expected)):
+            raise ValueError("invalid pinned archive SHA-256")
+        plan.append((archive_key, part_id, expected))
+
+    published, resumed, processed = [], [], 0
+    for archive_key, part_id, expected in plan:
+        _check(cancelled)
         digest = store.part_digest(key, part_id, check_cancelled=lambda: _check(cancelled))
         if digest is not None:
             if expected is not None and expected != digest:

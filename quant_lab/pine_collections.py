@@ -143,7 +143,7 @@ _ARRAY_SEARCH_METHODS = frozenset({
     "binary_search", "binary_search_leftmost", "binary_search_rightmost",
 })
 ARRAY_OPTION_SIGNATURES = {
-    **{method: (("id", "order"), 1) for method in ARRAY_ORDER_METHODS},
+    **{method: (("id", "order", "sort_field"), 1) for method in ARRAY_ORDER_METHODS},
     **{method: (("id", "biased"), 1) for method in ARRAY_DISPERSION_METHODS},
     **{method: (("id", "val"), 2) for method in _ARRAY_SEARCH_METHODS},
     **{method: (("id",), 1) for method in ("abs", "mode")},

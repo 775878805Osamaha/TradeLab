@@ -39,13 +39,33 @@ final class PineCloseKagi {
     List<PineChartCandle> source,
     int revealedCount, {
     required double reversal,
+  }) =>
+      PineCloseKagi._project(source, revealedCount,
+          fixedThreshold: _units(reversal));
+
+  /// A closed-price display profile whose reversal threshold is the ATR of
+  /// raw, already closed OHLC. The current bar cannot set its own threshold.
+  /// Wilder seed/steps round up to units of 1e-8; gaps restart all warm-up.
+  factory PineCloseKagi.fromCausalAtr(
+    List<PineChartCandle> source,
+    int revealedCount, {
+    required int length,
   }) {
+    if (length < 2 || length > 100) {
+      throw const FormatException('Unsupported Kagi ATR length');
+    }
+    return PineCloseKagi._project(source, revealedCount, atrLength: length);
+  }
+
+  factory PineCloseKagi._project(
+      List<PineChartCandle> source, int revealedCount,
+      {int? fixedThreshold, int? atrLength}) {
     if (revealedCount < 0 ||
         revealedCount > source.length ||
         revealedCount > 100000) {
       throw RangeError.value(revealedCount, 'revealedCount');
     }
-    final threshold = _units(reversal);
+    final atr = atrLength == null ? null : _CausalKagiAtr(atrLength);
     final market = PineChartPrefix.freeze(source.take(revealedCount));
     final events = <KagiEvent>[];
     var leg = -1, segment = 0, direction = 0;
@@ -70,9 +90,22 @@ final class PineCloseKagi {
       if (gap) {
         if (!needSeed) segment++;
         needSeed = true;
+        atr?.reset();
       }
       final price = row.candle.close;
       final units = _units(price);
+      final threshold = fixedThreshold ?? atr!.prior;
+      atr?.add(_units(row.candle.high), _units(row.candle.low), units);
+      if (threshold == null || threshold == 0) {
+        // Warmup bars are not synthetic legs. Their latest observed close
+        // seeds the first eligible move, never a previously hidden bar.
+        endpoint = units;
+        tip = price;
+        direction = 0;
+        needSeed = false;
+        continue;
+      }
+
       if (needSeed) {
         endpoint = units;
         tip = price;
@@ -110,5 +143,44 @@ final class PineCloseKagi {
       ),
       segment,
     );
+  }
+}
+
+final class _CausalKagiAtr {
+  _CausalKagiAtr(this.length);
+  final int length;
+  late final BigInt _n = BigInt.from(length);
+  int? prior, _previousClose;
+  var _seen = 0;
+  var _sum = BigInt.zero;
+
+  void reset() {
+    prior = _previousClose = null;
+    _seen = 0;
+    _sum = BigInt.zero;
+  }
+
+  int _roundUp(BigInt x) => ((x + _n - BigInt.one) ~/ _n).toInt();
+
+  void add(int high, int low, int close) {
+    if (high < low || close < low || close > high) {
+      throw const FormatException('Invalid raw Kagi ATR candle');
+    }
+    final previous = _previousClose;
+    int tr = high - low;
+    if (previous != null) {
+      final above = (high - previous).abs(), below = (low - previous).abs();
+      if (above > tr) tr = above;
+      if (below > tr) tr = below;
+    }
+    _previousClose = close;
+    final value = BigInt.from(tr);
+    final atr = prior;
+    if (atr == null) {
+      _sum += value;
+      if (++_seen == length) prior = _roundUp(_sum);
+    } else {
+      prior = _roundUp(BigInt.from(atr) * (_n - BigInt.one) + value);
+    }
   }
 }

@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -22,7 +24,7 @@ import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 
 const _renderKey = ValueKey('stage50-strategy-tester-render');
 
-Widget _subject(List<PineWorkspaceLane> lanes, {String locale = 'en', String? font}) =>
+Widget _subject(List<PineWorkspaceLane> lanes, {String locale = 'en', String? font, double scale = 1}) =>
     MaterialApp(
       locale: Locale(locale),
       debugShowCheckedModeBanner: font == null,
@@ -33,6 +35,10 @@ Widget _subject(List<PineWorkspaceLane> lanes, {String locale = 'en', String? fo
               : ThemeData(fontFamily: 'Stage50Evidence'),
       supportedLocales: const [Locale('ar'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+        child: child!,
+      ),
       home: RepaintBoundary(
         key: _renderKey,
         child: Scaffold(body: Preview34StrategyResults(lanes: lanes)),
@@ -54,6 +60,36 @@ if bar_index==2
 );
 
 void main() {
+  test('trace candidates require literal identity, role, side and witnessed bar', () {
+    final trade = <String, Object?>{
+      'entry_id': 'L', 'exit_id': 'X', 'direction': 'long',
+      'entry_bar': 7, 'exit_bar': 8,
+    };
+    const entry = <String, Object?>{
+      'order_id': 'L', 'side': 'buy', 'action': 'entry', 'filled_bar': 7,
+    };
+    const reversal = <String, Object?>{
+      'order_id': 'X', 'side': 'sell', 'action': 'entry', 'filled_bar': 8,
+    };
+    expect(preview34IsTradeFillCandidate(trade, entry), isTrue);
+    expect(preview34IsTradeFillCandidate(trade, reversal), isTrue);
+    for (final mismatch in [
+      {...entry, 'order_id': 'l'},
+      {...entry, 'order_id': 'L-extra'},
+      {...entry, 'filled_bar': 8},
+      {...entry, 'side': 'sell'},
+      {...entry, 'action': 'close'},
+      {...reversal, 'side': 'buy'},
+    ]) {
+      expect(preview34IsTradeFillCandidate(trade, mismatch), isFalse);
+    }
+    expect(preview34IsTradeFillCandidate(
+      {...trade, 'direction': null}, entry), isFalse);
+    expect(preview34IsTradeFillCandidate(
+      {...trade, 'direction': 'short', 'entry_bar': 8, 'entry_id': 'X'},
+      reversal), isTrue);
+  });
+
   final riskPicture = Platform.environment['TRADELAB_MONTHLY_RISK_RENDER'];
   final riskFont = Platform.environment['TRADELAB_MONTHLY_RISK_FONT'];
   if (riskPicture != null && riskFont != null) {
@@ -593,6 +629,221 @@ if bar_index==0
     },
   );
 
+  testWidgets('native trade trace excludes unrelated same-candle fills at 240dp', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(240, 680);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = (await tester.runAsync(() => PineRuntimeService.start(
+      directJsonWire: true,
+      bridgePath: env['TRADELAB_PINE_BRIDGE']!,
+      pythonHome: env['TRADELAB_PY_HOME']!,
+      modulesPath: env['TRADELAB_PINE_MODULES']!,
+    )))!;
+    final manager = PineWorkspaceManager(service);
+    addTearDown(service.close);
+    addTearDown(manager.close);
+    final script = PineWorkspaceScript(
+      id: 'same-candle-trace',
+      title: 'Same candle trace',
+      kind: PineLaneKind.strategy,
+      source: '''
+//@version=6
+strategy("Same candle trace", pyramiding=2)
+if bar_index == 0
+    strategy.entry("L", strategy.long, qty=1)
+if bar_index == 1
+    strategy.entry("Other", strategy.long, qty=1)
+if bar_index == 2
+    strategy.close("L", immediately=true)
+''',
+    );
+    final bars = [
+      for (var i = 0; i < 4; i++)
+        PineChartCandle(
+          TradeCandle(100.0 + i, 102.0 + i, 99.0 + i, 101.0 + i, sourceVolume: 10),
+          1700000040000 + i * 60000,
+          1700000040000 + (i + 1) * 60000,
+        ),
+    ];
+    final lanes = (await tester.runAsync(() => manager.evaluate(
+      workspace: PineWorkspaceSnapshot([script]),
+      symbol: 'TEST:PAIR',
+      timeframe: '1',
+      candles: bars,
+      mode: PineMode.historical,
+    )))!;
+    expect(lanes.single.error, isNull);
+    final run = lanes.single.run!;
+    expect(run.result.sourceSha256, sha256.convert(utf8.encode(script.source)).toString());
+    expect(run.matchesInputs(script.inputs), isTrue);
+    verifyPreview34BrokerPrefix(run.result, run.revealed);
+    final report = PineStrategyReport.fromResult(run.result)!;
+    expect(report.closed, hasLength(1));
+    expect(report.fills.map((fill) => (fill['order_id'], fill['filled_bar'])),
+      [('L', 1), ('Other', 2), ('L', 2)]);
+
+    Future<void> tapKey<T>(T key, {bool activate = true}) async {
+      final target = find.byKey(ValueKey<T>(key));
+      if (target.evaluate().isEmpty) {
+        final ledger = find.byType(ListView);
+        expect(ledger, findsOneWidget);
+        final verticalViewport = find.descendant(
+          of: ledger,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        );
+        expect(verticalViewport, findsOneWidget);
+        final position = tester.state<ScrollableState>(verticalViewport).position;
+        // Seek a lazily disposed earlier control using real, bounded gestures.
+        // One large fling misses top after taller multi-line fallback content.
+        for (var attempts = 0;
+            attempts < 20 && target.evaluate().isEmpty && position.extentBefore > 1;
+            attempts++) {
+          final origin = tester.getRect(ledger).topCenter + const Offset(0, 20);
+          await tester.dragFrom(origin, const Offset(0, 180));
+          await tester.pumpAndSettle();
+        }
+        if (target.evaluate().isEmpty) {
+          expect(position.extentBefore, lessThanOrEqualTo(1),
+            reason: 'Start below-viewport seek from the top: $key');
+          await tester.scrollUntilVisible(
+            target, 140, scrollable: verticalViewport,
+          );
+        }
+      }
+      await tester.ensureVisible(target);
+      // The zero-duration scroll has updated the position, not the render
+      // coordinates. A frame is required before checking an actual touch.
+      await tester.pumpAndSettle();
+      expect(target.hitTestable(), findsOneWidget, reason: 'touch target $key');
+      if (activate) {
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    final evidence = env['TRADELAB_FILL_TRACE_EVIDENCE'];
+    final fontDirectory = env['TRADELAB_FILL_TRACE_FONTS'];
+    if (evidence != null && fontDirectory != null) {
+      for (final (family, file) in [
+        ('DirectionArabic', 'NotoSansArabic-Regular.ttf'),
+        ('DirectionLatin', 'NotoSans-Regular.ttf'),
+      ]) {
+        final font = FontLoader(family)..addFont(Future.value(
+          ByteData.sublistView(File('$fontDirectory/$file').readAsBytesSync()),
+        ));
+        await font.load();
+      }
+    }
+    final semantics = tester.ensureSemantics();
+    void assertRails(String prefix, List<String> labels, int selected) {
+      for (var i = 0; i < labels.length; i++) {
+        final control = find.byKey(ValueKey('$prefix-$i'));
+        final size = tester.getSize(control);
+        final bounds = tester.getRect(control);
+        expect(size.width, greaterThanOrEqualTo(44));
+        expect(size.height, greaterThanOrEqualTo(44));
+        expect(bounds.left, greaterThanOrEqualTo(0));
+        expect(bounds.right, lessThanOrEqualTo(240));
+        final paragraph = tester.renderObject<RenderParagraph>(
+          find.descendant(of: control, matching: find.byType(RichText)),
+        );
+        expect(paragraph.didExceedMaxLines, isFalse,
+          reason: 'Visible caption, even in compact layout: ${labels[i]}');
+        for (final word in RegExp(r'\S+').allMatches(paragraph.text.toPlainText())) {
+          final boxes = paragraph.getBoxesForSelection(TextSelection(
+            baseOffset: word.start, extentOffset: word.end,
+          ));
+          expect(boxes.map((box) => box.top.round()).toSet(), hasLength(1),
+            reason: 'Keep the whole word ${word.group(0)} on one line');
+        }
+        final node = tester.getSemantics(
+          find.descendant(of: control, matching: find.bySemanticsLabel(labels[i])),
+        ).getSemanticsData();
+        expect(node.label, labels[i]);
+        expect(node.hasAction(ui.SemanticsAction.tap), isTrue);
+        expect(node.flagsCollection.isSelected.toBoolOrNull(), i == selected);
+      }
+    }
+
+    try {
+      for (final locale in ['en', 'ar']) {
+        final ar = locale == 'ar';
+        final viewNames = ar
+            ? ['نظرة عامة', 'حقوق الحساب', 'الصفقات والتنفيذات']
+            : ['Overview', 'Equity', 'Trades & fills'];
+        final ledgerNames = ar
+            ? ['الصفقات المغلقة', 'تنفيذات الأوامر', 'العمولات']
+            : ['Closed trades', 'Order fills', 'Fees'];
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(_subject(lanes, locale: locale, scale: 1.25,
+          font: evidence == null || fontDirectory == null ? null
+              : locale == 'ar' ? 'DirectionArabic' : 'DirectionLatin',
+        ));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'render Strategy Tester ($locale)');
+        expect(find.byKey(const ValueKey('strategy-view-2')), findsOneWidget,
+          reason: 'show the verified ledger rail ($locale)');
+        assertRails('strategy-view', viewNames, 0);
+        await tapKey('strategy-view-2');
+        assertRails('strategy-view', viewNames, 2);
+        assertRails('strategy-ledger-kind', ledgerNames, 0);
+        await tapKey('strategy-ledger-kind-2');
+        assertRails('strategy-ledger-kind', ledgerNames, 2);
+        await tapKey('strategy-ledger-kind-0');
+        await tapKey(('strategy-ledger-detail', true, 1));
+        await tapKey(('strategy-ledger-trace', 1));
+        assertRails('strategy-ledger-kind', ledgerNames, 1);
+        final traceNames = ar
+            ? ['التنفيذات المرشحة', 'كل التنفيذات']
+            : ['Candidate fills', 'Both candles'];
+        assertRails('strategy-ledger-trace-scope', traceNames, 0);
+        final traceCount = find.byKey(const ValueKey('strategy-ledger-trace-count'));
+        expect(tester.widget<Text>(traceCount).data,
+          locale == 'ar' ? 'التنفيذات المرشحة المعروضة: 2' : 'Candidate fills shown: 2');
+
+        expect(find.textContaining('#2  Other'), findsNothing);
+        if (evidence != null) {
+          final render = tester.renderObject<RenderRepaintBoundary>(find.byKey(_renderKey));
+          await tester.runAsync(() async {
+            final image = await render.toImage(pixelRatio: 1);
+            try {
+              final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+              File('$evidence/TradeLab-FillTrace-$locale-Linux.png').writeAsBytesSync(
+                bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+              );
+            } finally {
+              image.dispose();
+            }
+          });
+        }
+        await tapKey('strategy-ledger-trace-scope-1');
+        assertRails('strategy-ledger-trace-scope', traceNames, 1);
+        expect(tester.widget<Text>(traceCount).data,
+          locale == 'ar' ? 'التنفيذات المعروضة من الشمعتين: 3' : 'Fills shown from both candles: 3');
+
+        await tapKey(('strategy-ledger-detail', false, 2));
+        expect(find.textContaining('#2  Other'), findsOneWidget);
+        expect(find.textContaining(locale == 'ar'
+            ? 'مرحلة التنفيذ المسجلة:' : 'Recorded fill phase:'), findsOneWidget);
+        await tapKey('strategy-ledger-trace-scope-0');
+        expect(find.textContaining('#2  Other'), findsNothing);
+        await tapKey('strategy-ledger-return');
+        assertRails('strategy-ledger-kind', ledgerNames, 0);
+        await tapKey(('strategy-ledger-detail', true, 1), activate: false);
+        expect(find.textContaining(ar
+            ? 'افتتاح شمعة الدخول بتوقيت UTC:' : 'Entry candle open UTC:'),
+          findsOneWidget, reason: 'The previous trade stays expanded on return');
+        expect(tester.takeException(), isNull);
+      }
+    } finally {
+      semantics.dispose();
+    }
+  }, skip: !hasNative);
+
   testWidgets('validated native strategy separates report views and rewinds', (
     tester,
   ) async {
@@ -839,8 +1090,23 @@ if bar_index==0
       await tester.ensureVisible(trace);
       await tester.tap(trace);
       await tester.pumpAndSettle();
+      expect(find.textContaining('The ledger does not prove allocation.'), findsOneWidget);
+      expect(find.text('1–2 / 2'), findsOneWidget);
+      final allCandleFills = find.byKey(
+        const ValueKey('strategy-ledger-trace-scope-1'),
+      );
+      await tester.ensureVisible(allCandleFills);
+      await tester.tap(allCandleFills);
+      await tester.pumpAndSettle();
       expect(find.textContaining('Other orders may share those candles.'), findsOneWidget);
       expect(find.text('1–2 / 2'), findsOneWidget);
+      final onlyCandidates = find.byKey(
+        const ValueKey('strategy-ledger-trace-scope-0'),
+      );
+      await tester.ensureVisible(onlyCandidates);
+      await tester.tap(onlyCandidates);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('The ledger does not prove allocation.'), findsOneWidget);
       if (env['TRADELAB_TESTER_LEDGER_EVIDENCE'] case final path?) {
         final render = tester.renderObject<RenderRepaintBoundary>(find.byKey(_renderKey));
         await tester.runAsync(() async {

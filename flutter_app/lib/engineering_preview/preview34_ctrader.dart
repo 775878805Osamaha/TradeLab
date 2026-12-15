@@ -324,6 +324,9 @@ final class Preview34CTrader extends ChangeNotifier {
   bool get ownerSelfService => _ownerSelfService;
   String? get ownerChallenge =>
       _ownerSelfService || _ownerFlowOpened ? null : _ownerChallenge;
+  // The owner redeem receipt authenticates one account, not a broker catalog.
+  bool get hasPinnedDemoAccount => _ownerData && _accounts.length == 1 &&
+      !_accounts.single.isLive && (_leaseUntil?.isAfter(_clock()) ?? false);
   int? get selectedIndex => _selected;
   int get generation => _generation;
   bool get hasAuthoritativeBrokerCatalog => _ownerData;

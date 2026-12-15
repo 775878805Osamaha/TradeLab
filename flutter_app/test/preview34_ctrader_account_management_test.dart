@@ -270,6 +270,13 @@ void main() {
         '$_root/tradelab-preview34/ctrader-return#data_ticket=${'B'*43}'));
       await t.pumpAndSettle();
       expect(broker.phase,Preview34CTraderPhase.selecting);
+      expect(broker.hasPinnedDemoAccount, isTrue);
+      expect(find.text(lang == 'ar' ? 'حساب تجريبي واحد مؤهل' : 'One eligible demo account'),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('preview34-ctrader-account-eligibility')), findsOneWidget);
+      expect(find.byKey(const ValueKey('preview34-ctrader-account-1')), findsNothing);
+      broker.selectAccount(1);
+      expect(broker.selectedIndex, isNull);
       expect(paths,[if(selfService) '$_prefix/owner-connect/readiness','$_prefix/data-redeem']);
       if (retireBeforeSelection) {
         final revoke = find.byKey(const ValueKey('preview34-ctrader-revoke'));

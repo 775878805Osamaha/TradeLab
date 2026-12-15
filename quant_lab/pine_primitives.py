@@ -180,7 +180,7 @@ def _format_simple(args):
     return checked_string(slot.sub(replace,pattern))
 
 
-STRING_NAMES={"tostring","tonumber","format","split","replace_all","trim","contains","length",
+STRING_NAMES={"tostring","tonumber","format","split","replace","replace_all","repeat","trim","contains","length",
               "format_time","startswith","endswith","lower","upper","substring","pos"}
 COLOR_NAMES={"new","rgb","r","g","b","t"}
 INPUT_NAMES={"int","float","bool","string","color","symbol","timeframe","session","time"}
@@ -221,6 +221,43 @@ def call_string(name,args,kwargs):
     if name=="tostring":
         p=bind_args(args,kwargs,("value","format"),required=1)
         return _render(p["value"],p.get("format"))
+    if name=="repeat":
+        p=bind_args(args,kwargs,("source","repeat","separator"),required=2)
+        value,separator=checked_string(p["source"]),checked_string(p.get("separator",""))
+        count=p["repeat"]
+        if type(count) is not int or count<0:
+            raise ValueError("str.repeat requires a nonnegative integer repeat")
+        if count==0:
+            return ""
+        if count*len(value)+(count-1)*len(separator)>MAX_STRING:
+            raise ValueError("repeat output exceeds limit")
+        if count==1 or not (value or separator):
+            return value
+        return value+(separator+value)*(count-1)
+    if name=="replace":
+        p=bind_args(args,kwargs,("source","target","replacement","occurrence"),required=3)
+        source,target,replacement=(checked_string(p[key])
+                                   for key in ("source","target","replacement"))
+        n=p.get("occurrence",0)
+        if type(n) is not int or n<0:
+            raise ValueError("str.replace requires a nonnegative integer occurrence")
+        # The source is already bounded. A nonempty search can have no more
+        # than len(source)//len(target) distinct non-overlapping matches.
+        if not target:
+            if n>len(source):
+                return source
+            start=n
+        else:
+            if n>=len(source)//len(target):
+                return source
+            start=-len(target)
+            for _ in range(n+1):
+                start=source.find(target,start+len(target))
+                if start<0:
+                    return source
+        if len(source)+len(replacement)-len(target)>MAX_STRING:
+            raise ValueError("replace output exceeds limit")
+        return source[:start]+replacement+source[start+len(target):]
     params={"tonumber":("string",),"split":("string","separator"),
             "replace_all":("source","target","replacement"),"trim":("source",),
             "contains":("source","str"),"length":("string",),"startswith":("source","str"),
@@ -260,9 +297,8 @@ def call_string(name,args,kwargs):
         return PineArray("string",a.split(b) if b else list(a))
     if name=="replace_all":
         c=checked_string(p["replacement"])
-        if not b:
-            raise ValueError("empty replace target is unsupported")
-        if len(a)+a.count(b)*(len(c)-len(b))>MAX_STRING:
+        matches=a.count(b) if b else len(a)+1
+        if len(a)+matches*(len(c)-len(b))>MAX_STRING:
             raise ValueError("replace output exceeds limit")
         return a.replace(b,c)
     raise ValueError("unknown string call")

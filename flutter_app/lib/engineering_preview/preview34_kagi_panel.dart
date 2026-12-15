@@ -28,6 +28,8 @@ class _KagiState extends State<Preview34KagiPanel> {
   final _scroll = ScrollController();
   final _input = TextEditingController(text: '1');
   double _reversal = 1;
+  int? _atrLength;
+  int _lastAtrLength = 14;
   var _zoom = 1;
   double _scrollPixels = 0;
 
@@ -58,7 +60,7 @@ class _KagiState extends State<Preview34KagiPanel> {
       _selected = _inspected = null;
       _projection = null;
       _legs = const [];
-      _apply(_reversal);
+      _apply(_reversal, atrLength: _atrLength);
     }
   }
 
@@ -70,11 +72,13 @@ class _KagiState extends State<Preview34KagiPanel> {
     super.dispose();
   }
 
-  bool _apply(double reversal) {
+  bool _apply(double reversal, {int? atrLength}) {
     try {
-      final view = PineCloseKagi.fromRevealed(
-          widget.source, widget.source.length,
-          reversal: reversal);
+      final view = atrLength == null
+          ? PineCloseKagi.fromRevealed(widget.source, widget.source.length,
+              reversal: reversal)
+          : PineCloseKagi.fromCausalAtr(widget.source, widget.source.length,
+              length: atrLength);
       final tape = view.tape;
       final legs = <_Leg>[];
       // Only one x-axis slot per directional leg; the selectable tip retains
@@ -109,6 +113,8 @@ class _KagiState extends State<Preview34KagiPanel> {
           event.eventIndex < _legs.first.first) _selected = null;
       _projection = view;
       _reversal = reversal;
+      _atrLength = atrLength;
+      if (atrLength != null) _lastAtrLength = atrLength;
       _invalid = false;
       return true;
     } on FormatException {
@@ -172,7 +178,8 @@ class _KagiState extends State<Preview34KagiPanel> {
         : data.tape
             .resolve(address, revealedSourceCount: data.tape.source.length);
     final selected = selection == null ? -1 : _legFor(selection.eventIndex);
-    final height = math.max(210.0, widget.height - 24);
+    final height =
+        math.max(210.0, widget.height - (_atrLength == null ? 65 : 90));
 
     return Padding(
       padding: const EdgeInsets.all(14),
@@ -181,9 +188,37 @@ class _KagiState extends State<Preview34KagiPanel> {
             textDirection: TextDirection.ltr,
             style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
         Text(
-            l('كاغي التقليدي · إغلاقات مؤكدة فقط، والفجوات تقطع الخط.',
-                'Traditional Kagi · confirmed closes only. Gaps break the path.'),
+            l('كاغي · إغلاقات مؤكدة فقط، والفجوات تقطع الخط.',
+                'Kagi · confirmed closes only. Gaps break the path.'),
             style: TextStyle(color: p.muted, fontSize: 12)),
+        Wrap(children: [
+          for (final useAtr in [false, true])
+            PreviewAction(
+              key: Key(
+                  useAtr ? 'preview34-kagi-atr' : 'preview34-kagi-traditional'),
+              label: useAtr
+                  ? l('ATR سببي', 'Causal ATR')
+                  : l('تقليدي', 'Traditional'),
+              showLabel: true,
+              selected: useAtr == (_atrLength != null),
+              onPressed: () {
+                if (useAtr == (_atrLength != null)) return;
+                setState(() {
+                  if (_apply(_reversal,
+                      atrLength: useAtr ? _lastAtrLength : null)) {
+                    _input.text =
+                        useAtr ? '$_lastAtrLength' : _reversal.toString();
+                  }
+                });
+              },
+            ),
+        ]),
+        if (_atrLength != null)
+          Text(
+              l('عتبة ATR من الشموع الأصلية السابقة فقط؛ تبدأ التهيئة من جديد بعد الفجوة.',
+                  'ATR comes from earlier closed raw candles only; gaps restart warmup.'),
+              key: const Key('preview34-kagi-atr-scope'),
+              style: TextStyle(color: p.muted, fontSize: 12)),
         const SizedBox(height: 8),
         Row(children: [
           Expanded(
@@ -194,7 +229,9 @@ class _KagiState extends State<Preview34KagiPanel> {
             textDirection: TextDirection.ltr,
             decoration: InputDecoration(
                 isDense: true,
-                labelText: l('مقدار الانعكاس السعري', 'Absolute reversal')),
+                labelText: _atrLength == null
+                    ? l('مقدار الانعكاس السعري', 'Absolute reversal')
+                    : l('فترة ATR', 'ATR length')),
           )),
           PreviewAction(
             key: const Key('preview34-kagi-apply'),
@@ -207,8 +244,19 @@ class _KagiState extends State<Preview34KagiPanel> {
                   _invalid = true;
                   return;
                 }
-                if (_apply(value)) {
-                  final standard = value.toString();
+                final usingAtr = _atrLength != null;
+                if (usingAtr &&
+                    (!value.isFinite ||
+                        value.truncateToDouble() != value ||
+                        value < 2 ||
+                        value > 100)) {
+                  _invalid = true;
+                  return;
+                }
+                if (_apply(usingAtr ? _reversal : value,
+                    atrLength: usingAtr ? value.toInt() : null)) {
+                  final standard =
+                      usingAtr ? value.toInt().toString() : value.toString();
                   _input.value = TextEditingValue(
                       text: standard,
                       selection:
@@ -228,8 +276,11 @@ class _KagiState extends State<Preview34KagiPanel> {
         ]),
         if (_invalid)
           Text(
-              l('السعر غير صالح أو تعذر التحقق من النافذة التاريخية.',
-                  'Invalid price precision or unverifiable historical window.'),
+              _atrLength == null
+                  ? l('السعر غير صالح أو تعذر التحقق من النافذة التاريخية.',
+                      'Invalid price precision or unverifiable historical window.')
+                  : l('يجب أن تكون فترة ATR عددًا صحيحًا بين 2 و100.',
+                      'ATR length must be a whole number from 2 to 100.'),
               key: const Key('preview34-kagi-invalid')),
         if (_legs.isEmpty && data != null)
           Text(l('لم يكتمل أي ضلع ضمن النافذة.',
@@ -255,8 +306,11 @@ class _KagiState extends State<Preview34KagiPanel> {
                   )),
             Expanded(
                 child: Text(
-                    l('انعكاس $_reversal · ${_legs.length} ضلع',
-                        'Reversal $_reversal · ${_legs.length} legs'),
+                    _atrLength == null
+                        ? l('انعكاس $_reversal · ${_legs.length} ضلع',
+                            'Reversal $_reversal · ${_legs.length} legs')
+                        : l('ATR $_atrLength · ${_legs.length} ضلع',
+                            'ATR $_atrLength · ${_legs.length} legs'),
                     key: const Key('preview34-kagi-leg-count'),
                     style: TextStyle(color: p.muted, fontSize: 12))),
           ]),

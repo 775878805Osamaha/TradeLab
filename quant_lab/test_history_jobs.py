@@ -47,6 +47,48 @@ class HistoryJobsTest(unittest.TestCase):
         yield SimpleNamespace(key=key, sha256=PIN, row_count=len(self.rows),
                               iter_rows=lambda **_: iter(self.rows))
 
+    def test_invalid_whole_plan_rejected_before_provider_or_sqlite_access(self):
+        from io import BytesIO
+        from history_engine.binance_archive import verify_binance_archive
+        from history_engine.test_binance_archive import checksum, package, row
+
+        downloaded = []
+        @contextmanager
+        def verified_download(key, *, now, check_cancelled, **_):
+            downloaded.append(key.provenance_id)
+            blob = package(key, (row(c.open_ms, FRAME, unit=1000) for c in self.rows))
+            with verify_binance_archive(key, BytesIO(blob), checksum(key, blob),
+                                        now=now, check_cancelled=check_cancelled) as archive:
+                yield archive
+
+        for invalid, error, pins in (
+                ("2025-01", "duplicate", None),
+                ("not-a-month", "period", None),
+                ("2025-02", "pinned archive SHA", {"2025-02": "invalid-digest"}),
+                ("2025-02", "pinned archive SHA", {"2025-02": 123}),
+        ):
+            with self.subTest(invalid=invalid, pins=pins):
+                statements = []
+                self.store._conn.set_trace_callback(statements.append)
+                try:
+                    with self.assertRaisesRegex(ValueError, error):
+                        sync_binance_archives(self.store, self.key, iter(("2025-01", invalid)),
+                                              pins=pins, downloader=verified_download)
+                finally:
+                    self.store._conn.set_trace_callback(None)
+                self.assertEqual(downloaded, [])
+                self.assertEqual(statements, [])
+                self.assertEqual(tuple(self.store.iter_rows(self.key)), ())
+
+        accepted = sync_binance_archives(self.store, self.key, iter(("2025-01",)),
+                                         downloader=verified_download)
+        self.assertEqual(accepted.newly_verified_rows, 600)
+        self.assertEqual(tuple(downloaded), accepted.published)
+        resumed = sync_binance_archives(self.store, self.key, ("2025-01",),
+                                        downloader=verified_download)
+        self.assertEqual(resumed.resumed, accepted.published)
+        self.assertEqual(len(downloaded), 1)
+
     def test_cancel_rolls_back_partial_then_reverifies_before_resuming(self):
         original = self.store.ingest
         ingested = 0

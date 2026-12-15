@@ -845,6 +845,26 @@ def compile_pine(source):
                 requesting_functions.add(current_function)
             if direct and in_function and not requested_expression and not dynamic_requests:
                 raise expr.token.error("non-dynamic function-local requests are not implemented")
+        if expr.tag in {"call","invoke"}:
+            qualifier, dot, method=expr.value.rpartition(".")
+            name=method if dot else expr.value
+            local_method=any(f.mode=="method" and f.name==name for f in functions)
+            if (name in {"sort","sort_indices"} and
+                    (qualifier=="array" or (dot or expr.tag=="invoke") and not local_method)):
+                field=next((a.args[0] for a in expr.args
+                            if a.tag=="kw" and a.value=="sort_field"),None)
+                pos=2 if qualifier=="array" or expr.tag=="invoke" else 1
+                if field is None and len(expr.args)>pos and all(a.tag!="kw" for a in expr.args[:pos+1]):
+                    field=expr.args[pos]
+                def const_sort_field(expr):
+                    if expr.tag in {"lit","number"}:
+                        return True
+                    if expr.tag=="name":
+                        return (expr.value in visible and strength(expr)==0 and expr.value not in rebound
+                                and (not local and not in_function or expr.value not in may_shadow))
+                    return expr.tag in {"unary","binary","choice"} and all(map(const_sort_field,expr.args))
+                if field is not None and (version!=6 or not const_sort_field(field)):
+                    raise field.token.error("sort_field requires a const selector in Pine v6")
         if expr.tag=="invoke" and expr.value not in (
                 ARRAY_METHODS|MAP_METHODS|MATRIX_METHODS|{d.split(".")[-1] for d in DRAWING_OPERATIONS|TABLE_OPERATIONS|POINT_DRAWING_OPERATIONS|POINT_OPERATIONS}
                 |{f.name for f in functions if f.mode=="method"}):

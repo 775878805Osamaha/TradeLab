@@ -43,7 +43,11 @@ from pine_tabular_collections import (
     construct_map, construct_matrix, dispatch_map, dispatch_matrix, matrix_product_work,
 )
 from pine_drawings import DRAWING_CONSTANTS, DRAWING_OPERATIONS, PineDrawingRef, PineDrawingError, PineDrawingStore
-from pine_collections import PineArray, PineCollectionError, ARRAY_FACTORIES, ARRAY_OPTION_SIGNATURES, construct_array, dispatch_array
+from pine_collections import (
+    PineArray, PineCollectionError, ARRAY_FACTORIES, ARRAY_OPTION_SIGNATURES,
+    ARRAY_ORDER_METHODS, construct_array, dispatch_array,
+)
+from pine_array_udt_order import sort_udt_array
 
 
 
@@ -1256,8 +1260,19 @@ class PineRuntime:
             try:
                 names, required = ARRAY_OPTION_SIGNATURES[method]
                 selected = bind_args(pos, kws, names, required=required)
+                receiver=selected[names[0]]
+                if method in ARRAY_ORDER_METHODS:
+                    schema=self.schema.get(receiver.element_type) if isinstance(receiver,PineArray) else None
+                    if schema is not None:
+                        if self.program.version!=6:
+                            raise PineCollectionError("sorting UDT arrays requires Pine v6")
+                        return dispatch_collection(sort_udt_array,method,receiver,schema,
+                                                  selected.get("order","order.ascending"),
+                                                  selected.get("sort_field",0))
+                    if "sort_field" in selected:
+                        raise PineCollectionError("sort_field requires an array of user-defined objects")
                 rest = tuple(selected[name] for name in names[1:] if name in selected)
-                return dispatch_collection(dispatch_array, method, selected[names[0]], *rest)
+                return dispatch_collection(dispatch_array, method, receiver, *rest)
             except ValueError as err:
                 if isinstance(err,PineError):
                     raise

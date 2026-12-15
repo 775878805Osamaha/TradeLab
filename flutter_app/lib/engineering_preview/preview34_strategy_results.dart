@@ -314,6 +314,11 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
               if (verified != null)
                 _ResultRail(
                   labels: tabs,
+                  compactLabels: [
+                    tr('ملخص', 'Stats'),
+                    tr('الحقوق', 'Equity'),
+                    tr('الصفقات', 'Trades'),
+                  ],
                   selected: _page,
                   keyPrefix: 'strategy-view',
                   onSelected: (index) => setState(() => _page = index),
@@ -403,40 +408,129 @@ class _ResultPagesState extends State<_ResultPages> {
   );
 }
 
+final _railWordBoundary = RegExp(r'\s+');
+
 class _ResultRail extends StatelessWidget {
   const _ResultRail({
     required this.labels,
+    this.compactLabels,
     required this.selected,
     required this.keyPrefix,
     required this.onSelected,
   });
   final List<String> labels;
+  final List<String>? compactLabels;
   final int selected;
   final String keyPrefix;
   final ValueChanged<int> onSelected;
 
   @override
   Widget build(BuildContext context) {
+    assert(labels.isNotEmpty);
+    assert(compactLabels == null || compactLabels!.length == labels.length);
     final p = PreviewPalette.of(context);
+    final direction = Directionality.of(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    final locale = Localizations.maybeLocaleOf(context);
+    final labelStyle = DefaultTextStyle.of(context).style.merge(
+      const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+    );
+
+    int requiredLines(List<String> captions, double room, {int? budget}) {
+      final painter = TextPainter(
+        textDirection: direction, textScaler: scaler, locale: locale, maxLines: budget,
+      );
+      try {
+        var lines = 2;
+        for (final caption in captions) {
+          painter.text = TextSpan(text: caption, style: labelStyle);
+          painter.layout(maxWidth: math.max(1.0, room));
+          if (budget != null && painter.didExceedMaxLines) return budget + 1;
+          lines = math.max(lines, painter.computeLineMetrics().length);
+        }
+        return lines;
+      } finally {
+        painter.dispose();
+      }
+    }
+
+    bool fits(List<String> captions, double room) {
+      if (room <= 0 || requiredLines(captions, room, budget: 2) > 2) {
+        return false;
+      }
+      // Text can split a single long word across two lines without
+      // reporting ellipsis. Prefer the compact caption or another row.
+      final wordPainter = TextPainter(
+        textDirection: direction, textScaler: scaler, locale: locale,
+      );
+      try {
+        for (final caption in captions) {
+          for (final word in caption.split(_railWordBoundary)) {
+            if (word.isEmpty) continue;
+            wordPainter.text = TextSpan(text: word, style: labelStyle);
+            wordPainter.layout();
+            if (wordPainter.width > room) return false;
+          }
+        }
+        return true;
+      } finally {
+        wordPainter.dispose();
+      }
+    }
+
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: p.line)),
       ),
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(8, 0, 8, 4),
-        child: Row(
-          children: [
-            for (var i = 0; i < labels.length; i++)
-              Expanded(
-                child: _ResultControl(
-                  key: ValueKey('$keyPrefix-$i'),
-                  label: labels[i],
-                  selected: selected == i,
-                  labelLines: 2,
-                  onPressed: () => onSelected(i),
-                ),
-              ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            var columns = labels.length;
+            var labelsToShow = labels;
+            var horizontalPadding = 10.0;
+            final fitsFullRow = width / columns >= 44 &&
+                fits(labels, width / columns - 2 * horizontalPadding);
+            if (!fitsFullRow) {
+              horizontalPadding = 4;
+              labelsToShow = compactLabels ?? labels;
+              while (columns > 1 &&
+                  (width / columns < 44 ||
+                      !fits(labelsToShow, width / columns - 2 * horizontalPadding))) {
+                columns--;
+              }
+            }
+            final controlWidth = width / columns;
+            // At extreme text scaling a single column can require another
+            // line. Preserve the whole label rather than clipping it.
+            final lines = fitsFullRow ? 2 :
+                requiredLines(labelsToShow, controlWidth - 2 * horizontalPadding);
+            return Column(
+              children: [
+                for (var first = 0; first < labels.length; first += columns)
+                  Row(
+                    children: [
+                      for (var i = first;
+                          i < math.min(first + columns, labels.length);
+                          i++)
+                        SizedBox(
+                          width: controlWidth,
+                          child: _ResultControl(
+                            key: ValueKey('$keyPrefix-$i'),
+                            label: labels[i],
+                            visibleLabel: labelsToShow[i],
+                            horizontalPadding: horizontalPadding,
+                            selected: selected == i,
+                            labelLines: lines,
+                            onPressed: () => onSelected(i),
+                          ),
+                        ),
+                    ],
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -447,12 +541,16 @@ class _ResultControl extends StatelessWidget {
   const _ResultControl({
     super.key,
     required this.label,
+    this.visibleLabel,
+    this.horizontalPadding = 10,
     this.selected,
     this.labelLines = 1,
     required this.onPressed,
   });
 
   final String label;
+  final String? visibleLabel;
+  final double horizontalPadding;
   final bool? selected;
   final int labelLines;
   final VoidCallback? onPressed;
@@ -460,11 +558,13 @@ class _ResultControl extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PreviewAction(
     label: label,
+    visibleLabel: visibleLabel,
+    horizontalPadding: horizontalPadding,
     showLabel: true,
     labelLines: labelLines,
     labelAlignment: TextAlign.center,
-    flatSelection: labelLines == 2,
-    tabIndicator: labelLines == 2,
+    flatSelection: labelLines > 1,
+    tabIndicator: labelLines > 1,
     selected: selected,
     onPressed: onPressed,
   );
@@ -1189,6 +1289,32 @@ class _ExecutionCostsPaneState extends State<_ExecutionCostsPane> {
   }
 }
 
+/// Receipt-backed candidates, not a fill-to-trade allocation. Reversals may
+/// open a new position and close the old trade in a single opposite-side entry.
+@visibleForTesting
+bool preview34IsTradeFillCandidate(
+  Map<String, Object?> trade,
+  Map<String, Object?> fill,
+) {
+  final entrySide = switch (trade['direction']) {
+    'long' => 'buy',
+    'short' => 'sell',
+    _ => null,
+  };
+  if (entrySide == null) return false;
+  final side = fill['side'];
+  final bar = fill['filled_bar'];
+  final id = fill['order_id'];
+  if (id is! String || id.isEmpty || bar is! int) return false;
+  return (bar == trade['entry_bar'] &&
+          id == trade['entry_id'] &&
+          side == entrySide &&
+          fill['action'] == 'entry') ||
+      (bar == trade['exit_bar'] &&
+          id == trade['exit_id'] &&
+          side == (entrySide == 'buy' ? 'sell' : 'buy'));
+}
+
 class _LedgerPane extends StatefulWidget {
   const _LedgerPane({required this.report, required this.candles});
   final PineStrategyReport report;
@@ -1207,7 +1333,14 @@ class _LedgerPaneState extends State<_LedgerPane> {
   int? _expandedRow;
   int _filter = 0;
   final _orderSearch = TextEditingController();
-  ({int entry, int exit, int page, int filter, int row, bool newest})? _fillTrace;
+  ({
+    Map<String, Object?> trade,
+    int page,
+    int filter,
+    int row,
+    bool newest,
+  })? _fillTrace;
+  bool _allTraceCandles = false;
   int _pageEpoch = 0;
 
   @override
@@ -1219,7 +1352,13 @@ class _LedgerPaneState extends State<_LedgerPane> {
   bool _accepts(Map<String, Object?> row, String query) {
     if (_fillTrace case final trace?) {
       final candle = row['filled_bar'];
-      if (candle != trace.entry && candle != trace.exit) return false;
+      if (candle != trace.trade['entry_bar'] &&
+          candle != trace.trade['exit_bar']) {
+        return false;
+      }
+      if (!_allTraceCandles && !preview34IsTradeFillCandidate(trace.trade, row)) {
+        return false;
+      }
     } else if (query.isNotEmpty) {
       final ids = _closed ? [row['entry_id'], row['exit_id']] : [row['order_id']];
       if (!ids.whereType<String>().any((id) => id.toLowerCase().contains(query))) {
@@ -1260,8 +1399,9 @@ class _LedgerPaneState extends State<_LedgerPane> {
   void _trace(Map<String, Object?> row, int index) {
     FocusScope.of(context).unfocus();
     setState(() {
-      _fillTrace = (entry: row['entry_bar'] as int, exit: row['exit_bar'] as int,
+      _fillTrace = (trade: row,
           page: _page, filter: _filter, row: index, newest: _newestFirst);
+      _allTraceCandles = false;
       _closed = false;
       _filter = _page = 0;
       _expandedRow = null;
@@ -1302,6 +1442,11 @@ class _LedgerPaneState extends State<_LedgerPane> {
         tr('تنفيذات الأوامر', 'Order fills'),
         tr('العمولات', 'Fees'),
       ],
+      compactLabels: [
+        tr('مغلقة', 'Closed'),
+        tr('تنفيذات', 'Fills'),
+        tr('رسوم', 'Fees'),
+      ],
       selected: _showCosts
           ? 2
           : _closed
@@ -1340,20 +1485,57 @@ class _LedgerPaneState extends State<_LedgerPane> {
     final end = math.min(count, start + pageSize);
     return ListView(
       key: ValueKey(('strategy-ledger', _closed, _filter, _newestFirst,
-          _pageEpoch, trace?.row)),
+          _pageEpoch, trace?.row, trace != null && _allTraceCandles)),
       padding: const EdgeInsets.all(16),
       children: [
         _kindRail(context),
         if (trace != null) ...[
-          _Notice(tr(
-            'تنفيذات وقعت على شمعتَي الدخول والخروج للصفقة #${trace.row}. قد تشمل أوامر أخرى.',
-            'Fills on trade #${trace.row} entry/exit candles. Other orders may share those candles.',
-          )),
           _ResultControl(
             key: const ValueKey('strategy-ledger-return'),
             label: tr('العودة إلى الصفقة', 'Back to trade'),
             onPressed: () => _select(true),
           ),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _allTraceCandles
+                  ? tr('التنفيذات المعروضة من الشمعتين: $count',
+                      'Fills shown from both candles: $count')
+                  : tr('التنفيذات المرشحة المعروضة: $count',
+                      'Candidate fills shown: $count'),
+              key: const ValueKey('strategy-ledger-trace-count'),
+            ),
+          ),
+          _ResultRail(
+            labels: [
+              tr('التنفيذات المرشحة', 'Candidate fills'),
+              tr('كل التنفيذات', 'Both candles'),
+            ],
+            compactLabels: [
+              tr('مرشحة', 'Candidates'),
+              tr('الشمعتان', 'Both bars'),
+            ],
+            selected: _allTraceCandles ? 1 : 0,
+            keyPrefix: 'strategy-ledger-trace-scope',
+            onSelected: (scope) {
+              final all = scope == 1;
+              if (_allTraceCandles == all) return;
+              setState(() {
+                _allTraceCandles = all;
+                _page = 0;
+                _expandedRow = null;
+              });
+            },
+          ),
+          _Notice(_allTraceCandles
+              ? tr(
+                  'تنفيذات وقعت على شمعتَي الدخول والخروج للصفقة #${trace.row}. قد تشمل أوامر أخرى.',
+                  'Fills on trade #${trace.row} entry/exit candles. Other orders may share those candles.',
+                )
+              : tr(
+                  'تنفيذات مرشحة للصفقة #${trace.row} بحسب معرّف الأمر والشمعة والجانب. لا يحدد السجل تخصيص كل تنفيذ.',
+                  'Candidate fills for trade #${trace.row} by order ID, candle and side. The ledger does not prove allocation.',
+                )),
         ] else if (rows.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
@@ -1420,7 +1602,12 @@ class _LedgerPaneState extends State<_LedgerPane> {
         if (count == 0) ...[
           const SizedBox(height: 12),
           _Notice(
-            _filter != 0 || query.isNotEmpty || trace != null
+            trace != null && !_allTraceCandles && _filter == 0
+                ? tr(
+                    'لا توجد تنفيذات مرشحة في هذا السجل. يمكن عرض كل تنفيذات الشمعتين.',
+                    'No candidate fills in this ledger. You can inspect all fills on both candles.',
+                  )
+                : _filter != 0 || query.isNotEmpty || trace != null
                 ? tr(
                     'لا توجد نتائج لهذا الفلتر.',
                     'No results match this filter.',
@@ -1529,7 +1716,7 @@ class _LedgerPaneState extends State<_LedgerPane> {
         if (expanded && _closed)
           _ResultControl(
             key: ValueKey(('strategy-ledger-trace', index)),
-            label: tr('تنفيذات على شمعتَي الصفقة', 'Fills on these candles'),
+            label: tr('تتبّع التنفيذات', 'Trace fills'),
             onPressed: () => _trace(row, index),
           ),
         if (expanded)

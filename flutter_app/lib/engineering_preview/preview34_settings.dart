@@ -296,7 +296,9 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
       Preview34CTraderPhase.authorizing => client?.ownerSelfService == true
           ? l('أكمل التحقق من هويتك في المتصفح', 'Verify your identity in the browser')
           : l('بانتظار موافقتك', 'Waiting for consent'),
-      Preview34CTraderPhase.selecting => l('اختر حسابًا', 'Select an account'),
+      Preview34CTraderPhase.selecting => client?.hasPinnedDemoAccount == true
+          ? l('حساب تجريبي واحد مؤهل', 'One eligible demo account')
+          : l('اختر حسابًا', 'Select an account'),
       Preview34CTraderPhase.ready => l('قراءة فقط', 'Read-only'),
       Preview34CTraderPhase.rejected => l(
           'الربط غير متاح',
@@ -357,14 +359,26 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
             client: client,
             challenge: client.ownerChallenge!,
           ),
+        if (client?.hasPinnedDemoAccount == true)
+          PreviewRow(
+            key: const ValueKey('preview34-ctrader-account-eligibility'),
+            title: l('نطاق الجلسة', 'Session eligibility'),
+            subtitle: l(
+              'هذه الجلسة مخصّصة للحساب التجريبي المرتبط فقط. لا يمكن تبديل الحساب داخلها.',
+              'Only the linked demo account is eligible. Switching accounts is unavailable in this session.',
+            ),
+          ),
         if (client != null &&
             (phase == Preview34CTraderPhase.ready ||
                 phase == Preview34CTraderPhase.selecting))
           for (final (index, account) in client.accountOptions.indexed)
             PreviewRow(
               key: ValueKey('preview34-ctrader-account-$index'),
-              title: l('حساب ${index + 1} · •${account.accountSuffix}',
-                  'Account ${index + 1} · •${account.accountSuffix}'),
+              title: client.hasPinnedDemoAccount
+                  ? l('الحساب التجريبي المرتبط · •${account.accountSuffix}',
+                      'Linked demo account · •${account.accountSuffix}')
+                  : l('حساب ${index + 1} · •${account.accountSuffix}',
+                      'Account ${index + 1} · •${account.accountSuffix}'),
               subtitle: [
                 account.live ? l('حقيقي · قراءة فقط', 'Live · Read-only')
                   : l('تجريبي · قراءة فقط', 'Demo · Read-only'),

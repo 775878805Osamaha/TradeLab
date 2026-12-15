@@ -59,3 +59,20 @@ right reads 900–912, then the historical left viewport reads 100–104.
 The optional independent Linux route capture uses BTCUSDT 15m from the
 checksummed Binance Spot 2025-12-01 public archive (80 admitted closed
 bars, no live data or new request). Neither check measures Android speed.
+
+## Causal ATR display profile
+
+The optional Causal ATR mode derives true range from each confirmed
+original candle's high, low and prior close. It seeds and smooths with
+Wilder's method, rounding up to the existing eight-decimal price unit
+at each update. The reversal comparator uses the previous completed
+ATR, not the current candle's wick or any later value. Each contiguous
+source segment needs 2–100 configured bars to warm up; defaults to
+14. Gaps restart ATR and the synthetic leg. It does not project a
+partially formed line, rewrite old signals, or supply prices to a
+strategy. Traditional remains the default fixed-reversal mode.
+
+This is a separately labeled TradeLab implementation of an ATR-derived
+threshold, not evidence that TradingView uses our causal rounding or
+identical historic bar sequence. Settings switches preserve the inspected
+raw close only when still represented by the selected profile.

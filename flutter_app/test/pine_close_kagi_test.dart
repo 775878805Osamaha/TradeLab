@@ -60,6 +60,41 @@ void main() {
         same(rows[12]));
   });
 
+  test('causal Wilder ATR uses earlier raw range and restarts after a gap', () {
+    PineChartCandle raw(int n, double high, double low, double close) {
+      final row = bar(n, close);
+      return PineChartCandle(
+          TradeCandle(close, high, low, close, sourceVolume: 1),
+          row.openUtcMs,
+          row.closeUtcMs);
+    }
+
+    final rows = [
+      raw(0, 101, 99, 100),
+      raw(1, 101, 99, 100),
+      raw(2, 190, 98, 103),
+      raw(3, 104, 97, 98),
+      raw(4, 100, 69, 70),
+      raw(8, 201, 199, 200),
+      raw(9, 201, 199, 200),
+      raw(10, 203, 199, 202),
+    ];
+    final result = PineCloseKagi.fromCausalAtr(rows, rows.length, length: 2);
+    expect(result.tape.events.map((x) => (x.sourceOrdinal, x.tip, x.segment)),
+        [(2, 103.0, 0), (4, 70.0, 0), (7, 202.0, 1)]);
+    expect(result.gaps, 1);
+    for (var end = 0; end <= rows.length; end++) {
+      expect(PineCloseKagi.fromCausalAtr(rows, end, length: 2).tape.events,
+          result.tape.events.where((event) => event.sourceOrdinal < end));
+    }
+    final other = [...rows]..[2] = raw(2, 104, 102, 103);
+    final changed = PineCloseKagi.fromCausalAtr(other, other.length, length: 2);
+    expect(changed.tape.events.first, result.tape.events.first);
+    expect(changed.tape.events[1].sourceOrdinal, 3);
+    expect(() => PineCloseKagi.fromCausalAtr(rows, rows.length, length: 1),
+        throwsFormatException);
+  });
+
   test('independent extrema oracle over 1400 close samples and 4 thresholds',
       () {
     final rng = Random(904);
@@ -210,6 +245,22 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    Future<void> capture(String path) async {
+      final boundary =
+          tester.renderObject<RenderRepaintBoundary>(find.byKey(frameKey));
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final bytes =
+              (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          File(path).writeAsBytesSync(
+              bytes.buffer.asUint8List(bytes.offsetInBytes,bytes.lengthInBytes));
+        } finally {
+          image.dispose();
+        }
+      });
+    }
+
     await tap('preview34-interval');
     await tap('preview34-interval-option-15m');
     expect(seenFrames, ['5m', '15m']);
@@ -232,19 +283,21 @@ void main() {
     expect(read('preview34-kagi-market'), 'Original market close: 84791.92');
     expect(read('preview34-kagi-source-time'), '2025-12-01T18:45:00.000Z');
     if (evidence != null) {
-      final boundary =
-          tester.renderObject<RenderRepaintBoundary>(find.byKey(frameKey));
-      await tester.runAsync(() async {
-        final image = await boundary.toImage(pixelRatio: 1);
-        try {
-          final bytes =
-              (await image.toByteData(format: ui.ImageByteFormat.png))!;
-          File(evidence).writeAsBytesSync(bytes.buffer.asUint8List());
-        } finally {
-          image.dispose();
-        }
-      });
+      await capture(evidence.replaceFirst(RegExp(r'\.png$'), '-Traditional.png'));
     }
+    await tap('preview34-kagi-atr');
+    expect(read('preview34-kagi-leg-count'), 'ATR 14 · 11 legs');
+    final scroll = byKey('preview34-kagi-event-scroll');
+    await tester.tapAt(tester.getTopRight(scroll) + const Offset(-12, 75));
+    await tester.pumpAndSettle();
+    final inspectedUtc = DateTime.parse(read('preview34-kagi-source-time'))
+        .millisecondsSinceEpoch;
+    final sameRawClose =
+        fifteen.singleWhere((bar) => bar.closeUtcMs == inspectedUtc);
+    expect(read('preview34-kagi-market'),
+        'Original market close: ${sameRawClose.candle.close}');
+    expect(seenFrames, ['5m', '15m']);
+    if (evidence != null) await capture(evidence);
     expect(tester.takeException(), isNull);
   }, skip: public5 == null || public15 == null);
 
@@ -405,6 +458,24 @@ void main() {
       });
       File(evidence).writeAsBytesSync(bytes!);
     }
+    final atr = find.byKey(const Key('preview34-kagi-atr'));
+    await t.ensureVisible(atr);
+    await t.tap(atr);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-kagi-atr-scope')), findsOneWidget);
+    await applyReversal('٢');
+    expect(t.widget<Text>(summary).data, contains('ATR 2'));
+    expect(t.widget<Text>(market).data, 'Original market close: 105.0');
+    expect(t.widget<Text>(sourceTime).data, inspectedUtc);
+    await applyReversal('1');
+    expect(find.byKey(const Key('preview34-kagi-invalid')), findsOneWidget);
+    expect(t.widget<Text>(sourceTime).data, inspectedUtc);
+    final traditional = find.byKey(const Key('preview34-kagi-traditional'));
+    await t.ensureVisible(traditional);
+    await t.tap(traditional);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(summary).data, contains('Reversal 4.0'));
+    expect(t.widget<Text>(sourceTime).data, inspectedUtc);
     await t.tap(find.byKey(const Key('preview34-kagi-exit')));
     await t.pumpAndSettle();
     expect(t.element(regular), same(element));
