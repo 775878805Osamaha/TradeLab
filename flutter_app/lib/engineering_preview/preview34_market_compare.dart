@@ -99,6 +99,62 @@ List<PreviewComparePair> preview34ComparePairs(
   return List.unmodifiable(result);
 }
 
+typedef PreviewCompareResearch = ({
+  int firstCloseUtcMs,
+  int lastCloseUtcMs,
+  int returnCount,
+  double mainLogReturn,
+  double peerLogReturn,
+  double mainLastPeriod,
+  double peerLastPeriod,
+  double? correlation,
+});
+
+/// Input is the immutable, matched output of [preview34ComparePairs].
+/// Each sample is log(close[i] / close[i-1]) at the same UTC close.
+PreviewCompareResearch preview34CompareResearch(List<PreviewComparePair> bars) {
+  if (bars.length < 2 || bars.length > _maxBars) {
+    throw const FormatException('Invalid paired research range');
+  }
+  double logReturn(double previous, double current) {
+    final delta = (current - previous) / previous;
+    // Preserve precision for almost-unchanged prices where 1 + delta rounds.
+    if (delta.abs() < 1e-8) return delta - delta * delta / 2;
+    final ratio = current / previous;
+    if (ratio > 0 && ratio.isFinite) return math.log(ratio);
+    return math.log(current) - math.log(previous);
+  }
+
+  var meanX = 0.0, meanY = 0.0, varX = 0.0, varY = 0.0, covariance = 0.0;
+  for (var i = 1; i < bars.length; i++) {
+    final prior = bars[i - 1], next = bars[i];
+    final x = logReturn(prior.main.candle.close, next.main.candle.close);
+    final y = logReturn(prior.peer.candle.close, next.peer.candle.close);
+    final dx = x - meanX, dy = y - meanY;
+    meanX += dx / i;
+    meanY += dy / i;
+    varX += dx * (x - meanX);
+    varY += dy * (y - meanY);
+    covariance += dx * (y - meanY);
+  }
+  final denominator = math.sqrt(varX) * math.sqrt(varY);
+  return (
+    firstCloseUtcMs: bars.first.main.closeUtcMs,
+    lastCloseUtcMs: bars.last.main.closeUtcMs,
+    returnCount: bars.length - 1,
+    mainLogReturn:
+        logReturn(bars.first.main.candle.close, bars.last.main.candle.close),
+    peerLogReturn:
+        logReturn(bars.first.peer.candle.close, bars.last.peer.candle.close),
+    mainLastPeriod: logReturn(
+        bars[bars.length - 2].main.candle.close, bars.last.main.candle.close),
+    peerLastPeriod: logReturn(
+        bars[bars.length - 2].peer.candle.close, bars.last.peer.candle.close),
+    correlation:
+        denominator > 0 ? (covariance / denominator).clamp(-1.0, 1.0) : null,
+  );
+}
+
 class Preview34MarketCompare extends StatefulWidget {
   const Preview34MarketCompare({
     super.key,
@@ -126,6 +182,8 @@ class Preview34MarketCompare extends StatefulWidget {
 class _CompareState extends State<Preview34MarketCompare> {
   List<PreviewComparePair>? _pairs;
   bool _failed = false;
+  bool _showResearch = false;
+  PreviewCompareResearch? _research;
   bool _retired = false;
   int? _selected;
   double _first = 0, _window = 28;
@@ -141,6 +199,8 @@ class _CompareState extends State<Preview34MarketCompare> {
         setState(() {
           _retired = true;
           _pairs = null;
+          _research = null;
+          _showResearch = false;
         });
       }),
     );
@@ -211,9 +271,8 @@ class _CompareState extends State<Preview34MarketCompare> {
     final pairs = _pairs!;
     final selected = pairs[_selected!];
     final bar = peer ? selected.peer : selected.main;
-    final symbol = (peer ? widget.companion : widget.primary.symbol)
-        .split(':')
-        .last;
+    final symbol =
+        (peer ? widget.companion : widget.primary.symbol).split(':').last;
     final viewStart = _first.floor();
     final viewEnd = math.min(pairs.length, (_first + _window).ceil());
     var high = -double.infinity, low = double.infinity;
@@ -339,6 +398,79 @@ class _CompareState extends State<Preview34MarketCompare> {
     );
   }
 
+  Widget _researchPanel(BuildContext context, PreviewCompareResearch data) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    String signed(double value) =>
+        '${value > 0 ? '+' : ''}${(value * 100).toStringAsFixed(3)}%';
+    final colors = PreviewPalette.of(context);
+    Widget value(String key, String label, String result) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: TextStyle(color: colors.muted, fontSize: 12)),
+              const SizedBox(height: 4),
+              Text(result,
+                  key: Key('preview-compare-research-$key'),
+                  textDirection:
+                      key == 'correlation' && data.correlation == null
+                          ? null
+                          : TextDirection.ltr,
+                  style: TextStyle(
+                      color: colors.ink,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600)),
+            ],
+          ),
+        );
+    return ListView(
+      key: const Key('preview-compare-research-panel'),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 16, 18),
+      children: [
+        Text(l('بحث النافذة المشتركة', 'Paired-window research'),
+            style: TextStyle(
+                color: colors.ink, fontSize: 20, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Text(
+            l('جميع الشموع المغلقة المعتمدة، لا النافذة المرئية فقط.',
+                'Full verified closed window, not just the visible portion.'),
+            style: TextStyle(color: colors.muted)),
+        value('sample', l('عينات العائد / الشموع', 'Return samples / candles'),
+            '${data.returnCount} / ${data.returnCount + 1}'),
+        Directionality(
+            textDirection: TextDirection.ltr,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                value('scope', l('أول وآخر إغلاق', 'First and last close'),
+                    '${_date(data.firstCloseUtcMs)}\n${_date(data.lastCloseUtcMs)}'),
+                value(
+                    'main',
+                    '${widget.primary.symbol.split(':').last} · ln(Cₙ/C₀)',
+                    signed(data.mainLogReturn)),
+                value('peer', '${widget.companion.split(':').last} · ln(Cₙ/C₀)',
+                    signed(data.peerLogReturn)),
+              ],
+            )),
+        value(
+            'latest',
+            l('آخر فترة (أعلى ثم أسفل)', 'Latest period (top, then bottom)'),
+            '${signed(data.mainLastPeriod)} / ${signed(data.peerLastPeriod)}'),
+        value(
+            'correlation',
+            l('ارتباط بيرسون للعوائد المتطابقة',
+                'Pearson correlation of matched returns'),
+            data.correlation?.toStringAsFixed(4) ??
+                l('غير معرّف: التباين صفري', 'Undefined: zero variance')),
+        OutlinedButton(
+          key: const Key('preview-compare-research-close'),
+          onPressed: () => setState(() => _showResearch = false),
+          child: Text(l('رجوع إلى المقارنة', 'Back to comparison')),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
@@ -353,6 +485,19 @@ class _CompareState extends State<Preview34MarketCompare> {
             PreviewChromeBar(
               title: l('مقارنة الأسواق', 'Market comparison'),
               actions: [
+                if (pairs != null && !_showResearch)
+                  PreviewAction(
+                    key: const Key('preview-compare-research'),
+                    label: l('بحث النافذة', 'Window research'),
+                    icon: Icons.analytics_outlined,
+                    onPressed: () {
+                      if (_retired || !widget.current()) return;
+                      setState(() {
+                        _research ??= preview34CompareResearch(pairs);
+                        _showResearch = true;
+                      });
+                    },
+                  ),
                 PreviewAction(
                   key: const Key('preview-compare-back'),
                   label: l('رجوع للشارت', 'Back to chart'),
@@ -361,7 +506,9 @@ class _CompareState extends State<Preview34MarketCompare> {
                 ),
               ],
             ),
-            if (pairs == null)
+            if (_showResearch && _research != null)
+              Expanded(child: _researchPanel(context, _research!))
+            else if (pairs == null)
               Expanded(
                 child: Center(
                   child: Padding(
@@ -373,14 +520,14 @@ class _CompareState extends State<Preview34MarketCompare> {
                               'The comparison context ended.',
                             )
                           : _failed
-                          ? l(
-                              'لم تُثبت نافذة مشتركة مكتملة.',
-                              'A complete matching window could not be verified.',
-                            )
-                          : l(
-                              'التحقق من شموع السوقين…',
-                              'Verifying the two market histories…',
-                            ),
+                              ? l(
+                                  'لم تُثبت نافذة مشتركة مكتملة.',
+                                  'A complete matching window could not be verified.',
+                                )
+                              : l(
+                                  'التحقق من شموع السوقين…',
+                                  'Verifying the two market histories…',
+                                ),
                       key: const Key('preview-compare-status'),
                       textAlign: TextAlign.center,
                       style: TextStyle(color: colors.muted),
@@ -510,11 +657,9 @@ class _CompareCandles extends CustomPainter {
       canvas.drawLine(Offset(0, h), Offset(size.width, h), p);
     }
     final half = math.max(.65, size.width / visible * .29);
-    for (
-      var i = first.floor();
-      i < math.min(pairs.length, (first + visible).ceil());
-      i++
-    ) {
+    for (var i = first.floor();
+        i < math.min(pairs.length, (first + visible).ceil());
+        i++) {
       final candle = (peer ? pairs[i].peer : pairs[i].main).candle;
       final axis = x(i);
       p.color = candle.close >= candle.open

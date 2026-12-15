@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -20,7 +21,8 @@ const frame = 300000;
 const quarter = 900000;
 const captureKey = Key('compare-linux-capture');
 
-PineChartCandle _bar(int i, double base, {bool confirmed = true, int period = frame}) {
+PineChartCandle _bar(int i, double base,
+    {bool confirmed = true, int period = frame}) {
   final open = base + i * 2 + (i % 3) * 7;
   final close = open + (i.isOdd ? -5 : 7);
   final candle =
@@ -29,14 +31,16 @@ PineChartCandle _bar(int i, double base, {bool confirmed = true, int period = fr
       confirmed: confirmed);
 }
 
-PreviewFixture _fixture(String id, {int start = 0, int end = 80, int? gap, int period = frame}) =>
+PreviewFixture _fixture(String id,
+        {int start = 0, int end = 80, int? gap, int period = frame}) =>
     PreviewFixture(
         'Synthetic verification fixture',
         'BINANCE:$id',
         (period ~/ 60000).toString(),
         [
           for (int i = start; i < end; i++)
-            if (i != gap) _bar(i, id == 'BTCUSDT' ? 72100 : 3120, period: period),
+            if (i != gap)
+              _bar(i, id == 'BTCUSDT' ? 72100 : 3120, period: period),
         ],
         const [],
         null);
@@ -247,7 +251,9 @@ void main() {
     },
   );
 
-  test('15m scope refuses smaller candles relabeled or with a different close boundary', () {
+  test(
+      '15m scope refuses smaller candles relabeled or with a different close boundary',
+      () {
     final primary = _fixture('BTCUSDT', period: quarter);
     final raw5m = _fixture('ETHUSDT');
     final relabeled = PreviewFixture(
@@ -277,6 +283,72 @@ void main() {
       ),
       hasLength(80),
     );
+  });
+
+  test(
+      'signed endpoint returns and Pearson correlation agree with independent series',
+      () {
+    PreviewCompareResearch run(List<double> btc, List<double> eth) {
+      PineChartCandle bar(double close, int i) => PineChartCandle(
+            TradeCandle(close, close, close, close, sourceVolume: 1),
+            t0 + frame * i,
+            t0 + frame * (i + 1),
+          );
+      PreviewFixture series(String id, List<double> values) => PreviewFixture(
+            '',
+            'BINANCE:$id',
+            '5',
+            [for (var i = 0; i < values.length; i++) bar(values[i], i)],
+            const [],
+            null,
+          );
+      return preview34CompareResearch(preview34ComparePairs(
+        series('BTCUSDT', btc),
+        series('ETHUSDT', eth),
+        t0 + frame * btc.length,
+      ));
+    }
+
+    const main = [1.0, 2.0, 1.0, 4.0, 2.0, 8.0, 4.0, 8.0];
+    final anti = run(main, main.map((close) => 8 / close).toList());
+    expect(anti.mainLogReturn, closeTo(math.log(8), 1e-14));
+    expect(anti.peerLogReturn, closeTo(-math.log(8), 1e-14));
+    expect(anti.correlation, closeTo(-1, 1e-14));
+    expect(anti.returnCount, 7);
+    expect(anti.firstCloseUtcMs, t0 + frame);
+    expect(anti.lastCloseUtcMs, t0 + frame * 8);
+    expect(run(main, main).correlation, closeTo(1, 1e-14));
+    expect(run(main, List.filled(8, 2)).correlation, isNull);
+    expect(run(main, const [1, 2, 4, 8, 16, 32, 64, 128]).correlation, isNull);
+  });
+
+  testWidgets(
+      'paired research stays within admitted window and restores cursor',
+      (t) async {
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    var requests = 0;
+    await mount(t, symbols, (s, scale) async {
+      requests++;
+      return _fixture(s.code);
+    });
+    await openRoute(t);
+    await tap(t, key('preview-compare-previous'));
+    final previous = t.widget<Text>(key('preview-compare-utc')).data;
+    await tap(t, key('preview-compare-research'));
+    expect(key('preview-compare-main-plot'), findsNothing);
+    expect(
+        t.widget<Text>(key('preview-compare-research-sample')).data, '79 / 80');
+    expect(requests, 2);
+    await tap(t, key('preview-compare-research-close'));
+    expect(t.widget<Text>(key('preview-compare-utc')).data, previous);
+    await tap(t, key('preview-compare-research'));
+    symbols.value = tradeSymbols.firstWhere((s) => s.code == 'XAUUSD');
+    t.binding
+        .scheduleFrame(); // Chart applies external market picks post-frame.
+    await t.pumpAndSettle();
+    expect(key('preview-compare-research-panel'), findsNothing);
+    expect(find.text('The comparison context ended.'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   final sourceReceipt = Platform.environment['TRADELAB_COMPARE_PUBLIC_RECEIPT'];
@@ -319,8 +391,8 @@ void main() {
             const [],
             null);
       }
-      final pairs = preview34ComparePairs(
-          combined['BTCUSDT']!, combined['ETHUSDT']!, receipt['endUtcMs'] as int);
+      final pairs = preview34ComparePairs(combined['BTCUSDT']!,
+          combined['ETHUSDT']!, receipt['endUtcMs'] as int);
       expect(pairs, hasLength(80));
       expect(pairs.last.main.candle.close, mainClose);
       expect(pairs.last.peer.candle.close, peerClose);
@@ -342,6 +414,23 @@ void main() {
           contains(peerClose.toString()));
       expect(t.takeException(), isNull);
       await capture(t, useArchive15 ? 'ar-real-public-15m' : 'ar-real-public');
+      if (useArchive15) {
+        await tap(t, key('preview-compare-research'));
+        String? read(String name) =>
+            t.widget<Text>(key('preview-compare-research-$name')).data;
+        expect(read('sample'), '79 / 80');
+        expect(read('scope'), '2025-12-01 00:15 UTC\n2025-12-01 20:00 UTC');
+        expect(read('main'), '-4.480%');
+        expect(read('peer'), '-6.231%');
+        expect(read('latest'), '+0.334% / +0.191%');
+        expect(
+            t
+                .widget<Text>(key('preview-compare-research-latest'))
+                .textDirection,
+            TextDirection.ltr);
+        expect(read('correlation'), '0.9073');
+        await capture(t, 'ar-real-public-15m-research');
+      }
     }, skip: source == null);
   }
 

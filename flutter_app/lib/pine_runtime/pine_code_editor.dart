@@ -643,18 +643,44 @@ class PineSourceController extends TextEditingController {
 }
 
 /// Literal search with nonoverlapping matches in Flutter UTF-16 coordinates.
-List<TextRange> pineLiteralMatches(String source, String query) {
+/// Optional case folding and word boundaries follow Pine's ASCII identifiers.
+/// This is text search (including comments and strings), not symbolic rename.
+List<TextRange> pineLiteralMatches(
+  String source,
+  String query, {
+  bool matchCase = true,
+  bool wholeWord = false,
+}) {
   if (query.isEmpty) return const [];
+  String foldAscii(String value) => value.replaceAllMapped(
+    _pineSearchUppercase,
+    (match) => String.fromCharCode(match[0]!.codeUnitAt(0) + 32),
+  );
+  bool wordAt(int index) =>
+      index >= 0 &&
+      index < source.length &&
+      PineSourceController._name(source.codeUnitAt(index));
+
+  final haystack = matchCase ? source : foldAscii(source);
+  final needle = matchCase ? query : foldAscii(query);
   final matches = <TextRange>[];
   var cursor = 0;
   while (cursor < source.length) {
-    final start = source.indexOf(query, cursor);
+    final start = haystack.indexOf(needle, cursor);
     if (start < 0) break;
-    cursor = start + query.length;
-    matches.add(TextRange(start: start, end: cursor));
+    final end = start + needle.length;
+    if (wholeWord && (wordAt(start - 1) || wordAt(end))) {
+      cursor = start + 1;
+      continue;
+    }
+    matches.add(TextRange(start: start, end: end));
+    cursor = end;
   }
   return matches;
 }
+
+final _pineSearchUppercase = RegExp('[A-Z]');
+enum _PineSearchOption { matchCase, wholeWord }
 
 /// Pine v6 literal content can include leading spaces on each physical line.
 /// Skip all lines in a triple-quoted literal instead of editing its bytes.
@@ -876,6 +902,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
   final _lineFocus = FocusNode();
   bool _searchOpen = false;
   bool _replaceExpanded = false;
+  bool _searchMatchCase = true;
+  bool _searchWholeWord = false;
   bool _lineOpen = false;
   bool _invalidLine = false;
 
@@ -1007,6 +1035,13 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     }
   }
 
+  List<TextRange> _searchMatches() => pineLiteralMatches(
+    widget.controller.text,
+    _find.text,
+    matchCase: _searchMatchCase,
+    wholeWord: _searchWholeWord,
+  );
+
   void _showSearch() => _setSearchOpen(!_searchOpen);
 
   void _setSearchOpen(bool open) {
@@ -1108,9 +1143,10 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     final index = _matchIndex(matches);
     final selected = all ? matches : [matches[index < 0 ? 0 : index]];
     final replacement = _replacement.text;
-    final projected =
-        current.text.length +
-        selected.length * (replacement.length - _find.text.length);
+    final projected = selected.fold<int>(
+      current.text.length,
+      (length, match) => length + replacement.length - (match.end - match.start),
+    );
     if (projected > PineSourceController.maxSourceLength) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('الاستبدال يتجاوز حد طول السكربت.')),
@@ -1212,7 +1248,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
             : const <String>[];
         final gutterWidth = math.max(38.0, scaler.scale(13) * 4.2);
         final matches = _searchOpen
-            ? pineLiteralMatches(widget.controller.text, _find.text)
+            ? _searchMatches()
             : const <TextRange>[];
         final matchIndex = _matchIndex(matches);
         final bracket = widget.controller.matchingBracket();
@@ -1414,10 +1450,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                 // source: a second IME Search advances again.
                                 onEditingComplete: _find.clearComposing,
                                 onSubmitted: (_) => _moveMatch(
-                                  pineLiteralMatches(
-                                    widget.controller.text,
-                                    _find.text,
-                                  ),
+                                  _searchMatches(),
                                   1,
                                   measured.height,
                                   style,
@@ -1458,6 +1491,41 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                       scaler,
                                       focusCode: false,
                                     ),
+                            ),
+                            PopupMenuButton<_PineSearchOption>(
+                              key: const ValueKey('pine-search-options'),
+                              tooltip: l('خيارات البحث', 'Search options'),
+                              icon: Icon(
+                                Icons.tune,
+                                size: 19,
+                                color: !_searchMatchCase || _searchWholeWord
+                                    ? Theme.of(context).colorScheme.primary
+                                    : null,
+                              ),
+                              onSelected: (option) => setState(() {
+                                switch (option) {
+                                  case _PineSearchOption.matchCase:
+                                    _searchMatchCase = !_searchMatchCase;
+                                  case _PineSearchOption.wholeWord:
+                                    _searchWholeWord = !_searchWholeWord;
+                                }
+                              }),
+                              itemBuilder: (_) => [
+                                CheckedPopupMenuItem(
+                                  key: const ValueKey('pine-match-ascii-case'),
+                                  value: _PineSearchOption.matchCase,
+                                  checked: _searchMatchCase,
+                                  child: Text(l('مطابقة حالة الأحرف اللاتينية',
+                                      'Match ASCII case')),
+                                ),
+                                CheckedPopupMenuItem(
+                                  key: const ValueKey('pine-whole-word'),
+                                  value: _PineSearchOption.wholeWord,
+                                  checked: _searchWholeWord,
+                                  child: Text(l('كلمة كاملة وفق حدود Pine',
+                                      'Whole word (Pine boundaries)')),
+                                ),
+                              ],
                             ),
                             if (compactKeyboard && widget.enabled)
                               PreviewAction(

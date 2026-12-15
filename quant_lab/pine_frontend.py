@@ -80,7 +80,7 @@ REMOTE_NAMES = {"request.security","request.security_lower_tf"}
 # trailing options are handled by the same existing positional kernels.
 TA_NAMED_SIGNATURES = {
     **{f"ta.{name}": (("source","length"),2)
-       for name in ("rising","falling","sma","ema","rma","rsi","wma","cci")},
+       for name in ("rising","falling","sma","ema","rma","rsi","wma","cci","mfi","vwma")},
     **{f"ta.{name}": (("source1", "source2"), 2)
        for name in ("cross", "crossover", "crossunder")},
     "ta.barssince": (("condition",), 1),
@@ -129,9 +129,10 @@ VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
 NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_OPTIONS)), "plot": (1, 10), "log.info": (1, 1),
           "timestamp": (1, 1), "ticker.standard":(1,1), "ticker.heikinashi":(1,1), "max_bars_back":(2,2), "math.floor": (1,1), "math.sum": (2,2), "math.ceil": (1,1), "time": (0,3), "time_close": (0,3), "alert": (1, 2), "alertcondition": (1, 3), "na": (1, 1), "fixnan": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
           "math.min": (2, 64), "math.max": (2, 64), "math.sign": (1, 1), "math.round_to_mintick": (1,1), "math.todegrees": (1,1), "math.toradians": (1,1), **{name: (arity, arity) for name, (_, arity) in SCALAR_FLOAT_MATH.items()}}
+VOLUME_SERIES = frozenset({"ta.obv", "ta.pvt"})
 BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar_index",
             "barstate.isfirst", "barstate.isnew", "barstate.isconfirmed",
-            "barstate.ishistory", "barstate.isrealtime"} | PRICE_AVERAGE_FIELDS
+            "barstate.ishistory", "barstate.isrealtime"} | PRICE_AVERAGE_FIELDS | VOLUME_SERIES
 
 BUILTINS = BUILTINS | set(MATH_CONSTANTS) | set(VISUAL_CONSTANTS) | {"barstate.islast","barstate.islastconfirmedhistory","chart.right_visible_bar_time"} | STRATEGY_VALUES | set(STRATEGY_CONSTANTS) | set(TABLE_POINT_CONSTANTS) | set(COLOR_CONSTANTS) | set(MODE_CONSTANTS) | set(ALERT_FREQUENCIES) | {"ta.tr","format.mintick"} | set(DRAWING_CONSTANTS) | {
     "line.all","box.all","label.all",
@@ -890,7 +891,7 @@ def compile_pine(source):
                 raise expr.token.error("non-dynamic requests require top-level simple symbol/timeframe")
             items=selection.args if selection.tag=="tuple" else (selection,)
             # Reuse general expression analysis, without inheriting chart-local values.
-            remote_visible=set(REMOTE_FIELDS)|set(COLOR_CONSTANTS)|set(MATH_CONSTANTS)|{"ta.tr","syminfo.tickerid",
+            remote_visible=set(REMOTE_FIELDS)|VOLUME_SERIES|set(COLOR_CONSTANTS)|set(MATH_CONSTANTS)|{"ta.tr","syminfo.tickerid",
                             "syminfo.ticker","syminfo.prefix","timeframe.period",
                             "barstate.isfirst","barstate.isnew","barstate.isconfirmed","barstate.ishistory"}
             remote_visible.difference_update(current_function_parameters)

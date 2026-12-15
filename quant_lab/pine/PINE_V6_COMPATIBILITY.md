@@ -57,3 +57,21 @@ References: [TradingView example using integer time and float price](https://www
 ### Matrix fill and reverse
 
 Local Pine v5/v6 execution now accepts function/method matrix fill over an existing rectangular ID (whole matrix or positional half-open row/column bounds), and row-major reversal without reshaping. A UDT initializer keeps its original reference ID in each selected cell. Intrabar rollback journals the old storage before either operation. Tests exercise malformed ranges, typed slots, persistent aliases and a v5/v6 compiled script. This is bounded local coverage, not certification of every matrix overload, named argument, or real-time Pine program. [TradingView matrix reference](https://www.tradingview.com/pine-script-docs/language/matrices/).
+
+### Stateful volume series (v5 and v6)
+
+- `ta.obv` and `ta.pvt` read the cumulative series in the active chart or
+  admitted request-feed context. Both advance once per committed candle,
+  independently of branches and user-function call sites. Provisional updates
+  start from the prior committed value. Replay checkpoint retention uses the
+  existing bounded cumulative state codec; there is no new history cap.
+- The [TradingView OBV](https://www.tradingview.com/support/solutions/43000502593-on-balance-volume-obv/)
+  and [PVT](https://www.tradingview.com/support/solutions/43000502345-price-volume-trend-pvt/)
+  contributions are used. The first unobserved contribution and a prior-zero
+  PVT denominator produce `na`; a prior-zero bar does not reset the accumulated
+  balance. TradingView-native initial seed equivalence is not established.
+- Added named `source, length` for `ta.mfi` and `ta.vwma` without changing
+  their numeric kernels. Independent finite-history, provisional update,
+  UDT-field shadowing, rewind, and prior-confirmed HTF fixtures are in
+  `quant_lab/test_pine_volume_series.py`. The HTF fixture explicitly uses
+  `(ta.obv + 0)[1]` and does not certify unoffset or every remote context.

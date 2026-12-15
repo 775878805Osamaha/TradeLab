@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 import math
 import operator
 
-from pine_frontend import (MODE_CONSTANTS, REMOTE_FIELDS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS, STRATEGY_GETTER_TYPES,
+from pine_frontend import (MODE_CONSTANTS, VOLUME_SERIES, REMOTE_FIELDS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS, STRATEGY_GETTER_TYPES,
                            STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, TA_NAMED_SIGNATURES,
                            INPUT_FORM_NAMES, INPUT_SOURCE_FIELDS, input_form_arguments, PineError, compile_pine)
 from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS,
@@ -493,8 +493,13 @@ class PineRuntime:
         self.count = 0
         self._depth = {}
         price_inputs = set()
+        volume_inputs = set()
 
         def collect(e):
+            series = e.value[0] if e.tag == "history" else (
+                e.value if e.tag in {"name", "dynamic_history"} else None)
+            if series in VOLUME_SERIES:
+                volume_inputs.add(series)
             if e.tag == "name" and e.value in PRICE_AVERAGE_FIELDS:
                 price_inputs.add(e.value)
             if e.tag=="call" and e.value=="max_bars_back":
@@ -526,6 +531,7 @@ class PineRuntime:
             # Each traversal callback is self-recursive; collect also holds
             # the runtime. Construction must not leave this ownership cycle.
             scan = collect = None
+        self._volume_inputs = tuple(sorted(volume_inputs))
         self._price_inputs = tuple(sorted(price_inputs))
 
     def step(self, bar, *, mode="historical", confirmed=True, dataset_last=None, last_confirmed_history=None,
@@ -669,6 +675,22 @@ class PineRuntime:
                 raise t.error(str(err)) from err
             ta_updates[site]=call
             return out
+
+        for name in self._volume_inputs:
+            old = self.ta.get((name,))
+            call = snapshot_ta(old) if old is not None else SeriesCall("cum")
+            prior = self._prior_chart_close
+            value = None
+            if prior is not None:
+                if name == "ta.obv":
+                    value = ((bar.close > prior) - (bar.close < prior)) * float(bar.volume)
+                elif prior != 0:
+                    value = ((bar.close - prior) / prior) * bar.volume
+            try:
+                current[name] = call.update(value)
+            except (ValueError, OverflowError) as err:
+                raise PineError(str(err)) from err
+            ta_updates[(name,)] = call
 
         def observe_binding(name):
             key=local_keys.get(name)
@@ -1361,6 +1383,8 @@ class PineRuntime:
                     return current["ta.tr"] if "ta.tr" in current else chart_true_range()
                 if bound is not MISSING:
                     return bound
+                if name in VOLUME_SERIES and "ta" in current:
+                    return field_value(name,t)
                 value = current_value(name, MISSING)
                 if value is not MISSING:
                     return value
@@ -1447,6 +1471,8 @@ class PineRuntime:
                     name, offset = e.value, evaluate(e.args[0])
                     if type(offset) is not int or not 0 <= offset <= 5000:
                         raise t.error("history offset must be an int in [0, 5000]")
+                if name in VOLUME_SERIES and "ta" in current:
+                    raise t.error("history of a shadowed volume-series member is not supported")
                 if name in MATH_CONSTANTS:
                     return MATH_CONSTANTS[name] if offset <= self.count else None
                 constants=palette if name in palette else MODE_CONSTANTS if name in MODE_CONSTANTS else DRAWING_CONSTANTS
@@ -2046,6 +2072,8 @@ class PineRuntime:
                     "time":"int","time_close":"int","bar_index":"int",
                     **dict.fromkeys(PRICE_AVERAGE_FIELDS, "float")} if requested else {}
             if e.tag=="name":
+                if e.value in VOLUME_SERIES and (requested or "ta" not in current):
+                    return "float"
                 if e.value in palette:
                     return "color"
                 if e.value in MATH_CONSTANTS:
@@ -2079,7 +2107,8 @@ class PineRuntime:
                     return "float"
             if e.tag in {"history","dynamic_history"}:
                 key=e.value[0] if e.tag=="history" else e.value
-                return fields.get(key) or types.get(key) or infer(current.get(key))
+                return (fields.get(key) or ("float" if key in VOLUME_SERIES else None)
+                        or types.get(key) or infer(current.get(key)))
             if e.tag=="expr_history":
                 return inferred_expression(e.args[0],requested)
             if e.tag=="binary":

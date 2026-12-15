@@ -60,3 +60,23 @@ Both panes displayed the same 80 closed opens within 2025-12-01 00:00–20:00 UT
 The optional `TRADELAB_COMPARE_PUBLIC_15M_RECEIPT` widget fixture feeds those
 same data through the actual chart selector and comparison route on Linux.
 It does not exercise live HTTP transport, timing, or Android presentation.
+
+## Paired-window research
+
+From an admitted comparison, **Window research** computes historical
+statistics from the entire matched, closed window already held on-device.
+It does not fetch, place an order, change the accounts, or change the chart
+cursor. It reports aligned sample count (N closes produce N−1 return pairs),
+first and last close UTC, signed cumulative and final-period log returns,
+and Pearson correlation calculated on matched one-period log returns rather
+than price levels. Log returns are displayed on a percentage scale (100 ×
+ln(close / previous close)); these are not arithmetic returns. Correlation is
+undefined when either sample stream has zero variance. Retiring the market
+context discards the results. This is an on-device historical research
+slice, not a forecast, sizing tool, or integration with VectorBT.
+
+For the fixed verified 15m archive above, an independent Python
+`statistics.correlation` calculation gave 79 return pairs, log returns
+−4.479763884% and −6.230584230%, and Pearson r = 0.9072622766. The Arabic
+Flutter/Linux research panel verifies the same values to its displayed
+precision at 320 logical pixels.

@@ -208,6 +208,19 @@ void main() {
     expect(pineLiteralMatches('source', ''), isEmpty);
   });
 
+  test('Pine word boundaries and optional ASCII case preserve source indices', () {
+    const input = '😀 CLOSE close[1] preclose close_2 close2 ta.close İX';
+    final matches = pineLiteralMatches(
+      input, 'close', matchCase: false, wholeWord: true,
+    );
+    expect(matches.map((m) => input.substring(m.start, m.end)),
+      ['CLOSE', 'close', 'close']);
+    expect(matches.first, const TextRange(start: 3, end: 8));
+    expect(pineLiteralMatches('İX ıx', 'ix', matchCase: false), isEmpty);
+    expect(pineLiteralMatches('x.x.x', 'x.x', wholeWord: true),
+      [const TextRange(start: 0, end: 3)]);
+  });
+
   test('typing carries indentation and pairs code brackets only', () {
     const format = PineTypingFormatter();
     expect(
@@ -353,4 +366,42 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     source.dispose();
   });
+  testWidgets('compact search options govern navigation and one undoable replace', (
+    tester,
+  ) async {
+    final source = PineSourceController(text: 'CLOSE close close_2 disclose');
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: Align(
+        alignment: Alignment.topCenter,
+        child: SizedBox(width: 320, height: 500,
+          child: PineCodeEditor(controller: source)),
+      )),
+    ));
+    await tester.tap(find.byKey(const ValueKey('pine-code-field')));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.byTooltip('بحث واستبدال'));
+    await tester.pump();
+    await tester.enterText(find.byKey(const ValueKey('pine-find')), 'close');
+    final opts = find.byKey(const ValueKey('pine-search-options'));
+    for (final key in ['pine-match-ascii-case', 'pine-whole-word']) {
+      await tester.tap(opts);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(ValueKey(key)));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.byTooltip('التالي'));
+    await tester.pump();
+    expect(source.selection, const TextSelection(baseOffset: 0, extentOffset: 5));
+    await tester.enterText(find.byKey(const ValueKey('pine-replacement')), 'high');
+    await tester.tap(find.text('الكل'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(source.text, 'high high close_2 disclose');
+    await tester.tap(find.byTooltip('تراجع'));
+    await tester.pump();
+    expect(source.text, 'CLOSE close close_2 disclose');
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    source.dispose();
+  });
+
 }
