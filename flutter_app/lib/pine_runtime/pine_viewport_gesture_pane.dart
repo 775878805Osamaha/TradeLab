@@ -286,7 +286,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     );
     if (!mounted || value == null || widget.seriesIdentity != identity ||
         !widget.drawingWitness || widget.witnessStyle?.editDrawings != true ||
-        _drawingEditStart != null || value.sameAnchorsAndStyle(observed)) return;
+        _drawingEditStart != null || value.sameAnchorsAndStyle(observed) ||
+        (observed.plotTextAnchor != null && !_drawingRevealed(observed))) return;
     final index = _selectedDrawing;
     if (index == null || index >= _drawings.length ||
         !identical(_drawings[index], observed)) return;
@@ -295,7 +296,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     setState(() {
       _endGesture();
       _recordDrawingChange();
-      _drawings = [..._drawings]..[index] = value;
+      _drawings = [..._drawings]..[index] = _fencePlotTextUpdate(value);
     });
   }
 
@@ -342,7 +343,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   String _annotationPlacementInstruction() => _pending == null
-      ? _drawingKind == PineWitnessDrawingKind.chartText
+      ? _drawingKind == PineWitnessDrawingKind.anchoredText
+          ? previewLabel(context, 'حدّد موضعًا ثابتًا على الشاشة', 'Place text at a fixed point on screen')
+          : _drawingKind == PineWitnessDrawingKind.chartText
           ? previewLabel(context, 'حدّد موضع النص', 'Place text')
           : previewLabel(context, 'حدّد نقطة الإشارة', 'Place annotation point')
       : _drawingKind == PineWitnessDrawingKind.signpost
@@ -366,7 +369,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       bool fresh() => mounted && widget.seriesIdentity == series &&
           scope == _drawingObjectScopes && _drawing && _appInteractive &&
-          _drawingKind == pending.kind && _pending == pending.first &&
+          _drawingKind == pending.kind && _pending == pending._first &&
           widget.drawingWitness && widget.witnessStyle?.editDrawings == true &&
           _drawings.length < 64 && _drawingRevealed(pending);
       try {
@@ -398,7 +401,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (index == null || !identical(_drawings[index], drawing)) return;
     setState(() {
       _recordDrawingChange();
-      _drawings = [..._drawings]..[index] = drawing.copyWith(note: text);
+      _drawings = [..._drawings]..[index] =
+          _fencePlotTextUpdate(drawing.copyWith(note: text));
     });
   }
 
@@ -1255,6 +1259,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
   void _tap(Offset point, Size plot, ChartPriceScale scale) {
     if (_placingAnnotation || !point.isFinite || !(Offset.zero & plot).contains(point)) return;
+    if (_drawingKind == PineWitnessDrawingKind.anchoredText) {
+      if (_axisTimes.isEmpty) return;
+      final anchor = PinePlotTextAnchor.pick(point, plot, _axisTimes.last);
+      if (anchor == null) return;
+      _completeAnnotation(PineWitnessTrend(null, null,
+          kind: _drawingKind, fill: PineWitnessFill.none, plotTextAnchor: anchor));
+      return;
+    }
     final next = PineWitnessTrend.pick(
       point,
       _axisTimes,
@@ -1517,6 +1529,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (index == null || handle == null || origin == null) return;
     final endpoint = handle.index;
     final old = _drawings[index];
+    if (old.kind == PineWitnessDrawingKind.anchoredText) {
+      _movePlotText(index, old, PineWitnessTrend.draggedHandle(
+          handle.position, origin, focal), plot);
+      return;
+    }
     final horizontal = old.kind == PineWitnessDrawingKind.horizontal;
     // Preserve the grab offset. Touching the edge of a handle must not jump
     // the drawing to the pointer before the pointer has actually moved.
@@ -1567,6 +1584,25 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     });
   }
 
+  PineWitnessTrend _fencePlotTextUpdate(PineWitnessTrend drawing) {
+    final current = drawing.plotTextAnchor;
+    return current == null || _axisTimes.isEmpty ? drawing :
+        drawing.copyWith(plotTextAnchor: current.availableFrom(_axisTimes.last));
+  }
+
+  void _movePlotText(int index, PineWitnessTrend start, Offset target, Size plot) {
+    if (_axisTimes.isEmpty || !target.isFinite || plot.isEmpty) return;
+    final old = _drawings[index];
+    final anchor = PinePlotTextAnchor.pick(
+        Offset(target.dx.clamp(0.0, plot.width), target.dy.clamp(0.0, plot.height)),
+        plot, math.max(start.plotTextAnchor!.availableFromUtcMs, _axisTimes.last));
+    if (anchor == null || old.plotTextAnchor?.fraction == anchor.fraction) return;
+    setState(() {
+      _drawingEditStart ??= _drawings;
+      _drawings = [..._drawings]..[index] = start.copyWith(plotTextAnchor: anchor);
+    });
+  }
+
   void _translateDrawing(Offset point, Size plot, ChartPriceScale scale) {
     final index = _selectedDrawing;
     final start = _translationStart;
@@ -1575,6 +1611,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         start == null ||
         origin == null ||
         !(Offset.zero & plot).contains(point)) return;
+    if (start.kind == PineWitnessDrawingKind.anchoredText) {
+      _movePlotText(index, start, start.plotTextAnchor!.project(plot) + point - origin, plot);
+      return;
+    }
     final a = _viewport.indexAt(
         x: origin.dx, plotWidth: plot.width, candleCount: _axisTimes.length);
     final b = _viewport.indexAt(
@@ -1695,6 +1735,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   bool _drawingRevealed(PineWitnessTrend drawing) {
+    if (drawing.kind == PineWitnessDrawingKind.anchoredText) {
+      return drawing.plotTextAnchor?.revealed(_axisTimes) ?? false;
+    }
     bool contains(PineWitnessAnchor p) =>
         PineWitnessTrend._indexOfTime(_axisTimes, p.openUtcMs) != null;
     final third = drawing.channelAnchor;
@@ -1835,7 +1878,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             if (action == _DrawingObjectAction.duplicate) {
               // Copy the exact coordinates; never invent a timestamp/price or
               // advance Replay to offset the copy. The new row is independent.
-              _drawings = [..._drawings, drawing.copyWith()];
+              _drawings = [..._drawings, _fencePlotTextUpdate(drawing.copyWith())];
               return;
             }
             if (action == _DrawingObjectAction.delete) {
@@ -1845,7 +1888,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               }
             } else {
               _drawings = [..._drawings]..[index] =
-                  drawing.copyWith(hidden: !drawing.hidden);
+                  _fencePlotTextUpdate(drawing.copyWith(hidden: !drawing.hidden));
             }
             if (selected == index) _selectedDrawing = null;
           });
@@ -1946,6 +1989,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             (PineWitnessDrawingKind.doubleCurve, 'منحنى مزدوج', 'Double curve'),
             (PineWitnessDrawingKind.polyline, 'خط متعدد النقاط', 'Polyline'),
             (PineWitnessDrawingKind.chartText, 'نص على الشارت', 'Chart text'),
+            (PineWitnessDrawingKind.anchoredText, 'نص ثابت على الشاشة', 'Anchored text'),
             (PineWitnessDrawingKind.signpost, 'لافتة عمودية', 'Signpost'),
             (PineWitnessDrawingKind.priceNote, 'ملاحظة سعرية', 'Price note'),
             (PineWitnessDrawingKind.callout, 'شرح بإشارة', 'Callout'),
@@ -2324,6 +2368,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.crossLine => Icons.add,
                           PineWitnessDrawingKind.horizontalRay =>
                             Icons.arrow_right_alt,
+                          PineWitnessDrawingKind.anchoredText => Icons.pin_drop_outlined,
                           PineWitnessDrawingKind.chartText => Icons.text_fields,
                           PineWitnessDrawingKind.signpost => Icons.signpost_outlined,
                           PineWitnessDrawingKind.priceNote || PineWitnessDrawingKind.callout => Icons.comment_outlined,
@@ -3992,14 +4037,15 @@ enum PineWitnessDrawingKind {
   curve,
   doubleCurve,
   chartText,
-  signpost;
+  signpost,
+  anchoredText;
 
   bool get isCurved => this == curve || this == doubleCurve;
   bool get hasEndpointArrows => this == path || isCurved;
 
   bool get isChain => this == path || this == polyline;
 
-  bool get requiresAnnotationText => this == callout || this == chartText || this == signpost;
+  bool get requiresAnnotationText => this == callout || this == chartText || this == signpost || this == anchoredText;
 
   bool get hasPriceText => this == priceNote || this == priceLabel;
 
@@ -4030,7 +4076,7 @@ enum PineWitnessDrawingKind {
 
   bool get singleAnchor =>
       this == horizontal || this == vertical || this == horizontalRay ||
-      this == crossLine || this == anchoredVwap || this == priceLabel || this == pin || this == chartText;
+      this == crossLine || this == anchoredVwap || this == priceLabel || this == pin || this == chartText || this == anchoredText;
 
   bool get usesProjectedStroke =>
       this == ray || this == extendedLine || this == crossLine;
@@ -4181,8 +4227,9 @@ class _FibLevelEditorState extends State<_FibLevelEditor> {
 
 final class PineWitnessTrend {
   const PineWitnessTrend(
-    this.first,
-    this.last, {
+    this._first,
+    this._last, {
+    this.plotTextAnchor,
     this.kind = PineWitnessDrawingKind.trend,
     this.strokeWidth = 2,
     this.levelMask = 127,
@@ -4212,12 +4259,20 @@ final class PineWitnessTrend {
     this.fibPrices = true,
     int? gannMask,
     this.anchoredVwapSource = PineAnchoredVwapSource.hlc3,
-  }) : _gannMask = gannMask, _pathArrows = pathArrows,
+  }) : assert(kind == PineWitnessDrawingKind.anchoredText
+          ? _first == null && _last == null && plotTextAnchor != null
+          : _first != null && _last != null && plotTextAnchor == null),
+       _gannMask = gannMask, _pathArrows = pathArrows,
        levels = levels ?? (kind == PineWitnessDrawingKind.fibTimeZone
         ? PineWitnessFibLevels.timeZone : kind == PineWitnessDrawingKind.trendFibTime
         ? PineWitnessFibLevels.trendTime : kind == PineWitnessDrawingKind.fibExtension
         ? PineWitnessFibLevels.extension : PineWitnessFibLevels.standard);
-  final PineWitnessAnchor first, last;
+  final PineWitnessAnchor? _first, _last;
+  // Existing market geometry uses non-null market endpoints. Screen text
+  // branches before that machinery and deliberately has no market endpoints.
+  PineWitnessAnchor get first => _first!;
+  PineWitnessAnchor get last => _last!;
+  final PinePlotTextAnchor? plotTextAnchor;
   final PineWitnessDrawingKind kind;
   final double strokeWidth;
   final int levelMask, palette;
@@ -4272,8 +4327,10 @@ final class PineWitnessTrend {
   bool hasLevel(int index) => levelMask & (1 << index) != 0;
 
   bool sameAnchorsAndStyle(PineWitnessTrend other) =>
-      first == other.first &&
-      last == other.last &&
+      _first == other._first &&
+      _last == other._last &&
+      plotTextAnchor?.fraction == other.plotTextAnchor?.fraction &&
+      plotTextAnchor?.availableFromUtcMs == other.plotTextAnchor?.availableFromUtcMs &&
       channelAnchor == other.channelAnchor &&
       fourthAnchor == other.fourthAnchor && fifthAnchor == other.fifthAnchor &&
       patternLabelsVisible == other.patternLabelsVisible &&
@@ -4300,6 +4357,7 @@ final class PineWitnessTrend {
   PineWitnessTrend copyWith({
     PineWitnessAnchor? first,
     PineWitnessAnchor? last,
+    PinePlotTextAnchor? plotTextAnchor,
     double? strokeWidth,
     int? levelMask,
     PineWitnessFibLevels? levels,
@@ -4330,8 +4388,9 @@ final class PineWitnessTrend {
     int? pathArrows,
   }) =>
       PineWitnessTrend(
-        first ?? this.first,
-        last ?? this.last,
+        first ?? _first,
+        last ?? _last,
+        plotTextAnchor: plotTextAnchor ?? this.plotTextAnchor,
         kind: kind,
         strokeWidth: strokeWidth ?? this.strokeWidth,
         levelMask: levelMask ?? this.levelMask,
@@ -4369,6 +4428,7 @@ final class PineWitnessTrend {
   ) =>
       switch (kind) {
         PineWitnessDrawingKind.horizontal => true,
+        PineWitnessDrawingKind.anchoredText => false,
         PineWitnessDrawingKind.longPosition => first.price > last.price,
         PineWitnessDrawingKind.shortPosition => first.price < last.price,
         PineWitnessDrawingKind.vertical ||
@@ -4527,7 +4587,8 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.crossLine ||
         PineWitnessDrawingKind.anchoredVwap ||
         PineWitnessDrawingKind.priceLabel ||
-        PineWitnessDrawingKind.pin => [a],
+        PineWitnessDrawingKind.pin ||
+        PineWitnessDrawingKind.anchoredText => [a],
         _ => [a, b, if (parallel != null) parallel],
       };
 
@@ -4985,6 +5046,13 @@ final class PineWitnessDrawingProjection {
     PineRegressionTrendFit? fit,
     PineAnchoredVwapFit? anchoredFit,
   }) {
+    if (drawing.kind == PineWitnessDrawingKind.anchoredText) {
+      final anchor = drawing.plotTextAnchor;
+      if (anchor == null || !anchor.revealed(times) || plot.isEmpty || !plot.isFinite) return null;
+      final at = anchor.project(plot);
+      return PineWitnessDrawingProjection._(at, at, null,
+          annotation: PinePriceAnnotationGeometry(at, at, Offset.zero & plot, hasLeader: false));
+    }
     if (drawing.kind == PineWitnessDrawingKind.anchoredVwap) {
       final model = anchoredFit ?? (rawCandles == null ? null :
           PineAnchoredVwapFit.compute(drawing, times, rawCandles));

@@ -32,6 +32,8 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
   double _pixels = 0;
   late CausalMarketEventTape<BinanceRangeTrade, BinanceTradeRangeBar> _model;
   MarketEventAddress? _selected;
+  ({int ordinal, int utcMs, int id, int close})? _inspected;
+  int _generation = 0;
   List<BinanceTradeRangeBar> _bars = const [];
 
   @override
@@ -41,6 +43,19 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
     _project(100);
     _scroll.addListener(_scrollChanged);
     _input.text = '$_ticks';
+  }
+
+  @override
+  void didUpdateWidget(covariant Preview34BinanceTradeChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.snapshot, widget.snapshot) ||
+        oldWidget.kind != widget.kind) {
+      _selected = null;
+      _inspected = null;
+      _bars = const [];
+      _model = widget.snapshot.project(1, revealedSourceCount: 0);
+      _project(_ticks);
+    }
   }
 
   void _scrollChanged() {
@@ -66,12 +81,29 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
       _model = model;
       _offset = first;
       _bars = model.events.sublist(first);
-      _selected = model.addressAt(model.events.length - 1,
-          revealedSourceCount: model.source.length);
+      _generation++;
+      final pin = _inspected;
+      var show = -1;
+      if (pin == null) {
+        show = model.events.length - 1;
+      } else if (pin.ordinal < model.source.length) {
+        final trade = model.source[pin.ordinal];
+        if (trade.id == pin.id && trade.utcMs == pin.utcMs) {
+          for (var i = model.events.length - 1; i >= first; i--) {
+            final bar = model.events[i];
+            if (bar.sourceOrdinal < pin.ordinal) break;
+            if (bar.sourceOrdinal != pin.ordinal) continue;
+            if (show < 0 || bar.close == pin.close) show = i;
+            if (bar.close == pin.close) break;
+          }
+        }
+      }
+      _selected =
+          model.addressAt(show, revealedSourceCount: model.source.length);
       _invalid = false;
       _capacity = false;
       _ticks = n;
-      if (_scroll.hasClients) _scroll.jumpTo(0);
+      if (_selected != null) _center(show - first);
     } on RenkoCapacityException {
       _invalid = false;
       _capacity = true;
@@ -81,15 +113,24 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
     }
   }
 
+  void _center(int selectedIndex) {
+    final zoom = _zoom, generation = _generation;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !_scroll.hasClients ||
+          _zoom != zoom ||
+          _generation != generation ||
+          _bars.isEmpty) return;
+      final viewport = _scroll.position.viewportDimension;
+      final step = math.max(_steps[zoom], viewport / _bars.length);
+      _scroll.jumpTo(((_bars.length - selectedIndex - .5) * step - viewport / 2)
+          .clamp(0.0, _scroll.position.maxScrollExtent));
+    });
+  }
+
   void _scale(int n, int selectedIndex) {
     setState(() => _zoom = n);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients || _zoom != n) return;
-      final viewport = _scroll.position.viewportDimension;
-      _scroll.jumpTo(
-          ((_bars.length - selectedIndex - .5) * _steps[n] - viewport / 2)
-              .clamp(0.0, _scroll.position.maxScrollExtent));
-    });
+    _center(selectedIndex);
   }
 
   int? _inputNumber() =>
@@ -109,7 +150,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
     final selection = address == null
         ? null
         : _model.resolve(address, revealedSourceCount: _model.source.length);
-    final selected = (selection?.eventIndex ?? _offset) - _offset;
+    final selected = selection == null ? -1 : selection.eventIndex - _offset;
     return Scaffold(
         body: SafeArea(child: LayoutBuilder(builder: (context, box) {
       final height = math.max(210.0, box.maxHeight - 386);
@@ -206,7 +247,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                       'No completed bricks in this window.')
                   : l('لم يكتمل المدى ضمن هذه النافذة.',
                       'No completed range in this trade window.')),
-            if (selection != null) ...[
+            if (_bars.isNotEmpty) ...[
               Row(children: [
                 for (final (delta, glyph, ar, en) in const [
                   (-1, '-', 'تصغير', 'Zoom out'),
@@ -221,7 +262,8 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                           visibleLabel: glyph,
                           onPressed: _zoom + delta >= 0 &&
                                   _zoom + delta < _steps.length
-                              ? () => _scale(_zoom + delta, selected)
+                              ? () => _scale(_zoom + delta,
+                                  selected < 0 ? _bars.length - 1 : selected)
                               : null)),
                 Expanded(
                     child: Text(
@@ -267,9 +309,19 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                               onTapUp: (tap) {
                                 final i = (tap.localPosition.dx / step).floor();
                                 if (i < 0 || i >= _bars.length) return;
-                                setState(() => _selected = _model.addressAt(
-                                    _offset + i,
-                                    revealedSourceCount: _model.source.length));
+                                final address = _model.addressAt(_offset + i,
+                                    revealedSourceCount: _model.source.length)!;
+                                final trade =
+                                    _model.source[address.sourceOrdinal];
+                                setState(() {
+                                  _selected = address;
+                                  _inspected = (
+                                    ordinal: address.sourceOrdinal,
+                                    utcMs: trade.utcMs,
+                                    id: trade.id,
+                                    close: _bars[i].close
+                                  );
+                                });
                               },
                               child: CustomPaint(
                                 key: Key('$prefix-plot'),
@@ -306,6 +358,20 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                           ])),
                     ]);
                   })),
+            ],
+            if (_inspected != null &&
+                selection == null &&
+                !_invalid &&
+                !_capacity)
+              Text(
+                _renko
+                    ? l('الصفقة المحددة لا تقابل لبنة معروضة بهذا الحجم.',
+                        'The selected trade has no displayed brick at this size.')
+                    : l('الصفقة المحددة لا تقابل شمعة مدى معروضة بهذا الإعداد.',
+                        'The selected trade has no displayed range bar at this setting.'),
+                key: Key('$prefix-inspection-unavailable'),
+              ),
+            if (selection != null) ...[
               Text(
                   _renko
                       ? l('إغلاق اللبنة المحسوب: ${snapshot.formatPrice(selection.display.close)}',

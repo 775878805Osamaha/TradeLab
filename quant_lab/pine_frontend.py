@@ -61,6 +61,7 @@ class Program:
     version: int = 6
     v5_constant_divisions: frozenset[tuple[int, int]] = frozenset()
     dynamic_pivot_sites: frozenset[tuple[int, int]] = frozenset()
+    dynamic_momentum_sites: frozenset[tuple[int, int]] = frozenset()
 
 
 MAX_BYTES = 131072
@@ -80,7 +81,7 @@ REMOTE_NAMES = {"request.security","request.security_lower_tf"}
 # trailing options are handled by the same existing positional kernels.
 TA_NAMED_SIGNATURES = {
     **{f"ta.{name}": (("source","length"),2)
-       for name in ("rising","falling","sma","ema","rma","rsi","wma","cci","cmo","mfi","vwma","hma")},
+       for name in ("rising","falling","sma","ema","rma","rsi","wma","cci","cmo","mfi","vwma","hma","mom","roc")},
     **{f"ta.{name}": (("source1", "source2"), 2)
        for name in ("cross", "crossover", "crossunder")},
     "ta.barssince": (("condition",), 1),
@@ -798,6 +799,7 @@ def compile_pine(source):
         return max(strength(expr), *(non_dynamic_strength(a) for a in expr.args)) if expr.args else strength(expr)
 
     dynamic_pivot_sites = set()
+    dynamic_momentum_sites = set()
 
     def context_dependent_pivot_strength(expr):
         # Local parameter/variable shadowing can hide a globally qualified
@@ -813,6 +815,14 @@ def compile_pine(source):
                         ((in_function or local) and context_dependent_pivot_strength(leg))
                         for leg in expr.args[-2:])):
             dynamic_pivot_sites.add((expr.token.line,expr.token.column))
+        if expr.tag == "call" and expr.value in {"ta.mom", "ta.roc"} and len(expr.args) == 2:
+            length = next((arg.args[0] for arg in expr.args
+                           if arg.tag == "kw" and arg.value == "length"), None)
+            if length is None and expr.args[1].tag != "kw":
+                length = expr.args[1]
+            if length is not None and (non_dynamic_strength(length) > 2 or
+                    ((in_function or local) and context_dependent_pivot_strength(length))):
+                dynamic_momentum_sites.add((expr.token.line, expr.token.column))
         if (version == 5 and expr.tag == "binary" and expr.value == "/"
                 and all(strength(a) == 0 for a in expr.args)
                 and all(_constant_in_scope(a, not local and not in_function and not requested_expression)
@@ -1178,4 +1188,4 @@ def compile_pine(source):
 
         statements=tuple(map(lower_stmt,statements))
         functions=[s for s in statements if s.mode in {"function","method"}]
-    return Program(tuple(statements),options,tuple(types.values()),tuple(functions),version,frozenset(v5_constant_divisions),frozenset(dynamic_pivot_sites))
+    return Program(tuple(statements),options,tuple(types.values()),tuple(functions),version,frozenset(v5_constant_divisions),frozenset(dynamic_pivot_sites),frozenset(dynamic_momentum_sites))

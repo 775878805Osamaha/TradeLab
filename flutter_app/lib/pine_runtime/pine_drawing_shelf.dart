@@ -37,8 +37,13 @@ abstract final class PineDrawingShelfCodec {
         for (final drawing in drawings)
           {
             'kind': drawing.kind.name,
-            'first': point(drawing.first),
-            'last': point(drawing.last),
+            if (drawing.plotTextAnchor case final anchor?) ...{
+              'plotPoint': [anchor.fraction.dx, anchor.fraction.dy],
+              'availableFrom': anchor.availableFromUtcMs,
+            } else ...{
+              'first': point(drawing._first),
+              'last': point(drawing._last),
+            },
             'third': point(drawing.channelAnchor),
             if (drawing.fourthAnchor != null) 'fourth': point(drawing.fourthAnchor),
             if (drawing.fifthAnchor != null) 'fifth': point(drawing.fifthAnchor),
@@ -210,8 +215,25 @@ abstract final class PineDrawingShelfCodec {
           labels.any((label) => label is! String)) {
         throw const FormatException('Invalid drawing style');
       }
-      final first = point(e['first']);
-      final last = point(e['last']);
+      final isPlotText = kind == PineWitnessDrawingKind.anchoredText;
+      PinePlotTextAnchor? plotTextAnchor;
+      if (isPlotText) {
+        final fractions = e['plotPoint'];
+        final watermark = e['availableFrom'];
+        if (e.containsKey('first') || e.containsKey('last') ||
+            fractions is! List || fractions.length != 2 ||
+            fractions[0] is! num || fractions[1] is! num || watermark is! int) {
+          throw const FormatException('Invalid anchored text coordinates');
+        }
+        plotTextAnchor = PinePlotTextAnchor.fromFractions(
+            (fractions[0] as num).toDouble(), (fractions[1] as num).toDouble(), watermark);
+        if (plotTextAnchor == null) throw const FormatException('Invalid anchored text coordinates');
+        if (!plotTextAnchor.revealed(revealed)) throw const PineDrawingShelfUnrevealed();
+      } else if (e.containsKey('plotPoint') || e.containsKey('availableFrom')) {
+        throw const FormatException('Unexpected anchored text coordinates');
+      }
+      final first = isPlotText ? null : point(e['first']);
+      final last = isPlotText ? null : point(e['last']);
       final third = e['third'] == null ? null : point(e['third']);
       final fourth = e['fourth'] == null ? null : point(e['fourth']);
       final fifth = e['fifth'] == null ? null : point(e['fifth']);
@@ -228,7 +250,7 @@ abstract final class PineDrawingShelfCodec {
         throw const FormatException('Invalid drawing chain properties');
       }
       final extra = vertices.map(point).toList(growable: false);
-      if (kind.isChain && !PinePolylineGeometry.valid(kind, [first, last, ...extra],
+      if (kind.isChain && !PinePolylineGeometry.valid(kind, [first!, last!, ...extra],
           closed: polyClosed, arrows: pathArrows)) {
         throw const FormatException('Invalid drawing chain vertices');
       }
@@ -237,9 +259,9 @@ abstract final class PineDrawingShelfCodec {
           (kind.isHarmonic && kind.patternLabels.length == 5) != (fifth != null) ||
           showLabels is! bool || showRatios is! bool ||
           (!kind.isHarmonic && (!showLabels || !showRatios)) ||
-          (kind.isHarmonic && !PineHarmonicGeometry.valid(kind, [first, last, third!, fourth!, if (fifth != null) fifth])) ||
+          (kind.isHarmonic && !PineHarmonicGeometry.valid(kind, [first!, last!, third!, fourth!, if (fifth != null) fifth])) ||
 
-          !PineWitnessTrend.hasArea(kind, first, last)) {
+          (!isPlotText && !PineWitnessTrend.hasArea(kind, first!, last!))) {
         throw const FormatException('Invalid drawing shape');
       }
       if (kind == PineWitnessDrawingKind.rotatedRectangle && (third == first || third == last)) {
@@ -247,10 +269,10 @@ abstract final class PineDrawingShelfCodec {
       }
       if (kind.isPosition &&
           (third == null ||
-              (first.openUtcMs == last.openUtcMs &&
+              (first!.openUtcMs == last!.openUtcMs &&
                   first.openUtcMs == third.openUtcMs) ||
               PinePositionDistances.validate(
-                      kind, first.price, last.price, third.price) ==
+                      kind, first!.price, last!.price, third.price) ==
                   null)) {
         throw const FormatException('Invalid position drawing');
       }
@@ -258,6 +280,7 @@ abstract final class PineDrawingShelfCodec {
         first,
         last,
         kind: kind,
+        plotTextAnchor: plotTextAnchor,
         channelAnchor: third,
         fourthAnchor: fourth, fifthAnchor: fifth,
         extraPathAnchors: List.unmodifiable(extra), polyClosed: polyClosed, pathArrows: pathArrows,

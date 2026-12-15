@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -74,6 +75,25 @@ void main() {
       }
     });
   }
+  final receipt = Platform.environment['TRADELAB_SYMBOL_PUBLIC_RECEIPT'];
+  final realSource = receipt == null
+      ? null
+      : jsonDecode(File(receipt).readAsStringSync()) as Map<String, dynamic>;
+  final actual = realSource == null
+      ? null
+      : [
+          for (final row in realSource['series']['BTCUSDT'] as List)
+            PineChartCandle(
+                TradeCandle(
+                  double.parse(row[2] as String),
+                  double.parse(row[3] as String),
+                  double.parse(row[4] as String),
+                  double.parse(row[5] as String),
+                  sourceVolume: double.parse(row[6] as String),
+                ),
+                row[0] as int,
+                row[1] as int),
+        ];
   for (final (locale, width) in [('en', 320.0), ('ar', 240.0), ('ar', 320.0)]) {
     testWidgets('chart opens real $locale details, ${width.toInt()}dp',
         (t) async {
@@ -131,6 +151,26 @@ void main() {
       expect(find.textContaining('Heikin Ashi'), findsOneWidget);
       expect(
           t.widget<Text>(find.byKey(_close)).textDirection, TextDirection.ltr);
+      final display = find.byKey(const Key('preview34-symbol-range-value'));
+      expect(t.widget<Text>(display).data, '70074.25');
+      for (final (point, expected) in [
+        ('low', '70054'),
+        ('high', '70084'),
+        ('open', '70064')
+      ]) {
+        final action = find.byKey(Key('preview34-symbol-range-$point'));
+        if (width <= 240) {
+          expect(action.hitTestable(), findsOneWidget,
+              reason:
+                  'Primary OHLC controls must fit the initial compact viewport');
+        } else {
+          await t.ensureVisible(action);
+        }
+        await t.tap(action);
+        await t.pumpAndSettle();
+        expect(t.widget<Text>(display).data, expected);
+        expect(t.widget<PreviewTapRegion>(action).selected, isTrue);
+      }
       expect(t.takeException(), isNull);
       await _capture(
           t, 'TradeLab-Symbol-Details-$locale-${width.toInt()}-Linux');
@@ -145,6 +185,7 @@ void main() {
       await _menu(t, 'preview34-symbol-details-option');
       expect(t.widget<Text>(find.byKey(_close)).data, '70068.25');
       expect(find.text('70074.25'), findsNothing);
+      expect(t.widget<Text>(display).data, '70068.25');
       final volume = find.byKey(_volume);
       await t.scrollUntilVisible(volume, 80);
       expect(t.widget<Text>(volume).data, '2.125');
@@ -152,6 +193,114 @@ void main() {
       expect(t.takeException(), isNull);
     });
   }
+
+  for (final locale in ['ar', 'en']) {
+    testWidgets(
+        '$locale Symbol Details plots exact public archive levels without quote calls',
+        (t) async {
+      t.view.physicalSize = const Size(320, 660);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final symbols = ValueNotifier<TradeSymbol?>(null);
+      addTearDown(symbols.dispose);
+      var requests = 0;
+      expect(realSource!['provider'], 'Binance Spot');
+      expect(realSource['interval'], '5m');
+      await t.pumpWidget(RepaintBoundary(
+          key: _root,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            localizationsDelegates: GlobalMaterialLocalizations.delegates,
+            supportedLocales: const [Locale('en'), Locale('ar')],
+            locale: Locale(locale),
+            theme: preview34Theme(
+                locale == 'ar' ? Brightness.dark : Brightness.light,
+                fontFamily: withFonts
+                    ? (locale == 'ar' ? 'DetailsArabic' : 'DetailsLatin')
+                    : null,
+                fontFamilyFallback:
+                    withFonts ? const ['DetailsLatin', 'DetailsArabic'] : null),
+            home: Scaffold(
+              body: Preview34ChartScreen(
+                  active: true,
+                  symbols: symbols,
+                  onImmersive: (_) {},
+                  onAccount: () => fail('not an account flow'),
+                  loadMarket: (symbol, interval) async {
+                    requests++;
+                    expect(symbol.code, 'BTCUSDT');
+                    expect(interval, '5m');
+                    return PreviewFixture('Public archive witness',
+                        'BINANCE:BTCUSDT', '5', actual!, const [], null);
+                  }),
+            ),
+          )));
+      await t.pumpAndSettle();
+      await _menu(t, 'preview34-symbol-details-option');
+      expect(t.widget<Text>(find.byKey(_close)).data, '85393.1');
+      final high = find.byKey(const Key('preview34-symbol-range-high'));
+      await t.ensureVisible(high);
+      await t.tap(high);
+      await t.pumpAndSettle();
+      final value = find.byKey(const Key('preview34-symbol-range-value'));
+      final expected = actual!.last.candle.high.toString();
+      expect(
+          t.widget<Text>(value).data,
+          expected.endsWith('.0')
+              ? expected.substring(0, expected.length - 2)
+              : expected);
+      expect(requests, 1);
+      final detailsScroll = find.descendant(
+          of: find.byKey(_route), matching: find.byType(Scrollable));
+      t.state<ScrollableState>(detailsScroll).position.jumpTo(0);
+      await t.pumpAndSettle();
+      expect(find.text('BTCUSDT').hitTestable(), findsOneWidget);
+      await _capture(t, 'TradeLab-Symbol-Details-$locale-real-320-Linux');
+      expect(t.takeException(), isNull);
+    }, skip: actual == null);
+  }
+
+  testWidgets(
+      'flat broker bar shows four known prices without inventing volume',
+      (t) async {
+    await t.pumpWidget(const MaterialApp(
+        home: Preview34SymbolDetails(
+      symbol: TradeSymbol(
+          'XAUUSD', 'Gold', InstrumentKind.gold, TradeSource.ctrader),
+      interval: '1h',
+      closed: PineChartCandle(TradeCandle(25, 25, 25, 25), 0, 3600000),
+      replay: false,
+      syntheticDisplay: false,
+    )));
+    expect(find.text('All four prices are equal'), findsOneWidget);
+    final volume = find.byKey(_volume);
+    await t.scrollUntilVisible(volume, 80);
+    expect(t.widget<Text>(volume).data, 'Unavailable');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('malformed and forming bars never expose a selectable level',
+      (t) async {
+    for (final bar in [
+      const PineChartCandle(TradeCandle(25, 24, 23, 25), 0, 3600000),
+      const PineChartCandle(TradeCandle(25, 26, 23, 25), 0, 3600000,
+          confirmed: false),
+    ]) {
+      await t.pumpWidget(MaterialApp(
+          home: Preview34SymbolDetails(
+        symbol: tradeSymbols.firstWhere((s) => s.code == 'BTCUSDT'),
+        interval: '1h',
+        closed: bar,
+        replay: false,
+        syntheticDisplay: false,
+      )));
+      expect(find.byKey(const Key('preview34-symbol-range')), findsNothing);
+      expect(find.byKey(_close), findsNothing);
+      expect(find.byKey(const Key('preview34-symbol-details-unavailable')),
+          findsOneWidget);
+    }
+  });
 
   testWidgets('broker source never fills an absent candle or an unknown volume',
       (t) async {

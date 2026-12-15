@@ -68,8 +68,8 @@ void main() {
           final first =
               (openUtcMs: 992 * 60000, price: kind.isPosition ? 70.0 : 45.0);
           final line = PineWitnessTrend(
-            first,
-            kind.singleAnchor && kind != PineWitnessDrawingKind.horizontal
+            kind == PineWitnessDrawingKind.anchoredText ? null : first,
+            kind == PineWitnessDrawingKind.anchoredText ? null : kind.singleAnchor && kind != PineWitnessDrawingKind.horizontal
                 ? first
                 : (
                     openUtcMs: (kind == PineWitnessDrawingKind.signpost ? 992 : kind.isHarmonic ? 993 : 997) * 60000,
@@ -78,6 +78,8 @@ void main() {
                         : 80.0
                   ),
             kind: kind,
+            plotTextAnchor: kind == PineWitnessDrawingKind.anchoredText
+                ? PinePlotTextAnchor.fromFractions(.3, .4, first.openUtcMs) : null,
             note: kind.requiresAnnotationText ? 'Local note' : '',
             fourthAnchor: kind.isHarmonic || kind == PineWitnessDrawingKind.doubleCurve ? (openUtcMs: 997 * 60000, price: 140.0) : null,
             fifthAnchor: kind.patternLabels.length == 5 ? (openUtcMs: 999 * 60000, price: 63.0) : null,

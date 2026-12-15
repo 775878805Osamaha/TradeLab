@@ -13,8 +13,8 @@ void main() {
     final all = [
       for (final kind in PineWitnessDrawingKind.values)
         PineWitnessTrend(
-            a,
-            kind.singleAnchor
+            kind == PineWitnessDrawingKind.anchoredText ? null : a,
+            kind == PineWitnessDrawingKind.anchoredText ? null : kind.singleAnchor
                 ? a
                 : kind == PineWitnessDrawingKind.longPosition
                     ? (openUtcMs: b.openUtcMs, price: 8.0)
@@ -22,6 +22,8 @@ void main() {
                         ? (openUtcMs: a.openUtcMs, price: b.price)
                         : b,
             kind: kind,
+            plotTextAnchor: kind == PineWitnessDrawingKind.anchoredText
+                ? PinePlotTextAnchor.fromFractions(.3, .4, a.openUtcMs) : null,
             note: kind.requiresAnnotationText ? 'Local note' : '',
             fourthAnchor: kind.isHarmonic || kind == PineWitnessDrawingKind.doubleCurve ? (openUtcMs: 240000, price: 28.0) : null,
             fifthAnchor: kind.patternLabels.length == 5 ? (openUtcMs: 300000, price: 16.0) : null,

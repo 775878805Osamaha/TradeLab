@@ -11,3 +11,23 @@ The maximum projected brick count is capped before allocation. Invalid or over-b
 MarketController has a DEMO-only historical method over the existing read-only BID tick endpoint. The active account context is asserted before and after verified symbol metadata, each tick page, and the isolated projection. The new path requires the account echo even when legacy tick views accept an older response shape. Truncated pages are split as before; an unresolvable same-millisecond truncation fails. The adapter limits its request to 100,000 source events and retains the pre-existing Renko output ceiling. The tick query and projection are separate; neither fills a source gap or invents less granular OHLC input.
 
 The current gateway normalizes protocol price units E5 to a Float64 JSON number. The adapter accepts only a conservative injective range, verifies an exact round trip to the same price (no epsilon), and requires exact divisibility into the broker-confirmed symbol precision. Raw BID observations remain an immutable separate list indexed by each brick's source ordinal. The synthetic bars are not tradable and do not leave this data path through a chart picker yet. Tests exercise authenticated mocked response shapes and account retirement, not a live broker connection or desktop parity.
+
+## Chart setting changes and individual-trade inspection
+
+A tap pins the admitted individual Binance trade’s ID, UTC and ordinal in
+the immutable source snapshot, together with its selected synthetic close.
+Changing the box size preserves the same synthetic close if still emitted
+by that trade, otherwise selects that trade’s final displayed brick. If the
+trade does not produce a displayed event at the new size, the selected
+readout is explicitly unavailable. Returning to the original eligible
+size restores the original trade and synthetic close. The shared Range
+view applies the same raw identity rule to its closing trade. A new source
+snapshot retires the pin.
+
+The search is only over the existing displayed event suffix (240);
+the projection cap stays 4096. Trade prices are not inferred from
+synthetic closes. The [TradingView Renko reference](https://www.tradingview.com/support/solutions/43000502284-understanding-renko-charts/)
+likewise distinguishes brick levels from exact market prices, but its
+timeframe/source choice is not assumed equivalent to this individual-trade
+TradeLab mode. The optional Linux route capture reuses a bounded public
+Binance individual-trade snapshot, not a live or device test.

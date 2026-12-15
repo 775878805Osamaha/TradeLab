@@ -33,7 +33,7 @@ from pine_object_journal import ObjectMutationJournal
 from pine_request_receipt import capture as capture_request
 from pine_feed_context import FeedIdentity, RequestContext, RequestObservation, closed_intrabars, raw_observation
 from pine_ta import TA_NAMES
-from pine_ta_extended import DYNAMIC_EXTREMA, DYNAMIC_PIVOTS, TA_EXTENDED_NAMES, make_ta_call
+from pine_ta_extended import DYNAMIC_EXTREMA, DYNAMIC_MOMENTUM, DYNAMIC_PIVOTS, TA_EXTENDED_NAMES, make_ta_call
 from pine_ta_statistics import TA_STATISTICS_NAMES
 from pine_ta_stage12 import TA_STAGE12_NAMES, TAStage12Call
 from pine_series_ops import SERIES_TA_NAMES, SeriesCall, lagged_expression
@@ -1357,7 +1357,8 @@ class PineRuntime:
             if fn in {"supertrend","dmi"}:
                 v=(bar.high,bar.low,bar.close,*v)
             dynamic=(fn in DYNAMIC_EXTREMA and e.args[-1].tag!="number" or
-                     fn in DYNAMIC_PIVOTS and (t.line,t.column) in self.program.dynamic_pivot_sites)
+                     fn in DYNAMIC_PIVOTS and (t.line,t.column) in self.program.dynamic_pivot_sites or
+                     fn in DYNAMIC_MOMENTUM and (t.line,t.column) in self.program.dynamic_momentum_sites)
             return ta_call(t,fn,v,dynamic=dynamic)
 
         current_value = current.get

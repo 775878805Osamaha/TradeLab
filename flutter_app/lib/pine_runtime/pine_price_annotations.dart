@@ -1,5 +1,41 @@
 part of 'pine_viewport_gesture_pane.dart';
 
+/// Normalized physical coordinates within the chart plot (not the axes).
+/// The UTC watermark only prevents early display on rewind. It is never
+/// transformed to a point, and no candle price/time anchor is recorded.
+final class PinePlotTextAnchor {
+  const PinePlotTextAnchor._(this.fraction, this.availableFromUtcMs);
+  final Offset fraction;
+  final int availableFromUtcMs;
+
+  static PinePlotTextAnchor? fromFractions(
+      double x, double y, int availableFrom) {
+    if (!x.isFinite ||
+        !y.isFinite ||
+        x < 0 ||
+        x > 1 ||
+        y < 0 ||
+        y > 1 ||
+        availableFrom < 0) return null;
+    return PinePlotTextAnchor._(Offset(x, y), availableFrom);
+  }
+
+  static PinePlotTextAnchor? pick(Offset point, Size plot, int availableFrom) =>
+      !plot.isFinite || plot.isEmpty
+          ? null
+          : fromFractions(
+              point.dx / plot.width, point.dy / plot.height, availableFrom);
+
+  Offset project(Size plot) =>
+      Offset(fraction.dx * plot.width, fraction.dy * plot.height);
+
+  bool revealed(List<int> times) =>
+      times.isNotEmpty && times.last >= availableFromUtcMs;
+
+  PinePlotTextAnchor availableFrom(int utc) =>
+      PinePlotTextAnchor._(fraction, math.max(utc, availableFromUtcMs));
+}
+
 /// The first original price is content; the second original candle/price
 /// positions the text box. No inferred timestamp or price is created.
 final class PinePriceAnnotationGeometry {

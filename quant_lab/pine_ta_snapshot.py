@@ -10,13 +10,13 @@ from copy import deepcopy
 
 from pine_series_ops import SeriesCall
 from pine_ta import TACall, _Average
-from pine_ta_extended import DynamicExtremaCall, DynamicPivotCall, MACDCall, TAExtendedCall
+from pine_ta_extended import DynamicExtremaCall, DynamicMomentumCall, DynamicPivotCall, MACDCall, TAExtendedCall
 from pine_ta_stage12 import TAStage12Call
 from pine_ta_window import TAScalarWindow, atomic_samples
 from pine_ta_statistics import TAStatisticsCall, _Wilder
 
 
-_OWNED = frozenset((SeriesCall, TACall, _Average, DynamicExtremaCall, DynamicPivotCall, MACDCall,
+_OWNED = frozenset((SeriesCall, TACall, _Average, DynamicExtremaCall, DynamicMomentumCall, DynamicPivotCall, MACDCall,
                     TAExtendedCall, TAStage12Call, TAStatisticsCall, _Wilder))
 _ATOMIC = frozenset((type(None), bool, int, float, str))
 
@@ -51,7 +51,7 @@ def snapshot_ta(call):
             memo[key] = result
             # Capture the admitted values deque first, even if an extra
             # attribute aliases it and was inserted earlier by a trusted host.
-            window = kind in (SeriesCall, DynamicExtremaCall, DynamicPivotCall) and "values" in v.__dict__
+            window = kind in (SeriesCall, DynamicExtremaCall, DynamicMomentumCall, DynamicPivotCall) and "values" in v.__dict__
             if window:
                 own(v.__dict__["values"], scalar_window=True)
             data = v.__dict__.copy()

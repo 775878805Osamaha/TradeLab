@@ -165,8 +165,40 @@ class DynamicPivotCall:
         return pivot_value(window,left,right,self.name=="pivothigh")
 
 
+DYNAMIC_MOMENTUM = frozenset({"mom", "roc"})
+
+
+class DynamicMomentumCall:
+    """A variable offset into the admitted observations of this call site.
+
+    Missing samples still occupy their original positions. Realtime restore
+    uses the same certified scalar history as the other bounded TA kernels.
+    """
+    def __init__(self, name):
+        self.name = name
+        self.values = TAScalarWindow(maxlen=5000)
+
+    def update(self, *args):
+        if len(args) != 2 or type(args[1]) is not int or not 1 <= args[1] <= 5000:
+            raise ValueError("dynamic momentum length must be an integer in [1,5000]")
+        current, length = _number(args[0]), args[1]
+        prior = self.values[-length] if len(self.values) >= length else None
+        self.values.append(current)
+        if current is None or prior is None:
+            return None
+        change = current - prior
+        if self.name == "mom":
+            return change if isfinite(change) else None
+        if prior == 0:
+            return None
+        value = 100 * (change / prior)
+        return value if isfinite(value) else None
+
+
 def make_ta_call(name, *, dynamic=False):
     from pine_ta_statistics import TA_STATISTICS_NAMES, TAStatisticsCall
+    if name in DYNAMIC_MOMENTUM and dynamic:
+        return DynamicMomentumCall(name)
     if name in TA_STATISTICS_NAMES:
         return TAStatisticsCall(name)
     if name=="macd":

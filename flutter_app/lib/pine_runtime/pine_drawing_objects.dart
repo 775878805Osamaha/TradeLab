@@ -22,6 +22,7 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
     PineWitnessDrawingKind.polyline => l('خط متعدد النقاط', 'Polyline'),
     PineWitnessDrawingKind.priceLabel => l('ملصق السعر', 'Price label'),
     PineWitnessDrawingKind.pin => l('دبوس ملاحظة', 'Pin'),
+    PineWitnessDrawingKind.anchoredText => l('نص ثابت على الشاشة', 'Anchored text'),
     PineWitnessDrawingKind.chartText => l('نص على الشارت', 'Chart text'),
     PineWitnessDrawingKind.signpost => l('لافتة عمودية', 'Signpost'),
     PineWitnessDrawingKind.callout => l('شرح بإشارة', 'Callout'),

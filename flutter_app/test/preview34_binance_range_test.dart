@@ -295,7 +295,8 @@ void main() {
             loadRange: (_) async {
               return switch (rangeRequests++) {
                 0 => snapshot,
-                1 => throw const FormatException('Simulated unverified response'),
+                1 =>
+                  throw const FormatException('Simulated unverified response'),
                 _ => await slow.future,
               };
             },
@@ -362,6 +363,8 @@ void main() {
     await t.tapAt(t.getTopLeft(scroll) + const Offset(10, 80));
     await t.pumpAndSettle();
     expect(t.widget<Text>(trace).data, isNot(beforeSelection));
+    final pinnedTrade = t.widget<Text>(trace).data;
+    final pinnedTime = t.widget<Text>(time).data;
     final input = find.byKey(const Key('preview34-binance-range-ticks'));
     final apply = find.byKey(const Key('preview34-binance-range-apply'));
     await t.enterText(input, '0');
@@ -374,6 +377,20 @@ void main() {
     await t.tap(apply);
     await t.pumpAndSettle();
     expect(t.widget<Text>(summary).data, contains('20 ticks'));
+    if (trace.evaluate().isNotEmpty) {
+      expect(t.widget<Text>(trace).data, pinnedTrade);
+      expect(t.widget<Text>(time).data, pinnedTime);
+    } else {
+      expect(
+          find.byKey(
+              const Key('preview34-binance-range-inspection-unavailable')),
+          findsOneWidget);
+    }
+    await t.enterText(input, '100');
+    await t.tap(apply);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(trace).data, pinnedTrade);
+    expect(t.widget<Text>(time).data, pinnedTime);
     await t.tap(find.byKey(const Key('preview34-binance-range-exit')));
     await t.pumpAndSettle();
     expect(t.element(ordinary), same(element));
@@ -401,17 +418,17 @@ void main() {
     await t.tap(tile);
     // The worker is held; dismiss the modal without settling its live progress.
     await t.pump();
-    await t.pump(const Duration(milliseconds:400));
+    await t.pump(const Duration(milliseconds: 400));
     final cancel = find.byKey(const Key('preview34-cancel-trade-snapshot'));
-    expect(cancel,findsOneWidget);
+    expect(cancel, findsOneWidget);
     await t.tap(cancel);
     await t.pumpAndSettle();
-    expect(find.text('Trade snapshot request canceled.'),findsOneWidget);
+    expect(find.text('Trade snapshot request canceled.'), findsOneWidget);
     slow.complete(snapshot);
     await t.pumpAndSettle();
-    expect(plot,findsNothing);
-    expect(t.element(ordinary),same(element));
-    expect(find.text('Trade snapshot request canceled.'),findsOneWidget);
+    expect(plot, findsNothing);
+    expect(t.element(ordinary), same(element));
+    expect(find.text('Trade snapshot request canceled.'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
   testWidgets(
@@ -431,8 +448,12 @@ void main() {
           individualTrades: trades,
           cutoffUtcMs: trades.last['time'] as int);
     } else {
-      snapshot =
-          _snapshot([_trade(0, 10003), _trade(1, 10653), _trade(2, 10404)]);
+      snapshot = _snapshot([
+        _trade(0, 10003),
+        _trade(1, 10653),
+        _trade(2, 10404),
+        _trade(3, 10753)
+      ]);
     }
     t.view.physicalSize = const Size(360, 700);
     t.view.devicePixelRatio = 1;
@@ -512,6 +533,51 @@ void main() {
     expect(t.widget<Text>(close).data,
         'Synthetic brick close: ${snapshot.formatPrice(last.close)}');
 
+    final scroll = find.byKey(const Key('preview34-binance-renko-scroll'));
+    await t.tapAt(t.getTopLeft(scroll) + const Offset(10, 80));
+    await t.pumpAndSettle();
+    if (public == null) {
+      expect(t.widget<Text>(trace).data, 'Market trade #1001: 106.53');
+      expect(t.widget<Text>(close).data, 'Synthetic brick close: 101.03');
+      expect(t.widget<Text>(brick).data, startsWith('Brick 1 '));
+    }
+    final time = find.byKey(const Key('preview34-binance-renko-time'));
+    final unavailable =
+        find.byKey(const Key('preview34-binance-renko-inspection-unavailable'));
+    final traceBefore = t.widget<Text>(trace).data;
+    final closeBefore = t.widget<Text>(close).data;
+    final timeBefore = t.widget<Text>(time).data;
+    final input = find.byKey(const Key('preview34-binance-renko-ticks'));
+    final apply = find.byKey(const Key('preview34-binance-renko-apply'));
+    Future<void> change(String value) async {
+      await t.enterText(input, value);
+      await t.tap(apply);
+      await t.pumpAndSettle();
+    }
+
+    await change('٥٠');
+    final summary = find.byKey(const Key('preview34-binance-renko-summary'));
+    expect(t.widget<Text>(summary).data, contains('50 ticks'));
+    if (trace.evaluate().isNotEmpty) {
+      expect(t.widget<Text>(trace).data, traceBefore);
+      expect(t.widget<Text>(time).data, timeBefore);
+    } else {
+      expect(unavailable, findsOneWidget);
+    }
+    if (public == null) {
+      await change('300');
+      expect(t.widget<Text>(trace).data, traceBefore);
+      expect(t.widget<Text>(time).data, timeBefore);
+      expect(t.widget<Text>(close).data, 'Synthetic brick close: 106.03');
+      await change('700');
+      expect(plot, findsOneWidget);
+      expect(unavailable, findsOneWidget);
+      expect(trace, findsNothing);
+    }
+    await change('100');
+    expect(t.widget<Text>(trace).data, traceBefore);
+    expect(t.widget<Text>(close).data, closeBefore);
+    expect(t.widget<Text>(time).data, timeBefore);
     if (evidence != null) {
       final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
       final bytes = await t.runAsync(() async {
@@ -525,22 +591,6 @@ void main() {
       });
       File(evidence).writeAsBytesSync(bytes!);
     }
-    final scroll = find.byKey(const Key('preview34-binance-renko-scroll'));
-    final lastBrick = t.widget<Text>(brick).data;
-    await t.tapAt(t.getTopLeft(scroll) + const Offset(10, 80));
-    await t.pumpAndSettle();
-    if (public == null) {
-      expect(t.widget<Text>(trace).data, 'Market trade #1001: 106.53');
-      expect(t.widget<Text>(close).data, 'Synthetic brick close: 101.03');
-      expect(t.widget<Text>(brick).data, isNot(lastBrick));
-    }
-    final input = find.byKey(const Key('preview34-binance-renko-ticks'));
-    final apply = find.byKey(const Key('preview34-binance-renko-apply'));
-    await t.enterText(input, '٥٠');
-    await t.tap(apply);
-    await t.pumpAndSettle();
-    final summary = find.byKey(const Key('preview34-binance-renko-summary'));
-    expect(t.widget<Text>(summary).data, contains('50 ticks'));
     await t.tap(find.byKey(const Key('preview34-binance-renko-exit')));
     await t.pumpAndSettle();
     expect(t.element(ordinary), same(element));

@@ -18,6 +18,15 @@ enum _TokenKind {
 
 typedef _Token = ({int start, int end, _TokenKind kind});
 
+enum PineOutlineKind { script, function, method, type, enumeration }
+
+typedef PineOutlineEntry = ({
+  String name,
+  PineOutlineKind kind,
+  int line,
+  TextRange range,
+});
+
 /// Lexical presentation and conservative, local completion. The worker
 /// remains the authority for syntax, scopes, overloads, and versions.
 class PineSourceController extends TextEditingController {
@@ -25,6 +34,7 @@ class PineSourceController extends TextEditingController {
 
   static const maxSourceLength = 65536;
   static const maxSuggestions = 6;
+  static const maxOutlineEntries = 256;
   static const _keywords = {
     'if',
     'else',
@@ -140,6 +150,7 @@ class PineSourceController extends TextEditingController {
   List<_Token> _tokens = const [];
   List<int> _lineStarts = const [0];
   List<({String name, int visibleAt})>? _declarations;
+  ({List<PineOutlineEntry> entries, bool truncated})? _outline;
 
   // Only a narrow, unindented, single-line declaration. Omitting ambiguous
   // declarations is intentional: these hints are not compiler symbol data.
@@ -165,6 +176,7 @@ class PineSourceController extends TextEditingController {
     _lineStarts = [0];
     _tokens = [];
     _declarations = null;
+    _outline = null;
     _bracketPartners = null;
     bool newline(int ch) => ch == 10 || ch == 13;
 
@@ -334,6 +346,99 @@ class PineSourceController extends TextEditingController {
       }
     }
     return declarations;
+  }
+
+  static final _callHeader = RegExp(
+    r'^(export[ \t]+)?(method[ \t]+)?([A-Za-z_][A-Za-z_0-9]*)[ \t]*\(',
+  );
+  static final _typeHeader = RegExp(
+    r'^((?:export[ \t]+)?(type|enum)[ \t]+)([A-Za-z_][A-Za-z_0-9]*)[ \t]*(?://[^\r\n]*)?$',
+  );
+  static final _functionArrow = RegExp(r'^[ \t]*=>');
+  static const _scriptHeaders = {'indicator', 'strategy', 'library'};
+
+  /// Local navigation index for global declaration headers, not a semantic
+  /// index or a compilation result. Offsets match Flutter UTF-16 source.
+  ({List<PineOutlineEntry> entries, bool truncated}) declarationOutline() {
+    if (text.length > maxSourceLength) return (entries: const [], truncated: true);
+    _lex();
+    return _outline ??= _buildOutline();
+  }
+
+  ({List<PineOutlineEntry> entries, bool truncated}) _buildOutline() {
+    final source = text;
+    final partners = _bracketPartners ??= _indexBrackets();
+    final entries = <PineOutlineEntry>[];
+    var tokenIndex = 0;
+    var groupedThrough = -1;
+    for (var line = 0; line < _lineStarts.length; line++) {
+      final start = _lineStarts[line];
+      final end = line + 1 < _lineStarts.length
+          ? _lineStarts[line + 1] : source.length;
+      final atGlobalStart = start > groupedThrough;
+      // A continuation with a left-aligned line is not a declaration. Group
+      // bounds are also scanned in unrecognized statements and local blocks.
+      for (var pos = start; pos < end;) {
+        while (tokenIndex < _tokens.length && _tokens[tokenIndex].end <= pos) {
+          tokenIndex++;
+        }
+        if (tokenIndex < _tokens.length && _tokens[tokenIndex].start == pos) {
+          pos = _tokens[tokenIndex].end;
+          continue;
+        }
+        final code = source.codeUnitAt(pos);
+        if (code == 40 || code == 91) {
+          groupedThrough = math.max(groupedThrough, partners[pos] ?? source.length);
+        }
+        pos++;
+      }
+      if (!atGlobalStart || start == end) continue;
+      final header = source.substring(start, end).trimRight();
+      var kind = PineOutlineKind.function;
+      late final String name;
+      late final int nameColumn;
+      final type = _typeHeader.firstMatch(header);
+      if (type != null) {
+        kind = type.group(2) == 'type'
+            ? PineOutlineKind.type : PineOutlineKind.enumeration;
+        name = type.group(3)!;
+        nameColumn = type.group(1)!.length;
+      } else {
+        final call = _callHeader.firstMatch(header);
+        if (call == null) continue;
+        final close = partners[start + call.end - 1];
+        if (close == null) continue;
+        name = call.group(3)!;
+        nameColumn = (call.group(1)?.length ?? 0) + (call.group(2)?.length ?? 0);
+        final closeLine = lineForOffset(close);
+        final tail = source.substring(close + 1, closeLine.end);
+        final arrow = _functionArrow.hasMatch(tail);
+        if (call.group(1) == null && call.group(2) == null &&
+            _scriptHeaders.contains(name) && !arrow &&
+            (tail.trim().isEmpty || tail.trimLeft().startsWith('//'))) {
+          kind = PineOutlineKind.script;
+        } else if (!arrow || _keywords.contains(name) ||
+            _scriptHeaders.contains(name)) {
+          continue;
+        } else if (call.group(2) != null) {
+          kind = PineOutlineKind.method;
+        }
+      }
+      if (_keywords.contains(name)) continue;
+      if (entries.length == maxOutlineEntries) {
+        return (entries: List.unmodifiable(entries), truncated: true);
+      }
+      entries.add((
+        name: name,
+        kind: kind,
+        line: line + 1,
+        range: TextRange(
+          start: start + nameColumn,
+          end: start + nameColumn + name.length,
+        ),
+      ));
+    }
+    return (entries: List.unmodifiable(entries), truncated: false);
   }
 
   int get lineCount {
@@ -878,7 +983,7 @@ class PineTypingFormatter extends TextInputFormatter {
   }
 }
 
-enum _PineLineCommand { comment, duplicate, indent, outdent, bracket, undo, redo }
+enum _PineLineCommand { comment, duplicate, indent, outdent, bracket, outline, undo, redo }
 
 /// Local Pine v5/v6 editor surface. No execution or persistence side effects.
 class PineCodeEditor extends StatefulWidget {
@@ -983,6 +1088,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     required bool includeBracket,
     required bool includeHistory,
     VoidCallback? revealBracket,
+    VoidCallback? revealOutline,
   }) async {
     if (!widget.enabled) return;
     final controller = widget.controller;
@@ -1020,6 +1126,12 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
               title:localize(panel,'انتقل إلى القوس المطابق','Go to matching bracket'),
               onTap:revealBracket == null ? null :
                 () => Navigator.pop(panel,_PineLineCommand.bracket)),
+          if (revealOutline != null)
+            PreviewRow(
+              key: const ValueKey('pine-declaration-outline-menu'),
+              title: localize(panel, 'فهرس التعريفات', 'Declaration outline'),
+              onTap: () => Navigator.pop(panel, _PineLineCommand.outline),
+            ),
           if (includeHistory) ...[
             PreviewRow(key:const ValueKey('pine-edit-undo-menu'),
               title:localize(panel,'تراجع','Undo'),
@@ -1040,6 +1152,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
       case _PineLineCommand.indent: _indentLines(false);
       case _PineLineCommand.outdent: _indentLines(true);
       case _PineLineCommand.bracket: revealBracket?.call();
+      case _PineLineCommand.outline: revealOutline?.call();
       case _PineLineCommand.undo:
         if (_undo.value.canUndo) _undo.undo();
         _focus.requestFocus();
@@ -1047,6 +1160,107 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
         if (_undo.value.canRedo) _undo.redo();
         _focus.requestFocus();
     }
+  }
+
+  Future<void> _showOutline(
+    double lineHeight,
+    TextStyle codeStyle,
+    TextScaler scaler,
+  ) async {
+    if (!widget.enabled) return;
+    final controller = widget.controller;
+    final original = controller.text;
+    final index = controller.declarationOutline();
+    String l(String ar, String en) =>
+        widget.localizePreviewTools ? previewLabel(context, ar, en) : ar;
+    var filter = '';
+    final selected = await showPreviewPanel<PineOutlineEntry>(
+      context,
+      l('فهرس التعريفات', 'Declaration outline'),
+      StatefulBuilder(
+        builder: (panel, update) {
+          final rows = index.entries.where(
+            (entry) => entry.name.toLowerCase().contains(filter),
+          ).toList(growable: false);
+          final ink = PreviewPalette.of(panel);
+          String kind(PineOutlineKind value) => switch (value) {
+            PineOutlineKind.script => l('نص Pine', 'Script'),
+            PineOutlineKind.function => l('دالة', 'Function'),
+            PineOutlineKind.method => l('تابع نوع', 'Method'),
+            PineOutlineKind.type => l('نوع مُعرّف', 'Type'),
+            PineOutlineKind.enumeration => l('تعداد', 'Enum'),
+          };
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                child: TextField(
+                  key: const ValueKey('pine-outline-filter'),
+                  enableIMEPersonalizedLearning: false,
+                  autocorrect: false,
+                  textDirection: TextDirection.ltr,
+                  onChanged: (query) => update(() {
+                    filter = query.trim().toLowerCase();
+                  }),
+                  decoration: previewFieldDecoration(
+                    panel,
+                    label: l('تصفية حسب الاسم', 'Filter by name'),
+                  ),
+                ),
+              ),
+              if (rows.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(
+                    filter.isEmpty
+                        ? l('لم يتعرّف الفهرس على تعريفات', 'No declarations recognized')
+                        : l('لا توجد أسماء مطابقة', 'No matching names'),
+                    style: TextStyle(color: ink.muted),
+                  ),
+                ),
+              for (final entry in rows.take(24))
+                PreviewRow(
+                  key: ValueKey('pine-outline-item-${entry.line}'),
+                  title: entry.name,
+                  titleDirection: TextDirection.ltr,
+                  subtitle: l(
+                    '${kind(entry.kind)} · السطر ${entry.line}',
+                    '${kind(entry.kind)} · Line ${entry.line}',
+                  ),
+                  onTap: () => Navigator.pop(panel, entry),
+                ),
+              if (rows.length > 24 || index.truncated)
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Text(
+                    index.truncated
+                        ? l('الفهرس يعرض أول 256 تعريفًا كحد أقصى',
+                            'The outline indexes at most the first 256 declarations')
+                        : l('ضيّق البحث لعرض بقية النتائج',
+                            'Narrow the filter to see more results'),
+                    style: TextStyle(color: ink.muted),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+      fitContent: true,
+    );
+    if (!mounted || !widget.enabled || selected == null ||
+        !identical(controller, widget.controller) || controller.text != original ||
+        !controller.value.composing.isCollapsed) return;
+    if (_searchOpen || _lineOpen) {
+      setState(() {
+        _searchOpen = false;
+        _replaceExpanded = false;
+        _lineOpen = false;
+        _invalidLine = false;
+      });
+    }
+    _reveal(selected.range, lineHeight, codeStyle, scaler);
   }
 
   List<TextRange> _searchMatches() => pineLiteralMatches(
@@ -1281,6 +1495,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
             // letting the action row exceed the viewport or shrinking taps.
             final quickBracket = bounds.maxWidth >= 340;
             final quickHistory = bounds.maxWidth >= 224;
+            final quickOutline = bounds.maxWidth >= 380;
+            final revealOutline = () => _showOutline(measured.height, style, scaler);
             final revealBracket = bracket == null || !widget.enabled ? null :
                 () => _reveal(bracket, measured.height, style, scaler);
             return Column(
@@ -1358,6 +1574,13 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                         showLabel: true,
                         onPressed: revealBracket,
                       ),
+                      if (quickOutline)
+                        PreviewAction(
+                          key: const ValueKey('pine-declaration-outline'),
+                          label: l('فهرس التعريفات', 'Declaration outline'),
+                          icon: Icons.account_tree_outlined,
+                          onPressed: widget.enabled ? revealOutline : null,
+                        ),
                       PreviewAction(
                         key: const ValueKey('pine-line-commands'),
                         label: l('أوامر السطر', 'Line commands'),
@@ -1366,6 +1589,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                         onPressed: widget.enabled ? () => _showLineCommands(
                           includeBracket: !quickBracket, includeHistory: !quickHistory,
                           revealBracket: revealBracket,
+                          revealOutline: quickOutline ? null : revealOutline,
                         ) : null,
                       ),
                       if (quickHistory) ...[

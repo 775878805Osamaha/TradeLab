@@ -123,6 +123,16 @@ Formula: [TradingView Chande Momentum Oscillator](https://www.tradingview.com/su
 prior-confirmed higher-frame projection, open-candle revisions, and Replay
 rewind. TradingView's native behavior on incomplete windows is not certified.
 
+### Variable Momentum and Rate of Change in v5 and v6
+
+`ta.mom(source, length)` and `ta.roc(source, length)` accept named or
+positional arguments and series lengths up to 5,000. Literals and
+input-qualified lengths keep the existing fixed-kernel limits. The local
+series path uses the value at the exact evaluated call-site offset; missing
+source values are not compacted, and ROC is undefined for a zero denominator.
+See [scope and checkpoint verification](../../docs/tradelab-pine-variable-momentum.md).
+Native TradingView output around missing inputs is not yet certified.
+
 ### True Range function uses the adjacent confirmed candle
 
 The positional and named `ta.tr(handle_na)` function now uses the same prior
