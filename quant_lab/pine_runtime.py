@@ -1279,6 +1279,15 @@ class PineRuntime:
                     closed=opened+width
             return opened if name=="time" else closed
 
+        def valuewhen_source(expr):
+            # The positional values are canonicalized by the ordinary binder.
+            # Type recovery must inspect the same AST argument, not its order
+            # in the source when named parameters were reordered.
+            for arg in expr.args:
+                if arg.tag == "kw" and arg.value == "source":
+                    return arg.args[0]
+            return expr.args[1]
+
         def builtin_ta(e, t, v):
             name = e.value
             if name == "math.sum":
@@ -1298,7 +1307,7 @@ class PineRuntime:
                 event,source,occurrence=v
                 event=condition(event,t)
                 is_color=type(source) is PineColor or (
-                    source is None and inferred_expression(e.args[1])=="color")
+                    source is None and inferred_expression(valuewhen_source(e))=="color")
                 if type(source) is PineColor:
                     # An immutable packed scalar preserves alpha and keeps the
                     # existing bounded TA window/checkpoint representation.
@@ -1309,8 +1318,8 @@ class PineRuntime:
                 if result is None and not v5 and type(source) is bool:
                     return False
                 return result
-            if fn=="barssince":
-                v=(*v,self.count)
+            if fn=="barssince" and len(v)==1:
+                v=(condition(v[0],t),self.count)
             if fn in {"tr","supertrend","dmi"}:
                 v=(bar.high,bar.low,bar.close,*v)
             dynamic=(fn in DYNAMIC_EXTREMA and e.args[-1].tag!="number" or
@@ -2086,7 +2095,7 @@ class PineRuntime:
                     return "color"
                 if (e.value=="ta.valuewhen" and len(e.args)==3 and "ta" not in current
                         and ("function",e.value) not in self.functions):
-                    return inferred_expression(e.args[1],requested)
+                    return inferred_expression(valuewhen_source(e),requested)
                 if e.value in {"color.new","color.rgb"}:
                     return "color"
                 if e.value in STRATEGY_GETTER_TYPES:

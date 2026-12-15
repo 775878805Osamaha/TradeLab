@@ -81,6 +81,10 @@ REMOTE_NAMES = {"request.security","request.security_lower_tf"}
 TA_NAMED_SIGNATURES = {
     **{f"ta.{name}": (("source","length"),2)
        for name in ("rising","falling","sma","ema","rma","rsi","wma")},
+    **{f"ta.{name}": (("source1", "source2"), 2)
+       for name in ("cross", "crossover", "crossunder")},
+    "ta.barssince": (("condition",), 1),
+    "ta.valuewhen": (("condition", "source", "occurrence"), 3),
     "ta.atr": (("length",),1),
     "ta.macd": (("source","fastlen","slowlen","siglen"),4),
     "ta.correlation": (("source1","source2","length"),3),

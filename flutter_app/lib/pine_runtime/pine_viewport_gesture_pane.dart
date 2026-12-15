@@ -17,6 +17,7 @@ import '../data/tradelab_data.dart';
 import 'pine_viewport_witness_chrome.dart';
 
 part 'pine_drawing_shelf.dart';
+part 'pine_viewport_bookmark.dart';
 part 'pine_drawing_appearance.dart';
 part 'pine_drawing_objects.dart';
 part 'pine_price_channel.dart';
@@ -79,6 +80,8 @@ final class PineViewportGesturePane extends StatefulWidget {
     this.witnessStyle,
     this.seriesIdentity,
     this.drawingShelfScope,
+    this.viewportBookmarkScope,
+    this.viewportBookmarkStore = const PineViewportBookmarkStore(),
     this.drawingShelfStore = const PineDrawingShelfStore(),
     this.confirmedLiveIntervalMs,
     this.onRequestOlderHistory,
@@ -101,6 +104,8 @@ final class PineViewportGesturePane extends StatefulWidget {
   final Object? seriesIdentity;
   final PineDrawingShelfScope? drawingShelfScope;
   final PineDrawingShelfStore drawingShelfStore;
+  final PineViewportBookmarkScope? viewportBookmarkScope;
+  final PineViewportBookmarkStore viewportBookmarkStore;
 
   /// Opt-in for the checked Spot close stream, never Replay or local data.
   final int? confirmedLiveIntervalMs;
@@ -472,6 +477,116 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     });
   }
 
+  int _viewportBookmarkEpoch = 0;
+  PineViewportBookmark? _pendingViewportBookmark;
+  bool _writingViewportBookmark = false;
+
+  void _retireViewportBookmark() {
+    _viewportBookmarkEpoch++;
+    _pendingViewportBookmark = null;
+  }
+
+  void _viewportBookmarkNotice(String ar, String en) {
+    if (!mounted) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(previewLabel(context, ar, en))),
+    );
+  }
+
+  Future<void> _readViewportBookmark({bool explicit = false}) async {
+    final scope = widget.viewportBookmarkScope;
+    if (scope == null) return;
+    final store = widget.viewportBookmarkStore;
+    final request = ++_viewportBookmarkEpoch;
+    bool accepted() => mounted && request == _viewportBookmarkEpoch &&
+        widget.viewportBookmarkScope == scope &&
+        identical(widget.viewportBookmarkStore, store);
+    try {
+      final raw = await store.read(scope);
+      if (!accepted()) return;
+      final saved = raw == null ? null : PineViewportBookmark.decode(scope, raw);
+      if (saved == null) {
+        if (explicit) _viewportBookmarkNotice('لا يوجد عرض محفوظ', 'No saved view');
+        return;
+      }
+      final plot = _previewGestureGeometry;
+      if (explicit && (plot == null || saved.resolve(_viewport, _axisTimes, plot.width) == null)) {
+        _viewportBookmarkNotice('الشمعة المحفوظة أو موضعها غير متاح', 'Saved candle or position is unavailable');
+        return;
+      }
+      setState(() {
+        // Only navigation is restored. A repaint cannot alter saved drawings,
+        // selection, the price scale, source candles or Replay.
+        _pendingViewportBookmark = saved;
+      });
+    } on Exception {
+      if (accepted() && explicit) {
+        _viewportBookmarkNotice('تعذّرت استعادة العرض', 'Could not restore the view');
+      }
+    }
+  }
+
+  Future<void> _chooseViewportBookmark() async {
+    final scope = widget.viewportBookmarkScope;
+    final identity = widget.seriesIdentity;
+    final store = widget.viewportBookmarkStore;
+    if (scope == null || _writingViewportBookmark) return;
+    _retireViewportBookmark();
+    final menuEpoch = _viewportBookmarkEpoch;
+    _stopFling();
+    bool scoped() => mounted && widget.viewportBookmarkScope == scope &&
+        widget.seriesIdentity == identity && identical(widget.viewportBookmarkStore, store);
+    final command = await showPreviewPanel<_ViewBookmarkCommand>(
+      context, previewLabel(context, 'العرض الزمني المحفوظ', 'Saved chart view'),
+      Builder(builder: (panel) => Column(children: [
+        PreviewRow(
+          key: const Key('viewport-bookmark-save'),
+          title: previewLabel(panel, 'حفظ العرض الزمني', 'Save time view'),
+          subtitle: previewLabel(panel, 'الشمعة المركزية والتكبير الأفقي لهذا الرمز والفاصل.',
+              'Center candle and horizontal zoom for this symbol and interval.'),
+          onTap: () => Navigator.pop(panel, _ViewBookmarkCommand.save),
+        ),
+        PreviewRow(
+          key: const Key('viewport-bookmark-restore'),
+          title: previewLabel(panel, 'استعادة العرض المحفوظ', 'Restore saved view'),
+          onTap: () => Navigator.pop(panel, _ViewBookmarkCommand.restore),
+        ),
+        PreviewRow(
+          key: const Key('viewport-bookmark-clear'),
+          title: previewLabel(panel, 'إزالة العرض المحفوظ', 'Remove saved view'),
+          onTap: () => Navigator.pop(panel, _ViewBookmarkCommand.clear),
+        ),
+      ])),
+    );
+    if (command == null || !scoped() || _writingViewportBookmark ||
+        menuEpoch != _viewportBookmarkEpoch) return;
+    if (command == _ViewBookmarkCommand.restore) {
+      await _readViewportBookmark(explicit: true);
+      return;
+    }
+    _writingViewportBookmark = true;
+    try {
+      if (command == _ViewBookmarkCommand.clear) {
+        await store.delete(scope);
+        if (scoped()) _viewportBookmarkNotice('أُزيل العرض المحفوظ', 'Saved view removed');
+      } else {
+        final plot = _previewGestureGeometry;
+        final snapshot = plot == null ? null :
+            PineViewportBookmark.capture(_viewport, _axisTimes, plot.width);
+        if (snapshot == null) {
+          _viewportBookmarkNotice('لا توجد شمعة ظاهرة لحفظها', 'No visible candle to save');
+          return;
+        }
+        await store.write(scope, snapshot.encode(scope));
+        if (scoped()) _viewportBookmarkNotice('حُفظ عرض الشارت', 'Chart view saved');
+      }
+    } on Exception {
+      if (scoped()) _viewportBookmarkNotice('تعذّر تعديل العرض المحفوظ', 'Could not update the saved view');
+    } finally {
+      _writingViewportBookmark = false;
+    }
+  }
+
   final _inspection = ValueNotifier<({int index, double price})?>(null);
 
   @override
@@ -480,6 +595,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final state = WidgetsBinding.instance.lifecycleState;
     _appInteractive = state == null || state == AppLifecycleState.resumed;
     WidgetsBinding.instance.addObserver(this);
+    _readViewportBookmark();
   }
 
   @override
@@ -492,7 +608,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appInteractive = state == AppLifecycleState.resumed;
-    if (!_appInteractive) _interruptInput();
+    if (!_appInteractive) {
+      _retireViewportBookmark();
+      _interruptInput();
+    }
   }
 
   void _interruptInput({bool notify = true}) {
@@ -527,6 +646,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   @override
   void didUpdateWidget(covariant PineViewportGesturePane oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final bookmarkScopeChanged = oldWidget.viewportBookmarkScope != widget.viewportBookmarkScope ||
+        oldWidget.seriesIdentity != widget.seriesIdentity ||
+        !identical(oldWidget.viewportBookmarkStore, widget.viewportBookmarkStore);
+    if (bookmarkScopeChanged) _retireViewportBookmark();
+
     if (oldWidget.seriesIdentity != widget.seriesIdentity ||
         oldWidget.drawingShelfScope != widget.drawingShelfScope) {
       _drawingShelfScopeRevision++;
@@ -544,6 +668,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _inverted = false;
       _reset();
     }
+    if (bookmarkScopeChanged) _readViewportBookmark();
     final oldStyle = oldWidget.witnessStyle;
     final style = widget.witnessStyle;
     // A compact geometry change is remapped in LayoutBuilder. Cosmetic and
@@ -737,6 +862,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   void _returnToLatestRevealed() {
+    _retireViewportBookmark();
     final cancel = _olderRequestInSight ? widget.onCancelOlderHistory : null;
     setState(() {
       _interruptInput(notify: false);
@@ -751,6 +877,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   void _resetFromUser() {
+    _retireViewportBookmark();
     final cancel = _olderRequestInSight ? widget.onCancelOlderHistory : null;
     setState(_reset);
     // Reset abandons the approach that started this asynchronous read. The
@@ -1921,6 +2048,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             ? null
                             : () => _deleteDrawing(selectedTool),
                       ),
+                    if (ownedToolbar && widget.viewportBookmarkScope != null)
+                      tool('العرض المحفوظ', 'Saved chart view', Icons.bookmark_border,
+                          onPressed: _chooseViewportBookmark),
                     if (ownedToolbar)
                       tool(
                         'إعادة ضبط عرض الشارت', 'Reset chart view', Icons.refresh,
@@ -1995,6 +2125,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           }
           _syncPreviewGestureGeometry(plotSize);
           final count = widget.candles.length;
+          if (_pendingViewportBookmark case final saved?) {
+            _pendingViewportBookmark = null;
+            final resolved = saved.resolve(_viewport, _axisTimes, plotSize.width);
+            if (resolved != null) _viewport = resolved;
+          }
           if (_retainLeadingHistory) {
             _viewport = _viewport.retainHistoryAfterGeometryChange(
                 plotWidth: plotSize.width, candleCount: count);
@@ -2283,9 +2418,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             child: Listener(
               behavior: HitTestBehavior.opaque,
               onPointerSignal: _retainLeadingHistory
-                  ? (event) => _compactWheel(event, plotSize, count, scale)
+                  ? (event) {
+                      _retireViewportBookmark();
+                      _compactWheel(event, plotSize, count, scale);
+                    }
                   : null,
               onPointerDown: (event) {
+                _retireViewportBookmark();
                 _stopFling();
                 final first = _horizontalScale._positions.isEmpty;
                 // A second contact need not cross Flutter's touch slop to
@@ -2334,6 +2473,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 _horizontalScale.track(event.pointer, event.localPosition.dx);
               },
               onPointerPanZoomStart: (_) {
+                _retireViewportBookmark();
                 if (_appInteractive && _tickerVisible &&
                     _horizontalScale._positions.isEmpty) {
                   _cancelled = false;

@@ -36,6 +36,7 @@ final class PineWorkspaceChart extends StatefulWidget {
     this.onRequestOlderHistory,
     this.onCancelOlderHistory,
     this.drawingShelfScope,
+    this.viewportBookmarkStore = const PineViewportBookmarkStore(),
   })  : hiddenReplayPlotKeys = const {},
         playback = null,
         supplied = const [];
@@ -54,6 +55,7 @@ final class PineWorkspaceChart extends StatefulWidget {
     this.priceInput = ChartPriceInput.close,
     this.confirmedBrokerFills = const [],
   })  : drawingShelfScope = null,
+        viewportBookmarkStore = const PineViewportBookmarkStore(),
         confirmedLiveIntervalMs = null,
         onRequestOlderHistory = null,
         onCancelOlderHistory = null,
@@ -70,6 +72,7 @@ final class PineWorkspaceChart extends StatefulWidget {
   final bool drawingWitness;
   final bool verifiedTradedVolume;
   final PineDrawingShelfScope? drawingShelfScope;
+  final PineViewportBookmarkStore viewportBookmarkStore;
   final ChartKind chartKind;
   final double baselineLevel;
   final ChartPriceInput priceInput;
@@ -293,7 +296,15 @@ final class PineWorkspaceChart extends StatefulWidget {
           }
 
           if (navigationWitness) {
+            final shelf = drawingShelfScope;
+            final allowViewportBookmark = replay == null && shelf != null &&
+                fillAvailableSpace && enhanced &&
+                revealed.every((row) => row.confirmed);
             final pane = PineViewportGesturePane(
+              viewportBookmarkStore: viewportBookmarkStore,
+              viewportBookmarkScope: !allowViewportBookmark ? null : (
+                provider: 'BINANCE_SPOT', symbol: shelf.symbol, timeframe: shelf.timeframe,
+              ),
               witnessStyle: style,
               seriesIdentity: enhanced ? fullWitnessLabel : null,
               confirmedLiveIntervalMs: confirmedLiveIntervalMs,

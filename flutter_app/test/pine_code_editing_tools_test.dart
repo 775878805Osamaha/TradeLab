@@ -110,6 +110,21 @@ void main() {
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
     expect(RegExp(r'plot\(close\)').allMatches(source.text).length,1);
+    source.selection=TextSelection(baseOffset:source.text.indexOf('plot(close)'),
+      extentOffset:source.text.length);
+    await tester.pumpAndSettle();
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    final indent=find.byKey(const Key('pine-edit-indent'));
+    await tester.ensureVisible(indent);
+    await tester.tap(indent);
+    await tester.pumpAndSettle();
+    expect(source.text,endsWith('    plot(close)\n    plot(open)'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.bracketLeft);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(source.text,endsWith('\nplot(close)\nplot(open)'));
     expect(tester.takeException(),isNull);
   });
 
@@ -137,6 +152,48 @@ void main() {
     expect(source.selection.start,10);
     expect(source.selection.end,11);
     expect(tester.takeException(),isNull);
+  });
+
+  test('requested indentation is reversible and preserves CRLF, UTF-16, directives and literal bytes', () {
+    const source = '//@version=6\r\n//#region Notes\r\n'
+        'string note = """\r\n    literal 😀\r\n"""\r\n'
+        'if close > open\r\n\tplot(close)\r\n'
+        '//#endregion\r\nplot(open)';
+    final editor = PineSourceController(text: source);
+    addTearDown(editor.dispose);
+    editor.selection = TextSelection(
+      baseOffset: source.indexOf('plot(open)'), extentOffset: 0, isDirectional:true);
+    expect(editor.reindentSelectedLines(outdent:false), isTrue);
+    expect(editor.text,source.replaceFirst('if close','    if close')
+       .replaceFirst('\tplot(close)','\t\tplot(close)'));
+    expect(editor.selection.isDirectional,isTrue);
+    expect(editor.selection.baseOffset, editor.text.indexOf('plot(open)'));
+    expect(editor.selection.extentOffset, 0);
+    expect(editor.reindentSelectedLines(outdent:true), isTrue);
+    expect(editor.text,source);
+    final composing = source.indexOf('literal');
+    editor.value = editor.value.copyWith(composing:TextRange(start:composing,end:composing+1));
+    expect(editor.reindentSelectedLines(outdent:false), isFalse);
+  });
+
+  test('Enter indents complete Pine block headers without rewriting open literals or wrapped code', () {
+    const format = PineTypingFormatter();
+    for (final (original, expected) in [
+      ('if close > open // legitimate', 'if close > open // legitimate\n    '),
+      ('    else if high > low', '    else if high > low\n        '),
+      ('type Zone', 'type Zone\n    '),
+      ('floatSlope(a,b) =>', 'floatSlope(a,b) =>\n    '),
+      ('//@version=6\r\n\twhile active', '//@version=6\r\n\twhile active\r\n\t\t'),
+      ('// if high > low', '// if high > low\n'),
+      ('text = "if high > low"', 'text = "if high > low"\n'),
+      ('    if (high > low', '    if (high > low\n    '),
+      ('    if high > low and', '    if high > low and\n    '),
+      ('string text = """\n    if flag', 'string text = """\n    if flag\n'),
+    ]) {
+      expect(format.formatEditUpdate(value(original,original.length),
+          value('$original\n',original.length+1)),
+          value(expected,expected.length), reason:original);
+    }
   });
 
   test('search is literal, case-sensitive, non-overlapping and UTF-16', () {

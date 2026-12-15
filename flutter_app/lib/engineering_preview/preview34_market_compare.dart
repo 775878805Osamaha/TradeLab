@@ -1,0 +1,529 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../pine_runtime/pine_chart_adapter.dart';
+import 'preview34_ui.dart';
+import 'preview_fixture.dart';
+
+const preview34CompareStepMs = 300000;
+const _minBars = 8;
+const _maxBars = 256;
+const _maxDateMs = 253402300799999;
+
+typedef PreviewComparePair = ({PineChartCandle main, PineChartCandle peer});
+
+/// Accept only equal, strictly contiguous, raw closed BTC/ETH five-minute
+/// spans. The current chart's last visible close pins the peer's horizon.
+List<PreviewComparePair> preview34ComparePairs(
+  PreviewFixture primary,
+  PreviewFixture companion,
+  int cutoff,
+) {
+  const series = {'BINANCE:BTCUSDT', 'BINANCE:ETHUSDT'};
+  if (!series.contains(primary.symbol) ||
+      !series.contains(companion.symbol) ||
+      primary.symbol == companion.symbol ||
+      primary.timeframe != '5' ||
+      companion.timeframe != '5' ||
+      cutoff > _maxDateMs ||
+      cutoff % preview34CompareStepMs != 0) {
+    throw const FormatException('Unsupported comparison identity');
+  }
+  List<PineChartCandle> checked(PreviewFixture fixture) {
+    if (fixture.script != null ||
+        fixture.feeds.isNotEmpty ||
+        fixture.candles.length < _minBars ||
+        fixture.candles.length > _maxBars) {
+      throw const FormatException('Unexpected comparison source');
+    }
+    final bars = fixture.candles;
+    var lastEnd = bars.first.openUtcMs;
+    for (final bar in bars) {
+      if (!bar.confirmed ||
+          bar.openUtcMs < 0 ||
+          bar.openUtcMs % preview34CompareStepMs != 0 ||
+          bar.openUtcMs != lastEnd ||
+          bar.closeUtcMs != bar.openUtcMs + preview34CompareStepMs ||
+          bar.closeUtcMs > cutoff) {
+        throw const FormatException('Invalid comparison candle identity');
+      }
+      bar.toPineBar();
+      final c = bar.candle;
+      if (c.low <= 0 || c.high > double.maxFinite / 4)
+        throw const FormatException('Nonpositive market price');
+      lastEnd = bar.closeUtcMs;
+    }
+    if (lastEnd != cutoff) {
+      throw const FormatException('Unwitnessed comparison end');
+    }
+    return bars;
+  }
+
+  final a = checked(primary), b = checked(companion);
+  final count = math.min(a.length, b.length);
+  final result = <PreviewComparePair>[];
+  for (var i = 0; i < count; i++) {
+    final main = a[a.length - count + i], peer = b[b.length - count + i];
+    if (main.openUtcMs != peer.openUtcMs ||
+        main.closeUtcMs != peer.closeUtcMs) {
+      throw const FormatException('Unmatched comparison candle');
+    }
+    result.add((main: main, peer: peer));
+  }
+  return List.unmodifiable(result);
+}
+
+class Preview34MarketCompare extends StatefulWidget {
+  const Preview34MarketCompare({
+    super.key,
+    required this.primary,
+    required this.companion,
+    required this.cutoff,
+    required this.loadPeer,
+    required this.retired,
+    required this.current,
+    required this.cancel,
+  });
+
+  final PreviewFixture primary;
+  final String companion;
+  final int cutoff;
+  final Future<PreviewFixture> Function() loadPeer;
+  final Future<void> retired;
+  final bool Function() current;
+  final VoidCallback cancel;
+
+  @override
+  State<Preview34MarketCompare> createState() => _CompareState();
+}
+
+class _CompareState extends State<Preview34MarketCompare> {
+  List<PreviewComparePair>? _pairs;
+  bool _failed = false;
+  bool _retired = false;
+  int? _selected;
+  double _first = 0, _window = 28;
+  double _startFirst = 0, _startWindow = 28, _focalX = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(
+      widget.retired.then((_) {
+        if (!mounted) return;
+        widget.cancel();
+        setState(() {
+          _retired = true;
+          _pairs = null;
+        });
+      }),
+    );
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final peer = await widget.loadPeer().timeout(const Duration(seconds: 21));
+      if (!mounted || _retired || !widget.current()) return;
+      if (peer.symbol != widget.companion) {
+        throw const FormatException('Unexpected peer');
+      }
+      final pairs = preview34ComparePairs(widget.primary, peer, widget.cutoff);
+      setState(() {
+        _pairs = pairs;
+        _window = math.min(28, pairs.length).toDouble();
+        _first = pairs.length - _window;
+        _selected = pairs.length - 1;
+      });
+    } on Object {
+      widget.cancel();
+      if (!mounted || _retired || !widget.current()) return;
+      setState(() => _failed = true);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.cancel();
+    super.dispose();
+  }
+
+  double _clampFirst(double value, double visible) =>
+      value.clamp(0.0, _pairs!.length - visible).toDouble();
+
+  void _zoom(double factor) {
+    final next = (_window / factor).clamp(_minBars, _pairs!.length).toDouble();
+    final center = _first + _window / 2;
+    setState(() {
+      _window = next;
+      _first = _clampFirst(center - next / 2, next);
+    });
+  }
+
+  void _inspect(double local, double width) {
+    final index = (_first + local / width * _window).floor();
+    setState(() => _selected = index.clamp(0, _pairs!.length - 1).toInt());
+  }
+
+  void _inspectIndex(int delta) {
+    final next = (_selected! + delta).clamp(0, _pairs!.length - 1).toInt();
+    setState(() {
+      _selected = next;
+      if (next < _first) _first = _clampFirst(next.toDouble(), _window);
+      if (next + 1 > _first + _window) {
+        _first = _clampFirst(next + 1 - _window, _window);
+      }
+    });
+  }
+
+  String _date(int utc) =>
+      '${DateTime.fromMillisecondsSinceEpoch(utc, isUtc: true).toIso8601String().substring(0, 16).replaceFirst('T', ' ')} UTC';
+  String _price(double value) => value.toStringAsFixed(2);
+
+  Widget _pane(BuildContext context, bool peer) {
+    final palette = PreviewPalette.of(context);
+    final pairs = _pairs!;
+    final selected = pairs[_selected!];
+    final bar = peer ? selected.peer : selected.main;
+    final symbol =
+        (peer ? widget.companion : widget.primary.symbol).split(':').last;
+    final viewStart = _first.floor();
+    final viewEnd = math.min(pairs.length, (_first + _window).ceil());
+    var high = -double.infinity, low = double.infinity;
+    for (var i = viewStart; i < viewEnd; i++) {
+      final candle = (peer ? pairs[i].peer : pairs[i].main).candle;
+      high = math.max(high, candle.high);
+      low = math.min(low, candle.low);
+    }
+    final pad = math.max((high - low) * .06, high * .00001);
+    high += pad;
+    low = math.max(0, low - pad);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 6, 12, 4),
+          child: Wrap(
+            spacing: 10,
+            runSpacing: 2,
+            children: [
+              Text(
+                symbol,
+                style: TextStyle(
+                  color: palette.ink,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                'O ${_price(bar.candle.open)}  H ${_price(bar.candle.high)}  L ${_price(bar.candle.low)}  C ${_price(bar.candle.close)}',
+                key: ValueKey('preview-compare-${peer ? 'peer' : 'main'}-ohlc'),
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: palette.muted, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              children: [
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, bounds) {
+                      final width = bounds.maxWidth;
+                      return GestureDetector(
+                        key: ValueKey(
+                          'preview-compare-${peer ? 'peer' : 'main'}-plot',
+                        ),
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (d) => _inspect(d.localPosition.dx, width),
+                        onLongPressStart: (d) =>
+                            _inspect(d.localPosition.dx, width),
+                        onLongPressMoveUpdate: (d) =>
+                            _inspect(d.localPosition.dx, width),
+                        onScaleStart: (d) {
+                          _startFirst = _first;
+                          _startWindow = _window;
+                          _focalX = d.localFocalPoint.dx / width;
+                        },
+                        onScaleUpdate: (d) {
+                          final visible = (_startWindow / d.scale)
+                              .clamp(_minBars, pairs.length)
+                              .toDouble();
+                          final anchor = _startFirst + _focalX * _startWindow;
+                          setState(() {
+                            _first = _clampFirst(
+                              anchor - d.localFocalPoint.dx / width * visible,
+                              visible,
+                            );
+                            _window = visible;
+                          });
+                        },
+                        child: CustomPaint(
+                          painter: _CompareCandles(
+                            pairs,
+                            peer,
+                            _first,
+                            _window,
+                            low,
+                            high,
+                            _selected!,
+                            palette,
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                SizedBox(
+                  width: 67,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 3,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [high, (high + low) / 2, low]
+                          .map(
+                            (p) => FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _price(p),
+                                style: TextStyle(
+                                  color: palette.muted,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final colors = PreviewPalette.of(context);
+    final pairs = _pairs;
+    return Scaffold(
+      key: const Key('preview-compare-route'),
+      backgroundColor: colors.surface,
+      body: SafeArea(
+        child: Column(
+          children: [
+            PreviewChromeBar(
+              title: l('مقارنة الأسواق', 'Market comparison'),
+              actions: [
+                PreviewAction(
+                  key: const Key('preview-compare-back'),
+                  label: l('رجوع للشارت', 'Back to chart'),
+                  icon: Icons.arrow_back,
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+            if (pairs == null)
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      _retired
+                          ? l(
+                              'انتهى سياق المقارنة.',
+                              'The comparison context ended.',
+                            )
+                          : _failed
+                              ? l(
+                                  'لم تُثبت نافذة مشتركة مكتملة.',
+                                  'A complete matching window could not be verified.',
+                                )
+                              : l(
+                                  'التحقق من شموع السوقين…',
+                                  'Verifying the two market histories…',
+                                ),
+                      key: const Key('preview-compare-status'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.muted),
+                    ),
+                  ),
+                ),
+              )
+            else ...[
+              Text(
+                l(
+                  'Binance Spot · 5 دقائق · شموع مغلقة',
+                  'Binance Spot · 5m · closed candles',
+                ),
+                style: TextStyle(fontSize: 11, color: colors.muted),
+              ),
+              Expanded(child: _pane(context, false)),
+              Divider(height: 1, color: colors.line),
+              Expanded(child: _pane(context, true)),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 67, left: 4),
+                  child: Row(
+                    key: const Key('preview-compare-time-ruler'),
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (final fraction in [0.0, .5, .999])
+                        Text(
+                          _date(pairs[(_first + _window * fraction)
+                                      .floor()
+                                      .clamp(0, pairs.length - 1)
+                                      .toInt()]
+                                  .main
+                                  .openUtcMs)
+                              .substring(11, 16),
+                          style: TextStyle(color: colors.muted, fontSize: 10),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  _date(pairs[_selected!].main.openUtcMs),
+                  key: const Key('preview-compare-utc'),
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(color: colors.ink, fontSize: 12),
+                ),
+              ),
+              Text(
+                '${_first.floor() + 1}–${(_first + _window).ceil()} / ${pairs.length}',
+                key: const Key('preview-compare-window'),
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: colors.muted, fontSize: 10),
+              ),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  PreviewAction(
+                    key: const Key('preview-compare-previous'),
+                    label: l('الشمعة السابقة', 'Previous candle'),
+                    icon: Icons.arrow_back,
+                    onPressed: _selected! > 0 ? () => _inspectIndex(-1) : null,
+                  ),
+                  PreviewAction(
+                    key: const Key('preview-compare-next'),
+                    label: l('الشمعة التالية', 'Next candle'),
+                    icon: Icons.chevron_right,
+                    onPressed: _selected! + 1 < pairs.length
+                        ? () => _inspectIndex(1)
+                        : null,
+                  ),
+                  PreviewAction(
+                    key: const Key('preview-compare-zoom-out'),
+                    label: l('تصغير', 'Zoom out'),
+                    icon: Icons.horizontal_rule,
+                    onPressed: _window < pairs.length ? () => _zoom(.8) : null,
+                  ),
+                  PreviewAction(
+                    key: const Key('preview-compare-zoom-in'),
+                    label: l('تكبير', 'Zoom in'),
+                    icon: Icons.add,
+                    onPressed: _window > _minBars ? () => _zoom(1.25) : null,
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CompareCandles extends CustomPainter {
+  const _CompareCandles(
+    this.pairs,
+    this.peer,
+    this.first,
+    this.visible,
+    this.low,
+    this.high,
+    this.selected,
+    this.colors,
+  );
+
+  final List<PreviewComparePair> pairs;
+  final bool peer;
+  final double first, visible, low, high;
+  final int selected;
+  final PreviewPalette colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty || !high.isFinite || high <= low) return;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final p = Paint()..strokeWidth = 1;
+    double x(int i) => (i - first + .5) * size.width / visible;
+    double y(double price) => (high - price) * size.height / (high - low);
+    p.color = colors.line;
+    for (final level in [.05, .5, .95]) {
+      final h = level * size.height;
+      canvas.drawLine(Offset(0, h), Offset(size.width, h), p);
+    }
+    final half = math.max(.65, size.width / visible * .29);
+    for (var i = first.floor();
+        i < math.min(pairs.length, (first + visible).ceil());
+        i++) {
+      final candle = (peer ? pairs[i].peer : pairs[i].main).candle;
+      final axis = x(i);
+      p.color = candle.close >= candle.open
+          ? const Color(0xff089981)
+          : const Color(0xfff23645);
+      canvas.drawLine(
+        Offset(axis, y(candle.high)),
+        Offset(axis, y(candle.low)),
+        p,
+      );
+      final open = y(candle.open), close = y(candle.close);
+      final top = math.min(open, close);
+      canvas.drawRect(
+        Rect.fromLTRB(
+          axis - half,
+          top,
+          axis + half,
+          math.max(top + 1, math.max(open, close)),
+        ),
+        p,
+      );
+    }
+    final marker = x(selected);
+    p.color = colors.accent;
+    for (double yp = 0; yp < size.height; yp += 7) {
+      canvas.drawLine(Offset(marker, yp), Offset(marker, yp + 4), p);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_CompareCandles oldDelegate) =>
+      !identical(pairs, oldDelegate.pairs) ||
+      peer != oldDelegate.peer ||
+      first != oldDelegate.first ||
+      visible != oldDelegate.visible ||
+      low != oldDelegate.low ||
+      high != oldDelegate.high ||
+      selected != oldDelegate.selected ||
+      colors != oldDelegate.colors;
+}

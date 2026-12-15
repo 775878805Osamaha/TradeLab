@@ -380,7 +380,11 @@ class PineSourceController extends TextEditingController {
       last: lineForOffset(end).number);
   }
 
-  bool _lineDirective(String line) => line.trimLeft().startsWith('//@');
+  bool _lineDirective(String line) {
+    final trimmed = line.trimLeft();
+    return trimmed.startsWith('//@') ||
+        RegExp(r'^//#(?:end)?region\b').hasMatch(trimmed);
+  }
 
   /// One atomic, reversible edit. Directives and empty rows are not changed.
   bool toggleLineComments() {
@@ -407,6 +411,40 @@ class PineSourceController extends TextEditingController {
           (start: line.at, end: line.at + (remove ? line.removal : 0),
             value: remove ? '' : '// '),
     ];
+    return _applyLineEdits(edits);
+  }
+
+  /// Indent complete selected code lines as one undoable editor operation.
+  /// The directive and all existing line endings are kept byte-for-byte.
+  bool reindentSelectedLines({required bool outdent}) {
+    final range = _selectedLineRange();
+    if (range == null) return false;
+    final edits = <({int start, int end, String value})>[];
+    final multiline = _pineMultilineLiteralLines(text).lines;
+    for (var line = range.first; line <= range.last; line++) {
+      final start = _lineStarts[line - 1];
+      final row = lineForOffset(start);
+      final content = text.substring(start, row.end);
+      if (_lineDirective(content) || multiline.contains(line) ||
+          (content.isEmpty && !selection.isCollapsed)) continue;
+      if (!outdent) {
+        edits.add((start: start, end: start, value: content.startsWith('\t') ? '\t' : '    '));
+        continue;
+      }
+      var remove = 0;
+      if (content.startsWith('\t')) {
+        remove = 1;
+      } else {
+        while (remove < 4 && remove < content.length && content.codeUnitAt(remove) == 32) {
+          remove++;
+        }
+      }
+      if (remove > 0) edits.add((start: start, end: start + remove, value: ''));
+    }
+    return edits.isNotEmpty && _applyLineEdits(edits);
+  }
+
+  bool _applyLineEdits(List<({int start, int end, String value})> edits) {
     final out = StringBuffer();
     var cursor = 0;
     for (final edit in edits) {
@@ -618,10 +656,105 @@ List<TextRange> pineLiteralMatches(String source, String query) {
   return matches;
 }
 
+/// Pine v6 literal content can include leading spaces on each physical line.
+/// Skip all lines in a triple-quoted literal instead of editing its bytes.
+({Set<int> lines, bool open}) _pineMultilineLiteralLines(String source) {
+  if (!source.contains(String.fromCharCodes([34,34,34])) &&
+      !source.contains(String.fromCharCodes([39,39,39]))) {
+    return (lines: const <int>{}, open: false);
+  }
+  final protected = <int>{};
+  int? multi, quote;
+  var line = 1;
+  for (var i = 0; i < source.length; i++) {
+    final ch = source.codeUnitAt(i);
+    if (ch == 10) {
+      line++;
+      quote = null;
+      if (multi != null) protected.add(line);
+      continue;
+    }
+    if (quote != null) {
+      if (ch == 92 && i + 1 < source.length && source.codeUnitAt(i + 1) != 10) {
+        i++;
+      } else if (ch == quote) {
+        quote = null;
+      }
+      continue;
+    }
+    final triple = (ch == 34 || ch == 39) && i + 2 < source.length &&
+        source.codeUnitAt(i + 1) == ch && source.codeUnitAt(i + 2) == ch;
+    if (multi != null) {
+      if (ch == 92 && i + 1 < source.length && source.codeUnitAt(i + 1) != 10) {
+        i++;
+      } else if (triple && ch == multi) {
+        multi = null;
+        i += 2;
+      }
+      continue;
+    }
+    if (triple) {
+      protected.add(line);
+      multi = ch;
+      i += 2;
+    } else if (ch == 34 || ch == 39) {
+      quote = ch;
+    } else if (ch == 47 && i + 1 < source.length && source.codeUnitAt(i + 1) == 47) {
+      final newline = source.indexOf('\n', i + 2);
+      if (newline < 0) break;
+      i = newline - 1;
+    }
+  }
+  return (lines: protected, open: multi != null);
+}
+
 /// Interactive typing assistance only; paste, selected text and IME
 /// composition are never rewritten. Does not treat Pine as brace-delimited.
 class PineTypingFormatter extends TextInputFormatter {
   const PineTypingFormatter();
+
+  static bool _opensBlock(String prefix) {
+    final code = StringBuffer();
+    final delimiters = <int>[];
+    int? quote;
+    for (var i = 0; i < prefix.length; i++) {
+      final ch = prefix.codeUnitAt(i);
+      if (quote != null) {
+        if (ch == 92) {
+          i++;
+        } else if (ch == quote) {
+          quote = null;
+        }
+        continue;
+      }
+      if (ch == 34 || ch == 39) {
+        quote = ch;
+        code.write('L'); // Literal placeholder; content is never analyzed.
+      } else if (ch == 47 && i + 1 < prefix.length &&
+          prefix.codeUnitAt(i + 1) == 47) {
+        break;
+      } else {
+        if (ch == 40 || ch == 91) {
+          delimiters.add(ch == 40 ? 41 : 93);
+        } else if (ch == 41 || ch == 93) {
+          if (delimiters.isEmpty || delimiters.removeLast() != ch) return false;
+        }
+        code.writeCharCode(ch);
+      }
+    }
+    if (quote != null || delimiters.isNotEmpty) return false;
+    final line = code.toString().trim();
+    if (line.endsWith('=>') && line.length > 2) return true;
+    if (line == 'else' || line == 'switch') return true;
+    if (RegExp(r'^(?:(?:export )?(?:type|enum))\s+[A-Za-z_][A-Za-z_0-9]*$').hasMatch(line)) {
+      return true;
+    }
+    if (!RegExp(r'^(?:else\s+if|if|for|while|switch)\s+\S').hasMatch(line)) {
+      return false;
+    }
+    // Don't interpret an obvious wrapped expression as a complete header.
+    return !RegExp(r'(?:[=+*/%<>?,:\-]|\b(?:and|or|not|in|to|by))$').hasMatch(line);
+  }
 
   @override
   TextEditingValue formatEditUpdate(
@@ -660,8 +793,23 @@ class PineTypingFormatter extends TextInputFormatter {
     }
 
     if (typed == '\n') {
+      if (_pineMultilineLiteralLines(old.text.substring(0, cursor)).open) return next;
       final indent = RegExp(r'^[ \t]*').stringMatch(prefix) ?? '';
-      return insert(indent, advance: true);
+      final lineEnd = old.text.indexOf('\n', cursor);
+      final tail = old.text.substring(cursor, lineEnd < 0 ? old.text.length : lineEnd);
+      final blockIndent = indent.isNotEmpty && indent.codeUnits.every((c) => c == 9)
+          ? '\t' : '    ';
+      final indentExtra = tail.trim().isEmpty && _opensBlock(prefix) ? blockIndent : '';
+      final newline = old.text.contains('\r\n') && (cursor == 0 ||
+          old.text.codeUnitAt(cursor - 1) != 13) ? '\r\n' : '\n';
+      final replacement = newline + indent + indentExtra;
+      if (old.text.length + replacement.length > PineSourceController.maxSourceLength) {
+        return next;
+      }
+      return next.copyWith(
+        text: next.text.replaceRange(cursor, cursor + 1, replacement),
+        selection: TextSelection.collapsed(offset: cursor + replacement.length),
+      );
     }
     // Only pair structural delimiters in code, never in strings/comments.
     final closes = const {'(': ')', '[': ']'};
@@ -690,7 +838,7 @@ class PineTypingFormatter extends TextInputFormatter {
   }
 }
 
-enum _PineLineCommand { comment, duplicate, bracket, undo, redo }
+enum _PineLineCommand { comment, duplicate, indent, outdent, bracket, undo, redo }
 
 /// Local Pine v5/v6 editor surface. No execution or persistence side effects.
 class PineCodeEditor extends StatefulWidget {
@@ -782,6 +930,13 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     if (edited && mounted) _focus.requestFocus();
   }
 
+  void _indentLines(bool outdent, {bool focusedOnly = false}) {
+    if (!widget.enabled || (focusedOnly && !_focus.hasFocus)) return;
+    if (widget.controller.reindentSelectedLines(outdent: outdent) && mounted) {
+      _focus.requestFocus();
+    }
+  }
+
   Future<void> _showLineCommands({
     required bool includeBracket,
     required bool includeHistory,
@@ -808,6 +963,16 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
             trailing:const Padding(padding:EdgeInsetsDirectional.only(end:12),
               child:Text('Ctrl+D',textDirection:TextDirection.ltr)),
             onTap:()=>Navigator.pop(panel,_PineLineCommand.duplicate)),
+          PreviewRow(key:const ValueKey('pine-edit-indent'),
+            title:localize(panel,'زيادة مسافة بادئة','Indent selected lines'),
+            trailing:const Padding(padding:EdgeInsetsDirectional.only(end:12),
+              child:Text('Ctrl+]',textDirection:TextDirection.ltr)),
+            onTap:()=>Navigator.pop(panel,_PineLineCommand.indent)),
+          PreviewRow(key:const ValueKey('pine-edit-outdent'),
+            title:localize(panel,'تقليل المسافة البادئة','Outdent selected lines'),
+            trailing:const Padding(padding:EdgeInsetsDirectional.only(end:12),
+              child:Text('Ctrl+[',textDirection:TextDirection.ltr)),
+            onTap:()=>Navigator.pop(panel,_PineLineCommand.outdent)),
           if (includeBracket)
             PreviewRow(key:const ValueKey('pine-edit-bracket-menu'),
               title:localize(panel,'انتقل إلى القوس المطابق','Go to matching bracket'),
@@ -830,6 +995,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     switch (selected) {
       case _PineLineCommand.comment: _editLines(false);
       case _PineLineCommand.duplicate: _editLines(true);
+      case _PineLineCommand.indent: _indentLines(false);
+      case _PineLineCommand.outdent: _indentLines(true);
       case _PineLineCommand.bracket: revealBracket?.call();
       case _PineLineCommand.undo:
         if (_undo.value.canUndo) _undo.undo();
@@ -1409,6 +1576,10 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                                                     const SingleActivator(LogicalKeyboardKey.slash, meta: true): () => _editLines(false, focusedOnly: true),
                                                     const SingleActivator(LogicalKeyboardKey.keyD, control: true): () => _editLines(true, focusedOnly: true),
                                                     const SingleActivator(LogicalKeyboardKey.keyD, meta: true): () => _editLines(true, focusedOnly: true),
+                                                    const SingleActivator(LogicalKeyboardKey.bracketRight, control: true): () => _indentLines(false, focusedOnly: true),
+                                                    const SingleActivator(LogicalKeyboardKey.bracketLeft, control: true): () => _indentLines(true, focusedOnly: true),
+                                                    const SingleActivator(LogicalKeyboardKey.bracketRight, meta: true): () => _indentLines(false, focusedOnly: true),
+                                                    const SingleActivator(LogicalKeyboardKey.bracketLeft, meta: true): () => _indentLines(true, focusedOnly: true),
                                                   },
                                                   if (suggestions.isNotEmpty)
                                                     const SingleActivator(

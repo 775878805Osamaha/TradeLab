@@ -1,5 +1,10 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_public_history.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
@@ -51,7 +56,6 @@ class _Worker implements Preview34PublicHistoryWorker {
   @override
   Future<void> dispose() async => disposed = true;
 }
-
 
 class _RecordingWorker implements Preview34PublicHistoryWorker {
   final scopes = <Map<String, Object?>>[];
@@ -162,13 +166,11 @@ void main() {
     driver.close();
   });
 
-
   test('32 single closed steps request only one anchor and one new candle',
       () async {
     final worker = _RecordingWorker();
-    final driver =
-        PreviewPublicArchiveReplay('BTCUSDT', _first + 400 * _minute,
-            () async => worker);
+    final driver = PreviewPublicArchiveReplay(
+        'BTCUSDT', _first + 400 * _minute, () async => worker);
     addTearDown(driver.close);
     const firstClose = _first + 128 * _minute;
     for (var step = 0; step <= 32; step++) {
@@ -196,8 +198,7 @@ void main() {
   test('changed anchor rejects forward frame, retires, then rebuilds',
       () async {
     final first = _RecordingWorker(), replacement = _RecordingWorker();
-    final driver = PreviewPublicArchiveReplay(
-        'ETHUSDT', _first + 140 * _minute,
+    final driver = PreviewPublicArchiveReplay('ETHUSDT', _first + 140 * _minute,
         () async => first.scopes.isEmpty ? first : replacement);
     addTearDown(driver.close);
     const close = _first + 130 * _minute;
@@ -218,7 +219,8 @@ void main() {
     const close = _first + 130 * _minute;
     await driver.read(close);
     final pending = first.paused = Completer();
-    final retired = expectLater(driver.read(close + _minute), throwsFormatException);
+    final retired =
+        expectLater(driver.read(close + _minute), throwsFormatException);
     driver.cancel();
     driver.cancel();
     await expectLater(driver.read(close + _minute), throwsFormatException);
@@ -236,9 +238,8 @@ void main() {
 
   test('near listing, a missing newly closed slot is never filled', () async {
     final worker = _RecordingWorker();
-    final driver =
-        PreviewPublicArchiveReplay('BTCUSDT', _first + 5 * _minute,
-            () async => worker);
+    final driver = PreviewPublicArchiveReplay(
+        'BTCUSDT', _first + 5 * _minute, () async => worker);
     addTearDown(driver.close);
     expect((await driver.read(_first + _minute)).length, 1);
     expect((await driver.read(_first + 2 * _minute)).length, 2);
@@ -262,11 +263,11 @@ void main() {
     expect(worker.disposals, 1);
   });
 
-  Future<void> date(WidgetTester tester) async {
+  Future<void> date(WidgetTester tester,
+      [String utc = '2017-08-17 04:01']) async {
     await tester.tap(k('public-history-date'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-        k('preview34-history-date-input'), '2017-08-17 04:01');
+    await tester.enterText(k('preview34-history-date-input'), utc);
     await tester.pumpAndSettle();
     await tester.ensureVisible(k('preview34-history-date-submit'));
     await tester.tap(k('preview34-history-date-submit'));
@@ -386,4 +387,184 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+  test('exact echoed worker scope still rejects unsupported venue or symbol',
+      () {
+    for (final change in [
+      {'symbol': 'XAUUSD'},
+      {'venue': 'futures'},
+      {'provider': 'other'},
+      {'timeframe_ms': 300000},
+    ]) {
+      final request = {..._scope, ...change};
+      expect(
+        () => PreviewPublicArchivePage.verify(
+          request,
+          reply(request, rows: [bar(_first), bar(_first + _minute)]),
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+
+  testWidgets(
+      'verified ETH window opens exact chart with no second worker read',
+      (tester) async {
+    final worker = _RecordingWorker();
+    await tester.pumpWidget(MaterialApp(
+      home: Preview34PublicHistoryPane(
+        initialSymbol: 'ETHUSDT',
+        clock: () => DateTime.fromMillisecondsSinceEpoch(_first + 4 * _minute,
+            isUtc: true),
+        openWorker: () async => worker,
+      ),
+    ));
+    await date(tester);
+    final mini =
+        tester.widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart));
+    final chartLink = k('public-history-open-verified-chart');
+    await tester.ensureVisible(chartLink);
+    await tester.tap(chartLink);
+    await tester.pumpAndSettle();
+    final route = k('public-history-verified-chart-route');
+    final chart = tester.widget<PineWorkspaceChart>(
+      find.descendant(of: route, matching: find.byType(PineWorkspaceChart)),
+    );
+    expect(chart.historicalCandles, same(mini.historicalCandles));
+    expect(chart.historicalCandles.map((row) => row.openUtcMs),
+        [_first, _first + _minute]);
+    expect(chart.verifiedTradedVolume, isTrue);
+    expect(find.text('BINANCE:ETHUSDT · 1m'), findsWidgets);
+    expect(worker.scopes, [_scope]);
+    await tester.tap(k('public-history-verified-chart-back'));
+    await tester.pumpAndSettle();
+    expect(chartLink, findsOneWidget);
+    await tester.tap(k('public-history-BTCUSDT'));
+    await tester.pumpAndSettle();
+    expect(chartLink, findsNothing);
+    expect(k('public-history-verified-bounds'), findsNothing);
+    expect(worker.scopes, [_scope]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('gaps gate the chart; rejected replacement retains last receipt',
+      (tester) async {
+    final worker = _RecordingWorker()..omitTail = true;
+    await tester.pumpWidget(MaterialApp(
+      home: Preview34PublicHistoryPane(
+        initialSymbol: 'ETHUSDT',
+        clock: () => DateTime.fromMillisecondsSinceEpoch(_first + 4 * _minute,
+            isUtc: true),
+        openWorker: () async => worker,
+      ),
+    ));
+    await date(tester);
+    expect(find.text('Verified closed candles: 1'), findsOneWidget);
+    expect(find.text('Minutes without verified candles: 1'), findsOneWidget);
+    expect(k('public-history-open-verified-chart'), findsNothing);
+    worker.paused = Completer<Map<String, Object?>>();
+    await tester.tap(k('public-history-next'));
+    await tester.pumpAndSettle();
+    await tester.tap(k('public-history-cancel'));
+    await tester.pumpAndSettle();
+    final next = worker.scopes.last;
+    expect(next['start_ms'], _first + _minute * 2);
+    worker.paused!.complete(reply(next,
+        rows: [bar(_first + _minute * 2), bar(_first + _minute * 3)]));
+    await tester.pumpAndSettle();
+    expect(find.text('Verified closed candles: 1'), findsOneWidget);
+    expect(find.text('Minutes without verified candles: 1'), findsOneWidget);
+    expect(k('public-history-open-verified-chart'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets('compact Arabic receipt and chart render without clipping',
+      (t) async {
+    t.view.physicalSize = const Size(320, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetDevicePixelRatio);
+    addTearDown(t.view.resetPhysicalSize);
+    final directory = Platform.environment['TRADELAB_ARCHIVE_CHART_EVIDENCE'];
+    var theme = preview34Theme(Brightness.dark);
+    if (directory != null) {
+      const fonts = {
+        'ArchiveLatin': '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+        'ArchiveArabic':
+            '/usr/share/fonts/truetype/noto/NotoSansArabic-Regular.ttf',
+        'sans-serif': '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+      };
+      if (fonts.values.every((file) => File(file).existsSync())) {
+        for (final entry in fonts.entries) {
+          final loader = FontLoader(entry.key)
+            ..addFont(Future.value(
+                ByteData.sublistView(File(entry.value).readAsBytesSync())));
+          await loader.load();
+        }
+        theme = preview34Theme(Brightness.dark,
+            fontFamily: 'ArchiveArabic',
+            fontFamilyFallback: const ['ArchiveLatin', 'ArchiveArabic']);
+      }
+    }
+    const shot = Key('archive-capture');
+    final worker = _Worker();
+    await t.pumpWidget(RepaintBoundary(
+      key: shot,
+      child: MaterialApp(
+        theme: theme,
+        debugShowCheckedModeBanner: false,
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Preview34PublicHistoryPane(
+          initialSymbol: 'ETHUSDT',
+          openWorker: () async => worker,
+          clock: () => DateTime.utc(2017, 8, 17, 7),
+        ),
+      ),
+    ));
+    await date(t, '2017-08-17 05:03');
+    worker.pending.complete(reply(worker.scope!, rows: [
+      for (var i = 0; i < 64; i++)
+        [
+          _first + i * _minute,
+          _first + (i + 1) * _minute,
+          '${280 + i % 9}',
+          '${300 + i % 12}',
+          '${274 + i % 7}',
+          '${284 + (i * 3) % 15}',
+          '${4 + i % 11}.25'
+        ],
+    ]));
+    await t.pumpAndSettle();
+    expect(find.text('شموع مغلقة موثّقة: 64'), findsOneWidget);
+    expect(find.text('نهاية الطلب (غير مشمولة)'), findsOneWidget);
+    final chartLink = k('public-history-open-verified-chart');
+    Future<void> capture(String name) async {
+      if (directory == null) return;
+      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(shot));
+      await t.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final bytes =
+              (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          File('$directory/$name.png').writeAsBytesSync(bytes.buffer
+              .asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
+        } finally {
+          image.dispose();
+        }
+      });
+    }
+
+    await capture('TradeLab-History-Verified-Coverage-AR-Linux');
+    await t.ensureVisible(chartLink);
+    await t.tap(chartLink);
+    await t.pumpAndSettle();
+    expect(k('public-history-verified-chart-route'), findsOneWidget);
+    expect(
+        t
+            .widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+            .historicalCandles
+            .length,
+        64);
+    expect(t.takeException(), isNull);
+    await capture('TradeLab-History-Verified-Chart-AR-Linux');
+  });
 }

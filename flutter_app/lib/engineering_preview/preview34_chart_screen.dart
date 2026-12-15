@@ -43,6 +43,7 @@ import 'preview34_ui.dart';
 import 'preview34_line_break_panel.dart';
 import 'preview34_symbol_picker.dart';
 import 'preview34_symbol_details.dart';
+import 'preview34_market_compare.dart';
 import 'preview34_full_replay_ipc.dart';
 import 'preview34_full_replay_pane.dart';
 import 'preview34_replay_transport.dart';
@@ -175,6 +176,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   int _playSpeed = 1;
   bool _playing = false;
   String? _status;
+  Completer<void>? _compareRetirement;
   Completer<void>? _rangeRequest;
   bool get _rangeLoading => _rangeRequest != null;
   _PreviewMarketIssue? _marketIssue;
@@ -288,6 +290,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 
   void _invalidate() {
+    final comparison = _compareRetirement;
+    _compareRetirement = null;
+    if (comparison != null && !comparison.isCompleted) comparison.complete();
     _retireRangeRequest();
     _deepReplay = null;
     _calculation++;
@@ -1980,6 +1985,68 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     );
   }
 
+  bool get _canCompareMarkets =>
+      widget.active &&
+      !_loading &&
+      !_fullSynthetic &&
+      _replay == null &&
+      _deepReplay == null &&
+      _marketIssue == null &&
+      _compareRetirement == null &&
+      _interval == '5m' &&
+      _symbol.source == TradeSource.binance &&
+      (_symbol.code == 'BTCUSDT' || _symbol.code == 'ETHUSDT') &&
+      _fixture?.script == null &&
+      _fixture?.symbol == 'BINANCE:${_symbol.code}' &&
+      _fixture?.timeframe == '5' &&
+      _fixture?.feeds.isEmpty == true &&
+      (_fixture?.previewCandles.length ?? 0) >= 8;
+
+  Future<void> _showMarketComparison() async {
+    if (!_canCompareMarkets) return;
+    final fixture = _fixture!;
+    final scope = _context;
+    final snapshot = PreviewFixture(fixture.label, fixture.symbol,
+      fixture.timeframe, List.unmodifiable(fixture.previewCandles), const [], null);
+    final cutoff = snapshot.candles.last.closeUtcMs;
+    final peer = tradeSymbols.firstWhere((item) =>
+      item.code == (_symbol.code == 'BTCUSDT' ? 'ETHUSDT' : 'BTCUSDT'));
+    final retired = _compareRetirement = Completer<void>();
+    final transport = widget.loadMarket == null ? Preview34ClosedCandles() : null;
+    try {
+      await Navigator.of(context).push<void>(MaterialPageRoute(
+        builder: (_) => Preview34MarketCompare(
+          primary: snapshot,
+          companion: 'BINANCE:${peer.code}',
+          cutoff: cutoff,
+          retired: retired.future,
+          current: () => _current(scope) && !retired.isCompleted,
+          cancel: () => transport?.close(),
+          loadPeer: () async {
+            if (!_current(scope) || retired.isCompleted) {
+              throw StateError('Market comparison expired');
+            }
+            final loader = widget.loadMarket;
+            if (loader != null) return loader(peer, '5m');
+            // Use the existing strictly pinned closed transport; no Replay
+            // session, commands or market actions occur on this route.
+            final rows = await transport!.loadReplayPageAt(peer, '5m', cutoff);
+            return PreviewFixture('Binance Spot', 'BINANCE:${peer.code}', '5',
+              List.unmodifiable([
+                for (final row in rows)
+                  PineChartCandle(row.candle, row.timestamp,
+                    row.timestamp + preview34CompareStepMs),
+              ]), const [], null);
+          },
+        ),
+      ));
+    } finally {
+      transport?.close();
+      if (identical(_compareRetirement, retired)) _compareRetirement = null;
+      if (!retired.isCompleted) retired.complete();
+    }
+  }
+
   Future<void> _chartActions() async {
     final stamp = _context;
     final action = await showPreviewPanel<String>(
@@ -2012,6 +2079,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 'Source and last closed candle'),
               onTap: () => Navigator.pop(panel, 'symbol_details'),
             ),
+            if (_canCompareMarkets)
+              PreviewRow(
+                key: const Key('preview34-compare-option'),
+                title: previewLabel(panel, 'مقارنة الأسواق', 'Market comparison'),
+                subtitle: 'BTCUSDT / ETHUSDT · 5m',
+                onTap: () => Navigator.pop(panel, 'market_compare'),
+              ),
             if (_lineBreakAvailable)
               PreviewRow(
                 key: const Key('preview34-open-line-break'),
@@ -2122,6 +2196,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
     if (action == 'chart_type') await _chartType();
     if (action == 'symbol_details') await _showSymbolDetails();
+    if (action == 'market_compare' && _current(stamp)) await _showMarketComparison();
     if (action == 'line_break' && _current(stamp)) await _showHistoricalEvents();
     if (action == 'baseline_settings') await _baselineSettings();
     if (action == 'price_input') await _priceInputSettings();

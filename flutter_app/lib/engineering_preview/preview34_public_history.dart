@@ -121,10 +121,15 @@ final class _PlatformPublicBookmarkStore implements PreviewPublicBookmarkStore {
 }
 
 final class PreviewPublicArchivePage {
-  PreviewPublicArchivePage._(this.start, this.end, this.candles, this.gaps);
+  PreviewPublicArchivePage._(
+      this.symbol, this.start, this.end, this.candles, this.gaps);
+  final String symbol;
   final int start, end;
   final List<PineChartCandle> candles;
   final List<_Gap> gaps;
+  int get requestedMinutes => (end - start) ~/ _minute;
+  int get missingMinutes => requestedMinutes - candles.length;
+  bool get canChart => candles.isNotEmpty && gaps.isEmpty;
 
   static PreviewPublicArchivePage verify(
     Map<String, Object?> requested,
@@ -148,7 +153,14 @@ final class PreviewPublicArchivePage {
     final start = requested['start_ms'];
     final end = requested['end_ms'];
     final closed = requested['closed_at_ms'];
-    if (rows is! List ||
+    final symbol = requested['symbol'];
+    if (requested.length != 7 ||
+        requested['provider'] != 'binance' ||
+        requested['venue'] != 'spot' ||
+        requested['timeframe_ms'] != _minute ||
+        symbol is! String ||
+        !_symbols.contains(symbol) ||
+        rows is! List ||
         gaps is! List ||
         rows.length > _pageSize ||
         gaps.length > _pageSize ||
@@ -231,8 +243,8 @@ final class PreviewPublicArchivePage {
       }
     }
     if (ri != verified.length || gi != verifiedGaps.length) invalid();
-    return PreviewPublicArchivePage._(start, end, List.unmodifiable(verified),
-        List.unmodifiable(verifiedGaps));
+    return PreviewPublicArchivePage._(symbol, start, end,
+        List.unmodifiable(verified), List.unmodifiable(verifiedGaps));
   }
 }
 
@@ -323,8 +335,8 @@ final class PreviewPublicArchiveReplay
         throw const FormatException('Archive seek retired');
       }
       _worker = worker;
-      final fullStart =
-          (closeUtcMs - _pageSize * _minute).clamp(_first, closeUtcMs - _minute);
+      final fullStart = (closeUtcMs - _pageSize * _minute)
+          .clamp(_first, closeUtcMs - _minute);
       final previous = _verifiedPrefix;
       // Only a single forward step within this verified worker lease reuses a
       // prefix. Re-read the last closed candle with the new one, never future
@@ -352,7 +364,8 @@ final class PreviewPublicArchiveReplay
       if (advance) {
         if (page.candles.length != 2 ||
             !_sameClosedCandle(previous.last, page.candles.first)) {
-          throw const FormatException('Archive continuation changed its anchor');
+          throw const FormatException(
+              'Archive continuation changed its anchor');
         }
         rows = [
           for (final row in previous)
@@ -586,6 +599,17 @@ class _Preview34PublicHistoryPaneState
     }
   }
 
+  Future<void> _openVerifiedChart(PreviewPublicArchivePage page) async {
+    if (_active != null ||
+        _choosing ||
+        !identical(_page, page) ||
+        page.symbol != _symbol ||
+        !page.canChart) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => _VerifiedArchiveChart(page)),
+    );
+  }
+
   Future<void> _openReplay() async {
     if (_active != null || _choosing) return;
     final task = _Download();
@@ -716,24 +740,54 @@ class _Preview34PublicHistoryPaneState
                         'Verification failed; no fallback data shown.'),
                   )),
             if (page != null) ...[
-              PreviewRow(
+              _ArchiveBounds(
                 key: const Key('public-history-coverage'),
                 title: l('شموع مغلقة موثّقة: ${page.candles.length}',
                     'Verified closed candles: ${page.candles.length}'),
-                subtitle: '${when(page.start)}\n${when(page.end)}',
+                caption: l(
+                    '${page.symbol} · ${page.requestedMinutes} دقيقة مطلوبة',
+                    '${page.symbol} · ${page.requestedMinutes} requested minutes'),
+                startLabel: l('بداية الطلب', 'Requested start'),
+                endLabel:
+                    l('نهاية الطلب (غير مشمولة)', 'Requested end (exclusive)'),
+                start: page.start,
+                end: page.end,
               ),
-              if (page.candles.isNotEmpty && page.gaps.isEmpty)
+              if (page.candles.isNotEmpty)
+                _ArchiveBounds(
+                  key: const Key('public-history-verified-bounds'),
+                  title: l('حدود الشموع الموثّقة', 'Verified candle bounds'),
+                  startLabel: l('أول افتتاح موثّق', 'First verified open'),
+                  endLabel: l('آخر إغلاق موثّق', 'Last verified close'),
+                  start: page.candles.first.openUtcMs,
+                  end: page.candles.last.closeUtcMs,
+                ),
+              if (page.canChart) ...[
+                PreviewRow(
+                  key: const Key('public-history-open-verified-chart'),
+                  title: l('افتح الشارت الموثّق', 'Open verified chart'),
+                  subtitle: l(
+                      'نافذة الأرشيف الحالية فقط', 'This archive window only'),
+                  onTap: busy ? null : () => _openVerifiedChart(page),
+                ),
                 SizedBox(
                     height: 270,
                     child: PineWorkspaceChart(
-                      key: ValueKey((_symbol, page.start, page.end)),
+                      key: ValueKey((page.symbol, page.start, page.end)),
                       lanes: const [],
                       historicalCandles: page.candles,
                       fillAvailableSpace: true,
                       navigationWitness: true,
-                    ))
-              else if (page.gaps.isNotEmpty) ...[
+                    )),
+              ] else if (page.gaps.isNotEmpty) ...[
                 PreviewSectionLabel(l('فجوات الأرشيف', 'Archive gaps')),
+                PreviewRow(
+                  key: const Key('public-history-missing-minutes'),
+                  title: l('دقائق بلا شموع موثّقة: ${page.missingMinutes}',
+                      'Minutes without verified candles: ${page.missingMinutes}'),
+                  subtitle: l('الشارت غير متاح لهذه النافذة المتقطعة.',
+                      'Chart unavailable for this gapped window.'),
+                ),
                 for (final gap in page.gaps)
                   PreviewRow(
                       title: reason(gap.reason),
@@ -778,6 +832,129 @@ class _Preview34PublicHistoryPaneState
           )),
         ]),
       ])),
+    );
+  }
+}
+
+class _ArchiveBounds extends StatelessWidget {
+  const _ArchiveBounds({
+    super.key,
+    required this.title,
+    this.caption,
+    required this.startLabel,
+    required this.endLabel,
+    required this.start,
+    required this.end,
+  });
+
+  final String title, startLabel, endLabel;
+  final String? caption;
+  final int start, end;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    return DecoratedBox(
+      decoration:
+          BoxDecoration(border: Border(bottom: BorderSide(color: p.line))),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title,
+                style: TextStyle(
+                    color: p.ink, fontSize: 15, fontWeight: FontWeight.w600)),
+            if (caption case final text?)
+              Text(text, style: TextStyle(color: p.muted, fontSize: 12)),
+            for (final (label, ms) in [
+              (startLabel, start),
+              (endLabel, end)
+            ]) ...[
+              const SizedBox(height: 5),
+              Text(label, style: TextStyle(color: p.muted, fontSize: 12)),
+              Text('${preview34HistoryUtcMinute(ms)} UTC',
+                  textDirection: TextDirection.ltr,
+                  textAlign: Directionality.of(context) == TextDirection.rtl
+                      ? TextAlign.right
+                      : TextAlign.left,
+                  style: TextStyle(color: p.ink, fontSize: 13)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Exact in-memory page already verified by the worker. Opening it performs
+/// no fetch and does not replace the tab's current market/interval.
+class _VerifiedArchiveChart extends StatelessWidget {
+  const _VerifiedArchiveChart(this.page);
+  final PreviewPublicArchivePage page;
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final p = PreviewPalette.of(context);
+    String when(int ms) => '${preview34HistoryUtcMinute(ms)} UTC';
+    final identity = 'BINANCE:${page.symbol} · 1m';
+    return Scaffold(
+      key: const Key('public-history-verified-chart-route'),
+      backgroundColor: p.surface,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            PreviewChromeBar(
+              title: l('شارت الأرشيف الموثّق', 'Verified archive chart'),
+              allowTwoTitleLines: true,
+              actions: [
+                PreviewAction(
+                  key: const Key('public-history-verified-chart-back'),
+                  label: l('رجوع إلى سجل التنزيل', 'Back to downloads'),
+                  icon: Icons.arrow_back,
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(identity,
+                      key: const Key('public-history-verified-chart-identity'),
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                          color: p.ink,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700)),
+                  Text(
+                    '${when(page.start)}\n${when(page.end)}',
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(color: p.muted, fontSize: 12),
+                  ),
+                  Text(
+                      l('شموع مغلقة من الأرشيف فقط؛ لا يوجد بث مباشر.',
+                          'Closed archive candles only; no live feed.'),
+                      style: TextStyle(color: p.muted, fontSize: 12)),
+                ],
+              ),
+            ),
+            Expanded(
+              child: PineWorkspaceChart(
+                lanes: const [],
+                historicalCandles: page.candles,
+                fillAvailableSpace: true,
+                navigationWitness: true,
+                fullWitnessLabel: identity,
+                verifiedTradedVolume: true,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
