@@ -28,3 +28,10 @@ are confined to the two non-overlapping ruler regions.
 This is Flutter widget and input evidence, not matched Samsung/TradingView
 pixel, display FPS, physical TalkBack or touch-to-present evidence. No APK
 was built.
+
+Resetting just the time ruler restores its default candle spacing without
+jumping from a historical window to the initial position. A historical
+view retains the candle under the plot center when the loaded bounds allow
+it; a chart at the latest edge still follows its newest available candle.
+Custom price scaling is unaffected. The separate full-chart reset still
+returns to the initial position.

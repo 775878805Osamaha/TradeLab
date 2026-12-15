@@ -267,13 +267,13 @@ class HistoryStore:
         require(type(provenance_id) is str and EDITION.fullmatch(provenance_id)
                 and ".." not in provenance_id.split("/"),"history_edition")
 
-    def _verify_part(self,key,first,end,count,row_sha):
+    def _verify_part(self,key,first,end,count,row_sha,*,check_cancelled=None):
         require(type(first) is int and type(end) is int and 0 <= first < end <= MAX_MS
                 and first % key.timeframe_ms == end % key.timeframe_ms == 0
                 and type(count) is int and 1 <= count <= MAX_PART_ROWS
                 and type(row_sha) is str and SHA.fullmatch(row_sha),"history_part_metadata")
         actual = digest()
-        timeline = self._rows(key,first,end)
+        timeline = self._rows(key,first,end,check_cancelled=check_cancelled)
         actual_first = last_end = None
         n = 0
         with closing(timeline):
@@ -284,10 +284,13 @@ class HistoryStore:
                     actual_first = row.open_ms
                 last_end = row.end_ms
                 update_row_digest(actual,row)
+        if check_cancelled is not None:
+            check_cancelled()
         require(n == count and actual_first == first and last_end == end
                 and actual.hexdigest() == row_sha,"history_part_coverage_changed")
 
-    def complete_part(self,key,provenance_id,sha256,*,first_open_ms,end_ms,row_count,row_sha256):
+    def complete_part(self,key,provenance_id,sha256,*,first_open_ms,end_ms,row_count,row_sha256,
+                      check_cancelled=None):
         """Publish a resumable edition only after exact stored coverage checks."""
         self._validate_edition(key,provenance_id)
         require(type(sha256) is str and SHA.fullmatch(sha256),"history_edition_digest")
@@ -300,11 +303,11 @@ class HistoryStore:
             completed = db.execute("SELECT first_open,end,rows,row_sha FROM completed_parts WHERE "
                                    +WHERE+" AND logical_id=?",identity).fetchone()
             require(completed is None or completed == expected,"history_part_changed")
-            self._verify_part(key,*expected)
+            self._verify_part(key,*expected,check_cancelled=check_cancelled)
             if completed is None:
                 db.execute("INSERT INTO completed_parts VALUES(?,?,?,?,?,?,?,?,?)",(*identity,*expected))
 
-    def part_digest(self,key,provenance_id):
+    def part_digest(self,key,provenance_id,*,check_cancelled=None):
         """Return the pinned source digest only for verified, complete coverage."""
         self._validate_edition(key,provenance_id)
         identity = (*key.identity(),provenance_id)
@@ -314,7 +317,7 @@ class HistoryStore:
             return None
         pin = self._conn.execute("SELECT sha FROM editions WHERE "+WHERE+" AND logical_id=?",identity).fetchone()
         require(pin is not None and type(pin[0]) is str and SHA.fullmatch(pin[0]),"history_edition_missing_or_changed")
-        self._verify_part(key,*row)
+        self._verify_part(key,*row,check_cancelled=check_cancelled)
         return pin[0]
 
     def ingest(self,key,rows,*,provenance_id,sha256,allow_gaps=False):

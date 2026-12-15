@@ -6,6 +6,8 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 
 const _host = 'tradelab-ctrader-preview-ro.vercel.app';
+const _maxQuoteAgeMs = 5000;
+const _maxDisplayMs = 3000;
 final _ticketShape = RegExp(r'^[a-zA-Z0-9_-]{43}$');
 
 final class PreviewQuoteCapability {
@@ -24,11 +26,11 @@ final class PreviewQuoteCapability {
   final String ticket;
   final DateTime expires;
   Uri get endpoint => Uri(
-    scheme: 'wss',
-    host: _host,
-    path: '/v1/owner-read/quotes',
-    queryParameters: {'symbol': '$symbol'},
-  );
+        scheme: 'wss',
+        host: _host,
+        path: '/v1/owner-read/quotes',
+        queryParameters: {'symbol': '$symbol'},
+      );
 }
 
 final class PreviewBidAsk {
@@ -49,14 +51,13 @@ final class PreviewBidAsk {
       final value = jsonDecode(frame);
       if (value is! Map<String, dynamic> ||
           value['type'] != 'quote' ||
-          value['symbol'] != symbol)
-        return null;
+          value['symbol'] != symbol) return null;
       final timestamp = value['timestamp'];
       final bid = value['bid'], ask = value['ask'], spread = value['spread'];
       final gap = value['gapUnverified'];
       if (timestamp is! int ||
           timestamp > nowUtcMs + 1000 ||
-          timestamp < nowUtcMs - 5000 ||
+          timestamp <= nowUtcMs - _maxQuoteAgeMs ||
           gap is! bool ||
           bid is! num ||
           ask is! num ||
@@ -182,9 +183,9 @@ class _PreviewCTraderForegroundState extends State<PreviewCTraderForeground>
     if (sub != null) unawaited(sub.cancel());
     if (socket != null) {
       final closed = socket.close().then<void>(
-        (_) {},
-        onError: (Object _, StackTrace __) {},
-      );
+            (_) {},
+            onError: (Object _, StackTrace __) {},
+          );
       _closing = closed;
       unawaited(
         closed.whenComplete(() {
@@ -264,20 +265,21 @@ class _PreviewCTraderForegroundState extends State<PreviewCTraderForeground>
       _sub = socket.listen(
         (Object? message) {
           if (!_current(stamp) || !identical(_socket, socket)) return;
-          final quote = PreviewBidAsk.decode(
-            message,
-            grant.symbol,
-            DateTime.now().millisecondsSinceEpoch,
-          );
+          final nowUtcMs = DateTime.now().millisecondsSinceEpoch;
+          final quote = PreviewBidAsk.decode(message, grant.symbol, nowUtcMs);
           if (quote == null ||
-              (_watermark != null && quote.utcMs < _watermark!))
-            return;
+              (_watermark != null && quote.utcMs < _watermark!)) return;
           _watermark = quote.utcMs;
           setState(() => _quote = quote);
           _freshness?.cancel();
-          _freshness = Timer(const Duration(seconds: 3), () {
-            if (_current(stamp)) setState(() => _quote = null);
-          });
+          // Transport latency must not extend the source freshness window.
+          final timeLeftMs = quote.utcMs + _maxQuoteAgeMs - nowUtcMs;
+          _freshness = Timer(
+            Duration(milliseconds: timeLeftMs.clamp(0, _maxDisplayMs)),
+            () {
+              if (_current(stamp)) setState(() => _quote = null);
+            },
+          );
         },
         onDone: () {
           if (!_current(stamp) || !identical(_socket, socket)) return;

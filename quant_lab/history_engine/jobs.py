@@ -60,7 +60,7 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
             raise ValueError("duplicate or oversized historical job plan")
         seen.add(part_id)
         expected = (pins or {}).get(period)
-        digest = store.part_digest(key, part_id)
+        digest = store.part_digest(key, part_id, check_cancelled=lambda: _check(cancelled))
         if digest is not None:
             if expected is not None and expected != digest:
                 raise ValueError("committed archive edition differs from expected SHA-256")
@@ -120,7 +120,8 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
                 archive_scope.close()
                 _check(cancelled)
                 store.complete_part(key, part_id, archive_sha, first_open_ms=first,
-                                    end_ms=end, row_count=count, row_sha256=checksum.hexdigest())
+                                    end_ms=end, row_count=count, row_sha256=checksum.hexdigest(),
+                                    check_cancelled=lambda: _check(cancelled))
             processed += count
             published.append(part_id)
     return ArchiveJobReceipt(tuple(published), tuple(resumed), processed)

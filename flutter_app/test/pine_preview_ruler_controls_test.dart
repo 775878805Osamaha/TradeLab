@@ -190,8 +190,14 @@ void main() {
 
     await doubleTap(tester, const Offset(475, 320));
     expect((view, price), (zoomed, manual));
+    double centerOrdinal() => (218 - view.chartX(
+        index: 0, candleCount: candles.length, plotWidth: 436)) / view.barWidth;
+    final center = centerOrdinal();
     await doubleTap(tester, horizontal);
-    expect((view, price), (initial, manual));
+    expect(view.barWidth, initial.barWidth);
+    expect(centerOrdinal(), closeTo(center, 1e-9),
+        reason: 'time scale reset does not jump away from history');
+    expect(price, manual);
 
     await drag(horizontal, const Offset(32, 0));
     final zoomedAgain = view;
@@ -226,12 +232,15 @@ void main() {
     await invoke('Price scale', SemanticsAction.tap);
     expect((view, domain(price)), (zoomed, domain(autoscale)));
     await invoke('Time scale', SemanticsAction.tap);
-    expect((view, domain(price)), (initial, domain(autoscale)));
+    expect(view.barWidth, initial.barWidth);
+    expect(view.scrollBars, closeTo(initial.scrollBars, 1e-9));
+    expect(domain(price), domain(autoscale));
 
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pump();
-    expect(view, initial);
+    expect(view.barWidth, initial.barWidth);
+    expect(view.scrollBars, closeTo(initial.scrollBars, 1e-9));
     expect(price, isNot(autoscale));
     await tester.sendKeyEvent(LogicalKeyboardKey.home);
     await tester.pump();
@@ -246,7 +255,8 @@ void main() {
     expect(find.bySemanticsLabel('مقياس السعر'), findsOneWidget);
     expect(find.bySemanticsLabel('مقياس الزمن'), findsOneWidget);
     await invoke('مقياس الزمن', SemanticsAction.tap);
-    expect(view, initial);
+    expect(view.barWidth, initial.barWidth);
+    expect(view.scrollBars, closeTo(initial.scrollBars, 1e-9));
     semantics.dispose();
   });
 }

@@ -268,15 +268,25 @@ class ChartViewport {
 
   /// Reset only the time scale. A live chart follows its newest bar;
   /// a historical view keeps its center wherever the bounds allow.
-  ChartViewport resetTimeScale({required double plotWidth, required int candleCount}) {
-    if (!_canNavigate(plotWidth, candleCount) || barWidth == defaultBarWidth) return this;
+  ChartViewport resetTimeScale({
+    required double plotWidth,
+    required int candleCount,
+    double targetBarWidth = defaultBarWidth,
+    bool retainLeadingHistory = false,
+  }) {
+    if (!_canNavigate(plotWidth, candleCount) || !targetBarWidth.isFinite ||
+        targetBarWidth < minBarWidth || targetBarWidth > maxBarWidth ||
+        barWidth == targetBarWidth) return this;
     if (scrollBars > 0) {
-      return pinch(scale: defaultBarWidth / barWidth,
+      return pinch(scale: targetBarWidth / barWidth,
         initialFocalX: plotWidth / 2, currentFocalX: plotWidth / 2,
-        plotWidth: plotWidth, candleCount: candleCount);
+        plotWidth: plotWidth, candleCount: candleCount,
+        retainLeadingHistory: retainLeadingHistory);
     }
-    return ChartViewport(barWidth: defaultBarWidth, rightMarginBars: rightMarginBars,
-      scrollBars: _boundedScroll(scrollBars, plotWidth, candleCount, defaultBarWidth));
+    return ChartViewport(barWidth: targetBarWidth,
+      rightMarginBars: rightMarginBars,
+      scrollBars: _boundedScroll(scrollBars, plotWidth, candleCount, targetBarWidth,
+        retainLeadingHistory: retainLeadingHistory));
   }
 
   static const defaultBarWidth = 10.0;

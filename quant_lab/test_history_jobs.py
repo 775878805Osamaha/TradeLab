@@ -4,6 +4,8 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
+from history_engine import store as history_store
 
 from history_engine.backtest import BacktestCancelled, BacktestError, run_backtest
 from history_engine.jobs import HistoryJobCancelled, backtest_indexed, sync_binance_archives
@@ -119,6 +121,32 @@ class HistoryJobsTest(unittest.TestCase):
         self.assertEqual(receipt.published, tuple(used))
         self.assertEqual(receipt.resumed, ())
         self.assertEqual(receipt.newly_verified_rows, len(self.rows))
+
+    def test_cancellation_interrupts_edition_verification_before_publish_or_resume(self):
+        original = history_store.update_row_digest
+        checked = []
+        def inspect(digest, row):
+            checked.append(row.open_ms)
+            return original(digest, row)
+
+        def run(cancelled=None):
+            return sync_binance_archives(self.store, self.key, ["2025-01"],
+                                        downloader=self.download, cancelled=cancelled)
+
+        with patch.object(history_store, "update_row_digest", inspect):
+            with self.assertRaises(HistoryJobCancelled):
+                run(cancelled=lambda: bool(checked))
+        self.assertEqual(len(checked), 1)
+        self.assertEqual(tuple(self.store.iter_rows(self.key)), ())
+        edition = run()
+
+        checked.clear()
+        with patch.object(history_store, "update_row_digest", inspect):
+            with self.assertRaises(HistoryJobCancelled):
+                run(cancelled=lambda: bool(checked))
+        self.assertEqual(len(checked), 1)
+        self.assertEqual(run().resumed, edition.published)
+        self.assertEqual(len(self.network), 2)
 
     def test_altered_receipt_cannot_publish_any_uncommitted_rows(self):
         @contextmanager

@@ -702,7 +702,12 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       if (target == _GestureKind.price) {
         _manualPrice = null;
       } else {
-        _viewport = widget.initialViewport;
+        _viewport = _viewport.resetTimeScale(
+          plotWidth: plot.width,
+          candleCount: count,
+          targetBarWidth: widget.initialViewport.barWidth,
+          retainLeadingHistory: _retainLeadingHistory,
+        );
       }
       _inspection.value = null;
     });

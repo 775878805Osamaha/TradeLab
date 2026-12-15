@@ -1,4 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_ctrader_foreground.dart';
@@ -65,4 +69,53 @@ void main() {
     );
     expect(PreviewBidAsk.decode('x' * 2048, 7, 100001), isNull);
   });
+  testWidgets('a late quote cannot outlive the source timestamp budget',
+      (tester) async {
+    final socket = _FixtureSocket();
+    final grant = PreviewQuoteCapability(
+      symbol: 7,
+      ticket: 'a' * 43,
+      expires: DateTime.now().add(const Duration(seconds: 45)),
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(PreviewCTraderForeground(
+      capability: grant,
+      dial: (_) async => socket,
+      builder: (_, quote) => Text(
+        quote == null ? 'no-quote' : 'has-quote',
+        textDirection: TextDirection.ltr,
+      ),
+    ));
+    await tester.pump();
+    expect(socket.messages.hasListener, isTrue);
+    socket.messages.add(jsonEncode({
+      'type': 'quote',
+      'symbol': 7,
+      'timestamp': DateTime.now().millisecondsSinceEpoch - 4500,
+      'bid': 100,
+      'ask': 101,
+      'spread': 1,
+      'gapUnverified': false,
+    }));
+    await tester.pump();
+    expect(find.text('has-quote'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('no-quote'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+}
+
+class _FixtureSocket implements WebSocket {
+  final messages = StreamController<dynamic>(sync: true);
+  @override
+  StreamSubscription<dynamic> listen(void Function(dynamic)? onData,
+          {Function? onError, void Function()? onDone, bool? cancelOnError}) =>
+      messages.stream.listen(onData,
+          onError: onError, onDone: onDone, cancelOnError: cancelOnError);
+  @override
+  Future<void> close([int? code, String? reason]) => messages.close();
+  @override
+  int? get closeCode => null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
