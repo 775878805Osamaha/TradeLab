@@ -12,6 +12,6 @@ Select a tool, then touch each original candle/price point in order. The origin 
 
 The path connects only user-provided prices at their actual candle-open times. Gaps stay gaps; no elapsed-time interpolation, price projections, automatic Elliott classification, strategy, or orders are generated. Cutoff, clipping, paint, hit tests and accessibility use the same projected points. If any required candle has not been revealed, the whole wave is absent from chart and object selection.
 
-Reference: [TradingView Elliott wave theory and drawing tools](https://www.tradingview.com/support/solutions/43000653212-elliott-wave-theory-and-tools/#drawing-tools). This change implements the manual five-, three-, and five-leg tools, not the TradingView indicator, visual match, theory checks, wave-degree presets or combo waves.
+Reference: [TradingView Elliott wave theory and drawing tools](https://www.tradingview.com/support/solutions/43000653212-elliott-wave-theory-and-tools/#drawing-tools). This change implements the manual five-, three-, and five-leg tools, not the TradingView indicator, visual match, theory checks, or wave-degree presets. See [manual Double and Triple Combo](PREVIEW_ELLIOTT_COMBOS.md) for the related tools.
 
 Tests: `preview34_elliott_route_test.dart` uses both locales and real tap/handle input on the 390 dp chart; `pine_wave_geometry_test.dart` checks the raw-coordinate model on an inverted logarithmic scale and strict v1 restoration/replay cutoff. Any captured imagery comes from a Linux widget-rendered chart with synthetic candles.

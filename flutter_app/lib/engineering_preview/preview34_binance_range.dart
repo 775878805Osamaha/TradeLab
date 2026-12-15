@@ -5,6 +5,7 @@ import '../data/binance_trade_range.dart';
 import '../data/causal_market_event_tape.dart';
 import '../data/fixed_tick_renko.dart' show RenkoCapacityException;
 import 'preview34_ui.dart';
+import 'preview34_event_axis_pinch.dart';
 
 enum Preview34BinanceTradeKind { range, renko, footprint, volumeCandles }
 
@@ -299,47 +300,61 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                     return Row(children: [
                       Expanded(
                           child: Directionality(
-                        textDirection: TextDirection.ltr,
-                        child: SingleChildScrollView(
-                          key: Key('$prefix-scroll'),
-                          reverse: true,
-                          scrollDirection: Axis.horizontal,
-                          controller: _scroll,
-                          child: GestureDetector(
-                              onTapUp: (tap) {
-                                final i = (tap.localPosition.dx / step).floor();
-                                if (i < 0 || i >= _bars.length) return;
-                                final address = _model.addressAt(_offset + i,
-                                    revealedSourceCount: _model.source.length)!;
-                                final trade =
-                                    _model.source[address.sourceOrdinal];
-                                setState(() {
-                                  _selected = address;
-                                  _inspected = (
-                                    ordinal: address.sourceOrdinal,
-                                    utcMs: trade.utcMs,
-                                    id: trade.id,
-                                    close: _bars[i].close
-                                  );
-                                });
-                              },
-                              child: CustomPaint(
-                                key: Key('$prefix-plot'),
-                                size: Size(step * _bars.length, height),
-                                painter: _RangePainter(
-                                    _bars,
-                                    selected,
-                                    step,
-                                    y,
-                                    p.accent,
-                                    p.line,
-                                    p.muted,
-                                    first,
-                                    end,
-                                    _renko),
-                              )),
-                        ),
-                      )),
+                              textDirection: TextDirection.ltr,
+                              child: Preview34EventAxisPinch(
+                                controller: _scroll,
+                                eventCount: _bars.length,
+                                projection: _model,
+                                zoom: _zoom,
+                                steps: _steps,
+                                onZoom: (value) =>
+                                    setState(() => _zoom = value),
+                                builder: (_, physics, suppressTap) =>
+                                    SingleChildScrollView(
+                                  physics: physics,
+                                  key: Key('$prefix-scroll'),
+                                  reverse: true,
+                                  scrollDirection: Axis.horizontal,
+                                  controller: _scroll,
+                                  child: GestureDetector(
+                                      onTapUp: (tap) {
+                                        if (suppressTap()) return;
+                                        final i = (tap.localPosition.dx / step)
+                                            .floor();
+                                        if (i < 0 || i >= _bars.length) return;
+                                        final address = _model.addressAt(
+                                            _offset + i,
+                                            revealedSourceCount:
+                                                _model.source.length)!;
+                                        final trade = _model
+                                            .source[address.sourceOrdinal];
+                                        setState(() {
+                                          _selected = address;
+                                          _inspected = (
+                                            ordinal: address.sourceOrdinal,
+                                            utcMs: trade.utcMs,
+                                            id: trade.id,
+                                            close: _bars[i].close
+                                          );
+                                        });
+                                      },
+                                      child: CustomPaint(
+                                        key: Key('$prefix-plot'),
+                                        size: Size(step * _bars.length, height),
+                                        painter: _RangePainter(
+                                            _bars,
+                                            selected,
+                                            step,
+                                            y,
+                                            p.accent,
+                                            p.line,
+                                            p.muted,
+                                            first,
+                                            end,
+                                            _renko),
+                                      )),
+                                ),
+                              ))),
                       SizedBox(
                           height: height,
                           width: 62,

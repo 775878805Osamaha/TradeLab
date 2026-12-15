@@ -70,6 +70,17 @@ final class PineWaveGeometry {
           PineWitnessTrend.distanceToSegment(at, leg.$1, leg.$2) <=
           math.max(width + 3, 7));
 
+  bool isConnector(int pointIndex) => labels[pointIndex] == 'X';
+
+  String semanticPoint(int i, {required bool arabic}) {
+    if (!isConnector(i)) {
+      return arabic ? 'نقطة الموجة ${labels[i]}' : 'Wave point ${labels[i]}';
+    }
+    // Triple combo has two distinct X anchors despite the same visual label.
+    final ordinal = labels.substring(0, i + 1).split('X').length - 1;
+    return arabic ? 'وصلة الموجة X، رقم $ordinal' : 'Wave connector X $ordinal';
+  }
+
   /// Offset labels toward the outside of the local move. Screen Y, not raw
   /// price ordering, is used for the orientation so inverted scales read well.
   Offset labelOrigin(int i) {

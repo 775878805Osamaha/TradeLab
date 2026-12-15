@@ -25,6 +25,8 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
     PineWitnessDrawingKind.elliottImpulse => l('موجة إليوت الدافعة', 'Elliott impulse wave'),
     PineWitnessDrawingKind.elliottCorrection => l('موجة إليوت التصحيحية', 'Elliott correction wave'),
     PineWitnessDrawingKind.elliottTriangle => l('مثلث موجات إليوت', 'Elliott triangle wave'),
+    PineWitnessDrawingKind.elliottDoubleCombo => l('تركيب إليوت المزدوج', 'Elliott double combo'),
+    PineWitnessDrawingKind.elliottTripleCombo => l('تركيب إليوت الثلاثي', 'Elliott triple combo'),
     PineWitnessDrawingKind.brush => l('فرشاة حرة', 'Brush'),
     PineWitnessDrawingKind.highlighter => l('قلم تظليل', 'Highlighter'),
     PineWitnessDrawingKind.anchoredText => l('نص ثابت على الشاشة', 'Anchored text'),

@@ -1083,6 +1083,112 @@ class _EquityState extends State<_Equity> {
   }
 }
 
+class _ExecutionCostsPane extends StatefulWidget {
+  const _ExecutionCostsPane({required this.report, required this.header});
+  final PineStrategyReport report;
+  final Widget header;
+
+  @override
+  State<_ExecutionCostsPane> createState() => _ExecutionCostsPaneState();
+}
+
+class _ExecutionCostsPaneState extends State<_ExecutionCostsPane> {
+  late final _audit = widget.report.executionCostAudit;
+  int _group = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String ar, String en) => _label(context, ar, en);
+    final p = PreviewPalette.of(context);
+    final audit = _audit;
+    final selected = switch (_group) {
+      1 => audit?.buys,
+      2 => audit?.sells,
+      _ => audit?.all,
+    };
+    final allocated = audit?.closedAllocation;
+    final first = widget.report.equity.first.timeUtcMs;
+    final last = widget.report.equity.last.timeUtcMs;
+    String utc(int stamp) {
+      final iso = DateTime.fromMillisecondsSinceEpoch(stamp, isUtc: true)
+          .toIso8601String();
+      return '${iso.split('.').first.replaceFirst('T', ' ')} UTC';
+    }
+
+    Widget value(String key, String label, String amount) => _MetricCell(
+          label: label,
+          value: amount,
+          horizontal: true,
+          key: ValueKey(key),
+        );
+    return ListView(
+      key: const ValueKey('strategy-fees-scroll'),
+      padding: const EdgeInsets.all(16),
+      children: [
+        widget.header,
+        const SizedBox(height: 10),
+        Text(tr('تدقيق عمولات التنفيذ', 'Execution fee audit'),
+            style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 4),
+        _sourceText('${utc(first)}\n${utc(last)}',
+            style: TextStyle(color: p.muted)),
+        if (audit == null)
+          _Notice(tr('لا توجد إيصالات عمولة صالحة لهذا النطاق.',
+              'No valid fee receipts for this window.'))
+        else ...[
+          if (audit.buys != null)
+            _ResultRail(
+              labels: [tr('الكل', 'All'), tr('شراء', 'Buy'), tr('بيع', 'Sell')],
+              selected: _group,
+              keyPrefix: 'strategy-fees-group',
+              onSelected: (group) => setState(() => _group = group),
+            )
+          else
+            _Notice(tr('اتجاهات بعض التنفيذات غير متاحة؛ يظهر الإجمالي فقط.',
+                'Some fill sides are unavailable; only the total is shown.')),
+          if (selected != null) ...[
+            value('strategy-fees-paid',
+                tr('عمولات التنفيذ المسددة', 'Paid fill fees'), selected.fees),
+            value(
+                'strategy-fees-fills',
+                tr('التنفيذات في النطاق', 'Fills in this scope'),
+                '${selected.count}'),
+            value(
+                'strategy-fees-nonzero',
+                tr('تنفيذات بعمولة غير صفرية', 'Fills with a fee'),
+                '${selected.feeBearing}'),
+          ],
+          const SizedBox(height: 12),
+          Text(
+              tr('عمولات كل الصفقات المغلقة',
+                  'Fees allocated to all closed trades'),
+              style: Theme.of(context).textTheme.titleMedium),
+          if (allocated == null)
+            _Notice(tr('تخصيص العمولات غير متاح في بعض الإيصالات.',
+                'Fee allocation is unavailable in some receipts.'))
+          else ...[
+            value('strategy-fees-closes',
+                tr('الصفقات المغلقة', 'Closed trades'), '${allocated.count}'),
+            value('strategy-fees-entry', tr('عمولة الدخول', 'Entry allocation'),
+                allocated.entryFees),
+            value('strategy-fees-exit', tr('عمولة الخروج', 'Exit allocation'),
+                allocated.exitFees),
+            value(
+                'strategy-fees-combined',
+                tr('إجمالي العمولة المخصصة', 'Total allocated fees'),
+                allocated.combinedFees),
+          ],
+          const SizedBox(height: 9),
+          Text(
+              tr('التخصيص ليس رسومًا إضافية. لا يُستنتج الانزلاق السعري من الأسعار المنفذة.',
+                  'Allocation is not an additional charge. Slippage is not inferred from fill prices.'),
+              style: TextStyle(color: p.muted)),
+        ],
+      ],
+    );
+  }
+}
+
 class _LedgerPane extends StatefulWidget {
   const _LedgerPane({required this.report, required this.candles});
   final PineStrategyReport report;
@@ -1095,6 +1201,7 @@ class _LedgerPane extends StatefulWidget {
 class _LedgerPaneState extends State<_LedgerPane> {
   static const pageSize = 20;
   bool _closed = true;
+  bool _showCosts = false;
   bool _newestFirst = true;
   int _page = 0;
   int? _expandedRow;
@@ -1187,9 +1294,38 @@ class _LedgerPaneState extends State<_LedgerPane> {
     }
   }
 
+  Widget _kindRail(BuildContext context) {
+    String tr(String ar, String en) => _label(context, ar, en);
+    return _ResultRail(
+      labels: [
+        tr('الصفقات المغلقة', 'Closed trades'),
+        tr('تنفيذات الأوامر', 'Order fills'),
+        tr('العمولات', 'Fees'),
+      ],
+      selected: _showCosts
+          ? 2
+          : _closed
+              ? 0
+              : 1,
+      keyPrefix: 'strategy-ledger-kind',
+      onSelected: (i) {
+        if (i == 2) {
+          FocusScope.of(context).unfocus();
+          setState(() => _showCosts = true);
+          return;
+        }
+        if (_showCosts) setState(() => _showCosts = false);
+        _select(i == 0);
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     String tr(String ar, String en) => _label(context, ar, en);
+    if (_showCosts) {
+      return _ExecutionCostsPane(report: widget.report, header: _kindRail(context));
+    }
     final rows = _closed ? widget.report.closed : widget.report.fills;
     final query = _orderSearch.text.trim().toLowerCase();
     final trace = _fillTrace;
@@ -1207,15 +1343,7 @@ class _LedgerPaneState extends State<_LedgerPane> {
           _pageEpoch, trace?.row)),
       padding: const EdgeInsets.all(16),
       children: [
-        _ResultRail(
-          labels: [
-            tr('الصفقات المغلقة', 'Closed trades'),
-            tr('تنفيذات الأوامر', 'Order fills'),
-          ],
-          selected: _closed ? 0 : 1,
-          keyPrefix: 'strategy-ledger-kind',
-          onSelected: (i) => _select(i == 0),
-        ),
+        _kindRail(context),
         if (trace != null) ...[
           _Notice(tr(
             'تنفيذات وقعت على شمعتَي الدخول والخروج للصفقة #${trace.row}. قد تشمل أوامر أخرى.',

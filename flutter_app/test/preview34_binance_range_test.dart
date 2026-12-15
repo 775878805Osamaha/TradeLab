@@ -13,6 +13,8 @@ import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/binance_trade_range.dart';
 import 'package:tradelab_flutter/data/fixed_tick_renko.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_binance_range.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_event_axis_pinch.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
@@ -597,4 +599,127 @@ void main() {
     expect(plot, findsNothing);
     expect(t.takeException(), isNull);
   });
+  for (final kind in [
+    Preview34BinanceTradeKind.range,
+    Preview34BinanceTradeKind.renko
+  ]) {
+    testWidgets(
+        '${kind.name} two touches retain the focal event and admitted trade',
+        (t) async {
+      final cutoff = _time + 39;
+      final admitted = _snapshot([
+        for (var i = 0; i < 100; i++) _trade(i, i.isEven ? 10003 : 10653),
+      ], cutoff);
+      expect(admitted.trades, hasLength(80));
+      const root = Key('focal-evidence-root');
+      final visualDir = Platform.environment['TRADELAB_TRADE_PINCH_EVIDENCE'];
+      if (visualDir != null) {
+        t.view.physicalSize = const Size(390, 750);
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.resetPhysicalSize);
+        addTearDown(t.view.resetDevicePixelRatio);
+        final raw = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+            .readAsBytesSync();
+        await (FontLoader('RangeFocalEvidence')
+              ..addFont(Future.value(ByteData.sublistView(raw))))
+            .load();
+        Directory(visualDir).createSync(recursive: true);
+      }
+      await t.pumpWidget(RepaintBoundary(
+        key: root,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+              fontFamily: visualDir == null ? null : 'RangeFocalEvidence'),
+          home: Preview34BinanceTradeChart(snapshot: admitted, kind: kind),
+        ),
+      ));
+      await t.pumpAndSettle();
+
+      Future<void> capture(String state) async {
+        if (visualDir == null) return;
+        final boundary =
+            t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+        final bytes = await t.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 1);
+          try {
+            final png =
+                (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            return png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes);
+          } finally {
+            image.dispose();
+          }
+        });
+        File('$visualDir/${kind.name}-$state.png').writeAsBytesSync(bytes!);
+      }
+
+      Finder key(String suffix) =>
+          find.byKey(Key('preview34-binance-${kind.name}-$suffix'));
+      final plot = key('scroll');
+      final type = find.byType(Preview34EventAxisPinch);
+      Preview34EventAxisPinch view() => t.widget<Preview34EventAxisPinch>(type);
+      final scroll = view().controller;
+      await t.drag(plot, const Offset(115, 0));
+      await t.pumpAndSettle();
+      expect(scroll.offset, greaterThan(0));
+      final origin = t.getTopLeft(plot);
+      await t.tapAt(origin + const Offset(145, 90));
+      await t.pumpAndSettle();
+      final raw = t.widget<Text>(key('trade')).data;
+      final utc = t.widget<Text>(key('time')).data!;
+      expect(DateTime.parse(utc).millisecondsSinceEpoch,
+          lessThanOrEqualTo(cutoff));
+      final price = t.widget<Text>(key('close')).data;
+      int zoom() => view().zoom;
+      double slot() {
+        final chart = view();
+        final width = scroll.position.viewportDimension;
+        final step = max(chart.steps[chart.zoom], width / chart.eventCount);
+        return (chart.eventCount * step - width - scroll.offset + 145) / step;
+      }
+
+      scroll.jumpTo(scroll.position.maxScrollExtent / 2);
+      await t.pumpAndSettle();
+      final oldZoom = zoom(), prior = slot();
+      await capture('before');
+      final a =
+          await t.startGesture(origin + const Offset(101, 90), pointer: 41);
+      final b =
+          await t.startGesture(origin + const Offset(189, 90), pointer: 42);
+      await t.pump();
+      await a.moveTo(origin + const Offset(61, 90));
+      await b.moveTo(origin + const Offset(229, 90));
+      await t.pumpAndSettle();
+      expect(zoom(), greaterThan(oldZoom));
+      expect(slot(), closeTo(prior, .35));
+      expect(t.widget<Text>(key('trade')).data, raw);
+      expect(t.widget<Text>(key('time')).data, utc);
+      await capture('after');
+      // Reprojection may run while the two fingers remain down. It retires
+      // the prior visual scope rather than transferring its ongoing gesture.
+      await t.enterText(key('ticks'), '200');
+      await t.tap(key('apply'));
+      await t.pumpAndSettle();
+      final afterApply = zoom();
+      await a.moveTo(origin + const Offset(131, 90));
+      await b.moveTo(origin + const Offset(159, 90));
+      await t.pumpAndSettle();
+      await a.up();
+      await b.up();
+      await t.pumpAndSettle();
+      expect(zoom(), afterApply);
+      await t.enterText(key('ticks'), '100');
+      await t.tap(key('apply'));
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(key('trade')).data, raw);
+      expect(t.widget<Text>(key('time')).data, utc);
+      expect(t.widget<Text>(key('close')).data, price);
+      final beforeDrag = scroll.offset;
+      await t.drag(plot, const Offset(-110, 0));
+      await t.pumpAndSettle();
+      expect(scroll.offset, lessThan(beforeDrag));
+      expect(t.widget<Text>(key('trade')).data, raw);
+      expect(t.takeException(), isNull);
+    });
+  }
 }

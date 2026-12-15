@@ -7,6 +7,7 @@ import {verifiedOwnerSource} from './package-owner-vercel.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const entry='preview-ctrader-host/vercel/private-passkey-fixture-entry.mjs';
 const sources=Object.freeze([entry,'preview-ctrader-host/read-data/owner-passkey-proof.mjs',
+  'preview-ctrader-host/read-data/owner-passkey-redis.mjs',
   'scripts/owner-connect-fixture.mjs']);
 const lockSha='5d65ea0e0d5e8bf17cca8979b73cbae1d2f6d4dc4723714c1e6098139fa975f9';
 const assetSeal='8d1da22021ba7c6509455984da2bea40fc905d942ffa04b3667321243aac5986';

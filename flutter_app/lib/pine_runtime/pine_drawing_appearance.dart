@@ -99,12 +99,22 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
                 enabled: _draft.polyClosed || PinePolylineGeometry.valid(
                     _draft.kind, PinePolylineGeometry.anchors(_draft), closed: true, arrows: 0)),
           ]),
+        if (_draft.kind.isWave)
+          group(l('نوع الموجة مع إبقاء النقاط', 'Wave form, same pivots'), [
+            for (final form in _draft.kind.compatibleWaveForms)
+              option('wave-form-${form.name}', _drawingObjectLabel(context, form),
+                  _draft.kind == form, () => _draft = _draft.copyWith(waveForm: form)),
+          ]),
         if (_draft.kind.isHarmonic || _draft.kind.isWave)
           group(l('تسميات النموذج', 'Pattern labels'), [
             option('pattern-labels', _draft.kind.isWave
                 ? l('رموز نقاط الموجة', 'Wave point labels') : l('حروف النقاط', 'Point letters'),
                 _draft.patternLabelsVisible, () => _draft = _draft.copyWith(
                     patternLabelsVisible: !_draft.patternLabelsVisible)),
+            if (_draft.kind.isWaveCombo)
+              option('wave-connectors', l('تمييز الوصلات X', 'Dash X connectors'),
+                  _draft.waveConnectorAccent, () => _draft = _draft.copyWith(
+                      waveConnectorAccent: !_draft.waveConnectorAccent)),
             if (_draft.kind.isHarmonic) option('pattern-ratios', l('النسب المقاسة', 'Measured ratios'),
                 _draft.patternRatiosVisible, () => _draft = _draft.copyWith(
                     patternRatiosVisible: !_draft.patternRatiosVisible)),

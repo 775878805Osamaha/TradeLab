@@ -234,6 +234,8 @@ class SealedHistory:
                         and (closed is None or row.end_ms <= closed)):
                     yield row
 
+    iter_rows_checked = iter_rows
+
     def read_page(self, key, *, before_open_ms=None, limit=128, closed_at_ms=None):
         return self.read_page_checked(key, before_open_ms=before_open_ms, limit=limit,
                                       closed_at_ms=closed_at_ms, check_cancelled=None)

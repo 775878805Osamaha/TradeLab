@@ -46,6 +46,22 @@ typedef PineTradeDirectionBreakdown = ({
   PineDirectionTotals shorts,
 });
 
+typedef PineFillCostTotals = ({int count, int feeBearing, String fees});
+
+typedef PineClosedFeeAllocation = ({
+  int count,
+  String entryFees,
+  String exitFees,
+  String combinedFees,
+});
+
+typedef PineExecutionCostAudit = ({
+  PineFillCostTotals all,
+  PineFillCostTotals? buys,
+  PineFillCostTotals? sells,
+  PineClosedFeeAllocation? closedAllocation,
+});
+
 // The engine emits finite decimal text. Use an integer coefficient and base
 // 10 scale so the total equals the receipt rows without binary rounding.
 final _directionDecimal = RegExp(r'^(-?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$');
@@ -105,6 +121,37 @@ class _DirectionSum {
       profitFactor: ratio != null && ratio.isFinite ? ratio : null,
     );
   }
+}
+
+class _CostSum {
+  BigInt units = BigInt.zero;
+  int scale = 0;
+  void add(_DirectionAmount amount) {
+    if (amount.units == BigInt.zero) return;
+    if (amount.scale > scale) {
+      units *= BigInt.from(10).pow(amount.scale - scale);
+      scale = amount.scale;
+    }
+    units += _directionAtScale(amount, scale);
+  }
+
+  String get text => _directionText(units, scale);
+}
+
+class _FillCostSum {
+  final fees = _CostSum();
+  int count = 0, feeBearing = 0;
+  void add(_DirectionAmount fee) {
+    count++;
+    if (fee.units != BigInt.zero) feeBearing++;
+    fees.add(fee);
+  }
+
+  PineFillCostTotals get totals => (
+        count: count,
+        feeBearing: feeBearing,
+        fees: fees.text,
+      );
 }
 
 /// Local reporting convention. The interpreted script does not set this rate.
@@ -228,6 +275,55 @@ final class PineStrategyReport {
       (item.side == 'long' ? longs : shorts).add(units);
     }
     return (all: all.finish(scale), longs: longs.finish(scale), shorts: shorts.finish(scale));
+  }
+
+  /// Each confirmed post-fill fee is counted once. Closed receipt allocations
+  /// are a separate view of those costs, never added to the fill total.
+  PineExecutionCostAudit? get executionCostAudit {
+    final all = _FillCostSum(), buys = _FillCostSum(), sells = _FillCostSum();
+    var sideComplete = true;
+    for (final fill in fills) {
+      final amount = _decodeDirectionAmount(fill['fee']);
+      if (amount == null || amount.units.isNegative) return null;
+      all.add(amount);
+      switch (fill['side']) {
+        case 'buy':
+          buys.add(amount);
+        case 'sell':
+          sells.add(amount);
+        default:
+          sideComplete = false;
+      }
+    }
+
+    final entry = _CostSum(), exit = _CostSum(), combined = _CostSum();
+    var allocationComplete = true;
+    for (final trade in closed) {
+      final a = _decodeDirectionAmount(trade['entry_fee']);
+      final b = _decodeDirectionAmount(trade['exit_fee']);
+      if (a == null || b == null || a.units.isNegative || b.units.isNegative) {
+        allocationComplete = false;
+        break;
+      }
+      entry.add(a);
+      exit.add(b);
+      combined
+        ..add(a)
+        ..add(b);
+    }
+    return (
+      all: all.totals,
+      buys: sideComplete ? buys.totals : null,
+      sells: sideComplete ? sells.totals : null,
+      closedAllocation: allocationComplete
+          ? (
+              count: closed.length,
+              entryFees: entry.text,
+              exitFees: exit.text,
+              combinedFees: combined.text,
+            )
+          : null,
+    );
   }
 
   /// Each return uses two witnessed UTC month boundaries and consecutive

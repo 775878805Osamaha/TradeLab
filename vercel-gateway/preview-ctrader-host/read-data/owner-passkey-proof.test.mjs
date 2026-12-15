@@ -204,6 +204,52 @@ test('two workers verify the same owner enrollment using real isolated Redis CAS
     assert.equal(JSON.parse(await command('GET',key)).revision,2);
     assert.ok((await command('PTTL',key))>0,'compare-and-set must preserve enrollment lifetime');
     assert.deepEqual(await command('KEYS','*'),[key],'both challenges consumed');
+
+    // Use two distinct packaged function/workspace roots, not the source
+    // module cache. Only the injected fixture transport can reach local Redis.
+    let issues=0;
+    async function packagedWorker(name){
+      const fn=packagePrivateOwnerPasskeyFixture(join(dir,name));
+      const {handler}=JSON.parse(readFileSync(join(fn,'.vc-config.json')));
+      const entry=await import(pathToFileURL(join(fn,handler)));
+      const adapter=await import(pathToFileURL(join(fn,
+        'preview-ctrader-host/read-data/owner-passkey-redis.mjs')));
+      assert.equal((await call(entry.default,'GET','/readiness')).status,404);
+      return entry.composeOfflineOwnerPasskeyFunction({
+        store:adapter.createRedisOwnerPasskeyStore(opts),qualifiedFixture:()=>true,
+        authorizeBrowser:()=>true,
+        createOfflineFlow(proof){
+          const flow=createOwnerDataCallback({clientId:'46509_fixture',key:randomBytes(32),
+            passkeyAuthority:proof,consumeOwnerInvitation:()=>assert.fail('manual fallback')});
+          return {issueFromPasskey(...args){issues++;return flow.issueFromPasskey(...args);}};
+        },
+      });
+    }
+    const [optionsWorker,verifyWorker]=await Promise.all([packagedWorker('a'),packagedWorker('b')]);
+    const open=async()=>{
+      const challenge=appChallenge();
+      const begin=await call(optionsWorker,'POST','/options',{challenge});
+      assert.equal(begin.status,200);
+      return {proof:{challenge,response:signed(begin.body.challenge)},
+        cookie:begin.headers['Set-Cookie'][0].split(';')[0]};
+    };
+    const first=await open(),second=await open();
+    const verify=({proof,cookie})=>call(verifyWorker,'POST','/verify',proof,cookie);
+    const receipts=await Promise.all([verify(first),verify(second)]);
+    assert.deepEqual(receipts.map(r=>r.status).sort(),[200,404]);
+    const issued=receipts.find(r=>r.status===200);
+    assert.equal(issued.headers['Set-Cookie'].length,2);
+    assert.equal(new URL(issued.body.location).searchParams.get('client_id'),'46509_fixture');
+    assert.equal(issues,1);
+    assert.equal(JSON.parse(await command('GET',key)).revision,3);
+    assert.ok((await command('PTTL',key))>0);
+    assert.deepEqual(await command('KEYS','*'),[key]);
+    const closed=await open();
+    await command('DEL',key);
+    assert.equal((await verify(closed)).status,404);
+    assert.equal(issues,1);
+    assert.deepEqual(await command('KEYS','*'),[]);
+    await command('SET',key,JSON.stringify(record),'PX',120000);
     const beforeRevocation=await a.begin(appProof);
     await command('DEL',key);
     assert.equal(await b.finish(beforeRevocation.browser,signed(beforeRevocation.options.challenge)),null);
@@ -397,6 +443,22 @@ test('offline browser composition requires trusted admission and exact app inten
   }
 });
 
+async function call(handle,verb,suffix,body,cookie){
+  const req=Object.assign(Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]),{
+    url:new URL(connect).pathname+suffix,method:verb,headers:{
+      host:ownerPasskeyRpId,origin:ownerPasskeyOrigin,'sec-fetch-site':'same-origin',
+      'content-type':'application/json',...(cookie?{cookie}:{}),
+    },
+  });
+  const result={};
+  const res=Object.assign(new EventEmitter(),{
+    writeHead(status,headers){Object.assign(result,{status,headers});},
+    end(bytes){if(bytes?.length)result.body=JSON.parse(bytes.toString());},
+  });
+  await handle(req,res);
+  return result;
+}
+
 test('isolated .func imports its sealed SDK and real synthetic signature with no deployment output',async t=>{
   const root=mkdtempSync(join(tmpdir(),'tl-owner-func-'));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
@@ -404,6 +466,8 @@ test('isolated .func imports its sealed SDK and real synthetic signature with no
   assert.deepEqual(readdirSync(out),['offline-owner-passkey.func']);
   assert.equal(existsSync(join(fn,'node_modules/ws')),false);
   assert.deepEqual(readdirSync(join(fn,'scripts')),['owner-connect-fixture.mjs']);
+  assert.deepEqual(readdirSync(join(fn,'preview-ctrader-host/read-data')).sort(),
+    ['owner-passkey-proof.mjs','owner-passkey-redis.mjs']);
   assert.throws(()=>packagePrivateOwnerPasskeyFixture(out),{code:'EEXIST'});
   const {handler,runtime}=JSON.parse(readFileSync(join(fn,'.vc-config.json')));
   assert.equal(runtime,'nodejs22.x');
@@ -418,21 +482,6 @@ test('isolated .func imports its sealed SDK and real synthetic signature with no
       return {issueFromPasskey(...args){issues++;return flow.issueFromPasskey(...args);}};
     },
   });
-  async function call(handle,verb,suffix,body,cookie){
-    const req=Object.assign(Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]),{
-      url:new URL(connect).pathname+suffix,method:verb,headers:{
-        host:ownerPasskeyRpId,origin:ownerPasskeyOrigin,'sec-fetch-site':'same-origin',
-        'content-type':'application/json',...(cookie?{cookie}:{}),
-      },
-    });
-    const result={};
-    const res=Object.assign(new EventEmitter(),{
-      writeHead(status,headers){Object.assign(result,{status,headers});},
-      end(bytes){if(bytes?.length)result.body=JSON.parse(bytes.toString());},
-    });
-    await handle(req,res);
-    return result;
-  }
   assert.equal((await call(entry.default,'GET','/readiness')).status,404);
   assert.deepEqual((await call(app,'GET','/readiness')).body,readiness);
   const challenge=appChallenge();

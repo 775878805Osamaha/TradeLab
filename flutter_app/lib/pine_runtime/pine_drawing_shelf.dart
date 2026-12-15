@@ -56,6 +56,7 @@ abstract final class PineDrawingShelfCodec {
             if (drawing.polyClosed) 'polyClosed': true,
             if (drawing.kind.hasEndpointArrows) 'pathArrows': drawing.pathArrows,
             if (!drawing.patternLabelsVisible) 'patternLabels': false,
+            if (drawing.waveConnectorAccent) 'waveConnectorAccent': true,
             if (!drawing.patternRatiosVisible) 'patternRatios': false,
             'stroke': drawing.strokeWidth,
             'palette': drawing.palette,
@@ -265,6 +266,9 @@ abstract final class PineDrawingShelfCodec {
       final fifth = e['fifth'] == null ? null : point(e['fifth']);
       final showLabels = e['patternLabels'] ?? true;
       final showRatios = e['patternRatios'] ?? true;
+      final bool? waveConnectorAccent = e.containsKey('waveConnectorAccent')
+          ? (e['waveConnectorAccent'] is bool ? e['waveConnectorAccent'] as bool : null)
+          : false;
       final vertices = e['vertices'] ?? const [];
       final polyClosed = e['polyClosed'] ?? false;
       final pathArrows = e['pathArrows'] ??
@@ -288,7 +292,8 @@ abstract final class PineDrawingShelfCodec {
       if ((kind.threeAnchors || kind.isHarmonic || kind == PineWitnessDrawingKind.doubleCurve) != (third != null) ||
           (kind.isHarmonic || kind == PineWitnessDrawingKind.doubleCurve) != (fourth != null) ||
           (kind.isHarmonic && kind.patternLabels.length == 5) != (fifth != null) ||
-          showLabels is! bool || showRatios is! bool ||
+          showLabels is! bool || showRatios is! bool || waveConnectorAccent == null ||
+          (!kind.isWaveCombo && e.containsKey('waveConnectorAccent')) ||
           (!kind.isHarmonic && !showRatios) ||
           (!kind.isHarmonic && !kind.isWave && !showLabels) ||
           (kind.isHarmonic && !PineHarmonicGeometry.valid(kind, [first!, last!, third!, fourth!, if (fifth != null) fifth])) ||
@@ -318,6 +323,7 @@ abstract final class PineDrawingShelfCodec {
         fourthAnchor: fourth, fifthAnchor: fifth,
         extraPathAnchors: List.unmodifiable(extra), polyClosed: polyClosed, pathArrows: pathArrows,
         patternLabelsVisible: showLabels, patternRatiosVisible: showRatios,
+        waveConnectorAccent: waveConnectorAccent,
         strokeWidth: stroke,
         palette: palette,
         levelMask: mask,

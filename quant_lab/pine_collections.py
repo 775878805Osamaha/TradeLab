@@ -7,6 +7,7 @@ reference_type bridge validates opaque runtime IDs without importing the VM.
 from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
+from collections import Counter
 from copy import deepcopy
 import math
 import re
@@ -131,6 +132,7 @@ _METHOD_ARITIES = {
     "fill": (1, 3), "join": 1, "sort": (0, 1), "sort_indices": (0, 1),
     "avg": 0, "sum": 0, "min": 0, "max": 0, "range": 0,
     "concat": 1, "stdev": (0, 1), "variance": (0, 1), "abs": 0,
+    "covariance": (1, 2), "mode": 0, "percentile_nearest_rank": 1,
     "binary_search": 1, "binary_search_leftmost": 1, "binary_search_rightmost": 1,
 }
 
@@ -144,7 +146,9 @@ ARRAY_OPTION_SIGNATURES = {
     **{method: (("id", "order"), 1) for method in ARRAY_ORDER_METHODS},
     **{method: (("id", "biased"), 1) for method in ARRAY_DISPERSION_METHODS},
     **{method: (("id", "val"), 2) for method in _ARRAY_SEARCH_METHODS},
-    "abs": (("id",), 1),
+    **{method: (("id",), 1) for method in ("abs", "mode")},
+    "covariance": (("id1", "id2", "biased"), 2),
+    "percentile_nearest_rank": (("id", "percentage"), 2),
     "concat": (("id1", "id2"), 2),
 }
 ARRAY_FACTORIES = frozenset({"from", "new_int", "new_float", "new_bool", "new_string"})
@@ -246,6 +250,79 @@ def _dispersion(method: str, receiver: PineArray, biased: bool) -> float | None:
     return result
 
 
+def _covariance(left: PineArray, right: Any, biased: bool) -> float | None:
+    if (not isinstance(right, PineArray)
+            or left.element_type not in {"int", "float"}
+            or right.element_type not in {"int", "float"}
+            or type(biased) is not bool or len(left) != len(right)):
+        raise PineCollectionError("array.covariance requires equal-length numeric arrays and bool bias")
+
+    def pairs():
+        return ((x, y) for x, y in zip(left._items, right._items)
+                if x is not None and y is not None)
+
+    first = next(pairs(), None)
+    if first is None:
+        return None
+    origin_x, origin_y = first
+    # Subtract exact integers before normalization. Normalize each axis
+    # separately, so very different units cannot overflow the products.
+    try:
+        dx = dy = ax = ay = count = 0
+        for x, y in pairs():
+            dx = max(dx, abs(x - origin_x))
+            dy = max(dy, abs(y - origin_y))
+            ax = max(ax, abs(x))
+            ay = max(ay, abs(y))
+            count += 1
+        degrees = count - (not biased)
+        if degrees <= 0:
+            return None
+        if not dx or not dy:
+            return 0.0
+        finite_x, finite_y = math.isfinite(dx), math.isfinite(dy)
+        sx, sy = dx if finite_x else ax, dy if finite_y else ay
+        ox, oy = (0 if finite_x else origin_x / sx), (0 if finite_y else origin_y / sy)
+
+        def normalized():
+            for x, y in pairs():
+                yield ((x - origin_x) / sx if finite_x else x / sx - ox,
+                       (y - origin_y) / sy if finite_y else y / sy - oy)
+
+        mean_x = math.fsum(x for x, _ in normalized()) / count
+        mean_y = math.fsum(y for _, y in normalized()) / count
+        spread = math.fsum((x - mean_x) * (y - mean_y) for x, y in normalized()) / degrees
+        # Combine scales without first multiplying sx*sy (can overflow even
+        # when true covariance is zero or representable).
+        mx, ex = math.frexp(sx)
+        my, ey = math.frexp(sy)
+        ms, es = math.frexp(spread)
+        out = math.ldexp(ms * mx * my, ex + ey + es)
+    except OverflowError as exc:
+        raise PineCollectionError("array.covariance result must be finite") from exc
+    if not math.isfinite(out):
+        raise PineCollectionError("array.covariance result must be finite")
+    return out
+
+
+def _array_order_statistic(method: str, receiver: PineArray, percentage: Any = None) -> Any:
+    if receiver.element_type not in {"int", "float"}:
+        raise PineCollectionError(f"array.{method} requires a numeric array")
+    if method == "mode":
+        counts = Counter(value for value in receiver._items if value is not None)
+        top = max(counts.values(), default=0)
+        return min(value for value, count in counts.items() if count == top) if top > 1 else None
+    if type(percentage) not in (int, float) or not 0 <= percentage <= 100:
+        raise PineCollectionError(f"array.{method} requires a percentage in [0, 100]")
+    samples = sorted(value for value in receiver._items if value is not None)
+    if not samples:
+        return None
+    numerator, denominator = percentage.as_integer_ratio() if type(percentage) is float else (percentage, 1)
+    divisor = 100 * denominator
+    rank = (len(samples) * numerator + divisor - 1) // divisor
+    return samples[max(0, rank - 1)]
+
+
 def _search_numeric(method: str, receiver: PineArray, target: Any) -> int:
     if (receiver.element_type not in {"int", "float"} or type(target) not in (int, float)
             or type(target) is float and not math.isfinite(target)):
@@ -297,6 +374,10 @@ def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
         return _dispersion(method, receiver, args[0] if args else True)
     if method in _ARRAY_SEARCH_METHODS:
         return _search_numeric(method, receiver, args[0])
+    if method == "covariance":
+        return _covariance(receiver, args[0], args[1] if len(args) == 2 else True)
+    if method in {"mode", "percentile_nearest_rank"}:
+        return _array_order_statistic(method, receiver, *args)
     if method == "abs":
         if receiver.element_type not in {"int", "float"}:
             raise PineCollectionError("array.abs requires a numeric array")

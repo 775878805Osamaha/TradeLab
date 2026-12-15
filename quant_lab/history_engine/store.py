@@ -197,12 +197,17 @@ class HistoryStore:
                         yield row
 
     def iter_rows(self,key,*,from_open_ms=None,before_open_ms=None,closed_at_ms=None):
+        return self.iter_rows_checked(key,from_open_ms=from_open_ms,before_open_ms=before_open_ms,
+                                      closed_at_ms=closed_at_ms,check_cancelled=None)
+
+    def iter_rows_checked(self,key,*,from_open_ms=None,before_open_ms=None,closed_at_ms=None,
+                          check_cancelled):
         require(type(key) is SeriesKey,"history_key")
         start,end,cut = map(_bound,(from_open_ms,before_open_ms,closed_at_ms))
         end = MAX_MS+1 if end is None else end
         if cut is not None:
             end = min(end,cut-key.timeframe_ms+1)
-        return self._rows(key,0 if start is None else start,end)
+        return self._rows(key,0 if start is None else start,end,check_cancelled=check_cancelled)
 
     def read_page(self,key,*,from_open_ms=None,before_open_ms=None,limit=PAGE_ROWS,closed_at_ms=None):
         return self.read_page_checked(key, from_open_ms=from_open_ms,

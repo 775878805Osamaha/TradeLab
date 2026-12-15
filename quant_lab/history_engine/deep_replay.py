@@ -175,12 +175,14 @@ class DeepReplayTimeline:
             return None
         _poll(cancelled)
         try:
-            iterator = iter(self._store.iter_rows(
-                self._key,
-                from_open_ms=closed,
-                before_open_ms=None,
-                closed_at_ms=self._covered_through,
-            ))
+            query = dict(from_open_ms=closed, before_open_ms=None,
+                         closed_at_ms=self._covered_through)
+            checked = getattr(self._store, "iter_rows_checked", None)
+            if cancelled is not None and callable(checked):
+                stream = checked(self._key, check_cancelled=lambda: _poll(cancelled), **query)
+            else:
+                stream = self._store.iter_rows(self._key, **query)
+            iterator = iter(stream)
             try:
                 candidate = next(iterator, None)
             finally:
@@ -190,6 +192,7 @@ class DeepReplayTimeline:
         except DeepReplayCancelled:
             raise
         except Exception:
+            _poll(cancelled)
             raise DeepReplayError("authoritative history page unavailable") from None
         _poll(cancelled)
         if candidate is None:

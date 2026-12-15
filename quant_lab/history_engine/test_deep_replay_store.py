@@ -47,6 +47,54 @@ class DeepReplayStoreTest(TestCase):
                 covered_through_ms=covered,
             ).seek(chosen).rows)
 
+    def test_forward_cancellation_before_candidate_partition_decode(self):
+        key = SeriesKey("binance", "BTCUSDT", _STEP)
+        origin = BUCKET_ROWS * _STEP
+        rows = [Candle(origin + i * _STEP, origin + (i + 1) * _STEP, "1", "2", "1", "1.25", "3")
+                for i in range(2 * BUCKET_ROWS)]
+        with TemporaryDirectory() as tmp, HistoryStore(Path(tmp) / "history.db") as store:
+            store.ingest(key, iter(rows), provenance_id="forward-fixture",
+                         sha256=sha256(b"forward-fixture").hexdigest())
+            timeline = DeepReplayTimeline(store, key, covered_through_ms=rows[-1].end_ms)
+            anchor = timeline.seek(rows[BUCKET_ROWS - 1].end_ms)
+            db, decode = store._conn, store._decode
+            decoded, retired = [], []
+            flags = {"armed": True, "cancel": False}
+
+            class Cursor:
+                def __init__(self, inner):
+                    self.inner = inner
+
+                def __iter__(self):
+                    return iter(self.inner)
+
+                def close(self):
+                    retired.append(True)
+                    self.inner.close()
+
+            class Query:
+                def execute(self, *args):
+                    flags["cancel"] = flags["armed"]
+                    return Cursor(db.execute(*args))
+
+            def observe(series, record):
+                decoded.append(True)
+                return decode(series, record)
+
+            store._conn = Query()
+            store._decode = observe
+            try:
+                with self.assertRaises(DeepReplayCancelled):
+                    timeline.next(anchor, cancelled=lambda: flags["cancel"])
+                self.assertEqual(retired, [True])
+                self.assertEqual(decoded, [])
+                flags.update(armed=False, cancel=False)
+                advanced = timeline.next(anchor, limit=1, cancelled=lambda: flags["cancel"])
+                self.assertEqual(advanced.rows, (rows[BUCKET_ROWS],))
+                self.assertTrue(advanced.exact_close)
+            finally:
+                store._conn = db
+
     def test_sqlite_seek_cancellation_does_not_decode_an_older_partition(self):
         key = SeriesKey("binance", "BTCUSDT", _STEP)
         origin = BUCKET_ROWS * _STEP

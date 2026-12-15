@@ -103,6 +103,57 @@ void main() {
     expect(second.phase,Preview34CTraderPhase.selecting);
   });
 
+  for (final selfService in [false, true]) {
+    test('owner return waits for secure persistence and launch dispatch (self-service=$selfService)', () async {
+      final store = _Store()
+        ..started = Completer<void>()
+        ..writing = Completer<void>();
+      final launchStarted = Completer<void>();
+      final browser = Completer<bool>();
+      var redemptions = 0;
+      final broker = _client(store, selfService: selfService, request: (req) async {
+        if (req.method == 'GET') {
+          expect(req.url.path, '$_selfPath/readiness');
+          return http.Response(jsonEncode(_qualified), 200);
+        }
+        expect(req.url.path, '/auth/ctrader/preview34/data-redeem');
+        expect(store.value, isNull);
+        redemptions++;
+        return http.Response(jsonEncode({
+          'sessionToken': 'fixture.read.session', 'permission': 'read_only',
+          'accountId': '42', 'expiresUtcMs': _initial.millisecondsSinceEpoch + 45000,
+        }), 200);
+      }, launch: (_) {
+        expect(store.value, isNotNull);
+        launchStarted.complete();
+        return browser.future;
+      });
+      addTearDown(broker.dispose);
+      final opening = selfService ? broker.connect() : _open(broker);
+      await store.started!.future;
+      final early = broker.acceptReturn(_linked);
+      try {
+        await Future<void>.delayed(Duration.zero);
+        expect(broker.phase, Preview34CTraderPhase.authorizing);
+        expect(launchStarted.isCompleted, isFalse);
+        expect(redemptions, 0);
+      } finally {
+        store.writing!.complete();
+      }
+      await early;
+      await launchStarted.future;
+      await Future.wait([broker.acceptReturn(_linked), broker.acceptReturn(_linked)]);
+      expect(broker.phase, Preview34CTraderPhase.selecting);
+      expect(redemptions, 1);
+      // A late negative acknowledgement is possible after the callback
+      // completed. It must not overwrite the selected-session state.
+      browser.complete(!selfService);
+      await opening;
+      expect(broker.phase, Preview34CTraderPhase.selecting);
+      expect(redemptions, 1);
+    });
+  }
+
   test('self-service has no invitation fallback and refuses missing or weakened readiness', () async {
     for(final (body,status,verified,expectRequests) in [
       (_qualified,404,true,1),

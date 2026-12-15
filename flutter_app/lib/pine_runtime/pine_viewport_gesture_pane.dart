@@ -289,7 +289,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (!mounted || value == null || widget.seriesIdentity != identity ||
         !widget.drawingWitness || widget.witnessStyle?.editDrawings != true ||
         _drawingEditStart != null || value.sameAnchorsAndStyle(observed) ||
-        (observed.plotTextAnchor != null && !_drawingRevealed(observed))) return;
+        ((observed.plotTextAnchor != null || observed.kind.isWave) &&
+            !_drawingRevealed(observed))) return;
     final index = _selectedDrawing;
     if (index == null || index >= _drawings.length ||
         !identical(_drawings[index], observed)) return;
@@ -2123,6 +2124,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             (PineWitnessDrawingKind.elliottImpulse, 'موجة إليوت الدافعة', 'Elliott impulse wave'),
             (PineWitnessDrawingKind.elliottCorrection, 'موجة إليوت التصحيحية', 'Elliott correction wave'),
             (PineWitnessDrawingKind.elliottTriangle, 'مثلث موجات إليوت', 'Elliott triangle wave'),
+            (PineWitnessDrawingKind.elliottDoubleCombo, 'تركيب إليوت المزدوج', 'Elliott double combo'),
+            (PineWitnessDrawingKind.elliottTripleCombo, 'تركيب إليوت الثلاثي', 'Elliott triple combo'),
             (PineWitnessDrawingKind.brush, 'فرشاة حرة', 'Brush'),
             (PineWitnessDrawingKind.highlighter, 'قلم تظليل', 'Highlighter'),
             (PineWitnessDrawingKind.curve, 'منحنى', 'Curve'),
@@ -2509,7 +2512,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.horizontalRay =>
                             Icons.arrow_right_alt,
                           PineWitnessDrawingKind.elliottImpulse || PineWitnessDrawingKind.elliottCorrection ||
-                          PineWitnessDrawingKind.elliottTriangle => Icons.multiline_chart,
+                          PineWitnessDrawingKind.elliottTriangle ||
+                          PineWitnessDrawingKind.elliottDoubleCombo ||
+                          PineWitnessDrawingKind.elliottTripleCombo => Icons.multiline_chart,
                           PineWitnessDrawingKind.brush => Icons.brush_outlined,
                           PineWitnessDrawingKind.highlighter => Icons.highlight_outlined,
                           PineWitnessDrawingKind.anchoredText => Icons.pin_drop_outlined,
@@ -4212,16 +4217,27 @@ enum PineWitnessDrawingKind {
   highlighter,
   elliottImpulse,
   elliottCorrection,
-  elliottTriangle;
+  elliottTriangle,
+  elliottDoubleCombo,
+  elliottTripleCombo;
 
   String get waveLabels => switch (this) {
     elliottImpulse => '012345',
     elliottCorrection => '0ABC',
     elliottTriangle => '0ABCDE',
+    elliottDoubleCombo => '0WXY',
+    elliottTripleCombo => '0WXYXZ',
     _ => '',
   };
 
   bool get isWave => waveLabels.isNotEmpty;
+
+  bool get isWaveCombo => this == elliottDoubleCombo || this == elliottTripleCombo;
+
+  Iterable<PineWitnessDrawingKind> get compatibleWaveForms => !isWave
+      ? const []
+      : values.where((candidate) => candidate.isWave &&
+          candidate.waveLabels.length == waveLabels.length);
 
   bool get isFreehand => this == brush || this == highlighter;
 
@@ -4424,6 +4440,7 @@ final class PineWitnessTrend {
     this.fourthAnchor,
     this.fifthAnchor,
     this.patternLabelsVisible = true,
+    this.waveConnectorAccent = false,
     this.patternRatiosVisible = true,
     this.extraPathAnchors = const [],
     this.polyClosed = false,
@@ -4487,7 +4504,7 @@ final class PineWitnessTrend {
   };
   final PineWitnessFibLevels levels;
   final PineWitnessAnchor? channelAnchor, fourthAnchor, fifthAnchor;
-  final bool patternLabelsVisible, patternRatiosVisible;
+  final bool patternLabelsVisible, patternRatiosVisible, waveConnectorAccent;
   final List<PineWitnessAnchor> extraPathAnchors;
   final bool polyClosed;
   final int? _pathArrows;
@@ -4522,6 +4539,7 @@ final class PineWitnessTrend {
       channelAnchor == other.channelAnchor &&
       fourthAnchor == other.fourthAnchor && fifthAnchor == other.fifthAnchor &&
       patternLabelsVisible == other.patternLabelsVisible &&
+      waveConnectorAccent == other.waveConnectorAccent &&
       patternRatiosVisible == other.patternRatiosVisible &&
       polyClosed == other.polyClosed && pathArrows == other.pathArrows &&
       listEquals(extraPathAnchors, other.extraPathAnchors) &&
@@ -4572,16 +4590,22 @@ final class PineWitnessTrend {
     PineWitnessAnchor? fifthAnchor,
     bool? patternLabelsVisible,
     bool? patternRatiosVisible,
+    bool? waveConnectorAccent,
+    PineWitnessDrawingKind? waveForm,
     List<PineWitnessAnchor>? extraPathAnchors,
     bool? polyClosed,
     int? pathArrows,
-  }) =>
-      PineWitnessTrend(
+  }) {
+    final form = waveForm ?? kind;
+    if (form != kind && !kind.compatibleWaveForms.contains(form)) {
+      throw ArgumentError.value(form, 'waveForm', 'Incompatible wave form');
+    }
+    return PineWitnessTrend(
         first ?? _first,
         last ?? _last,
         plotTextAnchor: plotTextAnchor ?? this.plotTextAnchor,
         freehandSamples: freehandSamples == null ? this.freehandSamples : List.unmodifiable(freehandSamples),
-        kind: kind,
+        kind: form,
         strokeWidth: strokeWidth ?? this.strokeWidth,
         levelMask: levelMask ?? this.levelMask,
         levels: levels ?? this.levels,
@@ -4606,10 +4630,13 @@ final class PineWitnessTrend {
         fourthAnchor: fourthAnchor ?? this.fourthAnchor,
         fifthAnchor: fifthAnchor ?? this.fifthAnchor,
         patternLabelsVisible: patternLabelsVisible ?? this.patternLabelsVisible,
+        waveConnectorAccent: form.isWaveCombo &&
+            (waveConnectorAccent ?? this.waveConnectorAccent),
         patternRatiosVisible: patternRatiosVisible ?? this.patternRatiosVisible,
         extraPathAnchors: extraPathAnchors == null ? this.extraPathAnchors : List.unmodifiable(extraPathAnchors),
         polyClosed: polyClosed ?? this.polyClosed, pathArrows: pathArrows ?? this.pathArrows,
       );
+  }
 
   static bool hasArea(
     PineWitnessDrawingKind kind,
@@ -4622,7 +4649,9 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.brush || PineWitnessDrawingKind.highlighter => true,
         PineWitnessDrawingKind.elliottImpulse ||
         PineWitnessDrawingKind.elliottCorrection ||
-        PineWitnessDrawingKind.elliottTriangle => first.openUtcMs < last.openUtcMs,
+        PineWitnessDrawingKind.elliottTriangle ||
+        PineWitnessDrawingKind.elliottDoubleCombo ||
+        PineWitnessDrawingKind.elliottTripleCombo => first.openUtcMs < last.openUtcMs,
         PineWitnessDrawingKind.longPosition => first.price > last.price,
         PineWitnessDrawingKind.shortPosition => first.price < last.price,
         PineWitnessDrawingKind.vertical ||
@@ -5641,8 +5670,10 @@ final class _TrendPainter extends CustomPainter {
           if (!wave.visible) continue;
           canvas.save();
           canvas.clipRect(wave.clip);
-          for (final (from, to) in wave.legs) {
-            _stroke(canvas, from, to, ink, line.pattern);
+          for (final (leg, (from, to)) in wave.legs.indexed) {
+            final isConnector = wave.isConnector(leg + 1);
+            _stroke(canvas, from, to, ink, isConnector && line.waveConnectorAccent
+                ? PineWitnessLinePattern.dashed : line.pattern);
           }
           for (final (j, point) in wave.points.indexed) {
             if (!wave.clip.contains(point)) continue;
@@ -6321,7 +6352,7 @@ final class _TrendPainter extends CustomPainter {
             CustomPainterSemantics(
               rect: Rect.fromCenter(center: point, width: 20, height: 20).intersect(wave.clip),
               properties: SemanticsProperties(
-                label: arabic ? 'نقطة الموجة ${wave.labels[j]}' : 'Wave point ${wave.labels[j]}',
+                label: wave.semanticPoint(j, arabic: arabic),
                 textDirection: noteDirection,
               ),
             ),

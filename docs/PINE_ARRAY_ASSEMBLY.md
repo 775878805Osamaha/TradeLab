@@ -22,3 +22,21 @@ can be passed by name (`id` and `val`); object-field `sort_field` is not
 admitted. Invalid inputs fail without changing either array.
 
 [TradingView v6 array reference](https://www.tradingview.com/pine-script-reference/v6/#fun_array.binary_search).
+
+## Paired distributions and selected order statistics
+
+The bounded numeric v5/v6 profile additionally admits
+`array.covariance(id1, id2, biased)`, `array.mode(id)`, and
+`array.percentile_nearest_rank(id, percentage)`, including method syntax.
+Covariance pairs values by index, omits a pair if either value is missing,
+rejects unequal lengths, and uses the population denominator unless
+`biased=false`. Nearest-rank returns the original member value without
+modifying the source, excludes missing samples, and checks the percentage
+interval `[0, 100]`. Numeric mode returns the smallest repeated value in a
+frequency tie and returns `na` when no value repeats. These policies are
+covered by local tests, including confirmed/unconfirmed updates and exact
+Replay restore, but are not a recorded TradingView chart comparison.
+Linear-interpolation percentile and mixed-type diagnostic parity remain open.
+
+References: [Pine v5 calculations on arrays](https://www.tradingview.com/pine-script-docs/v5/language/arrays/#calculations-on-arrays)
+and [Pine v6 covariance reference](https://www.tradingview.com/pine-script-reference/v6/#fun_array.covariance).

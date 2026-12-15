@@ -17,3 +17,12 @@ fake touch contacts.
 The focused Flutter test drives two independent touch pointers in each actual
 panel; it compares pre/post focal slot, selected source UTC, native one-finger
 drag, and button zoom. This does not replace Samsung visual/motion acceptance.
+
+Range Bars and Traditional Renko use the same focal gesture owner over
+the currently admitted immutable Binance Spot individual-trade snapshot.
+The price axis fit and 240 displayed-event suffix do not change. A size
+change owns a new projection and retires any still-held pinch. The linked
+readout continues to show the same admitted market trade ID and UTC, or
+an explicit unavailable state, never a trade outside the snapshot cutoff.
+The confirmed two-pointer fixture exercises both chart types, independently
+of the optional public fixture screenshots.

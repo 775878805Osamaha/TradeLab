@@ -280,6 +280,7 @@ final class Preview34CTrader extends ChangeNotifier {
   var _closed = false;
   String? _verifier, _token, _ownerChallenge;
   bool _ownerFlowOpened = false;
+  bool _ownerReturnArmed = false;
   DateTime? _flowUntil, _leaseUntil;
   int? _serverUntilMs;
   bool _expired = false, _revoking = false, _revokeFailed = false;
@@ -401,7 +402,7 @@ final class Preview34CTrader extends ChangeNotifier {
           return;
         }
         _verifier = value['verifier'] as String;
-        _ownerFlowOpened = true;
+        _ownerFlowOpened = _ownerReturnArmed = true;
         _flowUntil = DateTime.fromMillisecondsSinceEpoch(expires,isUtc:true);
         _timer = Timer(Duration(milliseconds:expires-now), () => _reject(stamp));
         _status(Preview34CTraderPhase.authorizing);
@@ -477,7 +478,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     _verifier = _token = _ownerChallenge = null;
-    _ownerFlowOpened = false;
+    _ownerFlowOpened = _ownerReturnArmed = false;
     _flowUntil = _leaseUntil = null;
     _serverUntilMs = null;
     _expired = _revoking = _revokeFailed = false;
@@ -628,11 +629,7 @@ final class Preview34CTrader extends ChangeNotifier {
         // invitation, a bearer credential, or authority to start OAuth.
         final url = _route(_ownerConnectRoute)
             .replace(fragment: 'challenge=${_challenge(verifier)}');
-        if (!await _persistPendingReturn(stamp) || !_current(stamp)) {
-          _reject(stamp);
-          return;
-        }
-        if (!await _launch(url)) _reject(stamp);
+        if (!await _launchPreparedOwnerFlow(url, stamp)) _reject(stamp);
         return;
       }
       final response = await _client.get(
@@ -673,6 +670,33 @@ final class Preview34CTrader extends ChangeNotifier {
       .encode(sha256.convert(ascii.encode(verifier)).bytes)
       .replaceAll('=', '');
 
+  Future<bool> _launchPreparedOwnerFlow(Uri url, int stamp) async {
+    if (!await _persistPendingReturn(stamp) ||
+        !_current(stamp) ||
+        !(_flowUntil?.isAfter(_clock()) ?? false)) {
+      return false;
+    }
+    // The UI can show pending authorization before persistence finishes,
+    // but this process accepts a return only once it dispatches the browser.
+    _ownerReturnArmed = true;
+    bool returnOwnsFlow() =>
+        _current(stamp) &&
+        !_ownerReturnArmed &&
+        _verifier == null &&
+        (phase == Preview34CTraderPhase.checking ||
+            phase == Preview34CTraderPhase.selecting ||
+            phase == Preview34CTraderPhase.ready);
+    try {
+      final launched = await _launch(url);
+      // A late platform response must not undo an already-consumed return.
+      // That generation's verification and redemption own its outcome now.
+      return (launched && _current(stamp)) || returnOwnsFlow();
+    } on Object {
+      if (returnOwnsFlow()) return true;
+      rethrow;
+    }
+  }
+
   Future<bool> openOwnerInvitation(String value) async {
     final challenge = ownerChallenge;
     final origin = _origin;
@@ -704,9 +728,7 @@ final class Preview34CTrader extends ChangeNotifier {
     try {
       if (await _verifiedLink(origin.host) &&
           _current(stamp) &&
-          await _persistPendingReturn(stamp) &&
-          _current(stamp) &&
-          await _launch(url)) {
+          await _launchPreparedOwnerFlow(url, stamp)) {
         return _current(stamp);
       }
     } on Object {
@@ -745,14 +767,16 @@ final class Preview34CTrader extends ChangeNotifier {
       if (!raw.startsWith(field)) return;
       ticket = raw.substring(field.length);
       if (_ownerData
-          ? !_ownerFlowOpened || !_ownerOpaque.hasMatch(ticket)
+          ? !_ownerReturnArmed || !_ownerOpaque.hasMatch(ticket)
           : !_sealed(ticket)) {
         return;
       }
     } on FormatException {
       return;
     }
-    _verifier = null; // Synchronous single-use gate before the first await.
+    // Synchronous single-use gate before verification, storage, or network.
+    _ownerReturnArmed = false;
+    _verifier = null;
     _status(Preview34CTraderPhase.checking);
     if (!_current(stamp)) return; // A listener may disconnect synchronously.
     try {
