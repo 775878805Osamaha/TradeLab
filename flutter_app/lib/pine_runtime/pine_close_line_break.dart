@@ -1,0 +1,48 @@
+import '../data/confirmed_line_break.dart';
+import 'pine_chart_adapter.dart';
+
+/// Deliberately separate dimensions: synthetic lines may be fewer than
+/// market rows. Treating line indices as market-bar indices is invalid.
+final class PineCloseLineBreak {
+  const PineCloseLineBreak._(this.market, this.lines);
+  final PineChartPrefix market;
+  final List<PriceBreakLine> lines;
+
+  factory PineCloseLineBreak.fromRevealed(
+    List<PineChartCandle> source,
+    int revealedCount, {
+    required int linesToCompare,
+    required int maxLines,
+  }) {
+    if (revealedCount < 0 ||
+        revealedCount > source.length ||
+        revealedCount > 100000) {
+      throw RangeError.value(revealedCount, 'revealedCount');
+    }
+    final projector =
+        ConfirmedLineBreak(lookback: linesToCompare, maxLines: maxLines);
+    final market = PineChartPrefix.freeze(source.take(revealedCount));
+    final lines = <PriceBreakLine>[];
+    for (final row in market) {
+      final c = row.candle;
+      if (!c.low.isFinite ||
+          !c.high.isFinite ||
+          !c.open.isFinite ||
+          c.low <= 0 ||
+          c.low > c.open ||
+          c.open > c.high ||
+          c.low > c.close ||
+          c.close > c.high) {
+        throw const FormatException('Invalid market OHLC for Line Break');
+      }
+      if (projector.ingest(
+              closeUtcMs: row.closeUtcMs,
+              close: c.close,
+              confirmed: row.confirmed)
+          case final line?) {
+        lines.add(line);
+      }
+    }
+    return PineCloseLineBreak._(market, List.unmodifiable(lines));
+  }
+}

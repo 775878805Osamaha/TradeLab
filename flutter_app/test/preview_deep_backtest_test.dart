@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_strategy_results.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
@@ -60,11 +64,38 @@ Future<void> pump(
   tester.view.physicalSize = const Size(420, 1050);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.view.resetPhysicalSize);
-  await tester.pumpWidget(MaterialApp(
-    theme: preview34Theme(Brightness.light),
-    home: PreviewDeepBacktest(driver: driver, onVerified: onVerified),
+  final fontPath = Platform.environment['TRADELAB_DEEP_EVIDENCE_FONT'];
+  var theme = preview34Theme(Brightness.light);
+  if (fontPath != null) {
+    await (FontLoader('DeepEvidence')..addFont(Future.value(
+      ByteData.sublistView(File(fontPath).readAsBytesSync()),
+    ))).load();
+    theme = theme.copyWith(textTheme: theme.textTheme.apply(fontFamily:'DeepEvidence'));
+  }
+  await tester.pumpWidget(RepaintBoundary(
+    key: const Key('deep-result-evidence'),
+    child: MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: theme,
+      home: PreviewDeepBacktest(driver: driver, onVerified: onVerified),
+    ),
   ));
   await tester.pumpAndSettle();
+}
+
+Future<void> captureEvidence(WidgetTester tester) async {
+  final path = Platform.environment['TRADELAB_DEEP_EVIDENCE'];
+  if (path == null) return;
+  final boundary = tester.renderObject<RenderRepaintBoundary>(k('deep-result-evidence'));
+  final data = await tester.runAsync(() async {
+    final image = await boundary.toImage(pixelRatio:1);
+    try {
+      return await image.toByteData(format:ui.ImageByteFormat.png);
+    } finally {
+      image.dispose();
+    }
+  });
+  File(path).writeAsBytesSync(data!.buffer.asUint8List(data.offsetInBytes,data.lengthInBytes));
 }
 
 void main() {
@@ -121,6 +152,10 @@ void main() {
       equityCurve: [
         (openMs: driver.request.start.millisecondsSinceEpoch, equity: 100),
         (
+          openMs: driver.request.start.add(const Duration(days: 5)).millisecondsSinceEpoch,
+          equity: 101.25,
+        ),
+        (
           openMs: driver.request.end
               .subtract(driver.coverage.interval)
               .millisecondsSinceEpoch,
@@ -133,7 +168,21 @@ void main() {
     await tester.scrollUntilVisible(k('deep-equity-curve'), 160);
     expect(k('deep-equity-curve'), findsOneWidget);
     expect(find.text('Samples from the completed run · UTC'), findsOneWidget);
+    await tester.ensureVisible(k('deep-equity-sample'));
+    await tester.pumpAndSettle();
+    final plot = tester.getRect(k('deep-equity-curve'));
+    await tester.tapAt(Offset(plot.left + plot.width * .11, plot.center.dy));
+    await tester.pumpAndSettle();
+    // Sparse time positions, not sample list offsets, govern selection.
+    expect(find.text('2025-04-05T00:00:00.000Z · 101.25'), findsOneWidget);
+    await tester.dragFrom(
+      Offset(plot.left + plot.width * .11, plot.center.dy),
+      Offset(plot.width * .8, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2026-03-30T00:00:00.000Z · 103.0'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await captureEvidence(tester);
   });
 
   testWidgets('Strategy Tester opens honest no-archive route', (tester) async {

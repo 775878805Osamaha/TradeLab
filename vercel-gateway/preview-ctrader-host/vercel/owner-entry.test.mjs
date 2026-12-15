@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {createServer,request} from 'node:http';
 import {execFileSync} from 'node:child_process';
-import {cpSync,mkdtempSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {cpSync,existsSync,mkdtempSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import test from 'node:test';
 import {createOwnerDeploymentHandler,deploymentPaths} from './owner-entry.mjs';
 import {createOwnerDeploymentRuntime} from './owner-runtime.mjs';
-import {packageOwnerVercel,verifiedWsRuntime} from '../../scripts/package-owner-vercel.mjs';
+import {assertAuditedOwnerPaths,packageOwnerVercel,verifiedWsRuntime} from '../../scripts/package-owner-vercel.mjs';
 
 const host='tradelab-ctrader-preview-ro.vercel.app',auth='/auth/ctrader/preview34';
 const links='/.well-known/assetlinks.json';
@@ -33,6 +33,17 @@ function certEnv(dir){
   return {VERCEL_ENV:'production',PREVIEW_CTRADER_STAGE_LINKS_SIGNER_VERIFIED:'true',
     PREVIEW_CTRADER_STAGE_LINKS_CERT_DER_B64:readFileSync(der,'base64')};
 }
+test('unreviewed owner endpoints and incomplete route inventories fail closed',()=>{
+  const pinned=[...deploymentPaths];
+  assert.equal(pinned.length,12);
+  assert.doesNotThrow(()=>assertAuditedOwnerPaths(pinned));
+  assert.doesNotThrow(()=>assertAuditedOwnerPaths([...pinned].reverse()));
+  const future=auth+'/owner-connect';
+  for(const drift of [[...pinned,future],pinned.slice(1),[pinned[1],...pinned.slice(1)],
+                      [future,...pinned.slice(1)]]){
+    assert.throws(()=>assertAuditedOwnerPaths(drift),/owner_public_route_inventory_mismatch/);
+  }
+});
 test('candidate directory exposes only exact paths, not operator URLs or a rewrite alias',async()=>{
   const dir=mkdtempSync(join(tmpdir(),'tl-owner-build-'));
   try{
@@ -46,6 +57,13 @@ test('candidate directory exposes only exact paths, not operator URLs or a rewri
     assert.deepEqual(mounts,[...deploymentPaths].sort());
     for(const mount of mounts){
       const dir=join(out,'functions',mount.slice(1)+'.func');
+      for(const forbidden of [
+        'preview-ctrader-host/read-data/owner-passkey-proof.mjs',
+        'preview-ctrader-host/read-data/owner-passkey-redis.mjs',
+        'node_modules/@simplewebauthn',
+        'scripts/owner-operator.mjs',
+        'scripts/qualify-owner-redis.mjs',
+      ])assert.equal(existsSync(join(dir,forbidden)),false,forbidden);
       const vc=JSON.parse(readFileSync(join(dir,'.vc-config.json'),'utf8'));
       const serve=(await import(pathToFileURL(join(dir,vc.handler)).href)).default;
       assert.equal(typeof serve,'function');

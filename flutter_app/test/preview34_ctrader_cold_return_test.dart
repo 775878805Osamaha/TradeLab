@@ -37,7 +37,8 @@ Preview34CTrader _client(_Store store, {
   Future<bool> Function(String)? verified,
   Future<bool> Function(Uri)? launch,
   DateTime Function()? time,
-}) => Preview34CTrader(ownerData:true,dedicatedOrigin:_origin,
+  bool selfService = false,
+}) => Preview34CTrader(ownerData:true,ownerSelfService:selfService,dedicatedOrigin:_origin,
     pendingReturnStore:store,verifiedAppLink:verified??((_)async=>true),
     launch:launch??((_)async=>true),clock:time??(()=>_initial),
     client:MockClient(request??((_)async=>throw StateError('unexpected request'))));
@@ -48,7 +49,116 @@ Future<bool> _open(Preview34CTrader broker) async {
       '$_start#invite=${'B'*43}&challenge=${broker.ownerChallenge}');
 }
 
+const _selfPath = '/auth/ctrader/preview34/owner-connect';
+const _qualified = {
+  'enabled': true,
+  'protocol': 'tradelab.ctrader.owner-connect.v1',
+  'scope': 'accounts',
+  'ownerVerification': 'passkey_uv_required',
+  'demoOnly': true,
+};
+
 void main() {
+  test('self-service opens only the exact owner gate and cold return redeems once', () async {
+    final store = _Store();
+    final opened = <Uri>[];
+    final first = _client(store,selfService:true,request:(req) async {
+      expect(req.url.toString(),'$_origin$_selfPath/readiness');
+      expect(req.method,'GET');
+      expect(req.followRedirects,isFalse);
+      expect(req.headers['authorization'],isNull);
+      expect(req.body,isEmpty);
+      return http.Response(jsonEncode(_qualified),200);
+    },launch:(url) async {
+      expect(store.value,isNotNull);
+      opened.add(url);
+      return true;
+    });
+    await first.connect();
+    expect(first.phase,Preview34CTraderPhase.authorizing);
+    expect(first.ownerChallenge,isNull);
+    final url=opened.single;
+    expect(url.origin,_origin);
+    expect(url.path,_selfPath);
+    expect(url.hasQuery,isFalse);
+    expect(url.fragment, matches(RegExp(r'^challenge=[A-Za-z0-9_-]{43}$')));
+    final saved=jsonDecode(store.value!) as Map;
+    expect(url.fragment, isNot(contains(saved['verifier'])));
+    expect(await first.openOwnerInvitation('$_start#invite=${'B'*43}&${url.fragment}'),isFalse);
+    first.dispose();
+
+    var redeemed=0;
+    final second=_client(store,selfService:true,request:(req) async {
+      redeemed++;
+      expect(req.url.path,'/auth/ctrader/preview34/data-redeem');
+      expect(store.value,isNull);
+      expect(req.headers['authorization'],isNull);
+      return http.Response(jsonEncode({'sessionToken':'fixture.read.session',
+        'permission':'read_only','accountId':'42',
+        'expiresUtcMs':_initial.millisecondsSinceEpoch+45000}),200);
+    });
+    addTearDown(second.dispose);
+    await Future.wait([second.acceptReturn(_linked),second.acceptReturn(_linked)]);
+    expect(redeemed,1);
+    expect(second.phase,Preview34CTraderPhase.selecting);
+  });
+
+  test('self-service has no invitation fallback and refuses missing or weakened readiness', () async {
+    for(final (body,status,verified,expectRequests) in [
+      (_qualified,404,true,1),
+      ({..._qualified,'enabled':false},200,true,1),
+      ({..._qualified,'scope':'trade'},200,true,1),
+      ({..._qualified,'ownerVerification':'app_link_only'},200,true,1),
+      ({..._qualified,'demoOnly':false},200,true,1),
+      ({..._qualified,'redirect':'https://wrong.invalid'},200,true,1),
+      (_qualified,200,false,0),
+    ]) {
+      final store=_Store();
+      var requests=0, launches=0;
+      final broker=_client(store,selfService:true,verified:(_) async => verified,
+        request:(_) async { requests++; return http.Response(jsonEncode(body),status); },
+        launch:(_) async { launches++; return true; });
+      await broker.connect();
+      expect(broker.phase,Preview34CTraderPhase.rejected);
+      expect(broker.ownerChallenge,isNull);
+      expect(store.value,isNull);
+      expect(requests,expectRequests);
+      expect(launches,0);
+      broker.dispose();
+    }
+  });
+
+  test('self-service cannot adopt a pending manual invitation after a rebuild', () async {
+    final store=_Store();
+    final manual=_client(store);
+    expect(await _open(manual),isTrue);
+    manual.dispose();
+    final self=_client(store,selfService:true);
+    addTearDown(self.dispose);
+    await self.acceptReturn(_linked);
+    expect(self.phase,Preview34CTraderPhase.disconnected);
+    expect(store.value,isNull);
+  });
+
+  test('disconnect fences a late readiness reply before persistence or launch', () async {
+    final store=_Store();
+    final response=Completer<http.Response>();
+    final started=Completer<void>();
+    var launches=0;
+    final broker=_client(store,selfService:true,
+      request:(_) { started.complete(); return response.future; },
+      launch:(_) async { launches++; return true; });
+    addTearDown(broker.dispose);
+    final connecting=broker.connect();
+    await started.future;
+    broker.disconnect();
+    response.complete(http.Response(jsonEncode(_qualified),200));
+    await connecting;
+    expect(broker.phase,Preview34CTraderPhase.disconnected);
+    expect(launches,0);
+    expect(store.value,isNull);
+  });
+
   test('approved owner return survives cold restart and is consumed once before POST', () async {
     final store = _Store();
     final first=_client(store,launch:(_)async {

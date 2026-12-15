@@ -12,6 +12,17 @@ import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ctrader.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_settings.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_ctrader_pending_return.dart';
+
+class _PendingFixture implements PreviewCTraderPendingReturnStore {
+  String? _value;
+  @override
+  Future<String?> read() async => _value;
+  @override
+  Future<void> write(String value) async { _value=value; }
+  @override
+  Future<void> clear() async { _value=null; }
+}
 
 const _root = 'https://tradelab-ctrader-preview-ro.vercel.app';
 const _prefix = '/auth/ctrader/preview34';
@@ -37,8 +48,11 @@ Future<void> _capture(WidgetTester t, String name) async {
 }
 
 void main() {
-  for (final (lang, brightness) in const [('en',Brightness.light),('ar',Brightness.dark)]) {
-    testWidgets('account center $lang verifies, syncs and retires only its broker session', (t) async {
+  for (final (lang, brightness, selfService) in const [
+    ('en',Brightness.light,false),('ar',Brightness.dark,false),
+    ('en',Brightness.light,true),('ar',Brightness.dark,true),
+  ]) {
+    testWidgets('account center $lang self-service=$selfService verifies, syncs and retires only its broker session', (t) async {
       t.view.physicalSize=const Size(360,720);
       t.view.devicePixelRatio=1;
       addTearDown(t.view.resetPhysicalSize);
@@ -57,7 +71,8 @@ void main() {
       final expires=now+600000;
       final lease={'accountId':'12345678','expiresUtcMs':expires,'permission':'read_only'};
       bool allowRetire=false;
-      final broker=Preview34CTrader(ownerData:true,autoSync:true,dedicatedOrigin:_root,
+      final broker=Preview34CTrader(ownerData:true,ownerSelfService:selfService,
+        pendingReturnStore:selfService ? _PendingFixture() : null,autoSync:true,dedicatedOrigin:_root,
         verifiedAppLink:(host) async=>host=='tradelab-ctrader-preview-ro.vercel.app',
         launch:(url) async { launched.add(url); return true; },
         clock:()=>_now,
@@ -66,6 +81,11 @@ void main() {
           paths.add(path);
           expect(req.url.origin,_root);
           expect(req.followRedirects,isFalse);
+          if (path=='$_prefix/owner-connect/readiness' && selfService) {
+            expect(req.headers['authorization'],isNull);
+            return _json({'enabled':true,'protocol':'tradelab.ctrader.owner-connect.v1',
+              'scope':'accounts','ownerVerification':'passkey_uv_required','demoOnly':true});
+          }
           if (path=='$_prefix/data-redeem') {
             expect(req.headers['authorization'],isNull);
             return _json({...lease,'sessionToken':_token});
@@ -117,18 +137,27 @@ void main() {
         await t.pumpAndSettle();
       }
       await hit('preview34-ctrader-settings');
-      await _capture(t,'$lang-unlinked');
+      if (!selfService) await _capture(t,'$lang-unlinked');
       await hit('preview34-ctrader-connect');
       expect(broker.phase,Preview34CTraderPhase.authorizing);
-      expect(launched,isEmpty,reason:'App Links/installation alone cannot start owner OAuth.');
-      final proof=broker.ownerChallenge!;
-      final next='$_root$_prefix/data-start#invite=${'A'*43}&challenge=$proof';
-      expect(await broker.openOwnerInvitation(next),isTrue);
+      if (selfService) {
+        expect(launched.single.path,'$_prefix/owner-connect');
+        expect(launched.single.fragment,startsWith('challenge='));
+        expect(broker.ownerChallenge,isNull);
+        expect(find.text(lang=='ar'?'أكمل التحقق من هويتك في المتصفح':
+          'Verify your identity in the browser'),findsOneWidget);
+        await _capture(t,'$lang-self-service');
+      } else {
+        expect(launched,isEmpty,reason:'App Links/installation alone cannot start owner OAuth.');
+        final proof=broker.ownerChallenge!;
+        final next='$_root$_prefix/data-start#invite=${'A'*43}&challenge=$proof';
+        expect(await broker.openOwnerInvitation(next),isTrue);
+      }
       await broker.acceptReturn(Uri.parse(
         '$_root/tradelab-preview34/ctrader-return#data_ticket=${'B'*43}'));
       await t.pumpAndSettle();
       expect(broker.phase,Preview34CTraderPhase.selecting);
-      expect(paths,['$_prefix/data-redeem']);
+      expect(paths,[if(selfService) '$_prefix/owner-connect/readiness','$_prefix/data-redeem']);
       await hit('preview34-ctrader-account-0');
       expect(broker.sync,PreviewCTraderSync.historyReady);
       expect(broker.catalogCount,1);
@@ -136,7 +165,7 @@ void main() {
       expect(broker.snapshot?.bid,2301);
       expect(find.byKey(const ValueKey('preview34-ctrader-snapshot')),findsOneWidget);
       expect(paths.where((p)=>p=='/v1/owner-read/history'),hasLength(1));
-      await _capture(t,'$lang-linked');
+      if (!selfService) await _capture(t,'$lang-linked');
       await hit('preview34-ctrader-open-chart');
       expect(opened.single.code,'GOLD.TEST');
       await hit('preview34-ctrader-settings');

@@ -6,6 +6,28 @@ import {resolve,join,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {deploymentPaths} from '../preview-ctrader-host/vercel/owner-entry.mjs';
 
+// Independent release inventory. A new handler route must pass its own
+// security/package review before it can become a mounted Vercel function.
+const auditedPaths=Object.freeze([
+  '/.well-known/assetlinks.json',
+  '/auth/ctrader/preview34/readiness',
+  '/tradelab-preview34/ctrader-return',
+  '/auth/ctrader/preview34/data-start',
+  '/auth/ctrader/preview34/callback',
+  '/auth/ctrader/preview34/data-redeem',
+  '/v1/owner-read/symbols',
+  '/v1/owner-read/ticket',
+  '/v1/owner-read/history',
+  '/v1/owner-read/session',
+  '/v1/owner-read/snapshot',
+  '/v1/owner-read/session/revoke',
+]);
+export function assertAuditedOwnerPaths(paths){
+  const unique=new Set(paths);
+  if(paths.length!==auditedPaths.length||unique.size!==auditedPaths.length||
+     auditedPaths.some(path=>!unique.has(path)))throw Error('owner_public_route_inventory_mismatch');
+}
+
 const gateway=fileURLToPath(new URL('../',import.meta.url));
 const included=[
   'ctrader.mjs','ctrader-preview-oauth.mjs','session.mjs',
@@ -41,6 +63,7 @@ export function verifiedWsRuntime(root){
   });
 }
 export function packageOwnerVercel(output){
+  assertAuditedOwnerPaths(deploymentPaths);
   const ws=verifiedWsRuntime(join(gateway,'node_modules/ws'));
   // Refuse to merge with a prior output, which might contain other routes.
   mkdirSync(output);

@@ -19,7 +19,7 @@ import '../pine_runtime/pine_workspace_chart.dart';
 import '../pine_runtime/pine_strategy_editor.dart';
 import 'preview_fixture.dart';
 import 'preview34_session.dart';
-import 'preview34_closed_candles.dart' show Preview34ClosedCandles;
+import 'preview34_closed_candles.dart' show Preview34ClosedCandles, preview34Timeframes;
 import 'preview34_closed_bar_replay.dart';
 import 'preview34_history_window.dart';
 import 'preview34_history_jump.dart';
@@ -33,6 +33,7 @@ import 'preview_operation_metrics.dart';
 import 'preview_strategy_intake.dart';
 import 'preview34_private_strategy_panel.dart';
 import 'preview34_ui.dart';
+import 'preview34_line_break_panel.dart';
 import 'preview34_symbol_picker.dart';
 import 'preview34_full_replay_ipc.dart';
 import 'preview34_full_replay_pane.dart';
@@ -1639,6 +1640,22 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     });
   }
 
+  bool get _lineBreakAvailable =>
+      _symbol.source == TradeSource.binance &&
+      _hasMarketHistory(_fixture) &&
+      _deepReplay == null &&
+      _privatePreview == null;
+
+  Future<void> _showLineBreak() async {
+    if (!_lineBreakAvailable) return;
+    final fixture = _fixture!;
+    await showPreviewPanel<void>(
+      context, previewLabel(context, 'كسر الخط', 'Line Break'),
+      Preview34LineBreakPanel(symbol: fixture.symbol, source: fixture.candles),
+      fitContent: true,
+    );
+  }
+
   Future<void> _chartActions() async {
     final stamp = _context;
     final action = await showPreviewPanel<String>(
@@ -1664,6 +1681,14 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               subtitle: _priceStyleLabel(panel, _priceStyle),
               onTap: () => Navigator.pop(panel, 'chart_type'),
             ),
+            if (_lineBreakAvailable)
+              PreviewRow(
+                key: const Key('preview34-open-line-break'),
+                title: previewLabel(panel, 'كسر الخط', 'Line Break'),
+                subtitle: previewLabel(panel, 'معاينة بخطوط الإغلاق المؤكدة',
+                  'Confirmed close-only preview'),
+                onTap: () => Navigator.pop(panel, 'line_break'),
+              ),
             if (ChartSeriesRenderer.allowsPriceInput(_priceStyle))
               PreviewRow(
                 key: const Key('preview34-price-input-settings'),
@@ -1765,6 +1790,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       );
     }
     if (action == 'chart_type') await _chartType();
+    if (action == 'line_break' && _current(stamp)) await _showLineBreak();
     if (action == 'baseline_settings') await _baselineSettings();
     if (action == 'price_input') await _priceInputSettings();
     if (action == 'refresh') await _selectSymbol(_symbol);
@@ -2058,6 +2084,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
     final chart = PineWorkspaceChart(
       key: ValueKey(('chart', _context)),
+      drawingShelfScope:
+          !_fullSynthetic &&
+              fixture.script == null &&
+              widget.loadMarket == null &&
+              fixture.symbol == 'BINANCE:${_symbol.code}' &&
+              _symbol.source == TradeSource.binance &&
+              fixture.timeframe == (_interval == '1D' ? '1D' : '${preview34Timeframes[_interval]}')
+          ? (symbol: _symbol.code, timeframe: _interval)
+          : null,
       lanes: [
         for (final lane in _lanes)
           if (!managed.containsKey(lane.script.id)) lane,

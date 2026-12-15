@@ -1,0 +1,161 @@
+import 'dart:io';
+import 'dart:math';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/data/confirmed_line_break.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_close_line_break.dart';
+
+PineChartCandle row(int n, double price, {bool confirmed = true}) =>
+    PineChartCandle(TradeCandle(price, price + 1, price - 1, price),
+        1700000100000 + n * 60000, 1700000100000 + (n + 1) * 60000,
+        confirmed: confirmed);
+
+void main() {
+  test('optimized extrema match scanning oracle across 1200 source closes', () {
+    for (final n in [1, 3, 5, 31]) {
+      final rng = Random(12);
+      final p = ConfirmedLineBreak(lookback: n, maxLines: 1200);
+      final oracle = <(double, double)>[];
+      var price = 10000.0;
+      p.ingest(closeUtcMs: 1, close: price, confirmed: true);
+      final seed = price;
+      for (var j = 1; j <= 1200; j++) {
+        price += rng.nextInt(19) - 9;
+        (double, double)? expected;
+        if (oracle.isEmpty) {
+          if (price != seed) expected = (seed, price);
+        } else {
+          final window = oracle.skip(max(0, oracle.length - n));
+          final rises = window.every((x) => price > max(x.$1, x.$2));
+          final dips = window.every((x) => price < min(x.$1, x.$2));
+          final prev = oracle.last;
+          if (rises || dips) {
+            expected =
+                ((prev.$2 > prev.$1) == rises ? prev.$2 : prev.$1, price);
+          }
+        }
+        final hit = p.ingest(closeUtcMs: j + 1, close: price, confirmed: true);
+        expect(hit == null ? null : (hit.open, hit.close), expected);
+        if (expected != null) {
+          expect(hit!.sourceOrdinal, j);
+          oracle.add(expected);
+        }
+      }
+    }
+  });
+
+  test('unconfirmed, ties, and over-capacity are causal and atomic', () {
+    final p = ConfirmedLineBreak(lookback: 3, maxLines: 1);
+    expect(p.ingest(closeUtcMs: 1, close: 100, confirmed: true), isNull);
+    expect(() => p.ingest(closeUtcMs: 9, close: 103, confirmed: false),
+        throwsFormatException);
+    expect(
+        p.ingest(closeUtcMs: 2, close: 101, confirmed: true)!.sourceOrdinal, 1);
+    expect(() => p.ingest(closeUtcMs: 9, close: 103, confirmed: true),
+        throwsFormatException);
+    expect(p.ingest(closeUtcMs: 3, close: 101, confirmed: true), isNull);
+    expect(p.sourceEvents, 3);
+    expect(p.emittedLines, 1);
+    final source = [row(0, 100), row(1, 102), row(2, 900, confirmed: false)];
+    final shown = PineCloseLineBreak.fromRevealed(source, 2,
+        linesToCompare: 3, maxLines: 20);
+    expect(shown.market, hasLength(2));
+    expect(shown.lines.single.close, 102);
+    expect(
+        () => PineCloseLineBreak.fromRevealed(source, 3,
+            linesToCompare: 3, maxLines: 20),
+        throwsFormatException);
+  });
+
+  testWidgets(
+      'real chart action opens event renderer and settings preserve source close',
+      (t) async {
+    final evidence = Platform.environment['TRADELAB_LINE_BREAK_EVIDENCE'];
+    if (evidence != null) {
+      t.view.physicalSize = const Size(360, 680);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final raw = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+          .readAsBytesSync();
+      await (FontLoader('LineBreakEvidence')
+            ..addFont(Future.value(ByteData.sublistView(raw))))
+          .load();
+      await (FontLoader('sans-serif')
+            ..addFont(Future.value(ByteData.sublistView(raw))))
+          .load();
+    }
+    const root = Key('line-break-evidence-root');
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(symbols.dispose);
+    final data = [
+      for (final (i, v)
+          in [100.0, 105.0, 110.0, 102.0, 99.0, 96.0, 98.0, 106.0].indexed)
+        row(i, v)
+    ];
+    await t.pumpWidget(RepaintBoundary(
+        key: root,
+        child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: ThemeData(
+                fontFamily: evidence == null ? null : 'LineBreakEvidence'),
+            home: Scaffold(
+                body: Preview34ChartScreen(
+              active: true,
+              symbols: symbols,
+              onAccount: () {},
+              onImmersive: (_) {},
+              loadMarket: (symbol, interval) async => PreviewFixture('test',
+                  'BINANCE:${symbol.code}', interval, data, const [], null),
+              loadOlderMarket: (symbol, interval, before) async =>
+                  PreviewFixture('test', 'BINANCE:${symbol.code}', interval, [],
+                      const [], null),
+            )))));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('preview34-chart-more')));
+    await t.pumpAndSettle();
+    final open = find.byKey(const Key('preview34-open-line-break'));
+    await t.ensureVisible(open);
+    await t.tap(open);
+    await t.pumpAndSettle();
+    final plot = find.byKey(const Key('preview34-line-break-event-plot'));
+    expect(plot, findsOneWidget);
+    final detail = find.byKey(const Key('preview34-line-break-source-time'));
+    final before = t.widget<Text>(detail).data;
+    await t.tapAt(t.getTopLeft(plot) + const Offset(9, 60));
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(detail).data, isNot(before));
+    expect(
+        t
+            .widget<Text>(
+                find.byKey(const Key('preview34-line-break-market-close')))
+            .data,
+        contains('105.0'));
+    await t.tap(find.byKey(const Key('preview34-line-break-lookback-1')));
+    await t.pumpAndSettle();
+    expect(plot, findsOneWidget);
+    if (evidence != null) {
+      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+      final bytes = await t.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          return data!.buffer
+              .asUint8List(data.offsetInBytes, data.lengthInBytes);
+        } finally {
+          image.dispose();
+        }
+      });
+      File(evidence).writeAsBytesSync(bytes!);
+    }
+    expect(t.takeException(), isNull);
+  });
+}

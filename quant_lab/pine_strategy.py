@@ -879,7 +879,7 @@ class PineBroker:
             return False
         return self._stage(MarketOrder(p.id, "close_all", -p.direction, p.quantity, self._index, immediately))
 
-    def exit(self,id,from_entry,qty=None,*,stop=None,limit=None,
+    def exit(self,id,from_entry="",qty=None,*,stop=None,limit=None,
              trail_price=None,trail_points=None,trail_offset=None,
              profit=None,loss=None,qty_percent=None,pine_version=6):
         """Historical price exits with at most two same-entry reservations.
@@ -891,7 +891,24 @@ class PineBroker:
 
         self._require_eval()
         self._require_no_oca()
-        name,source=_order_id(id),_order_id(from_entry)
+        name=_order_id(id)
+        if from_entry == "":
+            if self.config.pyramiding > 1:
+                raise PineBrokerError("unscoped price exits require the single-entry profile")
+            pending=self._pending
+            market_entry=pending if pending is not None and pending.action=="entry" else None
+            if self._position is not None:
+                if market_entry is not None or self._price_entry is not None:
+                    raise PineBrokerError("unscoped price exits across a pending entry transition are unsupported")
+                source=self._position.id
+            elif market_entry is not None:
+                source=market_entry.id
+            elif self._price_entry is not None:
+                source=self._price_entry.id
+            else:
+                return False
+        else:
+            source=_order_id(from_entry)
         if self.config.pyramiding > 1:
             if any(value is not None for value in (trail_price,trail_points,trail_offset,profit,loss)):
                 raise PineBrokerError("pyramid price exits require absolute stop/limit")

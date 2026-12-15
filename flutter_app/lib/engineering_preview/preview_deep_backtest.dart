@@ -808,10 +808,47 @@ class _DateRange extends StatelessWidget {
 
 /// Only completed worker samples can enter the result view. Their timestamps,
 /// not their list offsets, place them on the time axis.
-class _EquityCurve extends StatelessWidget {
+class _EquityCurve extends StatefulWidget {
   const _EquityCurve({required this.points});
 
   final List<PreviewDeepEquityPoint> points;
+
+  @override
+  State<_EquityCurve> createState() => _EquityCurveState();
+}
+
+class _EquityCurveState extends State<_EquityCurve> {
+  int? _selection;
+  List<PreviewDeepEquityPoint> get points => widget.points;
+
+  @override
+  void didUpdateWidget(covariant _EquityCurve oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.points, points)) _selection = null;
+  }
+
+  void _select(int index) {
+    final target = index.clamp(0, points.length - 1);
+    if (target != _selection) setState(() => _selection = target);
+  }
+
+  void _pick(double dx, double width) {
+    if (width <= 12) return;
+    final first = points.first.openMs;
+    final fraction = ((dx - 6) / (width - 12)).clamp(0.0, 1.0);
+    final instant = first + (points.last.openMs - first) * fraction;
+    var lo = 0, hi = points.length - 1;
+    while (lo < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (points[mid].openMs < instant) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    _select(lo > 0 && instant - points[lo - 1].openMs <= points[lo].openMs - instant
+        ? lo - 1 : lo);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -826,6 +863,15 @@ class _EquityCurve extends StatelessWidget {
       'عينات من التشغيل المكتمل · UTC',
       'Samples from the completed run · UTC',
     );
+    String sampleLabel(int index) {
+      final point=points[index];
+      return '${DateTime.fromMillisecondsSinceEpoch(point.openMs,isUtc:true).toIso8601String()} · ${point.equity}';
+    }
+    final selected = _selection;
+    final selectedLabel = selected == null ? null : sampleLabel(selected);
+    final next = selected == points.length - 1 ? null : (selected ?? -1) + 1;
+    final previous = selected == null || selected == 0 ? null : selected - 1;
+    final inspect = l('المس المنحنى لفحص عينة', 'Touch the curve to inspect a sample');
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 14, 10),
       child: Column(
@@ -839,22 +885,30 @@ class _EquityCurve extends StatelessWidget {
             textDirection: TextDirection.ltr,
             child: Column(
               children: [
-                Semantics(
-                  image: true,
+                LayoutBuilder(builder: (_, constraints) => Semantics(
                   label: '$title · $detail',
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 112,
-                    child: CustomPaint(
-                      key: const Key('deep-equity-curve'),
-                      painter: _EquityPainter(
-                        points,
-                        colors.accent,
-                        colors.line,
+                  value: selectedLabel ?? l('لا توجد عينة محددة', 'No sample selected'),
+                  increasedValue: next == null ? null : sampleLabel(next),
+                  decreasedValue: previous == null ? null : sampleLabel(previous),
+                  onIncrease: next == null ? null : () => _select(next),
+                  onDecrease: previous == null ? null : () => _select(previous),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (event) => _pick(event.localPosition.dx, constraints.maxWidth),
+                    onHorizontalDragStart: (event) => _pick(event.localPosition.dx, constraints.maxWidth),
+                    onHorizontalDragUpdate: (event) => _pick(event.localPosition.dx, constraints.maxWidth),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 112,
+                      child: CustomPaint(
+                        key: const Key('deep-equity-curve'),
+                        painter: _EquityPainter(
+                          points, colors.accent, colors.line, _selection,
+                        ),
                       ),
                     ),
                   ),
-                ),
+                )),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -871,6 +925,12 @@ class _EquityCurve extends StatelessWidget {
                       ),
                   ],
                 ),
+                const SizedBox(height: 6),
+                Text(
+                  selectedLabel ?? inspect,
+                  key: const ValueKey('deep-equity-sample'),
+                  style: TextStyle(color: colors.muted, fontSize: 12),
+                ),
               ],
             ),
           ),
@@ -881,9 +941,10 @@ class _EquityCurve extends StatelessWidget {
 }
 
 class _EquityPainter extends CustomPainter {
-  const _EquityPainter(this.points, this.ink, this.grid);
+  const _EquityPainter(this.points, this.ink, this.grid, this.selection);
   final List<PreviewDeepEquityPoint> points;
   final Color ink, grid;
+  final int? selection;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -933,11 +994,18 @@ class _EquityPainter extends CustomPainter {
     }
     pen.style = PaintingStyle.fill;
     canvas.drawCircle(last, 2.5, pen);
+    if (selection case final index?) {
+      final focus = at(points[index]);
+      canvas.drawLine(Offset(focus.dx, rect.top), Offset(focus.dx, rect.bottom),
+        Paint()..color = ink.withValues(alpha: .55)..strokeWidth = 1);
+      canvas.drawCircle(focus, 4, pen);
+    }
   }
 
   @override
   bool shouldRepaint(_EquityPainter oldDelegate) =>
       !identical(points, oldDelegate.points) ||
       ink != oldDelegate.ink ||
-      grid != oldDelegate.grid;
+      grid != oldDelegate.grid ||
+      selection != oldDelegate.selection;
 }

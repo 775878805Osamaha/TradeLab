@@ -274,10 +274,9 @@ class _PreviewCTraderAccountRows extends StatelessWidget {
       Preview34CTraderPhase.unavailable => l('غير متصل', 'Disconnected'),
       Preview34CTraderPhase.disconnected => l('غير متصل', 'Disconnected'),
       Preview34CTraderPhase.checking => l('جارٍ التحقق', 'Verifying'),
-      Preview34CTraderPhase.authorizing => l(
-          'بانتظار موافقتك',
-          'Waiting for consent',
-        ),
+      Preview34CTraderPhase.authorizing => client?.ownerSelfService == true
+          ? l('أكمل التحقق من هويتك في المتصفح', 'Verify your identity in the browser')
+          : l('بانتظار موافقتك', 'Waiting for consent'),
       Preview34CTraderPhase.selecting => l('اختر حسابًا', 'Select an account'),
       Preview34CTraderPhase.ready => l('قراءة فقط', 'Read-only'),
       Preview34CTraderPhase.rejected => l(

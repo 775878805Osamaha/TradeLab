@@ -14,3 +14,28 @@ This builds the verifier behind a future self-service cTrader flow. It does **no
 An operator-approved passkey enrollment and protected device/browser admission must be added before exposing any browser options path. Do not expose a public enrollment, challenge mint, raw invite, or operator endpoint. Before deployment, the prebuilt function's reviewed runtime manifest must explicitly include any new WebAuthn dependencies, and isolated artifact tests must prove imports and disabled-by-default behavior without repository node_modules. Real Android Chrome/passkey, registered-host OAuth callback, App Links and companion device proof require their own acceptance checks. Selecting from more than one eligible DEMO account after provider approval still needs a protected scoped chooser; this proof intentionally admits only an already pinned DEMO identity.
 
 References: [SimpleWebAuthn Server](https://simplewebauthn.dev/docs/packages/server/) and [public-key request options](https://developer.mozilla.org/en-US/docs/Web/API/PublicKeyCredential/parseRequestOptionsFromJSON).
+
+## Android handoff contract (local candidate; not released)
+
+The self-service build flag is separate from the owner-data flag. When both
+are enabled and Android verifies the installed application link, the account
+center reads the exact origin's `/auth/ctrader/preview34/owner-connect/readiness`.
+That response must declare the versioned protocol, accounts-only access,
+DEMO-only data and required passkey user verification. The current public
+deployment does not serve this route and the application fails closed; it
+does not switch to a manual invitation after rejecting readiness.
+
+A qualified build opens only `/auth/ctrader/preview34/owner-connect` in the
+external browser. The URL's fragment carries a public PKCE challenge, not
+an authorization or PIN. This must enter the enrolled-owner verifier and
+must not open provider OAuth before a fresh signed proof with user
+verification. The short-lived verifier remains in the app's secure store;
+active app session credentials do not enter it. A pending manual session
+cannot be restored in self-service mode. A fixture verifies pending proof is
+persisted before launch and erased before one-time redeemption after restart.
+
+The standalone Vercel output builder rejects any addition to its audited
+mount set, including this future endpoint. Browser admission, private
+enrollment with proof of possession, positive exact-origin hosted validation
+and Android package validation are still gates. Local integration fixtures
+do not authorize anyone and are not evidence of a linked broker account.

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
@@ -5,6 +6,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../chart/chart_price_text_formatter.dart';
 import '../engineering_preview/preview34_glyph.dart';
@@ -12,6 +14,8 @@ import '../engineering_preview/preview34_ui.dart';
 import '../chart/chart_viewport.dart';
 import '../data/tradelab_data.dart';
 import 'pine_viewport_witness_chrome.dart';
+
+part 'pine_drawing_shelf.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -62,6 +66,8 @@ final class PineViewportGesturePane extends StatefulWidget {
     this.initialViewport = const ChartViewport(rightMarginBars: 2),
     this.witnessStyle,
     this.seriesIdentity,
+    this.drawingShelfScope,
+    this.drawingShelfStore = const PineDrawingShelfStore(),
     this.confirmedLiveIntervalMs,
     this.onRequestOlderHistory,
     this.onCancelOlderHistory,
@@ -79,6 +85,8 @@ final class PineViewportGesturePane extends StatefulWidget {
   final ChartViewport initialViewport;
   final PineViewportWitnessStyle? witnessStyle;
   final Object? seriesIdentity;
+  final PineDrawingShelfScope? drawingShelfScope;
+  final PineDrawingShelfStore drawingShelfStore;
 
   /// Opt-in for the checked Spot close stream, never Replay or local data.
   final int? confirmedLiveIntervalMs;
@@ -436,7 +444,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   @override
   void didUpdateWidget(covariant PineViewportGesturePane oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.seriesIdentity != widget.seriesIdentity) {
+    if (oldWidget.seriesIdentity != widget.seriesIdentity ||
+        oldWidget.drawingShelfScope != widget.drawingShelfScope) {
+      _drawingShelfScopeRevision++;
       // Roll back an unfinished drag before discarding the old series.
       // Otherwise _endGesture restores its pre-edit drawing list.
       _interruptInput(notify: false);
@@ -1012,8 +1022,95 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         )
       : null;
 
+  bool _drawingShelfBusy = false;
+  int _drawingShelfScopeRevision = 0;
+
+  Future<bool> _confirmShelfAction(bool save) async {
+    final result = await showPreviewPanel<bool>(
+      context,
+      save
+          ? previewLabel(context, 'استبدال النسخة المحلية', 'Overwrite local copy')
+          : previewLabel(context, 'استعادة النسخة المحلية', 'Restore local copy'),
+      Builder(builder: (panel) => Column(children: [
+        PreviewRow(
+          title: save
+              ? previewLabel(panel, 'استبدال', 'Overwrite')
+              : previewLabel(panel, 'استعادة', 'Restore'),
+          onTap: () => Navigator.pop(panel, true),
+        ),
+        PreviewRow(
+          title: previewLabel(panel, 'إلغاء', 'Cancel'),
+          onTap: () => Navigator.pop(panel, false),
+        ),
+      ])),
+    );
+    return result == true;
+  }
+
+  Future<void> _drawingShelf({required bool save}) async {
+    final scope = widget.drawingShelfScope;
+    final store = widget.drawingShelfStore;
+    final revision = _drawingShelfScopeRevision;
+    final series = widget.seriesIdentity;
+    final observed = _drawings;
+    if (scope == null || _drawingShelfBusy || _pending != null ||
+        _drawingEditStart != null || save && observed.isEmpty) return;
+    bool fresh() => mounted && revision == _drawingShelfScopeRevision &&
+        widget.drawingShelfScope == scope &&
+        identical(widget.drawingShelfStore, store) &&
+        widget.seriesIdentity == series && widget.drawingWitness &&
+        widget.witnessStyle?.editDrawings == true && _appInteractive &&
+        identical(_drawings, observed) && _pending == null &&
+        _drawingEditStart == null;
+
+    void notice(String ar, String en) {
+      if (!fresh()) return;
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(previewLabel(context, ar, en))),
+      );
+    }
+
+    _drawingShelfBusy = true;
+    try {
+      final raw = await store.read(scope);
+      if (!fresh()) return;
+      if (!save && raw == null) {
+        notice('لا توجد رسومات محفوظة', 'No saved drawings');
+        return;
+      }
+      final confirmation = save ? raw != null : observed.isNotEmpty;
+      if (confirmation && !await _confirmShelfAction(save)) return;
+      if (!fresh()) return;
+      if (save) {
+        final encoded = PineDrawingShelfCodec.encode(scope, observed, _axisTimes);
+        await store.write(scope, encoded);
+        notice('حُفظت الرسومات على هذا الجهاز', 'Drawings saved on this device');
+      } else {
+        final restored = PineDrawingShelfCodec.decode(scope, raw!, _axisTimes);
+        notice('استُعيدت الرسومات المحلية', 'Local drawings restored');
+        setState(() {
+          _endGesture();
+          _recordDrawingChange();
+          _drawings = restored;
+          _drawingsHidden = false;
+          _selectedDrawing = null;
+          _drawing = false;
+          _pending = _pendingSecond = null;
+        });
+      }
+    } on PineDrawingShelfUnrevealed {
+      notice('حمّل الشموع الأصلية أولًا', 'Load the original candles first');
+    } catch (_) {
+      notice('تعذّر الوصول إلى الرسومات المحفوظة',
+          'Could not access saved drawings');
+    } finally {
+      _drawingShelfBusy = false;
+    }
+  }
+
   Future<void> _chooseDrawing({required bool includeTrend}) async {
     final series = widget.seriesIdentity;
+    final drawingScope = widget.drawingShelfScope;
     final times = _axisTimes;
     final choice = await showPreviewPanel<Object>(
       context,
@@ -1037,6 +1134,18 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               title: previewLabel(panel, 'مسح كل الرسومات', 'Clear all drawings'),
               onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.clear),
             ),
+          if (widget.drawingShelfScope != null && _axisTimes.isNotEmpty &&
+              _pending == null && _drawingEditStart == null) ...[
+            if (_drawings.isNotEmpty)
+              PreviewRow(
+                title: previewLabel(panel, 'حفظ الرسومات محليًا', 'Save drawings locally'),
+                onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.save),
+              ),
+            PreviewRow(
+              title: previewLabel(panel, 'استعادة الرسومات المحلية', 'Restore local drawings'),
+              onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.restore),
+            ),
+          ],
           if (_drawings.length < 64)
           for (final (kind, ar, en) in [
             if (includeTrend)
@@ -1079,6 +1188,12 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         widget.seriesIdentity != series ||
         !widget.drawingWitness ||
         widget.witnessStyle?.editDrawings != true) return;
+    if (choice == _PreviewDrawingCommand.save ||
+        choice == _PreviewDrawingCommand.restore) {
+      if (widget.drawingShelfScope != drawingScope) return;
+      await _drawingShelf(save: choice == _PreviewDrawingCommand.save);
+      return;
+    }
     if (choice == _PreviewDrawingCommand.clear) {
       await _confirmClearDrawings();
       return;
@@ -2892,7 +3007,7 @@ typedef PineWitnessAnchor = ({int openUtcMs, double price});
 
 enum _PreviewScaleAction { auto, regular, log, invert }
 
-enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear }
+enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear, save, restore }
 
 enum PineWitnessDrawingKind {
   trend,

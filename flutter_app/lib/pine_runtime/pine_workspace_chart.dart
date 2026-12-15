@@ -34,6 +34,7 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.confirmedLiveIntervalMs,
     this.onRequestOlderHistory,
     this.onCancelOlderHistory,
+    this.drawingShelfScope,
   })  : hiddenReplayPlotKeys = const {},
         playback = null,
         supplied = const [];
@@ -50,7 +51,8 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.baselineLevel = .5,
     this.priceInput = ChartPriceInput.close,
     this.confirmedBrokerFills = const [],
-  })  : confirmedLiveIntervalMs = null,
+  })  : drawingShelfScope = null,
+        confirmedLiveIntervalMs = null,
         onRequestOlderHistory = null,
         onCancelOlderHistory = null,
         lanes = const [],
@@ -64,6 +66,7 @@ final class PineWorkspaceChart extends StatelessWidget {
   final List<PineChartCandle> historicalCandles;
   final bool navigationWitness;
   final bool drawingWitness;
+  final PineDrawingShelfScope? drawingShelfScope;
   final ChartKind chartKind;
   final double baselineLevel;
   final ChartPriceInput priceInput;
@@ -284,6 +287,7 @@ final class PineWorkspaceChart extends StatelessWidget {
               candles: candles,
               displayScaleCandles: synthetic ? displayCandles : null,
               drawingWitness: drawingWitness,
+              drawingShelfScope: replay == null ? drawingShelfScope : null,
               revealedOpenUtcMs: List<int>.unmodifiable(
                 revealed.map((row) => row.openUtcMs),
               ),

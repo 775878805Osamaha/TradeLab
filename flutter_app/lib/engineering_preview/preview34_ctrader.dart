@@ -82,6 +82,9 @@ const _ownerSnapshotRoute = '/v1/owner-read/snapshot';
 const _ownerRevokeRoute = '$_ownerSessionRoute/revoke';
 const _ownerRedeemRoute = '$_prefix/data-redeem';
 const _ownerStartRoute = '$_prefix/data-start';
+const _ownerConnectRoute = '$_prefix/owner-connect';
+const _ownerConnectReadiness = '$_ownerConnectRoute/readiness';
+const _ownerConnectProtocol = 'tradelab.ctrader.owner-connect.v1';
 final _ownerOpaque = RegExp(r'^[A-Za-z0-9_-]{43}$');
 final _ownerInvitation = RegExp(
   r'^invite=([A-Za-z0-9_-]{43})&challenge=([A-Za-z0-9_-]{43})$',
@@ -124,7 +127,8 @@ final class _PinnedPreviewMarketClient extends http.BaseClient {
                         url.path == _ownerSymbolsRoute &&
                         (!url.hasQuery || url.query == 'taxonomy=1') ||
                     request.method == 'GET' &&
-                        url.path == _ownerSessionRoute && !url.hasQuery ||
+                        const {_ownerSessionRoute, _ownerConnectReadiness}
+                            .contains(url.path) && !url.hasQuery ||
                     request.method == 'GET' &&
                         url.path == _ownerSnapshotRoute &&
                         url.queryParametersAll.length == 1 &&
@@ -187,6 +191,7 @@ final class Preview34CTrader extends ChangeNotifier {
     http.Client? client,
     DateTime Function()? clock,
     bool ownerData = false,
+    bool ownerSelfService = false,
     bool autoSync = false,
     PreviewOwnerChartCache? chartCache,
     PreviewCTraderPendingReturnStore? pendingReturnStore,
@@ -194,6 +199,7 @@ final class Preview34CTrader extends ChangeNotifier {
             ? null
             : _dedicatedOrigin(dedicatedOrigin),
         _ownerData = ownerData && dedicatedOrigin == _ownerQuoteOrigin,
+        _ownerSelfService = ownerData && ownerSelfService,
         _chartCache = chartCache,
         _autoSync = autoSync,
         _pendingStore = pendingReturnStore,
@@ -227,6 +233,9 @@ final class Preview34CTrader extends ChangeNotifier {
       ownerData: const bool.fromEnvironment(
         'TRADELAB_PREVIEW_CTRADER_OWNER_DATA',
       ),
+      ownerSelfService: const bool.fromEnvironment(
+        'TRADELAB_PREVIEW_CTRADER_OWNER_SELF_SERVICE',
+      ),
       verifiedAppLink: (host) async =>
           await _verifiedLinkChannel.invokeMethod<bool>('verified', host) ==
           true,
@@ -252,6 +261,7 @@ final class Preview34CTrader extends ChangeNotifier {
 
   final Uri? _origin;
   final bool _ownerData;
+  final bool _ownerSelfService;
   final PreviewOwnerChartCache? _chartCache;
   final bool _autoSync;
   final PreviewCTraderPendingReturnStore? _pendingStore;
@@ -267,7 +277,7 @@ final class Preview34CTrader extends ChangeNotifier {
   var _generation = 0;
   var _closed = false;
   String? _verifier, _token, _ownerChallenge;
-  bool _ownerInvitationOpened = false;
+  bool _ownerFlowOpened = false;
   DateTime? _flowUntil, _leaseUntil;
   int? _serverUntilMs;
   bool _expired = false, _revoking = false, _revokeFailed = false;
@@ -305,7 +315,9 @@ final class Preview34CTrader extends ChangeNotifier {
             accountSuffix: account.id.substring(max(0, account.id.length - 4)),
           ),
       ]);
-  String? get ownerChallenge => _ownerInvitationOpened ? null : _ownerChallenge;
+  bool get ownerSelfService => _ownerSelfService;
+  String? get ownerChallenge =>
+      _ownerSelfService || _ownerFlowOpened ? null : _ownerChallenge;
   int? get selectedIndex => _selected;
   int get generation => _generation;
   bool get hasAuthoritativeBrokerCatalog => _ownerData;
@@ -369,7 +381,10 @@ final class Preview34CTrader extends ChangeNotifier {
         if (!_current(stamp) || phase != Preview34CTraderPhase.disconnected || text == null) return;
         final value = text.length <= 512 ? jsonDecode(text) : null;
         final now = _clock().millisecondsSinceEpoch;
-        if (value is! Map || value.length != 4 || value['origin'] != _ownerQuoteOrigin ||
+        if (value is! Map ||
+            value.length != (_ownerSelfService ? 5 : 4) ||
+            (_ownerSelfService && value['mode'] != _ownerConnectProtocol) ||
+            value['origin'] != _ownerQuoteOrigin ||
             value['verifier'] is! String || !_ownerOpaque.hasMatch(value['verifier'] as String) ||
             value['issuedUtcMs'] is! int || value['expiresUtcMs'] is! int) {
           await store.clear();
@@ -381,7 +396,7 @@ final class Preview34CTrader extends ChangeNotifier {
           return;
         }
         _verifier = value['verifier'] as String;
-        _ownerInvitationOpened = true;
+        _ownerFlowOpened = true;
         _flowUntil = DateTime.fromMillisecondsSinceEpoch(expires,isUtc:true);
         _timer = Timer(Duration(milliseconds:expires-now), () => _reject(stamp));
         _status(Preview34CTraderPhase.authorizing);
@@ -400,10 +415,11 @@ final class Preview34CTrader extends ChangeNotifier {
     return _serializePending(() async {
       final issued = _clock().millisecondsSinceEpoch;
       if (!_current(stamp) || verifier == null || expires == null || expires <= issued ||
-          expires - issued > 600000 || !_ownerInvitationOpened) return false;
+          expires - issued > 600000 || !_ownerFlowOpened) return false;
       await store.write(jsonEncode({
         'origin': _ownerQuoteOrigin, 'verifier': verifier,
         'issuedUtcMs': issued, 'expiresUtcMs': expires,
+        if (_ownerSelfService) 'mode': _ownerConnectProtocol,
       }));
       return _current(stamp) && (_flowUntil?.isAfter(_clock()) ?? false);
     });
@@ -418,7 +434,7 @@ final class Preview34CTrader extends ChangeNotifier {
     _timer?.cancel();
     _timer = null;
     _verifier = _token = _ownerChallenge = null;
-    _ownerInvitationOpened = false;
+    _ownerFlowOpened = false;
     _flowUntil = _leaseUntil = null;
     _serverUntilMs = null;
     _expired = _revoking = _revokeFailed = false;
@@ -524,13 +540,49 @@ final class Preview34CTrader extends ChangeNotifier {
         return;
       }
       if (_ownerData) {
+        // Self-service is a distinct build mode, never a silent fallback to a
+        // manual invite. Only the exact origin may advertise the owner gate.
+        if (_ownerSelfService) {
+          if (_pendingStore == null) {
+            _reject(stamp);
+            return;
+          }
+          final response = await _client.get(
+            _route(_ownerConnectReadiness),
+            headers: {'Accept': 'application/json', 'Cache-Control': 'no-cache'},
+          ).timeout(const Duration(seconds: 8));
+          if (!_current(stamp)) return;
+          final ready = response.statusCode == 200
+              ? jsonDecode(response.body) : null;
+          if (ready is! Map<String, Object?> ||
+              ready.length != 5 ||
+              ready['enabled'] != true ||
+              ready['protocol'] != _ownerConnectProtocol ||
+              ready['scope'] != 'accounts' ||
+              ready['ownerVerification'] != 'passkey_uv_required' ||
+              ready['demoOnly'] != true) {
+            _reject(stamp);
+            return;
+          }
+        }
         final verifier = _generateVerifier();
         const lifetime = Duration(minutes: 10);
         _verifier = verifier;
         _ownerChallenge = _challenge(verifier);
         _flowUntil = _clock().add(lifetime);
         _timer = Timer(lifetime, () => _reject(stamp));
+        _ownerFlowOpened = _ownerSelfService;
         _status(Preview34CTraderPhase.authorizing);
+        if (!_ownerSelfService || !_current(stamp)) return;
+        // This fragment carries a public PKCE hash only. It is not an
+        // invitation, a bearer credential, or authority to start OAuth.
+        final url = _route(_ownerConnectRoute)
+            .replace(fragment: 'challenge=${_challenge(verifier)}');
+        if (!await _persistPendingReturn(stamp) || !_current(stamp)) {
+          _reject(stamp);
+          return;
+        }
+        if (!await _launch(url)) _reject(stamp);
         return;
       }
       final response = await _client.get(
@@ -596,7 +648,7 @@ final class Preview34CTrader extends ChangeNotifier {
       return false;
     }
     final stamp = _generation;
-    _ownerInvitationOpened = true;
+    _ownerFlowOpened = true;
     notifyListeners();
     if (!_current(stamp)) return false;
     try {
@@ -643,7 +695,7 @@ final class Preview34CTrader extends ChangeNotifier {
       if (!raw.startsWith(field)) return;
       ticket = raw.substring(field.length);
       if (_ownerData
-          ? !_ownerInvitationOpened || !_ownerOpaque.hasMatch(ticket)
+          ? !_ownerFlowOpened || !_ownerOpaque.hasMatch(ticket)
           : !_sealed(ticket)) {
         return;
       }
