@@ -9,6 +9,7 @@ import 'preview34_glyph.dart';
 import 'preview34_ctrader.dart';
 import 'preview34_history_archive.dart';
 import 'preview34_public_history.dart';
+import 'preview34_quant_workspace.dart';
 import 'preview34_ui.dart';
 
 class Preview34Settings extends StatelessWidget {
@@ -21,6 +22,7 @@ class Preview34Settings extends StatelessWidget {
     this.cTrader,
     this.onOpenBrokerChart,
     this.openPublicHistory,
+    this.researchWorkspace,
   });
 
   final bool dark;
@@ -30,6 +32,7 @@ class Preview34Settings extends StatelessWidget {
   final Preview34CTrader? cTrader;
   final ValueChanged<TradeSymbol>? onOpenBrokerChart;
   final PreviewPublicArchiveWorkerFactory? openPublicHistory;
+  final PreviewQuantWorkspace? researchWorkspace;
 
   Future<void> _theme(BuildContext context) async {
     final selected = await showPreviewPanel<bool>(
@@ -103,6 +106,16 @@ class Preview34Settings extends StatelessWidget {
         Expanded(
           child: ListView(
             children: [
+              if (researchWorkspace case final workspace?)
+                _SettingsRoute(
+                  key: const ValueKey('preview34-quant-research-settings'),
+                  icon: Icons.insights_outlined,
+                  title: l('مختبر الأبحاث الكمية', 'Quant research lab'),
+                  subtitle: l('نوافذ مقارنة مغلقة من هذه الجلسة', 'Closed comparison windows from this session'),
+                  onTap: () => unawaited(Navigator.of(context).push<void>(MaterialPageRoute(
+                    builder: (_) => Preview34QuantWorkspaceScreen(workspace: workspace),
+                  ))),
+                ),
               PreviewSectionLabel(l('العرض', 'Display')),
               _SettingsRoute(
                 key: const ValueKey('preview34-theme-choice'),

@@ -64,16 +64,16 @@ export function verifiedWsRuntime(root){
 }
 // Snapshot only bounded regular files from the reviewed gateway inventory.
 // Refuse both leaf and ancestor links; every function gets identical bytes.
-export function verifiedOwnerSource(root,path){
+export function verifiedOwnerSource(root,path,{npmInventory=false}={}){
   const illegal=()=>{throw Error('owner_source_inventory_mismatch');};
   if(typeof path!=='string'||!path.split('/').every(part=>
-    /^[A-Za-z0-9_.-]+$/.test(part)&&part!=='.'&&part!=='..'))illegal();
+    (npmInventory ? /^@?[A-Za-z0-9_.-]+$/ : /^[A-Za-z0-9_.-]+$/).test(part)&&part!=='.'&&part!=='..'))illegal();
   const base=realpathSync(root),target=join(base,path);
   if(!lstatSync(target).isFile()||realpathSync(target)!==target)illegal();
   const fd=openSync(target,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
   try{
     const before=fstatSync(fd,{bigint:true});
-    if(!before.isFile()||before.size<=0n||before.size>1048576n)illegal();
+    if(!before.isFile()||(!npmInventory&&before.size===0n)||before.size>1048576n)illegal();
     const bytes=Buffer.alloc(Number(before.size)+1);
     let used=0;
     while(used<bytes.length){

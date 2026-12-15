@@ -4,7 +4,10 @@ import {generateKeyPairSync,createHash,sign,randomBytes} from 'node:crypto';
 import {spawn,execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {createServer} from 'node:net';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,readFileSync,readdirSync,existsSync,mkdirSync,writeFileSync,appendFileSync} from 'node:fs';
+import {Readable} from 'node:stream';
+import {EventEmitter} from 'node:events';
+import {pathToFileURL,fileURLToPath} from 'node:url';
 import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -13,6 +16,9 @@ import {createOwnerPasskeyProof,ownerPasskeyOrigin,ownerPasskeyRpId} from './own
 import {createOwnerDataCallback} from './owner-data-callback.mjs';
 import {createPrivateOwnerConnectFixture} from '../../scripts/owner-connect-fixture.mjs';
 import {createOwnerConnectBrowserFixture} from '../../scripts/owner-connect-browser-fixture.mjs';
+
+import {packagePrivateOwnerPasskeyFixture,snapshotPrivatePasskeyAssets}
+  from '../../scripts/package-private-owner-passkey-fixture.mjs';
 
 const hash=value=>createHash('sha256').update(value).digest();
 const appProof='V'.repeat(43);
@@ -66,7 +72,7 @@ function harness(){
       return true;
     },
   };
-  return Object.assign(h,{proof:createOwnerPasskeyProof({store,now:()=>h.clock}),records});
+  return Object.assign(h,{proof:createOwnerPasskeyProof({store,now:()=>h.clock}),records,store});
 }
 
 test('verified ES256 passkey binds one immutable trusted DEMO owner and app proof',async()=>{
@@ -389,4 +395,78 @@ test('offline browser composition requires trusted admission and exact app inten
     assert.equal(f.gate.options,0);assert.equal(f.h.commits,0);assert.equal(f.gate.redirects,0);
     assert.equal(b.providerCookie,'');assert.equal(b.location.href,connect);
   }
+});
+
+test('isolated .func imports its sealed SDK and real synthetic signature with no deployment output',async t=>{
+  const root=mkdtempSync(join(tmpdir(),'tl-owner-func-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const out=join(root,'offline'),fn=packagePrivateOwnerPasskeyFixture(out);
+  assert.deepEqual(readdirSync(out),['offline-owner-passkey.func']);
+  assert.equal(existsSync(join(fn,'node_modules/ws')),false);
+  assert.deepEqual(readdirSync(join(fn,'scripts')),['owner-connect-fixture.mjs']);
+  assert.throws(()=>packagePrivateOwnerPasskeyFixture(out),{code:'EEXIST'});
+  const {handler,runtime}=JSON.parse(readFileSync(join(fn,'.vc-config.json')));
+  assert.equal(runtime,'nodejs22.x');
+  const entry=await import(pathToFileURL(join(fn,handler)));
+  const h=harness();
+  let admitted=false,issues=0;
+  const app=entry.composeOfflineOwnerPasskeyFunction({store:h.store,now:()=>h.clock,
+    qualifiedFixture:()=>true,authorizeBrowser:()=>admitted,
+    createOfflineFlow(proof){
+      const flow=createOwnerDataCallback({clientId:'46509_fixture',key:randomBytes(32),
+        now:()=>h.clock,passkeyAuthority:proof,consumeOwnerInvitation:()=>assert.fail('manual fallback')});
+      return {issueFromPasskey(...args){issues++;return flow.issueFromPasskey(...args);}};
+    },
+  });
+  async function call(handle,verb,suffix,body,cookie){
+    const req=Object.assign(Readable.from(body?[Buffer.from(JSON.stringify(body))]:[]),{
+      url:new URL(connect).pathname+suffix,method:verb,headers:{
+        host:ownerPasskeyRpId,origin:ownerPasskeyOrigin,'sec-fetch-site':'same-origin',
+        'content-type':'application/json',...(cookie?{cookie}:{}),
+      },
+    });
+    const result={};
+    const res=Object.assign(new EventEmitter(),{
+      writeHead(status,headers){Object.assign(result,{status,headers});},
+      end(bytes){if(bytes?.length)result.body=JSON.parse(bytes.toString());},
+    });
+    await handle(req,res);
+    return result;
+  }
+  assert.equal((await call(entry.default,'GET','/readiness')).status,404);
+  assert.deepEqual((await call(app,'GET','/readiness')).body,readiness);
+  const challenge=appChallenge();
+  assert.equal((await call(app,'POST','/options',{challenge})).status,404);
+  assert.equal(h.records.size,0);
+  admitted=true;
+  const begin=await call(app,'POST','/options',{challenge});
+  assert.equal(begin.status,200);
+  assert.equal(begin.headers['Set-Cookie'].length,1);
+  assert.equal(begin.headers.location,undefined);
+  assert.equal(issues,0);
+  const cookie=begin.headers['Set-Cookie'][0].split(';')[0];
+  const proof={challenge,response:signed(begin.body.challenge)};
+  const checked=await call(app,'POST','/verify',proof,cookie);
+  assert.equal(checked.status,200);
+  assert.equal(new URL(checked.body.location).searchParams.get('client_id'),'46509_fixture');
+  assert.equal(new URL(checked.body.location).searchParams.get('scope'),'accounts');
+  assert.equal(checked.headers.location,undefined);
+  assert.equal(checked.headers['Set-Cookie'].length,2,'no joined cookie headers');
+  assert.equal((await call(app,'POST','/verify',proof,cookie)).status,404);
+  assert.equal(issues,1);
+});
+
+test('offline SDK asset seal refuses an altered runtime file',t=>{
+  const target=mkdtempSync(join(tmpdir(),'tl-owner-assets-'));
+  t.after(()=>rmSync(target,{recursive:true,force:true}));
+  const gateway=fileURLToPath(new URL('../../',import.meta.url));
+  writeFileSync(join(target,'package-lock.json'),readFileSync(join(gateway,'package-lock.json')),{flag:'wx'});
+  for(const [path,bytes] of snapshotPrivatePasskeyAssets(gateway)){
+    const destination=join(target,path);
+    mkdirSync(dirname(destination),{recursive:true});
+    writeFileSync(destination,bytes,{flag:'wx'});
+  }
+  assert.equal(snapshotPrivatePasskeyAssets(target).length,742);
+  appendFileSync(join(target,'node_modules/@simplewebauthn/server/esm/index.js'),'\n// altered fixture\n');
+  assert.throws(()=>snapshotPrivatePasskeyAssets(target),/private_passkey_asset_mismatch/);
 });

@@ -122,7 +122,10 @@ class PreviewHistory:
             bound.expected_bars()   # Never opens a store to bypass the per-job cap.
             source, inputs = request["source"], request["inputs"]
             require(type(source) is str and 0 < len(source.encode("utf-8")) <= MAX_SOURCE, "invalid source length")
-            require(type(inputs) is dict and len(inputs) <= 128 and all(
+            require(type(inputs) is dict and len(inputs) <= 128, "expected scalar input overrides")
+            # Seal job-local scalar settings before opening the history source.
+            inputs = inputs.copy()
+            require(len(inputs) <= 128 and all(
                 type(k) is str and 0 < len(k) <= 256 and
                 (type(v) in (str, bool, int) or type(v) is float and math.isfinite(v)) for k,v in inputs.items()),
                 "expected scalar input overrides")

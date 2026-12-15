@@ -16,6 +16,7 @@ import 'preview34_ui.dart';
 import 'preview34_settings.dart';
 import 'preview34_session.dart' show NativePreview34PineSession;
 import 'preview34_market_table.dart';
+import 'preview34_quant_workspace.dart';
 import 'preview34_watchlist_collections.dart';
 import 'preview34_symbol_picker.dart' show previewExplicitTicker, previewFindSymbols;
 
@@ -47,6 +48,7 @@ class _Preview34ShellState extends State<Preview34Shell> {
   );
   final _symbol = ValueNotifier<TradeSymbol?>(null);
   final _ctrader = Preview34CTrader.forBuild();
+  final _research = PreviewQuantWorkspace();
   int _tab = 1;
   bool _immersive = false;
   final _market = PreviewSpotStats();
@@ -122,6 +124,7 @@ class _Preview34ShellState extends State<Preview34Shell> {
     _cancelQuoteExpiry();
     _market.close();
     _watch.dispose();
+    _research.dispose();
     _ctrader.dispose();
     _symbol.dispose();
     super.dispose();
@@ -161,6 +164,7 @@ class _Preview34ShellState extends State<Preview34Shell> {
                 active: _tab == 1,
                 symbols: _symbol,
                 loadMarket: widget.marketLoader,
+                researchWorkspace: _research,
                 cTrader: _ctrader,
                 issueQuoteCapability:
                     widget.issueQuoteCapability ??
@@ -176,6 +180,7 @@ class _Preview34ShellState extends State<Preview34Shell> {
             ),
             Preview34Settings(
               cTrader: _ctrader,
+              researchWorkspace: _research,
               onOpenBrokerChart: _openSymbol,
               openPublicHistory:
                   defaultTargetPlatform == TargetPlatform.android &&

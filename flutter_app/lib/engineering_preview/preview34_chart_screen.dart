@@ -44,6 +44,7 @@ import 'preview34_line_break_panel.dart';
 import 'preview34_symbol_picker.dart';
 import 'preview34_symbol_details.dart';
 import 'preview34_market_compare.dart';
+import 'preview34_quant_workspace.dart';
 import 'preview34_full_replay_ipc.dart';
 import 'preview34_full_replay_pane.dart';
 import 'preview34_replay_transport.dart';
@@ -95,9 +96,11 @@ class Preview34ChartScreen extends StatefulWidget {
     this.openPine,
     this.editScript,
     this.importLocal,
+    this.researchWorkspace,
   });
 
   final bool active;
+  final PreviewQuantWorkspace? researchWorkspace;
   final ValueNotifier<TradeSymbol?> symbols;
   final VoidCallback onAccount;
   final ValueChanged<bool> onImmersive;
@@ -2019,6 +2022,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       await Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) => Preview34MarketCompare(
           primary: snapshot,
+          researchWorkspace: widget.researchWorkspace,
           companion: 'BINANCE:${peer.code}',
           cutoff: cutoff,
           retired: retired.future,

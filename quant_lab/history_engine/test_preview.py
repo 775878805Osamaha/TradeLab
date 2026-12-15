@@ -70,6 +70,54 @@ class TestLease:
             raise ValueError("final archive pin diverged")
 
 
+OWNED_INPUT_SOURCE = '''//@version=6
+strategy("Submitted input snapshot")
+int qty = input.int(1, "Qty")
+if bar_index == 0
+    strategy.entry("L", strategy.long, qty=qty)
+plot(strategy.position_size)
+'''
+
+
+class TestSubmittedPreviewInputs(unittest.TestCase):
+    def receipt(self, *, replay, next_job_settings=None):
+        lease = TestLease()
+        settings = {"Qty": 2}
+        progress = []
+
+        @contextmanager
+        def open_history(check):
+            with lease.open(check) as active:
+                if next_job_settings is not None:
+                    settings.update(next_job_settings)
+                yield active
+
+        history = PreviewHistory("BTCUSDT", FRAME, lease.end_ms, PIN, open_history, "0.01")
+        request = {"source": OWNED_INPUT_SOURCE, "inputs": settings}
+        if replay:
+            result = history.seek_strategy(request | {
+                "scope": IDENTITY | {"close_ms": 130 * FRAME},
+                "persist": False,
+            })
+        else:
+            result = history.execute("deep_backtest_run", request | {
+                "scope": IDENTITY | {"start_ms": 0, "end_ms": lease.end_ms},
+            }, processed=progress.append)
+            self.assertEqual((progress, lease.consumed), ([256, 512], 620))
+        self.assertTrue(lease.closed)
+        self.assertEqual(settings, next_job_settings or {"Qty": 2})
+        return result
+
+    def test_editing_next_job_preserves_the_current_job_receipt(self):
+        for replay in (False, True):
+            with self.subTest(replay=replay):
+                originally_submitted = self.receipt(replay=replay)
+                self.assertEqual(
+                    self.receipt(replay=replay, next_job_settings={"Qty": 8}),
+                    originally_submitted,
+                )
+
+
 class TestDeepBacktestProtocol(unittest.TestCase):
     def protocol(self, lease=None, wall=120):
         ctx = TemporaryDirectory()

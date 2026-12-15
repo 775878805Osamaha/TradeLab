@@ -1,12 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_public_history.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_line_break_panel.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_settings.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
@@ -46,9 +49,11 @@ class _Worker implements Preview34PublicHistoryWorker {
   final pending = Completer<Map<String, Object?>>();
   Map<String, Object?>? scope;
   var disposed = false;
+  var reads = 0;
 
   @override
   Future<Map<String, Object?>> publicHistoryWindow(Map<String, Object?> scope) {
+    reads++;
     this.scope = scope;
     return pending.future;
   }
@@ -483,6 +488,12 @@ void main() {
     addTearDown(t.view.resetDevicePixelRatio);
     addTearDown(t.view.resetPhysicalSize);
     final directory = Platform.environment['TRADELAB_ARCHIVE_CHART_EVIDENCE'];
+    final realReceiptPath =
+        Platform.environment['TRADELAB_ARCHIVE_1M_VERIFIED_RECEIPT'];
+    final isMarket = realReceiptPath != null;
+    final String symbol = isMarket ? 'BTCUSDT' : 'ETHUSDT';
+    final count = isMarket ? 128 : 64;
+    final evidenceLabel = isMarket ? 'BTCUSDT-2026-12-12-1m' : 'AR-Fixture';
     var theme = preview34Theme(Brightness.dark);
     if (directory != null) {
       const fonts = {
@@ -514,27 +525,44 @@ void main() {
         supportedLocales: const [Locale('ar')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: Preview34PublicHistoryPane(
-          initialSymbol: 'ETHUSDT',
+          initialSymbol: symbol,
           openWorker: () async => worker,
-          clock: () => DateTime.utc(2017, 8, 17, 7),
+          clock: () => isMarket
+              ? DateTime.utc(2026, 12, 12, 14, 8)
+              : DateTime.utc(2017, 8, 17, 7),
         ),
       ),
     ));
-    await date(t, '2017-08-17 05:03');
-    worker.pending.complete(reply(worker.scope!, rows: [
-      for (var i = 0; i < 64; i++)
-        [
-          _first + i * _minute,
-          _first + (i + 1) * _minute,
-          '${280 + i % 9}',
-          '${300 + i % 12}',
-          '${274 + i % 7}',
-          '${284 + (i * 3) % 15}',
-          '${4 + i % 11}.25'
-        ],
-    ]));
+    await date(t, isMarket ? '2026-12-12 14:07' : '2017-08-17 05:03');
+    if (isMarket) {
+      final bytes = File(realReceiptPath).readAsBytesSync();
+      expect(sha256.convert(bytes).toString(),
+          '72ff752cbce994516141cb55607af94878ed0f5285572f8c3e0f6522c094b464');
+      final qualified = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
+      final window = qualified['public_window'] as Map;
+      expect(
+          worker.scope!.entries
+              .every((field) => window[field.key] == field.value),
+          isTrue);
+      expect(window['rows'], hasLength(128));
+      expect(window['gaps'], isEmpty);
+      worker.pending.complete(qualified);
+    } else {
+      worker.pending.complete(reply(worker.scope!, rows: [
+        for (var i = 0; i < 64; i++)
+          [
+            _first + i * _minute,
+            _first + (i + 1) * _minute,
+            '${280 + i % 9}',
+            '${300 + i % 12}',
+            '${274 + i % 7}',
+            '${284 + (i * 3) % 15}',
+            '${4 + i % 11}.25'
+          ],
+      ]));
+    }
     await t.pumpAndSettle();
-    expect(find.text('شموع مغلقة موثّقة: 64'), findsOneWidget);
+    expect(find.text('شموع مغلقة موثّقة: $count'), findsOneWidget);
     expect(find.text('نهاية الطلب (غير مشمولة)'), findsOneWidget);
     final chartLink = k('public-history-open-verified-chart');
     Future<void> capture(String name) async {
@@ -553,7 +581,7 @@ void main() {
       });
     }
 
-    await capture('TradeLab-History-Verified-Coverage-AR-Linux');
+    await capture('TradeLab-History-Verified-Coverage-$evidenceLabel-Linux');
     await t.ensureVisible(chartLink);
     await t.tap(chartLink);
     await t.pumpAndSettle();
@@ -563,9 +591,56 @@ void main() {
             .widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
             .historicalCandles
             .length,
-        64);
+        count);
     expect(t.takeException(), isNull);
-    await capture('TradeLab-History-Verified-Chart-AR-Linux');
+    await capture('TradeLab-History-Verified-Chart-$evidenceLabel-Linux');
+    final rawFinder = find.byType(PineWorkspaceChart);
+    final element = t.element(rawFinder);
+    final closed = t.widget<PineWorkspaceChart>(rawFinder).historicalCandles;
+    for (final (kind, id, plot, time) in [
+      (
+        Preview34HistoricalEventKind.lineBreak,
+        'line-break',
+        'event-plot',
+        'source-time'
+      ),
+      (Preview34HistoricalEventKind.kagi, 'kagi', 'plot', 'source-time'),
+      (
+        Preview34HistoricalEventKind.pointAndFigure,
+        'point-figure',
+        'plot',
+        'source-time'
+      ),
+    ]) {
+      await t.tap(k('public-history-verified-chart-type'));
+      await t.pumpAndSettle();
+      if (kind == Preview34HistoricalEventKind.lineBreak) {
+        await capture('TradeLab-Archive-Chart-Type-$evidenceLabel-Linux');
+      }
+      final choice = k('public-history-event-${kind.name}');
+      await t.ensureVisible(choice);
+      await t.tap(choice);
+      await t.pumpAndSettle();
+      final eventRoute = t.widget<Preview34HistoricalEventRoute>(
+          find.byType(Preview34HistoricalEventRoute));
+      expect(eventRoute.source, same(closed));
+      expect(eventRoute.symbol, 'BINANCE:$symbol');
+      expect(eventRoute.interval, '1m');
+      expect(eventRoute.kind, kind);
+      expect(k('preview34-$id-$plot'), findsOneWidget);
+      final utc = t.widget<Text>(k('preview34-$id-$time')).data!;
+      expect(
+          closed.any((bar) =>
+              bar.closeUtcMs == DateTime.parse(utc).millisecondsSinceEpoch),
+          isTrue);
+      expect(k('public-history-verified-chart-route'), findsNothing);
+      await capture('TradeLab-Archive-$id-$evidenceLabel-Linux');
+      await t.tap(k('preview34-$id-exit'));
+      await t.pumpAndSettle();
+      expect(t.element(rawFinder), same(element));
+      expect(worker.reads, 1);
+      expect(t.takeException(), isNull);
+    }
   });
   testWidgets('same completed window reopens from the live pane without a read',
       (tester) async {

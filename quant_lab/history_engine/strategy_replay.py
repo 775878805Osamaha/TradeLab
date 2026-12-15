@@ -96,7 +96,10 @@ def execute_strategy_replay(history, request, *, checkpoint_store=None, cancelle
     source, inputs, persist = request["source"], request["inputs"], request["persist"]
     require(type(source) is str and 0 < len(source.encode("utf-8")) <= MAX_SOURCE,
             "invalid Replay source")
-    require(type(inputs) is dict and len(inputs) <= 128 and all(
+    require(type(inputs) is dict and len(inputs) <= 128, "invalid Replay inputs")
+    # Seal job-local scalar settings before opening the history source.
+    inputs = inputs.copy()
+    require(len(inputs) <= 128 and all(
         type(k) is str and 0 < len(k) <= 256 and
         (type(v) in (str, bool, int) or type(v) is float and math.isfinite(v))
         for k, v in inputs.items()), "invalid Replay inputs")

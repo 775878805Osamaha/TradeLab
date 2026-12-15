@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../pine_runtime/pine_chart_adapter.dart';
 import 'preview34_ui.dart';
+import 'preview34_quant_workspace.dart';
 import 'preview_fixture.dart';
 
 enum Preview34CompareFrame {
@@ -171,6 +172,7 @@ class Preview34MarketCompare extends StatefulWidget {
     required this.retired,
     required this.current,
     required this.cancel,
+    this.researchWorkspace,
   });
 
   final PreviewFixture primary;
@@ -180,6 +182,7 @@ class Preview34MarketCompare extends StatefulWidget {
   final Future<void> retired;
   final bool Function() current;
   final VoidCallback cancel;
+  final PreviewQuantWorkspace? researchWorkspace;
 
   @override
   State<Preview34MarketCompare> createState() => _CompareState();
@@ -190,6 +193,7 @@ class _CompareState extends State<Preview34MarketCompare> {
   bool _failed = false;
   bool _requested = false;
   bool _showResearch = false;
+  PreviewQuantAdd? _saved;
   PreviewCompareResearch? _research;
   bool _retired = false;
   int? _selected;
@@ -419,6 +423,24 @@ class _CompareState extends State<Preview34MarketCompare> {
     );
   }
 
+  void _saveResearch(PreviewCompareResearch data) {
+    if (!widget.current() || _retired || _pairs == null) return;
+    final workspace = widget.researchWorkspace;
+    if (workspace == null) return;
+    final mainBtc = widget.primary.symbol == 'BINANCE:BTCUSDT';
+    final frame = Preview34CompareFrame.fromPine(widget.primary.timeframe)!;
+    final result = workspace.add(PreviewQuantWindow(
+      interval: frame.interval,
+      firstClose: data.firstCloseUtcMs,
+      lastClose: data.lastCloseUtcMs,
+      samples: data.returnCount,
+      btc: mainBtc ? data.mainLogReturn : data.peerLogReturn,
+      eth: mainBtc ? data.peerLogReturn : data.mainLogReturn,
+      correlation: data.correlation,
+    ));
+    setState(() => _saved = result);
+  }
+
   Widget _researchPanel(BuildContext context, PreviewCompareResearch data) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     String signed(double value) =>
@@ -456,6 +478,21 @@ class _CompareState extends State<Preview34MarketCompare> {
             l('جميع الشموع المغلقة المعتمدة، لا النافذة المرئية فقط.',
                 'Full verified closed window, not just the visible portion.'),
             style: TextStyle(color: colors.muted)),
+        if (widget.researchWorkspace != null) ...[
+          OutlinedButton(
+            key: const Key('preview-compare-save-research'),
+            onPressed: () => _saveResearch(data),
+            child: Text(l('أضف إلى سجل الأبحاث', 'Add to research lab')),
+          ),
+          if (_saved case final result?)
+            Text(switch (result) {
+              PreviewQuantAdd.added => l('أُضيفت لهذه الجلسة.', 'Added for this session.'),
+              PreviewQuantAdd.existing => l('هذه النافذة موجودة.', 'This window is already added.'),
+              PreviewQuantAdd.full => l('السجل ممتلئ. أزل نافذة من الإعدادات.', 'Lab is full. Remove a window in Settings.'),
+              PreviewQuantAdd.invalid => l('تعذّر قبول النافذة.', 'The window was not admitted.'),
+            }, key: const Key('preview-compare-save-status'),
+              style: TextStyle(color: colors.muted)),
+        ],
         value('sample', l('عينات العائد / الشموع', 'Return samples / candles'),
             '${data.returnCount} / ${data.returnCount + 1}'),
         Directionality(
@@ -647,23 +684,38 @@ class _CompareState extends State<Preview34MarketCompare> {
                   textDirection: TextDirection.ltr,
                   child: Padding(
                     padding: const EdgeInsets.only(right: 67, left: 4),
-                    child: Row(
-                      key: const Key('preview-compare-time-ruler'),
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        for (final fraction in [0.0, .5, .999])
-                          Text(
-                            _date(
-                              pairs[(_first + _window * fraction)
-                                      .floor()
-                                      .clamp(0, pairs.length - 1)
-                                      .toInt()]
-                                  .main
-                                  .openUtcMs,
-                            ).substring(11, 16),
-                            style: TextStyle(color: colors.muted, fontSize: 10),
-                          ),
-                      ],
+                    child: LayoutBuilder(
+                      builder: (context, bounds) {
+                        final scaler = MediaQuery.textScalerOf(context);
+                        final room = bounds.maxWidth * 10 / scaler.scale(10);
+                        final ticks = room >= 164
+                            ? const [0.0, .5, .999]
+                            : room >= 108
+                                ? const [0.0, .999]
+                                : const [.5];
+                        return Row(
+                          key: const Key('preview-compare-time-ruler'),
+                          mainAxisAlignment: ticks.length == 1
+                              ? MainAxisAlignment.center
+                              : MainAxisAlignment.spaceBetween,
+                          children: [
+                            for (final fraction in ticks)
+                              Flexible(child: Text(
+                                _date(
+                                  pairs[(_first + _window * fraction)
+                                          .floor()
+                                          .clamp(0, pairs.length - 1)
+                                          .toInt()]
+                                      .main
+                                      .openUtcMs,
+                                ).substring(11, 16),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: colors.muted, fontSize: 10),
+                              )),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),

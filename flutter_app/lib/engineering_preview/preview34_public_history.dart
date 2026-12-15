@@ -8,6 +8,7 @@ import '../data/tradelab_data.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_workspace_chart.dart';
 import 'preview34_history_jump.dart';
+import 'preview34_line_break_panel.dart';
 import 'preview34_deep_replay.dart';
 import 'preview34_history_target.dart' show preview34HistoryUtcMinute;
 import 'preview34_session.dart';
@@ -920,6 +921,57 @@ class _VerifiedArchiveChart extends StatelessWidget {
   const _VerifiedArchiveChart(this.page);
   final PreviewPublicArchivePage page;
 
+  Future<void> _chooseEventChart(BuildContext context) async {
+    if (!page.canChart || page.candles.length < 2) return;
+    final kind = await showPreviewPanel<Preview34HistoricalEventKind>(
+      context,
+      previewLabel(context, 'نوع شارت الأرشيف', 'Archive chart type'),
+      Builder(builder: (menu) {
+        String l(String ar, String en) => previewLabel(menu, ar, en);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            PreviewRow(
+              title: l('الشموع الأصلية', 'Original candles'),
+              subtitle: l('الشارت الحالي', 'Current chart'),
+              onTap: () => Navigator.of(menu).pop(),
+            ),
+            for (final (kind, ar, en) in const [
+              (
+                Preview34HistoricalEventKind.lineBreak,
+                'كسر الخط',
+                'Line Break'
+              ),
+              (Preview34HistoricalEventKind.kagi, 'كاغي', 'Kagi'),
+              (
+                Preview34HistoricalEventKind.pointAndFigure,
+                'النقطة والشكل',
+                'Point & Figure'
+              ),
+            ])
+              PreviewRow(
+                key: Key('public-history-event-${kind.name}'),
+                title: l(ar, en),
+                subtitle: l('الإغلاقات المؤكدة من هذه النافذة فقط',
+                    'Confirmed closes from this window only'),
+                onTap: () => Navigator.of(menu).pop(kind),
+              ),
+          ],
+        );
+      }),
+      fitContent: true,
+    );
+    if (!context.mounted || kind == null) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => Preview34HistoricalEventRoute(
+        symbol: 'BINANCE:${page.symbol}',
+        interval: '1m',
+        source: page.candles,
+        kind: kind,
+      ),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
@@ -937,6 +989,13 @@ class _VerifiedArchiveChart extends StatelessWidget {
               title: l('شارت الأرشيف الموثّق', 'Verified archive chart'),
               allowTwoTitleLines: true,
               actions: [
+                if (page.candles.length >= 2)
+                  PreviewAction(
+                    key: const Key('public-history-verified-chart-type'),
+                    label: l('نوع شارت الأرشيف', 'Archive chart type'),
+                    icon: Icons.candlestick_chart,
+                    onPressed: () => _chooseEventChart(context),
+                  ),
                 PreviewAction(
                   key: const Key('public-history-verified-chart-back'),
                   label: l('رجوع إلى سجل التنزيل', 'Back to downloads'),
