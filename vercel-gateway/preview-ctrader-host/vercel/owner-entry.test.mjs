@@ -90,6 +90,7 @@ test('candidate directory exposes only exact paths, not operator URLs or a rewri
         'scripts/owner-passkey-enroll-store.mjs',
         'scripts/owner-passkey-custody.mjs',
         'scripts/owner-connect-fixture.mjs',
+        'scripts/owner-connect-browser-fixture.mjs',
         'scripts/qualify-owner-redis.mjs',
       ])assert.equal(existsSync(join(dir,forbidden)),false,forbidden);
       const vc=JSON.parse(readFileSync(join(dir,'.vc-config.json'),'utf8'));
