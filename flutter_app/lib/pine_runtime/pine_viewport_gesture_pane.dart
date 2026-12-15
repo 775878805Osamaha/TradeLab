@@ -28,6 +28,7 @@ part 'pine_anchored_vwap.dart';
 part 'pine_position_drawing.dart';
 part 'pine_direction_drawings.dart';
 part 'pine_gann_geometry.dart';
+part 'pine_harmonic_geometry.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -160,6 +161,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   ({int index, Offset position})? _editingHandle;
   PineWitnessTrend? _translationStart;
   PineWitnessAnchor? _pending, _pendingSecond;
+  final _patternDraft = <PineWitnessAnchor>[];
   List<PineWitnessTrend> _drawings = const [];
   bool _drawingsHidden = false;
   PineWitnessDrawingLayout? _drawingLayout;
@@ -211,10 +213,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (!redo && _pending != null) {
       // A channel has two provisional anchors before it is committed.
       // Step back one anchor without touching the committed drawing history.
-      if (_pendingSecond != null) {
+      if (_patternDraft.isNotEmpty) {
+        _patternDraft.removeLast();
+        _pending = _patternDraft.firstOrNull;
+      } else if (_pendingSecond != null) {
         _pendingSecond = null;
       } else {
         _pending = null;
+        _patternDraft.clear();
       }
       return;
     }
@@ -225,6 +231,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     destination.add(_drawings);
     _drawings = source.removeLast();
     _pending = null;
+    _patternDraft.clear();
     _pendingSecond = null;
     _selectedDrawing = null;
     _endGesture();
@@ -691,6 +698,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       if (oldStyle?.editDrawings == true && style?.editDrawings != true) {
         _drawing = false;
         _pending = null;
+        _patternDraft.clear();
         _pendingSecond = null;
         _selectedDrawing = null;
       }
@@ -701,6 +709,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _interruptInput(notify: false);
       _drawing = false;
       _pending = null;
+      _patternDraft.clear();
       _pendingSecond = null;
       _drawings = const [];
       _drawingsHidden = false;
@@ -793,6 +802,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         _interruptInput(notify: false);
         _remapInspection(previousTimes, oldIndexToNewIndex: -shift);
         _pending = null;
+        _patternDraft.clear();
         _pendingSecond = null;
       }
     } else if (!identical(widget.candles, oldWidget.candles)) {
@@ -899,6 +909,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     _manualPrice = widget.witnessStyle?.initialPrice;
     _inspection.value = null;
     _pending = null;
+    _patternDraft.clear();
     _pendingSecond = null;
   }
 
@@ -1064,6 +1075,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     _selectedDrawing = null;
     _inspection.value = null;
     _pending = null;
+    _patternDraft.clear();
     _pendingSecond = null;
   }
 
@@ -1096,6 +1108,29 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       plot,
     );
     if (next == null) return;
+    if (_drawingKind.isHarmonic) {
+      if (!PineHarmonicGeometry.nextAllowed(_patternDraft, next)) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(
+          previewLabel(context, 'اختر شمعة لاحقة عند انعطاف معاكس.',
+              'Choose a later candle on the opposite swing.'),
+        )));
+        return;
+      }
+      _patternDraft.add(next);
+      _pending = _patternDraft.first;
+      if (_patternDraft.length == _drawingKind.patternLabels.length) {
+        final candidate = PineWitnessTrend(_patternDraft[0], _patternDraft[1],
+            kind: _drawingKind, channelAnchor: _patternDraft[2],
+            fourthAnchor: _patternDraft[3], fifthAnchor: _patternDraft.length == 5 ? next : null);
+        if (!PineHarmonicGeometry.valid(candidate.kind, _patternDraft)) return;
+        _recordDrawingChange();
+        _drawings = [..._drawings, candidate];
+        _pending = null;
+        _patternDraft.clear();
+        _drawing = false;
+      }
+      return;
+    }
     if (_drawingKind.singleAnchor) {
       final candidate = PineWitnessTrend(next, next, kind: _drawingKind);
       if (candidate.kind == PineWitnessDrawingKind.anchoredVwap &&
@@ -1128,6 +1163,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         _recordDrawingChange();
         _drawings = [..._drawings, candidate];
         _pending = _pendingSecond = null;
+        _patternDraft.clear();
         _drawing = false;
       }
       return;
@@ -1148,6 +1184,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _recordDrawingChange();
       _drawings = [..._drawings, candidate];
       _pending = null;
+      _patternDraft.clear();
       _pendingSecond = null;
       _drawing =
           _drawingKind == PineWitnessDrawingKind.trend && _drawings.length < 64;
@@ -1168,7 +1205,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     return PineWitnessTrend.nearestVisibleHandle(
       point,
       plot,
-      drawing.controlPoints(projected.first, projected.last, plot,
+      projected.harmonic?.points ?? drawing.controlPoints(projected.first, projected.last, plot,
           projected.control),
     );
   }
@@ -1186,6 +1223,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       }
       if (drawing.kind == PineWitnessDrawingKind.anchoredVwap) {
         if (projected.anchoredVwap!.hit(point)) return i;
+        continue;
+      }
+      if (drawing.kind.isHarmonic) {
+        if (projected.harmonic!.hit(point, fill: drawing.fillEnabled)) return i;
         continue;
       }
       if (drawing.kind.isGann) {
@@ -1264,12 +1305,12 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             ? baseNext
             : old.last;
     final third = endpoint == 2 ? next : old.channelAnchor;
+    final updated = old.copyWith(first: first, last: last, channelAnchor: third,
+        fourthAnchor: endpoint == 3 ? next : old.fourthAnchor,
+        fifthAnchor: endpoint == 4 ? next : old.fifthAnchor);
     if (!PineWitnessTrend.hasArea(old.kind, first, last) ||
-        first == old.first && last == old.last && third == old.channelAnchor)
-      return;
-    final updated =
-        old.copyWith(first: first, last: last, channelAnchor: third);
-    if (old.kind.threeAnchors &&
+        updated.sameAnchorsAndStyle(old)) return;
+    if ((old.kind.threeAnchors || old.kind.isHarmonic) &&
         PineWitnessDrawingProjection.project(
             updated, _axisTimes, _viewport, scale, plot) == null) return;
     if (old.kind == PineWitnessDrawingKind.regression &&
@@ -1302,9 +1343,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         (updated.kind == PineWitnessDrawingKind.anchoredVwap && !_canApplyVwap(updated)) ||
         (updated.kind == PineWitnessDrawingKind.regression &&
          PineRegressionTrendFit.compute(updated, _axisTimes, widget.candles) == null) ||
-        (old.first == updated.first &&
-            old.last == updated.last &&
-            old.channelAnchor == updated.channelAnchor)) {
+        old.sameAnchorsAndStyle(updated)) {
       return;
     }
     setState(() {
@@ -1395,6 +1434,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           _selectedDrawing = null;
           _drawing = false;
           _pending = _pendingSecond = null;
+          _patternDraft.clear();
         });
       }
     } on PineDrawingShelfUnrevealed {
@@ -1415,7 +1455,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         widget.regressionWitness) &&
         (drawing.kind != PineWitnessDrawingKind.anchoredVwap || widget.anchoredVwapWitness) &&
         contains(drawing.first) && contains(drawing.last) &&
-        (third == null || contains(third));
+        (third == null || contains(third)) &&
+        (drawing.fourthAnchor == null || contains(drawing.fourthAnchor!)) &&
+        (drawing.fifthAnchor == null || contains(drawing.fifthAnchor!));
   }
 
   bool _canSelectObject(PineWitnessTrend drawing) {
@@ -1431,6 +1473,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (drawing.kind == PineWitnessDrawingKind.anchoredVwap) {
       return projection.anchoredVwap!.visible(plot);
     }
+    if (drawing.kind.isHarmonic) return projection.harmonic!.visible(plot);
     if (drawing.kind.isGann) return projection.gann!.visible;
     if (drawing.kind.isFibTime) {
       return projection.fibTime!.visible(plot, guide: drawing.fibGuide);
@@ -1643,6 +1686,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               'تصحيح فيبوناتشي',
               'Fibonacci retracement'
             ),
+            (PineWitnessDrawingKind.abcd, 'نموذج ABCD', 'ABCD pattern'),
+            (PineWitnessDrawingKind.xabcd, 'نموذج XABCD', 'XABCD pattern'),
+            (PineWitnessDrawingKind.cypher, 'نموذج سايفر', 'Cypher pattern'),
             (PineWitnessDrawingKind.gannBox, 'صندوق غان', 'Gann box'),
             (PineWitnessDrawingKind.gannFan, 'مروحة غان', 'Gann fan'),
             (PineWitnessDrawingKind.fibTimeZone, 'مناطق فيبوناتشي الزمنية', 'Fib time zone'),
@@ -1704,6 +1750,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         _selectedDrawing = null;
         _drawing = false;
         _pending = _pendingSecond = null;
+        _patternDraft.clear();
       });
       return;
     }
@@ -1748,6 +1795,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _selectedDrawing = null;
       _drawing = false;
       _pending = _pendingSecond = null;
+      _patternDraft.clear();
     });
   }
 
@@ -1997,6 +2045,9 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.rectangle =>
                             Icons.crop_landscape,
                           PineWitnessDrawingKind.fibExtension ||
+                          PineWitnessDrawingKind.abcd ||
+                          PineWitnessDrawingKind.xabcd ||
+                          PineWitnessDrawingKind.cypher ||
                           PineWitnessDrawingKind.gannBox ||
                           PineWitnessDrawingKind.gannFan ||
                           PineWitnessDrawingKind.fibTimeZone ||
@@ -2606,6 +2657,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             plotSize,
                             Theme.of(context).colorScheme.tertiary,
                             pendingSecond: _pendingSecond,
+                            pendingPattern: List.unmodifiable(_patternDraft),
                             noteDirection: Directionality.of(context),
                             noteStyle: Theme.of(context).textTheme.bodySmall,
                             selected: _selectedDrawing,
@@ -2701,7 +2753,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       ),
                     ),
                   ),
-                  if (_drawing && _drawingKind.isPosition)
+                  if (_drawing && (_drawingKind.isPosition || _drawingKind.isHarmonic))
                     Positioned(
                       bottom: timeHeight + 6,
                       left: 8,
@@ -2716,7 +2768,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             ),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              child: Text(_positionPlacementInstruction(),
+                              child: Text(_drawingKind.isPosition ? _positionPlacementInstruction() :
+                                  previewLabel(context,
+                                      'حدّد النقطة ${_drawingKind.patternLabels[_patternDraft.length]}',
+                                      'Place point ${_drawingKind.patternLabels[_patternDraft.length]}'),
                                 style: Theme.of(context).textTheme.labelMedium),
                             ),
                           )),
@@ -3582,7 +3637,14 @@ enum PineWitnessDrawingKind {
   fibTimeZone,
   trendFibTime,
   gannBox,
-  gannFan;
+  gannFan,
+  abcd,
+  xabcd,
+  cypher;
+
+  String get patternLabels => this == abcd ? 'ABCD' :
+      this == xabcd || this == cypher ? 'XABCD' : '';
+  bool get isHarmonic => patternLabels.isNotEmpty;
 
   bool get isGann => this == gannBox || this == gannFan;
 
@@ -3597,7 +3659,7 @@ enum PineWitnessDrawingKind {
   bool get isRange => this == priceRange || this == timeRange;
 
   bool get canFill => this == rectangle || this == ellipse ||
-      this == triangle || this == channel || isRawChannel || this == regression || isFib || isRange || isPosition || isGann;
+      this == triangle || this == channel || isRawChannel || this == regression || isFib || isRange || isPosition || isGann || this == xabcd || this == cypher;
 
   bool get threeAnchors => this == channel || isRawChannel || this == triangle || this == fibExtension || this == trendFibTime || isPosition;
 
@@ -3761,6 +3823,10 @@ final class PineWitnessTrend {
     this.levelMask = 127,
     PineWitnessFibLevels? levels,
     this.channelAnchor,
+    this.fourthAnchor,
+    this.fifthAnchor,
+    this.patternLabelsVisible = true,
+    this.patternRatiosVisible = true,
     this.palette = 0,
     this.pattern = PineWitnessLinePattern.solid,
     this.positionLocked = false,
@@ -3810,7 +3876,8 @@ final class PineWitnessTrend {
     PineWitnessFill.strong => math.min(255, original * 2 + 20),
   };
   final PineWitnessFibLevels levels;
-  final PineWitnessAnchor? channelAnchor;
+  final PineWitnessAnchor? channelAnchor, fourthAnchor, fifthAnchor;
+  final bool patternLabelsVisible, patternRatiosVisible;
   static const colors = <Color?>[
     null,
     Color(0xff407cec),
@@ -3836,6 +3903,9 @@ final class PineWitnessTrend {
       first == other.first &&
       last == other.last &&
       channelAnchor == other.channelAnchor &&
+      fourthAnchor == other.fourthAnchor && fifthAnchor == other.fifthAnchor &&
+      patternLabelsVisible == other.patternLabelsVisible &&
+      patternRatiosVisible == other.patternRatiosVisible &&
       kind == other.kind &&
       strokeWidth == other.strokeWidth &&
       levelMask == other.levelMask &&
@@ -3877,6 +3947,10 @@ final class PineWitnessTrend {
     int? gannMask,
     PineAnchoredVwapSource? anchoredVwapSource,
     PineWitnessAnchor? channelAnchor,
+    PineWitnessAnchor? fourthAnchor,
+    PineWitnessAnchor? fifthAnchor,
+    bool? patternLabelsVisible,
+    bool? patternRatiosVisible,
   }) =>
       PineWitnessTrend(
         first ?? this.first,
@@ -3903,6 +3977,10 @@ final class PineWitnessTrend {
         gannMask: gannMask ?? this.gannMask,
         anchoredVwapSource: anchoredVwapSource ?? this.anchoredVwapSource,
         channelAnchor: channelAnchor ?? this.channelAnchor,
+        fourthAnchor: fourthAnchor ?? this.fourthAnchor,
+        fifthAnchor: fifthAnchor ?? this.fifthAnchor,
+        patternLabelsVisible: patternLabelsVisible ?? this.patternLabelsVisible,
+        patternRatiosVisible: patternRatiosVisible ?? this.patternRatiosVisible,
       );
 
   static bool hasArea(
@@ -3932,6 +4010,9 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.ellipse ||
         PineWitnessDrawingKind.gannBox ||
         PineWitnessDrawingKind.gannFan ||
+        PineWitnessDrawingKind.abcd ||
+        PineWitnessDrawingKind.xabcd ||
+        PineWitnessDrawingKind.cypher ||
         PineWitnessDrawingKind.fibExtension ||
         PineWitnessDrawingKind.fibonacci =>
           first.openUtcMs != last.openUtcMs && first.price != last.price,
@@ -4201,11 +4282,17 @@ final class PineWitnessTrend {
     final b = move(last);
     final original = channelAnchor;
     final c = original == null ? null : move(original);
+    final d = fourthAnchor == null ? null : move(fourthAnchor!);
+    final e = fifthAnchor == null ? null : move(fifthAnchor!);
     if (a == null ||
         b == null ||
         (original != null && c == null) ||
+        (fourthAnchor != null && d == null) ||
+        (fifthAnchor != null && e == null) ||
         !hasArea(kind, a, b)) return null;
-    return copyWith(first: a, last: b, channelAnchor: c);
+    final moved = copyWith(first: a, last: b, channelAnchor: c, fourthAnchor: d, fifthAnchor: e);
+    return kind.isHarmonic && !PineHarmonicGeometry.valid(kind, PineHarmonicGeometry.anchors(moved))
+        ? null : moved;
   }
 
   static Offset? project(
@@ -4292,6 +4379,7 @@ final class PineWitnessTrend {
     List<TradeCandle>? rawCandles,
   }) {
     if (kind == PineWitnessDrawingKind.triangle ||
+        kind.isHarmonic ||
         kind.isGann ||
         kind.isFibTime ||
         kind == PineWitnessDrawingKind.fibExtension ||
@@ -4325,7 +4413,7 @@ typedef PineWitnessChannelRails = ({Offset from, Offset to, Offset control});
 final class PineWitnessDrawingProjection {
   const PineWitnessDrawingProjection._(this.first, this.last, this.parallel,
       {this.vertex, this.priceChannel, this.regression, this.fibExtension,
-       this.vwapFit, this.anchoredVwap, this.position, this.fibTime, this.gann});
+       this.vwapFit, this.anchoredVwap, this.position, this.fibTime, this.gann, this.harmonic});
 
   final Offset first, last;
   final PineWitnessChannelRails? parallel;
@@ -4335,6 +4423,7 @@ final class PineWitnessDrawingProjection {
   final PineFibExtensionGeometry? fibExtension;
   final PineFibTimeGeometry? fibTime;
   final PineGannGeometry? gann;
+  final PineHarmonicGeometry? harmonic;
   final PineAnchoredVwapFit? vwapFit;
   final PineAnchoredVwapGeometry? anchoredVwap;
   final PinePositionGeometry? position;
@@ -4456,6 +4545,7 @@ final class PineWitnessDrawingProjection {
     List<TradeCandle>? rawCandles,
   }) {
     if (drawing.kind == PineWitnessDrawingKind.triangle ||
+        drawing.kind.isHarmonic ||
         drawing.kind.isGann ||
         drawing.kind.isFibTime ||
         drawing.kind == PineWitnessDrawingKind.fibExtension ||
@@ -4531,6 +4621,10 @@ final class PineWitnessDrawingProjection {
       if (c == null) return null;
       return PineWitnessDrawingProjection._(a, b, null, vertex: c,
           position: PinePositionGeometry(distances, a, b, c));
+    }
+    if (drawing.kind.isHarmonic) {
+      final value = PineHarmonicGeometry.project(drawing, times, viewport, scale, plot);
+      return value == null ? null : PineWitnessDrawingProjection._(a, b, null, harmonic: value);
     }
     if (drawing.kind.isGann) {
       final geometry = PineGannGeometry.project(drawing, a, b, times, viewport, scale, plot);
@@ -4675,6 +4769,7 @@ final class _TrendPainter extends CustomPainter {
     this.plot,
     this.color, {
     this.pendingSecond,
+    this.pendingPattern = const [],
     this.noteDirection = TextDirection.ltr,
     this.noteStyle,
     this.selected,
@@ -4683,6 +4778,7 @@ final class _TrendPainter extends CustomPainter {
   final PineWitnessDrawingLayout? layout;
   final List<PineWitnessTrend> lines;
   final PineWitnessAnchor? pending, pendingSecond;
+  final List<PineWitnessAnchor> pendingPattern;
   final List<int> times;
   final ChartViewport viewport;
   final ChartPriceScale scale;
@@ -4965,6 +5061,38 @@ final class _TrendPainter extends CustomPainter {
             _label(canvas, 'AVWAP $value$suffix', tip.translate(6, -17),
                 direction: noteDirection, baseStyle: noteStyle);
           }
+        } else if (projected.harmonic case final harmonic?) {
+          if (line.fillEnabled) {
+            final fill = Paint()..color = drawingColor.withAlpha(line.fillAlpha(48));
+            for (final triangle in harmonic.triangles) {
+              canvas.drawPath(Path()..addPolygon(triangle, true), fill);
+            }
+          }
+          for (final (from, to) in harmonic.legs) {
+            _stroke(canvas, from, to, ink, line.pattern);
+          }
+          for (final (j, point) in harmonic.points.indexed) {
+            if (!(Offset.zero & plot).contains(point)) continue;
+            canvas.drawCircle(point, 3, ink);
+            if (line.patternLabelsVisible) {
+              _label(canvas, harmonic.labels[j], point.translate(5, -16), baseStyle: noteStyle);
+            }
+          }
+          if (line.patternRatiosVisible && harmonic.visible(plot)) {
+            final xs = harmonic.points.map((point) => point.dx);
+            final ys = harmonic.points.map((point) => point.dy);
+            final textX = xs.reduce(math.min).clamp(3.0, math.max(3.0, plot.width - 95));
+            final textY = (ys.reduce(math.max) + 8).clamp(1.0, math.max(1.0, plot.height - 32));
+            final measures = [
+              for (final ratio in harmonic.ratios)
+                '${ratio.name} ${ratio.value.toStringAsFixed(3)}',
+            ];
+            final visual = [
+              for (var k = 0; k < measures.length; k += 2)
+                measures.skip(k).take(2).join(' · '),
+            ].join('\n');
+            _label(canvas, visual, Offset(textX.toDouble(), textY.toDouble()), lines: 2, baseStyle: noteStyle);
+          }
         } else if (projected.gann case final gann?) {
           if (gann.bands.isNotEmpty) {
             final band = Path();
@@ -5163,13 +5291,23 @@ final class _TrendPainter extends CustomPainter {
         }
         if (selected == i && !line.positionLocked) {
           for (final handle
-              in lines[i].controlPoints(a, b, plot, projected.control)) {
+              in (projected.harmonic?.points ?? lines[i].controlPoints(a, b, plot, projected.control))) {
             canvas.drawCircle(handle, 4, ink);
           }
         }
       }
     }
-    if (pending case final anchor?) {
+    if (pendingPattern.isNotEmpty) {
+      Offset? prior;
+      for (final anchor in pendingPattern) {
+        final point = PineWitnessTrend.project(anchor, times, viewport, scale, plot);
+        if (point == null) break;
+        final draft = Paint()..color = color..strokeWidth = 1.5;
+        if (prior != null) canvas.drawLine(prior, point, draft);
+        canvas.drawCircle(point, 3, draft);
+        prior = point;
+      }
+    } else if (pending case final anchor?) {
       final p = PineWitnessTrend.project(anchor, times, viewport, scale, plot);
       if (p != null) {
         final draft = Paint()..color = color;
@@ -5195,6 +5333,7 @@ final class _TrendPainter extends CustomPainter {
         (!lines[index].kind.isRange &&
          !lines[index].kind.isRawChannel &&
          lines[index].kind != PineWitnessDrawingKind.regression &&
+         !lines[index].kind.isHarmonic &&
          !lines[index].kind.isGann &&
          !lines[index].kind.isFibTime &&
          lines[index].kind != PineWitnessDrawingKind.fibExtension &&
@@ -5232,6 +5371,21 @@ final class _TrendPainter extends CustomPainter {
             bounds.contains(projected.first)
         ? pineProjectedTrendAngle(projected.first, projected.last) : null;
     return [
+      if (projected.harmonic case final shape?)
+        for (final (j, point) in shape.points.indexed)
+          if (bounds.contains(point))
+            CustomPainterSemantics(
+              rect: Rect.fromCenter(center: point, width: 20, height: 20).intersect(bounds),
+              properties: SemanticsProperties(
+                label: '${shape.labels[j]}: ${PineHarmonicGeometry.anchors(line)[j].price.toStringAsPrecision(6)}',
+                textDirection: noteDirection,
+              ),
+            ),
+      if (projected.harmonic case final shape? when line.patternRatiosVisible && shape.visible(plot))
+        CustomPainterSemantics(
+          rect: Rect.fromLTWH(0, math.max(0, plot.height - 30), plot.width, 30).intersect(bounds),
+          properties: SemanticsProperties(label: shape.summary, textDirection: TextDirection.ltr),
+        ),
       if (projected.gann case final gann? when gann.visible)
         CustomPainterSemantics(
           rect: Rect.fromPoints(projected.first, projected.last).intersect(bounds),
@@ -5322,6 +5476,7 @@ final class _TrendPainter extends CustomPainter {
       !identical(lines, old.lines) ||
       pending != old.pending ||
       pendingSecond != old.pendingSecond ||
+      !listEquals(pendingPattern, old.pendingPattern) ||
       noteDirection != old.noteDirection || noteStyle != old.noteStyle ||
       selected != old.selected ||
       !identical(times, old.times) ||

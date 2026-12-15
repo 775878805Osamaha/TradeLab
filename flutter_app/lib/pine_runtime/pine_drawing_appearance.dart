@@ -83,6 +83,15 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
               option('fill-${value.name}', l(ar, en), _draft.fill == value,
                   () => _draft = _draft.copyWith(fill: value)),
           ]),
+        if (_draft.kind.isHarmonic)
+          group(l('تسميات النموذج', 'Pattern labels'), [
+            option('pattern-labels', l('حروف النقاط', 'Point letters'),
+                _draft.patternLabelsVisible, () => _draft = _draft.copyWith(
+                    patternLabelsVisible: !_draft.patternLabelsVisible)),
+            option('pattern-ratios', l('النسب المقاسة', 'Measured ratios'),
+                _draft.patternRatiosVisible, () => _draft = _draft.copyWith(
+                    patternRatiosVisible: !_draft.patternRatiosVisible)),
+          ]),
         if (_draft.kind.isGann)
           group(l('شبكة غان وزواياها', 'Gann grid and angles'), [
             if (_draft.kind == PineWitnessDrawingKind.gannBox)

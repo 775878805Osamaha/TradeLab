@@ -72,13 +72,15 @@ void main() {
             kind.singleAnchor && kind != PineWitnessDrawingKind.horizontal
                 ? first
                 : (
-                    openUtcMs: 997 * 60000,
+                    openUtcMs: (kind.isHarmonic ? 993 : 997) * 60000,
                     price: kind == PineWitnessDrawingKind.longPosition
                         ? 50.0
                         : 80.0
                   ),
             kind: kind,
-            channelAnchor: kind.threeAnchors
+            fourthAnchor: kind.isHarmonic ? (openUtcMs: 997 * 60000, price: 140.0) : null,
+            fifthAnchor: kind.patternLabels.length == 5 ? (openUtcMs: 999 * 60000, price: 63.0) : null,
+            channelAnchor: kind.isHarmonic ? (openUtcMs: 995 * 60000, price: 50.0) : kind.threeAnchors
                 ? (
                     openUtcMs: 995 * 60000,
                     price: kind == PineWitnessDrawingKind.shortPosition

@@ -476,149 +476,167 @@ class _CompareState extends State<Preview34MarketCompare> {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final colors = PreviewPalette.of(context);
     final pairs = _pairs;
-    return Scaffold(
-      key: const Key('preview-compare-route'),
-      backgroundColor: colors.surface,
-      body: SafeArea(
-        child: Column(
-          children: [
-            PreviewChromeBar(
-              title: l('مقارنة الأسواق', 'Market comparison'),
-              actions: [
-                if (pairs != null && !_showResearch)
-                  PreviewAction(
-                    key: const Key('preview-compare-research'),
-                    label: l('بحث النافذة', 'Window research'),
-                    icon: Icons.analytics_outlined,
-                    onPressed: () {
-                      if (_retired || !widget.current()) return;
-                      setState(() {
-                        _research ??= preview34CompareResearch(pairs);
-                        _showResearch = true;
-                      });
-                    },
-                  ),
-                PreviewAction(
-                  key: const Key('preview-compare-back'),
-                  label: l('رجوع للشارت', 'Back to chart'),
-                  icon: Icons.arrow_back,
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ],
-            ),
-            if (_showResearch && _research != null)
-              Expanded(child: _researchPanel(context, _research!))
-            else if (pairs == null)
-              Expanded(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      _retired
-                          ? l(
-                              'انتهى سياق المقارنة.',
-                              'The comparison context ended.',
-                            )
-                          : _failed
-                              ? l(
-                                  'لم تُثبت نافذة مشتركة مكتملة.',
-                                  'A complete matching window could not be verified.',
-                                )
-                              : l(
-                                  'التحقق من شموع السوقين…',
-                                  'Verifying the two market histories…',
-                                ),
-                      key: const Key('preview-compare-status'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: colors.muted),
+    return PopScope<void>(
+      canPop: !_showResearch,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _showResearch) setState(() => _showResearch = false);
+      },
+      child: Scaffold(
+        key: const Key('preview-compare-route'),
+        backgroundColor: colors.surface,
+        body: SafeArea(
+          child: Column(
+            children: [
+              PreviewChromeBar(
+                title: l('مقارنة الأسواق', 'Market comparison'),
+                actions: [
+                  if (pairs != null && !_showResearch)
+                    PreviewAction(
+                      key: const Key('preview-compare-research'),
+                      label: l('بحث النافذة', 'Window research'),
+                      icon: Icons.analytics_outlined,
+                      onPressed: () {
+                        if (_retired || !widget.current()) return;
+                        setState(() {
+                          _research ??= preview34CompareResearch(pairs);
+                          _showResearch = true;
+                        });
+                      },
                     ),
-                  ),
-                ),
-              )
-            else ...[
-              Text(
-                l(
-                  'Binance Spot · ${widget.primary.timeframe} دقائق · شموع مغلقة',
-                  'Binance Spot · ${widget.primary.timeframe}m · closed candles',
-                ),
-                key: const Key('preview-compare-frame'),
-                style: TextStyle(fontSize: 11, color: colors.muted),
-              ),
-              Expanded(child: _pane(context, false)),
-              Divider(height: 1, color: colors.line),
-              Expanded(child: _pane(context, true)),
-              Directionality(
-                textDirection: TextDirection.ltr,
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 67, left: 4),
-                  child: Row(
-                    key: const Key('preview-compare-time-ruler'),
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      for (final fraction in [0.0, .5, .999])
-                        Text(
-                          _date(
-                            pairs[(_first + _window * fraction)
-                                    .floor()
-                                    .clamp(0, pairs.length - 1)
-                                    .toInt()]
-                                .main
-                                .openUtcMs,
-                          ).substring(11, 16),
-                          style: TextStyle(color: colors.muted, fontSize: 10),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _date(pairs[_selected!].main.openUtcMs),
-                  key: const Key('preview-compare-utc'),
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(color: colors.ink, fontSize: 12),
-                ),
-              ),
-              Text(
-                '${_first.floor() + 1}–${(_first + _window).ceil()} / ${pairs.length}',
-                key: const Key('preview-compare-window'),
-                textDirection: TextDirection.ltr,
-                style: TextStyle(color: colors.muted, fontSize: 10),
-              ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
                   PreviewAction(
-                    key: const Key('preview-compare-previous'),
-                    label: l('الشمعة السابقة', 'Previous candle'),
+                    key: Key(_showResearch
+                        ? 'preview-compare-research-back'
+                        : 'preview-compare-back'),
+                    label: _showResearch
+                        ? l('رجوع إلى المقارنة', 'Back to comparison')
+                        : l('رجوع للشارت', 'Back to chart'),
                     icon: Icons.arrow_back,
-                    onPressed: _selected! > 0 ? () => _inspectIndex(-1) : null,
-                  ),
-                  PreviewAction(
-                    key: const Key('preview-compare-next'),
-                    label: l('الشمعة التالية', 'Next candle'),
-                    icon: Icons.chevron_right,
-                    onPressed: _selected! + 1 < pairs.length
-                        ? () => _inspectIndex(1)
-                        : null,
-                  ),
-                  PreviewAction(
-                    key: const Key('preview-compare-zoom-out'),
-                    label: l('تصغير', 'Zoom out'),
-                    icon: Icons.horizontal_rule,
-                    onPressed: _window < pairs.length ? () => _zoom(.8) : null,
-                  ),
-                  PreviewAction(
-                    key: const Key('preview-compare-zoom-in'),
-                    label: l('تكبير', 'Zoom in'),
-                    icon: Icons.add,
-                    onPressed: _window > _minBars ? () => _zoom(1.25) : null,
+                    onPressed: () {
+                      if (_showResearch) {
+                        setState(() => _showResearch = false);
+                      } else {
+                        Navigator.pop(context);
+                      }
+                    },
                   ),
                 ],
               ),
+              if (_showResearch && _research != null)
+                Expanded(child: _researchPanel(context, _research!))
+              else if (pairs == null)
+                Expanded(
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        _retired
+                            ? l(
+                                'انتهى سياق المقارنة.',
+                                'The comparison context ended.',
+                              )
+                            : _failed
+                                ? l(
+                                    'لم تُثبت نافذة مشتركة مكتملة.',
+                                    'A complete matching window could not be verified.',
+                                  )
+                                : l(
+                                    'التحقق من شموع السوقين…',
+                                    'Verifying the two market histories…',
+                                  ),
+                        key: const Key('preview-compare-status'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: colors.muted),
+                      ),
+                    ),
+                  ),
+                )
+              else ...[
+                Text(
+                  l(
+                    'Binance Spot · ${widget.primary.timeframe} دقائق · شموع مغلقة',
+                    'Binance Spot · ${widget.primary.timeframe}m · closed candles',
+                  ),
+                  key: const Key('preview-compare-frame'),
+                  style: TextStyle(fontSize: 11, color: colors.muted),
+                ),
+                Expanded(child: _pane(context, false)),
+                Divider(height: 1, color: colors.line),
+                Expanded(child: _pane(context, true)),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 67, left: 4),
+                    child: Row(
+                      key: const Key('preview-compare-time-ruler'),
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (final fraction in [0.0, .5, .999])
+                          Text(
+                            _date(
+                              pairs[(_first + _window * fraction)
+                                      .floor()
+                                      .clamp(0, pairs.length - 1)
+                                      .toInt()]
+                                  .main
+                                  .openUtcMs,
+                            ).substring(11, 16),
+                            style: TextStyle(color: colors.muted, fontSize: 10),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _date(pairs[_selected!].main.openUtcMs),
+                    key: const Key('preview-compare-utc'),
+                    textDirection: TextDirection.ltr,
+                    style: TextStyle(color: colors.ink, fontSize: 12),
+                  ),
+                ),
+                Text(
+                  '${_first.floor() + 1}–${(_first + _window).ceil()} / ${pairs.length}',
+                  key: const Key('preview-compare-window'),
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(color: colors.muted, fontSize: 10),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    PreviewAction(
+                      key: const Key('preview-compare-previous'),
+                      label: l('الشمعة السابقة', 'Previous candle'),
+                      icon: Icons.arrow_back,
+                      onPressed:
+                          _selected! > 0 ? () => _inspectIndex(-1) : null,
+                    ),
+                    PreviewAction(
+                      key: const Key('preview-compare-next'),
+                      label: l('الشمعة التالية', 'Next candle'),
+                      icon: Icons.chevron_right,
+                      onPressed: _selected! + 1 < pairs.length
+                          ? () => _inspectIndex(1)
+                          : null,
+                    ),
+                    PreviewAction(
+                      key: const Key('preview-compare-zoom-out'),
+                      label: l('تصغير', 'Zoom out'),
+                      icon: Icons.horizontal_rule,
+                      onPressed:
+                          _window < pairs.length ? () => _zoom(.8) : null,
+                    ),
+                    PreviewAction(
+                      key: const Key('preview-compare-zoom-in'),
+                      label: l('تكبير', 'Zoom in'),
+                      icon: Icons.add,
+                      onPressed: _window > _minBars ? () => _zoom(1.25) : null,
+                    ),
+                  ],
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );

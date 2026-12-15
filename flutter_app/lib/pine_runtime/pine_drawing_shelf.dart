@@ -40,6 +40,10 @@ abstract final class PineDrawingShelfCodec {
             'first': point(drawing.first),
             'last': point(drawing.last),
             'third': point(drawing.channelAnchor),
+            if (drawing.fourthAnchor != null) 'fourth': point(drawing.fourthAnchor),
+            if (drawing.fifthAnchor != null) 'fifth': point(drawing.fifthAnchor),
+            if (!drawing.patternLabelsVisible) 'patternLabels': false,
+            if (!drawing.patternRatiosVisible) 'patternRatios': false,
             'stroke': drawing.strokeWidth,
             'palette': drawing.palette,
             'levels': drawing.levels.ratios,
@@ -204,7 +208,17 @@ abstract final class PineDrawingShelfCodec {
       final first = point(e['first']);
       final last = point(e['last']);
       final third = e['third'] == null ? null : point(e['third']);
-      if (kind.threeAnchors != (third != null) ||
+      final fourth = e['fourth'] == null ? null : point(e['fourth']);
+      final fifth = e['fifth'] == null ? null : point(e['fifth']);
+      final showLabels = e['patternLabels'] ?? true;
+      final showRatios = e['patternRatios'] ?? true;
+      if ((kind.threeAnchors || kind.isHarmonic) != (third != null) ||
+          kind.isHarmonic != (fourth != null) ||
+          (kind.isHarmonic && kind.patternLabels.length == 5) != (fifth != null) ||
+          showLabels is! bool || showRatios is! bool ||
+          (!kind.isHarmonic && (!showLabels || !showRatios)) ||
+          (kind.isHarmonic && !PineHarmonicGeometry.valid(kind, [first, last, third!, fourth!, if (fifth != null) fifth])) ||
+
           !PineWitnessTrend.hasArea(kind, first, last)) {
         throw const FormatException('Invalid drawing shape');
       }
@@ -222,6 +236,8 @@ abstract final class PineDrawingShelfCodec {
         last,
         kind: kind,
         channelAnchor: third,
+        fourthAnchor: fourth, fifthAnchor: fifth,
+        patternLabelsVisible: showLabels, patternRatiosVisible: showRatios,
         strokeWidth: stroke,
         palette: palette,
         levelMask: mask,

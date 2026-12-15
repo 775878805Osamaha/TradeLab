@@ -339,6 +339,18 @@ void main() {
     expect(
         t.widget<Text>(key('preview-compare-research-sample')).data, '79 / 80');
     expect(requests, 2);
+    await tap(t, key('preview-compare-research-back'));
+    expect(t.widget<Text>(key('preview-compare-utc')).data, previous);
+    await tap(t, key('preview-compare-research'));
+    await t.binding.handlePopRoute();
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(key('preview-compare-utc')).data, previous);
+    await tap(t, key('preview-compare-research'));
+    // The duplicate footer remains accessible even when it starts off-screen.
+    await t.scrollUntilVisible(key('preview-compare-research-close'), 120,
+        scrollable: find.descendant(
+            of: key('preview-compare-research-panel'),
+            matching: find.byType(Scrollable)));
     await tap(t, key('preview-compare-research-close'));
     expect(t.widget<Text>(key('preview-compare-utc')).data, previous);
     await tap(t, key('preview-compare-research'));
