@@ -1,6 +1,6 @@
 // Generate a prebuilt candidate only. This program cannot deploy, link a
 // project, read environment files, or add HTTP endpoints for operator actions.
-import {cpSync,lstatSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {closeSync,constants,fstatSync,lstatSync,mkdirSync,openSync,readFileSync,readSync,realpathSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve,join,dirname} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -62,9 +62,37 @@ export function verifiedWsRuntime(root){
     return [path,bytes];
   });
 }
+// Snapshot only bounded regular files from the reviewed gateway inventory.
+// Refuse both leaf and ancestor links; every function gets identical bytes.
+export function verifiedOwnerSource(root,path){
+  const illegal=()=>{throw Error('owner_source_inventory_mismatch');};
+  if(typeof path!=='string'||!path.split('/').every(part=>
+    /^[A-Za-z0-9_.-]+$/.test(part)&&part!=='.'&&part!=='..'))illegal();
+  const base=realpathSync(root),target=join(base,path);
+  if(!lstatSync(target).isFile()||realpathSync(target)!==target)illegal();
+  const fd=openSync(target,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+  try{
+    const before=fstatSync(fd,{bigint:true});
+    if(!before.isFile()||before.size<=0n||before.size>1048576n)illegal();
+    const bytes=Buffer.alloc(Number(before.size)+1);
+    let used=0;
+    while(used<bytes.length){
+      const n=readSync(fd,bytes,used,bytes.length-used,null);
+      if(n===0)break;
+      used+=n;
+    }
+    const after=fstatSync(fd,{bigint:true}),current=lstatSync(target,{bigint:true});
+    if(BigInt(used)!==before.size||after.size!==before.size||
+      after.mtimeNs!==before.mtimeNs||after.ctimeNs!==before.ctimeNs||
+      current.dev!==before.dev||current.ino!==before.ino||
+      !current.isFile()||realpathSync(target)!==target)illegal();
+    return bytes.subarray(0,used);
+  }finally{closeSync(fd);}
+}
 export function packageOwnerVercel(output){
   assertAuditedOwnerPaths(deploymentPaths);
   const ws=verifiedWsRuntime(join(gateway,'node_modules/ws'));
+  const sources=included.map(path=>[path,verifiedOwnerSource(gateway,path)]);
   // Refuse to merge with a prior output, which might contain other routes.
   mkdirSync(output);
   const funcs=join(output,'functions');
@@ -73,10 +101,10 @@ export function packageOwnerVercel(output){
   for(const path of deploymentPaths){
     const dir=join(funcs,path.slice(1)+'.func');
     mkdirSync(dir,{recursive:true});
-    for(const file of included){
+    for(const [file,bytes] of sources){
       const target=join(dir,file);
       mkdirSync(dirname(target),{recursive:true});
-      cpSync(join(gateway,file),target);
+      writeFileSync(target,bytes,{flag:'wx'});
     }
     for(const [path,bytes] of ws){
       const target=join(dir,'node_modules/ws',path);

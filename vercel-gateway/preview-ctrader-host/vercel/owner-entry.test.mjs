@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {createServer,request} from 'node:http';
 import {execFileSync} from 'node:child_process';
-import {cpSync,existsSync,mkdtempSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {cpSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import test from 'node:test';
 import {createOwnerDeploymentHandler,deploymentPaths} from './owner-entry.mjs';
 import {createOwnerDeploymentRuntime} from './owner-runtime.mjs';
-import {assertAuditedOwnerPaths,packageOwnerVercel,verifiedWsRuntime} from '../../scripts/package-owner-vercel.mjs';
+import {assertAuditedOwnerPaths,packageOwnerVercel,verifiedOwnerSource,verifiedWsRuntime} from '../../scripts/package-owner-vercel.mjs';
 
 const host='tradelab-ctrader-preview-ro.vercel.app',auth='/auth/ctrader/preview34';
 const links='/.well-known/assetlinks.json';
@@ -97,6 +97,27 @@ test('candidate directory exposes only exact paths, not operator URLs or a rewri
       assert.equal(typeof serve,'function');
     }
   }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('source snapshot preserves bounded regular bytes and excludes links',()=>{
+  const root=mkdtempSync(join(tmpdir(),'tl-owner-source-'));
+  try{
+    mkdirSync(join(root,'real'));
+    const valid=join(root,'real','handler.mjs');
+    const expected=Buffer.from('export default () => 204;\n');
+    writeFileSync(valid,expected);
+    assert.deepEqual(verifiedOwnerSource(root,'real/handler.mjs'),expected);
+    symlinkSync(valid,join(root,'alias.mjs'));
+    symlinkSync(join(root,'real'),join(root,'linked'));
+    writeFileSync(join(root,'empty.mjs'),'');
+    writeFileSync(join(root,'large.mjs'),Buffer.alloc(1048577,1));
+    for(const blocked of ['alias.mjs','linked/handler.mjs','../handler.mjs',
+                           valid,'real//handler.mjs','real','empty.mjs','large.mjs']){
+      assert.throws(()=>verifiedOwnerSource(root,blocked),/owner_source_inventory_mismatch/);
+    }
+    const snapshot=verifiedOwnerSource(root,'real/handler.mjs');
+    writeFileSync(valid,'updated');
+    assert.deepEqual(snapshot,expected);
+  }finally{rmSync(root,{recursive:true,force:true});}
 });
 test('candidate verifies installed dependency bytes and omits stray files',()=>{
   const dir=mkdtempSync(join(tmpdir(),'tl-owner-dependency-'));
