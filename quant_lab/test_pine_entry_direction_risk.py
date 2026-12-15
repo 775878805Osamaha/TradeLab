@@ -75,6 +75,62 @@ plot(strategy.position_size)
         self.assertEqual(run(6, script), run(6, "strategy.risk.allow_entry_in(strategy.direction.all)\n" + script))
         self.assertEqual(run(6, script)[0], [0, 2, 2, -1, -1, -1])
 
+    def test_quantity_cap_clamps_existing_pyramid_and_does_not_stage_at_limit(self):
+        source = """
+if bar_index <= 2
+    strategy.entry("L", strategy.long, qty=2)
+strategy.risk.max_position_size(contracts=3)
+plot(strategy.position_size)
+"""
+        for version in (5, 6):
+            for mode in ("historical", "replay"):
+                with self.subTest(version=version, mode=mode):
+                    self.assertEqual(run(version, source, options=", pyramiding=3", mode=mode)[0],
+                                     [0, 2, 3, 3, 3, 3])
+
+    def test_cap_applies_to_resting_and_reversal_but_not_generic_order(self):
+        source = """
+strategy.risk.max_position_size(2.25)
+if bar_index == 0
+    strategy.entry("L", strategy.long, qty=4, limit=100)
+if bar_index == 2
+    strategy.entry("S", strategy.short, qty=5)
+plot(strategy.position_size)
+"""
+        # The built-in witness increases by one each bar, so the resting buy
+        # at 100 remains pending. Use a source price path with a real hit.
+        e = PineRuntime('//@version=6\nstrategy("Resting")\n' + source)
+        observed = []
+        for i, price in enumerate([101, 100, 103, 102]):
+            out = e.step(Bar(i*60_000, (i+1)*60_000, price, price, price, price, 1))
+            observed.append(out.plots[0][1])
+        self.assertEqual(observed, [0, 2.25, 2.25, -2.25])
+        self.assertEqual(e.broker.closed_trades[0].quantity, 2.25)
+        exposure = """
+strategy.risk.max_position_size(1)
+if bar_index == 0
+    strategy.order("S", strategy.short, qty=3, limit=101)
+plot(strategy.position_size)
+"""
+        self.assertEqual(run(6, exposure)[0], [0, -3, -3, -3, -3, -3])
+
+    def test_direction_can_close_even_when_position_is_at_cap(self):
+        source = """
+strategy.risk.allow_entry_in(strategy.direction.long)
+strategy.risk.max_position_size(2)
+if bar_index == 0
+    strategy.entry("L", strategy.long, qty=8)
+if bar_index == 2
+    strategy.entry("S", strategy.short, qty=1)
+plot(strategy.position_size)
+"""
+        self.assertEqual(run(6, source)[0], [0, 2, 2, 0, 0, 0])
+
+    def test_rejects_unchecked_size_configuration(self):
+        for value in ('0', '"2"', 'bar_index', '1e99999999999999999999999999'):
+            with self.subTest(value=value), self.assertRaisesRegex(PineError, "entry size limit"):
+                run(6, f"strategy.risk.max_position_size({value})\nplot(strategy.position_size)")
+
     def test_rejects_conditional_duplicate_or_unqualified_price_configuration(self):
         for config, problem in (
             ("if barstate.isfirst\n    strategy.risk.allow_entry_in(strategy.direction.long)", "standalone global"),

@@ -48,6 +48,8 @@ PreviewFixture _fixture(String id,
 Finder key(String label) => find.byKey(Key(label));
 Future<void> tap(WidgetTester t, Finder control) async {
   await t.ensureVisible(control);
+  await t.pumpAndSettle();
+  expect(control.hitTestable(), findsOneWidget, reason: 'Touch target $control');
   await t.tap(control);
   await t.pumpAndSettle();
 }
@@ -124,7 +126,7 @@ void main() {
 
   Future<void> mount(WidgetTester t, ValueNotifier<TradeSymbol?> symbols,
       Future<PreviewFixture> Function(TradeSymbol, String) loader,
-      {String locale = 'en'}) async {
+      {String locale = 'en', double scale = 1}) async {
     t.view.physicalSize = const Size(320, 700);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.resetPhysicalSize);
@@ -137,6 +139,10 @@ void main() {
         locale: Locale(locale),
         supportedLocales: const [Locale('ar'), Locale('en')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
         theme: preview34Theme(
             locale == 'ar' ? Brightness.dark : Brightness.light,
             fontFamily: withFonts ? 'CompareLatin' : null,
@@ -153,6 +159,121 @@ void main() {
     ));
     await t.pumpAndSettle();
   }
+
+  test('UTC locator does not adjust calendar overflow or substitute a candle', () {
+    final pairs = preview34ComparePairs(_fixture('BTCUSDT'),
+      _fixture('ETHUSDT', start: 20), t0 + 80 * frame);
+    expect(preview34CompareIndexAtUtc(pairs, '2025-12-01 11:40'), 0);
+    expect(preview34CompareIndexAtUtc(pairs, '٢٠٢٥-١٢-٠١ ١١:٤٠'), 0);
+    expect(preview34CompareIndexAtUtc(pairs, '۲۰۲۵-۱۲-۰۱ ۱۶:۳۵'), pairs.length - 1);
+    for (final bad in [
+      '2025-12-01 11:39', '2025-12-01 11:42', '2025-12-01 16:40',
+      '2025-11-31 11:40', '2025-12-01 24:00', '2025-12-01 10:60',
+      '2025-12-01 11:40+03:00', '2025-12-01 11:40:00',
+      '2025-12-01T11:40', '2025-12-01 11:40 UTC',
+    ]) {
+      expect(preview34CompareIndexAtUtc(pairs, bad), isNull, reason: bad);
+    }
+  });
+
+  for (final locale in ['ar', 'en']) {
+    testWidgets('$locale UTC locator jumps both panes with unchanged zoom and no fetch', (t) async {
+      final calls = <String>[];
+      await mount(t, ValueNotifier(null), (symbol, scale) async {
+        calls.add('${symbol.code}:$scale');
+        return _fixture(symbol.code, start: symbol.code == 'ETHUSDT' ? 20 : 0);
+      }, locale: locale, scale: 1.25);
+      await openRoute(t);
+      t.view.physicalSize = const Size(240, 700);
+      await t.pumpAndSettle();
+      String value(String field) => t.widget<Text>(key('preview-compare-$field')).data!;
+      Future<void> control(String label) async {
+        final target = key(label);
+        await t.ensureVisible(target);
+        await t.pumpAndSettle();
+        expect(target.hitTestable(), findsOneWidget, reason: label);
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+      final locator = key('preview-compare-locator-input');
+      await control('preview-compare-zoom-in');
+      await control('preview-compare-locate');
+      await control('preview-compare-locator-latest');
+      final latestWindow = value('window');
+      final latestMain = value('main-ohlc'), latestPeer = value('peer-ohlc');
+      expect(value('utc'), '2025-12-01 16:35 UTC');
+
+      await control('preview-compare-locate');
+      await t.enterText(locator, '2025-12-01 11:42');
+      await t.testTextInput.receiveAction(TextInputAction.go);
+      await t.pumpAndSettle();
+      expect(key('preview-compare-locator-error'), findsOneWidget);
+      expect(value('utc'), '2025-12-01 16:35 UTC');
+      expect(value('window'), latestWindow);
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pumpAndSettle();
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(locator, findsNothing);
+      expect(value('window'), latestWindow);
+
+      await control('preview-compare-locate');
+      await capture(t, '$locale-utc-locator');
+      await t.enterText(locator,
+        locale == 'ar' ? '٢٠٢٥-١٢-٠١ ١١:٤٠' : '2025-12-01 11:40');
+      await t.testTextInput.receiveAction(TextInputAction.go);
+      await t.pumpAndSettle();
+      expect(locator, findsNothing);
+      expect(value('utc'), '2025-12-01 11:40 UTC');
+      expect(value('main-ohlc'), 'O 72154.00  H 72165.00  L 72146.00  C 72161.00');
+      expect(value('peer-ohlc'), 'O 3174.00  H 3185.00  L 3166.00  C 3181.00');
+      expect(value('window'), '1–23 / 60');
+      await capture(t, '$locale-utc-match');
+
+      await control('preview-compare-locate');
+      await control('preview-compare-locator-latest');
+      expect(value('utc'), '2025-12-01 16:35 UTC');
+      expect(value('window'), latestWindow);
+      expect(value('main-ohlc'), latestMain);
+      expect(value('peer-ohlc'), latestPeer);
+      await control('preview-compare-locate');
+      await control('preview-compare-locator-earliest');
+      expect(value('utc'), '2025-12-01 11:40 UTC');
+      expect(value('window'), '1–23 / 60');
+      await control('preview-compare-back');
+      expect(key('preview34-symbol'), findsOneWidget);
+      expect(calls, ['BTCUSDT:5m', 'ETHUSDT:5m']);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('open UTC picker retires without applying any stale selection', (t) async {
+    final retired = Completer<void>();
+    var active = true, requests = 0;
+    await t.pumpWidget(MaterialApp(home: Preview34MarketCompare(
+      primary: _fixture('BTCUSDT'),
+      companion: 'BINANCE:ETHUSDT',
+      cutoff: t0 + 80 * frame,
+      loadPeer: () async {
+        requests++;
+        return _fixture('ETHUSDT');
+      },
+      retired: retired.future,
+      current: () => active,
+      cancel: () {},
+    )));
+    await t.pumpAndSettle();
+    await tap(t, key('preview-compare-confirm'));
+    await tap(t, key('preview-compare-locate'));
+    expect(key('preview-compare-locator-latest'), findsOneWidget);
+    active = false;
+    retired.complete();
+    await t.pumpAndSettle();
+    expect(key('preview-compare-locator-retired'), findsOneWidget);
+    expect(key('preview-compare-locator-latest'), findsNothing);
+    expect(key('preview-compare-locator-input'), findsNothing);
+    expect(requests, 1);
+  });
 
   for (final locale in ['ar', 'en']) {
     testWidgets(
@@ -409,7 +530,9 @@ void main() {
       expect(pairs, hasLength(80));
       expect(pairs.last.main.candle.close, mainClose);
       expect(pairs.last.peer.candle.close, peerClose);
+      var loads = 0;
       await mount(t, ValueNotifier(null), (symbol, selected) async {
+        loads++;
         if (useArchive15 && selected == '5m') return _fixture(symbol.code);
         expect(selected, scale);
         return combined[symbol.code]!;
@@ -433,6 +556,25 @@ void main() {
           contains(peerClose.toString()));
       expect(t.takeException(), isNull);
       await capture(t, useArchive15 ? 'ar-real-public-15m' : 'ar-real-public');
+      final pinnedLoads = loads;
+      final row = pairs[20];
+      final requested = DateTime.fromMillisecondsSinceEpoch(
+        row.main.openUtcMs, isUtc: true,
+      ).toIso8601String().substring(0, 16).replaceFirst('T', ' ');
+      await tap(t, key('preview-compare-locate'));
+      await t.enterText(key('preview-compare-locator-input'), requested);
+      await t.testTextInput.receiveAction(TextInputAction.go);
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(key('preview-compare-utc')).data, '$requested UTC');
+      expect(t.widget<Text>(key('preview-compare-main-ohlc')).data,
+          endsWith('C ${row.main.candle.close.toStringAsFixed(2)}'));
+      expect(t.widget<Text>(key('preview-compare-peer-ohlc')).data,
+          endsWith('C ${row.peer.candle.close.toStringAsFixed(2)}'));
+      expect(loads, pinnedLoads);
+      await capture(t, 'ar-real-public-$scale-utc-match');
+      await tap(t, key('preview-compare-locate'));
+      await tap(t, key('preview-compare-locator-latest'));
+      expect(loads, pinnedLoads);
       if (useArchive15) {
         await tap(t, key('preview-compare-research'));
         String? read(String name) =>

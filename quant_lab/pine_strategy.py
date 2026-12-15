@@ -557,9 +557,10 @@ class PineBroker:
         self._pending = order
         return True
 
-    def entry_in_direction(self, allowed, id, direction, qty=None, *, limit=None, stop=None):
+    def entry_in_direction(self, allowed, id, direction, qty=None, *, limit=None, stop=None, max_quantity=None):
         if allowed == "all" or allowed == direction:
-            return self.entry(id, direction, qty, limit=limit, stop=stop)
+            return self.entry(id, direction, qty, limit=limit, stop=stop,
+                              _risk_max_quantity=max_quantity)
         self._require_eval()
         name = _order_id(id)
         if allowed not in ("long", "short") or direction not in ("long", "short"):
@@ -576,7 +577,7 @@ class PineBroker:
             raise PineBrokerError("cancel the pending price entry before closing a restricted direction")
         return self._stage(MarketOrder(name, "close_all", sign, pos.quantity, self._index))
 
-    def entry(self, id, direction, qty=None, *, limit=None, stop=None):
+    def entry(self, id, direction, qty=None, *, limit=None, stop=None, _risk_max_quantity=None):
         self._require_eval()
         self._require_no_oca()
         self._require_no_trailing()
@@ -586,6 +587,15 @@ class PineBroker:
         sign = 1 if direction == "long" else -1
         sizing = self.config.diagnostic_equity_sizing
         explicit = None if qty is None else _number(qty, "entry qty")
+        room = None
+        if _risk_max_quantity is not None:
+            room = _number(_risk_max_quantity, "entry size cap")
+            if self._position is not None and self._position.direction == sign:
+                room -= self._position.quantity
+            if room <= 0:
+                return False
+        def capped(quantity):
+            return quantity if room is None else min(room, quantity)
         if self.config.pyramiding > 1:
             if limit is not None or stop is not None:
                 raise PineBrokerError("pyramiding only supports market entries")
@@ -593,8 +603,8 @@ class PineBroker:
                 raise PineBrokerError("pyramiding reversal is unsupported")
             if len(self._lots) >= self.config.pyramiding:
                 return False
-            return self._stage(MarketOrder(name,"entry",sign,self.config.default_qty if explicit is None
-                                           else explicit,self._index))
+            quantity = self.config.default_qty if explicit is None else explicit
+            return self._stage(MarketOrder(name, "entry", sign, capped(quantity), self._index))
         previous = self._price_entry
         if previous is not None and not (
                 previous.id == name and previous.side == ("buy" if sign > 0 else "sell")
@@ -611,7 +621,7 @@ class PineBroker:
             if self.config.process_orders_on_close and self.config.limit_verification_ticks:
                 raise PineBrokerError("on-close price entries do not support verification ticks")
             quantity = self.config.default_qty if explicit is None else explicit
-            return self._stage_price_entry(name, sign, quantity, limit, stop, previous)
+            return self._stage_price_entry(name, sign, capped(quantity), limit, stop, previous)
         if self._position and self._position.direction == sign:
             return False
         if qty is None and sizing is not None:
@@ -622,7 +632,7 @@ class PineBroker:
                 return False
         else:
             quantity = self.config.default_qty if explicit is None else explicit
-        return self._stage(MarketOrder(name, "entry", sign, quantity, self._index))
+        return self._stage(MarketOrder(name, "entry", sign, capped(quantity), self._index))
 
     def _stage_price_entry(self, name, sign, qty, limit, stop, previous):
         s = self._price(stop) if stop is not None else None

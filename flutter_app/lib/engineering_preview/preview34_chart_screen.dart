@@ -1946,6 +1946,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   })? _binanceTradeView;
 
   Widget? _binanceTradeBand;
+  final _binanceTradePresets = Preview34TradeChartPresets();
 
   void _closeBinanceTradeBand() {
     if (_binanceTradeBand != null) setState(() => _binanceTradeBand = null);
@@ -1978,7 +1979,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         key: key, snapshot: view.snapshot, inlineExit: _closeBinanceTradeView),
       _ => Preview34BinanceTradeChart(
         key: key, snapshot: view.snapshot, kind: view.kind,
-        inlineExit: _closeBinanceTradeView),
+        inlineExit: _closeBinanceTradeView,
+        savedTicks: _binanceTradePresets.read(view.kind, view.snapshot),
+        onTicksCommitted: (ticks) {
+          if (_binanceTradeView == view && _current(view.generation)) {
+            _binanceTradePresets.commit(view.kind, view.snapshot, ticks);
+          }
+        }),
     };
     final band = _binanceTradeBand;
     // A band detail is also inline; switching scope discards both together.

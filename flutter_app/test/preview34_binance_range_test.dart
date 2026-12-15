@@ -51,6 +51,155 @@ BinanceTradeRange _snapshot(List<Map<String, Object>> raw,
         cutoffUtcMs: cutoff);
 
 void main() {
+  test('trade preference scope includes exact exchange symbol and tick size', () {
+    final raw = [_trade(0, 10000), _trade(1, 11000)];
+    final btc = _snapshot(raw);
+    BinanceTradeRange market(String symbol, String tick) =>
+        BinanceTradeRange.admit(
+          symbol: symbol,
+          exchangeInfo: {
+            'symbols': [
+              {
+                'symbol': symbol,
+                'status': 'TRADING',
+                'isSpotTradingAllowed': true,
+                'filters': [
+                  {'filterType': 'PRICE_FILTER', 'tickSize': tick},
+                ],
+              }
+            ],
+          },
+          individualTrades: raw,
+          cutoffUtcMs: _time + 5000,
+        );
+    final eth = market('ETHUSDT', '0.01000000');
+    final repriced = market('BTCUSDT', '0.10000000');
+    final prefs = Preview34TradeChartPresets();
+    prefs.commit(Preview34BinanceTradeKind.renko, btc, 37);
+    expect(prefs.read(Preview34BinanceTradeKind.renko, btc), 37);
+    expect(prefs.read(Preview34BinanceTradeKind.renko, eth), isNull);
+    expect(prefs.read(Preview34BinanceTradeKind.renko, repriced), isNull);
+    expect(prefs.read(Preview34BinanceTradeKind.range, btc), isNull);
+  });
+
+
+  testWidgets(
+    'inline trade presets are applied-only and capacity checked on each new snapshot',
+    (t) async {
+      t.view.physicalSize = const Size(390, 760);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      final symbols = ValueNotifier<TradeSymbol?>(null);
+      addTearDown(symbols.dispose);
+      final first = _snapshot([_trade(0, 10003), _trade(1, 10653)]);
+      final overflow = _snapshot([_trade(20, 10003), _trade(21, 15003)]);
+      final newest = _snapshot([_trade(22, 12003), _trade(23, 12803)]);
+      var snapshot = first;
+      final chart = [
+        for (var i = 0; i < 8; i++)
+          PineChartCandle(
+            TradeCandle(100, 102, 99, 101),
+            _time + i * 300000,
+            _time + (i + 1) * 300000,
+          ),
+      ];
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Preview34ChartScreen(
+              active: true,
+              symbols: symbols,
+              onImmersive: (_) {},
+              onAccount: () {},
+              loadRange: (_) async => snapshot,
+              loadMarket: (symbol, interval) async => PreviewFixture(
+                'Controlled data',
+                'BINANCE:${symbol.code}',
+                interval,
+                chart,
+                const [],
+                null,
+              ),
+              loadOlderMarket: (symbol, interval, _) async => PreviewFixture(
+                'Controlled data',
+                'BINANCE:${symbol.code}',
+                interval,
+                const [],
+                const [],
+                null,
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      Finder key(String id) => find.byKey(Key('preview34-$id'));
+      Finder field(String mode, String id) => key('binance-$mode-$id');
+      String ticks(String mode) =>
+          t.widget<TextField>(field(mode, 'ticks')).controller!.text;
+      String? trade(String mode) => t.widget<Text>(field(mode, 'trade')).data;
+      Future<void> open(String mode) async {
+        for (final id in ['chart-more', 'chart-type-row', 'type-$mode']) {
+          await t.ensureVisible(key(id));
+          await t.tap(key(id));
+          await t.pumpAndSettle();
+        }
+        expect(field(mode, 'mode'), findsOneWidget);
+      }
+
+      Future<void> change(
+        String mode,
+        String value, {
+        bool apply = true,
+      }) async {
+        await t.enterText(field(mode, 'ticks'), value);
+        if (apply) await t.tap(field(mode, 'apply'));
+        await t.pumpAndSettle();
+      }
+
+      Future<void> exit(String mode) async {
+        await t.tap(field(mode, 'exit'));
+        await t.pumpAndSettle();
+        expect(key('canvas-area'), findsOneWidget);
+      }
+
+      await open('renko');
+      await change('renko', '١');
+      expect(ticks('renko'), '1');
+      expect(trade('renko'), 'Market trade #1001: 106.53');
+      await change('renko', '0');
+      expect(field('renko', 'invalid'), findsOneWidget);
+      await change('renko', '765', apply: false);
+      await exit('renko');
+
+      await open('range');
+      expect(ticks('range'), '100');
+      await change('range', '37');
+      await exit('range');
+
+      snapshot = overflow;
+      await open('renko');
+      expect(ticks('renko'), '100');
+      expect(field('renko', 'saved-size-unavailable'), findsOneWidget);
+      expect(trade('renko'), 'Market trade #1021: 150.03');
+      await exit('renko');
+
+      snapshot = newest;
+      await open('renko');
+      expect(ticks('renko'), '1');
+      expect(field('renko', 'saved-size-unavailable'), findsNothing);
+      expect(trade('renko'), 'Market trade #1023: 128.03');
+      await exit('renko');
+
+      await open('range');
+      expect(ticks('range'), '37');
+      expect(trade('range'), 'Market trade #1023: 128.03');
+      expect(t.takeException(), isNull);
+    },
+  );
+
+
   for (final locale in [const Locale('en'), const Locale('ar')]) {
     testWidgets('${locale.languageCode}: trade lens retires at chart scope changes',
         (t) async {

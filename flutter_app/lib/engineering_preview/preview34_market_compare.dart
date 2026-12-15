@@ -162,6 +162,44 @@ PreviewCompareResearch preview34CompareResearch(List<PreviewComparePair> bars) {
   );
 }
 
+final _compareUtcMinute = RegExp(r'^([0-9]{4})-([0-9]{2})-([0-9]{2}) ([0-9]{2}):([0-9]{2})$');
+
+/// Locate an exact witnessed candle open in the immutable aligned window.
+/// Calendar overflow, another timezone, gaps and unobserved times are never
+/// rounded or coerced to a neighboring candle.
+int? preview34CompareIndexAtUtc(List<PreviewComparePair> pairs, String input) {
+  if (input.length > 32 || pairs.isEmpty) return null;
+  final normalized = String.fromCharCodes(input.trim().runes.map((rune) {
+    if (rune >= 0x660 && rune <= 0x669) return rune - 0x660 + 0x30;
+    if (rune >= 0x6f0 && rune <= 0x6f9) return rune - 0x6f0 + 0x30;
+    return rune;
+  }));
+  final match = _compareUtcMinute.firstMatch(normalized);
+  if (match == null || match.end != normalized.length) return null;
+  final year = int.parse(match[1]!), month = int.parse(match[2]!), day = int.parse(match[3]!);
+  final hour = int.parse(match[4]!), minute = int.parse(match[5]!);
+  final date = DateTime.utc(year, month, day, hour, minute);
+  if (year < 1970 || date.year != year || date.month != month ||
+      date.day != day || date.hour != hour || date.minute != minute) {
+    return null;
+  }
+  final exact = date.millisecondsSinceEpoch;
+  var start = 0, end = pairs.length;
+  while (start < end) {
+    final probe = (start + end) ~/ 2;
+    if (pairs[probe].main.openUtcMs < exact) {
+      start = probe + 1;
+    } else {
+      end = probe;
+    }
+  }
+  return start < pairs.length && pairs[start].main.openUtcMs == exact &&
+      pairs[start].peer.openUtcMs == exact ? start : null;
+}
+
+String _compareDate(int utc) =>
+    '${DateTime.fromMillisecondsSinceEpoch(utc, isUtc: true).toIso8601String().substring(0, 16).replaceFirst('T', ' ')} UTC';
+
 class Preview34MarketCompare extends StatefulWidget {
   const Preview34MarketCompare({
     super.key,
@@ -276,8 +314,12 @@ class _CompareState extends State<Preview34MarketCompare> {
     setState(() => _selected = index.clamp(0, _pairs!.length - 1).toInt());
   }
 
-  void _inspectIndex(int delta) {
-    final next = (_selected! + delta).clamp(0, _pairs!.length - 1).toInt();
+  void _inspectIndex(int delta) => _visitIndex(_selected! + delta);
+
+  void _visitIndex(int next) {
+    final pairs = _pairs;
+    if (pairs == null || _retired || !widget.current() ||
+        next < 0 || next >= pairs.length) return;
     setState(() {
       _selected = next;
       if (next < _first) _first = _clampFirst(next.toDouble(), _window);
@@ -287,8 +329,23 @@ class _CompareState extends State<Preview34MarketCompare> {
     });
   }
 
-  String _date(int utc) =>
-      '${DateTime.fromMillisecondsSinceEpoch(utc, isUtc: true).toIso8601String().substring(0, 16).replaceFirst('T', ' ')} UTC';
+  Future<void> _locate() async {
+    final pairs = _pairs;
+    if (pairs == null || _retired || !widget.current()) return;
+    final result = await showPreviewPanel<int>(
+      context,
+      previewLabel(context, 'انتقل إلى شمعة', 'Go to candle'),
+      _CompareUtcLocator(
+        pairs: pairs, retired: widget.retired, current: widget.current,
+      ),
+      fitContent: true,
+    );
+    if (!mounted || result == null || !identical(pairs, _pairs)) return;
+    _visitIndex(result);
+  }
+
+  String _date(int utc) => _compareDate(utc);
+
   String _price(double value) => value.toStringAsFixed(2);
 
   Widget _pane(BuildContext context, bool peer) {
@@ -753,6 +810,12 @@ class _CompareState extends State<Preview34MarketCompare> {
                           : null,
                     ),
                     PreviewAction(
+                      key: const Key('preview-compare-locate'),
+                      label: l('انتقل إلى شمعة بتوقيت UTC', 'Go to candle by UTC'),
+                      icon: Icons.calendar_today_outlined,
+                      onPressed: _locate,
+                    ),
+                    PreviewAction(
                       key: const Key('preview-compare-zoom-out'),
                       label: l('تصغير', 'Zoom out'),
                       icon: Icons.horizontal_rule,
@@ -772,6 +835,135 @@ class _CompareState extends State<Preview34MarketCompare> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CompareUtcLocator extends StatefulWidget {
+  const _CompareUtcLocator({
+    required this.pairs, required this.retired, required this.current,
+  });
+
+  final List<PreviewComparePair> pairs;
+  final Future<void> retired;
+  final bool Function() current;
+
+  @override
+  State<_CompareUtcLocator> createState() => _CompareUtcLocatorState();
+}
+
+class _CompareUtcLocatorState extends State<_CompareUtcLocator> {
+  final _field = TextEditingController();
+  bool _error = false, _retired = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(widget.retired.then((_) {
+      if (mounted) setState(() => _retired = true);
+    }));
+  }
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  void _pick(int index) {
+    if (!_retired && widget.current() && ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.pop(context, index);
+    }
+  }
+
+  void _submit() {
+    if (_retired || !widget.current()) return;
+    final result = preview34CompareIndexAtUtc(widget.pairs, _field.text);
+    if (result == null) {
+      setState(() => _error = true);
+      return;
+    }
+    _pick(result);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    if (_retired || !widget.current()) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: Text(l('انتهى سياق المقارنة.', 'The comparison context ended.'),
+          key: const Key('preview-compare-locator-retired')),
+      );
+    }
+    final colors = PreviewPalette.of(context);
+    final rangeStart = _compareDate(widget.pairs.first.main.openUtcMs);
+    final rangeEnd = _compareDate(widget.pairs.last.main.openUtcMs);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l('أدخل وقت افتتاح شمعة مثبتة في النافذة الحالية.',
+                'Enter the opening time of a candle in this verified window.')),
+              const SizedBox(height: 8),
+              TextField(
+                key: const Key('preview-compare-locator-input'),
+                controller: _field,
+                textDirection: TextDirection.ltr,
+                keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.go,
+                autocorrect: false,
+                enableSuggestions: false,
+                maxLength: 32,
+                decoration: previewFieldDecoration(context,
+                  label: l('وقت افتتاح الشمعة · UTC', 'Candle open · UTC')).copyWith(
+                    hintText: 'YYYY-MM-DD HH:mm',
+                    hintTextDirection: TextDirection.ltr,
+                    counterText: '',
+                  ),
+                onChanged: (_) { if (_error) setState(() => _error = false); },
+                onSubmitted: (_) => _submit(),
+              ),
+              if (_error)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(l('لا توجد شمعة مطابقة بهذا الوقت في النافذة.',
+                    'No candle at that exact time in this window.'),
+                    key: const Key('preview-compare-locator-error'),
+                    style: TextStyle(color: colors.ink),
+                  ),
+                ),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: PreviewAction(
+                  key: const Key('preview-compare-locator-apply'),
+                  label: l('انتقل إلى الوقت المحدد', 'Go to exact time'),
+                  icon: Icons.search,
+                  showLabel: true,
+                  labelLines: 2,
+                  onPressed: _submit,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PreviewRow(
+          key: const Key('preview-compare-locator-earliest'),
+          title: l('أقدم شمعة مثبتة', 'Earliest verified candle'),
+          subtitle: rangeStart,
+          onTap: () => _pick(0),
+        ),
+        PreviewRow(
+          key: const Key('preview-compare-locator-latest'),
+          title: l('أحدث شمعة مثبتة', 'Latest verified candle'),
+          subtitle: rangeEnd,
+          onTap: () => _pick(widget.pairs.length - 1),
+        ),
+      ],
     );
   }
 }

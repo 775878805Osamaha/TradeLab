@@ -9,15 +9,37 @@ import 'preview34_event_axis_pinch.dart';
 
 enum Preview34BinanceTradeKind { range, renko, footprint, volumeCandles }
 
+/// Mounted workspace preferences only. Trade windows, selected addresses and
+/// axis positions are never persisted. Tick counts have no time-frame meaning.
+class Preview34TradeChartPresets {
+  static const _limit = 16;
+  final _ticks = <(Preview34BinanceTradeKind, String, int), int>{};
+
+  int? read(Preview34BinanceTradeKind kind, BinanceTradeRange snapshot) =>
+      _ticks[(kind, snapshot.symbol, snapshot.tickUnits)];
+
+  void commit(
+      Preview34BinanceTradeKind kind, BinanceTradeRange snapshot, int ticks) {
+    final key = (kind, snapshot.symbol, snapshot.tickUnits);
+    _ticks.remove(key);
+    _ticks[key] = ticks;
+    if (_ticks.length > _limit) _ticks.remove(_ticks.keys.first);
+  }
+}
+
 class Preview34BinanceTradeChart extends StatefulWidget {
   const Preview34BinanceTradeChart({
     super.key,
     required this.snapshot,
     required this.kind,
     this.inlineExit,
+    this.savedTicks,
+    this.onTicksCommitted,
   });
   final BinanceTradeRange snapshot;
   final VoidCallback? inlineExit;
+  final int? savedTicks;
+  final ValueChanged<int>? onTicksCommitted;
   final Preview34BinanceTradeKind kind;
 
   @override
@@ -27,10 +49,12 @@ class Preview34BinanceTradeChart extends StatefulWidget {
 class _RangeState extends State<Preview34BinanceTradeChart> {
   static const _chartBudget = 240;
   static const _steps = [12.0, 20.0, 36.0, 55.0];
-  final _input = TextEditingController(text: '100');
+  static const _defaultTicks = 100;
+  final _input = TextEditingController();
   final _scroll = ScrollController();
-  var _zoom = 1, _offset = 0, _ticks = 100;
+  var _zoom = 1, _offset = 0, _ticks = _defaultTicks;
   var _invalid = false, _capacity = false;
+  int? _unavailablePreset;
   bool get _renko => widget.kind == Preview34BinanceTradeKind.renko;
   double _pixels = 0;
   late CausalMarketEventTape<BinanceRangeTrade, BinanceTradeRangeBar> _model;
@@ -43,9 +67,8 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
   void initState() {
     super.initState();
     _model = widget.snapshot.project(1, revealedSourceCount: 0);
-    _project(100);
+    _loadPreset();
     _scroll.addListener(_scrollChanged);
-    _input.text = '$_ticks';
   }
 
   @override
@@ -57,8 +80,21 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
       _inspected = null;
       _bars = const [];
       _model = widget.snapshot.project(1, revealedSourceCount: 0);
-      _project(_ticks);
+      _loadPreset();
     }
+  }
+
+  void _loadPreset() {
+    final saved = widget.savedTicks;
+    _unavailablePreset = null;
+    _ticks = _defaultTicks;
+    if (!_project(saved ?? _defaultTicks) &&
+        saved != null &&
+        saved != _defaultTicks) {
+      _unavailablePreset = saved;
+      _project(_defaultTicks);
+    }
+    _input.text = '$_ticks';
   }
 
   void _scrollChanged() {
@@ -76,7 +112,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
     super.dispose();
   }
 
-  void _project(int n) {
+  bool _project(int n) {
     final snapshot = widget.snapshot;
     try {
       final model = _renko ? snapshot.projectRenko(n) : snapshot.project(n);
@@ -107,6 +143,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
       _capacity = false;
       _ticks = n;
       if (_selected != null) _center(show - first);
+      return true;
     } on RenkoCapacityException {
       _invalid = false;
       _capacity = true;
@@ -114,6 +151,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
       _capacity = false;
       _invalid = true;
     }
+    return false;
   }
 
   void _center(int selectedIndex) {
@@ -165,7 +203,8 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                   key: Key('$prefix-exit'),
                   label: l('عودة للشارت', 'Back to chart'),
                   icon: Icons.arrow_back,
-                  onPressed: widget.inlineExit ?? () => Navigator.pop(context))),
+                  onPressed:
+                      widget.inlineExit ?? () => Navigator.pop(context))),
           Expanded(
               child: Text(
                   _renko
@@ -222,13 +261,21 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                       if (n == null) {
                         _capacity = false;
                         _invalid = true;
-                      } else {
-                        _project(n);
+                      } else if (_project(n)) {
+                        _input.text = '$n';
+                        _unavailablePreset = null;
+                        widget.onTicksCommitted?.call(n);
                       }
                     });
                     FocusScope.of(context).unfocus();
                   }),
             ]),
+            if (_unavailablePreset case final saved?)
+              Text(
+                  l('تعذّر استخدام الإعداد المحفوظ ($saved) في هذه النافذة. جُرّب الإعداد الافتراضي ($_defaultTicks) دون تغيير المحفوظ.',
+                      'Saved size ($saved ticks) is unavailable for this window. Tried the default ($_defaultTicks ticks) without changing your saved setting.'),
+                  key: Key('$prefix-saved-size-unavailable'),
+                  style: TextStyle(color: p.muted, fontSize: 12)),
             if (_invalid)
               Text(
                   _renko

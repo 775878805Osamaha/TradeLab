@@ -9,6 +9,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from copy import deepcopy
+from fractions import Fraction
 import math
 import re
 from collections.abc import Callable, Iterable
@@ -133,6 +134,7 @@ _METHOD_ARITIES = {
     "avg": 0, "sum": 0, "min": 0, "max": 0, "range": 0,
     "concat": 1, "stdev": (0, 1), "variance": (0, 1), "abs": 0, "some": 0, "every": 0,
     "covariance": (1, 2), "mode": 0, "percentile_nearest_rank": 1,
+    "percentile_linear_interpolation": 1, "percentrank": 1, "standardize": 0,
     "binary_search": 1, "binary_search_leftmost": 1, "binary_search_rightmost": 1,
 }
 
@@ -146,9 +148,11 @@ ARRAY_OPTION_SIGNATURES = {
     **{method: (("id", "order", "sort_field"), 1) for method in ARRAY_ORDER_METHODS},
     **{method: (("id", "biased"), 1) for method in ARRAY_DISPERSION_METHODS},
     **{method: (("id", "val"), 2) for method in _ARRAY_SEARCH_METHODS},
-    **{method: (("id",), 1) for method in ("abs", "mode", "some", "every")},
+    **{method: (("id",), 1) for method in ("abs", "mode", "some", "every", "standardize")},
     "covariance": (("id1", "id2", "biased"), 2),
     "percentile_nearest_rank": (("id", "percentage"), 2),
+    "percentile_linear_interpolation": (("id", "percentage"), 2),
+    "percentrank": (("id", "index"), 2),
     "concat": (("id1", "id2"), 2),
 }
 ARRAY_FACTORIES = frozenset({"from", "new_int", "new_float", "new_bool", "new_string"})
@@ -312,6 +316,21 @@ def _array_order_statistic(method: str, receiver: PineArray, percentage: Any = N
         counts = Counter(value for value in receiver._items if value is not None)
         top = max(counts.values(), default=0)
         return min(value for value, count in counts.items() if count == top) if top > 1 else None
+    if method == "percentrank":
+        if not receiver._items:
+            if type(percentage) is not int:
+                raise PineCollectionError("percentrank index must be an int")
+            return None
+        reference = receiver[percentage]
+        if reference is None:
+            return None
+        total = count = 0
+        for value in receiver._items:
+            if value is not None:
+                total += 1
+                count += value <= reference
+        score = Fraction(count * 100, total)
+        return int(score) if receiver.element_type == "int" else float(score)
     if type(percentage) not in (int, float) or not 0 <= percentage <= 100:
         raise PineCollectionError(f"array.{method} requires a percentage in [0, 100]")
     samples = sorted(value for value in receiver._items if value is not None)
@@ -319,8 +338,42 @@ def _array_order_statistic(method: str, receiver: PineArray, percentage: Any = N
         return None
     numerator, denominator = percentage.as_integer_ratio() if type(percentage) is float else (percentage, 1)
     divisor = 100 * denominator
+    if method == "percentile_linear_interpolation":
+        left, rest = divmod((len(samples) - 1) * numerator, divisor)
+        if not rest:
+            return samples[left]
+        result = (Fraction(samples[left]) * (divisor - rest)
+                  + Fraction(samples[left + 1]) * rest) / divisor
+        return int(result) if receiver.element_type == "int" else float(result)
     rank = (len(samples) * numerator + divisor - 1) // divisor
     return samples[max(0, rank - 1)]
+
+
+def _standardized_array(receiver: PineArray) -> PineArray:
+    if receiver.element_type not in ("int", "float"):
+        raise PineCollectionError("array.standardize requires a numeric array")
+    values = receiver._items
+    anchor = next((x for x in values if x is not None), None)
+    delta = [None if x is None else x - anchor for x in values]
+    if any(x is not None and not math.isfinite(x) for x in delta):
+        # Preserve a convex scale when subtracting opposite finite extremes
+        # would overflow before normalization.
+        absolute = max(abs(x) for x in values if x is not None)
+        shift = anchor / absolute
+        delta = [None if x is None else x / absolute - shift for x in values]
+    span = max((abs(x) for x in delta if x is not None), default=0)
+    if not span:
+        return PineArray(receiver.element_type, (None for _ in values))
+    axis = [None if x is None else x / span for x in delta]
+    count = sum(x is not None for x in axis)
+    center = math.fsum(x for x in axis if x is not None) / count
+    spread = math.sqrt(math.fsum((x - center)**2 for x in axis if x is not None) / count)
+    if not spread:
+        return PineArray(receiver.element_type, (None for _ in values))
+    coerce = int if receiver.element_type == "int" else float
+    return PineArray(receiver.element_type,
+                     (None if x is None else coerce((x - center) / spread)
+                      for x in axis))
 
 
 def _search_numeric(method: str, receiver: PineArray, target: Any) -> int:
@@ -380,7 +433,9 @@ def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
         return _search_numeric(method, receiver, args[0])
     if method == "covariance":
         return _covariance(receiver, args[0], args[1] if len(args) == 2 else True)
-    if method in {"mode", "percentile_nearest_rank"}:
+    if method == "standardize":
+        return _standardized_array(receiver)
+    if method in {"mode", "percentile_nearest_rank", "percentile_linear_interpolation", "percentrank"}:
         return _array_order_statistic(method, receiver, *args)
     if method == "abs":
         if receiver.element_type not in {"int", "float"}:

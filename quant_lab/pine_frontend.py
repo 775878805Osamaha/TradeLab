@@ -64,6 +64,7 @@ class Program:
     dynamic_pivot_sites: frozenset[tuple[int, int]] = frozenset()
     dynamic_momentum_sites: frozenset[tuple[int, int]] = frozenset()
     entry_risk_direction: str = "all"
+    entry_risk_max_qty: str | None = None
 
 
 MAX_BYTES = 131072
@@ -110,8 +111,10 @@ MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
 INDICATOR_OPTIONS = {"title": str, "shorttitle": str, "overlay": bool,
                      "max_boxes_count": int, "max_lines_count": int, "max_labels_count": int, "dynamic_requests": bool}
 ENTRY_RISK_DIRECTIVE = "strategy.risk.allow_entry_in"
+ENTRY_QTY_DIRECTIVE = "strategy.risk.max_position_size"
+ENTRY_RISK_DIRECTIVES = frozenset({ENTRY_RISK_DIRECTIVE, ENTRY_QTY_DIRECTIVE})
 ENTRY_RISK_NAMES = {f"strategy.direction.{v}": v for v in ("all", "long", "short")}
-STRATEGY_COMMANDS={"strategy.entry","strategy.order","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all",ENTRY_RISK_DIRECTIVE}
+STRATEGY_COMMANDS={"strategy.entry","strategy.order","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"} | ENTRY_RISK_DIRECTIVES
 _TRADE_ENTRY_GETTERS={"entry_price":"float","size":"float","entry_bar_index":"int",
                       "commission":"float","entry_id":"string","profit":"float","profit_percent":"float"}
 STRATEGY_GETTER_TYPES={
@@ -827,20 +830,39 @@ def compile_pine(source):
 
     # Locate the standalone risk declaration once, independent of execution
     # order. Only literal enum policies are admitted by this emulator profile.
-    risk_rules = [s.expr for s in statements if s.name is None and
-                  s.expr.tag == "call" and s.expr.value == ENTRY_RISK_DIRECTIVE]
-    if len(risk_rules) > 1:
-        raise risk_rules[1].token.error("supply at most one global entry direction rule")
-    admitted_risk = risk_rules[0] if risk_rules else None
+    risk_rules = {}
+    for stmt in statements:
+        expr = stmt.expr
+        if (stmt.name is not None or expr.tag != "call"
+                or expr.value not in ENTRY_RISK_DIRECTIVES):
+            continue
+        if expr.value in risk_rules:
+            raise expr.token.error("supply at most one global entry direction or size rule of each kind")
+        risk_rules[expr.value] = expr
     entry_risk_direction = "all"
-    if admitted_risk is not None:
-        args = admitted_risk.args
-        if len(args) != 1 or (args[0].tag == "kw" and args[0].value != "value"):
-            raise admitted_risk.token.error("entry direction rule requires one named value or positional enum")
+    entry_risk_max_qty = None
+    for name, directive in risk_rules.items():
+        args = directive.args
+        parameter = "value" if name == ENTRY_RISK_DIRECTIVE else "contracts"
+        if len(args) != 1 or (args[0].tag == "kw" and args[0].value != parameter):
+            raise directive.token.error(f"entry risk rule requires one positional or named {parameter}")
         selected = args[0].args[0] if args[0].tag == "kw" else args[0]
-        if selected.tag != "name" or selected.value not in ENTRY_RISK_NAMES:
-            raise selected.token.error("entry direction rule requires strategy.direction.all, .long, or .short")
-        entry_risk_direction = ENTRY_RISK_NAMES[selected.value]
+        if name == ENTRY_RISK_DIRECTIVE:
+            if selected.tag != "name" or selected.value not in ENTRY_RISK_NAMES:
+                raise selected.token.error("entry direction rule requires strategy.direction.all, .long, or .short")
+            entry_risk_direction = ENTRY_RISK_NAMES[selected.value]
+        else:
+            from decimal import Decimal, InvalidOperation
+            raw = selected.value
+            if selected.tag != "number" or len(raw) > 96:
+                raise selected.token.error("entry size limit requires a positive numeric literal")
+            try:
+                cap = Decimal(raw)
+            except InvalidOperation as exc:
+                raise selected.token.error("entry size limit is outside the offline profile") from exc
+            if not cap.is_finite() or cap <= 0 or abs(cap.adjusted()) > 18:
+                raise selected.token.error("entry size limit is outside the offline profile")
+            entry_risk_max_qty = raw
 
     def check(expr, visible, root=False, regular=True, in_function=False, local=False,
               nested_leg=0, requested_expression=False):
@@ -986,8 +1008,8 @@ def compile_pine(source):
             ta = expr.value.startswith("ta.") and expr.value[3:] in (TA_NAMES|TA_EXTENDED_NAMES|TA_STATISTICS_NAMES|SERIES_TA_NAMES|TA_STAGE12_NAMES)
             if (expr.value in STRATEGY_COMMANDS or expr.value in STRATEGY_GETTERS) and not is_strategy:
                 raise expr.token.error("strategy command outside strategy")
-            if expr.value == ENTRY_RISK_DIRECTIVE and expr is not admitted_risk:
-                raise expr.token.error("entry direction rule must be a standalone global declaration")
+            if expr.value in ENTRY_RISK_DIRECTIVES and expr is not risk_rules.get(expr.value):
+                raise expr.token.error("entry risk rule must be a standalone global declaration")
             if expr.value=="alertcondition" and is_strategy:
                 raise expr.token.error("alertcondition only exposed for indicators")
             if expr.value=="plot":
@@ -1029,7 +1051,7 @@ def compile_pine(source):
                 if zone is None or zone.tag != "lit" or type(zone.value) is not str:
                     raise expr.token.error(
                         "calendar access in request expressions requires remote exchange timezone support or a literal timezone")
-            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | CALENDAR_PARTS | {ENTRY_RISK_DIRECTIVE,"alert","alertcondition","time","time_close","timestamp"} and expr.value not in TA_NAMED_SIGNATURES and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
+            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | CALENDAR_PARTS | ENTRY_RISK_DIRECTIVES | {"alert","alertcondition","time","time_close","timestamp"} and expr.value not in TA_NAMED_SIGNATURES and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
                 raise expr.token.error(f"named arguments unsupported for {expr.value}")
             if not root and expr.value in {"indicator","strategy", "plot","plotshape","plotchar","fill"}:
                 raise expr.token.error(f"{expr.value} must be a top-level statement")
@@ -1256,4 +1278,4 @@ def compile_pine(source):
 
         statements=tuple(map(lower_stmt,statements))
         functions=[s for s in statements if s.mode in {"function","method"}]
-    return Program(tuple(statements),options,tuple(types.values()),tuple(functions),version,frozenset(v5_constant_divisions),frozenset(dynamic_pivot_sites),frozenset(dynamic_momentum_sites),entry_risk_direction)
+    return Program(tuple(statements),options,tuple(types.values()),tuple(functions),version,frozenset(v5_constant_divisions),frozenset(dynamic_pivot_sites),frozenset(dynamic_momentum_sites),entry_risk_direction,entry_risk_max_qty)
