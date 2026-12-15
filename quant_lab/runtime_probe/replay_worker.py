@@ -94,11 +94,11 @@ class ReplayProtocol:
             if cancelled is not None and cancelled():
                 raise ReplayCancelled("Replay command cancelled")
             if cmd in self._HISTORY_FIELDS:
+                require(self.generation == 0 and self.session is None,
+                        "history requires a fresh isolated Replay worker")
                 require(self._history_provider is not None, "trusted Android history is not mounted")
-                envelope = {"version": 1, "ok": True, "generation": self.generation,
-                            "cursor": self.session.cursor if self.session else None,
-                            "length": self.session.length if self.session else None,
-                            "running": bool(self.session and self.session.running)}
+                envelope = {"version": 1, "ok": True, "generation": 0,
+                            "cursor": None, "length": None, "running": False}
 
                 def validate_history_response(result):
                     require(len(encode(envelope | result)) <= MAX_MESSAGE,

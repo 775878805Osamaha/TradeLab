@@ -1940,6 +1940,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             scale,
                             plotSize,
                             Theme.of(context).colorScheme.tertiary,
+                            pendingSecond: _pendingSecond,
                             selected: _selectedDrawing,
                             layout: drawingLayout,
                           ),
@@ -3535,12 +3536,13 @@ final class _TrendPainter extends CustomPainter {
     this.scale,
     this.plot,
     this.color, {
+    this.pendingSecond,
     this.selected,
     this.layout,
   });
   final PineWitnessDrawingLayout? layout;
   final List<PineWitnessTrend> lines;
-  final PineWitnessAnchor? pending;
+  final PineWitnessAnchor? pending, pendingSecond;
   final List<int> times;
   final ChartViewport viewport;
   final ChartPriceScale scale;
@@ -3730,7 +3732,19 @@ final class _TrendPainter extends CustomPainter {
     }
     if (pending case final anchor?) {
       final p = PineWitnessTrend.project(anchor, times, viewport, scale, plot);
-      if (p != null) canvas.drawCircle(p, 3, ink);
+      if (p != null) {
+        final draft = Paint()..color = color;
+        canvas.drawCircle(p, 3, draft);
+        if (pendingSecond case final second?) {
+          final q = PineWitnessTrend.project(second, times, viewport, scale, plot);
+          if (q != null) {
+            canvas.drawLine(p, q, Paint()
+              ..color = color.withAlpha(150)
+              ..strokeWidth = 1.5);
+            canvas.drawCircle(q, 3, draft);
+          }
+        }
+      }
     }
     canvas.restore();
   }
@@ -3739,6 +3753,7 @@ final class _TrendPainter extends CustomPainter {
   bool shouldRepaint(covariant _TrendPainter old) =>
       !identical(lines, old.lines) ||
       pending != old.pending ||
+      pendingSecond != old.pendingSecond ||
       selected != old.selected ||
       !identical(times, old.times) ||
       viewport != old.viewport ||

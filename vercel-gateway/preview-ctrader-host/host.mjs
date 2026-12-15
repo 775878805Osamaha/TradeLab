@@ -14,7 +14,7 @@ const headers = Object.freeze({
   'X-Frame-Options': 'DENY',
   'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
 });
-const frames = Object.freeze({M1:1,M2:2,M3:3,M5:5,M15:7,M30:8,H1:9,H4:10});
+const frames = Object.freeze({M1:1,M2:2,M3:3,M4:4,M5:5,M10:6,M15:7,M30:8,H1:9,H4:10,H12:11});
 const maxMs = 2147483646000;
 const enabledRoutes = new Set(['/v1/accounts','/v1/symbols','/v1/candles']);
 class HttpError extends Error {

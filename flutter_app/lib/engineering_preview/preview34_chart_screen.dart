@@ -278,13 +278,20 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     if (token != null && !token.isCompleted) token.complete();
   }
 
+  Map<String, int> _intervalsFor(TradeSymbol symbol) =>
+      symbol.source == TradeSource.ctrader
+          ? Preview34CTrader.fixedFrames
+          : preview34Timeframes;
+
   Future<void> _selectSymbol(TradeSymbol symbol) => _market(symbol);
 
   Future<void> _market([TradeSymbol? requested]) async {
     final stamp = ++_context;
     _api.cancel();
     final symbol = requested ?? _symbol;
-    final interval = _interval;
+    final interval = _intervalsFor(symbol).containsKey(_interval)
+        ? _interval
+        : '5m';
     // All callers, including tab reactivation and returning from synthetic
     // Replay, go through this source decision before metrics or any loader.
     final canLoadBinanceHistory = symbol.source == TradeSource.binance;
@@ -298,6 +305,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     setState(() {
       _invalidate();
       _symbol = symbol;
+      _interval = interval;
       _fixture = null;
       _loading = canLoad;
       _historyRequest = null;
@@ -409,7 +417,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       final window = prependPreview34History(
         current: previous.candles,
         older: page.candles,
-        durationMs: preview34Timeframes[interval]! * 60000,
+        durationMs: _intervalsFor(symbol)[interval]! * 60000,
         allowClosedSessionGaps: broker != null,
       );
       setState(() {
@@ -1413,6 +1421,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   }
 
   Future<void> _timeframe() async {
+    final symbol = _symbol;
+    final intervals = _intervalsFor(symbol);
     final result = await showPreviewPanel<String>(
       context,
       previewLabel(context, 'الإطار الزمني', 'Time interval'),
@@ -1433,11 +1443,12 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (title, suffix) in groups)
+                if (intervals.keys.any((frame) => frame.endsWith(suffix)))
                 _ChartChoiceGroup(
                   title: title,
                   compact: true,
                   options: [
-                    for (final interval in preview34Timeframes.keys)
+                    for (final interval in intervals.keys)
                       if (interval.endsWith(suffix))
                         _ChartChoice(
                           key: Key('preview34-interval-option-$interval'),
@@ -1453,8 +1464,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         },
       ),
     );
-    if (!mounted || !widget.active || result == null || result == _interval)
+    if (!mounted || !widget.active || result == null ||
+        _symbol.source != symbol.source || !intervals.containsKey(result) ||
+        result == _interval) {
       return;
+    }
     _interval = result;
     await _selectSymbol(_symbol);
   }

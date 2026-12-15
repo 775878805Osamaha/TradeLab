@@ -259,29 +259,39 @@ final class Preview34CTrader extends ChangeNotifier {
       _token != null &&
       (_leaseUntil?.isAfter(_clock()) ?? false);
 
-  static const _fixedFrames = {
+  // The Preview needs exact close timestamps. Keep calendar bars off this
+  // list until authoritative broker session boundaries are available.
+  static const fixedFrames = {
     '1m': 1,
+    '2m': 2,
     '3m': 3,
+    '4m': 4,
     '5m': 5,
+    '10m': 10,
     '15m': 15,
     '30m': 30,
     '1h': 60,
     '4h': 240,
+    '12h': 720,
   };
 
   static const _ownerPeriods = {
     '1m': 'M1',
+    '2m': 'M2',
     '3m': 'M3',
+    '4m': 'M4',
     '5m': 'M5',
+    '10m': 'M10',
     '15m': 'M15',
     '30m': 'M30',
     '1h': 'H1',
     '4h': 'H4',
+    '12h': 'H12',
   };
 
   bool supports(TradeSymbol symbol, String interval) =>
       symbol.source == TradeSource.ctrader &&
-      _fixedFrames.containsKey(interval);
+      fixedFrames.containsKey(interval);
 
   bool _current(int stamp) => !_closed && stamp == _generation;
 
@@ -816,7 +826,7 @@ final class Preview34CTrader extends ChangeNotifier {
     final stamp = _generation;
     final account = _accounts[_selected!];
     final now = _clock().toUtc();
-    final minutes = _fixedFrames[interval]!;
+    final minutes = fixedFrames[interval]!;
     final width = minutes * 60000;
     final nowMs = now.millisecondsSinceEpoch;
     if (beforeUtcMs != null &&
@@ -888,7 +898,10 @@ final class Preview34CTrader extends ChangeNotifier {
     }
     final latest = (upperClose ~/ width - 1) * width;
     if (latest < width) return const [];
-    final from = max(width, latest - max(14 * 86400000, 512 * width));
+    final lookback = min(
+        const Duration(days: 89).inMilliseconds,
+        max(const Duration(days: 14).inMilliseconds, 512 * width));
+    final from = max(width, latest - lookback);
     final endpoint = _route(_ownerHistoryRoute).replace(queryParameters: {
       'symbol': '${capability.symbol}',
       'period': _ownerPeriods[interval]!,

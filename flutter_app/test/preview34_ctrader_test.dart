@@ -157,8 +157,25 @@ void main() {
         }
         expect(request.url.path, '/v1/candles');
         expect(request.url.queryParameters['symbolId'], '42');
-        expect(request.url.queryParameters['period'], 'M5');
         final parameters = request.url.queryParameters;
+        final more = const {'M2': 2, 'M4': 4, 'M10': 10, 'H12': 720};
+        final minutes = more[parameters['period']];
+        if (minutes != null) {
+          final width = minutes * 60000;
+          final before = _now.millisecondsSinceEpoch ~/ width * width;
+          final earlier = parameters['page'] == 'older';
+          final open = before - (earlier ? 2 : 1) * width;
+          expect(parameters['count'], earlier ? '128' : '900');
+          expect(parameters['to'], earlier ? '${before - width - 1}' : '${_now.millisecondsSinceEpoch}');
+          return _json({
+            'accountId': '7', 'source': 'ctrader', 'symbolId': '42',
+            'period': parameters['period'], 'hasMore': false,
+            if (earlier) 'queryMode': 'count_back',
+            'candles': [{'timestamp': open, 'open': 2, 'high': 3,
+              'low': 1, 'close': 2, 'volume': 1}],
+          });
+        }
+        expect(parameters['period'], 'M5');
         pageQuery.add(parameters);
         final older = parameters['count'] == '128';
         final anchor = _now.millisecondsSinceEpoch - 300000;
@@ -239,6 +256,17 @@ void main() {
       c.load(_gold, '5m', beforeUtcMs: anchor + 1), throwsFormatException,
     );
     expect(pageQuery, hasLength(2));
+    for (final (interval, minutes) in [
+      ('2m', 2), ('4m', 4), ('10m', 10), ('12h', 720),
+    ]) {
+      expect(c.supports(_gold, interval), isTrue, reason: interval);
+      expect(c.supports(_btc, interval), isFalse);
+      final current = await c.load(_gold, interval);
+      final first = current.candles.single.openUtcMs;
+      final older = await c.load(_gold, interval, beforeUtcMs: first);
+      expect(current.timeframe, '$minutes');
+      expect(older.candles.single.closeUtcMs, first);
+    }
 
     final deferredPage = Completer<http.Response>();
     olderPending = deferredPage;
@@ -438,6 +466,14 @@ void main() {
     expect(chart.fullWitnessLabel, contains('CTRADER:XAUUSD'));
     expect(chart.historicalCandles.single.candle.close, 2203);
     expect(requestedBinance, ['BTCUSDT']);
+    await tester.tap(find.byKey(const Key('preview34-interval')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-interval-option-10m')), findsOneWidget);
+    expect(find.byKey(const Key('preview34-interval-option-12h')), findsOneWidget);
+    expect(find.byKey(const Key('preview34-interval-option-2h')), findsNothing);
+    expect(find.byKey(const Key('preview34-interval-option-1D')), findsNothing);
+    await tester.tap(find.byKey(const Key('preview34-interval-option-5m')));
+    await tester.pumpAndSettle();
     final latestRow = chart.historicalCandles.single;
     await tester.runAsync(() async {
       chart.onRequestOlderHistory!();

@@ -142,6 +142,13 @@ test('end to end: pinned app link and audience, exact fields, one oauth use, onl
   assert.equal(page.code,200);
   assert.equal(JSON.parse(page.body).accountId,'7');
   assert.equal(page.headers['x-tradelab-session'],undefined);
+  for (const [period, code] of [['M2',2],['M4',4],['M10',6],['H12',11]]) {
+    const r=await request(handler,`/v1/candles?accountId=7&symbolId=4&period=${period}&from=0&to=120000&count=4`,auth);
+    assert.equal(r.code,200,period);
+    assert.equal(JSON.parse(r.body).period,period);
+    assert.equal(calls.findLast(call=>call[0]==='candles')[3],code);
+  }
+
   const candlePath='/v1/candles?accountId=7&symbolId=4&period=M1&from=0&to=119999&count=128';
   const older=await request(handler,candlePath+'&page=older',auth);
   assert.equal(older.code,200);

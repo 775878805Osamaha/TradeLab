@@ -4,6 +4,8 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 from runtime_probe.replay_worker import ReplayProtocol
 
@@ -27,6 +29,23 @@ def req(command, generation=1, **kwargs):
 
 
 class ReplayWorkerTests(unittest.TestCase):
+    def test_authenticated_history_requires_an_isolated_worker(self):
+        execute = Mock(return_value={"receipt": {}})
+        provider = SimpleNamespace(execute=execute)
+        used = ReplayProtocol(history_provider=provider)
+        self.assertTrue(used.handle(open_req())["ok"])
+        query = req("deep_backtest_run", scope={}, source=SCRIPT, inputs={})
+        rejected = used.handle(query)
+        self.assertFalse(rejected["ok"])
+        self.assertNotIn("receipt", rejected)
+        execute.assert_not_called()
+        fresh = ReplayProtocol(history_provider=provider)
+        self.assertEqual(fresh.handle(query | {"generation": 0}),
+                         {"version": 1, "ok": True, "generation": 0,
+                          "cursor": None, "length": None, "running": False,
+                          "receipt": {}})
+        execute.assert_called_once()
+
     def test_actual_process_maintains_state_until_reset(self):
         q = Path(__file__).resolve().parents[1]
         with subprocess.Popen([sys.executable, "-m", "runtime_probe.replay_worker"],

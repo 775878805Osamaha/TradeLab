@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
@@ -251,10 +253,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(line(0), same(retainedFirst));
     expect(line(1), same(newRay), reason: 'one undo restores the whole batch');
+    Future<int> drawingPixels() async => (await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      (painter() as CustomPainter).paint(canvas, size);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(size.width.ceil(), size.height.ceil());
+      try {
+        final bytes = (await image.toByteData())!;
+        var count = 0;
+        for (var i = 3; i < bytes.lengthInBytes; i += 4) {
+          if (bytes.getUint8(i) != 0) count++;
+        }
+        return count;
+      } finally {
+        image.dispose();
+        picture.dispose();
+      }
+    }))!;
     await place('Parallel channel', const Offset(110, 105));
+    final firstAnchorPixels = await drawingPixels();
     await tap(const Offset(180, 120));
+    expect(await drawingPixels(), greaterThan(firstAnchorPixels + 30),
+        reason: 'the second provisional anchor paints its channel baseline');
     await tester.tap(undo);
     await tester.pumpAndSettle();
+    expect(await drawingPixels(), firstAnchorPixels);
     await tap(const Offset(220, 125));
     await tap(const Offset(260, 205));
     final channelLines = painter().lines as List<PineWitnessTrend>;
