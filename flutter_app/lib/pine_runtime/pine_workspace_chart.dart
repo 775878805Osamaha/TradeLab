@@ -321,6 +321,7 @@ final class PineWorkspaceChart extends StatefulWidget {
               onRequestOlderHistory: onRequestOlderHistory,
               onCancelOlderHistory: onCancelOlderHistory,
               candles: candles,
+              revealedMarketCandles: enhanced ? prefix : const [],
               displayScaleCandles: synthetic ? displayCandles : null,
               drawingWitness: drawingWitness,
               regressionWitness:

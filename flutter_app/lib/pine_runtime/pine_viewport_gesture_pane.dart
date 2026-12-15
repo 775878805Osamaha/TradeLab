@@ -16,9 +16,11 @@ import '../engineering_preview/preview34_ui.dart';
 import '../chart/chart_viewport.dart';
 import '../data/tradelab_data.dart';
 import 'pine_viewport_witness_chrome.dart';
+import 'pine_chart_adapter.dart' show PineChartCandle;
 
 part 'pine_drawing_shelf.dart';
 part 'pine_drawing_rail_favorites.dart';
+part 'pine_visible_candle_inspector.dart';
 part 'pine_viewport_bookmark.dart';
 part 'pine_drawing_appearance.dart';
 part 'pine_drawing_objects.dart';
@@ -102,6 +104,7 @@ final class PineViewportGesturePane extends StatefulWidget {
     this.onRequestOlderHistory,
     this.onCancelOlderHistory,
     this.inspectionHeader,
+    this.revealedMarketCandles = const [],
   });
 
   final List<TradeCandle> candles;
@@ -113,6 +116,7 @@ final class PineViewportGesturePane extends StatefulWidget {
   /// Optional readout of an index already admitted by the pane. A missing
   /// inspection denotes the latest revealed candle, not a new market lookup.
   final Widget Function(BuildContext, int?)? inspectionHeader;
+  final List<PineChartCandle> revealedMarketCandles;
   final bool drawingWitness;
   final bool regressionWitness;
   final bool anchoredVwapWitness;
@@ -1418,6 +1422,22 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         index != null && price.isFinite ? (index: index, price: price) : null;
   }
 
+  Future<void> _openVisibleCandleInspector() async {
+    final plot = _previewGestureGeometry;
+    if (!mounted || !_tickerVisible || !_appInteractive || plot == null) return;
+    final snapshot = PineVisibleCandleSnapshot.capture(
+      revealed: widget.revealedMarketCandles, market: widget.candles,
+      opens: _axisTimes, viewport: _viewport, width: plot.width,
+      inspected: _inspection.value?.index,
+    );
+    if (snapshot == null) return;
+    _stopFling();
+    await showPreviewPanel<void>(
+      context, previewLabel(context, 'فحص الشموع الظاهرة', 'Inspect visible candles'),
+      _PineVisibleCandleInspector(snapshot, widget.seriesIdentity is String ? widget.seriesIdentity as String : null), fitContent: true,
+    );
+  }
+
   void _armDrawing(PineWitnessDrawingKind kind) {
     _openPin = null;
     _endGesture();
@@ -2424,6 +2444,12 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       previewLabel(context, 'أدوات الرسم', 'Drawing tools'),
       Builder(
         builder: (panel) => Column(children: [
+          if (widget.revealedMarketCandles.isNotEmpty && _previewGestureGeometry != null)
+            PreviewRow(
+              key: const Key('preview34-inspect-visible-candles'),
+              title: previewLabel(panel, 'فحص الشموع الظاهرة', 'Inspect visible candles'),
+              onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.inspectCandles),
+            ),
           if (_canShowMobileDrawingRail && allowMobileRail)
             PreviewRow(
               key: const Key('drawing-toggle-mobile-rail'),
@@ -2580,6 +2606,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         widget.seriesIdentity != series ||
         !widget.drawingWitness ||
         widget.witnessStyle?.editDrawings != true) return;
+    if (choice == _PreviewDrawingCommand.inspectCandles) {
+      await _openVisibleCandleInspector();
+      return;
+    }
     if (choice == _PreviewDrawingCommand.railSettings) {
       if (widget.drawingShelfScope == drawingScope) await _editRailFavorites();
       return;
@@ -4667,7 +4697,7 @@ typedef PineWitnessAnchor = ({int openUtcMs, double price});
 
 enum _PreviewScaleAction { auto, regular, log, invert }
 
-enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear, save, restore, objects, rail, railSettings }
+enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear, save, restore, objects, rail, railSettings, inspectCandles }
 
 enum PineWitnessDrawingKind {
   trend,
