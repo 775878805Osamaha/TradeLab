@@ -114,3 +114,44 @@ test('cancel during the post-broker lease check preserves the checkpoint for an 
    assert.deepEqual(db.rows(scope,{from:60000,to:120000}).map(r=>r[0]),[60000,120000]);
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('durable journal accepts only exact closed candle and intra-page gap witnesses',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'tl-phase3-canonical-')),db=openHistoryJournal(join(dir,'test.db'));
+ try{
+   db.start(scope,60000,240000);
+   const exact={...page([60000,180000]),uncertainGaps:[{after:60000,before:180000}]};
+   for(const [bad,reason] of [
+     [{...exact,uncertainGaps:[]},/invalid_gaps/],
+     [{...exact,uncertainGaps:[{after:60000,before:240000}]},/invalid_gaps/],
+     [{...exact,uncertainGaps:[{...exact.uncertainGaps[0],extraneous:true}]},/invalid_gaps/],
+     [{...exact,nextTo:120000},/invalid_terminal_cursor/],
+     [{...page([120001])},/invalid_candle/],
+     [{...page([120000]),candles:[{...row(120000),volume:0.25}]},/invalid_candle/],
+     [{...page([]),status:'calendar_confirmation_required',nextTo:240000},/invalid_calendar_cursor/],
+   ]){
+     assert.throws(()=>db.commit(scope,240000,bad),reason);
+     assert.equal(db.status(scope).cursor,240000);
+     assert.deepEqual(db.rows(scope,{from:60000,to:240000}),[]);
+   }
+   const accepted=db.commit(scope,240000,exact);
+   assert.equal(accepted.cursor,null);
+   assert.deepEqual(db.gaps(scope,{from:60000,to:240000}),[{lo:60000,hi:180000,reason:'unclassified'}]);
+   assert.deepEqual(db.rows(scope,{from:60000,to:240000}).map(r=>r[0]),[60000,180000]);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('missing broker calendar retains its exact cursor without closed rows',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'tl-phase3-calendar-')),db=openHistoryJournal(join(dir,'test.db'));
+ const monthly={...scope,period:'MN1'};
+ try{
+   db.start(monthly,60000,240000);
+   const waiting={...page([]),status:'calendar_confirmation_required',nextTo:240000};
+   assert.throws(()=>db.commit(monthly,240000,{...waiting,nextTo:239999}),/invalid_calendar_cursor/);
+   assert.equal(db.status(monthly).cursor,240000);
+   const deferred=db.commit(monthly,240000,waiting);
+   assert.equal(deferred.cursor,240000);
+   assert.equal(deferred.status,'calendar_confirmation_required');
+   assert.equal(db.status(monthly).status,'retry_deferred');
+   assert.deepEqual(db.rows(monthly,{from:60000,to:240000}),[]);
+ }finally{db.close();rmSync(dir,{recursive:true,force:true});}
+});

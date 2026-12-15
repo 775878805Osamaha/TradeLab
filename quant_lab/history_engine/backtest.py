@@ -6,9 +6,10 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, fields, is_dataclass
 from decimal import Decimal
 from hashlib import sha256
+from functools import lru_cache
 from itertools import chain, islice
 import json
-from operator import index
+from operator import attrgetter, index
 import re
 
 from pine_runtime import Bar, PineRuntime, number, valid_bar
@@ -166,8 +167,7 @@ class BacktestReceipt:
 
 
 def _digest(digest, value):
-    digest.update(json.dumps(value, ensure_ascii=True, allow_nan=False,
-                             sort_keys=True, default=_encode).encode("ascii"))
+    digest.update(_RECEIPT_ENCODER.encode(value).encode("ascii"))
     digest.update(b"\n")
 
 
@@ -185,13 +185,27 @@ def _digest_market_row(digest, row):
         _digest(digest, row)
 
 
+@lru_cache(maxsize=32)
+def _receipt_field_access(record_type):
+    # Store class metadata only: never trade values, strategy code or rows.
+    names = tuple(field.name for field in fields(record_type))
+    return record_type.__name__, names, attrgetter(*names) if names else None
+
+
 def _encode(value):
     if isinstance(value, Decimal):
         return {"decimal": str(value)}
     if is_dataclass(value) and not isinstance(value, type):
-        return {"type": type(value).__name__,
-                "fields": {f.name: getattr(value, f.name) for f in fields(value)}}
+        name, names, read = _receipt_field_access(type(value))
+        values = () if read is None else read(value)
+        if len(names) == 1:
+            values = (values,)
+        return {"type": name, "fields": dict(zip(names, values))}
     raise TypeError(f"unsupported backtest receipt type: {type(value).__name__}")
+
+
+_RECEIPT_ENCODER = json.JSONEncoder(ensure_ascii=True, allow_nan=False,
+                                    sort_keys=True, default=_encode)
 
 
 def _price(value):

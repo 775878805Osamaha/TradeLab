@@ -614,6 +614,20 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     return shift;
   }
 
+  void _returnToLatestRevealed() {
+    final cancel = _olderRequestInSight ? widget.onCancelOlderHistory : null;
+    setState(() {
+      _interruptInput(notify: false);
+      _olderRequestInSight = _olderRequestedDuringContact = false;
+      _viewport = ChartViewport(
+        barWidth: _viewport.barWidth,
+        rightMarginBars: _viewport.rightMarginBars,
+      );
+      _inspection.value = null;
+    });
+    cancel?.call();
+  }
+
   void _resetFromUser() {
     final cancel = _olderRequestInSight ? widget.onCancelOlderHistory : null;
     setState(_reset);
@@ -1855,6 +1869,29 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                               target, plotSize, count, scale, change),
                         ),
                       ),
+                  if (_retainLeadingHistory &&
+                      !_drawing &&
+                      plotSize.width >= 120 &&
+                      plotSize.height >= 105 &&
+                      _viewport.scrollBars >
+                          math.max(2, plotSize.width / (3 * _viewport.barWidth)))
+                    Positioned(
+                      left: plotSize.width - 52,
+                      top: plotSize.height - 52,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainer,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: PreviewAction(
+                          key: const ValueKey('preview-chart-latest-revealed'),
+                          label: previewLabel(context, 'العودة إلى أحدث شمعة ظاهرة',
+                              'Return to latest revealed candle'),
+                          icon: Icons.skip_next,
+                          onPressed: _returnToLatestRevealed,
+                        ),
+                      ),
+                    ),
                   // Inspecting a point must not rebuild widgets or lay out every
                   // ruler label on each pointer sample. Only this overlay repaints.
                   Positioned.fill(

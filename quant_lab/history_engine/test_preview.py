@@ -2,6 +2,8 @@
 from contextlib import contextmanager
 from copy import deepcopy
 from decimal import Decimal
+from dataclasses import fields, is_dataclass
+import json
 from hashlib import sha256
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -9,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from history_engine.backtest import (BacktestCancelled, BacktestError, BacktestScope, MAX_EQUITY_SAMPLES,
-                                     _HistoricalLedger, _digest, run_backtest)
+                                     _HistoricalLedger, _digest, bounded_history_pages, run_backtest)
 from pine_strategy import Fill
 from history_engine.preview import PreviewHistory
 from runtime_probe.contract import MAX_ROWS, to_wire
@@ -95,6 +97,28 @@ class TestDeepBacktestProtocol(unittest.TestCase):
         normalized[1] = (*normalized[1][:-1], "0")
         self.assertNotEqual(candidate.market_sha256,
                             run_backtest(SOURCE, scope, (normalized,)).market_sha256)
+
+    def test_strategy_receipt_hash_matches_legacy_encoder_with_real_trades(self):
+        def legacy_encode(value):
+            if isinstance(value, Decimal):
+                return {"decimal": str(value)}
+            if is_dataclass(value) and not isinstance(value, type):
+                return {"type": type(value).__name__,
+                        "fields": {f.name: getattr(value, f.name) for f in fields(value)}}
+            raise TypeError(type(value))
+
+        def legacy_digest(digest, value):
+            digest.update(json.dumps(value, ensure_ascii=True, allow_nan=False,
+                                     sort_keys=True, default=legacy_encode).encode("ascii"))
+            digest.update(b"\n")
+
+        scope = BacktestScope("binance", "BTCUSDT", FRAME, 0, 620 * FRAME, 620 * FRAME, MAX_ROWS)
+        with patch("history_engine.backtest._digest", side_effect=legacy_digest):
+            baseline = run_backtest(SOURCE, scope, (candles(620),))
+        actual = run_backtest(SOURCE, scope, bounded_history_pages(iter(candles(620)), 256))
+        self.assertGreater(actual.fills, 0)
+        self.assertGreater(actual.closed_trades, 0)
+        self.assertEqual(actual, baseline)
 
     def test_progress_is_nondecreasing_nonterminal_and_final_pin_can_still_fail(self):
         report = []

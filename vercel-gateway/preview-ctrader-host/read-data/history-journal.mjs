@@ -101,9 +101,14 @@ export function openHistoryJournal(path,{now=Date.now,requireLease=false}={}){
         'range_has_no_closed_bars','calendar_confirmation_required'].includes(page.status))reject('invalid_page_status');
     if(page.status==='continue'&&(!ts(page.nextTo)||page.nextTo>=cursor||page.candles.length<1))
       reject('cursor_not_advancing');
+    const step=(gapsStep[scope.period]??0)*minute;
+    if(page.status==='calendar_confirmation_required'){
+      if(step||page.nextTo!==cursor)reject('invalid_calendar_cursor');
+    }else if(page.status!=='continue'&&page.nextTo!==null)reject('invalid_terminal_cursor');
     if(page.status!=='continue'&&page.candles.length&&page.status!=='range_lower_edge_reached')
       reject('invalid_empty_status');
-    if(!Array.isArray(page.uncertainGaps)||page.uncertainGaps.length>127)reject('invalid_gaps');
+    if(!Array.isArray(page.uncertainGaps)||page.uncertainGaps.length>127||
+       (!page.candles.length&&page.uncertainGaps.length))reject('invalid_gaps');
     db.exec('BEGIN IMMEDIATE');
     try{
       if(requireLease||lease!==undefined) {
@@ -125,14 +130,23 @@ export function openHistoryJournal(path,{now=Date.now,requireLease=false}={}){
       dropRetry.run(k,r.end);
       if(page.status==='continue'&&page.nextTo<r.start)reject('cursor_outside_range');
       let previous=0;
+      const gaps=[];
       const rows=page.candles.map(b=>{
-        if(!ts(b.timestamp)||b.timestamp<r.start||b.timestamp>cursor||b.timestamp<=previous||
-           ![b.open,b.high,b.low,b.close,b.volume].every(Number.isFinite)||b.low<=0||
+        if(!ts(b?.timestamp)||b.timestamp%minute!==0||b.timestamp<r.start||
+           b.timestamp>cursor||b.timestamp<=previous||!Number.isSafeInteger(b.volume)||
+           ![b.open,b.high,b.low,b.close].every(Number.isFinite)||b.low<=0||
            b.high<Math.max(b.open,b.close)||b.low>Math.min(b.open,b.close)||b.volume<0)
           reject('invalid_candle');
+        if(previous&&step&&b.timestamp-previous>step){
+          const witness=page.uncertainGaps[gaps.length];
+          if(witness?.after!==previous||witness.before!==b.timestamp||
+             Object.keys(witness).length!==2)reject('invalid_gaps');
+          gaps.push({after:previous,before:b.timestamp});
+        }
         previous=b.timestamp;
         return [b.timestamp,b.open,b.high,b.low,b.close,b.volume];
       });
+      if(gaps.length!==page.uncertainGaps.length)reject('invalid_gaps');
       if(page.status==='continue'&&page.nextTo!==rows[0][0]-1)reject('cursor_not_page_edge');
       for(const row of rows){
         const payload=JSON.stringify(row),existing=old.get(k,row[0]);
@@ -143,13 +157,12 @@ export function openHistoryJournal(path,{now=Date.now,requireLease=false}={}){
           const after=nextBar.get(k,timestamp)?.t;
           cleanGap.run(k,timestamp,timestamp);
           write.run(k,timestamp,payload);
-          const step=(gapsStep[scope.period]??0)*minute;
           if(step&&prior!=null&&timestamp-prior>step)putGap.run(k,prior,timestamp);
           if(step&&after!=null&&after-timestamp>step)putGap.run(k,timestamp,after);
         }
       }
       // Hash each accepted canonical payload and the source-derived gap observations.
-      const digest=hash(JSON.stringify([r.last_hash,cursor,page.nextTo,page.status,rows,page.uncertainGaps]));
+      const digest=hash(JSON.stringify([r.last_hash,cursor,page.nextTo,page.status,rows,gaps]));
       const next=page.status==='continue'?page.nextTo:null;
       receipt.run(k,cursor,next,digest,page.status,rows.length);
       db.prepare('UPDATE work_windows SET cursor=?,status=?,last_hash=? WHERE k=? AND end=?')

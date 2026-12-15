@@ -53,6 +53,35 @@ void main() {
     await tester.pump(const Duration(milliseconds: 320));
   }
 
+  testWidgets('latest revealed action keeps price and time zoom',
+      (tester) async {
+    await mount(tester);
+    const actionKey = ValueKey('preview-chart-latest-revealed');
+    Future<void> scroll(Offset position, Offset delta) async {
+      tester.binding.handlePointerEvent(PointerScrollEvent(
+        position: position, scrollDelta: delta, kind: PointerDeviceKind.mouse,
+      ));
+      await tester.pump();
+    }
+    await scroll(const Offset(160, 140), const Offset(0, -45));
+    await scroll(const Offset(472, 140), const Offset(0, 35));
+    final width = view.barWidth;
+    final margin = view.rightMarginBars;
+    final manual = domain(price);
+    final latest = find.byKey(actionKey);
+    expect(latest, findsOneWidget);
+    expect(tester.getSize(latest).shortestSide, greaterThanOrEqualTo(44));
+    await tester.tap(latest);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(view.scrollBars, 0);
+    expect(view.barWidth, width);
+    expect(view.rightMarginBars, margin);
+    expect(domain(price), manual);
+    expect(latest, findsNothing);
+    expect(view.chartX(index: candles.length - 1,
+        candleCount: candles.length, plotWidth: 436), inInclusiveRange(0, 436));
+  });
+
   testWidgets('compact controls and ruler resizing preserve a manual view',
       (tester) async {
     await mount(tester, 'en', const PineViewportWitnessStyle(
