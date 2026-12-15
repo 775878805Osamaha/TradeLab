@@ -74,6 +74,26 @@ class DeepReplayStoreTest(TestCase):
             older = timeline.seek(through, before_open_ms=recovered.next_before_open_ms)
             self.assertEqual(older.last_confirmed_close_ms, recovered.rows[0].open_ms)
 
+    def test_malformed_first_stream_row_does_not_pull_rest_of_replay_page(self):
+        reads, closed = [], []
+        def stream():
+            try:
+                for i in range(128):
+                    start = _START + i * _STEP
+                    reads.append(i)
+                    yield Candle(start, start + _STEP, "1",
+                                 "0.5" if i == 0 else "2", "1", "1", "1")
+            finally:
+                closed.append(True)
+        store = SimpleNamespace(read_page=lambda *a, **k: SimpleNamespace(
+            rows=stream(), has_more=False, next_before_open_ms=None))
+        timeline = DeepReplayTimeline(store, SeriesKey("binance", "BTCUSDT", _STEP),
+                                      covered_through_ms=_START + 128 * _STEP)
+        with self.assertRaisesRegex(DeepReplayError, "invalid Replay series candle"):
+            timeline.seek(_START + 128 * _STEP)
+        self.assertEqual(len(reads), 1)
+        self.assertEqual(closed, [True])
+
     def test_rejecting_oversized_streamed_page_closes_iterator(self):
         closed = []
         reads = []

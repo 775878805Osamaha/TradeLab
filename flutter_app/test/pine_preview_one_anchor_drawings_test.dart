@@ -222,6 +222,29 @@ void main() {
     expect(newRay.first.price, lessThan(ray.first.price));
     expect(newRay.first.openUtcMs, greaterThan(ray.first.openUtcMs));
     expect(newRay.first, newRay.last);
+    Future<void> clearDrawings() async {
+      await tester.tap(find.byTooltip('Drawing tools'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear all drawings'));
+      await tester.pumpAndSettle();
+    }
+
+    final retainedFirst = line(0);
+    await clearDrawings();
+    expect(find.text('Clear 2 drawings'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(line(0), same(retainedFirst));
+    expect(line(1), same(newRay));
+    await clearDrawings();
+    await tester.tap(find.text('Clear 2 drawings'));
+    await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((w) => w is CustomPaint &&
+        w.painter.runtimeType.toString() == '_TrendPainter'), findsNothing);
+    await tester.tap(undo);
+    await tester.pumpAndSettle();
+    expect(line(0), same(retainedFirst));
+    expect(line(1), same(newRay), reason: 'one undo restores the whole batch');
     expect(tester.takeException(), isNull);
   });
 }

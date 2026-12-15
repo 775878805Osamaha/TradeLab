@@ -72,3 +72,37 @@ test('production history refuses Vercel scratch and unmounted or volatile paths'
  assert.throws(()=>validateMountedVolume('/mnt/history',durable.replace('rw,noatime','ro,noatime')),/persistent_mount/);
  assert.throws(()=>openVerifiedHistoryVolume('/mnt/history',{env:{VERCEL:'1'},expectedMarker:'a'.repeat(30)}),/persistent_mount/);
 });
+
+test('first quote is not published when the broker rejects the subscription after a pre-ack quote',async()=>{
+ const {createDemoMarketReader}=await import('./read-market.mjs');
+ const stamp=900000;
+ const market=createDemoMarketReader({vault:{use:(_lease,fn)=>fn({access:'fixture',accountId:'7'})},
+   now:()=>stamp,demoChannel:{symbolDetails:async()=>({symbolId:'10',digits:4}),
+     async subscribe(_a,_b,_c,receive){
+       receive({ctidTraderAccountId:7,symbolId:10,timestamp:stamp,bid:123450,ask:123470});
+       throw Error('subscription_rejected');
+     }}});
+ await assert.rejects(market.firstFreshQuote('fixture',10),/spot_subscription_failed/);
+});
+
+test('first quote after a slow subscribe acknowledgment must still have both fresh sides',async()=>{
+ const {createDemoMarketReader}=await import('./read-market.mjs');
+ let stamp=900000,detached=0,acknowledge,deliver,started;
+ const preAck=new Promise(r=>{started=r;});
+ const market=createDemoMarketReader({vault:{use:(_lease,fn)=>fn({access:'fixture',accountId:'7'})},
+   now:()=>stamp,demoChannel:{symbolDetails:async()=>({symbolId:'10',digits:4}),
+     subscribe(_a,_b,_c,receive){
+       deliver=p=>receive({ctidTraderAccountId:7,symbolId:10,...p});
+       deliver({timestamp:stamp-1900,bid:123450});
+       deliver({timestamp:stamp,ask:123470});
+       const ack=new Promise(resolve=>{acknowledge=()=>resolve(()=>{detached++;});});
+       started();return ack;
+     }}});
+ const quote=market.firstFreshQuote('fixture',10);
+ await preAck;
+ stamp+=101;acknowledge();
+ await new Promise(r=>setImmediate(r));
+ deliver({timestamp:stamp,bid:120000,ask:120010});
+ assert.deepEqual(await quote,{provider:'ctrader',symbol:10,timestamp:900101,bid:1.2,ask:1.2001,spread:0.0001});
+ assert.equal(detached,1);
+});

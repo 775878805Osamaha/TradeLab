@@ -990,6 +990,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   : previewLabel(panel, 'إخفاء الرسومات', 'Hide drawings'),
               onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.visibility),
             ),
+          if (_drawings.isNotEmpty)
+            PreviewRow(
+              title: previewLabel(panel, 'مسح كل الرسومات', 'Clear all drawings'),
+              onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.clear),
+            ),
           if (_drawings.length < 64)
           for (final (kind, ar, en) in [
             if (includeTrend)
@@ -1027,6 +1032,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         widget.seriesIdentity != series ||
         !widget.drawingWitness ||
         widget.witnessStyle?.editDrawings != true) return;
+    if (choice == _PreviewDrawingCommand.clear) {
+      await _confirmClearDrawings();
+      return;
+    }
     if (choice == _PreviewDrawingCommand.visibility && _drawings.isNotEmpty) {
       setState(() {
         _endGesture();
@@ -1047,6 +1056,38 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         _drawings.length < 64) {
       setState(() => _armDrawing(choice));
     }
+  }
+
+  Future<void> _confirmClearDrawings() async {
+    final series = widget.seriesIdentity;
+    final observed = _drawings;
+    if (observed.isEmpty || _drawingEditStart != null) return;
+    final confirmed = await showPreviewPanel<bool>(
+      context,
+      previewLabel(context, 'مسح كل الرسومات', 'Clear all drawings'),
+      Builder(builder: (panel) => Column(children: [
+        PreviewRow(
+          title: previewLabel(panel, 'مسح ${observed.length} رسم',
+              'Clear ${observed.length} drawings'),
+          onTap: () => Navigator.pop(panel, true),
+        ),
+        PreviewRow(
+          title: previewLabel(panel, 'إلغاء', 'Cancel'),
+          onTap: () => Navigator.pop(panel, false),
+        ),
+      ])),
+    );
+    if (!mounted || confirmed != true || widget.seriesIdentity != series ||
+        !widget.drawingWitness || widget.witnessStyle?.editDrawings != true ||
+        _drawingEditStart != null || !identical(_drawings, observed)) return;
+    setState(() {
+      _endGesture();
+      _recordDrawingChange();
+      _drawings = const [];
+      _selectedDrawing = null;
+      _drawing = false;
+      _pending = _pendingSecond = null;
+    });
   }
 
   void _deleteDrawing(PineWitnessTrend observed) {
@@ -2765,7 +2806,7 @@ typedef PineWitnessAnchor = ({int openUtcMs, double price});
 
 enum _PreviewScaleAction { auto, regular, log, invert }
 
-enum _PreviewDrawingCommand { cancel, style, delete, visibility }
+enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear }
 
 enum PineWitnessDrawingKind {
   trend,

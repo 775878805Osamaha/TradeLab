@@ -5,7 +5,6 @@ or recompute a Pine script on a partial window. Script-state restoration stays
 in the authenticated PineReplaySession and is intentionally not inferred here.
 """
 from dataclasses import dataclass, field, replace
-from itertools import islice
 from typing import Any, Callable
 
 from .schema import SeriesKey, _row
@@ -102,8 +101,23 @@ class DeepReplayTimeline:
             cursor = iter(page.rows)
             try:
                 collected = []
-                for row in islice(cursor, limit + 1):
+                latest = first_open = None
+                while True:
                     _poll(cancelled)
+                    try:
+                        row = next(cursor)
+                    except StopIteration:
+                        break
+                    _poll(cancelled)
+                    if len(collected) == limit:
+                        raise DeepReplayError("invalid Replay page bounds")
+                    opened, closed = self._validate_candle(row)
+                    if (closed > cutoff or (before_open_ms is not None and opened >= before_open_ms)
+                            or (latest is not None and opened < latest)):
+                        raise DeepReplayError("Replay page failed closed-prefix validation")
+                    if first_open is None:
+                        first_open = opened
+                    latest = closed
                     collected.append(row)
                 rows = tuple(collected)
             finally:
@@ -111,24 +125,13 @@ class DeepReplayTimeline:
                 if close_cursor is not None:
                     close_cursor()
             has_more, following = page.has_more, page.next_before_open_ms
-        except DeepReplayCancelled:
+        except DeepReplayError:
             raise
         except Exception:
             raise DeepReplayError("authoritative history page unavailable") from None
         _poll(cancelled)
-        if len(rows) > limit or type(has_more) is not bool or (has_more and len(rows) != limit):
+        if type(has_more) is not bool or (has_more and len(rows) != limit):
             raise DeepReplayError("invalid Replay page bounds")
-        latest = None
-        first_open = None
-        for row in rows:
-            _poll(cancelled)
-            opened, closed = self._validate_candle(row)
-            if (closed > cutoff or (before_open_ms is not None and opened >= before_open_ms)
-                    or (latest is not None and opened < latest)):
-                raise DeepReplayError("Replay page failed closed-prefix validation")
-            if first_open is None:
-                first_open = opened
-            latest = closed
         if has_more and (not rows or type(following) is not int or following != first_open):
             raise DeepReplayError("invalid exclusive Replay paging cursor")
         # A store may provide the oldest-row cursor on its final page; never

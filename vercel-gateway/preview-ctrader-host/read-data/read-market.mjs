@@ -94,11 +94,13 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
       if(!pos(symbol))reject('invalid_symbol');
       return invoke(session,signal,async(account,access)=>{
         signal?.throwIfAborted();
-        const details=await demoChannel.symbolDetails(account,access,symbol);
+        const details=await demoChannel.symbolDetails(account,access,symbol,signal);
         if(Number(details?.symbolId)!==symbol)reject('wrong_symbol');
         signal?.throwIfAborted();
-        const normalize=createSpotObservation({account,symbol,digits:details.digits,now});
-        let unsubscribe,settled=false,timer,abort;
+        const freshnessMs=2000;
+        const normalize=createSpotObservation({account,symbol,digits:details.digits,now,
+          staleMs:freshnessMs,withFreshness:true});
+        let unsubscribe,settled=false,timer,abort,pending=null;
         try {
           return await new Promise((resolve,rejectPromise)=>{
             function done(error,value){
@@ -110,12 +112,27 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
             signal?.addEventListener('abort',abort,{once:true});
             if(signal?.aborted)return abort();
             timer=setTimeout(()=>done(Error('spot_no_fresh_quote')),3000);
-            Promise.resolve().then(()=>demoChannel.subscribe(account,access,symbol,packet=>{
-              if(settled)return;
-              const q=normalize(packet);
-              if(q)done(null,q);
-            })).then(close=>{unsubscribe=close;if(settled){unsubscribe=null;close();}},
-              ()=>done(Error('spot_subscription_failed'))).catch(()=>done(Error('spot_subscription_failed')));
+            function publish(candidate){
+              const current=now();
+              if(candidate&&candidate.quote.timestamp<=current&&current-candidate.oldestSideUtcMs<=freshnessMs)
+                done(null,candidate.quote);
+            }
+            Promise.resolve().then(()=>{
+              if(settled)return null;
+              return demoChannel.subscribe(account,access,symbol,packet=>{
+                if(settled)return;
+                const candidate=normalize(packet);
+                if(!candidate)return;
+                if(unsubscribe)publish(candidate);
+                else pending=candidate; // One snapshot until broker acknowledges.
+              });
+            }).then(close=>{
+              if(settled){if(typeof close==='function')close();return;}
+              if(typeof close!=='function')return done(Error('spot_subscription_failed'));
+              unsubscribe=close;
+              publish(pending);
+              pending=null;
+            }).catch(()=>done(Error('spot_subscription_failed')));
           });
         } finally {
           clearTimeout(timer);
