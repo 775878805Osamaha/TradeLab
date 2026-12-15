@@ -449,6 +449,10 @@ final class Preview34CTrader extends ChangeNotifier {
   /// receipt and must not start a fresh flow on top of the old proof.
   Future<bool> cancelPendingConnection() async {
     if (!canCancelPendingConnection) return false;
+    return _retirePendingConnection(Preview34CTraderPhase.disconnected);
+  }
+
+  Future<bool> _retirePendingConnection(Preview34CTraderPhase phase) async {
     _clear(retirePending: false);
     final stamp = _generation;
     _pendingCancellation = PreviewCTraderPendingCancellation.clearing;
@@ -456,7 +460,7 @@ final class Preview34CTrader extends ChangeNotifier {
     // Queue retirement before notifying: closing this view in a listener
     // must not cancel the device-local deletion already requested by the user.
     final retirement = _ownerData && store != null ? _serializePending(store.clear) : null;
-    _status(Preview34CTraderPhase.disconnected);
+    _status(phase);
     try {
       await retirement;
       if (!_current(stamp)) return false;
@@ -551,6 +555,12 @@ final class Preview34CTrader extends ChangeNotifier {
 
   void _reject(int stamp) {
     if (!_current(stamp)) return;
+    if (_ownerData && _ownerFlowOpened && _pendingStore != null) {
+      // A failed or expired launch can have left a verifier on the device.
+      // Retire it visibly and block a new attempt until deletion is confirmed.
+      unawaited(_retirePendingConnection(Preview34CTraderPhase.rejected));
+      return;
+    }
     _clear();
     _phase = Preview34CTraderPhase.rejected;
     notifyListeners();

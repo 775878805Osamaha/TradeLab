@@ -283,6 +283,41 @@ void main() {
     }
   });
 
+  for (final launchThrows in [false, true]) {
+    test('failed owner browser dispatch requires durable cleanup before reconnect (throws=$launchThrows)', () async {
+      final store = _Store();
+      var launches = 0;
+      final broker = _client(store, selfService: true, launch: (_) async {
+        launches++;
+        expect(store.value, isNotNull);
+        if (launches == 1) {
+          store.failClear = true;
+          if (launchThrows) throw StateError('fixture launcher unavailable');
+          return false;
+        }
+        return true;
+      }, request: (request) async {
+        expect(request.url.path, '$_selfPath/readiness');
+        return http.Response(jsonEncode(_qualified), 200);
+      });
+      addTearDown(broker.dispose);
+      await broker.connect();
+      await Future<void>.delayed(Duration.zero);
+      expect(broker.phase, Preview34CTraderPhase.rejected);
+      expect(broker.pendingCancellation, PreviewCTraderPendingCancellation.failed);
+      expect(store.value, isNotNull);
+      await broker.acceptReturn(_linked);
+      await broker.connect();
+      expect(launches, 1);
+      store.failClear = false;
+      expect(await broker.cancelPendingConnection(), isTrue);
+      expect(store.value, isNull);
+      await broker.connect();
+      expect(launches, 2);
+      expect(broker.phase, Preview34CTraderPhase.authorizing);
+    });
+  }
+
   test('disconnect during the secure write prevents launch and erases the stale proof', () async {
     final store=_Store();
     var launches=0;
