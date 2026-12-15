@@ -1993,18 +1993,19 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       _deepReplay == null &&
       _marketIssue == null &&
       _compareRetirement == null &&
-      _interval == '5m' &&
+      Preview34CompareFrame.fromInterval(_interval) != null &&
       _symbol.source == TradeSource.binance &&
       (_symbol.code == 'BTCUSDT' || _symbol.code == 'ETHUSDT') &&
       _fixture?.script == null &&
       _fixture?.symbol == 'BINANCE:${_symbol.code}' &&
-      _fixture?.timeframe == '5' &&
+      _fixture?.timeframe == Preview34CompareFrame.fromInterval(_interval)?.pine &&
       _fixture?.feeds.isEmpty == true &&
       (_fixture?.previewCandles.length ?? 0) >= 8;
 
   Future<void> _showMarketComparison() async {
     if (!_canCompareMarkets) return;
     final fixture = _fixture!;
+    final frame = Preview34CompareFrame.fromInterval(_interval)!;
     final scope = _context;
     final snapshot = PreviewFixture(fixture.label, fixture.symbol,
       fixture.timeframe, List.unmodifiable(fixture.previewCandles), const [], null);
@@ -2027,15 +2028,15 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               throw StateError('Market comparison expired');
             }
             final loader = widget.loadMarket;
-            if (loader != null) return loader(peer, '5m');
+            if (loader != null) return loader(peer, frame.interval);
             // Use the existing strictly pinned closed transport; no Replay
             // session, commands or market actions occur on this route.
-            final rows = await transport!.loadReplayPageAt(peer, '5m', cutoff);
-            return PreviewFixture('Binance Spot', 'BINANCE:${peer.code}', '5',
+            final rows = await transport!.loadReplayPageAt(peer, frame.interval, cutoff);
+            return PreviewFixture('Binance Spot', 'BINANCE:${peer.code}', frame.pine,
               List.unmodifiable([
                 for (final row in rows)
                   PineChartCandle(row.candle, row.timestamp,
-                    row.timestamp + preview34CompareStepMs),
+                    row.timestamp + frame.stepMs),
               ]), const [], null);
           },
         ),

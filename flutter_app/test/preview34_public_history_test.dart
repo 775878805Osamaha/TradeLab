@@ -567,4 +567,91 @@ void main() {
     expect(t.takeException(), isNull);
     await capture('TradeLab-History-Verified-Chart-AR-Linux');
   });
+  testWidgets('same completed window reopens from the live pane without a read',
+      (tester) async {
+    final worker = _RecordingWorker();
+    await tester.pumpWidget(MaterialApp(
+      home: Preview34PublicHistoryPane(
+        initialSymbol: 'ETHUSDT',
+        clock: () => DateTime.fromMillisecondsSinceEpoch(_first + 4 * _minute,
+            isUtc: true),
+        openWorker: () async => worker,
+      ),
+    ));
+    await date(tester);
+    final original = tester
+        .widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+        .historicalCandles;
+    await tester.tap(k('public-history-BTCUSDT'));
+    await tester.pumpAndSettle();
+    expect(k('public-history-coverage'), findsNothing);
+    await tester.tap(k('public-history-ETHUSDT'));
+    await tester.pumpAndSettle();
+    await date(tester);
+    expect(worker.scopes, [_scope]);
+    expect(
+        tester
+            .widget<PineWorkspaceChart>(find.byType(PineWorkspaceChart))
+            .historicalCandles,
+        same(original));
+  });
+
+  testWidgets(
+      'retired request worker is closed once and stale reply is rejected',
+      (tester) async {
+    final worker = _RecordingWorker()
+      ..paused = Completer<Map<String, Object?>>();
+    await tester.pumpWidget(MaterialApp(
+      home: Preview34PublicHistoryPane(
+        initialSymbol: 'ETHUSDT',
+        clock: () => DateTime.fromMillisecondsSinceEpoch(_first + 4 * _minute,
+            isUtc: true),
+        openWorker: () async => worker,
+      ),
+    ));
+    await date(tester);
+    expect(worker.scopes, [_scope]);
+    await tester.tap(k('public-history-cancel'));
+    await tester.pumpAndSettle();
+    expect(worker.disposals, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    worker.paused!
+        .complete(reply(_scope, rows: [bar(_first), bar(_first + _minute)]));
+    await tester.pumpAndSettle();
+    expect(worker.disposals, 1);
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+  });
+
+  testWidgets('reopened retry hint admits no stale or wrong-symbol candles',
+      (tester) async {
+    final store = _Bookmarks()
+      ..value = PreviewPublicPendingDownload.prepare(
+              'ETHUSDT', _first, _first + 2 * _minute, _first + 4 * _minute)!
+          .encode();
+    final worker = _Worker();
+    await tester.pumpWidget(MaterialApp(
+      home: Preview34PublicHistoryPane(
+        initialSymbol: 'BTCUSDT',
+        bookmarks: store,
+        clock: () => DateTime.fromMillisecondsSinceEpoch(_first + 4 * _minute,
+            isUtc: true),
+        openWorker: () async => worker,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(k('public-history-resume'), findsOneWidget);
+    expect(worker.scope, isNull);
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+    await tester.tap(k('public-history-resume'));
+    await tester.pumpAndSettle();
+    expect(worker.scope, _scope);
+    worker.pending.complete(reply({..._scope, 'symbol': 'BTCUSDT'},
+        rows: [bar(_first), bar(_first + _minute)]));
+    await tester.pumpAndSettle();
+    expect(k('public-history-error'), findsOneWidget);
+    expect(k('public-history-resume'), findsOneWidget);
+    expect(k('public-history-open-verified-chart'), findsNothing);
+    expect(find.byType(PineWorkspaceChart), findsNothing);
+  });
 }

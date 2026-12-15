@@ -7,14 +7,37 @@ import '../pine_runtime/pine_chart_adapter.dart';
 import 'preview34_ui.dart';
 import 'preview_fixture.dart';
 
-const preview34CompareStepMs = 300000;
+enum Preview34CompareFrame {
+  five('5m', '5', 300000),
+  fifteen('15m', '15', 900000);
+
+  const Preview34CompareFrame(this.interval, this.pine, this.stepMs);
+  final String interval;
+  final String pine;
+  final int stepMs;
+
+  static Preview34CompareFrame? fromInterval(String interval) {
+    for (final frame in values) {
+      if (frame.interval == interval) return frame;
+    }
+    return null;
+  }
+
+  static Preview34CompareFrame? fromPine(String pine) {
+    for (final frame in values) {
+      if (frame.pine == pine) return frame;
+    }
+    return null;
+  }
+}
+
 const _minBars = 8;
 const _maxBars = 256;
 const _maxDateMs = 253402300799999;
 
 typedef PreviewComparePair = ({PineChartCandle main, PineChartCandle peer});
 
-/// Accept only equal, strictly contiguous, raw closed BTC/ETH five-minute
+/// Accept only equal, strictly contiguous, raw closed BTC/ETH 5m or 15m
 /// spans. The current chart's last visible close pins the peer's horizon.
 List<PreviewComparePair> preview34ComparePairs(
   PreviewFixture primary,
@@ -22,13 +45,14 @@ List<PreviewComparePair> preview34ComparePairs(
   int cutoff,
 ) {
   const series = {'BINANCE:BTCUSDT', 'BINANCE:ETHUSDT'};
+  final frame = Preview34CompareFrame.fromPine(primary.timeframe);
   if (!series.contains(primary.symbol) ||
       !series.contains(companion.symbol) ||
       primary.symbol == companion.symbol ||
-      primary.timeframe != '5' ||
-      companion.timeframe != '5' ||
+      frame == null ||
+      companion.timeframe != frame.pine ||
       cutoff > _maxDateMs ||
-      cutoff % preview34CompareStepMs != 0) {
+      cutoff % frame.stepMs != 0) {
     throw const FormatException('Unsupported comparison identity');
   }
   List<PineChartCandle> checked(PreviewFixture fixture) {
@@ -43,9 +67,9 @@ List<PreviewComparePair> preview34ComparePairs(
     for (final bar in bars) {
       if (!bar.confirmed ||
           bar.openUtcMs < 0 ||
-          bar.openUtcMs % preview34CompareStepMs != 0 ||
+          bar.openUtcMs % frame.stepMs != 0 ||
           bar.openUtcMs != lastEnd ||
-          bar.closeUtcMs != bar.openUtcMs + preview34CompareStepMs ||
+          bar.closeUtcMs != bar.openUtcMs + frame.stepMs ||
           bar.closeUtcMs > cutoff) {
         throw const FormatException('Invalid comparison candle identity');
       }
@@ -187,8 +211,9 @@ class _CompareState extends State<Preview34MarketCompare> {
     final pairs = _pairs!;
     final selected = pairs[_selected!];
     final bar = peer ? selected.peer : selected.main;
-    final symbol =
-        (peer ? widget.companion : widget.primary.symbol).split(':').last;
+    final symbol = (peer ? widget.companion : widget.primary.symbol)
+        .split(':')
+        .last;
     final viewStart = _first.floor();
     final viewEnd = math.min(pairs.length, (_first + _window).ceil());
     var high = -double.infinity, low = double.infinity;
@@ -348,14 +373,14 @@ class _CompareState extends State<Preview34MarketCompare> {
                               'The comparison context ended.',
                             )
                           : _failed
-                              ? l(
-                                  'لم تُثبت نافذة مشتركة مكتملة.',
-                                  'A complete matching window could not be verified.',
-                                )
-                              : l(
-                                  'التحقق من شموع السوقين…',
-                                  'Verifying the two market histories…',
-                                ),
+                          ? l(
+                              'لم تُثبت نافذة مشتركة مكتملة.',
+                              'A complete matching window could not be verified.',
+                            )
+                          : l(
+                              'التحقق من شموع السوقين…',
+                              'Verifying the two market histories…',
+                            ),
                       key: const Key('preview-compare-status'),
                       textAlign: TextAlign.center,
                       style: TextStyle(color: colors.muted),
@@ -366,9 +391,10 @@ class _CompareState extends State<Preview34MarketCompare> {
             else ...[
               Text(
                 l(
-                  'Binance Spot · 5 دقائق · شموع مغلقة',
-                  'Binance Spot · 5m · closed candles',
+                  'Binance Spot · ${widget.primary.timeframe} دقائق · شموع مغلقة',
+                  'Binance Spot · ${widget.primary.timeframe}m · closed candles',
                 ),
+                key: const Key('preview-compare-frame'),
                 style: TextStyle(fontSize: 11, color: colors.muted),
               ),
               Expanded(child: _pane(context, false)),
@@ -384,13 +410,14 @@ class _CompareState extends State<Preview34MarketCompare> {
                     children: [
                       for (final fraction in [0.0, .5, .999])
                         Text(
-                          _date(pairs[(_first + _window * fraction)
-                                      .floor()
-                                      .clamp(0, pairs.length - 1)
-                                      .toInt()]
-                                  .main
-                                  .openUtcMs)
-                              .substring(11, 16),
+                          _date(
+                            pairs[(_first + _window * fraction)
+                                    .floor()
+                                    .clamp(0, pairs.length - 1)
+                                    .toInt()]
+                                .main
+                                .openUtcMs,
+                          ).substring(11, 16),
                           style: TextStyle(color: colors.muted, fontSize: 10),
                         ),
                     ],
@@ -483,9 +510,11 @@ class _CompareCandles extends CustomPainter {
       canvas.drawLine(Offset(0, h), Offset(size.width, h), p);
     }
     final half = math.max(.65, size.width / visible * .29);
-    for (var i = first.floor();
-        i < math.min(pairs.length, (first + visible).ceil());
-        i++) {
+    for (
+      var i = first.floor();
+      i < math.min(pairs.length, (first + visible).ceil());
+      i++
+    ) {
       final candle = (peer ? pairs[i].peer : pairs[i].main).candle;
       final axis = x(i);
       p.color = candle.close >= candle.open

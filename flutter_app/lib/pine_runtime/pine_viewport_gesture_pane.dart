@@ -27,6 +27,7 @@ part 'pine_fib_time.dart';
 part 'pine_anchored_vwap.dart';
 part 'pine_position_drawing.dart';
 part 'pine_direction_drawings.dart';
+part 'pine_gann_geometry.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -1187,6 +1188,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         if (projected.anchoredVwap!.hit(point)) return i;
         continue;
       }
+      if (drawing.kind.isGann) {
+        if (projected.gann!.hit(point)) return i;
+        continue;
+      }
       if (drawing.kind.isFibTime) {
         if (projected.fibTime!.hit(point, guide: drawing.fibGuide,
             fill: drawing.fillEnabled)) return i;
@@ -1426,6 +1431,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (drawing.kind == PineWitnessDrawingKind.anchoredVwap) {
       return projection.anchoredVwap!.visible(plot);
     }
+    if (drawing.kind.isGann) return projection.gann!.visible;
     if (drawing.kind.isFibTime) {
       return projection.fibTime!.visible(plot, guide: drawing.fibGuide);
     }
@@ -1637,6 +1643,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               'تصحيح فيبوناتشي',
               'Fibonacci retracement'
             ),
+            (PineWitnessDrawingKind.gannBox, 'صندوق غان', 'Gann box'),
+            (PineWitnessDrawingKind.gannFan, 'مروحة غان', 'Gann fan'),
             (PineWitnessDrawingKind.fibTimeZone, 'مناطق فيبوناتشي الزمنية', 'Fib time zone'),
             (PineWitnessDrawingKind.trendFibTime, 'فيبوناتشي زمني للاتجاه', 'Trend-based Fib time'),
             (PineWitnessDrawingKind.fibExtension, 'امتداد فيبوناتشي',
@@ -1989,6 +1997,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.rectangle =>
                             Icons.crop_landscape,
                           PineWitnessDrawingKind.fibExtension ||
+                          PineWitnessDrawingKind.gannBox ||
+                          PineWitnessDrawingKind.gannFan ||
                           PineWitnessDrawingKind.fibTimeZone ||
                           PineWitnessDrawingKind.trendFibTime ||
                           PineWitnessDrawingKind.fibonacci =>
@@ -3570,7 +3580,11 @@ enum PineWitnessDrawingKind {
   disjointChannel,
   flatChannel,
   fibTimeZone,
-  trendFibTime;
+  trendFibTime,
+  gannBox,
+  gannFan;
+
+  bool get isGann => this == gannBox || this == gannFan;
 
   bool get isFibTime => this == fibTimeZone || this == trendFibTime;
 
@@ -3583,7 +3597,7 @@ enum PineWitnessDrawingKind {
   bool get isRange => this == priceRange || this == timeRange;
 
   bool get canFill => this == rectangle || this == ellipse ||
-      this == triangle || this == channel || isRawChannel || this == regression || isFib || isRange || isPosition;
+      this == triangle || this == channel || isRawChannel || this == regression || isFib || isRange || isPosition || isGann;
 
   bool get threeAnchors => this == channel || isRawChannel || this == triangle || this == fibExtension || this == trendFibTime || isPosition;
 
@@ -3762,8 +3776,10 @@ final class PineWitnessTrend {
     this.fibReverse = false,
     this.fibGuide = true,
     this.fibPrices = true,
+    int? gannMask,
     this.anchoredVwapSource = PineAnchoredVwapSource.hlc3,
-  }) : levels = levels ?? (kind == PineWitnessDrawingKind.fibTimeZone
+  }) : _gannMask = gannMask,
+       levels = levels ?? (kind == PineWitnessDrawingKind.fibTimeZone
         ? PineWitnessFibLevels.timeZone : kind == PineWitnessDrawingKind.trendFibTime
         ? PineWitnessFibLevels.trendTime : kind == PineWitnessDrawingKind.fibExtension
         ? PineWitnessFibLevels.extension : PineWitnessFibLevels.standard);
@@ -3780,6 +3796,8 @@ final class PineWitnessTrend {
   final PineRegressionSource regressionSource;
   final int regressionUpper, regressionLower;
   final bool fibReverse, fibGuide, fibPrices;
+  final int? _gannMask;
+  int get gannMask => _gannMask ?? PineGannGeometry.defaultMask(kind);
   final PineAnchoredVwapSource anchoredVwapSource;
   static const maxNoteLength = 96;
   static bool validNote(String text) => text.length <= maxNoteLength &&
@@ -3830,6 +3848,7 @@ final class PineWitnessTrend {
       regressionSource == other.regressionSource &&
       regressionUpper == other.regressionUpper && regressionLower == other.regressionLower &&
       anchoredVwapSource == other.anchoredVwapSource &&
+      gannMask == other.gannMask &&
       fibReverse == other.fibReverse && fibGuide == other.fibGuide && fibPrices == other.fibPrices &&
       fill == other.fill && note == other.note && hidden == other.hidden &&
       pattern == other.pattern;
@@ -3855,6 +3874,7 @@ final class PineWitnessTrend {
     bool? fibReverse,
     bool? fibGuide,
     bool? fibPrices,
+    int? gannMask,
     PineAnchoredVwapSource? anchoredVwapSource,
     PineWitnessAnchor? channelAnchor,
   }) =>
@@ -3880,6 +3900,7 @@ final class PineWitnessTrend {
         fibReverse: fibReverse ?? this.fibReverse,
         fibGuide: fibGuide ?? this.fibGuide,
         fibPrices: fibPrices ?? this.fibPrices,
+        gannMask: gannMask ?? this.gannMask,
         anchoredVwapSource: anchoredVwapSource ?? this.anchoredVwapSource,
         channelAnchor: channelAnchor ?? this.channelAnchor,
       );
@@ -3909,6 +3930,8 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.priceRange => first.price != last.price,
         PineWitnessDrawingKind.rectangle ||
         PineWitnessDrawingKind.ellipse ||
+        PineWitnessDrawingKind.gannBox ||
+        PineWitnessDrawingKind.gannFan ||
         PineWitnessDrawingKind.fibExtension ||
         PineWitnessDrawingKind.fibonacci =>
           first.openUtcMs != last.openUtcMs && first.price != last.price,
@@ -4269,6 +4292,7 @@ final class PineWitnessTrend {
     List<TradeCandle>? rawCandles,
   }) {
     if (kind == PineWitnessDrawingKind.triangle ||
+        kind.isGann ||
         kind.isFibTime ||
         kind == PineWitnessDrawingKind.fibExtension ||
         kind == PineWitnessDrawingKind.anchoredVwap || kind.isPosition ||
@@ -4301,7 +4325,7 @@ typedef PineWitnessChannelRails = ({Offset from, Offset to, Offset control});
 final class PineWitnessDrawingProjection {
   const PineWitnessDrawingProjection._(this.first, this.last, this.parallel,
       {this.vertex, this.priceChannel, this.regression, this.fibExtension,
-       this.vwapFit, this.anchoredVwap, this.position, this.fibTime});
+       this.vwapFit, this.anchoredVwap, this.position, this.fibTime, this.gann});
 
   final Offset first, last;
   final PineWitnessChannelRails? parallel;
@@ -4310,6 +4334,7 @@ final class PineWitnessDrawingProjection {
   final PineRegressionTrendFit? regression;
   final PineFibExtensionGeometry? fibExtension;
   final PineFibTimeGeometry? fibTime;
+  final PineGannGeometry? gann;
   final PineAnchoredVwapFit? vwapFit;
   final PineAnchoredVwapGeometry? anchoredVwap;
   final PinePositionGeometry? position;
@@ -4431,6 +4456,7 @@ final class PineWitnessDrawingProjection {
     List<TradeCandle>? rawCandles,
   }) {
     if (drawing.kind == PineWitnessDrawingKind.triangle ||
+        drawing.kind.isGann ||
         drawing.kind.isFibTime ||
         drawing.kind == PineWitnessDrawingKind.fibExtension ||
         drawing.kind == PineWitnessDrawingKind.anchoredVwap || drawing.kind.isPosition ||
@@ -4505,6 +4531,10 @@ final class PineWitnessDrawingProjection {
       if (c == null) return null;
       return PineWitnessDrawingProjection._(a, b, null, vertex: c,
           position: PinePositionGeometry(distances, a, b, c));
+    }
+    if (drawing.kind.isGann) {
+      final geometry = PineGannGeometry.project(drawing, a, b, times, viewport, scale, plot);
+      return geometry == null ? null : PineWitnessDrawingProjection._(a, b, null, gann: geometry);
     }
     if (drawing.kind.isFibTime) {
       final anchor = drawing.channelAnchor;
@@ -4935,6 +4965,32 @@ final class _TrendPainter extends CustomPainter {
             _label(canvas, 'AVWAP $value$suffix', tip.translate(6, -17),
                 direction: noteDirection, baseStyle: noteStyle);
           }
+        } else if (projected.gann case final gann?) {
+          if (gann.bands.isNotEmpty) {
+            final band = Path();
+            for (final poly in gann.bands) {
+              band.addPolygon(poly, true);
+            }
+            canvas.drawPath(band, Paint()..color = drawingColor.withAlpha(line.fillAlpha(25)));
+          }
+          final placedTags = <Offset>[];
+          for (final path in gann.paths) {
+            var distance = 0.0;
+            final step = line.pattern == PineWitnessLinePattern.dotted ? 6 : 11;
+            for (final (from, to) in path.strokes) {
+              _stroke(canvas, from, to, ink, line.pattern, phase: distance % step);
+              distance += (to - from).distance;
+            }
+            if (path.label.isEmpty || (line.gannMask & PineGannGeometry.labels) == 0 ||
+                path.strokes.isEmpty) continue;
+            final tip = path.strokes.last.$2;
+            final tag = Offset(tip.dx.clamp(2.0, math.max(2.0, plot.width - 43)),
+                (tip.dy - 12).clamp(0.0, math.max(0.0, plot.height - 16)));
+            if (placedTags.any((prior) =>
+                (prior.dx - tag.dx).abs() < 40 && (prior.dy - tag.dy).abs() < 12)) continue;
+            placedTags.add(tag);
+            _label(canvas, path.label, tag, baseStyle: noteStyle);
+          }
         } else if (projected.fibTime case final time?) {
           if (line.fibGuide) _stroke(canvas, a, b, ink, line.pattern);
           final marks = time.marks;
@@ -5139,6 +5195,7 @@ final class _TrendPainter extends CustomPainter {
         (!lines[index].kind.isRange &&
          !lines[index].kind.isRawChannel &&
          lines[index].kind != PineWitnessDrawingKind.regression &&
+         !lines[index].kind.isGann &&
          !lines[index].kind.isFibTime &&
          lines[index].kind != PineWitnessDrawingKind.fibExtension &&
          lines[index].kind != PineWitnessDrawingKind.anchoredVwap &&
@@ -5175,6 +5232,17 @@ final class _TrendPainter extends CustomPainter {
             bounds.contains(projected.first)
         ? pineProjectedTrendAngle(projected.first, projected.last) : null;
     return [
+      if (projected.gann case final gann? when gann.visible)
+        CustomPainterSemantics(
+          rect: Rect.fromPoints(projected.first, projected.last).intersect(bounds),
+          properties: SemanticsProperties(
+            label: '${line.kind == PineWitnessDrawingKind.gannBox
+                ? (arabic ? 'صندوق غان' : 'Gann box')
+                : (arabic ? 'مروحة غان' : 'Gann fan')} · \u2066${gann.pricePerBar.toStringAsPrecision(4)}\u2069 '
+                '${arabic ? 'سعر لكل شمعة' : 'price per candle'}',
+            textDirection: noteDirection,
+          ),
+        ),
       if (projected.fibTime case final time?)
         for (final mark in time.marks)
           CustomPainterSemantics(

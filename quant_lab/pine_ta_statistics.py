@@ -8,7 +8,7 @@ from collections import deque
 from math import fsum, isfinite, sqrt
 
 
-TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation"})
+TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr"})
 _MAX_LENGTH = 10_000
 
 
@@ -78,6 +78,9 @@ class TAStatisticsCall:
     ADX is the Wilder average of 100*|DI+−DI−|/(DI++DI−).
     Stdev/variance, BB, BB width, mean deviation, and WMA use the last length non-NA observations.
     ROC and linreg retain positional slots rather than dropping missing bars.
+    CCI admits nonmissing samples but makes no observation on a missing
+    current source. Williams %R requires complete admitted HLC. Both return
+    undefined on a flat denominator, without substituting a signal.
     Correlation uses only complete pairs in its fixed window; this missing
     observation policy is a local profile, not sparse-session native parity.
     """
@@ -127,11 +130,34 @@ class TAStatisticsCall:
     def update(self, *args):
         name = self.name
         arity = {"dmi": (5,), "bb": (3,), "bbw": (3,), "dev": (2,), "linreg": (3,), "wma": (2,), "roc": (2,),
-                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,)}
+                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
         if name == "dmi":
             return self._dmi(args)
+        if name == "wpr":
+            high, low, close = map(_number, args[:3])
+            length = args[3]
+            self._lengths((length,))
+            if None in (low, high, close) or not low <= close <= high:
+                raise ValueError("Williams %R requires a complete admitted HLC")
+            if self._window is None:
+                self._window = deque(maxlen=length)
+            self._window.append((high, low))
+            if len(self._window) < length:
+                return None
+            highest = max(h for h, _ in self._window)
+            lowest = min(l for _, l in self._window)
+            if highest == lowest:
+                return None
+            span = highest - lowest
+            if not isfinite(span):
+                # Ratios are invariant to a shared positive scale. Divide
+                # before subtracting if the raw finite extremes overflow.
+                scale = max(abs(highest), abs(lowest))
+                highest, lowest, close = highest / scale, lowest / scale, close / scale
+                span = highest - lowest
+            return -100 * ((highest - close) / span)
         if name == "correlation":
             a,b=map(_number,args[:2])
             length=args[2]
@@ -163,6 +189,14 @@ class TAStatisticsCall:
         if name == "roc":
             lag = window[0]
             return None if not lag or value is None else 100 * ((value - lag) / lag)
+        if name == "cci":
+            if value is None:
+                return None
+            centered = _centered_unit_axis(window)
+            if centered is None:
+                return None
+            deviation = fsum(map(abs, centered)) / length
+            return centered[-1] / (.015 * deviation)
         if name == "wma":
             return fsum(i * x for i, x in enumerate(window, 1)) / (length * (length + 1) / 2)
         if name == "linreg" and (length < 2 or None in window):

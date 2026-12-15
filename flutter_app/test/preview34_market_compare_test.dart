@@ -16,26 +16,27 @@ import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 
 const t0 = 1764583200000;
-const frame = preview34CompareStepMs;
+const frame = 300000;
+const quarter = 900000;
 const captureKey = Key('compare-linux-capture');
 
-PineChartCandle _bar(int i, double base, {bool confirmed = true}) {
+PineChartCandle _bar(int i, double base, {bool confirmed = true, int period = frame}) {
   final open = base + i * 2 + (i % 3) * 7;
   final close = open + (i.isOdd ? -5 : 7);
   final candle =
       TradeCandle(open, open + 11, open - 8, close, sourceVolume: 1.125);
-  return PineChartCandle(candle, t0 + i * frame, t0 + (i + 1) * frame,
+  return PineChartCandle(candle, t0 + i * period, t0 + (i + 1) * period,
       confirmed: confirmed);
 }
 
-PreviewFixture _fixture(String id, {int start = 0, int end = 80, int? gap}) =>
+PreviewFixture _fixture(String id, {int start = 0, int end = 80, int? gap, int period = frame}) =>
     PreviewFixture(
         'Synthetic verification fixture',
         'BINANCE:$id',
-        '5',
+        (period ~/ 60000).toString(),
         [
           for (int i = start; i < end; i++)
-            if (i != gap) _bar(i, id == 'BTCUSDT' ? 72100 : 3120),
+            if (i != gap) _bar(i, id == 'BTCUSDT' ? 72100 : 3120, period: period),
         ],
         const [],
         null);
@@ -205,58 +206,144 @@ void main() {
     });
   }
 
-  final sourceReceipt = Platform.environment['TRADELAB_COMPARE_PUBLIC_RECEIPT'];
   testWidgets(
-      'captured Binance public Spot rows reach both displayed panes at the same UTC',
-      (t) async {
-    final receipt = jsonDecode(File(sourceReceipt!).readAsStringSync()) as Map;
-    expect(receipt['provider'], 'Binance Spot');
-    expect(receipt['interval'], '5m');
-    final source = receipt['series'] as Map;
-    final combined = <String, PreviewFixture>{};
-    for (final ticker in ['BTCUSDT', 'ETHUSDT']) {
-      final rows = (source[ticker] as List).cast<List>();
-      expect(rows.length, 80);
-      for (var i = 0; i < rows.length; i++) {
-        expect(rows[i][0], (receipt['startUtcMs'] as int) + i * frame);
-        expect(rows[i][1], (rows[i][0] as int) + frame);
-      }
-      double value(List row, int i) => double.parse(row[i] as String);
-      combined[ticker] = PreviewFixture(
-          'Binance Spot public archive window',
-          'BINANCE:$ticker',
-          '5',
-          [
-            for (final row in rows)
-              PineChartCandle(
-                  TradeCandle(value(row, 2), value(row, 3), value(row, 4),
-                      value(row, 5),
-                      sourceVolume: value(row, 6)),
-                  row[0] as int,
-                  row[1] as int),
-          ],
-          const [],
-          null);
+    '15m selection requests independently aligned 15m and preserves the parent',
+    (t) async {
+      final calls = <String>[];
+      await mount(t, ValueNotifier(null), (symbol, interval) async {
+        calls.add('${symbol.code}:$interval');
+        return _fixture(
+          symbol.code,
+          period: interval == '15m' ? quarter : frame,
+        );
+      });
+      await tap(t, key('preview34-interval'));
+      await tap(t, key('preview34-interval-option-15m'));
+      await openRoute(t);
+      expect(calls, ['BTCUSDT:5m', 'BTCUSDT:15m', 'ETHUSDT:15m']);
+      expect(
+        t.widget<Text>(key('preview-compare-frame')).data,
+        contains('15m'),
+      );
+      expect(
+        t.widget<Text>(key('preview-compare-utc')).data,
+        '2025-12-02 05:45 UTC',
+      );
+      final before = t.widget<Text>(key('preview-compare-utc')).data;
+      await tap(t, key('preview-compare-previous'));
+      expect(
+        t.widget<Text>(key('preview-compare-utc')).data,
+        '2025-12-02 05:30 UTC',
+      );
+      expect(t.widget<Text>(key('preview-compare-utc')).data, isNot(before));
+      await capture(t, 'en-15m');
+      await tap(t, key('preview-compare-back'));
+      expect(key('preview34-interval'), findsOneWidget);
+      expect(calls.length, 3);
+      await tap(t, key('preview34-interval'));
+      await tap(t, key('preview34-interval-option-1m'));
+      await tap(t, key('preview34-chart-more'));
+      expect(key('preview34-compare-option'), findsNothing);
+    },
+  );
+
+  test('15m scope refuses smaller candles relabeled or with a different close boundary', () {
+    final primary = _fixture('BTCUSDT', period: quarter);
+    final raw5m = _fixture('ETHUSDT');
+    final relabeled = PreviewFixture(
+      '',
+      raw5m.symbol,
+      '15',
+      raw5m.candles,
+      const [],
+      null,
+    );
+    final cutoff = t0 + 80 * quarter;
+    for (final peer in [
+      raw5m,
+      relabeled,
+      _fixture('ETHUSDT', period: quarter, end: 79),
+    ]) {
+      expect(
+        () => preview34ComparePairs(primary, peer, cutoff),
+        throwsFormatException,
+      );
     }
-    final pairs = preview34ComparePairs(
-        combined['BTCUSDT']!, combined['ETHUSDT']!, receipt['endUtcMs'] as int);
-    expect(pairs, hasLength(80));
-    expect(pairs.last.main.candle.close, 85393.1);
-    expect(pairs.last.peer.candle.close, 2752.17);
-    await mount(t, ValueNotifier(null), (symbol, scale) async {
-      expect(scale, '5m');
-      return combined[symbol.code]!;
-    }, locale: 'ar');
-    await openRoute(t);
-    expect(t.widget<Text>(key('preview-compare-utc')).data,
-        '2025-12-01 16:35 UTC');
-    expect(t.widget<Text>(key('preview-compare-main-ohlc')).data,
-        contains('85393.1'));
-    expect(t.widget<Text>(key('preview-compare-peer-ohlc')).data,
-        contains('2752.17'));
-    expect(t.takeException(), isNull);
-    await capture(t, 'ar-real-public');
-  }, skip: sourceReceipt == null);
+    expect(
+      preview34ComparePairs(
+        primary,
+        _fixture('ETHUSDT', period: quarter),
+        cutoff,
+      ),
+      hasLength(80),
+    );
+  });
+
+  final sourceReceipt = Platform.environment['TRADELAB_COMPARE_PUBLIC_RECEIPT'];
+  final source15 = Platform.environment['TRADELAB_COMPARE_PUBLIC_15M_RECEIPT'];
+  for (final useArchive15 in [false, true]) {
+    final source = useArchive15 ? source15 : sourceReceipt;
+    final scale = useArchive15 ? '15m' : '5m';
+    final stride = useArchive15 ? quarter : frame;
+    final mainClose = useArchive15 ? 85024.5 : 85393.1;
+    final peerClose = useArchive15 ? 2740.8 : 2752.17;
+    testWidgets(
+        'captured Binance public Spot $scale rows reach both displayed panes at the same UTC',
+        (t) async {
+      final receipt = jsonDecode(File(source!).readAsStringSync()) as Map;
+      expect(receipt['provider'], 'Binance Spot');
+      expect(receipt['interval'], scale);
+      final series = receipt['series'] as Map;
+      final combined = <String, PreviewFixture>{};
+      for (final ticker in ['BTCUSDT', 'ETHUSDT']) {
+        final rows = (series[ticker] as List).cast<List>();
+        expect(rows.length, 80);
+        for (var i = 0; i < rows.length; i++) {
+          expect(rows[i][0], (receipt['startUtcMs'] as int) + i * stride);
+          expect(rows[i][1], (rows[i][0] as int) + stride);
+        }
+        double value(List row, int i) => double.parse(row[i] as String);
+        combined[ticker] = PreviewFixture(
+            'Binance Spot public archive window',
+            'BINANCE:$ticker',
+            (stride ~/ 60000).toString(),
+            [
+              for (final row in rows)
+                PineChartCandle(
+                    TradeCandle(value(row, 2), value(row, 3), value(row, 4),
+                        value(row, 5),
+                        sourceVolume: value(row, 6)),
+                    row[0] as int,
+                    row[1] as int),
+            ],
+            const [],
+            null);
+      }
+      final pairs = preview34ComparePairs(
+          combined['BTCUSDT']!, combined['ETHUSDT']!, receipt['endUtcMs'] as int);
+      expect(pairs, hasLength(80));
+      expect(pairs.last.main.candle.close, mainClose);
+      expect(pairs.last.peer.candle.close, peerClose);
+      await mount(t, ValueNotifier(null), (symbol, selected) async {
+        if (useArchive15 && selected == '5m') return _fixture(symbol.code);
+        expect(selected, scale);
+        return combined[symbol.code]!;
+      }, locale: 'ar');
+      if (useArchive15) {
+        await tap(t, key('preview34-interval'));
+        await tap(t, key('preview34-interval-option-15m'));
+      }
+      await openRoute(t);
+      expect(t.widget<Text>(key('preview-compare-utc')).data,
+          useArchive15 ? '2025-12-01 19:45 UTC' : '2025-12-01 16:35 UTC');
+      expect(t.widget<Text>(key('preview-compare-main-ohlc')).data,
+          contains(mainClose.toString()));
+      expect(t.widget<Text>(key('preview-compare-peer-ohlc')).data,
+          contains(peerClose.toString()));
+      expect(t.takeException(), isNull);
+      await capture(t, useArchive15 ? 'ar-real-public-15m' : 'ar-real-public');
+    }, skip: source == null);
+  }
 
   testWidgets('market switch retires a late peer and never displays it',
       (t) async {

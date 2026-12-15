@@ -432,13 +432,20 @@ final class Preview34PublicHistoryPane extends StatefulWidget {
 final class _Download {
   bool cancelled = false;
   bool discardBookmark = false;
+  Future<void>? retirement;
 }
 
 class _Preview34PublicHistoryPaneState
     extends State<Preview34PublicHistoryPane> {
   late String _symbol;
   Preview34PublicHistoryWorker? _worker;
+  // One verified window at most, owned by this pane, never serialized.
   PreviewPublicArchivePage? _page;
+  PreviewPublicArchivePage? get _selectedPage {
+    final page = _page;
+    return page?.symbol == _symbol && page!.end <= _closed ? page : null;
+  }
+
   _Download? _active;
   PreviewPublicPendingDownload? _pending;
   int _bookmarkEpoch = 0;
@@ -486,10 +493,7 @@ class _Preview34PublicHistoryPaneState
     final hint = _pending;
     if (hint == null || _active != null || _choosing || hint.end > _closed)
       return;
-    setState(() {
-      if (_symbol != hint.symbol) _page = null;
-      _symbol = hint.symbol;
-    });
+    setState(() => _symbol = hint.symbol);
     await _load(hint.start, hint.end, resume: hint);
   }
 
@@ -501,6 +505,14 @@ class _Preview34PublicHistoryPaneState
     }
   }
 
+  Future<void> _retireDownloadWorker(_Download task) {
+    final retiring = task.retirement;
+    if (retiring != null) return retiring;
+    final worker = _worker;
+    _worker = null;
+    return task.retirement = _close(worker);
+  }
+
   Future<void> _cancel() async {
     final active = _active;
     if (active == null || active.cancelled) return;
@@ -509,13 +521,21 @@ class _Preview34PublicHistoryPaneState
       active.discardBookmark = true;
     });
     // Do not clear busy until the pending call has unwound.
-    await _worker?.dispose().catchError((Object _) {});
+    await _retireDownloadWorker(active);
   }
 
   @override
   void dispose() {
-    _active?.cancelled = true;
-    unawaited(_close(_worker));
+    final task = _active;
+    if (task != null) {
+      task.cancelled = true;
+      unawaited(_retireDownloadWorker(task));
+    } else {
+      final worker = _worker;
+      _worker = null;
+      unawaited(_close(worker));
+    }
+    _page = null;
     super.dispose();
   }
 
@@ -524,8 +544,19 @@ class _Preview34PublicHistoryPaneState
     final closed = _closed;
     if (_active != null || start < _first || end > closed || end <= start)
       return;
-    final task = _Download();
     final symbol = _symbol;
+    final retained = _selectedPage;
+    // A bookmark is never evidence; explicit Resume always goes to the
+    // verifier. Only a complete, same-scope page may skip a repeated read.
+    if (resume == null &&
+        retained != null &&
+        retained.canChart &&
+        retained.start == start &&
+        retained.end == end) {
+      if (_error) setState(() => _error = false);
+      return;
+    }
+    final task = _Download();
     final hint = resume ??
         PreviewPublicPendingDownload.prepare(symbol, start, end, closed);
     if (hint == null ||
@@ -566,15 +597,11 @@ class _Preview34PublicHistoryPaneState
       await _clearBookmark(hint);
       if (mounted && !task.cancelled) setState(() => _page = page);
     } on Object {
-      await _close(_worker);
-      _worker = null;
+      await _retireDownloadWorker(task);
       if (mounted && !task.cancelled) setState(() => _error = true);
     } finally {
       if (task.discardBookmark) await _clearBookmark(hint);
-      if (task.cancelled) {
-        await _close(_worker);
-        _worker = null;
-      }
+      if (task.cancelled) await _retireDownloadWorker(task);
       if (mounted) setState(() => _active = null);
     }
   }
@@ -583,11 +610,12 @@ class _Preview34PublicHistoryPaneState
     if (_active != null || _choosing) return;
     _choosing = true;
     try {
+      final page = _selectedPage;
       final target = await showPreview34HistoryJump(
         context,
         interval: '1m',
         firstOpenUtcMs: _first,
-        initialOpenUtcMs: _page == null ? _first : _page!.end - _minute,
+        initialOpenUtcMs: page == null ? _first : page.end - _minute,
         clock: widget.clock,
       );
       if (!mounted || target == null) return;
@@ -602,7 +630,7 @@ class _Preview34PublicHistoryPaneState
   Future<void> _openVerifiedChart(PreviewPublicArchivePage page) async {
     if (_active != null ||
         _choosing ||
-        !identical(_page, page) ||
+        !identical(_selectedPage, page) ||
         page.symbol != _symbol ||
         !page.canChart) return;
     await Navigator.of(context).push<void>(
@@ -636,7 +664,7 @@ class _Preview34PublicHistoryPaneState
   Widget build(BuildContext context) {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final palette = PreviewPalette.of(context);
-    final page = _page;
+    final page = _selectedPage;
     final busy = _active != null;
     final canPrevious = !busy && page != null && page.start > _first;
     final canNext = !busy && page != null && page.end < _closed;
@@ -679,7 +707,6 @@ class _Preview34PublicHistoryPaneState
                         if (_symbol != symbol) {
                           setState(() {
                             _symbol = symbol;
-                            _page = null;
                             _error = false;
                           });
                         }

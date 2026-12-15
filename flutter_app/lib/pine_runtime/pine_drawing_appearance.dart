@@ -36,14 +36,15 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
             Wrap(spacing: 4, runSpacing: 4, children: choices),
           ]),
         );
-    Widget option(String id, String label, bool selected, VoidCallback set) =>
+    Widget option(String id, String label, bool selected, VoidCallback set,
+            {bool enabled = true}) =>
         IntrinsicWidth(
             child: PreviewAction(
           key: ValueKey('drawing-appearance-$id'),
           label: label,
           showLabel: true,
           selected: selected,
-          onPressed: () => setState(set),
+          onPressed: enabled ? () => setState(set) : null,
         ));
     return Padding(
       padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 14, 10),
@@ -81,6 +82,25 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
             ])
               option('fill-${value.name}', l(ar, en), _draft.fill == value,
                   () => _draft = _draft.copyWith(fill: value)),
+          ]),
+        if (_draft.kind.isGann)
+          group(l('شبكة غان وزواياها', 'Gann grid and angles'), [
+            if (_draft.kind == PineWitnessDrawingKind.gannBox)
+              for (final (mask, id, ar, en) in [
+                (1, 'price', 'تقسيم السعر', 'Price partitions'),
+                (2, 'time', 'تقسيم الوقت', 'Time partitions'),
+                (PineGannGeometry.diagonals, 'diagonals', 'أشعة الزوايا', 'Corner rays'),
+              ])
+                option('gann-$id', l(ar, en), (_draft.gannMask & mask) != 0,
+                    () => _draft = _draft.copyWith(gannMask: _draft.gannMask ^ mask)),
+            if (_draft.kind == PineWitnessDrawingKind.gannFan)
+              for (final (i, (price, time)) in PineGannGeometry.fanAngles.indexed)
+                option('gann-angle-$i', '$price×$time', (_draft.gannMask & (1 << i)) != 0,
+                    () => _draft = _draft.copyWith(gannMask: _draft.gannMask ^ (1 << i)),
+                    enabled: PineGannGeometry.validMask(_draft.kind, _draft.gannMask ^ (1 << i))),
+            option('gann-labels', l('عرض التسميات', 'Show labels'),
+                (_draft.gannMask & PineGannGeometry.labels) != 0,
+                () => _draft = _draft.copyWith(gannMask: _draft.gannMask ^ PineGannGeometry.labels)),
           ]),
         if (_draft.kind.isRawChannel)
           group(l('حدود القناة', 'Channel boundaries'), [

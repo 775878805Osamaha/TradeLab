@@ -61,6 +61,7 @@ abstract final class PineDrawingShelfCodec {
               'vwapSource': drawing.anchoredVwapSource.name,
             if (!drawing.fibGuide) 'fibGuide': false,
             if (!drawing.fibPrices) 'fibPrices': false,
+            if (drawing.kind.isGann) 'gannMask': drawing.gannMask,
             if (drawing.regressionUpper != 2)
               'regressionUpper': drawing.regressionUpper,
             if (drawing.regressionLower != 2)
@@ -153,11 +154,14 @@ abstract final class PineDrawingShelfCodec {
       final mask = e['mask'] as int;
       final ratios = e['levels'] as List;
       final labels = e['labels'] as List;
+      final gannMask = e.containsKey('gannMask') ? e['gannMask']
+          : kind == null ? 0 : PineGannGeometry.defaultMask(kind);
       if (kind == null ||
           pattern == null ||
           fill == null ||
           fibReverse is! bool ||
           fibGuide is! bool ||
+          gannMask is! int || !PineGannGeometry.validMask(kind, gannMask) ||
           fibPrices is! bool ||
           (!kind.isFibTime && kind != PineWitnessDrawingKind.fibExtension &&
               (fibReverse || !fibGuide || !fibPrices)) ||
@@ -236,6 +240,7 @@ abstract final class PineDrawingShelfCodec {
         anchoredVwapSource: vwapSource,
         fibGuide: fibGuide,
         fibPrices: fibPrices,
+        gannMask: gannMask,
         levels: PineWitnessFibLevels(
           ratios.map((ratio) => (ratio as num).toDouble()).toList(),
           labels.cast<String>(),
