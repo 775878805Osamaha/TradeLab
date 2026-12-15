@@ -147,7 +147,15 @@ class DeepReplayTimeline:
         opened, closed = self._bounds(current.rows[-1])
         if closed != current.last_confirmed_close_ms or closed > self._covered_through:
             raise DeepReplayError("invalid Replay rewind position")
-        return self.seek(opened, **options)
+        window = self.seek(opened, **options)
+        before = options.get("before_open_ms")
+        known = tuple(row for row in current.rows[:-1]
+                      if before is None or self._bounds(row)[0] < before)
+        if known and (not window.rows or window.rows[-1] != known[-1]):
+            raise DeepReplayError("history changed during Replay step")
+        self._verify_overlap(known, window.rows)
+        _poll(options.get("cancelled"))
+        return window
 
     def next(self, current: DeepReplayWindow, *, limit=128, cancelled=None):
         """Reveal exactly the following source candle, if covered; no fabricated bars."""
@@ -192,16 +200,21 @@ class DeepReplayTimeline:
         if (not window.exact_close or len(window.rows) < 2
                 or window.rows[-1] != candidate or window.rows[-2] != anchor):
             raise DeepReplayError("history changed during Replay step")
-        common_open = max(self._bounds(current.rows[0])[0], self._bounds(window.rows[0])[0])
-        old_overlap = tuple(row for row in current.rows if self._bounds(row)[0] >= common_open)
-        new_overlap = tuple(row for row in window.rows[:-1] if self._bounds(row)[0] >= common_open)
-        if old_overlap != new_overlap:
-            raise DeepReplayError("history changed during Replay step")
+        self._verify_overlap(current.rows, window.rows[:-1])
         _poll(cancelled)
         if limit == 1:
             return replace(window, rows=(candidate,), has_more_before=True,
                            next_before_open_ms=opened)
         return window
+
+    def _verify_overlap(self, prior, observed) -> None:
+        if not prior or not observed:
+            return
+        common_open = max(self._bounds(prior[0])[0], self._bounds(observed[0])[0])
+        before = tuple(row for row in prior if self._bounds(row)[0] >= common_open)
+        after = tuple(row for row in observed if self._bounds(row)[0] >= common_open)
+        if before != after:
+            raise DeepReplayError("history changed during Replay step")
 
     def _check_context(self, current: DeepReplayWindow) -> None:
         if type(current) is not DeepReplayWindow or current._context is not self._context:

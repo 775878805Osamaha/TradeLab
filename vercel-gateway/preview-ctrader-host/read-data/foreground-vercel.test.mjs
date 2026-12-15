@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {get,request} from 'node:http';
-import {createOwnerForegroundRuntime} from './owner-foreground-runtime.mjs';
+import {composeOwnerForegroundRuntime,createOwnerForegroundRuntime} from './owner-foreground-runtime.mjs';
 import {WebSocket} from 'ws';
 import {createForegroundVercelServer} from './foreground-vercel.mjs';
 const host='tradelab-ctrader-preview-ro.vercel.app';
@@ -71,10 +71,12 @@ test('ticket HTTP issuance authorizes an independent server while the owner leas
       await deliver({quote:{timestamp:120000,bid:10,ask:11,spread:1}});
       if(!signal.aborted)await once(signal,'abort');
     }};
+  const expiry=Date.now()+60000;
   const config={enabled:true,market,store,
-    verifyMobileOwner:async credential=>credential==='app.owner.signature'?'owner-demo':null,
+    verifyMobileBinding:async (credential,_signal,account)=>credential==='app.owner.signature'&&account===7
+      ?{owner:'owner-demo',account,demo:true,scope:'SCOPE_VIEW',lease,expires:expiry}:null,
     findOwnerBinding:async (owner,account)=>!revoked&&owner==='owner-demo'&&account===7
-      ?{owner,account,demo:true,scope:'SCOPE_VIEW',lease,expires:Date.now()+60000}:null};
+      ?{owner,account,demo:true,scope:'SCOPE_VIEW',lease,expires:expiry}:null};
   const issuedAt=await start(t,createOwnerForegroundRuntime(config));
   function issue(account){
     const body=JSON.stringify({account,symbol:42});
@@ -98,4 +100,27 @@ test('ticket HTTP issuance authorizes an independent server while the owner leas
   const [reason]=await once(socket,'close');assert.equal(reason,1008);
   const retired=new WebSocket(url,{headers:{Host:host,Authorization:'Bearer '+cap.ticket}});
   const [,reject]=await once(retired,'unexpected-response');assert.equal(reject.statusCode,404);reject.resume();
+});
+
+test('foreground ticket remains bound to the exact app session when the account is rebound',async()=>{
+  const now=()=>100000,owner='owner-demo',account=7;
+  const original={owner,account,lease,demo:true,scope:'SCOPE_VIEW',expires:160000};
+  const replacement={...original,lease:'R'.repeat(43)};
+  let bound=replacement,details=0,writes=0;
+  const fixture=composeOwnerForegroundRuntime({enabled:true,now,
+    verifyMobileBinding:async()=>original,
+    findOwnerBinding:async()=>bound,
+    store:{read:async()=>null,putOnce:async()=>{writes++;return true;}},
+    market:{assertSessionActive:async()=>{},stream:async()=>{},
+      details:async(_lease,symbol)=>{details++;return {symbolId:symbol};}}});
+  const issue=()=>fixture.ticketRequest(new Request('https://'+host+'/v1/owner-read/ticket',{
+    method:'POST',headers:{authorization:'Bearer app.owner.signature','content-type':'application/json'},
+    body:JSON.stringify({account,symbol:42})}));
+  assert.equal((await issue()).status,404);
+  assert.equal(details,0);
+  assert.equal(writes,0);
+  bound=original;
+  assert.equal((await issue()).status,200);
+  assert.equal(details,1);
+  assert.equal(writes,1);
 });

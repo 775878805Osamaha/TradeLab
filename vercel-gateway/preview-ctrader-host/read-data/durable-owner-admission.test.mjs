@@ -43,19 +43,19 @@ test('authenticated callback persists a DEMO binding across instances and logout
   assert.equal([...memory.keys()].some(k=>k.includes(reply.credential)),false);
   await assert.rejects(two.completeOwnerGrant({verified:true},{}),/callback_claimed/);
   assert.equal(exchange,1);
-  assert.equal(await two.verifyMobileOwner(reply.credential,undefined,7),'owner-fixture');
-  assert.equal(await two.verifyMobileOwner(reply.credential,undefined,8),null);
+  assert.equal((await two.verifyMobileBinding(reply.credential,undefined,7)).lease,'L'.repeat(43));
+  assert.equal(await two.verifyMobileBinding(reply.credential,undefined,8),null);
   const parts=reply.credential.split('.');
   parts[2]=(parts[2][0]==='A'?'B':'A')+parts[2].slice(1);
-  assert.equal(await two.verifyMobileOwner(parts.join('.'),undefined,7),null);
+  assert.equal(await two.verifyMobileBinding(parts.join('.'),undefined,7),null);
   assert.equal((await two.findOwnerBinding('owner-fixture',7)).account,7);
   assert.equal(await two.findOwnerBinding('other-owner',7),null);
   time=200000;
-  assert.equal(await two.verifyMobileOwner(reply.credential,undefined,7),null);
+  assert.equal(await two.verifyMobileBinding(reply.credential,undefined,7),null);
   time=150000;
   assert.equal(await two.revokeMobileSession(reply.credential),true);
   assert.equal(await one.findOwnerBinding('owner-fixture',7),null);
-  assert.equal(await one.verifyMobileOwner(reply.credential,undefined,7),null);
+  assert.equal(await one.verifyMobileBinding(reply.credential,undefined,7),null);
   assert.equal(closed,true);
 });
 

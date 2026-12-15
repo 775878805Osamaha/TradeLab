@@ -20,7 +20,9 @@ void main() {
   (double, double, double) domain(ChartPriceScale scale) =>
       (scale.minimum, scale.maximum, scale.height);
 
-  Future<void> mount(WidgetTester tester, [String language = 'en']) =>
+  Future<void> mount(WidgetTester tester, [String language = 'en',
+      PineViewportWitnessStyle style =
+        const PineViewportWitnessStyle(reserveCompactLegend: true)]) =>
       tester.pumpWidget(MaterialApp(
         locale: Locale(language),
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -33,8 +35,7 @@ void main() {
             child: PineViewportGesturePane(
               initialViewport: initial,
               candles: candles,
-              witnessStyle:
-                  const PineViewportWitnessStyle(reserveCompactLegend: true),
+              witnessStyle: style,
               plot: (viewport, scale, _) {
                 view = viewport;
                 price = scale;
@@ -51,6 +52,43 @@ void main() {
     await tester.tapAt(point);
     await tester.pump(const Duration(milliseconds: 320));
   }
+
+  testWidgets('compact controls and ruler resizing preserve a manual view',
+      (tester) async {
+    await mount(tester, 'en', const PineViewportWitnessStyle(
+      reserveCompactLegend: true, fling: true, editDrawings: true,
+    ));
+    Future<void> move(Offset point, Offset shift) async {
+      final drag = await tester.startGesture(point);
+      await drag.moveBy(shift);
+      await tester.pump();
+      await drag.moveBy(shift);
+      await drag.up();
+      await tester.pump(const Duration(milliseconds: 350));
+    }
+
+    await move(const Offset(465, 100), const Offset(0, 28));
+    await move(const Offset(160, 320), const Offset(29, 0));
+    final zoomed = view;
+    final manual = domain(price);
+    expect(zoomed, isNot(initial));
+
+    await mount(tester, 'en', const PineViewportWitnessStyle(
+      reserveCompactLegend: true, calendarGrid: true,
+    ));
+    expect((view, domain(price)), (zoomed, manual));
+
+    double centerOrdinal(double width) => (width / 2 - view.chartX(
+      index: 0, candleCount: candles.length, plotWidth: width,
+    )) / view.barWidth;
+    final priorCenter = centerOrdinal(436);
+    await mount(tester, 'en', const PineViewportWitnessStyle(
+      reserveCompactLegend: true, calendarGrid: true, priceWidth: 92,
+    ));
+    expect(view.barWidth, zoomed.barWidth);
+    expect(centerOrdinal(408), closeTo(priorCenter, 1e-9));
+    expect(domain(price), manual);
+  });
 
   testWidgets('wheel zoom anchors the pointer and targets only its own axis',
       (tester) async {

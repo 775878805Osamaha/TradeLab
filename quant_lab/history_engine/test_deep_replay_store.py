@@ -147,6 +147,34 @@ class DeepReplayStoreTest(TestCase):
         self.assertTrue(advanced.has_more_before)
         self.assertEqual(advanced.next_before_open_ms, bars[4].open_ms)
 
+    def test_rewind_does_not_reveal_changed_rows_in_previously_observed_history(self):
+        key = SeriesKey("binance", "BTCUSDT", _STEP)
+        rows = [Candle(_START + i * _STEP, _START + (i + 1) * _STEP,
+                       "1", "2", "1", "1", "1") for i in (0, 1, 3, 4)]
+        known = tuple(rows)
+        def read_page(_key, *, before_open_ms, limit, closed_at_ms):
+            eligible = [r for r in rows if r.end_ms <= closed_at_ms and
+                        (before_open_ms is None or r.open_ms < before_open_ms)]
+            more = len(eligible) > limit
+            return SimpleNamespace(rows=tuple(eligible[-limit:]), has_more=more,
+                                   next_before_open_ms=eligible[-limit].open_ms if more else None)
+        timeline = DeepReplayTimeline(SimpleNamespace(read_page=read_page),
+                                      key, covered_through_ms=known[-1].end_ms)
+        current = timeline.seek(known[-1].end_ms)
+        for revision in (
+                [known[0], known[1], known[2]._replace(volume="2"), known[3]],
+                [known[0], known[1], known[3]],
+                [known[0], known[1], Candle(_START + 2 * _STEP, _START + 3 * _STEP,
+                                           "1", "2", "1", "1", "1"), *known[2:]]):
+            rows[:] = revision
+            with self.subTest(revision=revision), self.assertRaisesRegex(DeepReplayError, "history changed"):
+                timeline.previous(current)
+        rows[:] = known
+        prior = timeline.previous(current, limit=1)
+        self.assertEqual(prior.rows, (known[2],))
+        self.assertTrue(prior.has_more_before)
+        self.assertEqual(timeline.previous(current, before_open_ms=known[2].open_ms).rows, known[:2])
+
     def test_resuming_closed_prefix_by_exclusive_cursor_after_reopening_sqlite(self):
         key = SeriesKey("binance", "BTCUSDT", _STEP)
         with TemporaryDirectory() as tmp:

@@ -4,10 +4,10 @@ import {createForegroundVercelServer} from './foreground-vercel.mjs';
 
 // Owner identity and active account binding are two different server-side
 // authorities. The verified mobile credential never carries provider tokens.
-export function composeOwnerForegroundRuntime({enabled=false,verifyMobileOwner,findOwnerBinding,
+export function composeOwnerForegroundRuntime({enabled=false,verifyMobileBinding,findOwnerBinding,
   market,store,expectedOrigin,now=Date.now}={}){
   if(!enabled)return {server:createForegroundVercelServer({enabled:false,expectedOrigin})};
-  if(typeof verifyMobileOwner!=='function'||typeof findOwnerBinding!=='function'||
+  if(typeof verifyMobileBinding!=='function'||typeof findOwnerBinding!=='function'||
      typeof market?.assertSessionActive!=='function'||typeof market?.details!=='function')
     throw Error('qualified_owner_runtime_required');
   const same=(b,owner,account)=>{
@@ -16,10 +16,14 @@ export function composeOwnerForegroundRuntime({enabled=false,verifyMobileOwner,f
   };
   const ports=createForegroundTicketPorts({store,now,
     verifyOwner:async ({ownerSession,account,symbol,signal})=>{
-      const owner=await verifyMobileOwner(ownerSession,signal,account);
-      if(typeof owner!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(owner))return null;
+      const authenticated=await verifyMobileBinding(ownerSession,signal,account);
+      const owner=authenticated?.owner;
+      if(typeof owner!=='string'||!/^[A-Za-z0-9_-]{1,100}$/.test(owner)||
+         !same(authenticated,owner,account))return null;
       const b=await findOwnerBinding(owner,account,signal);
-      if(!same(b,owner,account))return null;
+      // A retired credential never adopts a replacement grant for the same
+      // owner/account during the gap between the two authority reads.
+      if(!same(b,owner,account)||b.lease!==authenticated.lease||b.expires!==authenticated.expires)return null;
       await market.assertSessionActive(b.lease);
       const details=await market.details(b.lease,symbol);
       signal?.throwIfAborted();

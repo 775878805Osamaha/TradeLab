@@ -433,15 +433,28 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     }
     final oldStyle = oldWidget.witnessStyle;
     final style = widget.witnessStyle;
-    // Chrome may be rebuilt for theme/metadata updates; it is not navigation
-    // calibration and must not throw away a user pan or selection.
+    // A compact geometry change is remapped in LayoutBuilder. Cosmetic and
+    // capability changes must not silently throw away an active viewport.
+    final compact = oldStyle?.reserveCompactLegend == true &&
+        style?.reserveCompactLegend == true;
+    final geometryChanged = oldStyle?.priceWidth != style?.priceWidth ||
+        oldStyle?.timeHeight != style?.timeHeight;
+    final capabilitiesChanged = oldStyle?.fling != style?.fling ||
+        oldStyle?.editDrawings != style?.editDrawings;
     if (oldStyle?.initialPrice != style?.initialPrice ||
-        oldStyle?.priceWidth != style?.priceWidth ||
-        oldStyle?.timeHeight != style?.timeHeight ||
-        oldStyle?.calendarGrid != style?.calendarGrid ||
-        oldStyle?.fling != style?.fling ||
-        oldStyle?.editDrawings != style?.editDrawings) {
+        (!compact && (geometryChanged || capabilitiesChanged ||
+            oldStyle?.calendarGrid != style?.calendarGrid))) {
       _reset();
+    } else if (compact && capabilitiesChanged) {
+      // Retire a held contact or running fling under the old capabilities.
+      // Discard unfinished creation, but keep committed annotations and pan.
+      _interruptInput(notify: false);
+      if (oldStyle?.editDrawings == true && style?.editDrawings != true) {
+        _drawing = false;
+        _pending = null;
+        _pendingSecond = null;
+        _selectedDrawing = null;
+      }
     }
     if (oldWidget.drawingWitness && !widget.drawingWitness) {
       _interruptInput(notify: false);

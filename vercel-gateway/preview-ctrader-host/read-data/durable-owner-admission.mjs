@@ -113,12 +113,12 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
       return rows;
     },
     async authorizeMobileSession(token,signal){return !!await activeMobileSession(token,signal);},
-    async verifyMobileOwner(token,signal,account){
+    async verifyMobileBinding(token,signal,account){
       const current=await session(token,signal);
       if(!current||current.b.account!==account)return null;
       await market.assertSessionActive(current.b.lease);
       signal?.throwIfAborted();
-      return current.b.owner;
+      return current.b;
     },
     async completeOwnerGrant(context,callback,signal,{requireAppChallenge=false}={}){
       // authorizeCallback MUST establish owner-only admission and exact state
@@ -171,7 +171,7 @@ export function composeDurableVercelOwnerData({enabled=false,market,expectedOrig
       token:options.redisToken,fetcher:options.fetcher}),encryptionKey:handoffKey,now:options.now}),
   });
   return {...composeOwnerForegroundRuntime({enabled:true,market,store,expectedOrigin,
-    verifyMobileOwner:admission.verifyMobileOwner,findOwnerBinding:admission.findOwnerBinding,now:options.now}),
+    verifyMobileBinding:admission.verifyMobileBinding,findOwnerBinding:admission.findOwnerBinding,now:options.now}),
     completeOwnerGrant:admission.completeOwnerGrant,revokeMobileSession:admission.revokeMobileSession,
     retireOwnerBinding:admission.retireOwnerBinding,
     ...(delivery?{delivery, redeemRequest:createOwnerDataRedeem({enabled:true,delivery,
