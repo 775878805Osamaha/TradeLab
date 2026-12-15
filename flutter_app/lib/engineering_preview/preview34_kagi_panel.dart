@@ -20,7 +20,7 @@ class Preview34KagiPanel extends StatefulWidget {
   State<Preview34KagiPanel> createState() => _KagiState();
 }
 
-typedef _Leg = ({KagiEvent tip, int index});
+typedef _Leg = ({KagiEvent tip, int first, int last});
 
 class _KagiState extends State<Preview34KagiPanel> {
   static const _steps = [18.0, 30.0, 52.0, 76.0];
@@ -29,7 +29,7 @@ class _KagiState extends State<Preview34KagiPanel> {
   double _reversal = 1;
   var _zoom = 1;
   PineCloseKagi? _projection;
-  MarketEventAddress? _selected;
+  MarketEventAddress? _selected, _inspected;
   List<_Leg> _legs = const [];
   bool _invalid = false;
 
@@ -37,6 +37,18 @@ class _KagiState extends State<Preview34KagiPanel> {
   void initState() {
     super.initState();
     _apply(1);
+  }
+
+  @override
+  void didUpdateWidget(covariant Preview34KagiPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.symbol != oldWidget.symbol ||
+        !identical(widget.source, oldWidget.source)) {
+      _selected = _inspected = null;
+      _projection = null;
+      _legs = const [];
+      _apply(_reversal);
+    }
   }
 
   @override
@@ -55,17 +67,34 @@ class _KagiState extends State<Preview34KagiPanel> {
       final legs = <_Leg>[];
       // Only one x-axis slot per directional leg; the selectable tip retains
       // the exact market identity of the last causal extension.
-      int? prior;
-      for (var i = tape.events.length - 1; i >= 0; i--) {
-        final tip = tape.events[i];
-        if (tip.leg == prior) continue;
-        legs.add((tip: tip, index: i));
-        prior = tip.leg;
-        if (legs.length == 480) break;
+      var last = tape.events.length - 1;
+      while (last >= 0 && legs.length < 480) {
+        final tip = tape.events[last];
+        var first = last;
+        while (first > 0 && tape.events[first - 1].leg == tip.leg) {
+          first--;
+        }
+        legs.add((tip: tip, first: first, last: last));
+        last = first - 1;
       }
       _legs = legs.reversed.toList(growable: false);
-      _selected = tape.addressAt(tape.events.length - 1,
-          revealedSourceCount: tape.source.length);
+      final pinned = _inspected;
+      _selected = pinned == null
+          ? tape.addressAt(tape.events.length - 1,
+              revealedSourceCount: tape.source.length)
+          : tape.addressForSource(
+              sourceOrdinal: pinned.sourceOrdinal,
+              sourceUtcMs: pinned.sourceUtcMs,
+              intraSourceOrdinal: pinned.intraSourceOrdinal,
+              revealedSourceCount: tape.source.length,
+            );
+      final restored = _selected;
+      final event = restored == null
+          ? null
+          : tape.resolve(restored, revealedSourceCount: tape.source.length);
+      if (event != null &&
+          _legs.isNotEmpty &&
+          event.eventIndex < _legs.first.first) _selected = null;
       _projection = view;
       _reversal = reversal;
       _invalid = false;
@@ -88,14 +117,36 @@ class _KagiState extends State<Preview34KagiPanel> {
     return double.tryParse(localized);
   }
 
-  void _changeZoom(int n, int selected) {
-    setState(() => _zoom = n);
+  int _legFor(int eventIndex) => _legs
+      .indexWhere((leg) => eventIndex >= leg.first && eventIndex <= leg.last);
+
+  void _inspect(int eventIndex) {
+    final tape = _projection?.tape;
+    if (tape == null || _legFor(eventIndex) < 0) return;
+    final exact =
+        tape.addressAt(eventIndex, revealedSourceCount: tape.source.length);
+    if (exact == null) return;
+    setState(() => _inspected = _selected = exact);
+  }
+
+  void _center(int selected) {
+    final zoom = _zoom, legs = _legs;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients || _zoom != n) return;
+      if (!mounted ||
+          !_scroll.hasClients ||
+          _zoom != zoom ||
+          !identical(legs, _legs) ||
+          legs.isEmpty) return;
       final viewport = _scroll.position.viewportDimension;
-      _scroll.jumpTo(((_legs.length - selected - .5) * _steps[n] - viewport / 2)
+      final step = math.max(_steps[zoom], viewport / legs.length);
+      _scroll.jumpTo(((legs.length - selected - .5) * step - viewport / 2)
           .clamp(0.0, _scroll.position.maxScrollExtent));
     });
+  }
+
+  void _changeZoom(int n, int selected) {
+    setState(() => _zoom = n);
+    _center(selected);
   }
 
   @override
@@ -108,15 +159,14 @@ class _KagiState extends State<Preview34KagiPanel> {
         ? null
         : data.tape
             .resolve(address, revealedSourceCount: data.tape.source.length);
-    final selected = selection == null
-        ? -1
-        : _legs.indexWhere((leg) => leg.index == selection.eventIndex);
+    final selected = selection == null ? -1 : _legFor(selection.eventIndex);
     final high = _legs.fold(-double.infinity,
         (a, leg) => math.max(a, math.max(leg.tip.origin, leg.tip.tip)));
     final low = _legs.fold(double.infinity,
         (a, leg) => math.min(a, math.min(leg.tip.origin, leg.tip.tip)));
+    final height = math.max(210.0, widget.height - 24);
     double y(double value) =>
-        18 + (widget.height - 54) * (high - value) / (high - low);
+        18 + (height - 54) * (high - value) / (high - low);
 
     return Padding(
       padding: const EdgeInsets.all(14),
@@ -153,9 +203,17 @@ class _KagiState extends State<Preview34KagiPanel> {
                 }
                 if (_apply(value)) {
                   final standard = value.toString();
-                  _input.value = TextEditingValue(text: standard,
-                    selection: TextSelection.collapsed(offset:standard.length));
-                  if (_scroll.hasClients) _scroll.jumpTo(0);
+                  _input.value = TextEditingValue(
+                      text: standard,
+                      selection:
+                          TextSelection.collapsed(offset: standard.length));
+                  final address = _selected;
+                  final tape = _projection!.tape;
+                  final found = address == null
+                      ? null
+                      : tape.resolve(address,
+                          revealedSourceCount: tape.source.length);
+                  if (found != null) _center(_legFor(found.eventIndex));
                 }
               });
               FocusScope.of(context).unfocus();
@@ -170,7 +228,7 @@ class _KagiState extends State<Preview34KagiPanel> {
         if (_legs.isEmpty && data != null)
           Text(l('لم يكتمل أي ضلع ضمن النافذة.',
               'No qualifying leg in this window.')),
-        if (selection != null && selected >= 0) ...[
+        if (_legs.isNotEmpty) ...[
           Row(children: [
             for (final (delta, glyph, ar, en) in const [
               (-1, '-', 'تصغير', 'Zoom out'),
@@ -185,7 +243,8 @@ class _KagiState extends State<Preview34KagiPanel> {
                     showLabel: true,
                     onPressed:
                         _zoom + delta >= 0 && _zoom + delta < _steps.length
-                            ? () => _changeZoom(_zoom + delta, selected)
+                            ? () => _changeZoom(_zoom + delta,
+                                selected >= 0 ? selected : _legs.length - 1)
                             : null,
                   )),
             Expanded(
@@ -196,7 +255,7 @@ class _KagiState extends State<Preview34KagiPanel> {
                     style: TextStyle(color: p.muted, fontSize: 12))),
           ]),
           SizedBox(
-              height: widget.height,
+              height: height,
               child: Row(children: [
                 Expanded(child: LayoutBuilder(builder: (context, box) {
                   final step =
@@ -211,22 +270,27 @@ class _KagiState extends State<Preview34KagiPanel> {
                         onTapUp: (tap) {
                           final i = (tap.localPosition.dx / step).floor();
                           if (i < 0 || i >= _legs.length) return;
-                          setState(() => _selected = data!.tape.addressAt(
-                              _legs[i].index,
-                              revealedSourceCount: data.tape.source.length));
+                          _inspect(_legs[i].last);
                         },
                         child: CustomPaint(
                           key: const Key('preview34-kagi-plot'),
-                          size: Size(step * _legs.length, widget.height),
-                          painter: _KagiPainter(_legs, selected, step, y,
-                              p.accent, p.line, p.muted),
+                          size: Size(step * _legs.length, height),
+                          painter: _KagiPainter(
+                              _legs,
+                              selected,
+                              selection?.display.tip,
+                              step,
+                              y,
+                              p.accent,
+                              p.line,
+                              p.muted),
                         ),
                       ),
                     ),
                   );
                 })),
                 SizedBox(
-                    height: widget.height,
+                    height: height,
                     width: 58,
                     child: Stack(children: [
                       for (final value in [high, (high + low) / 2, low])
@@ -243,9 +307,47 @@ class _KagiState extends State<Preview34KagiPanel> {
                     ])),
               ])),
           const SizedBox(height: 6),
+          if (selection == null || selected < 0)
+            Text(
+              l('الإغلاق المحدد ليس نقطة كاغي معروضة بهذا الإعداد.',
+                  'The inspected close is not a displayed Kagi point at this setting.'),
+              key: const Key('preview34-kagi-inspection-unavailable'),
+            ),
+        ],
+        if (selection != null && selected >= 0) ...[
+          Row(
+            children: [
+              for (final (delta, ar, en, glyph) in const [
+                (-1, 'الإغلاق السابق في الضلع', 'Previous close in leg', '‹'),
+                (1, 'الإغلاق التالي في الضلع', 'Next close in leg', '›'),
+              ])
+                SizedBox(
+                  width: 45,
+                  child: PreviewAction(
+                    key: Key('preview34-kagi-inspect-$delta'),
+                    label: l(ar, en),
+                    visibleLabel: glyph,
+                    showLabel: true,
+                    onPressed: selection.eventIndex + delta >=
+                                _legs[selected].first &&
+                            selection.eventIndex + delta <= _legs[selected].last
+                        ? () => _inspect(selection.eventIndex + delta)
+                        : null,
+                  ),
+                ),
+              Expanded(
+                child: Text(
+                    l(
+                      'نقطة ${selection.eventIndex - _legs[selected].first + 1} من ${_legs[selected].last - _legs[selected].first + 1}',
+                      'Point ${selection.eventIndex - _legs[selected].first + 1} of ${_legs[selected].last - _legs[selected].first + 1}',
+                    ),
+                    key: const Key('preview34-kagi-inspection-position')),
+              ),
+            ],
+          ),
           Text(l(
-              'الضلع المحسوب: ${selection.display.origin} ← ${selection.display.tip}',
-              'Synthetic leg: ${selection.display.origin} to ${selection.display.tip}')),
+              'مسار الضلع حتى النقطة: ${selection.display.origin} ← ${selection.display.tip}',
+              'Synthetic leg through this point: ${selection.display.origin} to ${selection.display.tip}')),
           Text(
               l('إغلاق السوق الأصلي: ${selection.market.candle.close}',
                   'Original market close: ${selection.market.candle.close}'),
@@ -264,10 +366,11 @@ class _KagiState extends State<Preview34KagiPanel> {
 }
 
 class _KagiPainter extends CustomPainter {
-  const _KagiPainter(this.legs, this.selected, this.step, this.y, this.accent,
-      this.grid, this.labels);
+  const _KagiPainter(this.legs, this.selected, this.inspectedPrice, this.step,
+      this.y, this.accent, this.grid, this.labels);
   final List<_Leg> legs;
   final int selected;
+  final double? inspectedPrice;
   final double step;
   final double Function(double) y;
   final Color accent, grid, labels;
@@ -278,11 +381,14 @@ class _KagiPainter extends CustomPainter {
     for (final mark in [18.0, (size.height - 18) / 2, size.height - 36]) {
       canvas.drawLine(Offset(0, mark), Offset(size.width, mark), paint);
     }
-    final xx = (selected + .5) * step;
-    final yy = y(legs[selected].tip.tip);
-    paint.color = accent.withValues(alpha: .55);
-    canvas.drawLine(Offset(xx, 0), Offset(xx, size.height - 23), paint);
-    canvas.drawLine(Offset(0, yy), Offset(size.width, yy), paint);
+    final price = inspectedPrice;
+    if (selected >= 0 && price != null) {
+      final xx = (selected + .5) * step;
+      final yy = y(price);
+      paint.color = accent.withValues(alpha: .55);
+      canvas.drawLine(Offset(xx, 0), Offset(xx, size.height - 23), paint);
+      canvas.drawLine(Offset(0, yy), Offset(size.width, yy), paint);
+    }
     for (final (i, leg) in legs.indexed) {
       final x = (i + .5) * step;
       final tip = leg.tip;
@@ -334,6 +440,7 @@ class _KagiPainter extends CustomPainter {
   bool shouldRepaint(covariant _KagiPainter old) =>
       legs != old.legs ||
       selected != old.selected ||
+      inspectedPrice != old.inspectedPrice ||
       step != old.step ||
       y != old.y ||
       accent != old.accent ||

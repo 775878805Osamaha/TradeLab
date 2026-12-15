@@ -7,6 +7,32 @@ final class PinePriceAnnotationGeometry {
   final Offset point, labelPoint;
   final Rect clip;
 
+  bool get visiblePoint =>
+      !clip.isEmpty &&
+      point.dx >= clip.left &&
+      point.dx <= clip.right &&
+      point.dy >= clip.top &&
+      point.dy <= clip.bottom;
+
+  Rect get pinHitBounds =>
+      Rect.fromCenter(center: point.translate(0, -7), width: 32, height: 32)
+          .intersect(clip);
+
+  bool hitPin(Offset at) => visiblePoint && pinHitBounds.contains(at);
+
+  /// A one-anchor label has a display-space offset, not a second invented
+  /// price/time. Its single market point must be visible.
+  static PinePriceAnnotationGeometry? atPoint(Offset point, Rect clip) {
+    if (!point.isFinite || clip.isEmpty) return null;
+    final boxPoint = Offset(
+      (point.dx + (point.dx > clip.center.dx ? -58 : 58))
+          .clamp(clip.left, clip.right),
+      (point.dy - 21).clamp(clip.top, clip.bottom),
+    );
+    final result = PinePriceAnnotationGeometry(point, boxPoint, clip);
+    return result.visiblePoint ? result : null;
+  }
+
   /// Exact round-trip source for semantics and the editor. Formatting the
   /// visible card never modifies either of the persisted market anchors.
   static String content(PineWitnessTrend drawing, {required bool arabic}) =>
@@ -14,12 +40,14 @@ final class PinePriceAnnotationGeometry {
 
   static String _content(PineWitnessTrend drawing,
       {required bool arabic, bool exact = false, int? priceDigits}) {
-    if (drawing.kind != PineWitnessDrawingKind.priceNote) return drawing.note;
+    if (!drawing.kind.hasPriceText) return drawing.note;
     final value = drawing.first.price;
     final price = exact ? value.toString() : formattedPrice(value, priceDigits);
     return [
       arabic ? 'السعر: \u2066$price\u2069' : 'Price: $price',
-      if (drawing.note.isNotEmpty) drawing.note,
+      if (drawing.kind == PineWitnessDrawingKind.priceNote &&
+          drawing.note.isNotEmpty)
+        drawing.note,
     ].join('\n');
   }
 
@@ -123,7 +151,7 @@ final class _AnnotationTextEditorState extends State<_AnnotationTextEditor> {
         padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 14, 16),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (widget.drawing.kind == PineWitnessDrawingKind.priceNote) ...[
+          if (widget.drawing.kind.hasPriceText) ...[
             Text(previewLabel(
                 context, 'سعر النقطة الأصلي', 'Exact anchor price')),
             SelectableText(
@@ -132,28 +160,31 @@ final class _AnnotationTextEditorState extends State<_AnnotationTextEditor> {
               textDirection: TextDirection.ltr,
             ),
           ],
-          TextField(
-            key: const Key('annotation-text-field'),
-            controller: _text,
-            maxLength: PineWitnessTrend.maxNoteLength,
-            maxLines: 1,
-            enableIMEPersonalizedLearning: false,
-            onChanged: (_) {
-              if (_invalid) setState(() => _invalid = false);
-            },
-            decoration: InputDecoration(
-              labelText: previewLabel(context, 'نص الشرح', 'Annotation text'),
-              errorText: !_invalid
-                  ? null
-                  : previewLabel(context, 'أدخل نصًا قصيرًا في سطر واحد.',
-                      'Enter short text on a single line.'),
+          if (widget.drawing.kind != PineWitnessDrawingKind.priceLabel)
+            TextField(
+              key: const Key('annotation-text-field'),
+              controller: _text,
+              maxLength: PineWitnessTrend.maxNoteLength,
+              maxLines: 1,
+              enableIMEPersonalizedLearning: false,
+              onChanged: (_) {
+                if (_invalid) setState(() => _invalid = false);
+              },
+              decoration: InputDecoration(
+                labelText: previewLabel(context, 'نص الشرح', 'Annotation text'),
+                errorText: !_invalid
+                    ? null
+                    : previewLabel(context, 'أدخل نصًا قصيرًا في سطر واحد.',
+                        'Enter short text on a single line.'),
+              ),
             ),
-          ),
           Wrap(spacing: 8, children: [
             IntrinsicWidth(
                 child: PreviewAction(
               key: const Key('annotation-text-cancel'),
-              label: previewLabel(context, 'إلغاء', 'Cancel'),
+              label: widget.drawing.kind == PineWitnessDrawingKind.priceLabel
+                  ? previewLabel(context, 'إغلاق التفاصيل', 'Close details')
+                  : previewLabel(context, 'إلغاء', 'Cancel'),
               showLabel: true,
               onPressed: () => Navigator.pop(context),
             )),

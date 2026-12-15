@@ -24,8 +24,9 @@ const _renderKey = ValueKey('stage50-strategy-tester-render');
 Widget _subject(List<PineWorkspaceLane> lanes, {String locale = 'en', String? font}) =>
     MaterialApp(
       locale: Locale(locale),
-      debugShowCheckedModeBanner: font != 'MonthlyRiskEvidence',
-      theme: font != null ? ThemeData(fontFamily: font)
+      debugShowCheckedModeBanner: font == null,
+      theme: font != null ? ThemeData(fontFamily: font,
+          fontFamilyFallback: font == 'DirectionArabic' ? const ['DirectionLatin'] : null)
           : Platform.environment['TRADELAB_STAGE50_TESTER_FONT'] == null
               ? null
               : ThemeData(fontFamily: 'Stage50Evidence'),
@@ -280,6 +281,143 @@ void main() {
     'TRADELAB_PY_HOME',
     'TRADELAB_PINE_MODULES',
   ].every((key) => env[key] != null);
+  test('closed direction breakdown sums decimal receipts exactly and refuses missing direction', () {
+    PineTradeDirectionBreakdown? stats(List<(String?, String)> rows) =>
+        PineStrategyReport.fromResult(PineResult.fromWire({
+          'version': 1, 'ok': true, 'output_sha256': '0' * 64,
+          'source_sha256': '1' * 64, 'timing': <String, Object?>{},
+          'cursor': {'mode': 'historical'},
+          'events': [
+            {'strategy': {
+              'time_close': 60000,
+              'post_fill': {
+                'equity': '100', 'netprofit': '0', 'openprofit': '0',
+                'closed_count': rows.length, 'fills': [],
+                'new_closed': [
+                  for (final (side, net) in rows)
+                    {
+                      'direction': side, 'quantity': '1',
+                      'entry_price': '100', 'exit_price': '100',
+                      'net_profit': net,
+                    },
+                ],
+              },
+            }},
+          ],
+        }, expectedMode: PineMode.historical))!.directionBreakdown;
+    final mixed = stats([
+      ('long', '0.1'), ('long', '0.20'), ('short', '-3e-1'), ('short', '0')
+    ])!;
+    expect(mixed.all.net, '0');
+    expect(mixed.all.winningNet, '0.3');
+    expect(mixed.all.losingNet, '0.3');
+    expect(mixed.all.profitFactor, 1);
+    expect(mixed.longs.net, '0.3');
+    expect(mixed.longs.profitFactor, isNull);
+    expect(mixed.shorts.net, '-0.3');
+    expect((mixed.shorts.wins, mixed.shorts.losses, mixed.shorts.flat), (0, 1, 1));
+    expect(stats([(null, '7')]), isNull);
+    expect(stats([])!.all.count, 0);
+  });
+
+  testWidgets('native direction breakdown isolates long and short and rewinds',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 760);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final evidence = env['TRADELAB_DIRECTION_REPORT_RENDER'];
+    if (evidence != null) {
+      for (final (family, file) in const [
+        ('DirectionArabic', 'NotoSansArabic-Regular.ttf'),
+        ('DirectionLatin', 'NotoSans-Regular.ttf'),
+      ]) {
+        final font = FontLoader(family)..addFont(Future.value(
+          ByteData.sublistView(File('/usr/share/fonts/truetype/noto/$file').readAsBytesSync()),
+        ));
+        await font.load();
+      }
+    }
+    final service = (await tester.runAsync(() => PineRuntimeService.start(
+      directJsonWire: true, bridgePath: env['TRADELAB_PINE_BRIDGE']!,
+      pythonHome: env['TRADELAB_PY_HOME']!,
+      modulesPath: env['TRADELAB_PINE_MODULES']!,
+    )))!;
+    final manager = PineWorkspaceManager(service);
+    addTearDown(service.close);
+    addTearDown(manager.close);
+    final lane = PineWorkspaceScript(
+      id: 'direction-witness', title: 'Direction witness', kind: PineLaneKind.strategy,
+      source: """//@version=6
+strategy("Direction witness",process_orders_on_close=true)
+if bar_index==0
+    strategy.entry("L",strategy.long,qty=1)
+if bar_index==1
+    strategy.close("L")
+if bar_index==2
+    strategy.entry("S",strategy.short,qty=1)
+if bar_index==3
+    strategy.close("S")
+""",
+    );
+    const closes = [100.0, 112.0, 105.0, 108.0, 110.0];
+    final bars = [
+      for (var i=0; i<closes.length; i++)
+        PineChartCandle(TradeCandle(closes[i], closes[i]+1, closes[i]-1, closes[i], sourceVolume: 10),
+            1700000000000+i*60000, 1700000000000+(i+1)*60000),
+    ];
+    Future<List<PineWorkspaceLane>> run({int? prefix}) async =>
+        (await tester.runAsync(() => manager.evaluate(
+          workspace: PineWorkspaceSnapshot([lane]), symbol: 'TEST:PAIR',
+          timeframe: '1', candles: bars,
+          mode: prefix == null ? PineMode.historical : PineMode.replay,
+          cursorExclusive: prefix,
+        )))!;
+    const frame = ValueKey('strategy-direction-frame');
+    const open = ValueKey('strategy-direction-breakdown');
+    const net = ValueKey('strategy-direction-net');
+    Future<void> show(List<PineWorkspaceLane> lanes) async {
+      expect(lanes.single.error, isNull);
+      await tester.pumpWidget(RepaintBoundary(key: frame, child:
+        _subject(lanes, locale: 'ar',
+          font: evidence == null ? null : 'DirectionArabic')));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byKey(open), 160);
+      await tester.tap(find.byKey(open));
+      await tester.pumpAndSettle();
+    }
+    Finder hasNet(String value) => find.descendant(of: find.byKey(net), matching: find.text(value));
+
+    await show(await run());
+    expect(hasNet('9'), findsOneWidget);
+    await tester.tap(find.text('شراء'));
+    await tester.pumpAndSettle();
+    expect(hasNet('12'), findsOneWidget);
+    await tester.tap(find.text('بيع'));
+    await tester.pumpAndSettle();
+    expect(hasNet('-3'), findsOneWidget);
+    if (evidence != null) {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(frame));
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+          File(evidence).writeAsBytesSync(bytes!.buffer.asUint8List());
+        } finally {
+          image.dispose();
+        }
+      });
+    }
+    Navigator.of(tester.element(find.byKey(net))).pop();
+    await tester.pumpAndSettle();
+    await show(await run(prefix: 3));
+    expect(hasNet('12'), findsOneWidget);
+    await tester.tap(find.text('بيع'));
+    await tester.pumpAndSettle();
+    expect(find.text('لا توجد صفقات مغلقة في هذه الفئة.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }, skip: !hasNative);
+
   testWidgets('native confirmed receipts show monthly Sharpe and Sortino only for complete UTC months',
       (tester) async {
     tester.view.devicePixelRatio = 1;

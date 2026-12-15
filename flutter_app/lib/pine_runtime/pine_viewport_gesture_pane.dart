@@ -212,6 +212,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   void _restoreDrawingState({required bool redo}) {
     // Committed redo cannot be applied on top of provisional geometry.
     if (redo && !_canRedoDrawing) return;
+    _openPin = null;
     if (!redo && _pending != null) {
       // A channel has two provisional anchors before it is committed.
       // Step back one anchor without touching the committed drawing history.
@@ -348,6 +349,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           _AnnotationTextEditor(drawing));
 
   bool _placingCallout = false;
+  PineWitnessTrend? _openPin;
+  Offset? _pinDoubleTapAt;
   void _completeCallout(PineWitnessTrend pending) {
     if (_placingCallout) return;
     _placingCallout = true;
@@ -969,6 +972,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   void _reset() {
+    _openPin = null;
     // Flutter may continue delivering long-press updates for a pointer held
     // across a rewind or symbol switch. Only a fresh contact may inspect.
     _interruptInput(notify: false);
@@ -1139,6 +1143,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   void _armDrawing(PineWitnessDrawingKind kind) {
+    _openPin = null;
     _endGesture();
     _drawing = !_drawing || _drawingKind != kind;
     if (_drawing) _drawingsHidden = false;
@@ -1287,6 +1292,26 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     );
   }
 
+  void _togglePin(PineWitnessTrend pin) {
+    if (!_appInteractive || !_tickerVisible || _drawingsHidden || _drawing ||
+        _drawingEditStart != null ||
+        !widget.drawingWitness || widget.witnessStyle?.editDrawings != true ||
+        pin.hidden || !_drawingRevealed(pin)) return;
+    final index = _drawings.indexOf(pin);
+    if (index < 0 ||
+        _drawingLayout?.forDrawing(pin)?.annotation?.visiblePoint != true) return;
+    setState(() {
+      if (identical(_openPin, pin)) {
+        _openPin = null;
+        _selectedDrawing = null;
+      } else {
+        _openPin = pin;
+        _selectedDrawing = index;
+        _inspection.value = null;
+      }
+    });
+  }
+
   int? _drawingAt(Offset point, Size plot, ChartPriceScale scale) {
     if (_drawingsHidden || !(Offset.zero & plot).contains(point)) return null;
     for (var i = _drawings.length - 1; i >= 0; i--) {
@@ -1303,6 +1328,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         continue;
       }
       if (projected.annotation case final annotation?) {
+        if (drawing.kind == PineWitnessDrawingKind.pin) {
+          if (annotation.hitPin(point)) return i;
+          if (!identical(_openPin, drawing)) continue;
+        }
         final card = annotation.layout(drawing, Theme.of(context).textTheme.bodySmall,
             Directionality.of(context), priceDigits: widget.witnessStyle?.chrome?.digits);
         if (card == null) continue;
@@ -1568,6 +1597,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       return projection.anchoredVwap!.visible(plot);
     }
     if (projection.annotation case final annotation?) {
+      if (drawing.kind == PineWitnessDrawingKind.pin) return annotation.visiblePoint;
       final card = annotation.layout(
           drawing, Theme.of(context).textTheme.bodySmall, Directionality.of(context),
           priceDigits: widget.witnessStyle?.chrome?.digits);
@@ -1786,6 +1816,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             (PineWitnessDrawingKind.circle, 'دائرة', 'Circle'),
             (PineWitnessDrawingKind.priceNote, 'ملاحظة سعرية', 'Price note'),
             (PineWitnessDrawingKind.callout, 'شرح بإشارة', 'Callout'),
+            (PineWitnessDrawingKind.priceLabel, 'ملصق السعر', 'Price label'),
+            (PineWitnessDrawingKind.pin, 'دبوس ملاحظة', 'Pin'),
             (PineWitnessDrawingKind.ellipse, 'شكل بيضاوي', 'Ellipse'),
             (PineWitnessDrawingKind.triangle, 'مثلث', 'Triangle'),
             (
@@ -2032,12 +2064,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           if (observed.kind.isPriceAnnotation)
             PreviewRow(
               key: const Key('annotation-edit-text'),
-              title: previewLabel(panel, 'تعديل نص الشرح', 'Edit annotation text'),
+              title: observed.kind == PineWitnessDrawingKind.priceLabel
+                  ? previewLabel(panel, 'سعر النقطة الأصلي', 'Exact anchor price')
+                  : previewLabel(panel, 'تعديل نص الشرح', 'Edit annotation text'),
               onTap: () => Navigator.pop(panel, _editAnnotation),
             ),
           PreviewRow(
             key: const Key('drawing-open-appearance'),
-            title: previewLabel(panel, 'المظهر والملاحظة', 'Appearance and note'),
+            title: observed.kind == PineWitnessDrawingKind.priceLabel
+                ? previewLabel(panel, 'المظهر', 'Appearance')
+                : previewLabel(panel, 'المظهر والملاحظة', 'Appearance and note'),
             subtitle: previewLabel(panel, 'السماكة واللون والنمط والتعبئة',
                 'Width, color, line pattern and fill'),
             onTap: () => Navigator.pop(panel, _editAppearance),
@@ -2156,6 +2192,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.horizontalRay =>
                             Icons.arrow_right_alt,
                           PineWitnessDrawingKind.priceNote || PineWitnessDrawingKind.callout => Icons.comment_outlined,
+                          PineWitnessDrawingKind.priceLabel => Icons.label_outline,
+                          PineWitnessDrawingKind.pin => Icons.push_pin_outlined,
                           PineWitnessDrawingKind.circle || PineWitnessDrawingKind.ellipse => Icons.circle_outlined,
                           PineWitnessDrawingKind.triangle => Icons.change_history,
                           PineWitnessDrawingKind.rectangle =>
@@ -2361,9 +2399,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           _drawingLayout = drawingLayout;
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onDoubleTapDown: _drawing || !edit ? null
+                : (details) => _pinDoubleTapAt = details.localPosition,
+            onDoubleTapCancel: () => _pinDoubleTapAt = null,
             onDoubleTap: _drawing
                 ? null
                 : () {
+                    final doubleTapPoint = _pinDoubleTapAt;
+                    _pinDoubleTapAt = null;
                     if (!_acceptsInput) return;
                     final _GestureKind target;
                     if (_retainLeadingHistory) {
@@ -2385,6 +2428,17 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       case _GestureKind.time:
                         _resetRuler(target, plotSize, count);
                       case _GestureKind.plot:
+                        if (edit && doubleTapPoint != null) {
+                          final index = _drawingAt(doubleTapPoint, plotSize, scale);
+                          if (index != null && _drawings[index].kind == PineWitnessDrawingKind.pin &&
+                              _drawingProjection(_drawings[index], plotSize, scale)
+                                  ?.annotation?.hitPin(doubleTapPoint) == true) {
+                            final pin = _drawings[index];
+                            setState(() => _selectedDrawing = index);
+                            _editAnnotationText(pin);
+                            return;
+                          }
+                        }
                         _resetFromUser();
                     }
                   },
@@ -2403,8 +2457,18 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 if (edit) {
                   final next =
                       _drawingAt(details.localPosition, plotSize, scale);
-                  if (next != _selectedDrawing)
-                    setState(() => _selectedDrawing = next);
+                  if (next != null && _drawings[next].kind == PineWitnessDrawingKind.pin &&
+                      _drawingProjection(_drawings[next], plotSize, scale)?.annotation
+                          ?.hitPin(details.localPosition) == true) {
+                    _togglePin(_drawings[next]);
+                    return;
+                  }
+                  if (next != _selectedDrawing || (next == null && _openPin != null)) {
+                    setState(() {
+                      _selectedDrawing = next;
+                      if (next == null || !identical(_drawings[next], _openPin)) _openPin = null;
+                    });
+                  }
                   if (next != null) {
                     _inspection.value = null;
                     return;
@@ -2777,6 +2841,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             noteDirection: Directionality.of(context),
                             noteStyle: Theme.of(context).textTheme.bodySmall,
                             annotationDigits: chrome?.digits,
+                            openPin: _openPin,
+                            onPinAction: _drawing ? null : _togglePin,
                             selected: _selectedDrawing,
                             layout: drawingLayout,
                           ),
@@ -3763,9 +3829,13 @@ enum PineWitnessDrawingKind {
   rotatedRectangle,
   circle,
   priceNote,
-  callout;
+  callout,
+  priceLabel,
+  pin;
 
-  bool get isPriceAnnotation => this == priceNote || this == callout;
+  bool get hasPriceText => this == priceNote || this == priceLabel;
+
+  bool get isPriceAnnotation => this == priceNote || this == callout || this == priceLabel || this == pin;
 
   bool get isOrientedShape => this == rotatedRectangle || this == circle;
 
@@ -3792,7 +3862,7 @@ enum PineWitnessDrawingKind {
 
   bool get singleAnchor =>
       this == horizontal || this == vertical || this == horizontalRay ||
-      this == crossLine || this == anchoredVwap;
+      this == crossLine || this == anchoredVwap || this == priceLabel || this == pin;
 
   bool get usesProjectedStroke =>
       this == ray || this == extendedLine || this == crossLine;
@@ -4122,7 +4192,9 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.vertical ||
         PineWitnessDrawingKind.horizontalRay ||
         PineWitnessDrawingKind.crossLine ||
-        PineWitnessDrawingKind.anchoredVwap =>
+        PineWitnessDrawingKind.anchoredVwap ||
+        PineWitnessDrawingKind.priceLabel ||
+        PineWitnessDrawingKind.pin =>
           first == last,
         PineWitnessDrawingKind.channel ||
         PineWitnessDrawingKind.priceChannel ||
@@ -4264,7 +4336,9 @@ final class PineWitnessTrend {
         PineWitnessDrawingKind.vertical => [Offset(a.dx, plot.height / 2)],
         PineWitnessDrawingKind.horizontalRay ||
         PineWitnessDrawingKind.crossLine ||
-        PineWitnessDrawingKind.anchoredVwap => [a],
+        PineWitnessDrawingKind.anchoredVwap ||
+        PineWitnessDrawingKind.priceLabel ||
+        PineWitnessDrawingKind.pin => [a],
         _ => [a, b, if (parallel != null) parallel],
       };
 
@@ -4734,7 +4808,7 @@ final class PineWitnessDrawingProjection {
       return PineWitnessDrawingProjection._(a, b, null, regression: model,
         priceChannel: model.geometry(drawing, a, b, scale, plot));
     }
-    if (drawing.kind.singleAnchor) {
+    if (drawing.kind.singleAnchor && !drawing.kind.isPriceAnnotation) {
       final segment = drawing._singleAnchorSegment(times, viewport, scale, plot);
       return segment == null
           ? null
@@ -4764,8 +4838,11 @@ final class PineWitnessDrawingProjection {
       final lastX = viewport.chartX(index: times.length - 1,
           candleCount: times.length, plotWidth: plot.width);
       final clip = (Offset.zero & plot).intersect(Rect.fromLTRB(firstX, 0, lastX, plot.height));
-      return PineWitnessDrawingProjection._(a, b, null,
-          annotation: PinePriceAnnotationGeometry(a, b, clip));
+      final annotation = drawing.kind.singleAnchor
+          ? PinePriceAnnotationGeometry.atPoint(a, clip)
+          : PinePriceAnnotationGeometry(a, b, clip);
+      return annotation == null ? null :
+          PineWitnessDrawingProjection._(a, b, null, annotation: annotation);
     }
     if (drawing.kind.isOrientedShape) {
       final firstX = viewport.chartX(index: 0, candleCount: times.length, plotWidth: plot.width);
@@ -4931,6 +5008,8 @@ final class _TrendPainter extends CustomPainter {
     this.noteDirection = TextDirection.ltr,
     this.noteStyle,
     this.annotationDigits,
+    this.openPin,
+    this.onPinAction,
     this.selected,
     this.layout,
   });
@@ -4947,6 +5026,8 @@ final class _TrendPainter extends CustomPainter {
   final TextDirection noteDirection;
   final TextStyle? noteStyle;
   final int? annotationDigits;
+  final PineWitnessTrend? openPin;
+  final ValueChanged<PineWitnessTrend>? onPinAction;
 
   void _label(Canvas canvas, String text, Offset place, {int lines = 1, TextDirection direction = TextDirection.ltr,
         TextStyle? baseStyle}) {
@@ -5222,6 +5303,25 @@ final class _TrendPainter extends CustomPainter {
                 direction: noteDirection, baseStyle: noteStyle);
           }
         } else if (projected.annotation case final annotation?) {
+          final isPin = line.kind == PineWitnessDrawingKind.pin;
+          if (isPin) {
+            final head = annotation.point.translate(0, -8);
+            canvas.save();
+            canvas.clipRect(annotation.clip);
+            canvas.drawPath(Path()
+              ..addOval(Rect.fromCircle(center: head, radius: 5.5))
+              ..moveTo(head.dx - 4.4, head.dy + 2)
+              ..lineTo(annotation.point.dx, annotation.point.dy + 1)
+              ..lineTo(head.dx + 4.4, head.dy + 2)
+              ..close(), Paint()..color = drawingColor);
+            canvas.drawCircle(head, 1.5, Paint()..color = const Color(0xff181a21));
+            if (selected == i && !line.positionLocked) {
+              canvas.drawCircle(annotation.point, 4, Paint()
+                ..color = drawingColor..style = PaintingStyle.stroke..strokeWidth = 1);
+            }
+            canvas.restore();
+            if (!identical(openPin, line) || line.note.isEmpty) continue;
+          }
           final foreground = noteStyle?.color ?? const Color(0xffeeeeee);
           final card = annotation.layout(line,
               (noteStyle ?? const TextStyle(fontSize: 11)).copyWith(color: foreground),
@@ -5231,7 +5331,7 @@ final class _TrendPainter extends CustomPainter {
             canvas.save();
             canvas.clipRect(annotation.clip);
             _stroke(canvas, annotation.point, card.leaderEnd, ink, line.pattern);
-            canvas.drawCircle(annotation.point, 3.2, ink);
+            if (!isPin) canvas.drawCircle(annotation.point, 3.2, ink);
             final box = RRect.fromRectAndRadius(card.box, const Radius.circular(6));
             if (line.fillEnabled) {
               final neutral = foreground.computeLuminance() >= .4
@@ -5551,6 +5651,40 @@ final class _TrendPainter extends CustomPainter {
 
   @override
   SemanticsBuilderCallback get semanticsBuilder => (size) {
+    final pins = <CustomPainterSemantics>[];
+    for (final line in lines) {
+      if (line.hidden || (line.kind != PineWitnessDrawingKind.pin &&
+          line.kind != PineWitnessDrawingKind.priceLabel)) continue;
+      final model = layout?.forDrawing(line);
+      final note = model?.annotation;
+      if (note == null || !note.visiblePoint) continue;
+      if (line.kind == PineWitnessDrawingKind.priceLabel) {
+        final card = note.layout(line, noteStyle, noteDirection, priceDigits: annotationDigits);
+        if (card != null) {
+          pins.add(CustomPainterSemantics(
+            rect: card.box,
+            properties: SemanticsProperties(
+              label: PinePriceAnnotationGeometry.content(line, arabic: noteDirection == TextDirection.rtl),
+              textDirection: noteDirection,
+            ),
+          ));
+          card.dispose();
+        }
+        continue;
+      }
+      if (note.pinHitBounds.isEmpty) continue;
+      final expanded = identical(openPin, line);
+      final rtl = noteDirection == TextDirection.rtl;
+      pins.add(CustomPainterSemantics(rect: note.pinHitBounds,
+        properties: SemanticsProperties(
+          label: expanded ? (rtl ? 'أخفِ ملاحظة الدبوس' : 'Hide pin note')
+              : (rtl ? 'افتح ملاحظة الدبوس' : 'Open pin note'),
+          button: true,
+          onTap: onPinAction == null ? null : () => onPinAction!(line),
+          textDirection: noteDirection,
+        ),
+      ));
+    }
     final index = selected;
     if (index == null || index >= lines.length || lines[index].hidden ||
         (!lines[index].kind.isRange &&
@@ -5566,14 +5700,14 @@ final class _TrendPainter extends CustomPainter {
          !lines[index].kind.isPosition &&
          lines[index].kind != PineWitnessDrawingKind.trendAngle &&
          lines[index].note.isEmpty)) {
-      return const [];
+      return pins;
     }
     final line = lines[index];
     final projected = layout == null
         ? PineWitnessDrawingProjection._legacy(line, times, viewport, scale, plot)
         : layout!.forDrawing(line);
     final bounds = Offset.zero & plot;
-    if (projected == null) return const [];
+    if (projected == null) return pins;
     final noteVisible = bounds.contains(projected.first) && line.note.isNotEmpty && !line.kind.isPriceAnnotation;
     final range = line.kind.isRange
         ? projected.rangeBounds(line.kind).intersect(bounds) : Rect.zero;
@@ -5596,7 +5730,9 @@ final class _TrendPainter extends CustomPainter {
             bounds.contains(projected.first)
         ? pineProjectedTrendAngle(projected.first, projected.last) : null;
     Rect? annotationRect;
-    if (projected.annotation case final annotation?) {
+    if (projected.annotation case final annotation?
+        when line.kind != PineWitnessDrawingKind.priceLabel &&
+            (line.kind != PineWitnessDrawingKind.pin || identical(openPin, line))) {
       final card = annotation.layout(line, noteStyle, noteDirection, priceDigits: annotationDigits);
       if (card != null) {
         annotationRect = card.box;
@@ -5604,6 +5740,7 @@ final class _TrendPainter extends CustomPainter {
       }
     }
     return [
+      ...pins,
       if (annotationRect != null)
         CustomPainterSemantics(
           rect: annotationRect,
@@ -5733,7 +5870,7 @@ final class _TrendPainter extends CustomPainter {
       pendingSecond != old.pendingSecond ||
       !listEquals(pendingPattern, old.pendingPattern) ||
       noteDirection != old.noteDirection || noteStyle != old.noteStyle ||
-      annotationDigits != old.annotationDigits ||
+      annotationDigits != old.annotationDigits || !identical(openPin, old.openPin) ||
       selected != old.selected ||
       !identical(times, old.times) ||
       viewport != old.viewport ||

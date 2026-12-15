@@ -18,3 +18,19 @@ gaps, warm-up, bounded causal reveal, chart routing, invalid input and
 crosshair. Percentage/ATR sizing, projected lines, live market data, Pine,
 paper trading, drawing and Replay integration are not in this isolated mode.
 Linux widget captures do not establish TradingView or Android parity.
+
+## Confirmed-close inspection
+
+A horizontal slot still represents one entire directional leg. Tap a leg to
+inspect its final confirmed close; use the two inspection arrows to step
+through the actual causal extensions inside that same leg. The vertical
+crosshair stays in the leg's slot, and the horizontal crosshair follows the
+selected close, not the leg's final tip. Each point has its own source UTC.
+Source bars that do not extend or reverse the path are not made into Kagi
+points.
+
+An absolute reversal change preserves the exact inspected source identity if
+it still contributes to a displayed leg. Otherwise the readout explicitly
+indicates no point instead of substituting the newest market price. Returning
+to a qualifying reversal restores the prior inspection. The 480-leg bound
+and gap, close-only, and read-only contracts are unchanged.

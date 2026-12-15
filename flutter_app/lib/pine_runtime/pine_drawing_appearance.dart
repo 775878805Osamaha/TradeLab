@@ -201,6 +201,7 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
                             : _draft.copyWith(regressionLower: value)),
                 ]),
         ],
+        if (_draft.kind != PineWitnessDrawingKind.priceLabel) ...[
         const SizedBox(height: 4),
         TextField(
           key: const Key('drawing-appearance-note'),
@@ -221,11 +222,14 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
           ),
         ),
         Text(
-            _draft.kind.isPriceAnnotation
+            _draft.kind == PineWitnessDrawingKind.pin
+                ? l('تظهر الملاحظة عند الضغط على الدبوس.', 'Tap the pin to show its note.')
+                : _draft.kind.isPriceAnnotation
                 ? l('يظهر النص داخل الشرح على الشارت.', 'Text stays inside the chart annotation.')
                 : l('تظهر الملاحظة عند تحديد الرسم فقط.',
                     'The note appears only when the drawing is selected.'),
             style: TextStyle(color: p.muted, fontSize: 12)),
+        ],
         const SizedBox(height: 6),
         Wrap(alignment: WrapAlignment.end, spacing: 6, children: [
           IntrinsicWidth(

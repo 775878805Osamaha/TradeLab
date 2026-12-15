@@ -12,6 +12,7 @@ import {createRedisOwnerPasskeyStore} from './owner-passkey-redis.mjs';
 import {createOwnerPasskeyProof,ownerPasskeyOrigin,ownerPasskeyRpId} from './owner-passkey-proof.mjs';
 import {createOwnerDataCallback} from './owner-data-callback.mjs';
 import {createPrivateOwnerConnectFixture} from '../../scripts/owner-connect-fixture.mjs';
+import {createOwnerConnectBrowserFixture} from '../../scripts/owner-connect-browser-fixture.mjs';
 
 const hash=value=>createHash('sha256').update(value).digest();
 const appProof='V'.repeat(43);
@@ -212,7 +213,7 @@ const appChallenge=()=>randomBytes(32).toString('base64url');
 function post(endpoint,json,headers={}){
   return new Request(connect+endpoint,{method:'POST',headers:{...connectHeaders,...headers},body:JSON.stringify(json)});
 }
-function fixtureController({clientId='46509_fixture'}={}){
+function fixtureController({clientId='46509_fixture',browserPolicy=()=>true}={}){
   const h=harness(),gate={admitted:true,qualified:true,attempts:0,redirects:0,options:0};
   const flow=createOwnerDataCallback({clientId,key:randomBytes(32),now:()=>h.clock,
     consumeOwnerInvitation:()=>assert.fail('manual invite never allowed'),passkeyAuthority:h.proof});
@@ -228,7 +229,7 @@ function fixtureController({clientId='46509_fixture'}={}){
     },
     flow:{issueFromPasskey:(...args)=>{gate.redirects++;return flow.issueFromPasskey(...args);}},
     qualifiedFixture:async()=>gate.qualified,
-    authorizeBrowser:async()=>{gate.attempts++;return gate.admitted;},
+    authorizeBrowser:async(req,pins)=>{gate.attempts++;return gate.admitted&&await browserPolicy(req,pins)===true;},
   });
   return {h,handler,flow,gate,onFinish:callback=>{pastFinish=callback;}};
 }
@@ -309,5 +310,83 @@ test('unmounted owner-connect fixture fences app mismatch, revoked authorization
     assert.equal(response.status,404);
     assert.equal(response.headers.getSetCookie().length,0);
     assert.equal(f.gate.redirects,effect==='nonfixture-client'?1:0);
+  }
+});
+
+function connectedBrowserFixture(f,challenge,boundRequests,{trusted=true}={}){
+  const calls=[],location={href:connect+'#challenge='+challenge};
+  let passkeyCookie='',providerCookie='';
+  const browser=createOwnerConnectBrowserFixture({
+    location,history:{replaceState(_state,_title,path){
+      calls.push('strip');location.href=new URL(path,location.href).href;
+    }},
+    PublicKeyCredential:{parseRequestOptionsFromJSON(options){
+      calls.push('parse');assert.equal(options.userVerification,'required');return options;
+    }},
+    navigator:{credentials:{async get({publicKey,signal}){
+      calls.push('get');signal.throwIfAborted();
+      const response=signed(publicKey.challenge,{counter:3});
+      return {toJSON(){calls.push('encode');return response;}};
+    }}},
+    allowed:async()=>true,
+    async fetcher(relative,init){
+      assert.equal(location.href,connect,'no requests before fragment removal');
+      assert.equal(init.credentials,'same-origin');assert.equal(init.redirect,'error');
+      const requestUrl=new URL(relative,ownerPasskeyOrigin);
+      assert.equal(requestUrl.origin,ownerPasskeyOrigin);
+      calls.push(requestUrl.pathname.split('/').at(-1));
+      const req=new Request(requestUrl,{...init,headers:{...init.headers,
+        Origin:ownerPasskeyOrigin,'Sec-Fetch-Site':'same-origin',
+        ...(passkeyCookie?{Cookie:passkeyCookie}:{})}});
+      if(trusted)boundRequests.add(req);
+      const res=await f.handler(req);
+      for(const cookie of res.headers.getSetCookie()){
+        if(cookie.startsWith('__Host-tl-ct-owner-passkey=')){
+          assert.match(cookie,/Secure; HttpOnly; SameSite=Strict$/);
+          passkeyCookie=/Max-Age=0;/.test(cookie)?'':cookie.split(';',1)[0];
+        }else if(cookie.startsWith('__Host-tl-ct-owner-data=')){
+          assert.match(cookie,/Secure; HttpOnly; SameSite=Lax$/);
+          providerCookie=cookie.split(';',1)[0];
+        }else assert.fail('unrecognized fixture cookie');
+      }
+      return res;
+    },
+  });
+  return {browser,calls,location,get passkeyCookie(){return passkeyCookie;},
+    get providerCookie(){return providerCookie;}};
+}
+
+test('offline browser fixture binds app intent into a verified read-only callback',async()=>{
+  const challenge=appChallenge(),boundRequests=new WeakSet();
+  const f=fixtureController({browserPolicy:(r,p)=>boundRequests.has(r)&&
+    p.appChallenge===challenge&&r.headers.get('origin')===ownerPasskeyOrigin});
+  const b=connectedBrowserFixture(f,challenge,boundRequests);
+  assert.deepEqual(b.calls,['strip']);
+  const done=await b.browser.run();
+  assert.equal(done.status,'verified_fixture');
+  assert.deepEqual(b.calls,['strip','options','parse','get','encode','verify']);
+  assert.equal(b.location.href,connect);
+  assert.equal(b.passkeyCookie,'');assert.ok(b.providerCookie);
+  assert.equal(f.h.commits,1);assert.equal(f.gate.redirects,1);
+  const url=new URL(done.location);
+  assert.equal(url.searchParams.get('client_id'),'46509_fixture');
+  const callback=new Request(url.searchParams.get('redirect_uri')+'?'+new URLSearchParams({
+    state:url.searchParams.get('state'),code:'synthetic-never-exchanged'}),
+    {headers:{Cookie:b.providerCookie}});
+  const grant=await f.flow.authorizeCallback(null,callback);
+  assert.equal(grant.appChallenge,challenge);assert.equal(grant.account,42);assert.equal(grant.scope,'accounts');
+  assert.deepEqual(await b.browser.run(),{status:'unavailable'});
+});
+
+test('offline browser composition requires trusted admission and exact app intent',async()=>{
+  for(const kind of ['not-admitted','mismatched-app-intent']){
+    const challenge=appChallenge(),boundRequests=new WeakSet();
+    const f=fixtureController({browserPolicy:(r,p)=>boundRequests.has(r)&&
+      p.appChallenge===challenge&&r.headers.get('origin')===ownerPasskeyOrigin});
+    const b=connectedBrowserFixture(f,kind==='mismatched-app-intent'?appChallenge():challenge,
+      boundRequests,{trusted:kind!=='not-admitted'});
+    assert.deepEqual(await b.browser.run(),{status:'unavailable'});
+    assert.equal(f.gate.options,0);assert.equal(f.h.commits,0);assert.equal(f.gate.redirects,0);
+    assert.equal(b.providerCookie,'');assert.equal(b.location.href,connect);
   }
 });

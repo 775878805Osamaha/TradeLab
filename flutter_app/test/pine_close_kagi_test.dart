@@ -218,11 +218,51 @@ void main() {
     expect(t.widget<Text>(summary).data, isNot(before));
     expect(t.widget<Text>(summary).data, contains('Reversal 4.0'));
     expect(t.widget<TextField>(input).controller!.text, '4.0',
-      reason:'The applied value remains readable after accepting localized input.');
+        reason:
+            'The applied value remains readable after accepting localized input.');
     final market = find.byKey(const Key('preview34-kagi-market'));
     await t.tapAt(t.getTopLeft(plot) + const Offset(10, 80));
     await t.pumpAndSettle();
     expect(t.widget<Text>(market).data, contains('110.0'));
+    final older = find.byKey(const Key('preview34-kagi-inspect--1'));
+    final newer = find.byKey(const Key('preview34-kagi-inspect-1'));
+    final position =
+        find.byKey(const Key('preview34-kagi-inspection-position'));
+    final sourceTime = find.byKey(const Key('preview34-kagi-source-time'));
+    final tipUtc = t.widget<Text>(sourceTime).data;
+    final positionBefore = t.widget<Text>(position).data;
+    await t.ensureVisible(older);
+    await t.tap(older);
+    await t.pumpAndSettle();
+    expect(positionBefore, 'Point 2 of 2');
+    expect(t.widget<Text>(position).data, 'Point 1 of 2');
+    expect(t.widget<Text>(market).data, 'Original market close: 105.0');
+    final inspectedUtc = t.widget<Text>(sourceTime).data;
+    expect(inspectedUtc, isNot(tipUtc));
+    expect(
+        inspectedUtc,
+        DateTime.fromMillisecondsSinceEpoch(source[2].closeUtcMs, isUtc: true)
+            .toIso8601String());
+    await t.tap(newer);
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(sourceTime).data, tipUtc);
+    await t.tap(older);
+    await t.pumpAndSettle();
+    Future<void> applyReversal(String amount) async {
+      await t.ensureVisible(input);
+      await t.enterText(input, amount);
+      await t.tap(apply);
+      await t.pumpAndSettle();
+    }
+
+    await applyReversal('7');
+    expect(plot, findsOneWidget);
+    expect(market, findsNothing);
+    expect(find.byKey(const Key('preview34-kagi-inspection-unavailable')),
+        findsOneWidget);
+    await applyReversal('4');
+    expect(t.widget<Text>(market).data, 'Original market close: 105.0');
+    expect(t.widget<Text>(sourceTime).data, inspectedUtc);
     if (evidence != null) {
       final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
       final bytes = await t.runAsync(() async {

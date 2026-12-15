@@ -29,6 +29,84 @@ typedef PineMonthlyRisk = ({
   double? sortino,
 });
 
+typedef PineDirectionTotals = ({
+  int count,
+  int wins,
+  int losses,
+  int flat,
+  String net,
+  String winningNet,
+  String losingNet,
+  double? profitFactor,
+});
+
+typedef PineTradeDirectionBreakdown = ({
+  PineDirectionTotals all,
+  PineDirectionTotals longs,
+  PineDirectionTotals shorts,
+});
+
+// The engine emits finite decimal text. Use an integer coefficient and base
+// 10 scale so the total equals the receipt rows without binary rounding.
+final _directionDecimal = RegExp(r'^(-?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]+))?$');
+typedef _DirectionAmount = ({BigInt units, int scale});
+_DirectionAmount? _decodeDirectionAmount(Object? raw) {
+  if (raw is! String || raw.length > 128) return null;
+  final match = _directionDecimal.firstMatch(raw);
+  if (match == null || match.end != raw.length) return null;
+  final whole = match.group(2)!;
+  final fraction = match.group(3) ?? '';
+  final exponent = int.tryParse(match.group(4) ?? '0');
+  if (exponent == null || exponent.abs() > 384) return null;
+  final scale = fraction.length - exponent;
+  final units = BigInt.parse('${match.group(1)}$whole$fraction');
+  return (units: units, scale: scale);
+}
+
+BigInt _directionAtScale(_DirectionAmount x, int scale) =>
+    x.units == BigInt.zero ? BigInt.zero : x.units * BigInt.from(10).pow(scale - x.scale);
+
+String _directionText(BigInt value, int scale) {
+  final sign = value.isNegative ? '-' : '';
+  final digits = value.abs().toString().padLeft(scale + 1, '0');
+  if (scale == 0) return '$sign$digits';
+  final split = digits.length - scale;
+  final fraction = digits.substring(split).replaceFirst(RegExp(r'0+$'), '');
+  final whole = digits.substring(0, split);
+  return fraction.isEmpty ? '$sign$whole' : '$sign$whole.$fraction';
+}
+
+class _DirectionSum {
+  BigInt win = BigInt.zero, loss = BigInt.zero;
+  int wins = 0, losses = 0, flat = 0;
+  void add(BigInt units) {
+    if (units.isNegative) {
+      loss -= units;
+      losses++;
+    } else if (units == BigInt.zero) {
+      flat++;
+    } else {
+      win += units;
+      wins++;
+    }
+  }
+
+  PineDirectionTotals finish(int scale) {
+    // Scale cancels. Dart's BigInt division yields a floating ratio.
+    final ratio = loss == BigInt.zero ? null : win / loss;
+    return (
+      count: wins + losses + flat,
+      wins: wins,
+      losses: losses,
+      flat: flat,
+      net: _directionText(win - loss, scale),
+      winningNet: _directionText(win, scale),
+      losingNet: _directionText(loss, scale),
+      profitFactor: ratio != null && ratio.isFinite ? ratio : null,
+    );
+  }
+}
+
 /// Local reporting convention. The interpreted script does not set this rate.
 const pineReportAnnualBenchmark = 0.02;
 
@@ -129,6 +207,27 @@ final class PineStrategyReport {
       winRatePercent: closed.isEmpty ? null : wins / closed.length * 100,
       netProfitFactor: factor != null && factor.isFinite ? factor : null,
     );
+  }
+
+  /// All/long/short breakdown for the admitted close prefix only. A legacy
+  /// receipt with missing direction cannot be recast as all-long or all-short.
+  PineTradeDirectionBreakdown? get directionBreakdown {
+    final values = <({String side, _DirectionAmount amount})>[];
+    var scale = 0;
+    for (final row in closed) {
+      final side = row['direction'];
+      final amount = _decodeDirectionAmount(row['net_profit']);
+      if ((side != 'long' && side != 'short') || amount == null) return null;
+      scale = math.max(scale, amount.scale);
+      values.add((side: side as String, amount: amount));
+    }
+    final all = _DirectionSum(), longs = _DirectionSum(), shorts = _DirectionSum();
+    for (final item in values) {
+      final units = _directionAtScale(item.amount, scale);
+      all.add(units);
+      (item.side == 'long' ? longs : shorts).add(units);
+    }
+    return (all: all.finish(scale), longs: longs.finish(scale), shorts: shorts.finish(scale));
   }
 
   /// Each return uses two witnessed UTC month boundaries and consecutive

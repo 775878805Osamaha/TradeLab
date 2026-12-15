@@ -697,6 +697,19 @@ class _Summary extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         PreviewRow(
+          key: const Key('strategy-direction-breakdown'),
+          title: tr('نتائج الصفقات حسب الاتجاه', 'Trade results by direction'),
+          subtitle: tr('الكل والشراء والبيع على الصفقات المغلقة المؤكدة',
+              'All, long and short confirmed closed trades'),
+          onTap: () => showPreviewPanel<void>(
+            context,
+            tr('نتائج الصفقات حسب الاتجاه', 'Trade results by direction'),
+            _DirectionBreakdown(report.directionBreakdown),
+            fitContent: true,
+          ),
+        ),
+        const SizedBox(height: 10),
+        PreviewRow(
           key: const Key('strategy-monthly-risk'),
           title: tr('العائد المعدّل بالمخاطر', 'Risk-adjusted returns'),
           subtitle: verified.monthlyRisk != null
@@ -718,6 +731,72 @@ class _Summary extends StatelessWidget {
           style: theme.textTheme.bodySmall,
         ),
       ],
+    );
+  }
+}
+
+class _DirectionBreakdown extends StatefulWidget {
+  const _DirectionBreakdown(this.stats);
+  final PineTradeDirectionBreakdown? stats;
+
+  @override
+  State<_DirectionBreakdown> createState() => _DirectionBreakdownState();
+}
+
+class _DirectionBreakdownState extends State<_DirectionBreakdown> {
+  int _page = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String ar, String en) => _label(context, ar, en);
+    final p = PreviewPalette.of(context);
+    final stats = widget.stats;
+    if (stats == null) {
+      return Padding(
+        padding: const EdgeInsets.all(16),
+        child: _Notice(tr('لا يتوفر اتجاه موثّق لكل صفقة في هذا التقرير.',
+            'Verified direction is unavailable for one or more trades.')),
+      );
+    }
+    final result = [stats.all, stats.longs, stats.shorts][_page];
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _ResultRail(
+            labels: [tr('الكل', 'All'), tr('شراء', 'Long'), tr('بيع', 'Short')],
+            selected: _page,
+            keyPrefix: 'strategy-direction',
+            onSelected: (index) => setState(() => _page = index),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              tr('صفقات المحاكاة المغلقة فقط، بعد العمولات.',
+                'Closed simulation trades only, after commissions.'),
+              style: TextStyle(color: p.muted),
+            ),
+          ),
+          if (result.count == 0)
+            _Notice(tr('لا توجد صفقات مغلقة في هذه الفئة.',
+                'There are no closed trades in this group.'))
+          else ...[
+            for (final (key, label, value) in [
+              ('net', tr('صافي الربح والخسارة', 'Net P&L'), result.net),
+              ('count', tr('عدد الصفقات', 'Trades'), '${result.count}'),
+              ('outcomes', tr('رابحة / خاسرة / متعادلة', 'Won / lost / flat'),
+                  '${result.wins} / ${result.losses} / ${result.flat}'),
+              ('win', tr('صافي الصفقات الرابحة', 'Winning trades net'), result.winningNet),
+              ('loss', tr('خسارة الصفقات الخاسرة', 'Losing trades net loss'), result.losingNet),
+              ('factor', tr('معامل الربح الصافي', 'Net profit factor'),
+                  result.profitFactor == null ? '—' : _metric(result.profitFactor!)),
+            ])
+              _MetricCell(key: ValueKey('strategy-direction-$key'),
+                  label: label, value: value, horizontal: true),
+          ],
+        ],
+      ),
     );
   }
 }
