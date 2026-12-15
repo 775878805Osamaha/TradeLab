@@ -1,0 +1,81 @@
+import 'dart:math' as math;
+
+import 'binance_trade_range.dart';
+import 'binance_witnessed_trade_intervals.dart';
+import 'causal_market_event_tape.dart';
+
+typedef BinanceVolumeCandle = ({
+  BinanceWitnessedTradeInterval interval,
+  int open,
+  int high,
+  int low,
+  int close,
+  BigInt volume,
+  int trades,
+});
+
+/// Exact observed OHLC and base-asset volume from complete, witnessed UTC
+/// intervals of one contiguous public Binance Spot trade snapshot.
+final class BinanceVolumeCandles {
+  BinanceVolumeCandles._(this.tape);
+
+  final CausalMarketEventTape<BinanceRangeTrade, BinanceVolumeCandle> tape;
+
+  factory BinanceVolumeCandles.fromSnapshot(
+    BinanceTradeRange snapshot, {
+    required int intervalMs,
+    int? revealedSourceCount,
+  }) {
+    final count = revealedSourceCount ?? snapshot.trades.length;
+    final trades = snapshot.trades;
+    final candles = <BinanceVolumeCandle>[];
+    for (final interval in BinanceWitnessedTradeIntervals.inPrefix(snapshot,
+        intervalMs: intervalMs, revealedSourceCount: count)) {
+      final open = trades[interval.firstTradeOrdinal].priceUnits;
+      final close = trades[interval.lastTradeOrdinal].priceUnits;
+      var high = open, low = open;
+      var volume = BigInt.zero;
+      for (var i = interval.firstTradeOrdinal;
+          i <= interval.lastTradeOrdinal;
+          i++) {
+        final trade = trades[i];
+        high = math.max(high, trade.priceUnits);
+        low = math.min(low, trade.priceUnits);
+        volume += BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
+      }
+      candles.add((
+        interval: interval,
+        open: open,
+        high: high,
+        low: low,
+        close: close,
+        volume: volume,
+        trades: interval.lastTradeOrdinal - interval.firstTradeOrdinal + 1
+      ));
+    }
+    return BinanceVolumeCandles._(
+      CausalMarketEventTape<BinanceRangeTrade, BinanceVolumeCandle>(
+        source: trades.take(count),
+        events: candles,
+        timestampOfSource: (trade) => trade.utcMs,
+        sourceOrdinalOf: (candle) => candle.interval.boundaryWitnessOrdinal,
+        sourceUtcOf: (candle) => candle.interval.boundaryWitnessUtcMs,
+      ),
+    );
+  }
+
+  /// A local render policy, not a TradingView width-parity claim. The closest
+  /// documented principle is that more volume means a wider candle:
+  /// https://www.tradingview.com/support/solutions/43000724995-understanding-volume-candle-charts/
+  /// Visible widths are 18–86% of one slot, linear against the viewport peak
+  /// with a deliberate one-per-thousand raster ratio step. Limit the only
+  /// floating-point conversion to a bounded display ratio, after aggregation.
+  static double bodyWidthFraction(BigInt volume, BigInt visiblePeak) {
+    if (volume.isNegative || visiblePeak.isNegative || volume > visiblePeak) {
+      throw ArgumentError('Invalid volume scale');
+    }
+    if (visiblePeak == BigInt.zero) return .18;
+    final step = ((volume * BigInt.from(1000)) ~/ visiblePeak).toInt();
+    return (180 + .68 * step) / 1000;
+  }
+}

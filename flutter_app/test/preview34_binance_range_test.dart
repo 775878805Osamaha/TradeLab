@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -273,6 +274,7 @@ void main() {
     final symbols = ValueNotifier<TradeSymbol?>(null);
     addTearDown(symbols.dispose);
     var rangeRequests = 0;
+    final slow = Completer<BinanceTradeRange>();
     final bars = [
       for (var i = 0; i < 7; i++)
         PineChartCandle(TradeCandle(100, 102, 99, 101), _time + i * 60000,
@@ -291,8 +293,11 @@ void main() {
             onImmersive: (_) {},
             onAccount: () {},
             loadRange: (_) async {
-              if (rangeRequests++ == 0) return snapshot;
-              throw const FormatException('Simulated unverified response');
+              return switch (rangeRequests++) {
+                0 => snapshot,
+                1 => throw const FormatException('Simulated unverified response'),
+                _ => await slow.future,
+              };
             },
             loadMarket: (symbol, interval) async => PreviewFixture(
                 'Test fixture',
@@ -387,6 +392,26 @@ void main() {
             'Binance trade sequence could not be verified. Range was not opened.'),
         findsOneWidget);
     expect(t.element(ordinary), same(element));
+    await t.tap(find.byKey(const Key('preview34-chart-more')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(type);
+    await t.tap(type);
+    await t.pumpAndSettle();
+    await t.ensureVisible(tile);
+    await t.tap(tile);
+    // The worker is held; dismiss the modal without settling its live progress.
+    await t.pump();
+    await t.pump(const Duration(milliseconds:400));
+    final cancel = find.byKey(const Key('preview34-cancel-trade-snapshot'));
+    expect(cancel,findsOneWidget);
+    await t.tap(cancel);
+    await t.pumpAndSettle();
+    expect(find.text('Trade snapshot request canceled.'),findsOneWidget);
+    slow.complete(snapshot);
+    await t.pumpAndSettle();
+    expect(plot,findsNothing);
+    expect(t.element(ordinary),same(element));
+    expect(find.text('Trade snapshot request canceled.'),findsOneWidget);
     expect(t.takeException(), isNull);
   });
   testWidgets(

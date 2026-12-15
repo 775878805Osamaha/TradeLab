@@ -9,7 +9,7 @@ import math
 import operator
 
 from pine_frontend import (MODE_CONSTANTS, REMOTE_FIELDS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS, STRATEGY_GETTER_TYPES,
-                           STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, PineError, compile_pine)
+                           STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, TA_NAMED_SIGNATURES, PineError, compile_pine)
 from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS,
                               TABLE_POINT_CONSTANTS, PineTableStore, PineChartPoint,
                               call_chart_point, dispatch_point_drawing)
@@ -1448,13 +1448,13 @@ class PineRuntime:
                 namespace = _TA_DIRECT_NAMESPACE.get(e.value)
                 if (namespace is not None and namespace not in current
                         and ("function", e.value) not in self.functions):
-                    if e.value in {"ta.correlation","ta.linreg"} and any(arg.tag=="kw" for arg in e.args):
+                    signature=TA_NAMED_SIGNATURES.get(e.value)
+                    if signature and any(arg.tag=="kw" for arg in e.args):
                         try:
-                            names=(("source1","source2","length") if e.value=="ta.correlation"
-                                   else ("source","length","offset"))
+                            names,required=signature
                             pos,kw=args_values(e.args,t)
-                            selected=bind_args(pos,kw,names,required=len(names))
-                            return builtin_ta(e,t,tuple(selected[name] for name in names))
+                            selected=bind_args(pos,kw,names,required=required)
+                            return builtin_ta(e,t,tuple(selected[name] for name in names if name in selected))
                         except ValueError as err:
                             if isinstance(err,PineError):
                                 raise
@@ -2026,7 +2026,7 @@ class PineRuntime:
                     return "float"
                 if e.value in {"ta.highestbars","ta.lowestbars"}:
                     return "int"
-                if e.value in {"ta.crossover","ta.crossunder","ta.cross"}:
+                if e.value in {"ta.crossover","ta.crossunder","ta.cross","ta.rising","ta.falling"}:
                     return "bool"
                 if e.value in {"bool","float","int"}:
                     return e.value

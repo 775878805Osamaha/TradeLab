@@ -1,0 +1,325 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/data/binance_trade_footprint.dart';
+import 'package:tradelab_flutter/data/binance_trade_range.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+
+const _base = 1700000000000;
+const _metadata = {
+  'symbols': [
+    {
+      'symbol': 'BTCUSDT',
+      'status': 'TRADING',
+      'isSpotTradingAllowed': true,
+      'filters': [
+        {'filterType': 'PRICE_FILTER', 'tickSize': '0.01000000'}
+      ]
+    },
+  ],
+};
+
+Map<String, Object> _trade(
+        int id, int ms, int cents, String qty, bool buyerMaker) =>
+    {
+      'id': 1000 + id,
+      'time': _base + ms,
+      'price': '${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}',
+      'qty': qty,
+      'isBuyerMaker': buyerMaker,
+    };
+
+final _fixture = [
+  _trade(0, 0, 10001, '999.0', false),
+  _trade(1, 999, 10001, '1.0', true),
+  _trade(2, 1000, 10001, '0.10000001', true),
+  _trade(3, 1000, 10001, '0.20000002', false),
+  _trade(4, 1750, 10005, '0.0000000000000000000001', true),
+  _trade(5, 1999, 10003, '99999999999999999.123456', false),
+  _trade(6, 2000, 10008, '0.25', false),
+  _trade(7, 2334, 10006, '0.9', true),
+  _trade(8, 3000, 10001, '1000.0', true),
+  _trade(9, 3337, 10003, '500.0', false),
+];
+
+BinanceTradeRange _admit(List<Map<String, Object>> raw) =>
+    BinanceTradeRange.admit(
+        symbol: 'BTCUSDT',
+        exchangeInfo: _metadata,
+        individualTrades: raw,
+        cutoffUtcMs: _base + 100000);
+
+String qty(BigInt value) => BinanceTradeFootprint.quantityLabel(value);
+
+void main() {
+  test(
+      'aggressor side, exact decimal sums, strict coverage and causal right witness',
+      () {
+    final snapshot = _admit(_fixture);
+    final view = BinanceTradeFootprint.fromSnapshot(snapshot,
+        intervalMs: 1000, ticksPerLevel: 1);
+    expect(view.tape.events.length, 2);
+    final first = view.tape.events.first;
+    expect((first.startUtcMs, first.endUtcMs, first.trades),
+        (_base + 1000, _base + 2000, 4));
+    expect(qty(first.buy), '99999999999999999.32345602');
+    expect(qty(first.sell), '0.1000000100000000000001');
+    expect(qty(first.delta), '99999999999999999.2234560099999999999999');
+    expect(
+        first.levels.map((l) => (
+              snapshot.formatPrice(l.priceFloor),
+              qty(l.buy),
+              qty(l.sell),
+              l.buyTrades,
+              l.sellTrades
+            )),
+        [
+          ('100.05', '0', '0.0000000000000000000001', 0, 1),
+          ('100.03', '99999999999999999.123456', '0', 1, 0),
+          ('100.01', '0.20000002', '0.10000001', 1, 1),
+        ]);
+    final address = view.tape.addressAt(0, revealedSourceCount: 7)!;
+    expect(view.tape.resolve(address, revealedSourceCount: 6), isNull);
+    expect(view.tape.resolve(address, revealedSourceCount: 7)?.market.id, 1006);
+    expect(qty(view.tape.events.last.delta), '-0.65');
+    expect(snapshot.trades[2].buyerMaker, true);
+    expect(() => _admit([_fixture.first, _fixture[2]]), throwsFormatException);
+  });
+
+  test(
+      'independent bucket-first price aggregation across 900 prints, 18 settings and all witness cutoffs',
+      () {
+    final rng = Random(771);
+    final raw = <Map<String, Object>>[];
+    final times = <int>[], cents = <int>[], micros = <int>[], seller = <bool>[];
+    var ms = 17;
+    for (var i = 0; i < 900; i++) {
+      ms += rng.nextInt(30);
+      times.add(ms);
+      cents.add(10001 + rng.nextInt(160));
+      micros.add(1 + rng.nextInt(400000));
+      seller.add(rng.nextBool());
+      raw.add(_trade(i, ms, cents.last,
+          '0.${micros.last.toString().padLeft(6, '0')}', seller.last));
+    }
+    final source = _admit(raw);
+    String microLabel(int n) => (n / 1000000)
+        .toStringAsFixed(6)
+        .replaceAll(RegExp(r'0+$'), '')
+        .replaceAll(RegExp(r'\.$'), '');
+    for (final interval in [250, 500, 1000, 2000, 5000, 10000]) {
+      for (final width in [1, 7, 20]) {
+        final expected = <int, Map<int, (int, int)>>{};
+        final lowBoundary = (times.first ~/ interval + 1) * interval;
+        final highBoundary = times.last ~/ interval * interval;
+        for (var i = 0; i < times.length; i++) {
+          if (times[i] < lowBoundary || times[i] >= highBoundary) continue;
+          final time = _base + times[i] ~/ interval * interval;
+          final row = (cents[i] ~/ width) * width;
+          final levels = expected.putIfAbsent(time, () => {});
+          final (buy, sell) = levels[row] ?? (0, 0);
+          levels[row] =
+              seller[i] ? (buy, sell + micros[i]) : (buy + micros[i], sell);
+        }
+        final projection = BinanceTradeFootprint.fromSnapshot(source,
+            intervalMs: interval, ticksPerLevel: width);
+        expect({
+          for (final e in projection.tape.events)
+            e.startUtcMs: {
+              for (final level in e.levels)
+                level.priceFloor ~/ 1000000: (qty(level.buy), qty(level.sell)),
+            }
+        }, {
+          for (final entry in expected.entries)
+            entry.key: {
+              for (final level in entry.value.entries)
+                level.key: (
+                  microLabel(level.value.$1),
+                  microLabel(level.value.$2)
+                ),
+            }
+        });
+        for (final cut in [0, 1, 40, 65, 182, 347, 612, 900]) {
+          final trimmed = BinanceTradeFootprint.fromSnapshot(source,
+              intervalMs: interval,
+              ticksPerLevel: width,
+              revealedSourceCount: cut);
+          expect(
+              trimmed.tape.events
+                  .map((e) => (e.startUtcMs, e.endUtcMs, e.buy, e.sell)),
+              projection.tape.events
+                  .where((e) => e.boundaryWitnessOrdinal < cut)
+                  .map((e) => (e.startUtcMs, e.endUtcMs, e.buy, e.sell)));
+        }
+      }
+    }
+  });
+
+  testWidgets(
+      'qualified real route shows side ladders and witnesses; empty interval settings never guess',
+      (t) async {
+    const root = Key('footprint-evidence');
+    final evidence = Platform.environment['TRADELAB_FOOTPRINT_EVIDENCE'];
+    final public = Platform.environment['TRADELAB_RANGE_PUBLIC'];
+    BinanceTradeRange snapshot;
+    if (public != null) {
+      final trades =
+          jsonDecode(File('$public/trades.json').readAsStringSync()) as List;
+      snapshot = BinanceTradeRange.admit(
+          symbol: 'BTCUSDT',
+          exchangeInfo:
+              jsonDecode(File('$public/exchange.json').readAsStringSync()),
+          individualTrades: trades,
+          cutoffUtcMs: trades.last['time'] as int);
+    } else {
+      snapshot = _admit(_fixture);
+    }
+    t.view.physicalSize = const Size(360, 740);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    if (evidence != null) {
+      final raw = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+          .readAsBytesSync();
+      for (final font in ['FootprintEvidence', 'sans-serif']) {
+        await (FontLoader(font)
+              ..addFont(Future.value(ByteData.sublistView(raw))))
+            .load();
+      }
+    }
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(symbols.dispose);
+    final bars = [
+      for (var i = 0; i < 7; i++)
+        PineChartCandle(TradeCandle(100, 102, 99, 101), _base + i * 60000,
+            _base + (i + 1) * 60000)
+    ];
+    await t.pumpWidget(RepaintBoundary(
+        key: root,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+              fontFamily: evidence == null ? null : 'FootprintEvidence'),
+          home: Scaffold(
+              body: Preview34ChartScreen(
+            active: true,
+            symbols: symbols,
+            onImmersive: (_) {},
+            onAccount: () {},
+            loadRange: (_) async => snapshot,
+            loadMarket: (symbol, interval) async => PreviewFixture(
+                'Test fixture',
+                'BINANCE:${symbol.code}',
+                interval,
+                bars,
+                const [],
+                null),
+            loadOlderMarket: (symbol, interval, _) async => PreviewFixture(
+                'Test fixture',
+                'BINANCE:${symbol.code}',
+                interval,
+                [],
+                const [],
+                null),
+          )),
+        )));
+    await t.pumpAndSettle();
+    final ordinary = find.byKey(const Key('preview34-canvas-area'));
+    final original = t.element(ordinary);
+    await t.tap(find.byKey(const Key('preview34-chart-more')));
+    await t.pumpAndSettle();
+    final type = find.byKey(const Key('preview34-chart-type-row'));
+    await t.ensureVisible(type);
+    await t.tap(type);
+    await t.pumpAndSettle();
+    final tile = find.byKey(const Key('preview34-type-volumeFootprint'));
+    await t.ensureVisible(tile);
+    await t.tap(tile);
+    await t.pumpAndSettle();
+    expect(ordinary, findsNothing);
+    final ladder = find.byKey(const Key('preview34-binance-footprint-levels'));
+    final total = find.byKey(const Key('preview34-binance-footprint-total'));
+    final witness =
+        find.byKey(const Key('preview34-binance-footprint-witness'));
+    expect(ladder, findsOneWidget);
+    final events = BinanceTradeFootprint.fromSnapshot(snapshot,
+            intervalMs: 1000, ticksPerLevel: 20)
+        .tape
+        .events;
+    final latest = events.last;
+    expect(t.widget<Text>(total).data,
+        'Sell ${qty(latest.sell)} · Buy ${qty(latest.buy)} · Δ ${qty(latest.delta)}');
+    expect(
+        t.widget<Text>(witness).data,
+        contains(
+            'right witness #${snapshot.trades[latest.boundaryWitnessOrdinal].id}'));
+    if (events.length >= 2) {
+      final previous = find.byKey(
+          Key('preview34-binance-footprint-interval-${events.length - 2}'));
+      await t.tap(previous);
+      await t.pumpAndSettle();
+      expect(
+          t.widget<Text>(witness).data,
+          contains(
+              'right witness #${snapshot.trades[events[events.length - 2].boundaryWitnessOrdinal].id}'));
+      await t.tap(find.byKey(
+          Key('preview34-binance-footprint-interval-${events.length - 1}')));
+      await t.pumpAndSettle();
+    }
+
+    if (evidence != null) {
+      await t.enterText(
+          find.byKey(const Key('preview34-binance-footprint-band')), '100');
+      await t.tap(find.byKey(const Key('preview34-binance-footprint-apply')));
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(total).data, contains(qty(latest.buy)));
+      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+      final bytes = await t.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final data =
+              (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          return data.buffer
+              .asUint8List(data.offsetInBytes, data.lengthInBytes);
+        } finally {
+          image.dispose();
+        }
+      });
+      File(evidence).writeAsBytesSync(bytes!);
+    }
+
+    final input = find.byKey(const Key('preview34-binance-footprint-band'));
+    final apply = find.byKey(const Key('preview34-binance-footprint-apply'));
+    await t.enterText(input, '0');
+    await t.tap(apply);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-binance-footprint-invalid')),
+        findsOneWidget);
+    expect(t.widget<Text>(total).data, contains(qty(latest.buy)));
+    await t.enterText(input, '٤٠');
+    await t.tap(apply);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-binance-footprint-invalid')),
+        findsNothing);
+    expect(t.widget<Text>(total).data, contains(qty(latest.buy)));
+    await t.tap(
+        find.byKey(const Key('preview34-binance-footprint-duration-10000')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-binance-footprint-empty')),
+        findsOneWidget);
+    expect(ladder, findsNothing);
+    await t.tap(find.byKey(const Key('preview34-binance-footprint-exit')));
+    await t.pumpAndSettle();
+    expect(t.element(ordinary), same(original));
+    expect(t.takeException(), isNull);
+  });
+}

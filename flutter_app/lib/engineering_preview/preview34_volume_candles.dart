@@ -1,0 +1,380 @@
+import 'dart:math' as math;
+import 'package:flutter/material.dart';
+
+import '../data/binance_trade_range.dart';
+import '../data/binance_volume_candles.dart';
+import '../data/binance_witnessed_trade_intervals.dart';
+import '../data/causal_market_event_tape.dart';
+import 'preview34_ui.dart';
+
+class Preview34VolumeCandles extends StatefulWidget {
+  const Preview34VolumeCandles({super.key, required this.snapshot});
+  final BinanceTradeRange snapshot;
+
+  @override
+  State<Preview34VolumeCandles> createState() => _VolumeState();
+}
+
+class _VolumeState extends State<Preview34VolumeCandles> {
+  static const _steps = [16.0, 25.0, 45.0, 68.0];
+  static const _budget = 240;
+  final _scroll = ScrollController();
+  late BinanceVolumeCandles _data;
+  MarketEventAddress? _picked;
+  List<BinanceVolumeCandle> _bars = const [];
+  int _duration = 1000, _zoom = 1, _first = 0;
+  double _pixels = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _project(1000);
+    for (final shorter in [500, 250]) {
+      if (_bars.isNotEmpty) break;
+      _project(shorter);
+    }
+    _scroll.addListener(_scrollChanged);
+  }
+
+  @override
+  void dispose() {
+    _scroll.removeListener(_scrollChanged);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _scrollChanged() {
+    final offset = _scroll.offset;
+    if (mounted && (offset - _pixels).abs() >= .5) {
+      setState(() => _pixels = offset);
+    }
+  }
+
+  void _project(int intervalMs) {
+    _duration = intervalMs;
+    _data = BinanceVolumeCandles.fromSnapshot(widget.snapshot,
+        intervalMs: intervalMs);
+    final tape = _data.tape;
+    _first = math.max(0, tape.events.length - _budget);
+    _bars = tape.events.sublist(_first);
+    _picked = tape.addressAt(tape.events.length - 1,
+        revealedSourceCount: tape.source.length);
+    _pixels = 0;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  void _zoomTo(int index, int selected) {
+    setState(() => _zoom = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients || _zoom != index) return;
+      final viewport = _scroll.position.viewportDimension;
+      final step = math.max(_steps[index], viewport / _bars.length);
+      _scroll.jumpTo(((_bars.length - selected - .5) * step - viewport / 2)
+          .clamp(0.0, _scroll.position.maxScrollExtent));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final p = PreviewPalette.of(context);
+    final snapshot = widget.snapshot;
+    final tape = _data.tape;
+    final address = _picked;
+    final resolved = address == null
+        ? null
+        : tape.resolve(address, revealedSourceCount: tape.source.length);
+    final selected = resolved?.display;
+    final selectedIndex = (resolved?.eventIndex ?? _first) - _first;
+    return Scaffold(
+        body: SafeArea(child: LayoutBuilder(builder: (context, box) {
+      final height = math.max(220.0, box.maxHeight - 380);
+      return Column(children: [
+        Row(children: [
+          SizedBox(
+              width: 52,
+              child: PreviewAction(
+                  key: const Key('preview34-binance-volume-exit'),
+                  label: l('عودة للشارت', 'Back to chart'),
+                  icon: Icons.arrow_back,
+                  onPressed: () => Navigator.pop(context))),
+          Expanded(
+              child: Text(l('شموع الحجم', 'Volume Candles'),
+                  key: const Key('preview34-binance-volume-mode'),
+                  style: TextStyle(
+                      color: p.ink,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 17))),
+        ]),
+        Expanded(
+            child: SingleChildScrollView(
+                child: Padding(
+          padding: const EdgeInsets.all(14),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('BINANCE:${snapshot.symbol}',
+                textDirection: TextDirection.ltr,
+                style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
+            Text(
+                l('الشمعة الأعرض تعني حجمًا أكبر من الصفقات الفعلية ضمن الشاشة.',
+                    'Wider bodies mean more actual traded quantity in the viewport.'),
+                style: TextStyle(color: p.muted, fontSize: 12)),
+            Wrap(children: [
+              for (final duration in BinanceWitnessedTradeIntervals.supported)
+                SizedBox(
+                    width: 52,
+                    child: PreviewAction(
+                      key: Key('preview34-binance-volume-duration-$duration'),
+                      label: duration < 1000
+                          ? l('$duration ملث', '${duration}ms')
+                          : l('${duration ~/ 1000} ث', '${duration ~/ 1000}s'),
+                      showLabel: true,
+                      horizontalPadding: 3,
+                      selected: duration == _duration,
+                      onPressed: () => setState(() => _project(duration)),
+                    )),
+            ]),
+            Text(
+                l('${tape.events.length} فترة مكتملة · ${snapshot.trades.length} صفقة في اللقطة',
+                    '${tape.events.length} complete intervals · ${snapshot.trades.length} snapshot trades'),
+                key: const Key('preview34-binance-volume-coverage'),
+                style: TextStyle(color: p.muted, fontSize: 12)),
+            if (selected == null)
+              Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Text(
+                      l('لا توجد فترة مكتملة ضمن نافذة الصفقات. جرّب مدة أقصر.',
+                          'No complete interval in this trade window. Try a shorter interval.'),
+                      key: const Key('preview34-binance-volume-empty'))),
+            if (selected != null) ...[
+              Row(children: [
+                for (final (delta, glyph, ar, en) in const [
+                  (-1, '-', 'تصغير', 'Zoom out'),
+                  (1, '+', 'تكبير', 'Zoom in'),
+                ])
+                  SizedBox(
+                      width: 44,
+                      child: PreviewAction(
+                          key: Key('preview34-binance-volume-zoom-$delta'),
+                          label: l(ar, en),
+                          showLabel: true,
+                          visibleLabel: glyph,
+                          onPressed: _zoom + delta >= 0 &&
+                                  _zoom + delta < _steps.length
+                              ? () => _zoomTo(_zoom + delta, selectedIndex)
+                              : null)),
+                Expanded(
+                    child: Text(l('محور الفترات · UTC', 'Interval axis · UTC'),
+                        style: TextStyle(color: p.muted, fontSize: 12))),
+              ]),
+              SizedBox(
+                  height: height,
+                  child: LayoutBuilder(builder: (context, bounds) {
+                    final viewport = math.max(1.0, bounds.maxWidth - 61);
+                    final step =
+                        math.max(_steps[_zoom], viewport / _bars.length);
+                    final total = step * _bars.length;
+                    final position = (total - viewport - _pixels)
+                        .clamp(0.0, math.max(0.0, total - viewport));
+                    final first =
+                        (position / step).floor().clamp(0, _bars.length - 1);
+                    final end = ((position + viewport) / step)
+                        .ceil()
+                        .clamp(first + 1, _bars.length);
+                    var low = _bars[first].low, high = _bars[first].high;
+                    var max = _bars[first].volume;
+                    for (var i = first + 1; i < end; i++) {
+                      low = math.min(low, _bars[i].low);
+                      high = math.max(high, _bars[i].high);
+                      if (_bars[i].volume > max) max = _bars[i].volume;
+                    }
+                    double y(int units) => low == high
+                        ? (height - 17) / 2
+                        : 15 + (height - 52) * (high - units) / (high - low);
+                    return Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Row(children: [
+                        Expanded(
+                            child: SingleChildScrollView(
+                          key: const Key('preview34-binance-volume-scroll'),
+                          scrollDirection: Axis.horizontal,
+                          reverse: true,
+                          controller: _scroll,
+                          child: GestureDetector(
+                              onTapUp: (tap) {
+                                final i = (tap.localPosition.dx / step).floor();
+                                if (i < 0 || i >= _bars.length) return;
+                                setState(() => _picked = tape.addressAt(
+                                    _first + i,
+                                    revealedSourceCount: tape.source.length));
+                              },
+                              child: CustomPaint(
+                                key: const Key('preview34-binance-volume-plot'),
+                                size: Size(total, height),
+                                painter: _VolumePainter(
+                                    _bars,
+                                    step,
+                                    y,
+                                    p.accent,
+                                    p.line,
+                                    p.muted,
+                                    first,
+                                    end,
+                                    selectedIndex,
+                                    max,
+                                    _duration),
+                              )),
+                        )),
+                        SizedBox(
+                            width: 61,
+                            height: height,
+                            child: Stack(children: [
+                              for (final price in {
+                                high,
+                                (high + low) ~/ 2,
+                                low
+                              })
+                                Positioned(
+                                    top: y(price) - 7,
+                                    left: 5,
+                                    right: 0,
+                                    child: Text(snapshot.formatPrice(price),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                            color: p.muted, fontSize: 10))),
+                            ])),
+                      ]),
+                    );
+                  })),
+              Text(
+                  l('حجم الأصل: ${BinanceSpotBaseQuantity.label(selected.volume)} · ${selected.trades} صفقة',
+                      'Base volume: ${BinanceSpotBaseQuantity.label(selected.volume)} · ${selected.trades} trades'),
+                  key: const Key('preview34-binance-volume-selected')),
+              Text(
+                DateTime.fromMillisecondsSinceEpoch(
+                        selected.interval.startUtcMs,
+                        isUtc: true)
+                    .toIso8601String(),
+                textDirection: TextDirection.ltr,
+                key: const Key('preview34-binance-volume-utc'),
+                style: TextStyle(color: p.muted, fontSize: 11),
+              ),
+              Text(
+                  'O ${snapshot.formatPrice(selected.open)}  H ${snapshot.formatPrice(selected.high)}'
+                  '  L ${snapshot.formatPrice(selected.low)}  C ${snapshot.formatPrice(selected.close)}',
+                  textDirection: TextDirection.ltr,
+                  key: const Key('preview34-binance-volume-ohlc'),
+                  style: TextStyle(color: p.ink, fontSize: 11)),
+              Text(
+                  l('صفقات #${snapshot.trades[selected.interval.firstTradeOrdinal].id}–${snapshot.trades[selected.interval.lastTradeOrdinal].id} · شاهد الإغلاق #${resolved!.market.id}',
+                      'Trades #${snapshot.trades[selected.interval.firstTradeOrdinal].id}–${snapshot.trades[selected.interval.lastTradeOrdinal].id} · right witness #${resolved.market.id}'),
+                  key: const Key('preview34-binance-volume-witness'),
+                  style: TextStyle(color: p.muted, fontSize: 11)),
+            ],
+            const SizedBox(height: 8),
+            Text(
+                l('تُستبعد الفترات غير المكتملة والخالية من الصفقات. العرض للقراءة فقط.',
+                    'Partial intervals and intervals with no trades are omitted. Read-only.'),
+                style: TextStyle(color: p.muted, fontSize: 12)),
+          ]),
+        ))),
+      ]);
+    })));
+  }
+}
+
+class _VolumePainter extends CustomPainter {
+  const _VolumePainter(
+      this.bars,
+      this.step,
+      this.y,
+      this.accent,
+      this.grid,
+      this.labels,
+      this.first,
+      this.end,
+      this.selection,
+      this.max,
+      this.duration);
+
+  final List<BinanceVolumeCandle> bars;
+  final double step;
+  final double Function(int) y;
+  final Color accent, grid, labels;
+  final int first, end, selection, duration;
+  final BigInt max;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = grid;
+    for (final level in [15.0, (size.height - 22) / 2, size.height - 37]) {
+      canvas.drawLine(Offset(0, level), Offset(size.width, level), paint);
+    }
+    if (selection >= first && selection < end) {
+      final x = (selection + .5) * step;
+      final price = y(bars[selection].close);
+      paint.color = accent.withValues(alpha: .55);
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height - 22), paint);
+      canvas.drawLine(Offset(0, price), Offset(size.width, price), paint);
+    }
+    for (var i = first; i < end; i++) {
+      final bar = bars[i];
+      final x = (i + .5) * step;
+      final top = math.min(y(bar.open), y(bar.close));
+      final bottom = math.max(y(bar.open), y(bar.close));
+      final width =
+          step * BinanceVolumeCandles.bodyWidthFraction(bar.volume, max);
+      if (i > 0 && bars[i - 1].interval.endUtcMs < bar.interval.startUtcMs) {
+        paint.color = labels.withValues(alpha: .55);
+        for (var yy = 15.0; yy < size.height - 37; yy += 8) {
+          canvas.drawLine(
+              Offset(x - step / 2, yy), Offset(x - step / 2, yy + 3), paint);
+        }
+      }
+      paint.color = bar.close >= bar.open
+          ? const Color(0xff089981)
+          : const Color(0xfff23645);
+      canvas.drawLine(Offset(x, y(bar.high)), Offset(x, y(bar.low)), paint);
+      canvas.drawRect(
+          Rect.fromLTRB(
+              x - width / 2, top, x + width / 2, math.max(top + 1, bottom)),
+          paint);
+      final labelWidth = duration >= 1000 ? 69 : 82;
+      if ((bars.length - i - 1) % (labelWidth / step).ceil() == 0) {
+        final utc = DateTime.fromMillisecondsSinceEpoch(bar.interval.startUtcMs,
+                isUtc: true)
+            .toIso8601String()
+            .substring(11, duration >= 1000 ? 19 : 23);
+        final caption = TextPainter(
+            textDirection: TextDirection.ltr,
+            text: TextSpan(
+                text: utc,
+                style: TextStyle(
+                    color: labels, fontSize: 10, fontFamily: 'sans-serif')))
+          ..layout();
+        caption.paint(
+            canvas,
+            Offset(
+                (x - caption.width / 2)
+                    .clamp(0.0, math.max(0, size.width - caption.width)),
+                size.height - 18));
+        caption.dispose();
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _VolumePainter old) =>
+      bars != old.bars ||
+      y != old.y ||
+      step != old.step ||
+      first != old.first ||
+      end != old.end ||
+      selection != old.selection ||
+      max != old.max ||
+      duration != old.duration ||
+      accent != old.accent ||
+      grid != old.grid ||
+      labels != old.labels;
+}

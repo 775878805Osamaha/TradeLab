@@ -76,6 +76,18 @@ PREC = {"or": 1, "and": 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
 TYPES = {"int", "float", "bool", "string", "color","line","box","label","table","chart.point"}
 REMOTE_FIELDS = REQUEST_BAR_FIELDS
 REMOTE_NAMES = {"request.security","request.security_lower_tf"}
+# The verified subset of official named TA argument spellings. Omitted
+# trailing options are handled by the same existing positional kernels.
+TA_NAMED_SIGNATURES = {
+    **{f"ta.{name}": (("source","length"),2)
+       for name in ("rising","falling","sma","ema","rma","rsi","wma")},
+    "ta.atr": (("length",),1),
+    "ta.macd": (("source","fastlen","slowlen","siglen"),4),
+    "ta.correlation": (("source1","source2","length"),3),
+    "ta.linreg": (("source","length","offset"),3),
+    "ta.stdev": (("source","length","biased"),2),
+    "ta.variance": (("source","length","biased"),2),
+}
 MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
                     for a in ("top","middle","bottom") for b in ("left","center","right")},
                   "display.all":"display.all","display.none":"display.none","display.data_window":"display.data_window","display.status_line":"display.status_line",
@@ -892,7 +904,7 @@ def compile_pine(source):
                 raise expr.token.error(f"unsupported function: {expr.value}")
             if bounds is not None and not bounds[0] <= len(expr.args) <= bounds[1]:
                 raise expr.token.error(f"unsupported arity for {expr.value}")
-            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | {"alert","alertcondition","time","time_close","ta.correlation","ta.linreg"} and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
+            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | {"alert","alertcondition","time","time_close"} and expr.value not in TA_NAMED_SIGNATURES and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
                 raise expr.token.error(f"named arguments unsupported for {expr.value}")
             if not root and expr.value in {"indicator","strategy", "plot","plotshape","plotchar","fill"}:
                 raise expr.token.error(f"{expr.value} must be a top-level statement")

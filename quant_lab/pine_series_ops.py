@@ -1,10 +1,11 @@
 """Streaming Pine series helpers with bounded sample windows."""
 from pine_ta_window import TAScalarWindow
 from math import fsum, isfinite
+from itertools import islice
 from dataclasses import replace
 
 
-SERIES_TA_NAMES = frozenset(("barssince","valuewhen","cum"))
+SERIES_TA_NAMES = frozenset(("barssince","valuewhen","cum","rising","falling"))
 CURRENT_FIELDS = frozenset(("open","high","low","close","volume","time","time_close","bar_index"))
 MAX_WINDOW = 5000
 
@@ -30,8 +31,23 @@ class SeriesCall:
                 self.values.append(v)
             if len(self.values)<n:
                 return None
-            from itertools import islice
             return fsum(islice(reversed(self.values),n))
+        if self.name in ("rising","falling"):
+            if len(args)!=2 or type(args[1]) is not int or not 1<=args[1]<=MAX_WINDOW:
+                raise ValueError(f"ta.{self.name} requires source and length in [1,5000]")
+            sample=numeric(args[0])
+            length=args[1]
+            # No result is inferred from an incomplete window. A missing
+            # current value is not admitted as an observation in this profile.
+            if sample is None:
+                return False
+            matched=False
+            if len(self.values)>=length:
+                prior=islice(reversed(self.values),length)
+                matched=(all(sample>value for value in prior) if self.name=="rising"
+                         else all(sample<value for value in prior))
+            self.values.append(sample)
+            return matched
         if self.name=="cum":
             if len(args)!=1:
                 raise ValueError("ta.cum takes one argument")

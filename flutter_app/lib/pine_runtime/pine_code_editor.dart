@@ -688,6 +688,8 @@ class PineTypingFormatter extends TextInputFormatter {
   }
 }
 
+enum _PineLineCommand { comment, duplicate, bracket, undo, redo }
+
 /// Local Pine v5/v6 editor surface. No execution or persistence side effects.
 class PineCodeEditor extends StatefulWidget {
   const PineCodeEditor({
@@ -778,13 +780,17 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
     if (edited && mounted) _focus.requestFocus();
   }
 
-  Future<void> _showLineCommands() async {
+  Future<void> _showLineCommands({
+    required bool includeBracket,
+    required bool includeHistory,
+    VoidCallback? revealBracket,
+  }) async {
     if (!widget.enabled) return;
     final controller = widget.controller;
     final original = controller.value;
     String localize(BuildContext panel, String ar, String en) =>
         widget.localizePreviewTools ? previewLabel(panel, ar, en) : ar;
-    final selected = await showPreviewPanel<bool>(
+    final selected = await showPreviewPanel<_PineLineCommand>(
       context,
       localize(context,'أوامر السطر','Line commands'),
       Builder(builder:(panel) => Column(
@@ -794,19 +800,41 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
             title:localize(panel,'تبديل تعليق السطر','Toggle line comment'),
             trailing:const Padding(padding:EdgeInsetsDirectional.only(end:12),
               child:Text('Ctrl+/',textDirection:TextDirection.ltr)),
-            onTap:()=>Navigator.pop(panel,false)),
+            onTap:()=>Navigator.pop(panel,_PineLineCommand.comment)),
           PreviewRow(key:const ValueKey('pine-edit-duplicate'),
             title:localize(panel,'تكرار الأسطر المحددة','Duplicate selected lines'),
             trailing:const Padding(padding:EdgeInsetsDirectional.only(end:12),
               child:Text('Ctrl+D',textDirection:TextDirection.ltr)),
-            onTap:()=>Navigator.pop(panel,true)),
+            onTap:()=>Navigator.pop(panel,_PineLineCommand.duplicate)),
+          if (includeBracket)
+            PreviewRow(key:const ValueKey('pine-edit-bracket-menu'),
+              title:localize(panel,'انتقل إلى القوس المطابق','Go to matching bracket'),
+              onTap:revealBracket == null ? null :
+                () => Navigator.pop(panel,_PineLineCommand.bracket)),
+          if (includeHistory) ...[
+            PreviewRow(key:const ValueKey('pine-edit-undo-menu'),
+              title:localize(panel,'تراجع','Undo'),
+              onTap:_undo.value.canUndo ? () => Navigator.pop(panel,_PineLineCommand.undo) : null),
+            PreviewRow(key:const ValueKey('pine-edit-redo-menu'),
+              title:localize(panel,'إعادة','Redo'),
+              onTap:_undo.value.canRedo ? () => Navigator.pop(panel,_PineLineCommand.redo) : null),
+          ],
         ],
       )),
       fitContent:true,
     );
-    if (mounted && selected != null && identical(controller,widget.controller) &&
-        original.text == controller.text && original.selection == controller.selection) {
-      _editLines(selected);
+    if (!mounted || !widget.enabled || selected == null || !identical(controller,widget.controller) ||
+        original.text != controller.text || original.selection != controller.selection) return;
+    switch (selected) {
+      case _PineLineCommand.comment: _editLines(false);
+      case _PineLineCommand.duplicate: _editLines(true);
+      case _PineLineCommand.bracket: revealBracket?.call();
+      case _PineLineCommand.undo:
+        if (_undo.value.canUndo) _undo.undo();
+        _focus.requestFocus();
+      case _PineLineCommand.redo:
+        if (_undo.value.canRedo) _undo.redo();
+        _focus.requestFocus();
     }
   }
 
@@ -1029,6 +1057,13 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                 compactKeyboard &&
                 bounds.maxWidth >= 300 &&
                 sourceWidth > codeWidth + 1;
+            // Below phone width, keep all touch targets at their full size.
+            // Move less frequent commands to the owned line menu instead of
+            // letting the action row exceed the viewport or shrinking taps.
+            final quickBracket = bounds.maxWidth >= 340;
+            final quickHistory = bounds.maxWidth >= 224;
+            final revealBracket = bracket == null || !widget.enabled ? null :
+                () => _reveal(bracket, measured.height, style, scaler);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -1093,7 +1128,8 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                             ? () => _setLineOpen(!_lineOpen)
                             : null,
                       ),
-                      PreviewAction(
+                      if (quickBracket)
+                        PreviewAction(
                         key: const ValueKey('pine-matching-bracket'),
                         label: l(
                           'انتقل إلى القوس المطابق',
@@ -1101,22 +1137,19 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                         ),
                         visibleLabel: '()',
                         showLabel: true,
-                        onPressed: bracket == null || !widget.enabled
-                            ? null
-                            : () => _reveal(
-                                bracket,
-                                measured.height,
-                                style,
-                                scaler,
-                              ),
+                        onPressed: revealBracket,
                       ),
                       PreviewAction(
                         key: const ValueKey('pine-line-commands'),
                         label: l('أوامر السطر', 'Line commands'),
                         visibleLabel: '//',
                         showLabel: true,
-                        onPressed: widget.enabled ? _showLineCommands : null,
+                        onPressed: widget.enabled ? () => _showLineCommands(
+                          includeBracket: !quickBracket, includeHistory: !quickHistory,
+                          revealBracket: revealBracket,
+                        ) : null,
                       ),
+                      if (quickHistory) ...[
                       PreviewAction(
                         label: l('تراجع', 'Undo'),
                         icon: Icons.undo,
@@ -1131,6 +1164,7 @@ class _PineCodeEditorState extends State<PineCodeEditor> {
                             ? _undo.redo
                             : null,
                       ),
+                      ],
                     ],
                   ),
                 ),

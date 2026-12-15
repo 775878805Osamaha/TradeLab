@@ -25,6 +25,8 @@ String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
     PineWitnessDrawingKind.timeRange => l('نطاق الوقت', 'Time range'),
     PineWitnessDrawingKind.priceChannel =>
       l('قناة سعرية متوازية', 'Price parallel channel'),
+    PineWitnessDrawingKind.anchoredVwap =>
+      l('متوسط مرجّح بالحجم من نقطة', 'Anchored VWAP'),
     PineWitnessDrawingKind.regression =>
       l('اتجاه الانحدار', 'Regression trend'),
     PineWitnessDrawingKind.channel => l('قناة متوازية', 'Parallel channel'),
@@ -40,6 +42,7 @@ final class _PineDrawingObjects extends StatelessWidget {
     required this.canSelect,
     required this.apply,
     required this.groupHidden,
+    required this.dataStatus,
   });
 
   final Listenable revision;
@@ -47,6 +50,7 @@ final class _PineDrawingObjects extends StatelessWidget {
   final bool Function(PineWitnessTrend) canSelect;
   final Future<bool> Function(PineWitnessTrend, _DrawingObjectAction) apply;
   final bool Function() groupHidden;
+  final String? Function(BuildContext, PineWitnessTrend) dataStatus;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -85,6 +89,7 @@ final class _PineDrawingObjects extends StatelessWidget {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
     final label = '${_drawingObjectLabel(context, drawing.kind)} ${index + 1}';
+    final sourceStatus = dataStatus(context, drawing);
     final status = drawing.hidden ? l('مخفي', 'Hidden') : l('ظاهر', 'Shown');
     Widget action(String id, String caption, String role,
             _DrawingObjectAction command,
@@ -119,6 +124,8 @@ final class _PineDrawingObjects extends StatelessWidget {
                   ? '$status · ${l('الموضع مقفل', 'Position locked')}'
                   : status,
               style: TextStyle(color: p.muted, fontSize: 12)),
+          if (sourceStatus != null)
+            Text(sourceStatus, style: TextStyle(color: p.muted, fontSize: 12)),
           if (drawing.note.isNotEmpty)
             Text(drawing.note,
                 maxLines: 2,

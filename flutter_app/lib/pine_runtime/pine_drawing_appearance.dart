@@ -121,6 +121,23 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
                 _draft.fibReverse,
                 () => _draft = _draft.copyWith(fibReverse: !_draft.fibReverse)),
           ]),
+        if (_draft.kind == PineWitnessDrawingKind.anchoredVwap)
+          group(l('مصدر السعر الأصلي', 'Raw price source'), [
+            for (final (source, ar, en) in const [
+              (PineAnchoredVwapSource.hlc3, 'HLC3', 'HLC3'),
+              (PineAnchoredVwapSource.close, 'الإغلاق', 'Close'),
+              (PineAnchoredVwapSource.open, 'الافتتاح', 'Open'),
+              (PineAnchoredVwapSource.high, 'الأعلى', 'High'),
+              (PineAnchoredVwapSource.low, 'الأدنى', 'Low'),
+              (PineAnchoredVwapSource.hl2, 'HL2', 'HL2'),
+              (PineAnchoredVwapSource.ohlc4, 'OHLC4', 'OHLC4'),
+            ])
+              option(
+                  'vwap-${source.name}',
+                  l(ar, en),
+                  _draft.anchoredVwapSource == source,
+                  () => _draft = _draft.copyWith(anchoredVwapSource: source)),
+          ]),
         if (_draft.kind == PineWitnessDrawingKind.regression) ...[
           group(l('مصدر الانحدار', 'Regression source'), [
             for (final (source, ar, en) in const [

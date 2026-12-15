@@ -1,0 +1,306 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:tradelab_flutter/data/binance_trade_footprint.dart';
+import 'package:tradelab_flutter/data/binance_trade_range.dart';
+import 'package:tradelab_flutter/data/binance_volume_candles.dart';
+import 'package:tradelab_flutter/data/binance_witnessed_trade_intervals.dart';
+import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
+import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
+
+const base = 1700000000000;
+const meta = {
+  'symbols': [
+    {
+      'symbol': 'BTCUSDT',
+      'status': 'TRADING',
+      'isSpotTradingAllowed': true,
+      'filters': [
+        {'filterType': 'PRICE_FILTER', 'tickSize': '0.01000000'}
+      ]
+    },
+  ],
+};
+
+Map<String, Object> trade(int id, int ms, int cents, String qty) => {
+      'id': 2000 + id,
+      'time': base + ms,
+      'price': '${cents ~/ 100}.${(cents % 100).toString().padLeft(2, '0')}',
+      'qty': qty,
+      'isBuyerMaker': id.isOdd,
+    };
+
+final fixture = [
+  trade(0, 999, 9000, '10000'),
+  trade(1, 1000, 10200, '0.12'),
+  trade(2, 1000, 10300, '0.003'),
+  trade(3, 1300, 10100, '0.0000000000000000000001'),
+  trade(4, 1750, 10400, '0.4'),
+  trade(5, 1900, 10200, '0.0001'),
+  trade(6, 2000, 9900, '0.05'),
+  trade(7, 2450, 9900, '0.05'),
+  trade(8, 3999, 9901, '0.002'),
+  trade(9, 4500, 10000, '10000'),
+];
+
+BinanceTradeRange admit(List<Map<String, Object>> raw) =>
+    BinanceTradeRange.admit(
+        symbol: 'BTCUSDT',
+        exchangeInfo: meta,
+        individualTrades: raw,
+        cutoffUtcMs: base + 100000);
+
+String q(BigInt amount) => BinanceSpotBaseQuantity.label(amount);
+
+void main() {
+  test(
+      'exact OHLCV, ID order at equal UTC, partial edge removal and right visibility',
+      () {
+    final snapshot = admit(fixture);
+    final view = BinanceVolumeCandles.fromSnapshot(snapshot, intervalMs: 1000);
+    final candles = view.tape.events;
+    expect(
+        candles.map((c) => (
+              c.interval.startUtcMs - base,
+              c.interval.boundaryWitnessOrdinal,
+              c.open ~/ 1000000,
+              c.high ~/ 1000000,
+              c.low ~/ 1000000,
+              c.close ~/ 1000000,
+              q(c.volume),
+              c.trades
+            )),
+        [
+          (1000, 6, 10200, 10400, 10100, 10200, '0.5231000000000000000001', 5),
+          (2000, 8, 9900, 9900, 9900, 9900, '0.1', 2),
+          (3000, 9, 9901, 9901, 9901, 9901, '0.002', 1),
+        ]);
+    final address = view.tape.addressAt(0, revealedSourceCount: 7)!;
+    expect(view.tape.resolve(address, revealedSourceCount: 6), isNull);
+    expect(view.tape.resolve(address, revealedSourceCount: 7)?.market.id, 2006);
+    expect(() => admit([fixture.first, fixture[2]]), throwsFormatException);
+  });
+
+  test('independent batch OHLCV oracle and monotonic exact volume width', () {
+    final rng = Random(1047);
+    final raw = <Map<String, Object>>[];
+    final independent = <({int time, int price, int amount})>[];
+    var ms = 100;
+    for (var i = 0; i < 850; i++) {
+      ms += rng.nextInt(39);
+      final cents = 18800 + rng.nextInt(170);
+      final micros = 1 + rng.nextInt(600000);
+      raw.add(trade(i, ms, cents, '0.${micros.toString().padLeft(6, '0')}'));
+      independent.add((time: ms, price: cents, amount: micros));
+    }
+    final source = admit(raw);
+    String microLabel(int micros) => (micros / 1000000)
+        .toStringAsFixed(6)
+        .replaceFirst(RegExp(r'0+$'), '')
+        .replaceFirst(RegExp(r'\.$'), '');
+    for (final interval in BinanceWitnessedTradeIntervals.supported) {
+      final expected = <(int, int, int, int, int, String)>[];
+      for (var start = interval;
+          start + interval <= independent.last.time;
+          start += interval) {
+        final members = independent
+            .where((r) => r.time >= start && r.time < start + interval)
+            .toList();
+        if (members.isEmpty) continue;
+        final prices = members.map((p) => p.price).toList()..sort();
+        expected.add((
+          start,
+          members.first.price,
+          prices.last,
+          prices.first,
+          members.last.price,
+          microLabel(members.fold(0, (n, e) => n + e.amount))
+        ));
+      }
+      final view =
+          BinanceVolumeCandles.fromSnapshot(source, intervalMs: interval);
+      expect(
+          view.tape.events.map((c) => (
+                c.interval.startUtcMs - base,
+                c.open ~/ 1000000,
+                c.high ~/ 1000000,
+                c.low ~/ 1000000,
+                c.close ~/ 1000000,
+                q(c.volume)
+              )),
+          expected);
+      for (final cut in [0, 4, 16, 122, 250, 612, 850]) {
+        final prefix = BinanceVolumeCandles.fromSnapshot(source,
+            intervalMs: interval, revealedSourceCount: cut);
+        expect(
+            prefix.tape.events,
+            view.tape.events
+                .where((e) => e.interval.boundaryWitnessOrdinal < cut));
+      }
+    }
+    final huge = BigInt.from(10).pow(38);
+    expect(BinanceVolumeCandles.bodyWidthFraction(BigInt.zero, huge), .18);
+    expect(BinanceVolumeCandles.bodyWidthFraction(huge, huge),
+        closeTo(.86, 1e-12));
+    expect(BinanceVolumeCandles.bodyWidthFraction(huge ~/ BigInt.two, huge),
+        closeTo(.52, 1e-12));
+    expect(
+        () => BinanceVolumeCandles.bodyWidthFraction(huge + BigInt.one, huge),
+        throwsArgumentError);
+  });
+
+  testWidgets(
+      'actual type opens supported candle widths, exact receipts; empty times do not invent candles',
+      (t) async {
+    const root = Key('volume-evidence');
+    final evidence = Platform.environment['TRADELAB_VOLUME_EVIDENCE'];
+    final public = Platform.environment['TRADELAB_RANGE_PUBLIC'];
+    BinanceTradeRange snapshot;
+    if (public != null) {
+      final list =
+          jsonDecode(File('$public/trades.json').readAsStringSync()) as List;
+      snapshot = BinanceTradeRange.admit(
+          symbol: 'BTCUSDT',
+          exchangeInfo:
+              jsonDecode(File('$public/exchange.json').readAsStringSync()),
+          individualTrades: list,
+          cutoffUtcMs: list.last['time'] as int);
+    } else {
+      snapshot = admit(fixture);
+    }
+    t.view.physicalSize = const Size(360, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    if (evidence != null) {
+      final raw = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+          .readAsBytesSync();
+      for (final font in ['VolumeEvidence', 'sans-serif']) {
+        await (FontLoader(font)
+              ..addFont(Future.value(ByteData.sublistView(raw))))
+            .load();
+      }
+    }
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(symbols.dispose);
+    final bars = [
+      for (var i = 0; i < 7; i++)
+        PineChartCandle(TradeCandle(100, 102, 99, 101), base + i * 60000,
+            base + (i + 1) * 60000)
+    ];
+    await t.pumpWidget(RepaintBoundary(
+        key: root,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme:
+              ThemeData(fontFamily: evidence == null ? null : 'VolumeEvidence'),
+          home: Scaffold(
+              body: Preview34ChartScreen(
+            active: true,
+            symbols: symbols,
+            onImmersive: (_) {},
+            onAccount: () {},
+            loadRange: (_) async => snapshot,
+            loadMarket: (symbol, interval) async => PreviewFixture(
+                'Test fixture',
+                'BINANCE:${symbol.code}',
+                interval,
+                bars,
+                const [],
+                null),
+            loadOlderMarket: (symbol, interval, _) async => PreviewFixture(
+                'Test fixture',
+                'BINANCE:${symbol.code}',
+                interval,
+                [],
+                const [],
+                null),
+          )),
+        )));
+    await t.pumpAndSettle();
+    final ordinary = find.byKey(const Key('preview34-canvas-area'));
+    final original = t.element(ordinary);
+    await t.tap(find.byKey(const Key('preview34-chart-more')));
+    await t.pumpAndSettle();
+    final type = find.byKey(const Key('preview34-chart-type-row'));
+    await t.ensureVisible(type);
+    await t.tap(type);
+    await t.pumpAndSettle();
+    final tile = find.byKey(const Key('preview34-type-volumeCandles'));
+    await t.ensureVisible(tile);
+    await t.tap(tile);
+    await t.pumpAndSettle();
+    expect(ordinary, findsNothing);
+    final plot = find.byKey(const Key('preview34-binance-volume-plot'));
+    final total = find.byKey(const Key('preview34-binance-volume-selected'));
+    final witness = find.byKey(const Key('preview34-binance-volume-witness'));
+    expect(plot, findsOneWidget);
+    final candles =
+        BinanceVolumeCandles.fromSnapshot(snapshot, intervalMs: 1000)
+            .tape
+            .events;
+    final last = candles.last;
+    final footprint = BinanceTradeFootprint.fromSnapshot(snapshot,
+      intervalMs: 1000, ticksPerLevel: 100).tape.events;
+    expect(footprint.length,candles.length);
+    for (var i=0;i<candles.length;i++) {
+      expect(footprint[i].startUtcMs,candles[i].interval.startUtcMs);
+      expect(footprint[i].boundaryWitnessOrdinal,candles[i].interval.boundaryWitnessOrdinal);
+      expect(footprint[i].buy+footprint[i].sell,candles[i].volume);
+      expect(footprint[i].trades,candles[i].trades);
+    }
+    expect(
+        t
+            .widget<Text>(find.byKey(const Key('preview34-binance-volume-utc')))
+            .data,
+        DateTime.fromMillisecondsSinceEpoch(last.interval.startUtcMs,
+                isUtc: true)
+            .toIso8601String());
+    expect(t.widget<Text>(total).data,
+        'Base volume: ${q(last.volume)} · ${last.trades} trades');
+    expect(
+        t.widget<Text>(witness).data,
+        contains(
+            'right witness #${snapshot.trades[last.interval.boundaryWitnessOrdinal].id}'));
+    if (evidence != null) {
+      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+      final bytes = await t.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final data =
+              (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          return data.buffer
+              .asUint8List(data.offsetInBytes, data.lengthInBytes);
+        } finally {
+          image.dispose();
+        }
+      });
+      File(evidence).writeAsBytesSync(bytes!);
+    }
+
+    final scroll = find.byKey(const Key('preview34-binance-volume-scroll'));
+    await t.tapAt(t.getTopLeft(scroll) + const Offset(10, 70));
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(total).data,
+        isNot('Base volume: ${q(last.volume)} · ${last.trades} trades'));
+
+    await t
+        .tap(find.byKey(const Key('preview34-binance-volume-duration-10000')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-binance-volume-empty')),
+        findsOneWidget);
+    expect(plot, findsNothing);
+    await t.tap(find.byKey(const Key('preview34-binance-volume-exit')));
+    await t.pumpAndSettle();
+    expect(t.element(ordinary), same(original));
+    expect(t.takeException(), isNull);
+  });
+}

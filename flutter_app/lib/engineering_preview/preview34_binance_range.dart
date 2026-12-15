@@ -6,7 +6,7 @@ import '../data/causal_market_event_tape.dart';
 import '../data/fixed_tick_renko.dart' show RenkoCapacityException;
 import 'preview34_ui.dart';
 
-enum Preview34BinanceTradeKind { range, renko }
+enum Preview34BinanceTradeKind { range, renko, footprint, volumeCandles }
 
 class Preview34BinanceTradeChart extends StatefulWidget {
   const Preview34BinanceTradeChart({

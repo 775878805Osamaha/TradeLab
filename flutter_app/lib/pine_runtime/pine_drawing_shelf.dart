@@ -57,6 +57,8 @@ abstract final class PineDrawingShelfCodec {
             if (drawing.regressionSource != PineRegressionSource.close)
               'regressionSource': drawing.regressionSource.name,
             if (drawing.fibReverse) 'fibReverse': true,
+            if (drawing.anchoredVwapSource != PineAnchoredVwapSource.hlc3)
+              'vwapSource': drawing.anchoredVwapSource.name,
             if (!drawing.fibGuide) 'fibGuide': false,
             if (!drawing.fibPrices) 'fibPrices': false,
             if (drawing.regressionUpper != 2)
@@ -139,6 +141,11 @@ abstract final class PineDrawingShelfCodec {
       final upper = e.containsKey('regressionUpper') ? e['regressionUpper'] : 2;
       final lower = e.containsKey('regressionLower') ? e['regressionLower'] : 2;
       final fibReverse = e.containsKey('fibReverse') ? e['fibReverse'] : false;
+      final vwapSource = e.containsKey('vwapSource')
+          ? PineAnchoredVwapSource.values
+              .where((v) => v.name == e['vwapSource'])
+              .firstOrNull
+          : PineAnchoredVwapSource.hlc3;
       final fibGuide = e.containsKey('fibGuide') ? e['fibGuide'] : true;
       final fibPrices = e.containsKey('fibPrices') ? e['fibPrices'] : true;
       final stroke = (e['stroke'] as num).toDouble();
@@ -154,6 +161,9 @@ abstract final class PineDrawingShelfCodec {
           fibPrices is! bool ||
           (kind != PineWitnessDrawingKind.fibExtension &&
               (fibReverse || !fibGuide || !fibPrices)) ||
+          vwapSource == null ||
+          (kind != PineWitnessDrawingKind.anchoredVwap &&
+              vwapSource != PineAnchoredVwapSource.hlc3) ||
           source == null ||
           upper is! int ||
           lower is! int ||
@@ -214,6 +224,7 @@ abstract final class PineDrawingShelfCodec {
         regressionUpper: upper,
         regressionLower: lower,
         fibReverse: fibReverse,
+        anchoredVwapSource: vwapSource,
         fibGuide: fibGuide,
         fibPrices: fibPrices,
         levels: PineWitnessFibLevels(

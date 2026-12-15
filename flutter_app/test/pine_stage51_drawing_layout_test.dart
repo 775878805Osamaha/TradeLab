@@ -51,8 +51,10 @@ void main() {
 
   test('same projection for legacy paint and handle hit geometry', () {
     final times = _CountingTimes(1024);
-    final raw = List.generate(times.length,
-        (i) => TradeCandle(40, 120, 30, 60 + (i % 20).toDouble()));
+    final raw = List.generate(
+        times.length,
+        (i) => TradeCandle(40, 120, 30, 60 + (i % 20).toDouble(),
+            sourceVolume: (i + 1).toDouble()));
     for (final inverted in [false, true]) {
       for (final logarithmic in [false, true]) {
         final usedScale = ChartPriceScale(

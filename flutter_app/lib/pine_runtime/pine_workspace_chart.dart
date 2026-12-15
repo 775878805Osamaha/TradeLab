@@ -26,6 +26,7 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.fillAvailableSpace = false,
     this.navigationWitness = false,
     this.drawingWitness = false,
+    this.verifiedTradedVolume = false,
     this.fullWitnessLabel,
     this.chartKind = ChartKind.candles,
     this.baselineLevel = .5,
@@ -46,6 +47,7 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.fillAvailableSpace = false,
     this.navigationWitness = false,
     this.drawingWitness = false,
+    this.verifiedTradedVolume = false,
     this.fullWitnessLabel,
     this.chartKind = ChartKind.candles,
     this.baselineLevel = .5,
@@ -66,6 +68,7 @@ final class PineWorkspaceChart extends StatelessWidget {
   final List<PineChartCandle> historicalCandles;
   final bool navigationWitness;
   final bool drawingWitness;
+  final bool verifiedTradedVolume;
   final PineDrawingShelfScope? drawingShelfScope;
   final ChartKind chartKind;
   final double baselineLevel;
@@ -288,6 +291,8 @@ final class PineWorkspaceChart extends StatelessWidget {
               displayScaleCandles: synthetic ? displayCandles : null,
               drawingWitness: drawingWitness,
               regressionWitness: enhanced && revealed.every((row) => row.confirmed),
+              anchoredVwapWitness: enhanced && verifiedTradedVolume &&
+                  revealed.every((row) => row.confirmed),
               drawingShelfScope: replay == null ? drawingShelfScope : null,
               revealedOpenUtcMs: List<int>.unmodifiable(
                 revealed.map((row) => row.openUtcMs),

@@ -1,0 +1,332 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../data/binance_trade_footprint.dart';
+import '../data/binance_trade_range.dart';
+import 'preview34_ui.dart';
+
+class Preview34BinanceFootprint extends StatefulWidget {
+  const Preview34BinanceFootprint({super.key, required this.snapshot});
+  final BinanceTradeRange snapshot;
+
+  @override
+  State<Preview34BinanceFootprint> createState() => _FootprintState();
+}
+
+class _FootprintState extends State<Preview34BinanceFootprint> {
+  final _bands = TextEditingController(text: '20');
+  final _rows = ScrollController();
+  final _times = ScrollController();
+  int _width = 20, _duration = 1000, _selected = 0;
+  bool _invalid = false;
+  late BinanceTradeFootprint _model;
+
+  @override
+  void initState() {
+    super.initState();
+    _model = BinanceTradeFootprint.fromSnapshot(widget.snapshot,
+        intervalMs: _duration, ticksPerLevel: 1, revealedSourceCount: 0);
+    _selectProjection(_duration, _width);
+    // Busy trade pages may span less than a second. Shorter intervals still
+    // require both witnesses; do not treat the edge as a completed bucket.
+    for (final shorter in [500, 250]) {
+      if (_model.tape.events.isNotEmpty) break;
+      _selectProjection(shorter, _width);
+    }
+  }
+
+  @override
+  void dispose() {
+    _bands.dispose();
+    _rows.dispose();
+    _times.dispose();
+    super.dispose();
+  }
+
+  bool _selectProjection(int interval, int ticks) {
+    try {
+      final current = _model.tape.events.elementAtOrNull(_selected)?.startUtcMs;
+      final data = BinanceTradeFootprint.fromSnapshot(widget.snapshot,
+          intervalMs: interval, ticksPerLevel: ticks);
+      final sameBucket =
+          data.tape.events.indexWhere((e) => e.startUtcMs == current);
+      _model = data;
+      _selected = sameBucket >= 0
+          ? sameBucket
+          : math.max(0, data.tape.events.length - 1);
+      _duration = interval;
+      _width = ticks;
+      _invalid = false;
+      if (_times.hasClients) _times.jumpTo(0);
+      if (_rows.hasClients) _rows.jumpTo(0);
+      return true;
+    } on RangeError {
+      _invalid = true;
+      return false;
+    }
+  }
+
+  int? _input() =>
+      int.tryParse(String.fromCharCodes(_bands.text.trim().runes.map((rune) {
+        if (rune >= 0x0660 && rune <= 0x0669) return rune - 0x0660 + 48;
+        if (rune >= 0x06f0 && rune <= 0x06f9) return rune - 0x06f0 + 48;
+        return rune;
+      })));
+
+  String _time(int ms) {
+    final full =
+        DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String();
+    return full.substring(11, _duration < 1000 ? 23 : 19);
+  }
+
+  String _v(BigInt amount) => BinanceTradeFootprint.quantityLabel(amount);
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final palette = PreviewPalette.of(context);
+    final snapshot = widget.snapshot;
+    final events = _model.tape.events;
+    final selected = events.elementAtOrNull(_selected);
+    final levels = selected?.levels ?? const <FootprintLevel>[];
+    final peak = levels.fold(BigInt.zero, (p, level) {
+      final max = level.buy > level.sell ? level.buy : level.sell;
+      return p > max ? p : max;
+    });
+    const sell = Color(0xfff23645), buy = Color(0xff089981);
+
+    return Scaffold(
+        body: SafeArea(child: LayoutBuilder(builder: (context, box) {
+      final boardHeight = math.max(179.0, box.maxHeight - 407);
+      return Column(children: [
+        Row(children: [
+          SizedBox(
+              width: 52,
+              child: PreviewAction(
+                key: const Key('preview34-binance-footprint-exit'),
+                label: l('عودة للشارت', 'Back to chart'),
+                icon: Icons.arrow_back,
+                onPressed: () => Navigator.pop(context),
+              )),
+          Expanded(
+              child: Text(l('بصمة الحجم', 'Volume Footprint'),
+                  key: const Key('preview34-binance-footprint-mode'),
+                  style: TextStyle(
+                      color: palette.ink,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700))),
+        ]),
+        Expanded(
+            child: SingleChildScrollView(
+                child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('BINANCE:${snapshot.symbol}',
+                textDirection: TextDirection.ltr,
+                style:
+                    TextStyle(color: palette.ink, fontWeight: FontWeight.w700)),
+            Text(
+                l('كميات الأصل الفعلية · جهة المبادر · الفترات المثبتة فقط.',
+                    'Actual base-asset quantity · aggressor side · witnessed intervals only.'),
+                style: TextStyle(color: palette.muted, fontSize: 12)),
+            Wrap(children: [
+              for (final duration in BinanceTradeFootprint.supportedIntervals)
+                SizedBox(
+                    width: 52,
+                    child: PreviewAction(
+                      key:
+                          Key('preview34-binance-footprint-duration-$duration'),
+                      label: duration < 1000
+                          ? l('$duration ملث', '${duration}ms')
+                          : l('${duration ~/ 1000} ث', '${duration ~/ 1000}s'),
+                      showLabel: true,
+                      horizontalPadding: 3,
+                      selected: _duration == duration,
+                      onPressed: () =>
+                          setState(() => _selectProjection(duration, _width)),
+                    )),
+            ]),
+            Row(children: [
+              Expanded(
+                  child: TextField(
+                key: const Key('preview34-binance-footprint-band'),
+                controller: _bands,
+                textDirection: TextDirection.ltr,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                    isDense: true,
+                    labelText:
+                        l('حركات السعر لكل صف', 'Exchange ticks per row')),
+              )),
+              PreviewAction(
+                  key: const Key('preview34-binance-footprint-apply'),
+                  label: l('تطبيق', 'Apply'),
+                  showLabel: true,
+                  onPressed: () {
+                    final value = _input();
+                    setState(() {
+                      if (value == null) {
+                        _invalid = true;
+                      } else {
+                        _selectProjection(_duration, value);
+                      }
+                    });
+                    FocusScope.of(context).unfocus();
+                  }),
+            ]),
+            if (_invalid)
+              Text(
+                  l('التحجيم خارج النطاق المدعوم.',
+                      'Price grouping is outside supported bounds.'),
+                  key: const Key('preview34-binance-footprint-invalid'),
+                  style: TextStyle(color: palette.muted)),
+            const SizedBox(height: 6),
+            Text(
+                l('${events.length} فترة مثبتة · ${snapshot.trades.length} صفقة في اللقطة',
+                    '${events.length} witnessed intervals · ${snapshot.trades.length} snapshot trades'),
+                key: const Key('preview34-binance-footprint-coverage'),
+                style: TextStyle(color: palette.muted, fontSize: 12)),
+            if (selected == null)
+              Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Text(
+                      l('لا توجد فترة كاملة داخل نافذة الصفقات. جرّب مدة أقصر.',
+                          'No complete interval in this trade window. Try a shorter interval.'),
+                      key: const Key('preview34-binance-footprint-empty'))),
+            if (selected != null) ...[
+              const SizedBox(height: 4),
+              Directionality(
+                textDirection: TextDirection.ltr,
+                child: SizedBox(
+                    height: 46,
+                    child: ListView.builder(
+                      controller: _times,
+                      scrollDirection: Axis.horizontal,
+                      reverse: true,
+                      itemCount: events.length,
+                      itemBuilder: (context, reverseIndex) {
+                        final i = events.length - 1 - reverseIndex;
+                        final event = events[i];
+                        return SizedBox(
+                            width: _duration < 1000 ? 99 : 80,
+                            child: PreviewAction(
+                              key: Key(
+                                  'preview34-binance-footprint-interval-$i'),
+                              label: '${_time(event.startUtcMs)} UTC',
+                              visibleLabel: _time(event.startUtcMs),
+                              showLabel: true,
+                              selected: i == _selected,
+                              onPressed: () => setState(() {
+                                _selected = i;
+                                if (_rows.hasClients) _rows.jumpTo(0);
+                              }),
+                            ));
+                      },
+                    )),
+              ),
+              Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(children: [
+                    Expanded(
+                        child: Text(l('بيع مبادر', 'Aggressor sell'),
+                            style: const TextStyle(color: sell))),
+                    Expanded(
+                        child: Text(l('مستوى السعر', 'Price band'),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: palette.muted))),
+                    Expanded(
+                        child: Text(l('شراء مبادر', 'Aggressor buy'),
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(color: buy))),
+                  ])),
+              const SizedBox(height: 5),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                    border: Border(
+                        top: BorderSide(color: palette.line),
+                        bottom: BorderSide(color: palette.line))),
+                child: SizedBox(
+                    height: boardHeight,
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: ListView.builder(
+                        key: const Key('preview34-binance-footprint-levels'),
+                        controller: _rows,
+                        itemCount: levels.length,
+                        itemExtent: 35,
+                        itemBuilder: (context, i) {
+                          final level = levels[i];
+                          final low = snapshot.formatPrice(level.priceFloor);
+                          final high = snapshot.formatPrice(level.priceCeiling);
+                          final band = low == high ? low : '$low–$high';
+                          return DecoratedBox(
+                            decoration: BoxDecoration(
+                                color: i.isEven ? palette.layer : null,
+                                border: Border(
+                                    bottom: BorderSide(color: palette.line))),
+                            child: Row(children: [
+                              Expanded(
+                                  child: _cell(level.sell, peak, sell, true,
+                                      palette.ink)),
+                              Expanded(
+                                  child: Text(band,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                          fontSize: 10, color: palette.ink))),
+                              Expanded(
+                                  child: _cell(level.buy, peak, buy, false,
+                                      palette.ink)),
+                            ]),
+                          );
+                        },
+                      ),
+                    )),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                  l('بيع ${_v(selected.sell)} · شراء ${_v(selected.buy)} · فرق ${_v(selected.delta)}',
+                      'Sell ${_v(selected.sell)} · Buy ${_v(selected.buy)} · Δ ${_v(selected.delta)}'),
+                  key: const Key('preview34-binance-footprint-total')),
+              Text(
+                  l('صفقات #${snapshot.trades[selected.firstTradeOrdinal].id}–${snapshot.trades[selected.lastTradeOrdinal].id} · شاهد الإغلاق #${snapshot.trades[selected.boundaryWitnessOrdinal].id}',
+                      'Trades #${snapshot.trades[selected.firstTradeOrdinal].id}–${snapshot.trades[selected.lastTradeOrdinal].id} · right witness #${snapshot.trades[selected.boundaryWitnessOrdinal].id}'),
+                  key: const Key('preview34-binance-footprint-witness'),
+                  style: TextStyle(color: palette.muted, fontSize: 11)),
+            ],
+            const SizedBox(height: 6),
+            Text(
+                l('تُستبعد الفترتان الطرفيتان والفترات بلا صفقات. العرض للقراءة فقط.',
+                    'Edge buckets and intervals with no trades are omitted. Read-only.'),
+                style: TextStyle(color: palette.muted, fontSize: 12)),
+          ]),
+        ))),
+      ]);
+    })));
+  }
+
+  Widget _cell(
+      BigInt quantity, BigInt peak, Color color, bool left, Color ink) {
+    final share = peak == BigInt.zero
+        ? 0.0
+        : ((quantity * BigInt.from(1000)) ~/ peak).toInt() / 1000;
+    return Stack(
+        alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+        children: [
+          FractionallySizedBox(
+              widthFactor: share,
+              child: ColoredBox(
+                  color: color.withValues(alpha: .19),
+                  child: const SizedBox(height: 33))),
+          Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: Text(_v(quantity),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: ink, fontSize: 12))),
+        ]);
+  }
+}

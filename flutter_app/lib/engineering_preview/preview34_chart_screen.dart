@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import '../data/binance_trade_range.dart';
 import 'preview34_binance_range.dart';
+import 'preview34_binance_footprint.dart';
+import 'preview34_volume_candles.dart';
 
 import '../chart/chart_type_sheet.dart' show ChartKind, ChartKindGlyphPainter;
 import '../chart/chart_series_renderer.dart' show ChartPriceInput, ChartSeriesRenderer;
@@ -168,7 +170,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   int _playSpeed = 1;
   bool _playing = false;
   String? _status;
-  bool _rangeLoading = false;
+  Completer<void>? _rangeRequest;
+  bool get _rangeLoading => _rangeRequest != null;
   _PreviewMarketIssue? _marketIssue;
 
   (int, bool)? _ctraderReadState;
@@ -264,7 +267,23 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   bool _current(int revision) =>
       mounted && widget.active && revision == _context;
 
+  void _retireRangeRequest() {
+    final request = _rangeRequest;
+    _rangeRequest = null;
+    if (request != null && !request.isCompleted) request.complete();
+  }
+
+  void _cancelRangeRequest() {
+    if (_rangeRequest == null) return;
+    setState(() {
+      _retireRangeRequest();
+      _status = previewLabel(context, 'أُلغي جلب عينة الصفقات.',
+        'Trade snapshot request canceled.');
+    });
+  }
+
   void _invalidate() {
+    _retireRangeRequest();
     _deepReplay = null;
     _calculation++;
     _calculating = false;
@@ -1564,6 +1583,24 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               selected: false,
               onTap: () => Navigator.pop(panel, ChartKind.renko),
             ),
+            const SizedBox(height: 6),
+            _PriceStyleTile(
+              key: const Key('preview34-type-volumeFootprint'),
+              kind: ChartKind.volumeFootprint,
+              label: previewLabel(panel, 'بصمة الحجم · جلب صفقات Binance',
+                  'Volume Footprint · load Binance trades'),
+              selected: false,
+              onTap: () => Navigator.pop(panel, ChartKind.volumeFootprint),
+            ),
+            const SizedBox(height: 6),
+            _PriceStyleTile(
+              key: const Key('preview34-type-volumeCandles'),
+              kind: ChartKind.volumeCandles,
+              label: previewLabel(panel, 'شموع الحجم · جلب صفقات Binance',
+                  'Volume Candles · load Binance trades'),
+              selected: false,
+              onTap: () => Navigator.pop(panel, ChartKind.volumeCandles),
+            ),
           ],
           if (_lineBreakAvailable) ...[
             const SizedBox(height: 8),
@@ -1598,10 +1635,16 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       )),
       fitContent: true,
     );
-    if (kind == ChartKind.range || kind == ChartKind.renko) {
+    final tradeKind = switch (kind) {
+      ChartKind.range => Preview34BinanceTradeKind.range,
+      ChartKind.renko => Preview34BinanceTradeKind.renko,
+      ChartKind.volumeFootprint => Preview34BinanceTradeKind.footprint,
+      ChartKind.volumeCandles => Preview34BinanceTradeKind.volumeCandles,
+      _ => null,
+    };
+    if (tradeKind != null) {
       if (mounted && _current(scope)) {
-        await _showBinanceTradeChart(kind == ChartKind.renko
-            ? Preview34BinanceTradeKind.renko : Preview34BinanceTradeKind.range);
+        await _showBinanceTradeChart(tradeKind);
       }
       return;
     }
@@ -1731,25 +1774,40 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     final symbol = _symbol;
     // The underlying chart remains unchanged. The route is published only
     // after the exact public trade window passes admission.
-    bool current() => _current(scope) && _replay == null &&
-        _deepReplay == null && _privatePreview == null;
-    setState(() { _rangeLoading = true; });
+    final request = Completer<void>();
+    bool current() => _current(scope) && !request.isCompleted &&
+        _replay == null && _deepReplay == null && _privatePreview == null;
+    setState(() {
+      _rangeRequest = request;
+      _status = null;
+    });
     final loaded = await () async {
       try {
         return await (widget.loadRange?.call(symbol) ??
-            BinanceTradeRange.load(symbol.code, current: current));
+            BinanceTradeRange.load(symbol.code, current: current,
+              abort: request.future));
       } catch (_) {
         if (current()) {
-          setState(() => _status = kind == Preview34BinanceTradeKind.renko
-              ? previewLabel(context, 'تعذر التحقق من صفقات Binance. لم يُفتح شارت رينكو.',
-                  'Binance trade sequence could not be verified. Renko was not opened.')
-              : previewLabel(context,
-                  'تعذر التحقق من صفقات Binance المتتالية. لم يُفتح شارت المدى.',
-                  'Binance trade sequence could not be verified. Range was not opened.'));
+          setState(() => _status = switch (kind) {
+            Preview34BinanceTradeKind.renko => previewLabel(context,
+              'تعذر التحقق من صفقات Binance. لم يُفتح شارت رينكو.',
+              'Binance trade sequence could not be verified. Renko was not opened.'),
+            Preview34BinanceTradeKind.footprint => previewLabel(context,
+              'تعذر التحقق من صفقات Binance. لم تُفتح بصمة الحجم.',
+              'Binance trade sequence could not be verified. Volume Footprint was not opened.'),
+            Preview34BinanceTradeKind.volumeCandles => previewLabel(context,
+              'تعذر التحقق من صفقات Binance. لم تُفتح شموع الحجم.',
+              'Binance trade sequence could not be verified. Volume Candles was not opened.'),
+            Preview34BinanceTradeKind.range => previewLabel(context,
+              'تعذر التحقق من صفقات Binance المتتالية. لم يُفتح شارت المدى.',
+              'Binance trade sequence could not be verified. Range was not opened.'),
+          });
         }
         return null;
       } finally {
-        if (mounted) setState(() => _rangeLoading = false);
+        if (mounted && identical(_rangeRequest, request)) {
+          setState(() => _rangeRequest = null);
+        }
       }
     }();
     if (!current() || loaded == null) return;
@@ -1759,7 +1817,11 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       return;
     }
     await Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => Preview34BinanceTradeChart(snapshot: loaded, kind: kind)));
+        builder: (_) => switch (kind) {
+          Preview34BinanceTradeKind.footprint => Preview34BinanceFootprint(snapshot: loaded),
+          Preview34BinanceTradeKind.volumeCandles => Preview34VolumeCandles(snapshot: loaded),
+          _ => Preview34BinanceTradeChart(snapshot: loaded, kind: kind),
+        }));
   }
 
   Future<void> _showHistoricalEvents({
@@ -2145,6 +2207,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
     if (fixture == null) return const Center(child: Text('تحميل الشارت…'));
     final label = '${fixture.symbol} · ${fixture.timeframe}';
+    final verifiedSpotSeries = !_fullSynthetic &&
+        fixture.script == null && widget.loadMarket == null &&
+        fixture.symbol == 'BINANCE:${_symbol.code}' &&
+        _symbol.source == TradeSource.binance &&
+        fixture.timeframe == (_interval == '1D' ? '1D' : '${preview34Timeframes[_interval]}');
+    final verifiedSpotVolume = verifiedSpotSeries && widget.loadOlderMarket == null;
+
     final managed = <String, Preview34Indicator>{};
     for (final script
         in _activeWorkspace?.enabled ?? const <PineWorkspaceScript>[]) {
@@ -2178,6 +2247,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           fillAvailableSpace: true,
           navigationWitness: true,
           drawingWitness: true,
+          verifiedTradedVolume: verifiedSpotVolume,
           fullWitnessLabel: label,
           chartKind: _priceStyle, baselineLevel: _baselineLevel, priceInput: _priceInput,
         );
@@ -2189,6 +2259,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         fillAvailableSpace: true,
         navigationWitness: true,
         drawingWitness: true,
+        verifiedTradedVolume: verifiedSpotVolume,
         fullWitnessLabel: label,
         chartKind: _priceStyle, baselineLevel: _baselineLevel, priceInput: _priceInput,
         hiddenReplayPlotKeys: managed.keys.toSet(),
@@ -2205,13 +2276,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     }
     final chart = PineWorkspaceChart(
       key: ValueKey(('chart', _context)),
-      drawingShelfScope:
-          !_fullSynthetic &&
-              fixture.script == null &&
-              widget.loadMarket == null &&
-              fixture.symbol == 'BINANCE:${_symbol.code}' &&
-              _symbol.source == TradeSource.binance &&
-              fixture.timeframe == (_interval == '1D' ? '1D' : '${preview34Timeframes[_interval]}')
+      verifiedTradedVolume: verifiedSpotVolume,
+      drawingShelfScope: verifiedSpotSeries
           ? (symbol: _symbol.code, timeframe: _interval)
           : null,
       lanes: [
@@ -2564,6 +2630,18 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               lane?.busy == true ||
               _indexCancel != null)
             const LinearProgressIndicator(minHeight: 2),
+          if (_rangeLoading)
+            PreviewRow(
+              key: const Key('preview34-trade-snapshot-pending'),
+              title: previewLabel(context, 'يجري التحقق من عينة صفقات Binance…',
+                'Verifying the Binance trade snapshot…'),
+              trailing: PreviewAction(
+                key: const Key('preview34-cancel-trade-snapshot'),
+                label: previewLabel(context, 'إلغاء', 'Cancel'),
+                showLabel: true,
+                onPressed: _cancelRangeRequest,
+              ),
+            ),
           if (_privatePreview?.evaluating == true)
             PreviewRow(
               title: previewLabel(

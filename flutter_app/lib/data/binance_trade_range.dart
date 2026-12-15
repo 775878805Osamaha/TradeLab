@@ -6,7 +6,14 @@ import 'package:http/http.dart' as http;
 import 'causal_market_event_tape.dart';
 import 'fixed_tick_renko.dart';
 
-typedef BinanceRangeTrade = ({int id, int utcMs, int priceUnits, String price});
+typedef BinanceRangeTrade = ({
+  int id,
+  int utcMs,
+  int priceUnits,
+  String price,
+  String quantity,
+  bool buyerMaker,
+});
 typedef BinanceTradeRangeBar = ({
   int sourceOrdinal,
   int utcMs,
@@ -220,7 +227,9 @@ final class BinanceTradeRange {
           id: id,
           utcMs: utcMs,
           priceUnits: priceUnits,
-          price: trade['price'] as String
+          price: trade['price'] as String,
+          quantity: trade['qty'] as String,
+          buyerMaker: trade['isBuyerMaker'] as bool,
         ));
       }
     }
@@ -244,6 +253,7 @@ final class BinanceTradeRange {
     http.Client? client,
     DateTime Function()? clock,
     bool Function()? current,
+    Future<void>? abort,
   }) async {
     if (!RegExp(r'^[A-Z0-9]{2,20}$').hasMatch(symbol)) {
       throw const FormatException('Invalid Spot symbol');
@@ -257,7 +267,8 @@ final class BinanceTradeRange {
     Future<Object?> get(String path, Map<String, String> query, int cap) async {
       ensureCurrent();
       final request =
-          http.Request('GET', Uri.https('api.binance.com', path, query))
+          http.AbortableRequest('GET', Uri.https('api.binance.com', path, query),
+              abortTrigger: abort)
             ..followRedirects = false
             ..headers['Accept'] = 'application/json';
       final response =

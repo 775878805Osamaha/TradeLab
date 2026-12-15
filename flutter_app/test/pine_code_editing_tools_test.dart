@@ -113,6 +113,32 @@ void main() {
     expect(tester.takeException(),isNull);
   });
 
+  testWidgets('240dp toolbar keeps full targets and exposes matching bracket in its menu',(tester) async {
+    final source = PineSourceController(text:'plot(close)');
+    addTearDown(source.dispose);
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(240,560);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(MaterialApp(home:Scaffold(
+      body:PineCodeEditor(controller:source,localizePreviewTools:true),
+    )));
+    source.selection=const TextSelection.collapsed(offset:4);
+    await tester.pumpAndSettle();
+    final menu=find.byKey(const ValueKey('pine-line-commands'));
+    expect(tester.getSize(menu).width,greaterThanOrEqualTo(44));
+    expect(find.byKey(const ValueKey('pine-matching-bracket')),findsNothing);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    final matching=find.byKey(const ValueKey('pine-edit-bracket-menu'));
+    expect(matching.hitTestable(),findsOneWidget);
+    await tester.tap(matching);
+    await tester.pumpAndSettle();
+    expect(source.selection.start,10);
+    expect(source.selection.end,11);
+    expect(tester.takeException(),isNull);
+  });
+
   test('search is literal, case-sensitive, non-overlapping and UTF-16', () {
     expect(pineLiteralMatches('😀...x.x.X.', 'x.'), [
       const TextRange(start: 5, end: 7),
