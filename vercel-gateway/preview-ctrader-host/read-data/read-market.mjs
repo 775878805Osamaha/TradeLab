@@ -160,7 +160,7 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
           reject('invalid_history_page');
         const rows=[], seen=new Map(), gaps=[];
         for(const b of p.candles){
-          if(!pos(b?.timestamp)||b.timestamp%60000!==0||b.timestamp>latest||
+          if(!pos(b?.timestamp)||b.timestamp%(ms??minute)!==0||b.timestamp>latest||
              ![b.open,b.high,b.low,b.close,b.volume].every(finite)||b.low<=0||b.volume<0||
              b.high<Math.max(b.open,b.close)||b.low>Math.min(b.open,b.close))
             reject('invalid_broker_candle');

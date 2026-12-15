@@ -16,6 +16,7 @@ import re
 import stat
 import tempfile
 
+from .schema import _row
 from .store import INGEST_ROWS
 
 PART_BYTES = 8 << 20
@@ -60,7 +61,7 @@ def _decode(row, key, previous=None):
     if decimals[4] is not None and (
             type(decimals[4]) is not str or not _DEC.fullmatch(decimals[4])):
         raise ValueError("noncanonical historical volume")
-    return opened, ended, *decimals
+    return _row((opened, ended, *decimals), key.timeframe_ms)
 
 
 def _digest(path):

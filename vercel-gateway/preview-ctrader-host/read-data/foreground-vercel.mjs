@@ -1,6 +1,7 @@
 // Vercel/Node server factory. No default enablement or production routes.
 import {createServer} from 'node:http';
 import {WebSocketServer,WebSocket} from 'ws';
+import {checkedHistory} from './foreground-http.mjs';
 
 const route='/v1/owner-read/quotes';
 const origin='https://tradelab-ctrader-preview-ro.vercel.app';
@@ -98,11 +99,9 @@ export function createForegroundVercelServer({enabled=false,authorize,issueTicke
       if(current?.lease!==lease)throw Error('owner_required');
       await market.assertSessionActive(lease);
       signal.throwIfAborted();
-      // The reader returns normalized closed candles, continuation and gaps.
-      if(!Array.isArray(page?.candles)||page.candles.length>128)throw Error('invalid_history_page');
-      const {candles,nextTo,uncertainGaps,status}=page;
+      const checked=checkedHistory(page,{period,from,to,now:Date.now()});
       res.writeHead(200,{'Cache-Control':'no-store','Content-Type':'application/json'});
-      res.end(JSON.stringify({candles,nextTo,uncertainGaps,status}));
+      res.end(JSON.stringify(checked));
     })().catch(()=>{if(!res.destroyed&&!res.headersSent)empty(res);});
   });
   const wss=new WebSocketServer({noServer:true,maxPayload:128,perMessageDeflate:false});

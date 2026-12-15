@@ -108,3 +108,20 @@ test('foreground history fails closed on contradictory ranges, exact cursors and
   assert.equal((await handler.historyRequest(new Request(history+scope.replace('M1','W1'),
     {headers:{authorization:'Bearer '+ticket}}))).status,200);
 });
+
+test('serverless history requires the exact fixed-slot grid, not just whole minutes',async()=>{
+  let timestamp=660000;
+  const market={assertSessionActive(){},historyPage(){return {
+    candles:[{timestamp,open:2,high:3,low:1,close:2,volume:8}],
+    nextTo:null,status:'range_lower_edge_reached',uncertainGaps:[],
+  };}};
+  const handler=createForegroundHttp({market,ports:{authorize:()=>({lease}),issue(){}},now:()=>now});
+  const req=new Request(history+args.replace('M1','M10'),{headers:{authorization:'Bearer '+ticket}});
+  const rejected=await handler.historyRequest(req);
+  assert.equal(rejected.status,404);
+  assert.equal(rejected.body,null);
+  timestamp=600000;
+  const verified=await handler.historyRequest(req);
+  assert.equal(verified.status,200);
+  assert.equal((await verified.json()).candles[0].timestamp,timestamp);
+});

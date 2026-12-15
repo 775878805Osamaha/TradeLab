@@ -157,7 +157,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     _redoDrawings.clear();
   }
 
+  bool get _canRedoDrawing => _pending == null && _redoDrawings.isNotEmpty;
+
   void _restoreDrawingState({required bool redo}) {
+    // Committed redo cannot be applied on top of provisional geometry.
+    if (redo && !_canRedoDrawing) return;
     if (!redo && _pending != null) {
       // A channel has two provisional anchors before it is committed.
       // Step back one anchor without touching the committed drawing history.
@@ -1386,7 +1390,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     if (editable)
                       tool(
                         'إعادة تغيير الرسم', 'Redo drawing change', Icons.redo,
-                        onPressed: _redoDrawings.isEmpty
+                        onPressed: !_canRedoDrawing
                             ? null
                             : () => setState(() => _restoreDrawingState(redo: true)),
                       ),

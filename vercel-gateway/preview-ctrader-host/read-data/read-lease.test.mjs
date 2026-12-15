@@ -125,3 +125,16 @@ test('in-progress rotation finishes safely when its initiating reader leaves',as
  assert.equal(await f.vault.use(sessionId,x=>x.access),'new-access');
  assert.equal(f.readCalls(),1);
 });
+
+test('broker reader rejects off-slot fixed candles before inferring a verified page',async()=>{
+ let timestamp=660000;
+ const market=createDemoMarketReader({vault:{use:(_s,fn)=>fn({access:'fixture',accountId:'7'})},
+  now:()=>1800000,demoChannel:{history:async()=>({hasMore:false,
+    candles:[{timestamp,open:10,high:11,low:9,close:10,volume:1}]})}});
+ const range={symbol:4,period:'M10',from:600000,to:1200000};
+ await assert.rejects(()=>market.historyPage('fixture',range),/invalid_broker_candle/);
+ timestamp=600000;
+ const verified=await market.historyPage('fixture',range);
+ assert.equal(verified.candles[0].timestamp,timestamp);
+ assert.equal(verified.status,'range_lower_edge_reached');
+});

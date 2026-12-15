@@ -149,3 +149,22 @@ test('an abandoned owner ticket does not dispatch symbol metadata or write a tic
   assert.equal(details,1);
   assert.equal(writes,1);
 });
+
+test('Node foreground history enforces the same fixed-period slot contract',async t=>{
+  let timestamp=660000;
+  const endpoint=await start(t,{enabled:true,authorize:()=>({lease}),market:{
+    assertSessionActive(){},stream(){assert.fail('history must not open a quote stream');},
+    historyPage(){return {candles:[{timestamp,open:2,high:3,low:1,close:2,volume:8}],
+      nextTo:null,status:'range_lower_edge_reached',uncertainGaps:[]};},
+  }});
+  const fetchHistory=()=>new Promise((resolve,reject)=>get('http://'+endpoint+
+    '/v1/owner-read/history?symbol=7&period=M10&from=600000&to=1200000',{headers},resolve).once('error',reject));
+  const rejected=await fetchHistory();
+  assert.equal(rejected.statusCode,404);
+  rejected.resume();
+  timestamp=600000;
+  const valid=await fetchHistory();
+  assert.equal(valid.statusCode,200);
+  const chunks=[];for await(const chunk of valid)chunks.push(chunk);
+  assert.equal(JSON.parse(Buffer.concat(chunks)).candles[0].timestamp,timestamp);
+});

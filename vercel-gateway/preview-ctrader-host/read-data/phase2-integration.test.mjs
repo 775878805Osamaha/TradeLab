@@ -30,7 +30,7 @@ test('authorized owner → real transport code → SQLite checkpoint → restart
      if(t===2149)reply={permissionScope:'SCOPE_VIEW',ctidTraderAccount:[{ctidTraderAccountId:7,isLive:false}]};
      if(t===2114)reply={...reply,symbol:[{symbolId:4,symbolName:'FIXTURE'}]};
      if(t===2137)reply={...reply,period:p.period,symbolId:4,hasMore:truncated,
-       trendbar:truncated?[]:p.toTimestamp>=360000?[row(3),row(6)]:[row(2),row(1)]};
+       trendbar:truncated?[]:p.toTimestamp>=360000?[row(4),row(6)]:[row(2)]};
      queueMicrotask(()=>this.emit('message',Buffer.from(JSON.stringify({payloadType:responses[t],clientMsgId,payload:reply}))));
    }
    close(){this.readyState=3;this.emit('close');}
@@ -48,16 +48,16 @@ test('authorized owner → real transport code → SQLite checkpoint → restart
    const b=await svc.bindAfterExchange(context,grant,7);
    await assert.rejects(svc.symbols(other,b),/owner_session_mismatch/);
    assert.deepEqual(await svc.symbols(context,b),[{id:4,name:'FIXTURE'}]);
-   const a={symbol:4,period:'M2',from:60000,to:360000};
+   const a={symbol:4,period:'M2',from:120000,to:360000};
    const empty=await svc.historyStep(context,b,a);assert.equal(empty.cursor,360000);assert.equal(empty.status,'broker_empty_truncated');
    currentTime=empty.retryAt;
    truncated=false;
-   const first=await svc.historyStep(context,b,a);assert.equal(first.cursor,179999);
+   const first=await svc.historyStep(context,b,a);assert.equal(first.cursor,239999);
    j.close();j=openHistoryJournal(file,{now:clock});svc=make();
    const end=await svc.historyStep(context,b,a);assert.equal(end.status,'range_lower_edge_reached');
-   assert.deepEqual((await svc.readClosed(context,b,a)).map(r=>r[0]),[60000,120000,180000,360000]);
+   assert.deepEqual((await svc.readClosed(context,b,a)).map(r=>r[0]),[120000,240000,360000]);
    const history=req.filter(([t])=>t===2137).map(([,p])=>p);
-   assert.deepEqual(history.map(p=>p.toTimestamp),[360000,360000,179999]);
+   assert.deepEqual(history.map(p=>p.toTimestamp),[360000,360000,239999]);
    assert.ok(history.every(p=>p.period===2&&p.count===128&&!('fromTimestamp' in p)));
    assert.ok(req.every(([t])=>[2100,2149,2102,2114,2137].includes(t)));
    await assert.rejects(svc.revoke(other,b),/owner_session_mismatch/);

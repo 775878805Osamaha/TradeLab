@@ -16,7 +16,7 @@ const accepts=req=>!req.headers.has('cookie')&&
 
 // Check the bounded broker contract at the final HTTP trust boundary. Only
 // the selected OHLCV and gap fields can leave the server.
-function checkedHistory(page,{period,from,to,now}){
+export function checkedHistory(page,{period,from,to,now}){
   const invalid=()=>{throw Error('invalid_closed_history');};
   const width=periods[period][1];
   const {candles:source,uncertainGaps:gaps,nextTo,status}=page??{};
@@ -39,7 +39,7 @@ function checkedHistory(page,{period,from,to,now}){
   const uncertainGaps=[];
   let previous=0;
   const candles=source.map(({timestamp,open,high,low,close,volume})=>{
-    if(!pos(timestamp)||timestamp%60000!==0||timestamp<from||timestamp>latest||
+    if(!pos(timestamp)||timestamp%(width??60000)!==0||timestamp<from||timestamp>latest||
        timestamp<=previous||![open,high,low,close].every(Number.isFinite)||
        low<=0||low>Math.min(open,close)||high<Math.max(open,close)||
        !Number.isSafeInteger(volume)||volume<0)invalid();

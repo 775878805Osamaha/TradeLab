@@ -271,7 +271,24 @@ void main() {
         picture.dispose();
       }
     }))!;
+    // A committed redo must not silently discard a draft channel.
+    final redo = find.byWidgetPredicate(
+        (w) => w is PreviewAction && w.label == 'Redo drawing change');
+    expect(tester.widget<PreviewAction>(redo).onPressed, isNotNull);
     await place('Parallel channel', const Offset(110, 105));
+    final draftPixels = await drawingPixels();
+    await tester.tapAt(tester.getCenter(redo));
+    await tester.pumpAndSettle();
+    expect(find.byWidgetPredicate((w) => w is CustomPaint &&
+        w.painter.runtimeType.toString() == '_TrendPainter'), findsOneWidget,
+        reason: 'redo cannot remove the draft and committed drawings');
+    expect(await drawingPixels(), draftPixels,
+        reason: 'redo must not erase the draft or restore committed history');
+    expect(tester.widget<PreviewAction>(redo).onPressed, isNull);
+    await tester.tap(undo);
+    await tester.pumpAndSettle();
+    expect(tester.widget<PreviewAction>(redo).onPressed, isNotNull);
+    await tap(const Offset(110, 105));
     final firstAnchorPixels = await drawingPixels();
     await tap(const Offset(180, 120));
     expect(await drawingPixels(), greaterThan(firstAnchorPixels + 30),

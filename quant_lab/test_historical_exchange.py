@@ -74,6 +74,33 @@ class HistoricalExchangeTest(unittest.TestCase):
             export_part(KEY, [bad], path)
         self.assertFalse(path.exists())
 
+    def test_exchange_uses_the_store_ohlc_and_timestamp_rules(self):
+        path = self.base / "history.csv"
+        export_part(KEY, ROWS, path)
+        header = path.read_bytes().splitlines(keepends=True)[0]
+        path.unlink()
+        bad_rows = [
+            ((120000, 180000, "4", "3", "2", "4", None), "history_ohlc"),
+            ((300000000000000, 300000000060000, "1", "2", "1", "2", None),
+             "history_timestamp"),
+        ]
+        for row, reason in bad_rows:
+            with self.subTest(reason=reason):
+                path = self.base / f"{reason}.csv"
+                with self.assertRaisesRegex(ValueError, reason):
+                    export_part(KEY, [ROWS[0], row], path)
+                self.assertFalse(path.exists())
+                self.assertFalse(path.with_name(path.name + ".reserving").exists())
+                payload = header + (",".join(map(str, [
+                    "binance", "spot", "BTCUSDT", 60000, *row[:-1], "",
+                ])) + "\n").encode()
+                path.write_bytes(payload)
+                with self.assertRaisesRegex(ValueError, reason):
+                    import_part(self.sink, KEY, path, part_id="invalid",
+                                sha256=hashlib.sha256(payload).hexdigest())
+                self.assertFalse(hasattr(self.sink, "committed"))
+                path.unlink()
+
     def test_symlink_is_rejected_on_platforms_with_nofollow(self):
         path = self.base / "history.csv"
         stats = export_part(KEY, ROWS, path)
