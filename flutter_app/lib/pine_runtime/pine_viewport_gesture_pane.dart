@@ -38,6 +38,7 @@ part 'pine_freehand_geometry.dart';
 part 'pine_wave_geometry.dart';
 part 'pine_position_scenario.dart';
 part 'pine_drawing_label_placement.dart';
+part 'pine_drawing_coordinates.dart';
 part 'pine_fib_resistance_geometry.dart';
 
 typedef PineViewportPlot = Widget Function(
@@ -259,6 +260,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   static const _editPositionPrices = 63;
   static const _editScenarioTarget = 75;
   static const _editResistance = 76;
+  static const _editExactCoordinates = 77;
 
   void _applyDrawingStyle(PineWitnessTrend observed, int option) {
     final index = _selectedDrawing;
@@ -306,6 +308,34 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _endGesture();
       _recordDrawingChange();
       _drawings = [..._drawings]..[index] = _fencePlotTextUpdate(value);
+    });
+  }
+
+  Future<void> _editDrawingCoordinates(PineWitnessTrend observed) async {
+    if (observed.positionLocked || !observed.kind.hasExactMarketCoordinates ||
+        !_drawingRevealed(observed)) return;
+    final scope = _drawingObjectScopes;
+    final series = widget.seriesIdentity;
+    bool usesLog() => _manualPrice?.usesLogarithmic ?? _logarithmic;
+    final value = await showPreviewPanel<PineMarketCoordinatePair>(
+      context, previewLabel(context, 'إحداثيات الرسم', 'Drawing coordinates'),
+      _DrawingCoordinateEditor(observed, _axisTimes, logarithmic: usesLog()),
+    );
+    if (!mounted || value == null || scope != _drawingObjectScopes ||
+        series != widget.seriesIdentity || !_drawingRevealed(observed) ||
+        !_appInteractive || _drawingEditStart != null || !widget.drawingWitness ||
+        widget.witnessStyle?.editDrawings != true ||
+        !PineDrawingMarketCoordinates.valid(observed.kind, value, _axisTimes,
+            logarithmic: usesLog())) return;
+    final index = _selectedDrawing;
+    if (index == null || index >= _drawings.length ||
+        !identical(_drawings[index], observed)) return;
+    if (value.first == observed.first && value.last == observed.last) return;
+    setState(() {
+      _endGesture();
+      _recordDrawingChange();
+      _drawings = [..._drawings]..[index] =
+          observed.copyWith(first: value.first, last: value.last);
     });
   }
 
@@ -2492,6 +2522,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 : previewLabel(panel, 'قفل موضع الرسم', 'Lock drawing position'),
             onTap: () => Navigator.pop(panel, _togglePositionLock),
           ),
+          if (observed.kind.hasExactMarketCoordinates)
+            PreviewRow(
+              key: const Key('drawing-exact-coordinates'),
+              title: previewLabel(panel, 'وقت الشمعة والسعر الأصلي', 'Candle time and raw price'),
+              subtitle: observed.positionLocked
+                  ? previewLabel(panel, 'ألغِ القفل لتغيير الموضع', 'Unlock to change coordinates')
+                  : previewLabel(panel, 'تعديل نقطتي الرسم بدقة', 'Edit both points exactly'),
+              onTap: observed.positionLocked
+                  ? null : () => Navigator.pop(panel, _editExactCoordinates),
+            ),
           if (observed.kind.isFibResistance)
             PreviewRow(
               key: const Key('drawing-fib-resistance-settings'),
@@ -2571,6 +2611,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       await _editDrawingAppearance(observed);
     } else if (option == _editAnnotation) {
       await _editAnnotationText(observed);
+    } else if (option == _editExactCoordinates) {
+      await _editDrawingCoordinates(observed);
     } else if (option == _editResistance) {
       await _editFibResistance(observed);
     } else if (option == _editScenarioTarget) {
@@ -4372,6 +4414,13 @@ enum PineWitnessDrawingKind {
   fibSpeedArcs;
 
   bool get isFibResistance => this == fibSpeedFan || this == fibSpeedArcs;
+
+  bool get hasExactMarketCoordinates =>
+      this == trend || this == ray || this == extendedLine ||
+      this == arrow || this == trendAngle || this == measure ||
+      this == priceRange || this == timeRange || this == rectangle ||
+      this == ellipse || this == circle || isFibResistance;
+
 
   String get waveLabels => switch (this) {
     elliottImpulse => '012345',

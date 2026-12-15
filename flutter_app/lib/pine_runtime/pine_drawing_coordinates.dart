@@ -1,0 +1,218 @@
+part of 'pine_viewport_gesture_pane.dart';
+
+typedef PineMarketCoordinatePair = ({
+  PineWitnessAnchor first,
+  PineWitnessAnchor last
+});
+
+/// The exact coordinate editor uses original revealed candle opens, never
+/// a rounded timestamp, chart ordinal, or an estimated bucket.
+abstract final class PineDrawingMarketCoordinates {
+  static String utcLabel(int openUtcMs) =>
+      DateTime.fromMillisecondsSinceEpoch(openUtcMs, isUtc: true)
+          .toIso8601String()
+          .replaceFirst('T', ' ')
+          .replaceFirst('Z', '');
+
+  static int? candleIndex(String input, List<int> revealed) {
+    final normalized = PinePositionScenario._normalizeNumber(input);
+    final match = RegExp(
+      r'^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z?$',
+    ).firstMatch(normalized);
+    if (match == null) return null;
+    final year = int.parse(match[1]!);
+    final month = int.parse(match[2]!);
+    final day = int.parse(match[3]!);
+    final hour = int.parse(match[4]!);
+    final minute = int.parse(match[5]!);
+    final second = int.parse(match[6]!);
+    final millisecond = int.parse((match[7] ?? '').padRight(3, '0'));
+    final utc =
+        DateTime.utc(year, month, day, hour, minute, second, millisecond);
+    // DateTime.utc normalizes overflow. Reject it instead of silently
+    // selecting another real candle (e.g. February 30).
+    if (utc.year != year ||
+        utc.month != month ||
+        utc.day != day ||
+        utc.hour != hour ||
+        utc.minute != minute ||
+        utc.second != second ||
+        utc.millisecond != millisecond) return null;
+    return PineWitnessTrend._indexOfTime(revealed, utc.millisecondsSinceEpoch);
+  }
+
+  static PineWitnessAnchor? parse(
+      String time, String price, List<int> revealed) {
+    final index = candleIndex(time, revealed);
+    final raw = double.tryParse(PinePositionScenario._normalizeNumber(price));
+    return index == null || raw == null || !raw.isFinite
+        ? null
+        : (openUtcMs: revealed[index], price: raw);
+  }
+
+  static bool valid(PineWitnessDrawingKind kind,
+      PineMarketCoordinatePair coords, List<int> revealed,
+      {required bool logarithmic}) {
+    final (first: a, last: b) = coords;
+    return kind.hasExactMarketCoordinates &&
+        a.price.isFinite &&
+        b.price.isFinite &&
+        (!logarithmic || (a.price > 0 && b.price > 0)) &&
+        PineWitnessTrend._indexOfTime(revealed, a.openUtcMs) != null &&
+        PineWitnessTrend._indexOfTime(revealed, b.openUtcMs) != null &&
+        PineWitnessTrend.hasArea(kind, a, b);
+  }
+}
+
+final class _DrawingCoordinateEditor extends StatefulWidget {
+  const _DrawingCoordinateEditor(this.line, this.times,
+      {required this.logarithmic});
+  final PineWitnessTrend line;
+  final List<int> times;
+  final bool logarithmic;
+  @override
+  State<_DrawingCoordinateEditor> createState() =>
+      _DrawingCoordinateEditorState();
+}
+
+final class _DrawingCoordinateEditorState
+    extends State<_DrawingCoordinateEditor> {
+  late final times = [
+    for (final p in [widget.line.first, widget.line.last])
+      TextEditingController(
+          text: PineDrawingMarketCoordinates.utcLabel(p.openUtcMs)),
+  ];
+  late final prices = [
+    for (final p in [widget.line.first, widget.line.last])
+      TextEditingController(text: p.price.toString()),
+  ];
+  int anchor = 0;
+  bool invalid = false;
+
+  @override
+  void dispose() {
+    for (final controller in [...times, ...prices]) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  void step(int target) {
+    setState(() {
+      times[anchor].text =
+          PineDrawingMarketCoordinates.utcLabel(widget.times[target]);
+      invalid = false;
+    });
+  }
+
+  void submit() {
+    final a = PineDrawingMarketCoordinates.parse(
+        times[0].text, prices[0].text, widget.times);
+    final b = PineDrawingMarketCoordinates.parse(
+        times[1].text, prices[1].text, widget.times);
+    final value = a == null || b == null ? null : (first: a, last: b);
+    if (value == null ||
+        !PineDrawingMarketCoordinates.valid(
+            widget.line.kind, value, widget.times,
+            logarithmic: widget.logarithmic)) {
+      setState(() => invalid = true);
+      return;
+    }
+    Navigator.pop(context, value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final index = PineDrawingMarketCoordinates.candleIndex(
+        times[anchor].text, widget.times);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 6, 14, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(l('عدّل سعر النقطة ووقت افتتاح شمعة معروضة فقط.',
+            'Edit the raw price and open time of an already revealed candle.')),
+        Wrap(spacing: 8, children: [
+          for (final (i, id, ar, en) in const [
+            (0, 'first', 'النقطة الأولى', 'First point'),
+            (1, 'last', 'النقطة الثانية', 'Second point'),
+          ])
+            IntrinsicWidth(
+                child: PreviewAction(
+              key: ValueKey('drawing-coordinate-$id'),
+              label: l(ar, en),
+              showLabel: true,
+              selected: anchor == i,
+              onPressed: () {
+                FocusScope.of(context).unfocus();
+                setState(() => anchor = i);
+              },
+            )),
+        ]),
+        TextField(
+          key: ValueKey('drawing-coordinate-time-$anchor'),
+          controller: times[anchor],
+          textDirection: TextDirection.ltr,
+          maxLength: 24,
+          keyboardType: TextInputType.datetime,
+          decoration: InputDecoration(
+              counterText: '',
+              labelText: l('افتتاح الشمعة (UTC)', 'Candle open (UTC)'),
+              hintText: 'YYYY-MM-DD HH:mm:ss.SSS'),
+          onChanged: (_) => setState(() => invalid = false),
+        ),
+        Wrap(spacing: 8, children: [
+          IntrinsicWidth(
+              child: PreviewAction(
+            key: const Key('drawing-coordinate-previous'),
+            label: l('الشمعة السابقة', 'Previous candle'),
+            showLabel: true,
+            onPressed:
+                index == null || index == 0 ? null : () => step(index - 1),
+          )),
+          IntrinsicWidth(
+              child: PreviewAction(
+            key: const Key('drawing-coordinate-next'),
+            label: l('الشمعة التالية', 'Next candle'),
+            showLabel: true,
+            onPressed: index == null || index + 1 >= widget.times.length
+                ? null
+                : () => step(index + 1),
+          )),
+        ]),
+        TextField(
+          key: ValueKey('drawing-coordinate-price-$anchor'),
+          controller: prices[anchor],
+          maxLength: 32,
+          textDirection: TextDirection.ltr,
+          keyboardType: const TextInputType.numberWithOptions(
+              decimal: true, signed: true),
+          decoration: InputDecoration(
+              counterText: '', labelText: l('السعر الأصلي', 'Raw price')),
+          onChanged: (_) {
+            if (invalid) setState(() => invalid = false);
+          },
+        ),
+        if (invalid)
+          Text(l('أدخل وقت افتتاح مطابقًا لشمعة معروضة وسعرًا صالحًا لكل نقطة.',
+              'Enter an exact revealed candle open and a valid price for each point.')),
+        Wrap(spacing: 8, children: [
+          IntrinsicWidth(
+              child: PreviewAction(
+            key: const Key('drawing-coordinate-cancel'),
+            label: l('إلغاء', 'Cancel'),
+            showLabel: true,
+            onPressed: () => Navigator.pop(context),
+          )),
+          IntrinsicWidth(
+              child: PreviewAction(
+            key: const Key('drawing-coordinate-apply'),
+            label: l('تطبيق الإحداثيات', 'Apply coordinates'),
+            showLabel: true,
+            selected: true,
+            onPressed: submit,
+          )),
+        ]),
+      ]),
+    );
+  }
+}

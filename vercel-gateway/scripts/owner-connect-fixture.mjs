@@ -62,14 +62,15 @@ function fixtureLocation(out){
 
 export function createPrivateOwnerConnectFixture({proof,flow,qualifiedFixture,authorizeBrowser}={}){
   if(typeof qualifiedFixture!=='function'||typeof authorizeBrowser!=='function'||
-    typeof proof?.begin!=='function'||typeof proof?.finish!=='function'||typeof flow?.issueFromPasskey!=='function')
+    typeof proof?.ownerAvailable!=='function'||typeof proof?.begin!=='function'||typeof proof?.finish!=='function'||typeof flow?.issueFromPasskey!=='function')
     throw Error('private_owner_connect_fixture_config');
   return async req=>{
     if(!(req instanceof Request))return reject();
     const signal=AbortSignal.any([req.signal,AbortSignal.timeout(6500)]);
     try{
       if(req.url===path+'/readiness'&&req.method==='GET'){
-        if(req.headers.has('authorization')||await qualifiedFixture(signal)!==true)return reject();
+        if(req.headers.has('authorization')||await qualifiedFixture(signal)!==true||
+          await proof.ownerAvailable(signal)!==true)return reject();
         signal.throwIfAborted();
         return Response.json({enabled:true,protocol:'tradelab.ctrader.owner-connect.v1',scope:'accounts',
           ownerVerification:'passkey_uv_required',demoOnly:true},{headers:common});

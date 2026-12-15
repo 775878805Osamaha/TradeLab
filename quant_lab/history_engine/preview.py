@@ -91,7 +91,7 @@ class PreviewHistory:
         return execute_strategy_replay(self, request, checkpoint_store=checkpoint_store,
                                        cancelled=cancelled, validate_response=validate_response)
 
-    def execute(self, command, request, *, cancelled=None, processed=None):
+    def execute(self, command, request, *, cancelled=None, processed=None, validate_response=None):
         start_time = monotonic()
 
         def interrupted():
@@ -157,5 +157,8 @@ class PreviewHistory:
                 summary["sha256"] = summary.pop("strategy_sha256")
                 result = {"receipt": identity | to_wire(summary) | {
                     "start_ms": start, "end_ms": end, "archive_sha256": self.archive_sha256}}
-        check()  # Lease final verification and job deadline precede publication.
+        check()  # Lease final verification precedes response admission.
+        if validate_response is not None:
+            validate_response(result)
+            check()  # Encoding is part of the same cancellation and deadline budget.
         return result

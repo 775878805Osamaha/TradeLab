@@ -21,7 +21,7 @@ from pine_strategy import BrokerSnapshot, PineBroker, PineBrokerError, StrategyC
 from pine_primitives import (COLOR_CONSTANTS, COLOR_CONSTANTS_V5, INPUT_NAMES, MATH_CONSTANTS, MISSING,
                              PRICE_AVERAGE_FIELDS, SCALAR_FLOAT_MATH, PineColor,
                              bind_args, call_color, call_input, call_string,
-                             timeframe_seconds, parse_timestamp)
+                             timeframe_seconds, call_timestamp)
 from pine_mtf import FixedTimeframeFeed, IncrementalFixedFeed, TimedValue
 from pine_session_feed import ObservedTimeframeFeed, ObservedValue
 from pine_session_clock import session_clock_bar
@@ -1556,6 +1556,12 @@ class PineRuntime:
                                 raise
                             raise t.error(str(err)) from err
                     return builtin_ta(e, t, tuple(map(evaluate, e.args)))
+            if tag=="call" and e.value=="timestamp":
+                pos,kws=args_values(e.args,t)
+                try:
+                    return call_timestamp(pos,kws,self.chart_meta.get("syminfo.timezone"))
+                except (ValueError,OverflowError) as err:
+                    raise t.error(str(err)) from err
             if tag=="call" and e.value in {"time","time_close"}:
                 try:
                     p,k=args_values(e.args,t)
@@ -1830,7 +1836,7 @@ class PineRuntime:
                             if zone is None:
                                 raise ValueError("str.format_time requires an explicit or exchange timezone")
                             kws["timezone"]=zone
-                        return call_string(name,args,kws)
+                        return call_string(name,args,kws,exchange_zone=self.chart_meta.get("syminfo.timezone"))
                     if prefix=="timeframe":
                         p=bind_args(args,kws,("timeframe",),required=(name=="change"))
                         seconds=timeframe_seconds(p.get("timeframe") or self.chart_timeframe)
@@ -1983,11 +1989,6 @@ class PineRuntime:
                 if not number(rounded):
                     raise t.error("rounded value outside supported integer range")
                 return rounded
-            elif name=="timestamp":
-                try:
-                    return parse_timestamp(v[0])
-                except (ValueError,OverflowError) as err:
-                    raise t.error(str(err)) from err
             elif name == "na":
                 return v[0] is None
             elif name == "fixnan":

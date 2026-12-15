@@ -1,12 +1,12 @@
 """Bounded Pine v6 color, input and string primitives, independent of chart/UI."""
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import math
 import re
 
 from pine_collections import PineArray
+from pine_timezone import EPOCH, epoch_ms, time_zone, unambiguous_local_ms
 
 PRICE_AVERAGE_FIELDS = frozenset({"hl2", "hlc3", "ohlc4", "hlcc4"})
 REQUEST_BAR_FIELDS = frozenset({"open", "high", "low", "close", "volume",
@@ -186,7 +186,7 @@ COLOR_NAMES={"new","rgb","r","g","b","t"}
 INPUT_NAMES={"int","float","bool","string","color","symbol","timeframe","session","time"}
 
 
-def call_string(name,args,kwargs):
+def call_string(name,args,kwargs, *, exchange_zone=None):
     if name=="format_time":
         p=bind_args(args,kwargs,("time","format","timezone"),required=1)
         stamp=p["time"]
@@ -194,24 +194,37 @@ def call_string(name,args,kwargs):
             return "NaN"
         if type(stamp) is not int:
             raise ValueError("str.format_time requires integer epoch milliseconds")
-        zone=p.get("timezone","UTC")
-        if type(zone) is not str or zone.startswith("/") or ".." in zone:
-            raise ValueError("invalid time zone")
+        zone=time_zone(checked_string(p.get("timezone",exchange_zone or "UTC")))
         try:
-            dt=(datetime(1970,1,1,tzinfo=timezone.utc)+timedelta(milliseconds=stamp)).astimezone(ZoneInfo(zone))
-        except (ValueError,OverflowError,ZoneInfoNotFoundError) as err:
-            raise ValueError("invalid timestamp or IANA zone") from err
+            dt=(EPOCH+timedelta(milliseconds=stamp)).astimezone(zone)
+        except (ValueError,OverflowError) as err:
+            raise ValueError("invalid timestamp") from err
         pattern=checked_string(p.get("format","yyyy-MM-dd'T'HH:mm:ssZ"))
-        formats={"yyyy":dt.strftime("%Y"),"yy":dt.strftime("%y"),"MMM":"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()[dt.month-1],
-                 "MM":dt.strftime("%m"),"dd":dt.strftime("%d"),"HH":dt.strftime("%H"),"mm":dt.strftime("%M"),
-                 "ss":dt.strftime("%S"),"Z":dt.strftime("%z")}
-        chars=re.compile(r"'([^']*)'|(yyyy|MMM|yy|MM|dd|HH|mm|ss|Z)|([^A-Za-z']+)")
+        month_names="January February March April May June July August September October November December".split()
+        week_names="Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split()
+        month=month_names[dt.month-1]
+        weekday=week_names[dt.weekday()]
+        day_of_year=dt.timetuple().tm_yday
+        milli=dt.microsecond//1000
+        formats={"yyyy":f"{dt.year:04d}","yy":f"{dt.year%100:02d}","y":str(dt.year),
+                 "MMMM":month,"MMM":month[:3],"MM":f"{dt.month:02d}","M":str(dt.month),
+                 "DDD":f"{day_of_year:03d}","DD":f"{day_of_year:02d}","D":str(day_of_year),
+                 "dd":f"{dt.day:02d}","d":str(dt.day),
+                 "HH":f"{dt.hour:02d}","H":str(dt.hour),
+                 "hh":f"{dt.hour%12:02d}","h":str(dt.hour%12),
+                 "a":"AM" if dt.hour<12 else "PM",
+                 "mm":f"{dt.minute:02d}","m":str(dt.minute),
+                 "ss":f"{dt.second:02d}","s":str(dt.second),
+                 "SSS":f"{milli:03d}","SS":f"{milli:02d}","S":str(milli),
+                 "EEEE":weekday,"EEE":weekday[:3],"EE":weekday[:3],"E":weekday[:3],
+                 "Z":dt.strftime("%z")}
+        chars=re.compile(r"'([^']*)'|([A-Za-z])\2*|([^A-Za-z']+)")
         out=[];i=0
         while i<len(pattern):
             m=chars.match(pattern,i)
-            if not m:
+            if m is None or m[2] and m[0] not in formats:
                 raise ValueError("unsupported date-format pattern")
-            out.append(m[1] if m[1] is not None else formats[m[2]] if m[2] else m[3])
+            out.append(m[1] if m[1] is not None else formats[m[0]] if m[2] else m[3])
             i=m.end()
         return checked_string("".join(out))
     if name=="format":
@@ -401,17 +414,45 @@ MISSING=object()
 
 def parse_timestamp(value):
     text=checked_string(value)
-    old=re.fullmatch(r"([0-9]{2}) ([A-Za-z]{3}) ([0-9]{4}) ([0-9]{2}):([0-9]{2}) ([+-])([0-9]{2})([0-9]{2})",text)
-    if old:
-        dd, month, year, hh, mm, sign, tz_h, tz_m=old.groups()
+    calendar=re.fullmatch(
+        r"([0-9]{1,2}) ([A-Za-z]{3}) ([0-9]{4})"
+        r"(?: ([0-9]{2}):([0-9]{2})(?::([0-9]{2}))?)?"
+        r"(?: ([^ ]+))?",text)
+    if calendar:
+        day,mon,year,hour,minute,second,zone=calendar.groups()
         months="Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
-        if month not in months or int(tz_h)>23 or int(tz_m)>59:
-            raise ValueError("invalid explicit UTC offset or month")
-        delta=timedelta(hours=int(tz_h),minutes=int(tz_m)) * (1 if sign=="+" else -1)
-        dt=datetime(int(year),months.index(month)+1,int(dd),int(hh),int(mm),tzinfo=timezone(delta))
-    else:
-        dt=datetime.fromisoformat(text)
-        if dt.tzinfo is None:
-            raise ValueError("timestamp requires an explicit timezone")
-    epoch=datetime(1970,1,1,tzinfo=timezone.utc)
-    return (dt-epoch)//timedelta(milliseconds=1)
+        if mon not in months:
+            raise ValueError("invalid timestamp month")
+        if zone and re.fullmatch(r"[+-][0-9]{4}",zone):
+            zone="UTC"+zone
+        wall=datetime(int(year),months.index(mon)+1,int(day),
+                      int(hour or 0),int(minute or 0),int(second or 0))
+        return unambiguous_local_ms(wall,time_zone(zone or "UTC"))
+    value=datetime.fromisoformat(text)
+    return epoch_ms(value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc))
+
+
+def call_timestamp(args,kwargs,exchange_zone=None):
+    if "dateString" in kwargs or len(args)==1 and not kwargs and type(args[0]) is str:
+        p=bind_args(args,kwargs,("dateString",),required=1)
+        return parse_timestamp(p["dateString"])
+    if args and type(args[0]) is str:
+        if "timezone" in kwargs:
+            raise ValueError("duplicate timestamp timezone")
+        kwargs=dict(kwargs,timezone=args[0])
+        args=args[1:]
+    p=bind_args(args,kwargs,("year","month","day","hour","minute","second"),
+                required=3,extras=("timezone",))
+    year,month,day,hour,minute,second=(p.get(name,0) for name in
+                                    ("year","month","day","hour","minute","second"))
+    if any(type(value) is not int for value in (year,month,day,hour,minute,second)):
+        raise ValueError("timestamp calendar fields require integers")
+    zone=p.get("timezone",exchange_zone)
+    if zone is None:
+        raise ValueError("timestamp calendar fields require an explicit or exchange timezone")
+    # Normalize calendar overflow in wall time, before looking up the UTC
+    # offset. This handles day zero and crossed month/year boundaries.
+    years,m0=divmod(month-1,12)
+    base=datetime(year+years,m0+1,1)
+    wall=base+timedelta(days=day-1,hours=hour,minutes=minute,seconds=second)
+    return unambiguous_local_ms(wall,time_zone(checked_string(zone)))

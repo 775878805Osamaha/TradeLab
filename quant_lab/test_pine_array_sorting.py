@@ -54,7 +54,7 @@ class NumericArraySortingTests(unittest.TestCase):
             with self.assertRaises(PineCollectionError):
                 dispatch_array("sort",arr,invalid)
         with self.assertRaises(PineCollectionError):
-            dispatch_array("sort_indices",PineArray("string",["a","b"]))
+            dispatch_array("sort_indices",PineArray("bool",[True,False]))
 
     def test_namespace_postfix_alias_and_journal_match_confirmed_replay(self):
         for version in (5,6):

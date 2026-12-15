@@ -27,10 +27,12 @@ typedef PointFigureRun = ({
 /// Missing candles terminate the current path and reseed; highs/lows and
 /// unfinished closes never infer a crossing. One-step-back is not supported.
 final class PineClosePointFigure {
-  PineClosePointFigure._(this.tape, this.boxUnits, this.reversalBoxes);
+  PineClosePointFigure._(
+      this.tape, this.boxUnits, this.reversalBoxes, this.calibrationBars);
   final CausalMarketEventTape<PineChartCandle, PointFigureRun> tape;
   final int boxUnits;
   final int reversalBoxes;
+  final int? calibrationBars;
 
   static const int unitScale = 100000000;
 
@@ -90,6 +92,32 @@ final class PineClosePointFigure {
     int revealedCount, {
     required double boxSize,
     required int reversalBoxes,
+  }) =>
+      PineClosePointFigure._project(source, revealedCount,
+          reversalBoxes: reversalBoxes, fixedBox: _units(boxSize));
+
+  /// A single grid calibrated from the ATR seed of contiguous earlier
+  /// confirmed raw candles. Later bars cannot move the grid or old columns.
+  factory PineClosePointFigure.fromCalibratedAtr(
+    List<PineChartCandle> source,
+    int revealedCount, {
+    required int length,
+    required int reversalBoxes,
+  }) {
+    if (length < 2 || length > 100 || revealedCount < length) {
+      throw const FormatException(
+          'P&F ATR calibration needs 2–100 confirmed candles');
+    }
+    return PineClosePointFigure._project(source, revealedCount,
+        reversalBoxes: reversalBoxes, calibrationBars: length);
+  }
+
+  factory PineClosePointFigure._project(
+    List<PineChartCandle> source,
+    int revealedCount, {
+    required int reversalBoxes,
+    int? fixedBox,
+    int? calibrationBars,
   }) {
     if (revealedCount < 0 ||
         revealedCount > source.length ||
@@ -99,12 +127,13 @@ final class PineClosePointFigure {
     if (reversalBoxes < 2 || reversalBoxes > 100000000) {
       throw RangeError.value(reversalBoxes, 'reversalBoxes');
     }
-    final box = _units(boxSize);
     final market = PineChartPrefix.freeze(source.take(revealedCount));
+    final box = fixedBox ?? _calibrate(market, calibrationBars!);
+    final startOrdinal = (calibrationBars ?? 1) - 1;
     final runs = <PointFigureRun>[];
     var segment = 0, column = -1, direction = 0, tip = 0;
     int? previousClose;
-    for (final (sourceOrdinal, row) in market.indexed) {
+    for (final (sourceOrdinal, row) in market.indexed.skip(startOrdinal)) {
       if (!row.confirmed) break;
       final units = _units(row.candle.close);
       // Positive prices use floor for upward crossings, ceiling for downward
@@ -158,6 +187,39 @@ final class PineClosePointFigure {
       ),
       box,
       reversalBoxes,
+      calibrationBars,
     );
+  }
+  static int _calibrate(Iterable<PineChartCandle> market, int length) {
+    var trSum = BigInt.zero;
+    int? priorClose, priorUtc;
+    for (final row in market.take(length)) {
+      if (!row.confirmed || (priorUtc != null && row.openUtcMs != priorUtc)) {
+        throw const FormatException(
+            'P&F ATR calibration is not contiguous and closed');
+      }
+      final high = _units(row.candle.high), low = _units(row.candle.low);
+      final close = _units(row.candle.close);
+      final open = _units(row.candle.open);
+      if (low > close || close > high || low > open || open > high) {
+        throw const FormatException('Invalid raw ATR calibration candle');
+      }
+      var range = high - low;
+      final before = priorClose;
+      if (before != null) {
+        final a = (high - before).abs(), b = (low - before).abs();
+        if (a > range) range = a;
+        if (b > range) range = b;
+      }
+      trSum += BigInt.from(range);
+      priorUtc = row.closeUtcMs;
+      priorClose = close;
+    }
+    if (trSum == BigInt.zero) {
+      throw const FormatException(
+          'P&F ATR calibration has zero observed range');
+    }
+    final n = BigInt.from(length);
+    return ((trSum + n - BigInt.one) ~/ n).toInt();
   }
 }

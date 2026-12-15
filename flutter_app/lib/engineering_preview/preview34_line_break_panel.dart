@@ -9,6 +9,7 @@ import '../pine_runtime/pine_close_line_break.dart';
 import 'preview34_ui.dart';
 import 'preview34_event_axis_pinch.dart';
 import 'preview34_kagi_panel.dart';
+import 'preview34_kagi_preferences.dart';
 import 'preview34_point_figure_panel.dart';
 
 enum Preview34HistoricalEventKind { lineBreak, kagi, pointAndFigure }
@@ -21,10 +22,16 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
     required this.interval,
     required this.source,
     this.kind = Preview34HistoricalEventKind.lineBreak,
+    this.kagiPreset = preview34DefaultKagiPreset,
+    this.onKagiPresetCommitted,
+    this.inlineExit,
   });
 
   final String symbol, interval;
   final Preview34HistoricalEventKind kind;
+  final Preview34KagiPreset kagiPreset;
+  final ValueChanged<Preview34KagiPreset>? onKagiPresetCommitted;
+  final VoidCallback? inlineExit;
   final List<PineChartCandle> source;
 
   @override
@@ -45,79 +52,80 @@ class Preview34HistoricalEventRoute extends StatelessWidget {
           l('النقطة والشكل · $interval', 'Point & Figure · $interval')
         ),
     };
-    return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, box) {
-            return Column(
+    final layout = LayoutBuilder(
+      builder: (context, box) {
+        return Column(
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    SizedBox(
-                      width: 52,
-                      child: PreviewAction(
-                        key: Key('preview34-$id-exit'),
-                        label: l('عودة للشارت', 'Back to chart'),
-                        icon: Icons.arrow_back,
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        title,
-                        key: Key('preview34-$id-mode'),
-                        style: TextStyle(
-                          color: p.ink,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ],
+                SizedBox(
+                  width: 52,
+                  child: PreviewAction(
+                    key: Key('preview34-$id-exit'),
+                    label: l('عودة للشارت', 'Back to chart'),
+                    icon: Icons.arrow_back,
+                    onPressed: inlineExit ?? () => Navigator.pop(context),
+                  ),
                 ),
                 Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (kind == Preview34HistoricalEventKind.pointAndFigure)
-                          Preview34PointFigurePanel(
-                            symbol: symbol,
-                            source: source,
-                            height: math.max(235, box.maxHeight - 386),
-                          )
-                        else if (kind == Preview34HistoricalEventKind.kagi)
-                          Preview34KagiPanel(
-                            symbol: symbol,
-                            source: source,
-                            height: math.max(235, box.maxHeight - 360),
-                          )
-                        else
-                          Preview34LineBreakPanel(
-                            symbol: symbol,
-                            source: source,
-                            plotHeight: math.max(235, box.maxHeight - 368),
-                          ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                          child: Text(
-                            l(
-                              'نافذة تاريخية مغلقة للعرض فقط. لا تتوفر أوامر التداول أو Pine أو الرسومات أو Replay هنا.',
-                              'Read-only closed history. Orders, Pine, drawings and Replay are unavailable here.',
-                            ),
-                            style: TextStyle(color: p.muted, fontSize: 12),
-                          ),
-                        ),
-                      ],
+                  child: Text(
+                    title,
+                    key: Key('preview34-$id-mode'),
+                    style: TextStyle(
+                      color: p.ink,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
               ],
-            );
-          },
-        ),
-      ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (kind == Preview34HistoricalEventKind.pointAndFigure)
+                      Preview34PointFigurePanel(
+                        symbol: symbol,
+                        source: source,
+                        height: math.max(235, box.maxHeight - 386),
+                      )
+                    else if (kind == Preview34HistoricalEventKind.kagi)
+                      Preview34KagiPanel(
+                        symbol: symbol,
+                        interval: interval,
+                        preset: kagiPreset,
+                        onPresetCommitted: onKagiPresetCommitted,
+                        source: source,
+                        height: math.max(235, box.maxHeight - 360),
+                      )
+                    else
+                      Preview34LineBreakPanel(
+                        symbol: symbol,
+                        source: source,
+                        plotHeight: math.max(235, box.maxHeight - 368),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Text(
+                        l(
+                          'نافذة تاريخية مغلقة للعرض فقط. لا تتوفر أوامر التداول أو Pine أو الرسومات أو Replay هنا.',
+                          'Read-only closed history. Orders, Pine, drawings and Replay are unavailable here.',
+                        ),
+                        style: TextStyle(color: p.muted, fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
+    if (inlineExit != null) return layout;
+    return Scaffold(body: SafeArea(child: layout));
   }
 }
 

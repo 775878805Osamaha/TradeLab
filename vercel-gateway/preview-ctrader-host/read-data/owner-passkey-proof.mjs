@@ -55,6 +55,12 @@ export function createOwnerPasskeyProof({store,now=Date.now}){
       current?.account===binding?.account;
   }
   return {
+    async ownerAvailable(signal){
+      signal?.throwIfAborted();
+      const current=enrolled(await store.readOwner(signal));
+      signal?.throwIfAborted();
+      return current!==null;
+    },
     async consumeProof(proof,signal){
       if(!proof||typeof proof!=='object'||!issued.delete(proof))return null;
       signal?.throwIfAborted();

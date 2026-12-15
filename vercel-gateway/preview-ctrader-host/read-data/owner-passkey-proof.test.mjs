@@ -272,6 +272,7 @@ function fixtureController({clientId='46509_fixture',browserPolicy=()=>true}={})
   let pastFinish=null;
   const handler=createPrivateOwnerConnectFixture({
     proof:{
+      ownerAvailable:signal=>h.proof.ownerAvailable(signal),
       begin:(...args)=>{gate.options++;return h.proof.begin(...args);},
       async finish(...args){
         const checked=await h.proof.finish(...args);
@@ -296,7 +297,7 @@ async function start({handler},challenge){
   return {options:await result.json(),cookie:all[0].split(';')[0]};
 }
 
-test('unmounted owner-connect fixture allows exact readiness without touching proof and rejects unapproved browsers',
+test('unmounted owner-connect fixture advertises enrolled readiness without issuing proof and rejects unapproved browsers',
   async()=>{
   const f=fixtureController(),challenge=appChallenge();
   const ready=await f.handler(new Request(connect+'/readiness'));
@@ -484,6 +485,17 @@ test('isolated .func imports its sealed SDK and real synthetic signature with no
   });
   assert.equal((await call(entry.default,'GET','/readiness')).status,404);
   assert.deepEqual((await call(app,'GET','/readiness')).body,readiness);
+  const enrollment=h.record;
+  for(const nonready of [null,{...enrollment,enabled:false},{...enrollment,demo:false}]){
+    h.record=nonready;
+    const response=await call(app,'GET','/readiness');
+    assert.equal(response.status,404);
+    assert.equal(response.body,undefined);
+    assert.equal(response.headers['Set-Cookie'],undefined);
+  }
+  h.record=enrollment;
+  assert.equal(h.records.size,0);
+  assert.equal(issues,0);
   const challenge=appChallenge();
   assert.equal((await call(app,'POST','/options',{challenge})).status,404);
   assert.equal(h.records.size,0);

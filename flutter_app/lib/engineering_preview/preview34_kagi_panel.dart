@@ -5,17 +5,25 @@ import '../data/causal_market_event_tape.dart';
 import '../pine_runtime/pine_chart_adapter.dart';
 import '../pine_runtime/pine_close_kagi.dart';
 import 'preview34_ui.dart';
+import 'preview34_kagi_preferences.dart';
 import 'preview34_event_axis_pinch.dart';
 
 class Preview34KagiPanel extends StatefulWidget {
-  const Preview34KagiPanel(
-      {super.key,
-      required this.symbol,
-      required this.source,
-      required this.height});
+  const Preview34KagiPanel({
+    super.key,
+    required this.symbol,
+    required this.source,
+    required this.height,
+    this.interval,
+    this.preset = preview34DefaultKagiPreset,
+    this.onPresetCommitted,
+  });
   final String symbol;
+  final String? interval;
   final List<PineChartCandle> source;
   final double height;
+  final Preview34KagiPreset preset;
+  final ValueChanged<Preview34KagiPreset>? onPresetCommitted;
 
   @override
   State<Preview34KagiPanel> createState() => _KagiState();
@@ -48,19 +56,41 @@ class _KagiState extends State<Preview34KagiPanel> {
   @override
   void initState() {
     super.initState();
-    _apply(1);
+    _restorePreset();
     _scroll.addListener(_moved);
   }
+
+  void _restorePreset() {
+    final preset = widget.preset;
+    _reversal = preset.absolute;
+    _lastAtrLength = preset.atrLength;
+    _atrLength = preset.causalAtr ? preset.atrLength : null;
+    _input.text = _atrLength?.toString() ?? _reversal.toString();
+    _apply(_reversal, atrLength: _atrLength);
+  }
+
+  void _savePreset() => widget.onPresetCommitted?.call(
+        (
+          causalAtr: _atrLength != null,
+          absolute: _reversal,
+          atrLength: _lastAtrLength
+        ),
+      );
 
   @override
   void didUpdateWidget(covariant Preview34KagiPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.symbol != oldWidget.symbol ||
-        !identical(widget.source, oldWidget.source)) {
+    final newScope = widget.symbol != oldWidget.symbol ||
+        widget.interval != oldWidget.interval;
+    if (newScope || !identical(widget.source, oldWidget.source)) {
       _selected = _inspected = null;
       _projection = null;
       _legs = const [];
-      _apply(_reversal, atrLength: _atrLength);
+      if (newScope) {
+        _restorePreset();
+      } else {
+        _apply(_reversal, atrLength: _atrLength);
+      }
     }
   }
 
@@ -179,7 +209,7 @@ class _KagiState extends State<Preview34KagiPanel> {
             .resolve(address, revealedSourceCount: data.tape.source.length);
     final selected = selection == null ? -1 : _legFor(selection.eventIndex);
     final height =
-        math.max(210.0, widget.height - (_atrLength == null ? 65 : 90));
+        math.max(210.0, widget.height - (_atrLength == null ? 83 : 107));
 
     return Padding(
       padding: const EdgeInsets.all(14),
@@ -191,15 +221,19 @@ class _KagiState extends State<Preview34KagiPanel> {
             l('كاغي · إغلاقات مؤكدة فقط، والفجوات تقطع الخط.',
                 'Kagi · confirmed closes only. Gaps break the path.'),
             style: TextStyle(color: p.muted, fontSize: 12)),
-        Wrap(children: [
+        const SizedBox(height: 6),
+        Row(children: [
           for (final useAtr in [false, true])
-            PreviewAction(
+            Expanded(
+                child: PreviewAction(
               key: Key(
                   useAtr ? 'preview34-kagi-atr' : 'preview34-kagi-traditional'),
               label: useAtr
                   ? l('ATR سببي', 'Causal ATR')
                   : l('تقليدي', 'Traditional'),
               showLabel: true,
+              size: 48,
+              horizontalPadding: 4,
               selected: useAtr == (_atrLength != null),
               onPressed: () {
                 if (useAtr == (_atrLength != null)) return;
@@ -208,11 +242,22 @@ class _KagiState extends State<Preview34KagiPanel> {
                       atrLength: useAtr ? _lastAtrLength : null)) {
                     _input.text =
                         useAtr ? '$_lastAtrLength' : _reversal.toString();
+                    _savePreset();
                   }
                 });
+                FocusScope.of(context).unfocus();
               },
-            ),
+            )),
         ]),
+        Text(
+          _atrLength == null
+              ? l('الانعكاس المعتمد: $_reversal',
+                  'Applied reversal: $_reversal')
+              : l('فترة ATR المعتمدة: $_atrLength',
+                  'Applied ATR length: $_atrLength'),
+          key: const Key('preview34-kagi-applied-setting'),
+          style: TextStyle(color: p.muted, fontSize: 12),
+        ),
         if (_atrLength != null)
           Text(
               l('عتبة ATR من الشموع الأصلية السابقة فقط؛ تبدأ التهيئة من جديد بعد الفجوة.',
@@ -261,6 +306,7 @@ class _KagiState extends State<Preview34KagiPanel> {
                       text: standard,
                       selection:
                           TextSelection.collapsed(offset: standard.length));
+                  _savePreset();
                   final address = _selected;
                   final tape = _projection!.tape;
                   final found = address == null

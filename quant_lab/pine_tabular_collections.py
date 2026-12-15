@@ -19,6 +19,7 @@ _MATRIX_ARITY = {
     "row": 1, "col": 1, "copy": 0, "transpose": 0,
     "swap_rows": 2, "swap_columns": 2, "reshape": 2, "submatrix": range(5),
     "fill": range(1, 6), "reverse": 0, "sum": 1, "diff": 1, "mult": 1,
+    "min": 0, "max": 0, "trace": 0,
 }
 MAP_METHODS = frozenset(_MAP_ARITY)
 MATRIX_METHODS = frozenset(_MATRIX_ARITY)
@@ -32,7 +33,7 @@ MAP_NAMED_PARAMETERS = {
 }
 MATRIX_NAMED_PARAMETERS = {
     **{name: ("id",) for name in ("rows", "columns", "elements_count",
-                                   "copy", "transpose", "reverse")},
+                                   "copy", "transpose", "reverse", "min", "max", "trace")},
     "get": ("id", "row", "column"),
     "set": ("id", "row", "column", "value"),
     "row": ("id", "row"),
@@ -334,6 +335,30 @@ def dispatch_matrix(method, receiver, *args):
         return _matrix_binary(method, receiver, args[0])
     if method == "mult":
         return _matrix_product(receiver, args[0])
+    if method in {"min","max","trace"}:
+        kind=receiver.element_type
+        if kind not in {"int","float"}:
+            raise PineCollectionError(f"matrix.{method} requires a numeric matrix")
+        if method in {"min","max"}:
+            reduce=min if method=="min" else max
+            return reduce((x for x in items if x is not None),default=None)
+        if rows!=cols:
+            raise PineCollectionError("matrix.trace requires a square matrix")
+        indices=range(0,len(items),cols+1)
+        if not rows or any(items[i] is None for i in indices):
+            return None
+        if kind=="int":
+            answer=sum(items[i] for i in indices)
+            if not -(2**63)<=answer<2**63:
+                raise PineCollectionError("matrix.trace result outside supported integer range")
+            return answer
+        try:
+            result=math.fsum(items[i] for i in indices)
+        except (OverflowError,ValueError) as error:
+            raise PineCollectionError("matrix.trace result must be finite") from error
+        if not math.isfinite(result):
+            raise PineCollectionError("matrix.trace result must be finite")
+        return result
     if method == "rows":
         return rows
     if method == "columns":

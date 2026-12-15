@@ -468,6 +468,57 @@ if bar_index == 0
                     provision.execute("deep_backtest_run", command, cancelled=lambda: cancel_requested)
             self.assertEqual(touched, [0, 1])
 
+    def test_authenticated_wire_validation_is_inside_backtest_budget(self):
+        from history_engine.schema import SeriesKey
+        from history_engine.sealed import seal_rows
+        from runtime_probe import replay_worker
+
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "history.tlh"
+            key = SeriesKey("binance", "BTCUSDT", FRAME, "spot")
+            secret = b"a" * 32
+            approved = seal_rows(path, secret=secret, series=key, rows=candles(620),
+                                 source_receipt_sha256=PIN)
+            provision = PreviewHistory.from_sealed(
+                path, secret=secret, series=key, manifest_sha256=approved.manifest_sha256,
+                closed_at_ms=620 * FRAME, symbol_mintick="0.01", wall_budget_seconds=10,
+            )
+            p = PreviewReplayProtocol(folder, history_provider=provision)
+            self.addCleanup(p._preview_store.close)
+            request = dict(version=1, generation=0, command="deep_backtest_run",
+                           scope=IDENTITY | {"start_ms": 0, "end_ms": 620 * FRAME},
+                           source=SOURCE, inputs={})
+            expected = p.handle(request)
+            self.assertTrue(expected["ok"], expected)
+            real_encode = replay_worker.encode
+
+            for mode in ("cancel", "deadline", "success"):
+                with self.subTest(mode=mode):
+                    events, encoded = [], []
+
+                    def encode(result):
+                        data = real_encode(result)
+                        if "receipt" in result:
+                            encoded.append(result["receipt"]["processed"])
+                        return data
+
+                    with patch.object(replay_worker, "encode", encode), \
+                         patch("history_engine.preview.monotonic",
+                               side_effect=lambda: 11 if encoded and mode == "deadline" else 0):
+                        result = p.handle(
+                            request, progress=events.append,
+                            cancelled=lambda: bool(encoded) and mode == "cancel",
+                        )
+                    self.assertEqual(encoded, [620])
+                    self.assertEqual([event["processed"] for event in events], [256, 512])
+                    if mode == "success":
+                        self.assertEqual(result, expected)
+                    else:
+                        self.assertFalse(result["ok"], result.keys())
+                        self.assertNotIn("receipt", result)
+                        self.assertIn("cancelled" if mode == "cancel" else "time budget",
+                                      result["error"]["message"])
+
     def test_real_sealed_provider_and_tampered_partition_fail_closed(self):
         from history_engine.schema import SeriesKey
         from history_engine.sealed import seal_rows

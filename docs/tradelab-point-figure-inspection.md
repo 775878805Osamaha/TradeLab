@@ -40,3 +40,24 @@ coordinates, and verify synthetic level and market identity remain
 unchanged. An optional zoomed Linux capture exercises the control using
 the checksummed BTCUSDT 15m public archive from 2025-12-01; this is not a
 Samsung touch/latency measurement.
+
+## ATR-calibrated fixed grid
+
+The historical mode offers an explicit alternative to the Traditional
+manual box size. In **ATR calibration**, 2–100 initial contiguous,
+fully confirmed raw OHLC candles give the seed ATR (mean of true range,
+rounded up to 1e-8). The final calibration close seeds the grid; none
+of the calibration candles emit a box. Later closed candles use
+that single immutable box size, and later source gaps break a column
+sequence without changing box size. Missing/forming calibration candles,
+gaps in the seed, and zero observed range fail closed without replacing
+the last admitted board. Draft method/length changes are not applied
+until the user selects Apply.
+
+The [TradingView Point & Figure reference](https://www.tradingview.com/support/solutions/43000502276-learn-using-point-and-figure-charts/)
+documents ATR box sizing. The frozen, prefix-causal calibration here
+is a documented TradeLab policy, not a claim of identical TradingView
+ATR history or repainting. Raw market prices remain separate from
+synthetic boxes. The held BTCUSDT 15m archive calibrates 598.64357143
+over 14 candles; the original selected market close remains exactly
+traceable by UTC.

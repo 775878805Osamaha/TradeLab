@@ -76,3 +76,22 @@ This is a separately labeled TradeLab implementation of an ATR-derived
 threshold, not evidence that TradingView uses our causal rounding or
 identical historic bar sequence. Settings switches preserve the inspected
 raw close only when still represented by the selected profile.
+
+## Compact method settings and scope
+
+The Advanced Chart remembers the last applied Traditional absolute amount,
+the last applied ATR length, and the chosen mode separately. A draft does
+not save merely because the chart is closed, and invalid input cannot
+replace a working preset. On re-entry it restores that method and applied
+values only for the identical venue-qualified symbol and chart timeframe.
+The session store is bounded to sixteen keys, owns no market price,
+selection or timestamps, and lives only in the mounted Advanced Chart.
+An archive route remains independent and starts from its own defaults.
+An unavailable result reports no qualifying data rather than silently
+switching methods.
+
+The controls use matching 48dp targets and distinguish the currently
+applied value from the draft in English and Arabic. Tests verify a
+BTCUSDT 15m preset does not carry over to 5m; the earlier preset returns
+unchanged on returning to 15m. Only qualified closed historical data
+continues to feed either profile.

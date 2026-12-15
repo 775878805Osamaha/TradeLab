@@ -6,34 +6,13 @@ data across a gap. Ambiguous civil times and misaligned chart grids fail closed.
 """
 from datetime import datetime, time, timedelta, timezone
 from functools import lru_cache
-import re
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pine_primitives import valid_session
+from pine_timezone import time_zone as _zone
 
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 MINUTE_MS = 60_000
 DAY_MS = 86_400_000
-_OFFSET = re.compile(r"(?:UTC|GMT)([+-])([0-9]{1,2})(?::([0-9]{2}))?\Z")
-
-
-@lru_cache(maxsize=64)
-def _zone(name):
-    if not isinstance(name,str) or not name:
-        raise ValueError("session time requires an explicit or exchange timezone")
-    parts = _OFFSET.fullmatch(name)
-    if parts:
-        sign, hh, mm = parts.groups()
-        h,m = int(hh),int(mm or 0)
-        if h>14 or m>=60 or (h==14 and m):
-            raise ValueError("invalid UTC fixed offset")
-        return timezone(timedelta(minutes=(h*60+m)*(-1 if sign=="-" else 1)))
-    try:
-        return ZoneInfo(name)
-    except (ZoneInfoNotFoundError,ValueError,TypeError) as exc:
-        raise ValueError("session timezone requires a valid IANA identifier or UTC offset") from exc
-
-
 @lru_cache(maxsize=128)
 def _session_keys(session):
     periods,_,days = valid_session(session).partition(":")

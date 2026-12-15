@@ -131,7 +131,7 @@ _METHOD_ARITIES = {
     "copy": 0, "reverse": 0, "includes": 1, "indexof": 1, "lastindexof": 1,
     "fill": (1, 3), "join": 1, "sort": (0, 1), "sort_indices": (0, 1),
     "avg": 0, "sum": 0, "min": 0, "max": 0, "range": 0,
-    "concat": 1, "stdev": (0, 1), "variance": (0, 1), "abs": 0,
+    "concat": 1, "stdev": (0, 1), "variance": (0, 1), "abs": 0, "some": 0, "every": 0,
     "covariance": (1, 2), "mode": 0, "percentile_nearest_rank": 1,
     "binary_search": 1, "binary_search_leftmost": 1, "binary_search_rightmost": 1,
 }
@@ -146,7 +146,7 @@ ARRAY_OPTION_SIGNATURES = {
     **{method: (("id", "order", "sort_field"), 1) for method in ARRAY_ORDER_METHODS},
     **{method: (("id", "biased"), 1) for method in ARRAY_DISPERSION_METHODS},
     **{method: (("id", "val"), 2) for method in _ARRAY_SEARCH_METHODS},
-    **{method: (("id",), 1) for method in ("abs", "mode")},
+    **{method: (("id",), 1) for method in ("abs", "mode", "some", "every")},
     "covariance": (("id1", "id2", "biased"), 2),
     "percentile_nearest_rank": (("id", "percentage"), 2),
     "concat": (("id1", "id2"), 2),
@@ -369,6 +369,10 @@ def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
         raise PineCollectionError(f"array.{method} expects {expected} argument(s) after ID")
     if method in _NUMERIC_REDUCTIONS:
         return _reduce_numeric(method, receiver)
+    if method in {"some","every"}:
+        if receiver.element_type not in {"bool","int","float"} or any(x is None for x in receiver._items):
+            raise PineCollectionError(f"array.{method} requires present bool or numeric elements")
+        return (any if method=="some" else all)(receiver._items)
     items = receiver._items
     if method in ARRAY_DISPERSION_METHODS:
         return _dispersion(method, receiver, args[0] if args else True)
@@ -399,8 +403,8 @@ def dispatch_array(method: str, receiver: PineArray, *args: Any) -> Any:
             items.extend(other._items)
         return receiver
     if method in ARRAY_ORDER_METHODS:
-        if receiver.element_type not in ("int","float"):
-            raise PineCollectionError("array sorting supports numeric IDs only")
+        if receiver.element_type not in ("int","float","string"):
+            raise PineCollectionError("array sorting requires a numeric or string array")
         order=args[0] if args else "order.ascending"
         if type(order) is not str or order not in ("order.ascending","order.descending"):
             raise PineCollectionError("invalid array sort order")

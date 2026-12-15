@@ -32,6 +32,8 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
   static const _axisHeight = 22.0;
   static const _maxColumns = 24, _maxRows = 24;
   final _boxInput = TextEditingController(text: '1');
+  final _atrInput = TextEditingController(text: '14');
+  bool _wantAtr = false;
   final _reversalInput = TextEditingController(text: '3');
   PineClosePointFigure? _model;
   MarketEventAddress? _selected, _inspected;
@@ -60,13 +62,16 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
       _inspectedPriceUnits = null;
       _apply(
           prior == null ? 1 : prior.boxUnits / PineClosePointFigure.unitScale,
-          prior?.reversalBoxes ?? 3);
+          prior?.reversalBoxes ?? 3,
+          atr: prior?.calibrationBars != null,
+          atrLength: prior?.calibrationBars);
     }
   }
 
   @override
   void dispose() {
     _boxInput.dispose();
+    _atrInput.dispose();
     _reversalInput.dispose();
     super.dispose();
   }
@@ -78,18 +83,21 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
         return rune == 0x066b ? 46 : rune;
       }));
 
-  void _apply(double? size, int? reversal) {
-    if (size == null || reversal == null) {
+  void _apply(double? size, int? reversal, {bool atr = false, int? atrLength}) {
+    if ((!atr && size == null) ||
+        (atr && atrLength == null) ||
+        reversal == null) {
       _invalid = true;
       return;
     }
     try {
-      final model = PineClosePointFigure.fromRevealed(
-        widget.source,
-        widget.source.length,
-        boxSize: size,
-        reversalBoxes: reversal,
-      );
+      final model = atr
+          ? PineClosePointFigure.fromCalibratedAtr(
+              widget.source, widget.source.length,
+              length: atrLength!, reversalBoxes: reversal)
+          : PineClosePointFigure.fromRevealed(
+              widget.source, widget.source.length,
+              boxSize: size!, reversalBoxes: reversal);
       final centerUnits = _priceCenter * (_model?.boxUnits ?? model.boxUnits);
       _model = model;
       _invalid = false;
@@ -267,12 +275,49 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
             l('شبكة ثابتة من إغلاقات مؤكدة؛ تبدأ سلسلة جديدة عند فجوات البيانات.',
                 'Fixed grid from confirmed closes. Data gaps start new sequences.'),
             style: TextStyle(color: palette.muted, fontSize: 12)),
+        Row(children: [
+          for (final atr in [false, true])
+            Expanded(
+                child: PreviewAction(
+              key: Key(atr
+                  ? 'preview34-point-figure-atr'
+                  : 'preview34-point-figure-traditional'),
+              label: atr
+                  ? l('معايرة ATR', 'ATR calibration')
+                  : l('تقليدي', 'Traditional'),
+              showLabel: true,
+              size: 48,
+              horizontalPadding: 4,
+              selected: _wantAtr == atr,
+              onPressed: () => setState(() {
+                _wantAtr = atr;
+                _invalid = false;
+              }),
+            )),
+        ]),
+        if (model != null)
+          Text(
+              model.calibrationBars == null
+                  ? l('الشبكة المطبّقة: تقليدية · ${_format(model.priceForBox(1))}',
+                      'Applied grid: Traditional · ${_format(model.priceForBox(1))}')
+                  : l('الشبكة المطبّقة: ATR ${model.calibrationBars} · ${_format(model.priceForBox(1))}',
+                      'Applied grid: ATR ${model.calibrationBars} · ${_format(model.priceForBox(1))}'),
+              key: const Key('preview34-point-figure-applied-grid'),
+              style: TextStyle(color: palette.muted, fontSize: 12)),
+        if (_wantAtr)
+          Text(
+              l('تُعايَر الشبكة من أول شموع مؤكدة، ولا تتغير بعدها.',
+                  'Calibrate from initial confirmed candles, then lock the grid.'),
+              style: TextStyle(color: palette.muted, fontSize: 12)),
         const SizedBox(height: 8),
         Row(children: [
           Expanded(
-              child: _field(const Key('preview34-point-figure-size'), _boxInput,
-                  l('حجم الصندوق', 'Box size'),
-                  decimal: true)),
+              child: _wantAtr
+                  ? _field(const Key('preview34-point-figure-atr-length'),
+                      _atrInput, l('فترة ATR', 'ATR length'))
+                  : _field(const Key('preview34-point-figure-size'), _boxInput,
+                      l('حجم الصندوق', 'Box size'),
+                      decimal: true)),
           const SizedBox(width: 8),
           Expanded(
               child: _field(const Key('preview34-point-figure-reversal'),
@@ -284,15 +329,20 @@ class _PointFigurePanelState extends State<Preview34PointFigurePanel> {
             horizontalPadding: 5,
             onPressed: () {
               setState(() => _apply(double.tryParse(_plain(_boxInput.text)),
-                  int.tryParse(_plain(_reversalInput.text))));
+                  int.tryParse(_plain(_reversalInput.text)),
+                  atr: _wantAtr,
+                  atrLength: int.tryParse(_plain(_atrInput.text))));
               FocusScope.of(context).unfocus();
             },
           ),
         ]),
         if (_invalid)
           Text(
-              l('إعداد غير صالح أو نافذة غير مؤهلة. الانعكاس صندوقان على الأقل.',
-                  'Invalid setting or unverified history. Reversal needs at least two boxes.'),
+              _wantAtr
+                  ? l('تعذّرت معايرة ATR. تتطلب فترة من 2 إلى 100 وحركة سعر وبيانات مغلقة متصلة.',
+                      'ATR calibration failed. It needs 2–100 contiguous closed candles and actual price range.')
+                  : l('إعداد غير صالح أو نافذة غير مؤهلة. الانعكاس صندوقان على الأقل.',
+                      'Invalid setting or unverified history. Reversal needs at least two boxes.'),
               key: const Key('preview34-point-figure-invalid'),
               style: TextStyle(color: palette.muted, fontSize: 12)),
         if (model != null && model.tape.events.isEmpty)

@@ -133,7 +133,7 @@ VISUAL_CONSTANTS={f"{kind}.{name}":f"{kind}.{name}" for kind,names in (
  ("display","all none pane price_scale status_line data_window")) for name in names.split()}
 
 NATIVE = {"indicator": (1, len(INDICATOR_OPTIONS)), "strategy": (1,len(STRATEGY_OPTIONS)), "plot": (1, 10), "log.info": (1, 1),
-          "timestamp": (1, 1), "ticker.standard":(1,1), "ticker.heikinashi":(1,1), "max_bars_back":(2,2), "math.floor": (1,1), "math.sum": (2,2), "math.ceil": (1,1), "time": (0,3), "time_close": (0,3), "alert": (1, 2), "alertcondition": (1, 3), "na": (1, 1), "fixnan": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
+          "timestamp": (1, 7), "ticker.standard":(1,1), "ticker.heikinashi":(1,1), "max_bars_back":(2,2), "math.floor": (1,1), "math.sum": (2,2), "math.ceil": (1,1), "time": (0,3), "time_close": (0,3), "alert": (1, 2), "alertcondition": (1, 3), "na": (1, 1), "fixnan": (1, 1), "nz": (1, 2), "bool": (1, 1), "int": (1, 1), "float": (1, 1), "math.abs": (1, 1),
           "math.min": (2, 64), "math.max": (2, 64), "math.sign": (1, 1), "math.round_to_mintick": (1,1), "math.todegrees": (1,1), "math.toradians": (1,1), **{name: (arity, arity) for name, (_, arity) in SCALAR_FLOAT_MATH.items()}}
 VOLUME_SERIES = frozenset({"ta.obv", "ta.pvt"})
 BUILTINS = {"open", "high", "low", "close", "volume", "time", "time_close", "bar_index",
@@ -705,6 +705,10 @@ def compile_pine(source):
         return (expr.tag == "call" and expr.value in SCALAR_FLOAT_MATH
                 and "math" not in qualified and "math" not in may_shadow)
 
+    def timestamp_date_constructor(expr):
+        return (expr.tag == "call" and expr.value == "timestamp" and len(expr.args) == 1
+                and (expr.args[0].tag != "kw" or expr.args[0].value == "dateString"))
+
     def strength(expr):
         if expr.tag in {"lit","number"}:
             return 0
@@ -717,8 +721,15 @@ def compile_pine(source):
             return 3 if field is not None else 1
         if expr.tag=="call" and expr.value.startswith("input.") and expr.value in OPTIONAL_CALLS:
             return 1
+        if expr.tag=="call" and expr.value=="str.format_time":
+            return 3
+        if expr.tag=="call" and expr.value=="timestamp":
+            grade=max((strength(x) for x in expr.args),default=0)
+            if timestamp_date_constructor(expr):
+                return grade
+            return max(2,grade)
         if (expr.tag in {"binary","unary","choice","tuple","kw"} or pure_scalar_math(expr)
-                or expr.tag == "call" and (expr.value.startswith(("color.","str.")) or expr.value == "timestamp")):
+                or expr.tag == "call" and expr.value.startswith(("color.","str."))):
             return max((strength(x) for x in expr.args),default=0)
         return 3
     def supported_type(dtype, allow_array=True):
@@ -792,7 +803,7 @@ def compile_pine(source):
         return (expr.tag in {"lit", "number"}
                 or expr.tag == "name" and (expr.value in MATH_CONSTANTS
                     or expr.value in immutable_constants and (allow_shadowed_global or expr.value not in may_shadow))
-                or expr.tag in {"binary", "unary", "choice"}
+                or (expr.tag in {"binary", "unary", "choice", "kw"} or timestamp_date_constructor(expr))
                 and all(_constant_in_scope(a, allow_shadowed_global) for a in expr.args))
 
     def non_dynamic_strength(expr):
@@ -984,7 +995,7 @@ def compile_pine(source):
                 raise expr.token.error(f"unsupported function: {expr.value}")
             if bounds is not None and not bounds[0] <= len(expr.args) <= bounds[1]:
                 raise expr.token.error(f"unsupported arity for {expr.value}")
-            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | {"alert","alertcondition","time","time_close"} and expr.value not in TA_NAMED_SIGNATURES and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
+            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | {"alert","alertcondition","time","time_close","timestamp"} and expr.value not in TA_NAMED_SIGNATURES and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
                 raise expr.token.error(f"named arguments unsupported for {expr.value}")
             if not root and expr.value in {"indicator","strategy", "plot","plotshape","plotchar","fill"}:
                 raise expr.token.error(f"{expr.value} must be a top-level statement")
@@ -1020,7 +1031,8 @@ def compile_pine(source):
         return (expr.tag in {"lit", "number"}
                 or expr.tag == "name" and (expr.value in constants or expr.value in COLOR_CONSTANTS
                                            or expr.value in MATH_CONSTANTS)
-                or (pure_scalar_math(expr) or expr.tag == "call" and expr.value in {"color.new","color.rgb"})
+                or (pure_scalar_math(expr) or timestamp_date_constructor(expr)
+                    or expr.tag == "call" and expr.value in {"color.new","color.rgb"})
                 and all(map(constant,expr.args))
                 or expr.tag in {"tuple","kw"} and all(map(constant,expr.args))
                 or expr.tag in {"unary", "binary", "choice"} and all(map(constant, expr.args)))

@@ -14,6 +14,57 @@ PineChartCandle row(int n, double price, {bool confirmed = true}) =>
     );
 
 void main() {
+  test('ATR-seeded P&F grid uses only original closed calibration rows', () {
+    PineChartCandle raw(int n, double high, double low, double close,
+        {bool confirmed = true}) {
+      final time = row(n, close);
+      return PineChartCandle(
+          TradeCandle(close, high, low, close, sourceVolume: 1),
+          time.openUtcMs,
+          time.closeUtcMs,
+          confirmed: confirmed);
+    }
+
+    final rows = [
+      raw(0, 102, 98, 100),
+      raw(1, 103, 99, 101),
+      raw(2, 190, 105, 108),
+      raw(3, 110, 100, 105),
+      raw(4, 107, 96, 97),
+      raw(8, 202, 199, 200),
+      raw(9, 210, 200, 208),
+    ];
+    final chart = PineClosePointFigure.fromCalibratedAtr(rows, rows.length,
+        length: 2, reversalBoxes: 2);
+    expect(chart.calibrationBars, 2);
+    expect(chart.priceForBox(1), 4);
+    expect(
+        chart.tape.events
+            .map((e) => (e.sourceOrdinal, e.segment, e.firstBox, e.lastBox)),
+        [(2, 0, 26, 27), (4, 0, 26, 25), (6, 1, 51, 52)]);
+    for (var count = 2; count <= rows.length; count++) {
+      final prefix = PineClosePointFigure.fromCalibratedAtr(rows, count,
+          length: 2, reversalBoxes: 2);
+      expect(prefix.boxUnits, chart.boxUnits);
+      expect(prefix.tape.events,
+          chart.tape.events.where((event) => event.sourceOrdinal < count));
+    }
+    expect(
+        () => PineClosePointFigure.fromCalibratedAtr(rows, 1,
+            length: 2, reversalBoxes: 2),
+        throwsFormatException);
+    expect(
+        () => PineClosePointFigure.fromCalibratedAtr(
+            [rows.first, raw(3, 103, 99, 101)], 2,
+            length: 2, reversalBoxes: 2),
+        throwsFormatException);
+    expect(
+        () => PineClosePointFigure.fromCalibratedAtr(
+            [rows.first, raw(1, 103, 99, 101, confirmed: false)], 2,
+            length: 2, reversalBoxes: 2),
+        throwsFormatException);
+  });
+
   test('exact warm-up, directional grid, reversal equality and gap reseeding',
       () {
     final source = [

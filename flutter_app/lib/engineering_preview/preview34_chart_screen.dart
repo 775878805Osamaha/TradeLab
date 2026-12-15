@@ -41,6 +41,7 @@ import 'preview_strategy_intake.dart';
 import 'preview34_private_strategy_panel.dart';
 import 'preview34_ui.dart';
 import 'preview34_line_break_panel.dart';
+import 'preview34_kagi_preferences.dart';
 import 'preview34_symbol_picker.dart';
 import 'preview34_symbol_details.dart';
 import 'preview34_market_compare.dart';
@@ -265,6 +266,9 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && widget.active) unawaited(_selectSymbol(requested));
     });
+    // A programmatic Markets selection may arrive while this chart is idle.
+    // A post-frame callback alone does not request its own frame.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   PineWorkspaceSnapshot? get _activeWorkspace {
@@ -297,6 +301,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     _compareRetirement = null;
     if (comparison != null && !comparison.isCompleted) comparison.complete();
     _retireRangeRequest();
+    _historicalEventView = null;
     _deepReplay = null;
     _calculation++;
     _calculating = false;
@@ -1914,19 +1919,64 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         }));
   }
 
+  final _kagiPresets = Preview34KagiPresets();
+  ({
+    Preview34HistoricalEventKind kind,
+    int generation,
+    String source,
+    String interval,
+    List<PineChartCandle> candles,
+  })? _historicalEventView;
+
   Future<void> _showHistoricalEvents({
     Preview34HistoricalEventKind kind = Preview34HistoricalEventKind.lineBreak,
   }) async {
     if (!_lineBreakAvailable) return;
     final fixture = _fixture!;
-    await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (route) => Preview34HistoricalEventRoute(
-        symbol: fixture.symbol,
-        interval: fixture.timeframe,
-        source: fixture.candles,
+    // The event lens is an explained read-only view of the current closed
+    // source snapshot. Its synthetic indices never enter source-time sessions.
+    setState(() {
+      _historicalEventView = (
         kind: kind,
-      ),
-    ));
+        generation: _context,
+        source: fixture.symbol,
+        interval: _interval,
+        candles: List<PineChartCandle>.unmodifiable(fixture.candles),
+      );
+    });
+  }
+
+  void _closeHistoricalEvent() {
+    if (_historicalEventView != null) {
+      setState(() => _historicalEventView = null);
+    }
+  }
+
+  Widget? _buildHistoricalEvent() {
+    final view = _historicalEventView;
+    if (view == null || !_lineBreakAvailable || !_current(view.generation) ||
+        view.source != _fixture?.symbol || view.interval != _interval) {
+      return null;
+    }
+    final kagi = view.kind == Preview34HistoricalEventKind.kagi;
+    final scope = (symbol: view.source, interval: view.interval);
+    final preset = kagi ? _kagiPresets.forScope(scope) : preview34DefaultKagiPreset;
+    return Preview34HistoricalEventRoute(
+      key: ValueKey((view.kind, view.generation, scope)),
+      symbol: view.source,
+      interval: view.interval,
+      source: view.candles,
+      kind: view.kind,
+      kagiPreset: preset,
+      inlineExit: _closeHistoricalEvent,
+      onKagiPresetCommitted: !kagi ? null : (value) {
+        if (mounted && widget.active && _current(view.generation) &&
+            _historicalEventView == view && _fixture?.symbol == scope.symbol &&
+            _interval == scope.interval) {
+          _kagiPresets.commit(scope, value);
+        }
+      },
+    );
   }
 
   Future<void> _showSymbolDetails() async {
@@ -2848,7 +2898,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       );
     }
     final lane = _replay;
-    return ColoredBox(
+    final event = _buildHistoricalEvent();
+    final rawChart = ColoredBox(
       color: Theme.of(context).colorScheme.surface,
       child: Column(
         children: [
@@ -2952,6 +3003,27 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
             PinePreviewDiagnosticsPanel(
               onRecording: _metrics.setRecording,
               operationReport: _metrics.snapshot,
+            ),
+        ],
+      ),
+    );
+    return PopScope<void>(
+      canPop: event == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && event != null) _closeHistoricalEvent();
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(
+            offstage: event != null,
+            child: TickerMode(enabled: event == null, child: rawChart),
+          ),
+          if (event != null)
+            ColoredBox(
+              key: const Key('preview34-inline-historical-event'),
+              color: Theme.of(context).colorScheme.surface,
+              child: event,
             ),
         ],
       ),

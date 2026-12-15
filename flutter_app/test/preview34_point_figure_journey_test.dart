@@ -279,7 +279,8 @@ void main() {
     expect(t.widget<Text>(p('source-time')).data, pin);
     expect(t.widget<Text>(p('market')).data, raw);
     expect(t.widget<Text>(p('level')).data, syntheticBox);
-    expect(find.descendant(of: p('zoom-out'), matching: find.text('-')), findsOneWidget);
+    expect(find.descendant(of: p('zoom-out'), matching: find.text('-')),
+        findsOneWidget);
     await t.tap(p('zoom-out'));
     await t.pumpAndSettle();
     expect(board().cell as double, lessThan(after.cell as double));
@@ -371,6 +372,31 @@ void main() {
                 find.byKey(const Key('preview34-point-figure-source-time')))
             .data,
         time);
+    Finder p(String suffix) =>
+        find.byKey(Key('preview34-point-figure-$suffix'));
+    final applied = p('applied-grid');
+    expect(t.widget<Text>(applied).data, 'Applied grid: Traditional · 100');
+    await t.ensureVisible(p('atr'));
+    await t.tap(p('atr'));
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(applied).data, 'Applied grid: Traditional · 100');
+    await t.enterText(p('atr-length'), '1');
+    await t.tap(p('apply'));
+    await t.pumpAndSettle();
+    expect(p('invalid'), findsOneWidget);
+    expect(t.widget<Text>(applied).data, 'Applied grid: Traditional · 100');
+    expect(t.widget<Text>(p('source-time')).data, time);
+    await t.enterText(p('atr-length'), '١٤');
+    await t.tap(p('apply'));
+    await t.pumpAndSettle();
+    expect(p('invalid'), findsNothing);
+    expect(t.widget<Text>(applied).data, 'Applied grid: ATR 14 · 598.64357143');
+    final atrStamp = DateTime.parse(t.widget<Text>(p('source-time')).data!)
+        .millisecondsSinceEpoch;
+    expect(atrStamp, greaterThan(source[13].closeUtcMs));
+    final exact = source.singleWhere((bar) => bar.closeUtcMs == atrStamp);
+    expect(t.widget<Text>(p('market')).data,
+        'Original market close: ${exact.candle.close}');
     if (evidence != null) {
       final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
       final bytes = await t.runAsync(() async {

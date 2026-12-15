@@ -108,7 +108,10 @@ final class PineChartDrawing {
 }
 
 typedef PineChartPlot = ({
+  // Preserve the receipt's execution/source index. Only the x coordinate
+  // and display index move; consumers of receipts must not reuse the latter.
   int barIndex,
+  int displayBarIndex,
   String title,
   int ordinal,
   double x,
@@ -374,6 +377,8 @@ final class PineChartFrame {
       drawings.add(PineChartDrawing(id, kind, a, b, c, d, v));
     }
     final plots = <PineChartPlot>[];
+    final offsets = <(String, int), int>{};
+    final varyingOffsets = <(String, int)>{};
     final fills = <PineChartFill>[];
     final equity = <PineChartEquity>[];
     var priorConfirmed = true;
@@ -399,7 +404,7 @@ final class PineChartFrame {
       if (!isConfirmed && n + 1 < events.length) continue;
       final occurrences = <String, int>{};
       final pairs = (tick['plots'] as List<Object?>).cast<List<Object?>>();
-      final colors = _plotColors(pairs, tick['visuals']);
+      final styles = _plotStyles(pairs, tick['visuals']);
       for (var position = 0; position < pairs.length; position++) {
         final pair = pairs[position];
         final title = pair[0] as String;
@@ -408,14 +413,27 @@ final class PineChartFrame {
           (n) => n + 1,
           ifAbsent: () => 0,
         );
+        final style = styles[position];
+        final offset = style.offset;
+        if (offset == null) continue;
+        final key = (title, ordinal);
+        if (offsets.putIfAbsent(key, () => offset) != offset) {
+          varyingOffsets.add(key);
+          continue;
+        }
+        final target = i + offset;
+        // Plot offsets may use already-revealed slots only. Unlike Pine
+        // drawing coordinates, they never reserve a future candle here.
+        if (target < 0 || target > lastBar) continue;
         plots.add((
           barIndex: i,
+          displayBarIndex: target,
           title: title,
           ordinal: ordinal,
-          x: x(i),
+          x: x(target),
           y: priceY(pair[1]),
           confirmed: isConfirmed,
-          argb: colors[position],
+          argb: style.argb,
         ));
       }
       final strategy = event['strategy'] as Map<String, Object?>?;
@@ -452,18 +470,30 @@ final class PineChartFrame {
         hasFinal != candles[lastBar].confirmed) {
       throw const FormatException('Pine events do not reach the chart edge');
     }
+    if (varyingOffsets.isNotEmpty) {
+      // Pine plot() requires a simple offset. A changing receipt is outside
+      // this projection contract; do not overwrite a valid earlier point at
+      // the same destination or connect different source occurrences.
+      plots.removeWhere((p) => varyingOffsets.contains((p.title, p.ordinal)));
+    }
     return PineChartFrame._(drawings, plots, fills, trace, unmapped, equity);
   }
 }
 
 const pinePreviewDefaultPlotArgb = 0xff00897b;
 
-/// Existing Pine tick wire separates ordered value pairs from a sparse stream
-/// of plots with style arguments. Resolve only positions that are forced by
-/// both the earliest and latest order-preserving alignment. An indistinguish-
-/// able styled/unstyled duplicate must not inherit the other plot's color.
-List<int?> _plotColors(List<List<Object?>> pairs, Object? rawVisuals) {
-  final result = List<int?>.filled(pairs.length, pinePreviewDefaultPlotArgb);
+/// This renderer supports a bounded subset, not future projection parity.
+const pinePreviewMaximumPlotOffset = 500;
+
+typedef _PlotStyle = ({int? argb, int? offset});
+
+/// The receipt has ordered value pairs and sparse style rows, with no
+/// occurrence IDs. Earliest/latest monotone alignments establish which row
+/// can safely own color and offset. Known nonzero/malformed offsets cannot
+/// silently fall back to an unshifted value on indistinguishable duplicates.
+List<_PlotStyle> _plotStyles(List<List<Object?>> pairs, Object? rawVisuals) {
+  const base = (argb: pinePreviewDefaultPlotArgb, offset: 0);
+  final result = List<_PlotStyle>.filled(pairs.length, base);
   if (rawVisuals is! List<Object?> || rawVisuals.isEmpty) return result;
   final styled = <Map<String, Object?>>[];
   for (final row in rawVisuals) {
@@ -481,11 +511,31 @@ List<int?> _plotColors(List<List<Object?>> pairs, Object? rawVisuals) {
         fields[field.first as String] = field.last;
       }
     }
-    if (!fields.containsKey('series')) return result;
     styled.add(fields);
   }
+  Object? title(Map<String, Object?> fields) => fields['title'] ?? 'Plot';
+  bool effectiveOffset(Map<String, Object?> fields) =>
+      fields.containsKey('offset') &&
+      (fields['offset'] is! int || fields['offset'] != 0);
+
+  List<_PlotStyle> unresolved() {
+    // Malformed style placement cannot be guessed by numeric equality. Hide
+    // only potentially affected series; untouched legacy plots remain valid.
+    final unsafe = {
+      for (final row in styled)
+        if (effectiveOffset(row)) title(row),
+    };
+    for (var i = 0; i < pairs.length; i++) {
+      if (unsafe.contains(pairs[i][0])) {
+        result[i] = (argb: pinePreviewDefaultPlotArgb, offset: null);
+      }
+    }
+    return result;
+  }
+
   bool matches(int pair, int visual) =>
-      pairs[pair][0] == (styled[visual]['title'] ?? 'Plot') &&
+      styled[visual].containsKey('series') &&
+      pairs[pair][0] == title(styled[visual]) &&
       pairs[pair][1] == styled[visual]['series'];
   final first = <int>[];
   var position = 0;
@@ -493,25 +543,68 @@ List<int?> _plotColors(List<List<Object?>> pairs, Object? rawVisuals) {
     while (position < pairs.length && !matches(position, j)) {
       position++;
     }
-    if (position == pairs.length) return result;
+    if (position == pairs.length) return unresolved();
     first.add(position++);
   }
+  final last = List<int>.filled(styled.length, 0);
   position = pairs.length - 1;
   for (var j = styled.length - 1; j >= 0; j--) {
     while (position >= 0 && !matches(position, j)) {
       position--;
     }
-    if (position < 0) return result;
+    if (position < 0) return unresolved();
+    last[j] = position--;
+  }
+
+  // Union ambiguity windows per title/value. One pass through occurrences
+  // handles even many equal-valued duplicates without a quadratic search.
+  final unsafe = <(Object?, Object?), List<(int, int)>>{};
+  for (var j = 0; j < styled.length; j++) {
     final visual = styled[j];
-    if (position == first[j] && visual.containsKey('color')) {
-      final source = visual['color'];
-      // Explicit na suppresses a segment. Missing or invalid metadata does
-      // not silently suppress an otherwise valid legacy plot.
-      result[position] = source == null
-          ? null
-          : pinePreviewArgb(source) ?? pinePreviewDefaultPlotArgb;
+    if (first[j] != last[j]) {
+      if (!effectiveOffset(visual)) continue;
+      final key = (title(visual), visual['series']);
+      final intervals = unsafe.putIfAbsent(key, () => []);
+      if (intervals.isNotEmpty && first[j] <= intervals.last.$2 + 1) {
+        intervals[intervals.length - 1] = (intervals.last.$1, last[j]);
+      } else {
+        intervals.add((first[j], last[j]));
+      }
+      continue;
     }
-    position--;
+
+    final source = visual['color'];
+    // Explicit na suppresses a segment. Missing color keeps legacy styling.
+    final color = visual.containsKey('color') && source == null
+        ? null
+        : pinePreviewArgb(source) ?? pinePreviewDefaultPlotArgb;
+    final offset = visual.containsKey('offset') ? visual['offset'] : 0;
+    result[first[j]] = (
+      argb: color,
+      offset:
+          offset is int &&
+              offset >= -pinePreviewMaximumPlotOffset &&
+              offset <= pinePreviewMaximumPlotOffset
+          ? offset
+          : null,
+    );
+  }
+
+  if (unsafe.isNotEmpty) {
+    final cursors = <(Object?, Object?), int>{};
+    for (var i = 0; i < pairs.length; i++) {
+      final key = (pairs[i][0], pairs[i][1]);
+      final intervals = unsafe[key];
+      if (intervals == null) continue;
+      var j = cursors[key] ?? 0;
+      while (j < intervals.length && i > intervals[j].$2) {
+        j++;
+      }
+      cursors[key] = j;
+      if (j < intervals.length && i >= intervals[j].$1) {
+        result[i] = (argb: result[i].argb, offset: null);
+      }
+    }
   }
   return result;
 }

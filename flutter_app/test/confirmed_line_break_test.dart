@@ -19,6 +19,15 @@ PineChartCandle row(int n, double price, {bool confirmed = true}) =>
         1700000100000 + n * 60000, 1700000100000 + (n + 1) * 60000,
         confirmed: confirmed);
 
+class _PageWitness extends NavigatorObserver {
+  int pagePushes = 0;
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (route is PageRoute<dynamic>) pagePushes++;
+  }
+}
+
 void main() {
   test('optimized extrema match scanning oracle across 1200 source closes', () {
     for (final n in [1, 3, 5, 31]) {
@@ -96,6 +105,7 @@ void main() {
     }
     const root = Key('line-break-evidence-root');
     final symbols = ValueNotifier<TradeSymbol?>(null);
+    final pageWitness = _PageWitness();
     addTearDown(symbols.dispose);
     final data = [
       for (final (i, v)
@@ -105,6 +115,7 @@ void main() {
     await t.pumpWidget(RepaintBoundary(
         key: root,
         child: MaterialApp(
+            navigatorObservers: [pageWitness],
             debugShowCheckedModeBanner: false,
             theme: ThemeData(
                 fontFamily: evidence == null ? null : 'LineBreakEvidence'),
@@ -134,6 +145,12 @@ void main() {
     await t.tap(open);
     await t.pumpAndSettle();
     expect(candleArea, findsNothing);
+    expect(pageWitness.pagePushes, 1,
+        reason: 'the event mode must stay inside the same Advanced Chart page');
+    expect(find.byKey(const Key('preview34-inline-historical-event')),
+        findsOneWidget);
+    expect(t.element(find.byKey(const Key('preview34-canvas-area'),
+        skipOffstage: false)), same(candleElement));
     expect(find.byKey(const Key('preview34-line-break-mode')), findsOneWidget);
     expect(
         find.text(
@@ -169,10 +186,27 @@ void main() {
       });
       File(evidence).writeAsBytesSync(bytes!);
     }
-    await t.tap(find.byKey(const Key('preview34-line-break-exit')));
+    await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(plot, findsNothing);
     expect(t.element(candleArea), same(candleElement));
+
+    await t.tap(find.byKey(const Key('preview34-chart-more')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(type);
+    await t.tap(type);
+    await t.pumpAndSettle();
+    await t.ensureVisible(open);
+    await t.tap(open);
+    await t.pumpAndSettle();
+    expect(plot, findsOneWidget);
+    symbols.value = tradeSymbols.firstWhere((s) => s.code == 'ETHUSDT');
+    await t.pumpAndSettle();
+    expect(plot, findsNothing);
+    expect(find.byKey(const Key('preview34-inline-historical-event')),
+        findsNothing, reason: 'changing symbols retires the old source snapshot');
+    expect(candleArea, findsOneWidget);
+    expect(pageWitness.pagePushes, 1);
     expect(t.takeException(), isNull);
   });
   testWidgets(

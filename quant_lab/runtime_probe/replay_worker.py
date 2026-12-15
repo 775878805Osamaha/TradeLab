@@ -108,15 +108,16 @@ class ReplayProtocol:
                     result = self._history_provider.seek_strategy(
                         request, checkpoint_store=self._checkpoint_store, cancelled=cancelled,
                         validate_response=validate_history_response)
+                    validate_history_response(result)
                 else:
-                    kwargs = {"cancelled": cancelled}
+                    kwargs = {"cancelled": cancelled,
+                              "validate_response": validate_history_response}
                     if cmd == "deep_backtest_run" and progress is not None:
                         kwargs["processed"] = lambda count: progress({
                             "version": 1, "event": "backtest_progress",
                             "generation": self.generation, "processed": count,
                         })
                     result = self._history_provider.execute(cmd, request, **kwargs)
-                validate_history_response(result)
                 return envelope | result
             projected = None
             stored_bytes = None

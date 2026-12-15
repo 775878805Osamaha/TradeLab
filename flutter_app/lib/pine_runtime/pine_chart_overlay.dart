@@ -62,7 +62,7 @@ final class _PineChartPainter extends CustomPainter {
     // Superseded unconfirmed updates must not be drawn on the same bar.
     final latest = <(int, String, int), PineChartPlot>{
       for (final plot in frame.plots)
-        (plot.barIndex, plot.title, plot.ordinal): plot,
+        (plot.displayBarIndex, plot.title, plot.ordinal): plot,
     };
     for (final point in latest.values) {
       final key = (point.title, point.ordinal);
@@ -70,7 +70,7 @@ final class _PineChartPainter extends CustomPainter {
       final y0 = prior?.y;
       final y1 = point.y;
       if (prior != null &&
-          prior.barIndex + 1 == point.barIndex &&
+          prior.displayBarIndex + 1 == point.displayBarIndex &&
           y0 != null &&
           y1 != null) {
         _stroke(
