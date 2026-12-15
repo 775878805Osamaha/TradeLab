@@ -4,6 +4,28 @@ import '../data/tradelab_data.dart';
 import 'preview34_market_table.dart';
 import 'preview34_ui.dart';
 
+bool preview34CanInspectPublicQuote(TradeSymbol symbol) =>
+    symbol.source == TradeSource.binance &&
+    const {'BTCUSDT', 'ETHUSDT'}.contains(symbol.code);
+
+Future<void> showPreview34PublicQuoteDetails(
+  BuildContext context, {
+  required TradeSymbol symbol,
+  required Map<String, PreviewMarketStat> quotes,
+  required int sampledAt,
+}) async {
+  if (!preview34CanInspectPublicQuote(symbol)) return;
+  FocusManager.instance.primaryFocus?.unfocus();
+  final row = previewMarketSnapshot(
+    [symbol], quotes, sampledAt, sort: PreviewMarketSort.listed, descending: false,
+  ).single;
+  await showPreviewPanel<void>(
+    context, previewLabel(context, 'تفاصيل السوق', 'Quote details'),
+    Preview34QuoteDetails(symbol: row.symbol, admitted: row.stat),
+    fitContent: true,
+  );
+}
+
 /// Frozen, already-admitted Binance Spot ticker snapshot. There is no refresh,
 /// trading quote, chart opening, storage, or owner/account action here.
 class Preview34QuoteDetails extends StatelessWidget {
@@ -19,8 +41,7 @@ class Preview34QuoteDetails extends StatelessWidget {
     String l(String ar, String en) => previewLabel(context, ar, en);
     final p = PreviewPalette.of(context);
     final candidate = admitted;
-    final stat = symbol.source == TradeSource.binance &&
-        const {'BTCUSDT', 'ETHUSDT'}.contains(symbol.code) &&
+    final stat = preview34CanInspectPublicQuote(symbol) &&
         candidate != null && candidate.symbol == symbol.code &&
         candidate.closeTime > 0 && candidate.closeTime <= 253402300799999
         ? candidate : null;

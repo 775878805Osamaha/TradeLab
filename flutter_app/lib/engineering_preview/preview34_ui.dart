@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 
 import 'preview34_glyph.dart';
 
@@ -182,17 +183,24 @@ class PreviewTapRegion extends StatefulWidget {
     this.value,
     this.selected,
     this.onTap,
+    this.onLongPress,
+    this.longPressLabel,
     required this.child,
   });
 
   final String label;
   final String? value;
   final bool? selected;
-  final VoidCallback? onTap;
+  final VoidCallback? onTap, onLongPress;
+  final String? longPressLabel;
   final Widget child;
 
   @override
   State<PreviewTapRegion> createState() => _PreviewTapRegionState();
+}
+
+class _PreviewRowSecondaryIntent extends Intent {
+  const _PreviewRowSecondaryIntent();
 }
 
 class _PreviewTapRegionState extends State<PreviewTapRegion> {
@@ -203,6 +211,8 @@ class _PreviewTapRegionState extends State<PreviewTapRegion> {
   Widget build(BuildContext context) {
     final p = PreviewPalette.of(context);
     final enabled = widget.onTap != null;
+    final secondary = widget.onLongPress;
+    final secondaryLabel = widget.longPressLabel;
     return Semantics(
       button: true,
       enabled: enabled,
@@ -210,15 +220,26 @@ class _PreviewTapRegionState extends State<PreviewTapRegion> {
       value: widget.value,
       selected: widget.selected,
       onTap: widget.onTap,
+      onLongPress: secondary,
+      customSemanticsActions: secondary == null || secondaryLabel == null
+          ? null
+          : {CustomSemanticsAction(label: secondaryLabel): secondary},
       child: ExcludeSemantics(
         child: FocusableActionDetector(
           enabled: enabled,
           onShowFocusHighlight: (focus) => setState(() => _focused = focus),
-          shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+          shortcuts: {
+            const SingleActivator(LogicalKeyboardKey.enter): const ActivateIntent(),
+            const SingleActivator(LogicalKeyboardKey.space): const ActivateIntent(),
+            if (secondary != null)
+              const SingleActivator(LogicalKeyboardKey.enter, shift: true):
+                const _PreviewRowSecondaryIntent(),
           },
           actions: {
+            if (secondary != null)
+              _PreviewRowSecondaryIntent: CallbackAction<_PreviewRowSecondaryIntent>(
+                onInvoke: (_) { secondary(); return null; },
+              ),
             ActivateIntent: CallbackAction<ActivateIntent>(
               onInvoke: (_) {
                 widget.onTap?.call();
@@ -232,6 +253,10 @@ class _PreviewTapRegionState extends State<PreviewTapRegion> {
             onTapUp: enabled ? (_) => setState(() => _down = false) : null,
             onTapCancel: enabled ? () => setState(() => _down = false) : null,
             onTap: widget.onTap,
+            onLongPress: secondary == null ? null : () {
+              if (_down) setState(() => _down = false);
+              secondary();
+            },
             child: Container(
               decoration: BoxDecoration(
                 color: enabled && _down ? p.layer : null,

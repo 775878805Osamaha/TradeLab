@@ -16,6 +16,7 @@ import 'preview34_ui.dart';
 import 'preview34_settings.dart';
 import 'preview34_session.dart' show NativePreview34PineSession;
 import 'preview34_market_table.dart';
+import 'preview34_market_quote_details.dart';
 import 'preview34_markets_browse.dart';
 import 'preview34_quant_workspace.dart';
 import 'preview34_watchlist_collections.dart';
@@ -249,12 +250,14 @@ class Preview34Markets extends StatefulWidget {
     required this.refreshing,
     required this.onRefresh,
     required this.onSelected,
+    this.clock = DateTime.now,
   });
   final WatchlistController watch;
   final Map<String, PreviewMarketStat> quotes;
   final bool refreshing;
   final VoidCallback onRefresh;
   final ValueChanged<TradeSymbol> onSelected;
+  final DateTime Function() clock;
   @override
   State<Preview34Markets> createState() => _Preview34MarketsState();
 }
@@ -418,6 +421,8 @@ class _Preview34MarketsState extends State<Preview34Markets> {
   Widget _searchStatus(BuildContext context, int count) {
     final p = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
+    final compact = MediaQuery.sizeOf(context).width < 300 ||
+        MediaQuery.textScalerOf(context).scale(13) > 16;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: p.line.withAlpha(48),
@@ -443,17 +448,20 @@ class _Preview34MarketsState extends State<Preview34Markets> {
             ),
           ),
           if (_hasScopeFilter)
-            PreviewAction(
-              key: const Key('preview34-market-expand-scope'),
-              label: _broadenedSearch
-                  ? l('العودة للفلاتر الحالية', 'Return to current filters')
-                  : l('البحث في كل الرموز', 'Search all symbols'),
-              visibleLabel: _broadenedSearch
-                  ? l('الفلاتر الحالية', 'Current filters')
-                  : l('كل الرموز', 'All symbols'),
-              showLabel: true,
-              labelLines: 2,
-              onPressed: () => _toggleSearchScope(),
+            Flexible(
+              child: PreviewAction(
+                key: const Key('preview34-market-expand-scope'),
+                label: _broadenedSearch
+                    ? l('العودة للفلاتر الحالية', 'Return to current filters')
+                    : l('البحث في كل الرموز', 'Search all symbols'),
+                visibleLabel: _broadenedSearch
+                    ? (compact ? l('النطاق', 'Scope') : l('الفلاتر الحالية', 'Current filters'))
+                    : (compact ? l('الكل', 'All') : l('كل الرموز', 'All symbols')),
+                horizontalPadding: compact ? 4 : 10,
+                showLabel: true,
+                labelLines: 2,
+                onPressed: () => _toggleSearchScope(),
+              ),
             ),
         ]),
       ),
@@ -555,6 +563,51 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     _jumpRows(0);
   }
 
+  Iterable<TradeSymbol> _inspectableRows() {
+    final query = _query.trim();
+    final matches = query.isEmpty
+        ? null
+        : previewFindSymbols(query, category: _effectiveCategory)
+            .map((s) => (s.source, s.code)).toSet();
+    return widget.watch.visible(
+      favoritesOnly: _effectiveOnly, category: _effectiveCategory,
+    ).where((s) => preview34CanInspectPublicQuote(s) &&
+        (matches == null || matches.contains((s.source, s.code))));
+  }
+
+  Future<void> _inspectQuote(TradeSymbol chosen) async {
+    if (!mounted || !_inspectableRows().any(
+      (s) => s.source == chosen.source && s.code == chosen.code,
+    )) return;
+    await showPreview34PublicQuoteDetails(
+      context, symbol: chosen, quotes: widget.quotes,
+      sampledAt: widget.clock().millisecondsSinceEpoch,
+    );
+  }
+
+  Future<void> _chooseQuote() async {
+    if (!mounted) return;
+    final rows = _inspectableRows().toList();
+    if (rows.isEmpty) return;
+    final chosen = await showPreviewPanel<TradeSymbol>(
+      context,
+      previewLabel(context, 'اختر رمزًا للتفاصيل', 'Choose a quote to inspect'),
+      Builder(builder: (panel) => Column(
+        children: [
+          for (final s in rows)
+            PreviewRow(
+              key: ValueKey('preview34-watchlist-inspect-picker-${s.code}'),
+              title: s.code, titleDirection: TextDirection.ltr,
+              subtitle: previewVenue(s),
+              onTap: () => Navigator.pop(panel, s),
+            ),
+        ],
+      )),
+      fitContent: true,
+    );
+    if (chosen != null) await _inspectQuote(chosen);
+  }
+
   Future<void> _menu({bool compact = false}) async {
     if (compact) FocusManager.instance.primaryFocus?.unfocus();
     final selection = await showPreviewPanel<VoidCallback>(
@@ -572,6 +625,16 @@ class _Preview34MarketsState extends State<Preview34Markets> {
               onTap: () => Navigator.pop<VoidCallback>(
                 panel, () => unawaited(_showLists())),
             ),
+            if (_inspectableRows().isNotEmpty)
+              PreviewRow(
+                key: const Key('preview34-watchlist-inspect-menu'),
+                title: previewLabel(panel, 'تفاصيل السوق', 'Quote details'),
+                subtitle: previewLabel(panel,
+                  'اضغط مطولًا على صف Binance أو اختر رمزًا هنا',
+                  'Hold a Binance row or choose a symbol here'),
+                onTap: () => Navigator.pop<VoidCallback>(
+                  panel, () => unawaited(_chooseQuote())),
+              ),
             if (compact) ...[
               if (_query.trim().isNotEmpty && _hasScopeFilter)
                 PreviewRow(
@@ -882,7 +945,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                 (s) => matchingSymbols?.contains((s.source, s.code)) ?? true,
                               ),
                           widget.quotes,
-                          DateTime.now().millisecondsSinceEpoch,
+                          widget.clock().millisecondsSinceEpoch,
                           sort: _sort,
                           descending: _descending,
                         );
@@ -1137,6 +1200,11 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                                             )
                                           : '$value · $changeText',
                                       onTap: () => _openSearchResult(symbol),
+                                      onLongPress: preview34CanInspectPublicQuote(symbol)
+                                          ? () => unawaited(_inspectQuote(symbol))
+                                          : null,
+                                      longPressLabel: l('تفاصيل سوق ${symbol.code}',
+                                          '${symbol.code} quote details'),
                                       child: ConstrainedBox(
                                         constraints: const BoxConstraints(
                                           minHeight: 48,

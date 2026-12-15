@@ -6,10 +6,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
+import 'package:tradelab_flutter/data/watchlist_controller.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_market_table.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_markets_browse.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_shell.dart';
@@ -491,6 +493,147 @@ void main() {
       expect(_key('preview34-quote-last'), findsNothing);
       expect(refreshes, 0);
       expect(chartOpens, 0);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  for (final locale in ['ar', 'en']) {
+    testWidgets('$locale Watchlist hold inspects exact price without changing scope or opening chart',
+        (t) async {
+      final ar = locale == 'ar';
+      FlutterSecureStorage.setMockInitialValues({});
+      final watch = WatchlistController();
+      addTearDown(watch.dispose);
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      final group = watch.createCollection(ar ? 'مراقبة فورية' : 'Spot watch')!;
+      watch.toggleFavorite('ETHUSDT');
+      final held = Platform.environment['TRADELAB_MARKETS_PUBLIC_RECEIPT'];
+      final body = held == null ? null : jsonDecode(File(held).readAsStringSync()) as Map;
+      var now = body?['atUtcMs'] as int? ?? DateTime.utc(2025, 12, 1, 12).millisecondsSinceEpoch;
+      final raw = body == null ? <String, dynamic>{
+        'symbol': 'ETHUSDT', 'closeTime': now, 'openTime': now - 86400000,
+        'lastPrice': '123.45678900', 'priceChangePercent': '-2.75',
+        'openPrice': '126.94682600', 'highPrice': '130.05000000',
+        'lowPrice': '121.45000000', 'volume': '10000.12345678',
+        'quoteVolume': '1500027.69382910', 'count': 532,
+      } : (body['quotes']['ETHUSDT']['response'] as Map).cast<String, dynamic>();
+      final admitted = PreviewMarketStat.decode('ETHUSDT', raw, now);
+      t.view.physicalSize = const Size(240, 710);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      var refreshes = 0;
+      final chart = <(TradeSource, String)>[];
+      await t.pumpWidget(RepaintBoundary(
+        key: _capturer,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          supportedLocales: const [Locale('ar'), Locale('en')],
+          locale: Locale(locale),
+          theme: preview34Theme(ar ? Brightness.dark : Brightness.light,
+            fontFamily: capture == null ? null : ar ? 'MarketsArabic' : 'MarketsLatin',
+            fontFamilyFallback: capture == null ? null : const ['MarketsLatin', 'MarketsArabic']),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.25)),
+            child: child!,
+          ),
+          home: Scaffold(body: Preview34Markets(
+            watch: watch,
+            quotes: {'ETHUSDT': admitted}, refreshing: false,
+            onRefresh: () => refreshes++,
+            onSelected: (symbol) => chart.add((symbol.source, symbol.code)),
+            clock: () => DateTime.fromMillisecondsSinceEpoch(now, isUtc: true),
+          )),
+        ),
+      ));
+      await t.pumpAndSettle();
+      final input = find.descendant(of: _key('preview34-market-search-slot'),
+        matching: find.byType(TextField));
+      await t.enterText(input, 'BINANCE:ETHUSDT');
+      FocusManager.instance.primaryFocus?.unfocus();
+      await t.pumpAndSettle();
+
+      expect(t.takeException(), isNull,
+        reason: '$locale scoped Watchlist query fits at 240dp with large text');
+      final scope = _key('preview34-market-expand-scope');
+      expect(scope.hitTestable(), findsOneWidget);
+      expect(t.getSize(scope).height, greaterThanOrEqualTo(44));
+      expect(t.getRect(scope).right, lessThanOrEqualTo(240));
+      final row = _key('preview34-market-open-ETHUSDT');
+      expect(row.hitTestable(), findsOneWidget);
+      expect(_key('preview34-market-open-BTCUSDT'), findsNothing);
+      final semantics = t.ensureSemantics();
+      try {
+        await t.pumpAndSettle();
+        final node = t.getSemantics(row).getSemanticsData();
+        expect(node.hasAction(ui.SemanticsAction.tap), isTrue);
+        expect(node.hasAction(ui.SemanticsAction.longPress), isTrue);
+        expect(node.customSemanticsActionIds?.map(
+          (id) => CustomSemanticsAction.getAction(id)?.label),
+          contains(ar ? 'تفاصيل سوق ETHUSDT' : 'ETHUSDT quote details'));
+      } finally {
+        semantics.dispose();
+      }
+      await t.longPress(row);
+      await t.pumpAndSettle();
+      expect(find.text('Binance Spot · ETHUSDT'), findsOneWidget);
+      expect(t.widget<SelectableText>(_key('preview34-quote-last')).data, raw['lastPrice']);
+      expect(chart, isEmpty);
+      expect(refreshes, 0);
+      expect(watch.activeCollectionId, group);
+      expect(watch.favorites, {'ETHUSDT'});
+      expect(t.takeException(), isNull, reason: '$locale touch detail layout fits');
+      if (capture != null) {
+        await t.runAsync(() async {
+          final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(_capturer));
+          final image = await boundary.toImage(pixelRatio: 1);
+          try {
+            final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+            File('$capture/TradeLab-WatchlistQuote-$locale-Linux.png')
+                .writeAsBytesSync(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(input).controller!.text, 'BINANCE:ETHUSDT');
+
+      // Focus the real row descendant and use its distinct secondary shortcut.
+      Focus.of(t.element(_key('market-ETHUSDT'))).requestFocus();
+      await t.pumpAndSettle();
+      await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await t.pumpAndSettle();
+      expect(_key('preview34-quote-detail'), findsOneWidget);
+      expect(chart, isEmpty);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+
+      Future<void> tap(String key) async {
+        final target = _key(key);
+        await t.ensureVisible(target);
+        await t.pumpAndSettle();
+        expect(target.hitTestable(), findsOneWidget, reason: key);
+        await t.tap(target);
+        await t.pumpAndSettle();
+      }
+      now += 120000;
+      await tap('preview34-market-sort');
+      await tap('preview34-watchlist-inspect-menu');
+      expect(_key('preview34-watchlist-inspect-picker-BTCUSDT'), findsNothing);
+      await tap('preview34-watchlist-inspect-picker-ETHUSDT');
+      expect(_key('preview34-quote-unavailable'), findsOneWidget);
+      expect(_key('preview34-quote-last'), findsNothing);
+      await t.binding.handlePopRoute();
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(input).controller!.text, 'BINANCE:ETHUSDT');
+      await tap('preview34-market-open-ETHUSDT');
+      expect(chart, [(TradeSource.binance, 'ETHUSDT')]);
+      expect(refreshes, 0);
       expect(t.takeException(), isNull);
     });
   }
