@@ -128,7 +128,7 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
           return {candles:[],nextTo:to,status:'calendar_confirmation_required',uncertainGaps:[]};
         const latest=Math.min(to,end);
         if(latest<from)return {candles:[],nextTo:null,status:'range_has_no_closed_bars',uncertainGaps:[]};
-        const p=await demoChannel.history(account,access,symbol,frame,from,latest,count,{older:true});
+        const p=await demoChannel.history(account,access,symbol,frame,from,latest,count,{older:true,signal});
         signal?.throwIfAborted();
         if(!Array.isArray(p?.candles)||p.candles.length>count||typeof p.hasMore!=='boolean')
           reject('invalid_history_page');

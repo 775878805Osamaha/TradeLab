@@ -1,6 +1,7 @@
 // Dedicated, read-only cTrader Open API JSON transport; never sends trade/order payload types.
 import WebSocket from 'ws';
 import { randomUUID } from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
 import { hash as tokenHash } from './session.mjs';
 
 const REQUEST_RESPONSE = new Map([[2100,2101],[2149,2150],[2102,2103],[2114,2115],[2116,2117],[2137,2138],[2145,2146],[2127,2128],[2129,2130],[2153,2154],[2160,2161]]);
@@ -276,21 +277,23 @@ class Channel {
       throw Error('invalid_symbol_metadata');
     return {symbolId:String(symbolId),digits:symbol.digits,pipPosition:symbol.pipPosition};
   }
-  async history(accountId,accessToken,symbolId,period,from,to,count,{older=false}={}) {
+  async history(accountId,accessToken,symbolId,period,from,to,count,{older=false,signal}={}) {
     if(!Number.isSafeInteger(from) || !Number.isSafeInteger(to) ||
         from<0 || to<from || !Number.isInteger(count) || count<1 ||
         count>(older?128:1000))throw Error('invalid_trendbar_window');
+    signal?.throwIfAborted();
     await this.account(accountId,accessToken);
+    signal?.throwIfAborted();
     if(older) {
       // Search backward in broker bars, not wall-clock slots. A weekend or
       // another unclassified absence of ticks cannot masquerade as the end
       // of history. Keep the exact upper cursor and the agreed count cap.
       const page=await this.trendbarSlice(accountId,symbolId,period,from,to,
-        count,{countBack:true});
+        count,{countBack:true,signal});
       return {...page,queryMode:'count_back'};
     }
     try {
-      const page=await this.trendbarSlice(accountId,symbolId,period,from,to,count);
+      const page=await this.trendbarSlice(accountId,symbolId,period,from,to,count,{signal});
       if(page.candles.length>0 || !page.hasMore)return page;
       // A truncated empty page has no usable paging cursor. Count back once
       // from the same upper bound to recover genuine older closed history.
@@ -304,15 +307,16 @@ class Channel {
          error?.operation!==2137)throw error;
     }
     const page=await this.trendbarSlice(accountId,symbolId,period,from,to,
-      count,{countBack:true});
+      count,{countBack:true,signal});
     // Preserve hasMore even if recovery is empty. The client must never
     // interpret an incomplete response as a verified end of history.
     return {...page,queryMode:'count_back'};
   }
 
-  async trendbarSlice(accountId,symbolId,period,from,to,count,{countBack=false}={}) {
+  async trendbarSlice(accountId,symbolId,period,from,to,count,{countBack=false,signal}={}) {
     const result=await this.queueHistory(2137,{ctidTraderAccountId:accountId,symbolId,period,
-      ...(countBack?{}:{fromTimestamp:from}),toTimestamp:to,count});
+      ...(countBack?{}:{fromTimestamp:from}),toTimestamp:to,count},signal);
+    signal?.throwIfAborted();
     // Broker account ID is required by ProtoOAGetTrendbarsRes. A response
     // belonging to another account must never be labeled as this user's
     // XAUUSD chart, even when prices and symbol names look plausible.
@@ -359,11 +363,14 @@ class Channel {
       hasMore:result.hasMore===true || overDelivered};
   }
   // Both trend bars and tick history share the broker's 5 historical calls/s limit.
-  async queueHistory(type,payload) {
+  async queueHistory(type,payload,signal) {
+    signal?.throwIfAborted();
     const socket=this.socket;
     const job=this.historyQueue.then(async()=>{
+      signal?.throwIfAborted();
       const wait=Math.max(0,this.nextHistoryAt-Date.now());
-      if(wait) await new Promise(resolve=>setTimeout(resolve,wait));
+      if(wait) await delay(wait,undefined,{signal});
+      signal?.throwIfAborted();
       // Account authorization belongs to the socket that admitted this job.
       // Never transmit a queued request on the replacement connection.
       if(!socket || this.socket!==socket || socket.readyState!==WebSocket.OPEN)

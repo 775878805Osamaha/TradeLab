@@ -115,6 +115,38 @@ class DeepReplayStoreTest(TestCase):
         with self.assertRaisesRegex(DeepReplayError, "page bounds"):
             timeline.seek(_START + _STEP, limit=2)
 
+    def test_advance_rejects_changed_overlap_and_preserves_single_row_cursor(self):
+        key = SeriesKey("binance", "BTCUSDT", _STEP)
+        bars = [Candle(_START + i * _STEP, _START + (i + 1) * _STEP,
+                       "1", "2", "1", "1", "1") for i in range(6)]
+        current_rows = bars[:2] + bars[3:]  # a genuine missing open
+        def read_page(_key, *, before_open_ms, limit, closed_at_ms):
+            available = [r for r in current_rows if r.end_ms <= closed_at_ms and
+                         (before_open_ms is None or r.open_ms < before_open_ms)]
+            visible = tuple(available[-limit:])
+            more = len(available) > limit
+            return SimpleNamespace(rows=visible, has_more=more,
+                                   next_before_open_ms=visible[0].open_ms if more else None)
+        def iter_rows(_key, *, from_open_ms, before_open_ms, closed_at_ms):
+            return (r for r in current_rows if r.open_ms >= from_open_ms and r.end_ms <= closed_at_ms)
+        timeline = DeepReplayTimeline(SimpleNamespace(read_page=read_page, iter_rows=iter_rows),
+                                      key, covered_through_ms=bars[-1].end_ms)
+        current = timeline.seek(bars[3].end_ms)
+        for limit in (1, 128):
+            with self.subTest(limit=limit):
+                current_rows[2] = bars[3]._replace(close="2")
+                with self.assertRaisesRegex(DeepReplayError, "history changed"):
+                    timeline.next(current, limit=limit)
+                current_rows[2] = bars[3]
+        current_rows.insert(2, bars[2])
+        with self.assertRaisesRegex(DeepReplayError, "history changed"):
+            timeline.next(current)
+        current_rows.pop(2)
+        advanced = timeline.next(current, limit=1)
+        self.assertEqual(advanced.rows, (bars[4],))
+        self.assertTrue(advanced.has_more_before)
+        self.assertEqual(advanced.next_before_open_ms, bars[4].open_ms)
+
     def test_resuming_closed_prefix_by_exclusive_cursor_after_reopening_sqlite(self):
         key = SeriesKey("binance", "BTCUSDT", _STEP)
         with TemporaryDirectory() as tmp:

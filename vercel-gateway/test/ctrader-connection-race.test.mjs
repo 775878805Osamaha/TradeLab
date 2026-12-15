@@ -258,3 +258,26 @@ test('history queued on an old authenticated socket never moves to another socke
     assert.equal(sockets[1].packets.filter(type=>type===2137).length,1);
   } finally {release?.();sockets.forEach(s=>s.close());}
 });
+
+test('cancelled owner history does not send a queued broker request or consume the next slot',async()=>{
+  const socket=new FakeBrokerSocket();
+  const channel=new CTraderGateway('unused','unused',{socketFactory:()=>socket}).channel(false);
+  const stop=new AbortController();
+  let release;
+  try{
+    await channel.account(12345,'test-read-only');
+    channel.historyQueue=new Promise(resolve=>{release=resolve;});
+    const req=channel.history(12345,'test-read-only',987,3,0,18000000,1,
+      {older:true,signal:stop.signal});
+    const observed=req.then(()=>null,e=>e.name);
+    await new Promise(resolve=>setImmediate(resolve));
+    stop.abort();
+    release();
+    assert.equal(await observed,'AbortError');
+    assert.equal(socket.packets.filter(type=>type===2137).length,0);
+    assert.equal(channel.nextHistoryAt,0);
+    const fresh=await channel.history(12345,'test-read-only',987,3,0,18000000,1,{older:true});
+    assert.equal(fresh.queryMode,'count_back');
+    assert.equal(socket.packets.filter(type=>type===2137).length,1);
+  }finally{release?.();socket.close();}
+});

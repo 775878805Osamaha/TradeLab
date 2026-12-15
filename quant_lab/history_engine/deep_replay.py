@@ -4,7 +4,7 @@ A UTC cutoff is a *closed-candle* boundary, not a license to mint a candle
 or recompute a Pine script on a partial window. Script-state restoration stays
 in the authenticated PineReplaySession and is intentionally not inferred here.
 """
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import islice
 from typing import Any, Callable
 
@@ -184,10 +184,23 @@ class DeepReplayTimeline:
         opened, next_close = self._bounds(candidate)
         if opened < closed or next_close > self._covered_through:
             raise DeepReplayError("Replay step failed closed-prefix validation")
-        window = self.seek(next_close, limit=limit, cancelled=cancelled)
-        # A new import must not splice a different candle into an in-flight step.
-        if not window.exact_close or window.rows[-1] != candidate:
+        # Even a one-row display needs the last revealed candle as an
+        # internal witness. Never let a reload revise or fill an already
+        # observed interval while presenting it as the same running timeline.
+        window = self.seek(next_close, limit=max(2, limit), cancelled=cancelled)
+        anchor = current.rows[-1]
+        if (not window.exact_close or len(window.rows) < 2
+                or window.rows[-1] != candidate or window.rows[-2] != anchor):
             raise DeepReplayError("history changed during Replay step")
+        common_open = max(self._bounds(current.rows[0])[0], self._bounds(window.rows[0])[0])
+        old_overlap = tuple(row for row in current.rows if self._bounds(row)[0] >= common_open)
+        new_overlap = tuple(row for row in window.rows[:-1] if self._bounds(row)[0] >= common_open)
+        if old_overlap != new_overlap:
+            raise DeepReplayError("history changed during Replay step")
+        _poll(cancelled)
+        if limit == 1:
+            return replace(window, rows=(candidate,), has_more_before=True,
+                           next_before_open_ms=opened)
         return window
 
     def _check_context(self, current: DeepReplayWindow) -> None:
