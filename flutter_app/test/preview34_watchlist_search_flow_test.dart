@@ -287,8 +287,31 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(key('preview34-market-compact-controls'));
         await tester.pumpAndSettle();
-        await tester.tap(key('preview34-market-compact-refresh'));
+        final refresh = key('preview34-market-compact-refresh');
+        final recovery = key('preview34-market-compact-search-scope');
+        expect(refresh.hitTestable(), findsOneWidget);
+        expect(recovery.hitTestable(), findsOneWidget);
+        expect(tester.getRect(refresh).center.dy, lessThan(208));
+        await tester.tap(refresh);
         await tester.pumpAndSettle();
+        expect(refreshes, 1);
+
+        // The optional quote action remains reachable by scrolling, but may
+        // never push refresh/recovery below a keyboard-sized viewport.
+        await tester.tap(key('preview34-market-compact-controls'));
+        await tester.pumpAndSettle();
+        final inspect = key('preview34-watchlist-inspect-menu');
+        await tester.ensureVisible(inspect);
+        await tester.pumpAndSettle();
+        expect(inspect.hitTestable(), findsOneWidget);
+        await tester.tap(inspect);
+        await tester.pumpAndSettle();
+        expect(key('preview34-watchlist-inspect-picker-BTCUSDT'), findsOneWidget);
+        expect(key('preview34-watchlist-inspect-picker-ETHUSDT'), findsNothing);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'BTCUSDT');
+        expect(picks, ['BTCUSDT']);
         expect(refreshes, 1);
         expect(tester.takeException(), isNull);
       });

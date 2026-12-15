@@ -618,23 +618,6 @@ class _Preview34MarketsState extends State<Preview34Markets> {
       Builder(
         builder: (panel) => Column(
           children: [
-            PreviewRow(
-              key: const Key('preview34-market-watchlists'),
-              title: previewLabel(panel, 'قوائم المراقبة', 'Watchlists'),
-              subtitle: _activeListName ?? previewLabel(panel, 'المفضلة', 'Favorites'),
-              onTap: () => Navigator.pop<VoidCallback>(
-                panel, () => unawaited(_showLists())),
-            ),
-            if (_inspectableRows().isNotEmpty)
-              PreviewRow(
-                key: const Key('preview34-watchlist-inspect-menu'),
-                title: previewLabel(panel, 'تفاصيل السوق', 'Quote details'),
-                subtitle: previewLabel(panel,
-                  'اضغط مطولًا على صف Binance أو اختر رمزًا هنا',
-                  'Hold a Binance row or choose a symbol here'),
-                onTap: () => Navigator.pop<VoidCallback>(
-                  panel, () => unawaited(_chooseQuote())),
-              ),
             if (compact) ...[
               if (_query.trim().isNotEmpty && _hasScopeFilter)
                 PreviewRow(
@@ -655,6 +638,25 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                         if (!widget.refreshing) widget.onRefresh();
                       }),
               ),
+            ],
+            PreviewRow(
+              key: const Key('preview34-market-watchlists'),
+              title: previewLabel(panel, 'قوائم المراقبة', 'Watchlists'),
+              subtitle: _activeListName ?? previewLabel(panel, 'المفضلة', 'Favorites'),
+              onTap: () => Navigator.pop<VoidCallback>(
+                panel, () => unawaited(_showLists())),
+            ),
+            if (_inspectableRows().isNotEmpty)
+              PreviewRow(
+                key: const Key('preview34-watchlist-inspect-menu'),
+                title: previewLabel(panel, 'تفاصيل السوق', 'Quote details'),
+                subtitle: previewLabel(panel,
+                  'اضغط مطولًا على صف Binance أو اختر رمزًا هنا',
+                  'Hold a Binance row or choose a symbol here'),
+                onTap: () => Navigator.pop<VoidCallback>(
+                  panel, () => unawaited(_chooseQuote())),
+              ),
+            if (compact) ...[
               PreviewMarketFilters(
                 selected: _effectiveCategory,
                 onSelect: (kind) => Navigator.pop<VoidCallback>(
