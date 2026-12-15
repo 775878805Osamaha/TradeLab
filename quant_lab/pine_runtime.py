@@ -30,7 +30,7 @@ from pine_graph import (DEFAULT_PERSISTENT_CELLS, PineObject, check_cell_budget,
 from pine_graph_index import indexed_object_graph
 from pine_object_journal import ObjectMutationJournal
 from pine_request_receipt import capture as capture_request
-from pine_feed_context import FeedIdentity, RequestContext, RequestObservation, raw_observation
+from pine_feed_context import FeedIdentity, RequestContext, RequestObservation, closed_intrabars, raw_observation
 from pine_ta import TA_NAMES
 from pine_ta_extended import DYNAMIC_EXTREMA, TA_EXTENDED_NAMES, make_ta_call
 from pine_ta_statistics import TA_STATISTICS_NAMES
@@ -748,7 +748,8 @@ class PineRuntime:
                 values, scalar_names=self._compact_scalar_names[kind]
             ) if self._compact_object_storage else values)
 
-        def calculated_series(key,feed,symbol,frame,item,gaps,lookahead,security,*,live_fixed_interval=None):
+        def calculated_series(key,feed,symbol,frame,item,gaps,lookahead,security,*,
+                              live_fixed_interval=None,live_lower_asof=None):
             offset=0
             if item.tag=="expr_history" and isinstance(item.value,int):
                 offset=item.value
@@ -782,7 +783,7 @@ class PineRuntime:
                     child.remote_series=self.remote_series
                 self.remote_contexts[key]=(child,feed.calculated([]) if observed else IncrementalFixedFeed(feed.interval_ms))
             child,series=self.remote_contexts[key]
-            cutoff=bar.time_close
+            cutoff=bar.time_close if live_lower_asof is None else live_lower_asof
             # A fixed-grid lagged expression may execute only the previous
             # requested buckets. Never evaluate the active bucket even on
             # the chart close that also closes that bucket.
@@ -804,6 +805,12 @@ class PineRuntime:
                 else:
                     series.append(TimedValue(item_bar.time,result))
             return series,offset
+
+        def calculated_array(item,values):
+            dtype=inferred_expression(item,requested=True)
+            if dtype not in ("int","float","bool","string","color"):
+                dtype=infer(next((value for value in values if value is not None),None)) or "float"
+            return PineArray(dtype,values,reference_type=ref_type)
 
         def request(e):
             nonlocal requests_truncated
@@ -905,7 +912,20 @@ class PineRuntime:
                     for item in items:
                         field_name=item.value[0] if item.tag=="history" else item.value
                         if item.tag not in {"name","history"} or field_name not in REMOTE_FIELDS:
-                            if not (security and lookahead=="on" and type(feed) is FixedTimeframeFeed
+                            if not security:
+                                if bar.time_close-bar.time>nominal:
+                                    raise ValueError("live calculated intrabars exceed the nominal chart interval")
+                                if (type(feed) is FixedTimeframeFeed and
+                                        (bar.time%nominal or bar.time_close-bar.time!=nominal)):
+                                    raise ValueError("live calculated intrabars require aligned fixed chart edges")
+                                if type(feed) not in (FixedTimeframeFeed,ObservedTimeframeFeed):
+                                    raise ValueError("live calculated intrabars require verified provider edges")
+                                series,offset=calculated_series(context,feed,symbol,frame,item,gaps,
+                                                                lookahead,False,live_lower_asof=asof)
+                                result.append(calculated_array(item,closed_intrabars(
+                                    series,chart_open=bar.time,asof=asof,offset=offset)))
+                                continue
+                            if not (lookahead=="on" and type(feed) is FixedTimeframeFeed
                                     and context[1]>nominal and not bar.time%nominal):
                                 raise ValueError("live calculated requests require a confirmed fixed HTF grid")
                             series,offset=calculated_series(context,feed,symbol,frame,item,gaps,
@@ -968,11 +988,11 @@ class PineRuntime:
                             v=series.lower_tf(bar.time,bar.time_close,nominal,offset,field=name)
                         else:
                             v=series.lower_tf(bar.time,bar.time_close-bar.time,offset=offset,field=name)
-                        typ="int" if name in {"time","time_close","bar_index"} else "float"
                         if name is None:
-                            nonmissing=next((x for x in v if x is not None),None)
-                            typ=infer(nonmissing) or "float"
-                        v=PineArray(typ,v,reference_type=ref_type)
+                            v=calculated_array(item,v)
+                        else:
+                            typ="int" if name in {"time","time_close","bar_index"} else "float"
+                            v=PineArray(typ,v,reference_type=ref_type)
                     if request_receipts is not None and security:
                         if len(request_receipts)<256:
                             request_receipts.append(capture_request(feed,bar,(t.line,t.column),symbol,frame,

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/data/confirmed_line_break.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart';
+import 'package:tradelab_flutter/engineering_preview/preview34_line_break_panel.dart';
 import 'package:tradelab_flutter/engineering_preview/preview_fixture.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_close_line_break.dart';
@@ -120,12 +121,24 @@ void main() {
                       const [], null),
             )))));
     await t.pumpAndSettle();
+    final candleArea = find.byKey(const Key('preview34-canvas-area'));
+    final candleElement = t.element(candleArea);
     await t.tap(find.byKey(const Key('preview34-chart-more')));
     await t.pumpAndSettle();
-    final open = find.byKey(const Key('preview34-open-line-break'));
+    final type = find.byKey(const Key('preview34-chart-type-row'));
+    await t.ensureVisible(type);
+    await t.tap(type);
+    await t.pumpAndSettle();
+    final open = find.byKey(const Key('preview34-type-lineBreak'));
     await t.ensureVisible(open);
     await t.tap(open);
     await t.pumpAndSettle();
+    expect(candleArea, findsNothing);
+    expect(find.byKey(const Key('preview34-line-break-mode')), findsOneWidget);
+    expect(
+        find.text(
+            'Read-only closed history. Orders, Pine, drawings and Replay are unavailable here.'),
+        findsOneWidget);
     final plot = find.byKey(const Key('preview34-line-break-event-plot'));
     expect(plot, findsOneWidget);
     final detail = find.byKey(const Key('preview34-line-break-source-time'));
@@ -156,6 +169,40 @@ void main() {
       });
       File(evidence).writeAsBytesSync(bytes!);
     }
+    await t.tap(find.byKey(const Key('preview34-line-break-exit')));
+    await t.pumpAndSettle();
+    expect(plot, findsNothing);
+    expect(t.element(candleArea), same(candleElement));
+    expect(t.takeException(), isNull);
+  });
+  testWidgets(
+      'event-axis zoom changes actual event positions and keeps the same market address',
+      (t) async {
+    final source = [for (var i = 0; i < 75; i++) row(i, 100.0 + i)];
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+      body: SingleChildScrollView(
+          child: Preview34LineBreakPanel(
+              symbol: 'BINANCE:BTCUSDT', source: source)),
+    )));
+    await t.pumpAndSettle();
+    final plot = find.byKey(const Key('preview34-line-break-event-plot'));
+    final scroll = find.byKey(const Key('preview34-line-break-event-scroll'));
+    final width = t.getSize(plot).width;
+    await t.tapAt(t.getTopLeft(scroll) + const Offset(35, 80));
+    await t.pumpAndSettle();
+    final detail = find.byKey(const Key('preview34-line-break-source-time'));
+    final sourceTime = t.widget<Text>(detail).data;
+    await t.tap(find.byKey(const Key('preview34-line-break-zoom-1')));
+    await t.pumpAndSettle();
+    expect(t.getSize(plot).width, greaterThan(width));
+    expect(t.widget<Text>(detail).data, sourceTime);
+    await t.tapAt(t.getTopLeft(scroll) + const Offset(100, 80));
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(detail).data, isNot(sourceTime));
+    await t.tap(find.byKey(const Key('preview34-line-break-zoom--1')));
+    await t.pumpAndSettle();
+    expect(t.getSize(plot).width, width);
     expect(t.takeException(), isNull);
   });
 }

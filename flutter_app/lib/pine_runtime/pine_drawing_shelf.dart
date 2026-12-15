@@ -50,6 +50,7 @@ abstract final class PineDrawingShelfCodec {
             if (drawing.fill != PineWitnessFill.original)
               'fill': drawing.fill.name,
             if (drawing.note.isNotEmpty) 'note': drawing.note,
+            if (drawing.hidden) 'hidden': true,
           },
       ],
     });
@@ -111,6 +112,7 @@ abstract final class PineDrawingShelfCodec {
               .firstOrNull
           : PineWitnessFill.original;
       final note = e.containsKey('note') ? e['note'] : '';
+      final hidden = e.containsKey('hidden') ? e['hidden'] : false;
       final stroke = (e['stroke'] as num).toDouble();
       final palette = e['palette'] as int;
       final mask = e['mask'] as int;
@@ -120,6 +122,7 @@ abstract final class PineDrawingShelfCodec {
           pattern == null ||
           fill == null ||
           note is! String ||
+          hidden is! bool ||
           !PineWitnessTrend.validNote(note) ||
           (fill != PineWitnessFill.original && !kind.canFill) ||
           !stroke.isFinite ||
@@ -154,6 +157,7 @@ abstract final class PineDrawingShelfCodec {
         positionLocked: e['locked'] as bool,
         fill: fill,
         note: note,
+        hidden: hidden,
         levels: PineWitnessFibLevels(
           ratios.map((ratio) => (ratio as num).toDouble()).toList(),
           labels.cast<String>(),

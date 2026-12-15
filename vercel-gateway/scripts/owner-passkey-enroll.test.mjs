@@ -10,6 +10,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {createPrivatePasskeyRegistrar,privatePasskeyAuthority} from './owner-passkey-enroll.mjs';
 import {createPrivatePasskeyEnrollmentStore} from './owner-passkey-enroll-store.mjs';
+import {createPrivatePasskeyCustody} from './owner-passkey-custody.mjs';
 import {createRedisOwnerPasskeyStore} from '../preview-ctrader-host/read-data/owner-passkey-redis.mjs';
 const origin='https://tradelab-ctrader-preview-ro.vercel.app',rpID=new URL(origin).hostname;
 const nonce=()=>randomBytes(32).toString('base64url');
@@ -99,8 +100,7 @@ test('wrong origin, missing user verification, cross-origin and expired stages f
 });
 
 const redisServer=process.env.TRADELAB_REDIS_FIXTURE_BINARY;
-test('isolated Redis fences a revoked authority and existing enrollment atomically',
-  {skip:!redisServer,timeout:15000},async()=>{
+async function withRedis(witness){
   const listener=createServer();
   await new Promise((ok,fail)=>listener.once('error',fail).listen(0,'127.0.0.1',ok));
   const port=String(listener.address().port);await new Promise(ok=>listener.close(ok));
@@ -119,11 +119,20 @@ test('isolated Redis fences a revoked authority and existing enrollment atomical
       try{assert.equal(await command(['PING']),'PONG');break;}
       catch(e){if(attempt===20)throw e;await sleep(50);}
     }
+    await witness(command);
+  }finally{proc.kill();await exited;rmSync(dir,{recursive:true,force:true});}
+}
+
+test('isolated Redis fences a revoked authority and existing enrollment atomically',
+  {skip:!redisServer,timeout:15000},()=>withRedis(async command=>{
     const pins=fixturePins(),op={},base='tl-preview:{owner-data-v1}:passkey:'+pins.installation;
     const authority=base+':registration-authority';
-    await command(['SET',authority,JSON.stringify(privatePasskeyAuthority(pins)),'PX',120000]);
     const store=createPrivatePasskeyEnrollmentStore({...pins,command});
-    const f=createPrivatePasskeyRegistrar({store,authorizeOperator:async x=>x===op?pins:null});
+    const custody=createPrivatePasskeyCustody({pins:{...pins,origin},command,authorizeCustodian:async x=>x===op,
+      verifyRelease:async()=>true});
+    await custody.arm(op,{expectedRevision:0,operationId:nonce()});
+    let admitted=await custody.registrationAuthority(op);
+    const f=createPrivatePasskeyRegistrar({store,authorizeOperator:async x=>x===op?admitted:null});
     const first=await pending({f,op});
     // Simulate operator revocation even if the in-process adapter briefly
     // presents the earlier authorized identity.
@@ -132,8 +141,8 @@ test('isolated Redis fences a revoked authority and existing enrollment atomical
       response:assertion(first.b.options,first.a.options.user.id)}),false);
     assert.equal(await command(['GET',base+':enrollment']),null);
     // The second qualified ceremony uses a new authenticated authority epoch.
-    pins.authorizationEpoch=nonce();
-    await command(['SET',authority,JSON.stringify(privatePasskeyAuthority(pins)),'PX',120000]);
+    await custody.arm(op,{expectedRevision:1,operationId:nonce()});
+    admitted=await custody.registrationAuthority(op);
     const aa=await pending({f,op}),bb=await pending({f,op});
     const answers=await Promise.all([aa,bb].map(({a,b})=>f.prove(op,{handle:b.handle,
       response:assertion(b.options,a.options.user.id)})));
@@ -143,6 +152,95 @@ test('isolated Redis fences a revoked authority and existing enrollment atomical
     const enrolled=await runtime.readOwner();
     assert.equal(enrolled.owner,pins.owner);
     assert.deepEqual(Buffer.from(enrolled.credential.publicKey),cose);
-    assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([authority,base+':enrollment']));
-  }finally{proc.kill();await exited;rmSync(dir,{recursive:true,force:true});}
-});
+    assert.deepEqual(new Set(await command(['KEYS','*'])),new Set([authority,base+':enrollment',base+':custody']));
+}));
+
+test('private custody pins origin/operator, bounds initial enrollment, and retires permanently',
+  {skip:!redisServer,timeout:15000},()=>withRedis(async command=>{
+  const request=(expectedRevision,operationId=nonce())=>({expectedRevision,operationId});
+  const op={}, configure=(pins,verified=true)=>createPrivatePasskeyCustody({
+    pins:{...pins,origin},command,authorizeCustodian:async candidate=>candidate===op,
+    verifyRelease:async()=>verified,
+  });
+  const keys=pins=>{
+    const base='tl-preview:{owner-data-v1}:passkey:'+pins.installation;
+    return {auth:base+':registration-authority',enrollment:base+':enrollment',custody:base+':custody'};
+  };
+  const storeFor=pins=>createPrivatePasskeyEnrollmentStore({...pins,command});
+  const runtimeFor=pins=>createRedisOwnerPasskeyStore({...pins,origin:'https://fixture.upstash.io',
+    token:'synthetic-redis-test-token',fetcher:async(_,{body})=>Response.json({result:await command(JSON.parse(body))})});
+  const registrarFor=(pins,custody)=>createPrivatePasskeyRegistrar({store:storeFor(pins),
+    authorizeOperator:(candidate,signal)=>custody.registrationAuthority(candidate,signal)});
+  function proof(f,{a,b}){
+    return f.prove(op,{handle:b.handle,response:assertion(b.options,a.options.user.id)});
+  }
+
+  const noCustody=fixturePins(), k0=keys(noCustody);
+  const loneAuthority=privatePasskeyAuthority(noCustody);
+  await command(['SET',k0.auth,JSON.stringify(loneAuthority),'PX',120000]);
+  const mockRecord={owner:noCustody.owner,account:noCustody.account,demo:true,permission:'SCOPE_VIEW',
+    enabled:true,revision:1,epoch:nonce(),credential:{id,counter:3,userHandle:nonce(),publicKey:cose.toString('base64url')}};
+  assert.equal(await storeFor(noCustody).installInitial({authority:loneAuthority,record:mockRecord,
+    expires:Date.now()+10000}),false);
+  assert.equal(await command(['GET',k0.enrollment]),null);
+
+  const pins=fixturePins(),k=keys(pins),custody=configure(pins),first=request(0);
+  assert.throws(()=>createPrivatePasskeyCustody({pins:{...pins,origin:'https://another.invalid'},
+    command,authorizeCustodian:async()=>true,verifyRelease:async()=>true}),/custody_config/);
+  assert.equal(await custody.arm({},first),null);
+  assert.equal(await configure(pins,false).arm(op,first),null);
+  assert.equal(await command(['GET',k.custody]),null);
+  const arm=await custody.arm(op,first);
+  assert.deepEqual(arm,{phase:'armed',revision:1,repeated:false});
+  const auth1=await custody.registrationAuthority(op);
+  const expiry=await command(['PEXPIRETIME',k.auth]);
+  assert.ok(expiry>Date.now());
+  assert.deepEqual(await custody.arm(op,first),{...arm,repeated:true});
+  assert.equal(await command(['PEXPIRETIME',k.auth]),expiry);
+  assert.equal(await custody.retire(op,request(1,first.operationId)),null);
+  assert.equal(await custody.arm(op,request(0)),null);
+  await command(['PEXPIREAT',k.auth,Date.now()-2000]);
+  assert.equal(await custody.registrationAuthority(op),null);
+  assert.deepEqual(await custody.arm(op,first),{...arm,repeated:true});
+  assert.equal(await command(['GET',k.auth]),null);
+  assert.equal((await custody.arm(op,request(1))).revision,2);
+  assert.notEqual((await custody.registrationAuthority(op)).authorizationEpoch,auth1.authorizationEpoch);
+
+  const before=registrarFor(pins,custody);
+  const pendingBefore=await pending({f:before,op});
+  const retired=await custody.retire(op,request(2));
+  assert.deepEqual(retired,{phase:'retired',revision:3,repeated:false});
+  assert.equal(await custody.registrationAuthority(op),null);
+  assert.equal(await command(['GET',k.auth]),null);
+  assert.equal(JSON.parse(await command(['GET',k.enrollment])).retired,true);
+  assert.equal(await command(['PTTL',k.enrollment]),-1);
+  assert.notEqual(await proof(before,pendingBefore),true);
+  assert.equal(await custody.arm(op,request(3)),null);
+
+  const other=fixturePins(),c2=configure(other),k2=keys(other),r2=request(0);
+  await c2.arm(op,r2);
+  const f2=registrarFor(other,c2),p2=await pending({f:f2,op});
+  assert.equal(await proof(f2,p2),true);
+  const runtime=runtimeFor(other),previous=await runtime.readOwner();
+  assert.equal(previous.credential.counter,3);
+  assert.equal(await c2.arm(op,request(1)),null);
+  const old=await c2.registrationAuthority(op);
+  assert.equal((await c2.retire(op,request(1))).phase,'retired');
+  assert.equal(await runtime.readOwner(),null);
+  assert.equal(await runtime.commitVerified({epoch:previous.epoch,revision:previous.revision,
+    owner:previous.owner,account:previous.account,credentialId:previous.credential.id,
+    counter:previous.credential.counter,nextCounter:4,expires:Date.now()+10000}),false);
+  const stale={...previous,credential:{...previous.credential,publicKey:cose.toString('base64url')}};
+  assert.equal(await storeFor(other).installInitial({authority:old,record:stale,expires:Date.now()+10000}),false);
+
+  // Both operations may race; even if install wins first, the only terminal
+  // state after successful retirement is the durable disabled tombstone.
+  const third=fixturePins(),c3=configure(third),k3=keys(third);
+  await c3.arm(op,request(0));
+  const f3=registrarFor(third,c3),p3=await pending({f:f3,op});
+  const [ , retiredThird]=await Promise.all([proof(f3,p3),c3.retire(op,request(1))]);
+  assert.equal(retiredThird.phase,'retired');
+  assert.equal(await command(['GET',k3.auth]),null);
+  assert.equal(await runtimeFor(third).readOwner(),null);
+  assert.equal(JSON.parse(await command(['GET',k3.enrollment])).enabled,false);
+}));

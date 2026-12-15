@@ -18,6 +18,7 @@ import 'pine_viewport_witness_chrome.dart';
 
 part 'pine_drawing_shelf.dart';
 part 'pine_drawing_appearance.dart';
+part 'pine_drawing_objects.dart';
 
 typedef PineViewportPlot = Widget Function(
   ChartViewport viewport,
@@ -145,6 +146,14 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   List<PineWitnessTrend> _drawings = const [];
   bool _drawingsHidden = false;
   PineWitnessDrawingLayout? _drawingLayout;
+  final _drawingObjectsRevision = ValueNotifier(0);
+  int _drawingObjectScopes = 0;
+
+  void _refreshDrawingObjects() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _drawingObjectsRevision.value++;
+    });
+  }
 
   bool get _usesPreviewDrawingLayout =>
       widget.witnessStyle?.reserveCompactLegend == true &&
@@ -443,6 +452,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     WidgetsBinding.instance.removeObserver(this);
     _fling.dispose();
     _inspection.dispose();
+    _drawingObjectsRevision.dispose();
     super.dispose();
   }
 
@@ -452,6 +462,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (oldWidget.seriesIdentity != widget.seriesIdentity ||
         oldWidget.drawingShelfScope != widget.drawingShelfScope) {
       _drawingShelfScopeRevision++;
+      _drawingObjectScopes++;
+      _refreshDrawingObjects();
       // Roll back an unfinished drag before discarding the old series.
       // Otherwise _endGesture restores its pre-edit drawing list.
       _interruptInput(notify: false);
@@ -490,6 +502,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       }
     }
     if (oldWidget.drawingWitness && !widget.drawingWitness) {
+      _drawingObjectScopes++;
+      _refreshDrawingObjects();
       _interruptInput(notify: false);
       _drawing = false;
       _pending = null;
@@ -513,6 +527,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       _cachedPlot = null;
     }
     if (timesChanged) {
+      _refreshDrawingObjects();
       final nextTimes = PineWitnessTimeAxis.validated(
         widget.revealedOpenUtcMs,
         widget.candles.length,
@@ -532,6 +547,12 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           : null;
       final previousTimes = _axisTimes;
       _axisTimes = nextTimes;
+      final selected = _selectedDrawing;
+      if (selected != null && !_drawingRevealed(_drawings[selected])) {
+        _interruptInput(notify: false);
+        _selectedDrawing = null;
+        _translationStart = null;
+      }
       if (prepended != null && plot != null) {
         _viewport = _viewport.afterVerifiedHistoryPrepend(
             plotWidth: plot.width, oldCount: oldWidget.candles.length,
@@ -910,7 +931,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     final i = _selectedDrawing;
     if (i == null) return null;
     final drawing = _drawings[i];
-    if (drawing.positionLocked) return null;
+    if (drawing.positionLocked || drawing.hidden) return null;
     final projected = _drawingProjection(drawing, plot, scale);
     if (projected == null) return null;
     return PineWitnessTrend.nearestVisibleHandle(
@@ -925,6 +946,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (_drawingsHidden || !(Offset.zero & plot).contains(point)) return null;
     for (var i = _drawings.length - 1; i >= 0; i--) {
       final drawing = _drawings[i];
+      if (drawing.hidden) continue;
       final projected = _drawingProjection(drawing, plot, scale);
       if (projected == null) continue;
       if (drawing.kind == PineWitnessDrawingKind.ellipse ||
@@ -1113,6 +1135,116 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     }
   }
 
+  bool _drawingRevealed(PineWitnessTrend drawing) {
+    bool contains(PineWitnessAnchor p) =>
+        PineWitnessTrend._indexOfTime(_axisTimes, p.openUtcMs) != null;
+    final third = drawing.channelAnchor;
+    return contains(drawing.first) && contains(drawing.last) &&
+        (third == null || contains(third));
+  }
+
+  bool _canSelectObject(PineWitnessTrend drawing) {
+    if (drawing.hidden || _drawingsHidden || !_drawingRevealed(drawing)) {
+      return false;
+    }
+    final plot = _previewGestureGeometry;
+    final projection = _drawingLayout?.forDrawing(drawing);
+    if (plot == null || projection == null) return false;
+    if (drawing.kind.usesProjectedStroke) {
+      return projection.strokes(drawing.kind, plot).isNotEmpty;
+    }
+    final first = projection.first;
+    final last = projection.last;
+    if (PineWitnessDrawingProjection.hasVisibleExtent(first, last, plot)) {
+      return true;
+    }
+    final third = projection.control;
+    return third != null &&
+        (PineWitnessDrawingProjection.hasVisibleExtent(first, third, plot) ||
+         PineWitnessDrawingProjection.hasVisibleExtent(last, third, plot));
+  }
+
+  Future<void> _manageDrawingObjects() async {
+    final scope = _drawingObjectScopes;
+    bool fresh() => mounted && _drawingObjectScopes == scope &&
+        widget.drawingWitness && widget.witnessStyle?.editDrawings == true &&
+        _appInteractive;
+    List<PineWitnessTrend> items() => fresh()
+        ? _drawings.where(_drawingRevealed).toList(growable: false)
+        : const [];
+    await showPreviewPanel<void>(
+      context,
+      previewLabel(context, 'عناصر الرسم', 'Drawing objects'),
+      _PineDrawingObjects(
+        revision: _drawingObjectsRevision,
+        items: items,
+        canSelect: (drawing) => fresh() && _canSelectObject(drawing),
+        groupHidden: () => fresh() && _drawingsHidden,
+        apply: (drawing, action) async {
+          if (!fresh() || _drawingEditStart != null || _pending != null ||
+              !_drawingRevealed(drawing)) return false;
+          var index = _drawings.indexOf(drawing);
+          if (index < 0) return false;
+          if (action == _DrawingObjectAction.select) {
+            if (!_canSelectObject(drawing)) return false;
+            setState(() {
+              _interruptInput(notify: false);
+              _drawing = false;
+              _selectedDrawing = index;
+              _inspection.value = null;
+            });
+            return true;
+          }
+          if (action == _DrawingObjectAction.delete) {
+            final approved = await showPreviewPanel<bool>(
+              context,
+              previewLabel(context, 'حذف عنصر الرسم', 'Delete drawing object'),
+              Builder(builder: (panel) => Column(children: [
+                PreviewRow(
+                  title: _drawingObjectLabel(panel, drawing.kind),
+                  subtitle: previewLabel(panel, 'يمكنك التراجع بعد الحذف.',
+                      'You can undo this deletion.'),
+                ),
+                PreviewRow(
+                  key: const Key('drawing-object-confirm-delete'),
+                  title: previewLabel(panel, 'حذف', 'Delete'),
+                  onTap: () => Navigator.pop(panel, true),
+                ),
+                PreviewRow(
+                  key: const Key('drawing-object-cancel-delete'),
+                  title: previewLabel(panel, 'إلغاء', 'Cancel'),
+                  onTap: () => Navigator.pop(panel, false),
+                ),
+              ])),
+            );
+            if (approved != true || !fresh() || !_drawingRevealed(drawing) ||
+                _drawingEditStart != null || _pending != null) return false;
+            index = _drawings.indexOf(drawing);
+            if (index < 0) return false;
+          }
+          setState(() {
+            _interruptInput(notify: false);
+            _recordDrawingChange();
+            final selected = _selectedDrawing;
+            if (action == _DrawingObjectAction.delete) {
+              _drawings = [..._drawings]..removeAt(index);
+              if (selected != null && selected > index) {
+                _selectedDrawing = selected - 1;
+              }
+            } else {
+              _drawings = [..._drawings]..[index] =
+                  drawing.copyWith(hidden: !drawing.hidden);
+            }
+            if (selected == index) _selectedDrawing = null;
+          });
+          _drawingObjectsRevision.value++;
+          _refreshDrawingObjects();
+          return true;
+        },
+      ),
+    );
+  }
+
   Future<void> _chooseDrawing({required bool includeTrend}) async {
     final series = widget.seriesIdentity;
     final drawingScope = widget.drawingShelfScope;
@@ -1126,6 +1258,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             PreviewRow(
               title: previewLabel(panel, 'إلغاء وضع الرسم', 'Cancel drawing placement'),
               onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.cancel),
+            ),
+          if (_drawings.any(_drawingRevealed) && _pending == null &&
+              widget.witnessStyle?.reserveCompactLegend == true)
+            PreviewRow(
+              key: const Key('drawing-open-objects'),
+              title: previewLabel(panel, 'عناصر الرسم', 'Drawing objects'),
+              subtitle: previewLabel(panel, 'تحديد أو إخفاء رسم بعينه',
+                  'Select or hide individual drawings'),
+              onTap: () => Navigator.pop(panel, _PreviewDrawingCommand.objects),
             ),
           if (_drawings.isNotEmpty)
             PreviewRow(
@@ -1193,6 +1334,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         widget.seriesIdentity != series ||
         !widget.drawingWitness ||
         widget.witnessStyle?.editDrawings != true) return;
+    if (choice == _PreviewDrawingCommand.objects) {
+      await _manageDrawingObjects();
+      return;
+    }
     if (choice == _PreviewDrawingCommand.save ||
         choice == _PreviewDrawingCommand.restore) {
       if (widget.drawingShelfScope != drawingScope) return;
@@ -2990,7 +3135,7 @@ typedef PineWitnessAnchor = ({int openUtcMs, double price});
 
 enum _PreviewScaleAction { auto, regular, log, invert }
 
-enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear, save, restore }
+enum _PreviewDrawingCommand { cancel, style, delete, visibility, clear, save, restore, objects }
 
 enum PineWitnessDrawingKind {
   trend,
@@ -3158,6 +3303,7 @@ final class PineWitnessTrend {
     this.positionLocked = false,
     this.fill = PineWitnessFill.original,
     this.note = '',
+    this.hidden = false,
   });
   final PineWitnessAnchor first, last;
   final PineWitnessDrawingKind kind;
@@ -3167,6 +3313,7 @@ final class PineWitnessTrend {
   final bool positionLocked;
   final PineWitnessFill fill;
   final String note;
+  final bool hidden;
   static const maxNoteLength = 96;
   static bool validNote(String text) => text.length <= maxNoteLength &&
       !RegExp(r'[\u0000-\u001f\u007f\u2028\u2029\u202a-\u202e\u2066-\u2069]')
@@ -3201,7 +3348,7 @@ final class PineWitnessTrend {
       identical(levels, other.levels) &&
       palette == other.palette &&
       positionLocked == other.positionLocked &&
-      fill == other.fill && note == other.note &&
+      fill == other.fill && note == other.note && hidden == other.hidden &&
       pattern == other.pattern;
 
   PineWitnessTrend copyWith({
@@ -3215,6 +3362,7 @@ final class PineWitnessTrend {
     bool? positionLocked,
     PineWitnessFill? fill,
     String? note,
+    bool? hidden,
     PineWitnessAnchor? channelAnchor,
   }) =>
       PineWitnessTrend(
@@ -3229,6 +3377,7 @@ final class PineWitnessTrend {
         positionLocked: positionLocked ?? this.positionLocked,
         fill: fill ?? this.fill,
         note: note ?? this.note,
+        hidden: hidden ?? this.hidden,
         channelAnchor: channelAnchor ?? this.channelAnchor,
       );
 
@@ -3774,6 +3923,7 @@ final class PineWitnessDrawingLayout {
     if (prior != null && identical(prior._drawings, drawings)) return prior;
     final result = PineWitnessDrawingLayout._(drawings, times, viewport, scale, size);
     for (final drawing in drawings) {
+      if (drawing.hidden) continue;
       result._geometry[drawing] = prior?.contains(drawing) == true
           ? prior!.forDrawing(drawing)
           : PineWitnessDrawingProjection.project(drawing, times, viewport, scale, size);
@@ -3899,6 +4049,7 @@ final class _TrendPainter extends CustomPainter {
       ..strokeWidth = 2;
     for (var i = 0; i < lines.length; i++) {
       final line = lines[i];
+      if (line.hidden) continue;
       final projected = layout == null
           ? PineWitnessDrawingProjection._legacy(line, times, viewport, scale, plot)
           : layout!.forDrawing(line);
@@ -4060,7 +4211,7 @@ final class _TrendPainter extends CustomPainter {
   @override
   SemanticsBuilderCallback get semanticsBuilder => (size) {
     final index = selected;
-    if (index == null || index >= lines.length || lines[index].note.isEmpty) {
+    if (index == null || index >= lines.length || lines[index].hidden || lines[index].note.isEmpty) {
       return const [];
     }
     final line = lines[index];

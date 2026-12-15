@@ -1,0 +1,140 @@
+part of 'pine_viewport_gesture_pane.dart';
+
+enum _DrawingObjectAction { select, visibility, delete }
+
+String _drawingObjectLabel(BuildContext context, PineWitnessDrawingKind kind) {
+  String l(String ar, String en) => previewLabel(context, ar, en);
+  return switch (kind) {
+    PineWitnessDrawingKind.trend => l('خط الاتجاه', 'Trend line'),
+    PineWitnessDrawingKind.horizontal => l('خط أفقي', 'Horizontal line'),
+    PineWitnessDrawingKind.vertical => l('خط عمودي', 'Vertical line'),
+    PineWitnessDrawingKind.horizontalRay => l('شعاع أفقي', 'Horizontal ray'),
+    PineWitnessDrawingKind.ray => l('شعاع', 'Ray'),
+    PineWitnessDrawingKind.extendedLine => l('خط ممتد', 'Extended line'),
+    PineWitnessDrawingKind.crossLine => l('خط متقاطع', 'Cross line'),
+    PineWitnessDrawingKind.rectangle => l('مستطيل', 'Rectangle'),
+    PineWitnessDrawingKind.ellipse => l('شكل بيضاوي', 'Ellipse'),
+    PineWitnessDrawingKind.triangle => l('مثلث', 'Triangle'),
+    PineWitnessDrawingKind.fibonacci =>
+      l('تصحيح فيبوناتشي', 'Fibonacci retracement'),
+    PineWitnessDrawingKind.measure =>
+      l('قياس السعر والوقت', 'Measure price and time'),
+    PineWitnessDrawingKind.channel => l('قناة متوازية', 'Parallel channel'),
+  };
+}
+
+/// This surface uses only a live list of already-revealed objects. Closing or
+/// invalidating the chart scope retires any sheet callbacks.
+final class _PineDrawingObjects extends StatelessWidget {
+  const _PineDrawingObjects({
+    required this.revision,
+    required this.items,
+    required this.canSelect,
+    required this.apply,
+    required this.groupHidden,
+  });
+
+  final Listenable revision;
+  final List<PineWitnessTrend> Function() items;
+  final bool Function(PineWitnessTrend) canSelect;
+  final Future<bool> Function(PineWitnessTrend, _DrawingObjectAction) apply;
+  final bool Function() groupHidden;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: revision,
+        builder: (context, _) {
+          String l(String ar, String en) => previewLabel(context, ar, en);
+          final p = PreviewPalette.of(context);
+          final drawings = items();
+          return Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 4, 14, 12),
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (groupHidden())
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                          l('كل الرسومات مخفية من قائمة الأدوات.',
+                              'All drawings are hidden from Drawing tools.'),
+                          style: TextStyle(color: p.muted)),
+                    ),
+                  if (drawings.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(l('لا توجد رسومات للشموع المعروضة',
+                          'No drawings on revealed candles')),
+                    ),
+                  for (final (index, drawing) in drawings.indexed)
+                    _row(context, drawing, index),
+                ]),
+          );
+        },
+      );
+
+  Widget _row(BuildContext context, PineWitnessTrend drawing, int index) {
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    final p = PreviewPalette.of(context);
+    final label = '${_drawingObjectLabel(context, drawing.kind)} ${index + 1}';
+    final status = drawing.hidden ? l('مخفي', 'Hidden') : l('ظاهر', 'Shown');
+    Widget action(String id, String caption, String role,
+            _DrawingObjectAction command,
+            {bool enabled = true}) =>
+        IntrinsicWidth(
+            child: PreviewAction(
+          key: ValueKey('drawing-object-$id-$index'),
+          label: '$role: $label',
+          visibleLabel: caption,
+          showLabel: true,
+          onPressed: !enabled
+              ? null
+              : () async {
+                  final done = await apply(drawing, command);
+                  if (done &&
+                      command == _DrawingObjectAction.select &&
+                      context.mounted) {
+                    Navigator.pop(context);
+                  }
+                },
+        ));
+    return DecoratedBox(
+      decoration:
+          BoxDecoration(border: Border(bottom: BorderSide(color: p.line))),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label,
+              style: TextStyle(color: p.ink, fontWeight: FontWeight.w700)),
+          Text(
+              drawing.positionLocked
+                  ? '$status · ${l('الموضع مقفل', 'Position locked')}'
+                  : status,
+              style: TextStyle(color: p.muted, fontSize: 12)),
+          if (drawing.note.isNotEmpty)
+            Text(drawing.note,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: p.muted, fontSize: 12)),
+          Wrap(spacing: 4, children: [
+            action(
+                'select',
+                l('تحديد', 'Select'),
+                l('تحديد الرسم', 'Select on chart'),
+                _DrawingObjectAction.select,
+                enabled: canSelect(drawing)),
+            action(
+                'visibility',
+                drawing.hidden ? l('إظهار', 'Show') : l('إخفاء', 'Hide'),
+                drawing.hidden
+                    ? l('إظهار الرسم', 'Show drawing')
+                    : l('إخفاء الرسم', 'Hide drawing'),
+                _DrawingObjectAction.visibility),
+            action('delete', l('حذف', 'Delete'),
+                l('حذف الرسم', 'Delete drawing'), _DrawingObjectAction.delete),
+          ]),
+        ]),
+      ),
+    );
+  }
+}

@@ -1513,6 +1513,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
 
   Future<void> _chartType() async {
     final selected = _priceStyle;
+    final scope = _context;
     final kind = await showPreviewPanel<ChartKind>(
       context,
       previewLabel(context, 'نوع الشارت', 'Chart type'),
@@ -1538,10 +1539,25 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
                 )),
             ]);
           }),
+          if (_lineBreakAvailable) ...[
+            const SizedBox(height: 8),
+            _PriceStyleTile(
+              key: const Key('preview34-type-lineBreak'),
+              kind: ChartKind.lineBreak,
+              label: previewLabel(panel, 'كسر الخط · للعرض فقط',
+                  'Line Break · read-only'),
+              selected: false,
+              onTap: () => Navigator.pop(panel, ChartKind.lineBreak),
+            ),
+          ],
         ]),
       )),
       fitContent: true,
     );
+    if (kind == ChartKind.lineBreak) {
+      if (mounted && widget.active && _current(scope)) await _showLineBreak();
+      return;
+    }
     if (mounted && widget.active && kind != null) {
       // Presentation changes retain context, source, fills, viewport and Replay.
       setState(() => _priceStyle = kind);
@@ -1649,11 +1665,13 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   Future<void> _showLineBreak() async {
     if (!_lineBreakAvailable) return;
     final fixture = _fixture!;
-    await showPreviewPanel<void>(
-      context, previewLabel(context, 'كسر الخط', 'Line Break'),
-      Preview34LineBreakPanel(symbol: fixture.symbol, source: fixture.candles),
-      fitContent: true,
-    );
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (route) => Preview34LineBreakRoute(
+        symbol: fixture.symbol,
+        interval: fixture.timeframe,
+        source: fixture.candles,
+      ),
+    ));
   }
 
   Future<void> _chartActions() async {

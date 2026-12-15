@@ -57,3 +57,14 @@ revocation, duplicate/stale proof, wrong origin, no UV, cross-origin context,
 and real isolated Redis; this is not the hosted owner enrollment. An approved
 operator control plane and browser at the exact origin remain necessary before
 using the owner flow. See [SimpleWebAuthn server verification](https://simplewebauthn.dev/docs/packages/server).
+
+
+Private custody now maintains a permanent revisioned installation record. The
+controlled operator grants an expiring registration epoch only after release
+qualification; retrying the same operation does not extend it. Enrolling
+requires that both the current authority and the durable armed custody record
+still match. Retirement revokes the registration epoch and replaces the key's
+enrollment with a permanent disabled tombstone. That denies pending passkey
+registration, stale callbacks, and future use of this passkey. This is not
+revocation of an already linked broker or mobile session. No HTTP handler,
+deployment configuration, or live custodian credentials are provided.

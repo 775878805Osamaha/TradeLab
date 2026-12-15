@@ -1,4 +1,5 @@
 """Replay feed identity and eligibility supplied by the data source, not Pine."""
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
@@ -105,6 +106,15 @@ class RequestObservation:
         object.__setattr__(self, "developing", MappingProxyType(dict(self.developing)))
 
 
+def closed_intrabars(calculated, *, chart_open, asof, offset):
+    """Calculated scalar prefix with validated provider edges and no previews."""
+    first=bisect_left(calculated._opens,chart_open)
+    closes=getattr(calculated,"_closes",None)
+    end=(bisect_right(closes,asof) if closes is not None
+         else bisect_right(calculated._opens,asof-calculated.interval_ms))
+    return tuple(calculated._value(i,offset) for i in range(first,end))
+
+
 def raw_observation(feed, *, field, offset, chart_open, asof, developing=None,
                     gaps="off", lower=False, confirmed_fixed_bucket=False):
     """Strict causal projection, using explicit observed close edges.
@@ -114,8 +124,6 @@ def raw_observation(feed, *, field, offset, chart_open, asof, developing=None,
     carries the last sealed sample, applying historical remote offsets to
     it. Gaps-on emits only a newly closed sample in the chart interval.
     """
-    from bisect import bisect_left, bisect_right
-
     if field not in REQUEST_BAR_FIELDS:
         raise ValueError("live requested data supports raw fields only")
     if gaps not in ("off","on") or type(offset) is not int or offset<0:
