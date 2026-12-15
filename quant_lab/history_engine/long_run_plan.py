@@ -11,6 +11,8 @@ from .sealed import CHUNK_ROWS, FILE_LIMIT as SEALED_FILE_BYTES
 UTC = timezone.utc
 EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 HORIZONS = (1, 2, 5, 10, "all")
+_MONTH_HORIZONS = {"1m": 1, "3m": 3, "6m": 6}
+_SUPPORTED_HORIZONS = (*HORIZONS, *_MONTH_HORIZONS, "custom")
 # Flutter PineEmbeddedReplay defaults to 15s and rejects values above 45s.
 EMBEDDED_DEFAULT_SECONDS = 15
 EMBEDDED_MAX_SECONDS = 45
@@ -36,11 +38,12 @@ def _ticks(instant):
     return delta.days * 86_400_000 + delta.seconds * 1000 + delta.microseconds // 1000
 
 
-def _calendar_start(end, years):
-    year = end.year - years
+def _calendar_start(end, months):
+    year, zero_month = divmod(end.year * 12 + end.month - 1 - months, 12)
     if year < 1970:
         raise ValueError("requested start predates the UTC epoch")
-    return end.replace(year=year, day=min(end.day, monthrange(year, end.month)[1]))
+    month = zero_month + 1
+    return end.replace(year=year, month=month, day=min(end.day, monthrange(year, month)[1]))
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,11 +77,15 @@ class HorizonPlan:
 
 
 def plan_horizons(*, archive_first_utc, archive_end_utc, timeframe_ms,
-                  selected_end_utc=None, reviewed_spans=None):
-    """Estimate exact 1/2/5/10-year and available-history counts.
+                  selected_end_utc=None, reviewed_spans=None, horizons=HORIZONS,
+                  custom_start_utc=None):
+    """Estimate exact selected closed windows without granting execution.
+
+    Defaults to 1/2/5/10 years and all available history. Callers can request
+    only relevant choices, including 1m/3m/6m (calendar months) and custom.
 
     All bounds are exclusive at end. The calendar preserves UTC time and
-    clamps a leap-day anniversary into February only when required. If an
+    clamps the day only when it does not exist in the start month. If an
     exact requested boundary is not on the timeframe grid, reject rather than
     shifting the test. 'all' begins at archive_first; calendar periods never
     get shortened to the available archive. reviewed_spans is optional
@@ -92,6 +99,12 @@ def plan_horizons(*, archive_first_utc, archive_end_utc, timeframe_ms,
     end = _ticks(end_utc)
     if not first < end <= last or any(t % timeframe_ms for t in (first, last, end)):
         raise ValueError("invalid aligned archive/end interval")
+    if (type(horizons) is not tuple or not 1 <= len(horizons) <= len(_SUPPORTED_HORIZONS)
+            or any(type(h) not in (int, str) or h not in _SUPPORTED_HORIZONS for h in horizons)
+            or len(set(horizons)) != len(horizons)):
+        raise ValueError("invalid horizon selection")
+    if ("custom" in horizons) != (custom_start_utc is not None):
+        raise ValueError("custom start requires exactly one custom horizon")
     spans = None
     if reviewed_spans is not None:
         spans = []
@@ -108,11 +121,17 @@ def plan_horizons(*, archive_first_utc, archive_end_utc, timeframe_ms,
             previous = hi
 
     output = []
-    for horizon in HORIZONS:
-        start_utc = archive_first_utc if horizon == "all" else _calendar_start(end_utc, horizon)
+    for horizon in horizons:
+        if horizon == "all":
+            start_utc = archive_first_utc
+        elif horizon == "custom":
+            start_utc = custom_start_utc
+        else:
+            months = horizon * 12 if type(horizon) is int else _MONTH_HORIZONS[horizon]
+            start_utc = _calendar_start(end_utc, months)
         start = _ticks(start_utc)
-        if start % timeframe_ms:
-            raise ValueError("calendar boundary is not aligned to the selected timeframe")
+        if start >= end or start % timeframe_ms:
+            raise ValueError("invalid aligned horizon start")
         rows = (end - start) // timeframe_ms
         envelope_rows = (end - max(first, start)) // timeframe_ms
         reviewed = None if spans is None else sum(

@@ -7,8 +7,15 @@ import '../data/binance_trade_range.dart';
 import 'preview34_ui.dart';
 
 class Preview34BinanceFootprint extends StatefulWidget {
-  const Preview34BinanceFootprint({super.key, required this.snapshot});
+  const Preview34BinanceFootprint({
+    super.key,
+    required this.snapshot,
+    this.inlineExit,
+    this.openInlineBand,
+  });
   final BinanceTradeRange snapshot;
+  final VoidCallback? inlineExit;
+  final ValueChanged<Widget Function(VoidCallback close)>? openInlineBand;
 
   @override
   State<Preview34BinanceFootprint> createState() => _FootprintState();
@@ -96,15 +103,27 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
     try {
       final prints = _model.bandTrades(address, band,
           revealedSourceCount: tape.source.length);
-      Navigator.of(context).push<void>(MaterialPageRoute(
-        builder: (_) => _FootprintBandRoute(
-          symbol: widget.snapshot.symbol,
+      final symbol = widget.snapshot.symbol;
+      if (widget.openInlineBand case final open?) {
+        open((close) => _FootprintBandRoute(
+          symbol: symbol,
           band: label,
           start: interval.startUtcMs,
           end: interval.endUtcMs,
           trades: prints,
-        ),
-      ));
+          inlineExit: close,
+        ));
+      } else {
+        Navigator.of(context).push<void>(MaterialPageRoute(
+          builder: (_) => _FootprintBandRoute(
+            symbol: symbol,
+            band: label,
+            start: interval.startUtcMs,
+            end: interval.endUtcMs,
+            trades: prints,
+          ),
+        ));
+      }
     } on FormatException {
       // No source view can be opened for an unverified cell.
     }
@@ -152,7 +171,7 @@ class _FootprintState extends State<Preview34BinanceFootprint> {
                 key: const Key('preview34-binance-footprint-exit'),
                 label: l('عودة للشارت', 'Back to chart'),
                 icon: Icons.arrow_back,
-                onPressed: () => Navigator.pop(context),
+                onPressed: widget.inlineExit ?? () => Navigator.pop(context),
               )),
           Expanded(
               child: Text(l('بصمة الحجم', 'Volume Footprint'),
@@ -539,11 +558,13 @@ class _FootprintBandRoute extends StatelessWidget {
       required this.band,
       required this.start,
       required this.end,
-      required this.trades});
+      required this.trades,
+      this.inlineExit});
 
   final String symbol, band;
   final int start, end;
   final List<BinanceRangeTrade> trades;
+  final VoidCallback? inlineExit;
 
   static String _utc(int ms) =>
       DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true).toIso8601String();
@@ -566,7 +587,7 @@ class _FootprintBandRoute extends StatelessWidget {
                   key: const Key('preview34-footprint-band-back'),
                   label: l('عودة لبصمة الحجم', 'Back to footprint'),
                   icon: Icons.arrow_back,
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: inlineExit ?? () => Navigator.of(context).pop(),
                 ),
               ]),
           Padding(

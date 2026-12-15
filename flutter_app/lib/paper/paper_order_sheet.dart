@@ -8,11 +8,13 @@ class PaperOrderSheet extends StatefulWidget {
   const PaperOrderSheet({
     required this.symbol,
     required this.service,
+    this.arabic = true,
     super.key,
   });
 
   final TradeSymbol symbol;
   final PaperTradeService service;
+  final bool arabic;
 
   @override
   State<PaperOrderSheet> createState() => _PaperOrderSheetState();
@@ -23,6 +25,7 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
     widget.symbol,
   );
   final _units = TextEditingController(text: '1');
+  String _label(String ar, String en) => widget.arabic ? ar : en;
   PaperSide _side = PaperSide.buy;
   bool _saving = false;
   bool _confirming = false;
@@ -67,7 +70,7 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
     );
     final units = double.tryParse(raw);
     if (units == null || !units.isFinite || units <= 0) {
-      setState(() => _error = 'أدخل كمية موجبة بوحدات الأصل، وليست لوت.');
+      setState(() => _error = _label('أدخل كمية موجبة بوحدات الأصل، وليست لوت.', 'Enter a positive quantity in asset units.'));
       return;
     }
     final side = _side;
@@ -83,21 +86,23 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('تأكيد صفقة تجريبية'),
+        title: Text(_label('تأكيد صفقة تجريبية', 'Confirm local simulated trade')),
         content: Text(
-          '${side == PaperSide.buy ? 'شراء' : 'بيع'} '
-          '${symbol.code} · $units وحدة عند سعر $quotedPrice\n'
-          'هذا تسجيل افتراضي حسب عرض السعر الحالي، وليس تنفيذًا لدى الوسيط. '
-          'السبريد محسوب، لكن الانزلاق والعمولات والرافعة غير مُحاكاة.',
+          _label(
+            '${side == PaperSide.buy ? 'شراء' : 'بيع'} ${symbol.code} · $units وحدة عند سعر $quotedPrice\n'
+            'محاكاة محلية بالسبريد، دون انزلاق أو عمولات أو رافعة.',
+            '${side == PaperSide.buy ? 'Buy' : 'Sell'} ${symbol.code} · $units at $quotedPrice\n'
+            'Local simulation includes spread, not slippage, commission, or leverage.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('إلغاء'),
+            child: Text(_label('إلغاء', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('فتح تجريبي'),
+            child: Text(_label('فتح تجريبي', 'Record simulation')),
           ),
         ],
       ),
@@ -126,9 +131,9 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
       messenger.showSnackBar(
         const SnackBar(content: Text('حُفظ المركز التجريبي في دفتر الهاتف.')),
       );
-    } catch (error) {
+    } on Object {
       if (mounted && _sameQuoteScope(service, symbol)) {
-        setState(() => _error = error.toString());
+        setState(() => _error = _label('لم تُسجّل الصفقة. أعد فتح المحاكاة أو حدّث السعر.', 'Nothing was recorded. Reopen the simulator or refresh the quote.'));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -151,13 +156,14 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'تداول تجريبي · ${widget.symbol.code}',
+              "${_label('تداول تجريبي محلي', 'Local paper trading')} · ${widget.symbol.code}",
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 7),
-            const Text(
-              'يُستخدم السعر الحقيقي للعرض فقط. لا يتم إرسال أي أوامر إلى cTrader أو Binance.',
-              style: TextStyle(fontSize: 12),
+            Text(
+              _label('السعر الحقيقي للمحاكاة فقط. لا تُرسل أوامر إلى الوسيط.',
+                'Real quotes for simulation only. No broker orders are sent.'),
+              style: const TextStyle(fontSize: 12),
             ),
             const SizedBox(height: 14),
             FutureBuilder<PreparedPaperQuote>(
@@ -175,7 +181,7 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
                   return Column(
                     children: [
                       Text(
-                        'تعذر جلب BID/ASK حديث: ${snapshot.error ?? 'لا توجد بيانات'}',
+                        _label('تعذر جلب BID/ASK حديث.', 'Fresh BID/ASK is unavailable.'),
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.error,
                         ),
@@ -183,7 +189,7 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
                       TextButton.icon(
                         onPressed: _refreshQuote,
                         icon: const Icon(Icons.refresh),
-                        label: const Text('إعادة المحاولة'),
+                        label: Text(_label('إعادة المحاولة', 'Retry')),
                       ),
                     ],
                   );
@@ -218,7 +224,7 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
                             ? null
                             : _refreshQuote,
                         icon: const Icon(Icons.refresh),
-                        label: const Text('تحديث عرض السعر'),
+                        label: Text(_label('تحديث عرض السعر', 'Refresh quote')),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -226,13 +232,13 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
                       spacing: 8,
                       children: [
                         ChoiceChip(
-                          label: const Text('شراء'),
+                          label: Text(_label('شراء', 'Buy')),
                           selected: _side == PaperSide.buy,
                           onSelected: (_) =>
                               setState(() => _side = PaperSide.buy),
                         ),
                         ChoiceChip(
-                          label: const Text('بيع'),
+                          label: Text(_label('بيع', 'Sell')),
                           selected: _side == PaperSide.sell,
                           onSelected: (_) =>
                               setState(() => _side = PaperSide.sell),
@@ -246,9 +252,9 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
                         decimal: true,
                       ),
                       textDirection: TextDirection.ltr,
-                      decoration: const InputDecoration(
-                        border: OutlineInputBorder(),
-                        labelText: 'الكمية بوحدات الأصل (ليست لوت)',
+                      decoration: InputDecoration(
+                        border: const OutlineInputBorder(),
+                        labelText: _label('الكمية بوحدات الأصل (ليست لوت)', 'Quantity in asset units (not lots)'),
                       ),
                     ),
                     const SizedBox(height: 12),
@@ -265,7 +271,7 @@ class _PaperOrderSheetState extends State<PaperOrderSheet> {
                           ? null
                           : () => _submit(prepared),
                       icon: const Icon(Icons.add_chart),
-                      label: const Text('فتح صفقة تجريبية'),
+                      label: Text(_label('فتح صفقة تجريبية', 'Open simulated position')),
                     ),
                   ],
                 );

@@ -63,6 +63,7 @@ class Program:
     v5_constant_divisions: frozenset[tuple[int, int]] = frozenset()
     dynamic_pivot_sites: frozenset[tuple[int, int]] = frozenset()
     dynamic_momentum_sites: frozenset[tuple[int, int]] = frozenset()
+    entry_risk_direction: str = "all"
 
 
 MAX_BYTES = 131072
@@ -108,7 +109,9 @@ MODE_CONSTANTS = {**{f"position.{a}_{b}": f"position.{a}_{b}"
                   "order.ascending":"order.ascending","order.descending":"order.descending"}
 INDICATOR_OPTIONS = {"title": str, "shorttitle": str, "overlay": bool,
                      "max_boxes_count": int, "max_lines_count": int, "max_labels_count": int, "dynamic_requests": bool}
-STRATEGY_COMMANDS={"strategy.entry","strategy.order","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all"}
+ENTRY_RISK_DIRECTIVE = "strategy.risk.allow_entry_in"
+ENTRY_RISK_NAMES = {f"strategy.direction.{v}": v for v in ("all", "long", "short")}
+STRATEGY_COMMANDS={"strategy.entry","strategy.order","strategy.exit","strategy.close","strategy.close_all","strategy.cancel","strategy.cancel_all",ENTRY_RISK_DIRECTIVE}
 _TRADE_ENTRY_GETTERS={"entry_price":"float","size":"float","entry_bar_index":"int",
                       "commission":"float","entry_id":"string","profit":"float","profit_percent":"float"}
 STRATEGY_GETTER_TYPES={
@@ -120,7 +123,7 @@ STRATEGY_GETTER_TYPES={
 STRATEGY_GETTERS=set(STRATEGY_GETTER_TYPES)
 STRATEGY_VALUES={"strategy.wintrades","strategy.losstrades","strategy.eventrades","strategy.position_size","strategy.position_avg_price","strategy.opentrades","strategy.closedtrades",
                  "strategy.netprofit","strategy.netprofit_percent","strategy.equity","strategy.openprofit","strategy.openprofit_percent","strategy.margin_liquidation_price"}
-STRATEGY_CONSTANTS={"strategy.long":"long","strategy.short":"short","strategy.fixed":"fixed",
+STRATEGY_CONSTANTS=ENTRY_RISK_NAMES | {"strategy.long":"long","strategy.short":"short","strategy.fixed":"fixed",
                     "strategy.commission.percent":"percent",
                     **{f"strategy.oca.{mode}":f"strategy.oca.{mode}" for mode in ("none","cancel","reduce")}}
 STRATEGY_OPTIONS={"title","shorttitle","overlay","initial_capital","default_qty_type","default_qty_value",
@@ -822,6 +825,23 @@ def compile_pine(source):
         return (expr.tag=="name" and expr.value in may_shadow or
                 any(context_dependent_pivot_strength(a) for a in expr.args))
 
+    # Locate the standalone risk declaration once, independent of execution
+    # order. Only literal enum policies are admitted by this emulator profile.
+    risk_rules = [s.expr for s in statements if s.name is None and
+                  s.expr.tag == "call" and s.expr.value == ENTRY_RISK_DIRECTIVE]
+    if len(risk_rules) > 1:
+        raise risk_rules[1].token.error("supply at most one global entry direction rule")
+    admitted_risk = risk_rules[0] if risk_rules else None
+    entry_risk_direction = "all"
+    if admitted_risk is not None:
+        args = admitted_risk.args
+        if len(args) != 1 or (args[0].tag == "kw" and args[0].value != "value"):
+            raise admitted_risk.token.error("entry direction rule requires one named value or positional enum")
+        selected = args[0].args[0] if args[0].tag == "kw" else args[0]
+        if selected.tag != "name" or selected.value not in ENTRY_RISK_NAMES:
+            raise selected.token.error("entry direction rule requires strategy.direction.all, .long, or .short")
+        entry_risk_direction = ENTRY_RISK_NAMES[selected.value]
+
     def check(expr, visible, root=False, regular=True, in_function=False, local=False,
               nested_leg=0, requested_expression=False):
         if (expr.tag=="call" and expr.value in {"ta.pivothigh","ta.pivotlow"} and len(expr.args) in (2,3)
@@ -966,6 +986,8 @@ def compile_pine(source):
             ta = expr.value.startswith("ta.") and expr.value[3:] in (TA_NAMES|TA_EXTENDED_NAMES|TA_STATISTICS_NAMES|SERIES_TA_NAMES|TA_STAGE12_NAMES)
             if (expr.value in STRATEGY_COMMANDS or expr.value in STRATEGY_GETTERS) and not is_strategy:
                 raise expr.token.error("strategy command outside strategy")
+            if expr.value == ENTRY_RISK_DIRECTIVE and expr is not admitted_risk:
+                raise expr.token.error("entry direction rule must be a standalone global declaration")
             if expr.value=="alertcondition" and is_strategy:
                 raise expr.token.error("alertcondition only exposed for indicators")
             if expr.value=="plot":
@@ -1007,7 +1029,7 @@ def compile_pine(source):
                 if zone is None or zone.tag != "lit" or type(zone.value) is not str:
                     raise expr.token.error(
                         "calendar access in request expressions requires remote exchange timezone support or a literal timezone")
-            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | CALENDAR_PARTS | {"alert","alertcondition","time","time_close","timestamp"} and expr.value not in TA_NAMED_SIGNATURES and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
+            if expr.value not in {"indicator","strategy"} and not ctor and expr.value not in OPTIONAL_CALLS | CALENDAR_PARTS | {ENTRY_RISK_DIRECTIVE,"alert","alertcondition","time","time_close","timestamp"} and expr.value not in TA_NAMED_SIGNATURES and not array_call(expr.value,visible) and not user and any(a.tag == "kw" for a in expr.args):
                 raise expr.token.error(f"named arguments unsupported for {expr.value}")
             if not root and expr.value in {"indicator","strategy", "plot","plotshape","plotchar","fill"}:
                 raise expr.token.error(f"{expr.value} must be a top-level statement")
@@ -1234,4 +1256,4 @@ def compile_pine(source):
 
         statements=tuple(map(lower_stmt,statements))
         functions=[s for s in statements if s.mode in {"function","method"}]
-    return Program(tuple(statements),options,tuple(types.values()),tuple(functions),version,frozenset(v5_constant_divisions),frozenset(dynamic_pivot_sites),frozenset(dynamic_momentum_sites))
+    return Program(tuple(statements),options,tuple(types.values()),tuple(functions),version,frozenset(v5_constant_divisions),frozenset(dynamic_pivot_sites),frozenset(dynamic_momentum_sites),entry_risk_direction)

@@ -11,6 +11,7 @@ enum WatchlistSort { sourceOrder, alphabetical, favoritesFirst }
 enum PreviewMarketSort { listed, symbol, price, change }
 
 typedef WatchlistCollection = ({int id, String name, Set<String> symbols});
+typedef PublicWatchlistTarget = ({int? id, String? name, bool saved});
 
 /// One device-local watchlist shared by Markets and the chart symbol search.
 /// It persists preferences, never market data or broker credentials.
@@ -115,6 +116,49 @@ class WatchlistController extends ChangeNotifier {
     final members = _activeFavorites;
     if (!members.add(code)) members.remove(code);
     _changed();
+  }
+
+  // The V1 schema stores a literal code, not a source pair. Do not write
+  // through that schema if the catalog could represent this code twice.
+  String? _unambiguousPublicCode(TradeSymbol symbol) {
+    if (_disposed || symbol.source != TradeSource.binance ||
+        (symbol.code != 'BTCUSDT' && symbol.code != 'ETHUSDT')) return null;
+    final catalog = tradeSymbols.where((item) => item.code == symbol.code);
+    return catalog.length == 1 && catalog.single.source == symbol.source
+        ? symbol.code
+        : null;
+  }
+
+  /// A bounded snapshot of local targets for the two admitted public pairs.
+  /// This never selects a collection or uses broker/account data.
+  List<PublicWatchlistTarget> publicTargets(TradeSymbol symbol) {
+    final code = _unambiguousPublicCode(symbol);
+    if (code == null) return const [];
+    return List.unmodifiable([
+      (id: null, name: null, saved: _favorites.contains(code)),
+      for (final group in _collections)
+        (id: group.id, name: group.name, saved: group.symbols.contains(code)),
+    ]);
+  }
+
+  /// Explicit and idempotent; the selected collection never changes. A target
+  /// deleted while its picker was open is rejected rather than defaulted.
+  bool setPublicMembership(TradeSymbol symbol, {
+    required int? collectionId,
+    required bool saved,
+  }) {
+    final code = _unambiguousPublicCode(symbol);
+    if (code == null) return false;
+    final Set<String> members;
+    if (collectionId == null) {
+      members = _favorites;
+    } else {
+      final index = _collections.indexWhere((group) => group.id == collectionId);
+      if (index < 0) return false;
+      members = _collections[index].symbols;
+    }
+    if (saved ? members.add(code) : members.remove(code)) _changed();
+    return true;
   }
 
   static String? _cleanName(Object? input) {

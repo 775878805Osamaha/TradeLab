@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tradelab_flutter/data/binance_trade_range.dart';
@@ -50,6 +51,181 @@ BinanceTradeRange _snapshot(List<Map<String, Object>> raw,
         cutoffUtcMs: cutoff);
 
 void main() {
+  for (final locale in [const Locale('en'), const Locale('ar')]) {
+    testWidgets('${locale.languageCode}: trade lens retires at chart scope changes',
+        (t) async {
+      t.view.physicalSize = const Size(390, 760);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+
+      final renderDir = Platform.environment['TRADELAB_INLINE_TRADE_EVIDENCE'];
+      if (renderDir != null) {
+        for (final font in ['NotoSans', 'NotoSansArabic']) {
+          final raw = File('/usr/share/fonts/truetype/noto/$font-Regular.ttf')
+              .readAsBytesSync();
+          await (FontLoader(font)..addFont(Future.value(ByteData.sublistView(raw))))
+              .load();
+        }
+      }
+      const capture = Key('inline-trade-capture');
+      final active = ValueNotifier(true);
+      final symbols = ValueNotifier<TradeSymbol?>(null);
+      addTearDown(active.dispose);
+      addTearDown(symbols.dispose);
+      final snapshot = _snapshot([
+        _trade(0, 10003),
+        _trade(1, 10653),
+        _trade(2, 10404),
+        _trade(3, 10753),
+      ]);
+      final requests = <Completer<BinanceTradeRange>>[];
+      final requested = <String>[];
+      final calls = <(String, String)>[];
+      PreviewFixture fixture(TradeSymbol symbol, String interval) =>
+          PreviewFixture(
+            'Synthetic closed candles',
+            'BINANCE:${symbol.code}',
+            interval,
+            [
+              for (var i = 0; i < 7; i++)
+                PineChartCandle(TradeCandle(100, 102, 99, 101, sourceVolume: 1),
+                  _time + i * (interval == '15m' ? 900000 : 300000),
+                  _time + (i + 1) * (interval == '15m' ? 900000 : 300000))
+            ],
+            const [],
+            null,
+          );
+      await t.pumpWidget(RepaintBoundary(
+        key: capture,
+        child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        locale: locale,
+        theme: renderDir == null ? null : ThemeData(
+          fontFamily: 'NotoSans', fontFamilyFallback: const ['NotoSansArabic']),
+
+        supportedLocales: const [Locale('en'), Locale('ar')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: Scaffold(body: ValueListenableBuilder<bool>(
+          valueListenable: active,
+          builder: (context, visible, _) => Preview34ChartScreen(
+            active: visible,
+            symbols: symbols,
+            onImmersive: (_) {},
+            onAccount: () => fail('Read-only lenses do not open accounts'),
+            loadRange: (symbol) {
+              requested.add(symbol.code);
+              final pending = Completer<BinanceTradeRange>();
+              requests.add(pending);
+              return pending.future;
+            },
+            loadMarket: (symbol, interval) async {
+              calls.add((symbol.code, interval));
+              return fixture(symbol, interval);
+            },
+            loadOlderMarket: (symbol, interval, _) async => PreviewFixture(
+              'Synthetic empty older window', 'BINANCE:${symbol.code}',
+              interval, const [], const [], null),
+          ),
+        )),
+      )));
+      await t.pumpAndSettle();
+      Finder key(String k) => find.byKey(Key(k));
+      final inline = key('preview34-inline-binance-trades');
+      final pending = key('preview34-trade-snapshot-pending');
+      final canvas = key('preview34-canvas-area');
+      Future<void> start({String mode = 'range'}) async {
+        await t.tap(key('preview34-chart-more'));
+        await t.pumpAndSettle();
+        final type = key('preview34-chart-type-row');
+        await t.ensureVisible(type);
+        await t.tap(type);
+        await t.pumpAndSettle();
+        final tile = key('preview34-type-$mode');
+        await t.ensureVisible(tile);
+        await t.tap(tile);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+        expect(pending, findsOneWidget);
+      }
+
+      await start();
+      active.value = false;
+      await t.pumpAndSettle();
+      expect(pending, findsNothing);
+      active.value = true;
+      await t.pumpAndSettle();
+      await start(mode: 'renko');
+      requests[0].complete(snapshot);
+      await t.pump();
+      expect(pending, findsOneWidget);
+      expect(inline, findsNothing);
+      requests[1].complete(snapshot);
+      await t.pumpAndSettle();
+      expect(inline, findsOneWidget);
+      if (renderDir != null) {
+        final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(capture));
+        await t.runAsync(() async {
+          final image = await boundary.toImage(pixelRatio: 1);
+          try {
+            final png = await image.toByteData(format: ui.ImageByteFormat.png);
+            File('$renderDir/inline-renko-${locale.languageCode}.png')
+                .writeAsBytesSync(png!.buffer.asUint8List(
+                  png.offsetInBytes, png.lengthInBytes));
+          } finally {
+            image.dispose();
+          }
+        });
+      }
+      active.value = false;
+      await t.pumpAndSettle();
+      expect(inline, findsNothing);
+      expect(canvas, findsOneWidget);
+      active.value = true;
+      await t.pumpAndSettle();
+
+      await start();
+      await t.tap(key('preview34-interval'));
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+      final frame = key('preview34-interval-option-15m');
+      await t.ensureVisible(frame);
+      await t.tap(frame);
+      await t.pumpAndSettle();
+      expect(calls.last, ('BTCUSDT', '15m'));
+      requests[2].complete(snapshot);
+      await t.pumpAndSettle();
+      expect(inline, findsNothing);
+
+      await start();
+      symbols.value = tradeSymbols.firstWhere((s) => s.code == 'ETHUSDT');
+      await t.pumpAndSettle();
+      expect(calls.last, ('ETHUSDT', '15m'));
+      requests[3].complete(snapshot);
+      await t.pumpAndSettle();
+      expect(inline, findsNothing);
+      await start(mode: 'volumeFootprint');
+      requests[4].complete(snapshot);
+      await t.pumpAndSettle();
+      expect(inline, findsNothing);
+      expect(canvas, findsOneWidget);
+      expect(find.text(locale.languageCode == 'ar' ? 'وصل رمز مختلف.'
+        : 'The trade source returned a different symbol.'), findsOneWidget);
+      await start();
+      await t.tap(key('preview34-replay'));
+      await t.pumpAndSettle();
+      expect(key('preview34-replay-price-only'), findsOneWidget);
+      expect(pending, findsNothing);
+      requests[5].complete(snapshot);
+      await t.pumpAndSettle();
+      expect(inline, findsNothing);
+      expect(key('preview34-replay-price-only'), findsOneWidget);
+      expect(requested, [
+        'BTCUSDT', 'BTCUSDT', 'BTCUSDT', 'BTCUSDT', 'ETHUSDT', 'ETHUSDT',
+      ]);
+      expect(t.takeException(), isNull);
+    });
+  }
   test(
       'admission keeps same-ms ID order, trims exact cutoff, rejects gaps and off-grid prices',
       () {
@@ -321,6 +497,8 @@ void main() {
     await t.pumpAndSettle();
     final ordinary = find.byKey(const Key('preview34-canvas-area'));
     final element = t.element(ordinary);
+    final rawRoute = ModalRoute.of(element);
+    final inline = find.byKey(const Key('preview34-inline-binance-trades'));
     await t.tap(find.byKey(const Key('preview34-chart-more')));
     await t.pumpAndSettle();
     final type = find.byKey(const Key('preview34-chart-type-row'));
@@ -334,6 +512,9 @@ void main() {
     final plot = find.byKey(const Key('preview34-binance-range-plot'));
     expect(plot, findsOneWidget);
     expect(ordinary, findsNothing);
+    expect(t.element(find.byKey(
+      const Key('preview34-canvas-area'), skipOffstage: false)), same(element));
+    expect(ModalRoute.of(t.element(inline)), same(rawRoute));
     final trace = find.byKey(const Key('preview34-binance-range-trade'));
     final time = find.byKey(const Key('preview34-binance-range-time'));
     final summary = find.byKey(const Key('preview34-binance-range-summary'));
@@ -393,7 +574,7 @@ void main() {
     await t.pumpAndSettle();
     expect(t.widget<Text>(trace).data, pinnedTrade);
     expect(t.widget<Text>(time).data, pinnedTime);
-    await t.tap(find.byKey(const Key('preview34-binance-range-exit')));
+    await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(t.element(ordinary), same(element));
     expect(plot, findsNothing);
@@ -423,7 +604,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     final cancel = find.byKey(const Key('preview34-cancel-trade-snapshot'));
     expect(cancel, findsOneWidget);
-    await t.tap(cancel);
+    await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(find.text('Trade snapshot request canceled.'), findsOneWidget);
     slow.complete(snapshot);
@@ -509,6 +690,8 @@ void main() {
     await t.pumpAndSettle();
     final ordinary = find.byKey(const Key('preview34-canvas-area'));
     final element = t.element(ordinary);
+    final rawRoute = ModalRoute.of(element);
+    final inline = find.byKey(const Key('preview34-inline-binance-trades'));
     await t.tap(find.byKey(const Key('preview34-chart-more')));
     await t.pumpAndSettle();
     final type = find.byKey(const Key('preview34-chart-type-row'));
@@ -527,6 +710,9 @@ void main() {
     expect(find.text('Traditional Renko'), findsOneWidget);
     expect(plot, findsOneWidget);
     expect(ordinary, findsNothing);
+    expect(t.element(find.byKey(
+      const Key('preview34-canvas-area'), skipOffstage: false)), same(element));
+    expect(ModalRoute.of(t.element(inline)), same(rawRoute));
     final projected = snapshot.projectRenko(100);
     final last = projected.events.last;
     final trade = snapshot.trades[last.sourceOrdinal];

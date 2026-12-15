@@ -7,6 +7,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
+import 'package:tradelab_flutter/data/binance_trade_range.dart';
 import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/engineering_preview/main_preview33.dart';
@@ -14,11 +15,43 @@ import 'package:tradelab_flutter/engineering_preview/preview34_chart_screen.dart
 import 'package:tradelab_flutter/engineering_preview/preview34_closed_candles.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_indicator_studies.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_session.dart';
+import 'package:tradelab_flutter/paper/paper_journal_store.dart';
+import 'package:tradelab_flutter/paper/paper_ledger.dart';
+import 'package:tradelab_flutter/paper/paper_trade_service.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_chart_adapter.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_models.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_replay_playback.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_workspace_chart.dart';
+
+class _ChartPaperQuotes implements PaperQuoteProvider {
+  int reads = 0;
+  @override
+  Future<MarketQuote> fetch(TradeSymbol symbol) async {
+    reads++;
+    expect(symbol.source, TradeSource.binance);
+    return MarketQuote(symbol: symbol.code, source: TradeSource.binance,
+      bid: 999, ask: 1001, timestampMs: DateTime.now().millisecondsSinceEpoch);
+  }
+}
+
+class _ChartPaperStore implements PaperJournalStore {
+  final entries = <LedgerEntry>[];
+  @override
+  Future<List<LedgerEntry>> list(String accountKey) async {
+    expect(accountKey, 'local:guest');
+    return List.of(entries);
+  }
+  @override
+  Future<void> add(LedgerEntry entry) async => entries.add(entry);
+  @override
+  Future<void> delete(String accountKey, int id) async => throw UnimplementedError();
+  @override
+  Future<void> closeTrade(String accountKey, int id,
+      {required double exitPrice, required int timestampMs}) async => throw UnimplementedError();
+  @override
+  Future<void> close() async {}
+}
 
 const _host = MethodChannel('tradelab.engineering33');
 
@@ -151,6 +184,77 @@ void main() {
     await expectLater(preview34LoadMarket(gold, '5m', api),
         throwsA(isA<MarketDataException>()));
     expect(requests, 0);
+  });
+
+  testWidgets('Advanced Chart records verified Binance ask locally and hides paper trading in Replay',
+      (tester) async {
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(symbols.dispose);
+    final store = _ChartPaperStore();
+    final quotes = _ChartPaperQuotes();
+    final lateTrade = Completer<BinanceTradeRange>();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Preview34ChartScreen(
+      active: true, symbols: symbols, onAccount: () {}, onImmersive: (_) {},
+      openPine: () async => throw StateError('test disables runtime'),
+      loadMarket: (symbol, interval) async => _fixture(symbol, interval, count: 256),
+      loadOlderMarket: (symbol, interval, endUtcMs) async => throw StateError('no paging requested'),
+      paperQuoteProvider: quotes, paperJournalStore: store,
+      loadRange: (_) => lateTrade.future,
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('preview34-chart-more')));
+    await tester.pumpAndSettle();
+    final paper = find.byKey(const Key('preview34-chart-paper-local'));
+    await tester.ensureVisible(paper);
+    await tester.tap(paper);
+    await tester.pumpAndSettle();
+    expect(find.text('ASK: 1001.0'), findsOneWidget);
+    expect(store.entries, isEmpty);
+    final open = find.byKey(const Key('paper-open-local-position'));
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Record simulation'));
+    await tester.pumpAndSettle();
+    expect(quotes.reads, 1);
+    expect(store.entries.single.entryPrice, 1001);
+    expect(store.entries.single.accountKey, 'local:guest');
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    final more = find.byKey(const Key('preview34-chart-more'));
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    final type = find.byKey(const Key('preview34-chart-type-row'));
+    await tester.ensureVisible(type);
+    await tester.tap(type.hitTestable());
+    await tester.pumpAndSettle();
+    final range = find.byKey(const Key('preview34-type-range'));
+    await tester.ensureVisible(range);
+    await tester.tap(range.hitTestable());
+    await tester.pump(const Duration(milliseconds: 400));
+    final pending = find.byKey(const Key('preview34-trade-snapshot-pending'));
+    expect(pending, findsOneWidget);
+    await tester.tap(more.hitTestable());
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byKey(const Key('preview34-chart-type-row')), findsOneWidget);
+    expect(paper, findsNothing,
+        reason: 'paper must not obtain a receipt while the trade chart is being admitted');
+    expect(quotes.reads, 1);
+    await tester.binding.handlePopRoute();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const Key('preview34-cancel-trade-snapshot')));
+    lateTrade.completeError(StateError('local witness retired the pending read'));
+    await tester.pumpAndSettle();
+    expect(pending, findsNothing);
+
+    await tester.tap(find.byKey(const Key('preview34-replay')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-replay-price-only')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('preview34-chart-more')));
+    await tester.pumpAndSettle();
+    expect(paper, findsNothing);
+    expect(quotes.reads, 1);
   });
 
   testWidgets('BTCUSDT 256 closed bars replay without a Pine runtime', (

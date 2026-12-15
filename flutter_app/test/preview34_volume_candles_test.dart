@@ -252,6 +252,8 @@ void main() {
     await t.pumpAndSettle();
     final ordinary = find.byKey(const Key('preview34-canvas-area'));
     final original = t.element(ordinary);
+    final rawRoute = ModalRoute.of(original);
+    final inline = find.byKey(const Key('preview34-inline-binance-trades'));
     await t.tap(find.byKey(const Key('preview34-chart-more')));
     await t.pumpAndSettle();
     final type = find.byKey(const Key('preview34-chart-type-row'));
@@ -263,6 +265,9 @@ void main() {
     await t.tap(tile);
     await t.pumpAndSettle();
     expect(ordinary, findsNothing);
+    expect(t.element(find.byKey(
+      const Key('preview34-canvas-area'), skipOffstage: false)), same(original));
+    expect(ModalRoute.of(t.element(inline)), same(rawRoute));
     final plot = find.byKey(const Key('preview34-binance-volume-plot'));
     final total = find.byKey(const Key('preview34-binance-volume-selected'));
     final witness = find.byKey(const Key('preview34-binance-volume-witness'));

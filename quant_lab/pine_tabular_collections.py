@@ -1,6 +1,7 @@
 """Bounded, typed Pine v6 map and matrix IDs for the offline VM."""
 from __future__ import annotations
 
+from fractions import Fraction
 import math
 
 from pine_collections import MAX_ARRAY_SIZE, PineArray, PineCollectionError, _integer
@@ -19,7 +20,7 @@ _MATRIX_ARITY = {
     "row": 1, "col": 1, "copy": 0, "transpose": 0,
     "swap_rows": 2, "swap_columns": 2, "reshape": 2, "submatrix": range(5),
     "fill": range(1, 6), "reverse": 0, "sum": 1, "diff": 1, "mult": 1,
-    "min": 0, "max": 0, "trace": 0,
+    "min": 0, "max": 0, "trace": 0, "det": 0, "inv": 0,
 }
 MAP_METHODS = frozenset(_MAP_ARITY)
 MATRIX_METHODS = frozenset(_MATRIX_ARITY)
@@ -33,7 +34,7 @@ MAP_NAMED_PARAMETERS = {
 }
 MATRIX_NAMED_PARAMETERS = {
     **{name: ("id",) for name in ("rows", "columns", "elements_count",
-                                   "copy", "transpose", "reverse", "min", "max", "trace")},
+                                   "copy", "transpose", "reverse", "min", "max", "trace", "det", "inv")},
     "get": ("id", "row", "column"),
     "set": ("id", "row", "column", "value"),
     "row": ("id", "row"),
@@ -326,11 +327,80 @@ def _matrix_product(left, right):
     return out
 
 
+def _matrix_exact_output(value, kind, method):
+    if kind == "int":
+        if value.denominator != 1:
+            raise PineCollectionError("fractional inverse requires a float matrix")
+        answer = value.numerator
+        if not -(2**63) <= answer < 2**63:
+            raise PineCollectionError(f"matrix.{method} result outside supported integer range")
+        return answer
+    try:
+        answer = float(value)
+    except OverflowError as exc:
+        raise PineCollectionError(f"matrix.{method} result outside finite float range") from exc
+    if not math.isfinite(answer) or (answer == 0 and value != 0):
+        raise PineCollectionError(f"matrix.{method} result outside finite float range")
+    return answer
+
+
+def _matrix_square_algebra(receiver, method):
+    """Exact pivot decisions, with a small fixed per-call work bound."""
+    dim = receiver._rows
+    kind = receiver.element_type
+    invert = method == "inv"
+    if kind not in {"int", "float"} or not 1 <= dim <= 8 or dim != receiver._columns:
+        raise PineCollectionError(f"matrix.{method} requires a numeric square matrix of size 1–8")
+    if any(value is None for value in receiver._items):
+        raise PineCollectionError(f"matrix.{method} requires all elements to be present")
+    values = [Fraction(value) for value in receiver._items]
+    work = [values[i*dim:(i+1)*dim] for i in range(dim)]
+    if invert:
+        for i, row in enumerate(work):
+            row.extend(Fraction(int(i == col)) for col in range(dim))
+    determinant = Fraction(1)
+    for col in range(dim):
+        pivot = max(range(col, dim), key=lambda r: abs(work[r][col]))
+        if work[pivot][col] == 0:
+            if invert:
+                raise PineCollectionError("matrix.inv requires a nonsingular matrix")
+            return 0 if kind == "int" else 0.0
+        if col != pivot:
+            work[col], work[pivot] = work[pivot], work[col]
+            determinant = -determinant
+        source = work[col]
+        scale = source[col]
+        determinant *= scale
+        if invert:
+            source[:] = [value / scale for value in source]
+            for j, row in enumerate(work):
+                if j != col and row[col]:
+                    ratio = row[col]
+                    row[:] = [dst - ratio * src for dst, src in zip(row, source)]
+        else:
+            for row in work[col+1:]:
+                if row[col]:
+                    ratio = row[col] / scale
+                    for pos in range(col+1, dim):
+                        row[pos] -= ratio * source[pos]
+                    row[col] = Fraction(0)
+    if not invert:
+        return _matrix_exact_output(determinant, kind, method)
+    # A new matrix ID is made only after every result cell has passed bounds.
+    results = [_matrix_exact_output(value, kind, method)
+               for row in work for value in row[dim:]]
+    result = receiver._blank_like(dim, dim)
+    result._items[:] = results
+    return result
+
+
 def dispatch_matrix(method, receiver, *args):
     if not isinstance(receiver, PineMatrix):
         raise PineCollectionError("matrix operation requires a non-na PineMatrix ID")
     method = _method(method, "matrix", _MATRIX_ARITY, args)
     rows, cols, items = receiver._rows, receiver._columns, receiver._items
+    if method in {"det", "inv"}:
+        return _matrix_square_algebra(receiver, method)
     if method in {"sum", "diff"}:
         return _matrix_binary(method, receiver, args[0])
     if method == "mult":

@@ -10,7 +10,7 @@ import operator
 
 from pine_timezone import CALENDAR_PARTS, WEEKDAY_CONSTANTS, calendar_part
 from pine_frontend import (MODE_CONSTANTS, VOLUME_SERIES, REMOTE_FIELDS, REMOTE_NAMES, STRATEGY_COMMANDS, STRATEGY_VALUES, STRATEGY_GETTERS, STRATEGY_GETTER_TYPES,
-                           STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, TA_NAMED_SIGNATURES,
+                           STRATEGY_CONSTANTS, OUTPUT_CALLS, VISUAL_CONSTANTS, TA_NAMED_SIGNATURES, ENTRY_RISK_DIRECTIVE,
                            INPUT_FORM_NAMES, INPUT_SOURCE_FIELDS, input_form_arguments, PineError, compile_pine)
 from pine_table_point import (TABLE_OPERATIONS, POINT_OPERATIONS, POINT_DRAWING_OPERATIONS,
                               TABLE_POINT_CONSTANTS, PineTableStore, PineChartPoint,
@@ -1594,6 +1594,8 @@ class PineRuntime:
                     raise t.error(str(err)) from err
             if tag=="call" and e.value=="max_bars_back":
                 return None  # validated compile-time storage directive
+            if tag == "call" and e.value == ENTRY_RISK_DIRECTIVE:
+                return None  # compile-time directive applies regardless of line order
             if tag=="call" and e.value in STRATEGY_COMMANDS:
                 k=e.value.split(".")[1]
                 if broker is None:
@@ -1612,6 +1614,8 @@ class PineRuntime:
                     if k == "exit" and (fields.get("profit") is not None or fields.get("loss") is not None
                                         or (fields.get("trail_price") is not None and fields.get("trail_points") is not None)):
                         fields["pine_version"] = 5 if v5 else 6
+                    if k == "entry" and self.program.entry_risk_direction != "all":
+                        return broker.entry_in_direction(self.program.entry_risk_direction, **fields)
                     return getattr(broker,k)(**fields)
                 except (PineBrokerError,ValueError) as err:
                     raise t.error(str(err)) from err

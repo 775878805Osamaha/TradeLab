@@ -16,6 +16,24 @@ class LivePaperQuoteProvider implements PaperQuoteProvider {
   Future<MarketQuote> fetch(TradeSymbol symbol) => market.paperQuote(symbol);
 }
 
+/// Public Binance prices only; this adapter cannot use account credentials.
+class BinancePaperQuoteProvider implements PaperQuoteProvider {
+  const BinancePaperQuoteProvider();
+
+  @override
+  Future<MarketQuote> fetch(TradeSymbol symbol) async {
+    if (symbol.source != TradeSource.binance) {
+      throw StateError('Paper simulation requires a Binance market.');
+    }
+    final api = MarketApi();
+    try {
+      return await api.binanceQuote(symbol.code);
+    } finally {
+      api.close();
+    }
+  }
+}
+
 class PreparedPaperQuote {
   PreparedPaperQuote._(
     this.quote,
@@ -39,15 +57,24 @@ class PaperTradeService {
     required this.quotes,
     required this.journal,
     int Function()? nowMs,
+    this.contextCurrent,
   }) : _nowMs = nowMs ?? _clock;
 
   final PaperQuoteProvider quotes;
   final PaperJournalController journal;
   final int Function() _nowMs;
+  final bool Function()? contextCurrent;
+
+  void _assertCurrent() {
+    if (contextCurrent?.call() == false) {
+      throw StateError('The chart changed. Reopen the local paper simulator.');
+    }
+  }
 
   static int _clock() => DateTime.now().toUtc().millisecondsSinceEpoch;
 
   Future<PreparedPaperQuote> prepare(TradeSymbol symbol) async {
+    _assertCurrent();
     if (!LedgerEntry.usdQuotedSymbols.contains(symbol.code)) {
       throw const FormatException(
         'التداول التجريبي الحالي يدعم الرموز المسعّرة بالدولار فقط.',
@@ -56,6 +83,7 @@ class PaperTradeService {
     final scope = journal.accountKey;
     final generation = journal.accountGeneration;
     final quote = await quotes.fetch(symbol);
+    _assertCurrent();
     final now = _nowMs();
     if (!journal.hasAccountScope(scope, generation) ||
         quote.symbol != symbol.code ||
@@ -69,6 +97,7 @@ class PaperTradeService {
   }
 
   void _verify(PreparedPaperQuote prepared, TradeSymbol symbol) {
+    _assertCurrent();
     final now = _nowMs();
     if (prepared._used ||
         !identical(prepared._issuer, this) ||

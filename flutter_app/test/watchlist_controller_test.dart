@@ -7,6 +7,38 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
+  test('explicit public membership is source-bound and never switches lists', () async {
+    final watch = WatchlistController();
+    addTearDown(watch.dispose);
+    final eth = tradeSymbols.singleWhere((item) => item.code == 'ETHUSDT');
+    const lookalike = TradeSymbol('ETHUSDT', 'wrong source',
+      InstrumentKind.crypto, TradeSource.ctrader);
+    final first = watch.createCollection('Focus')!;
+    final other = watch.createCollection('Other')!;
+    expect(watch.selectCollection(first), isTrue);
+    var notifications = 0;
+    watch.addListener(() => notifications++);
+    expect(watch.publicTargets(lookalike), isEmpty);
+    expect(watch.setPublicMembership(lookalike, collectionId: other, saved: true), isFalse);
+    expect(watch.setPublicMembership(eth, collectionId: other, saved: true), isTrue);
+    expect(watch.setPublicMembership(eth, collectionId: other, saved: true), isTrue);
+    expect(notifications, 1);
+    expect(watch.activeCollectionId, first);
+    expect(watch.favorites, isEmpty);
+    expect(watch.publicTargets(eth).singleWhere((row) => row.id == other).saved, isTrue);
+    expect(watch.removeCollection(other), isTrue);
+    expect(watch.setPublicMembership(eth, collectionId: other, saved: false), isFalse);
+    expect(watch.setPublicMembership(eth, collectionId: other + 99, saved: true), isFalse);
+    expect(watch.setPublicMembership(eth, collectionId: null, saved: true), isTrue);
+    await watch.pendingWrites;
+    final restored = WatchlistController();
+    addTearDown(restored.dispose);
+    await restored.load();
+    expect(restored.activeCollectionId, first);
+    expect(restored.favorites, isEmpty);
+    expect(restored.publicTargets(eth).singleWhere((row) => row.id == null).saved, isTrue);
+  });
+
   test('shared favorites and ordering persist across new controllers',
       () async {
     final first = WatchlistController();

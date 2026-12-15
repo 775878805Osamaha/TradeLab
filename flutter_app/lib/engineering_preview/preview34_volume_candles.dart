@@ -8,8 +8,9 @@ import '../data/causal_market_event_tape.dart';
 import 'preview34_ui.dart';
 
 class Preview34VolumeCandles extends StatefulWidget {
-  const Preview34VolumeCandles({super.key, required this.snapshot});
+  const Preview34VolumeCandles({super.key, required this.snapshot, this.inlineExit});
   final BinanceTradeRange snapshot;
+  final VoidCallback? inlineExit;
 
   @override
   State<Preview34VolumeCandles> createState() => _VolumeState();
@@ -124,7 +125,7 @@ class _VolumeState extends State<Preview34VolumeCandles> {
                   key: const Key('preview34-binance-volume-exit'),
                   label: l('عودة للشارت', 'Back to chart'),
                   icon: Icons.arrow_back,
-                  onPressed: () => Navigator.pop(context))),
+                  onPressed: widget.inlineExit ?? () => Navigator.pop(context))),
           Expanded(
               child: Text(l('شموع الحجم', 'Volume Candles'),
                   key: const Key('preview34-binance-volume-mode'),

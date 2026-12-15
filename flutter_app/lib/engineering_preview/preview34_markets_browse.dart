@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/tradelab_data.dart';
+import '../data/watchlist_controller.dart';
 import 'preview34_market_table.dart';
 import 'preview34_symbol_picker.dart';
 import 'preview34_ui.dart';
@@ -14,6 +15,7 @@ class Preview34MarketsBrowse extends StatefulWidget {
     required this.refreshing,
     required this.onRefresh,
     required this.onChart,
+    this.watch,
     this.clock = DateTime.now,
   });
 
@@ -21,6 +23,7 @@ class Preview34MarketsBrowse extends StatefulWidget {
   final bool refreshing;
   final VoidCallback onRefresh;
   final ValueChanged<TradeSymbol> onChart;
+  final WatchlistController? watch;
   final DateTime Function() clock;
 
   @override
@@ -51,6 +54,73 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
   void _open(TradeSymbol symbol) {
     FocusManager.instance.primaryFocus?.unfocus();
     widget.onChart(symbol);
+  }
+
+  Future<void> _watchlists(TradeSymbol symbol) async {
+    final watch = widget.watch;
+    if (watch == null || watch.publicTargets(symbol).isEmpty) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final selected = await showPreviewPanel<PublicWatchlistTarget>(
+      context,
+      previewLabel(context, 'حفظ في قوائم المراقبة', 'Save to watchlists'),
+      AnimatedBuilder(
+        animation: watch,
+        builder: (panel, _) {
+          String l(String ar, String en) => previewLabel(panel, ar, en);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+                child: Text(
+                  'Binance Spot · ${symbol.code}',
+                  key: const Key('preview34-markets-watchlist-symbol'),
+                  textDirection: TextDirection.ltr,
+                  textAlign: TextAlign.start,
+                ),
+              ),
+              for (final target in watch.publicTargets(symbol))
+                PreviewRow(
+                  key: ValueKey('preview34-markets-watchlist-target-${target.id ?? 0}'),
+                  title: target.name ?? l('المفضلة', 'Favorites'),
+                  subtitle: target.saved ? l('محفوظ', 'Saved') : l('غير محفوظ', 'Not saved'),
+                  trailing: PreviewAction(
+                    key: ValueKey('preview34-markets-watchlist-edit-${target.id ?? 0}'),
+                    label: target.saved
+                        ? l('أزل ${symbol.code} من ${target.name ?? 'المفضلة'}',
+                            'Remove ${symbol.code} from ${target.name ?? 'Favorites'}')
+                        : l('أضف ${symbol.code} إلى ${target.name ?? 'المفضلة'}',
+                            'Add ${symbol.code} to ${target.name ?? 'Favorites'}'),
+                    visibleLabel: target.saved ? l('إزالة', 'Remove') : l('إضافة', 'Add'),
+                    showLabel: true,
+                    onPressed: () {
+                      if (ModalRoute.of(panel)?.isCurrent == true) {
+                        Navigator.pop(panel, target);
+                      }
+                    },
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+      fitContent: true,
+    );
+    if (!mounted || !identical(widget.watch, watch) || selected == null) return;
+    final saved = !selected.saved;
+    final updated = watch.setPublicMembership(
+      symbol, collectionId: selected.id, saved: saved,
+    );
+    final message = !updated
+        ? previewLabel(context, 'القائمة غير متاحة الآن.', 'That list is no longer available.')
+        : saved
+            ? previewLabel(context, 'تم حفظ ${symbol.code} في القائمة.',
+                '${symbol.code} saved to the list.')
+            : previewLabel(context, 'تمت إزالة ${symbol.code} من القائمة.',
+                '${symbol.code} removed from the list.');
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
@@ -125,6 +195,8 @@ class _Preview34MarketsBrowseState extends State<Preview34MarketsBrowse> {
                     symbol: row.symbol,
                     stat: row.stat,
                     onChart: () => _open(row.symbol),
+                    onWatchlists: widget.watch == null
+                        ? null : () => _watchlists(row.symbol),
                   ),
             ],
           ),
@@ -139,10 +211,12 @@ class _PublicMarketCard extends StatelessWidget {
       {super.key,
       required this.symbol,
       required this.stat,
-      required this.onChart});
+      required this.onChart,
+      this.onWatchlists});
   final TradeSymbol symbol;
   final PreviewMarketStat? stat;
   final VoidCallback onChart;
+  final VoidCallback? onWatchlists;
 
   static String _asOf(int timestamp) {
     final iso = DateTime.fromMillisecondsSinceEpoch(timestamp, isUtc: true)
@@ -187,10 +261,23 @@ class _PublicMarketCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           border: Border.all(color: p.line)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(code,
-            textDirection: TextDirection.ltr,
-            style: TextStyle(
-                color: p.ink, fontSize: 16, fontWeight: FontWeight.w700)),
+        Row(children: [
+          Expanded(
+            child: Text(code,
+                textDirection: TextDirection.ltr,
+                textAlign: Directionality.of(context) == TextDirection.rtl
+                    ? TextAlign.right : TextAlign.left,
+                style: TextStyle(
+                    color: p.ink, fontSize: 16, fontWeight: FontWeight.w700)),
+          ),
+          if (onWatchlists != null)
+            PreviewAction(
+              key: ValueKey('preview34-markets-watchlists-$code'),
+              label: l('قوائم مراقبة $code', '$code watchlists'),
+              icon: Icons.bookmark_border,
+              onPressed: onWatchlists,
+            ),
+        ]),
         Text(previewInstrumentTitle(context, symbol),
             style: TextStyle(color: p.muted, fontSize: 12)),
         if (quote == null)

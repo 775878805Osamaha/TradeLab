@@ -557,6 +557,25 @@ class PineBroker:
         self._pending = order
         return True
 
+    def entry_in_direction(self, allowed, id, direction, qty=None, *, limit=None, stop=None):
+        if allowed == "all" or allowed == direction:
+            return self.entry(id, direction, qty, limit=limit, stop=stop)
+        self._require_eval()
+        name = _order_id(id)
+        if allowed not in ("long", "short") or direction not in ("long", "short"):
+            raise PineBrokerError("entry direction must be long or short")
+        if limit is not None or stop is not None:
+            raise PineBrokerError("restricted opposite-direction price entries are unsupported")
+        if qty is not None:
+            _number(qty, "entry qty")
+        sign = 1 if direction == "long" else -1
+        pos = self._position
+        if pos is None or pos.direction == sign:
+            return False
+        if self._price_entry is not None:
+            raise PineBrokerError("cancel the pending price entry before closing a restricted direction")
+        return self._stage(MarketOrder(name, "close_all", sign, pos.quantity, self._index))
+
     def entry(self, id, direction, qty=None, *, limit=None, stop=None):
         self._require_eval()
         self._require_no_oca()

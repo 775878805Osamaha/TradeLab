@@ -305,6 +305,8 @@ void main() {
     await t.pumpAndSettle();
     final ordinary = find.byKey(const Key('preview34-canvas-area'));
     final original = t.element(ordinary);
+    final rawRoute = ModalRoute.of(original);
+    final inline = find.byKey(const Key('preview34-inline-binance-trades'));
     await t.tap(find.byKey(const Key('preview34-chart-more')));
     await t.pumpAndSettle();
     final type = find.byKey(const Key('preview34-chart-type-row'));
@@ -316,6 +318,9 @@ void main() {
     await t.tap(tile);
     await t.pumpAndSettle();
     expect(ordinary, findsNothing);
+    expect(t.element(find.byKey(
+      const Key('preview34-canvas-area'), skipOffstage: false)), same(original));
+    expect(ModalRoute.of(t.element(inline)), same(rawRoute));
     final ladder = find.byKey(const Key('preview34-binance-footprint-levels'));
     final total = find.byKey(const Key('preview34-binance-footprint-total'));
     final witness =
@@ -414,8 +419,9 @@ void main() {
     await t.ensureVisible(occupied);
     await t.tap(occupied);
     await t.pumpAndSettle();
-    expect(find.byKey(const Key('preview34-footprint-band-route')),
-        findsOneWidget);
+    final bandRoute = find.byKey(const Key('preview34-footprint-band-route'));
+    expect(bandRoute, findsOneWidget);
+    expect(ModalRoute.of(t.element(bandRoute)), same(rawRoute));
     final prints = snapshot.trades
         .getRange(latest.firstTradeOrdinal, latest.lastTradeOrdinal + 1)
         .where((trade) =>
@@ -461,7 +467,7 @@ void main() {
         }
       });
     }
-    await t.tap(find.byKey(const Key('preview34-footprint-band-back')));
+    await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(t.widget<Text>(witness).data, unchangedWitness);
     if (evidence != null) {

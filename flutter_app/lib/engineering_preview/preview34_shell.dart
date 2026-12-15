@@ -195,6 +195,7 @@ class _Preview34ShellState extends State<Preview34Shell> {
               onLocale: widget.onLocale,
             ),
             Preview34MarketsBrowse(
+              watch: _watch,
               quotes: Map.unmodifiable(_quotes),
               refreshing: _quoting,
               onRefresh: () => unawaited(_refresh()),
@@ -259,10 +260,10 @@ class Preview34Markets extends StatefulWidget {
 }
 
 class _Preview34MarketsState extends State<Preview34Markets> {
-  late bool _only = widget.watch.activeCollectionId != null;
-  late int? _activeListId = widget.watch.activeCollectionId;
-  late String? _activeListName = widget.watch.activeCollectionName;
-  late bool _compactQuotes = widget.watch.compactQuotes;
+  late bool _only;
+  late int? _activeListId;
+  late String? _activeListName;
+  late bool _compactQuotes;
   String _query = '';
   int _searchRevision = 0;
   bool _broadenedSearch = false;
@@ -270,13 +271,21 @@ class _Preview34MarketsState extends State<Preview34Markets> {
   double _savedBrowseOffset = 0;
   int _scrollRevision = 0;
   InstrumentKind? _category;
-  late var _quoteOrder = widget.watch.quoteOrder;
+  late ({PreviewMarketSort field, bool descending}) _quoteOrder;
   PreviewMarketSort get _sort => _quoteOrder.field;
   bool get _descending => _quoteOrder.descending;
 
   @override
   void initState() {
     super.initState();
+    // Capture the pre-load preference snapshot now. A lazy initializer could
+    // read the newly restored ID inside its own notification and miss the
+    // transition from the unscoped view to the exact active watchlist.
+    _activeListId = widget.watch.activeCollectionId;
+    _activeListName = widget.watch.activeCollectionName;
+    _only = _activeListId != null;
+    _compactQuotes = widget.watch.compactQuotes;
+    _quoteOrder = widget.watch.quoteOrder;
     widget.watch.addListener(_syncQuotePreferences);
   }
 

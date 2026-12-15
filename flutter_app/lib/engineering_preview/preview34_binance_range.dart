@@ -14,8 +14,10 @@ class Preview34BinanceTradeChart extends StatefulWidget {
     super.key,
     required this.snapshot,
     required this.kind,
+    this.inlineExit,
   });
   final BinanceTradeRange snapshot;
+  final VoidCallback? inlineExit;
   final Preview34BinanceTradeKind kind;
 
   @override
@@ -163,7 +165,7 @@ class _RangeState extends State<Preview34BinanceTradeChart> {
                   key: Key('$prefix-exit'),
                   label: l('عودة للشارت', 'Back to chart'),
                   icon: Icons.arrow_back,
-                  onPressed: () => Navigator.pop(context))),
+                  onPressed: widget.inlineExit ?? () => Navigator.pop(context))),
           Expanded(
               child: Text(
                   _renko
