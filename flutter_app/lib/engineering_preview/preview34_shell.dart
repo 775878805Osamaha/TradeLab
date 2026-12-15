@@ -311,13 +311,68 @@ class _Preview34MarketsState extends State<Preview34Markets> {
     });
   }
 
-  Widget _emptyResults(BuildContext context, {required bool noFavorites}) {
+  bool get _hasScopeFilter => _only || _category != null;
+
+  void _searchAllSymbols() => setState(() {
+    _only = false;
+    _category = null;
+  });
+
+  Widget _searchStatus(BuildContext context, int count) {
+    final p = PreviewPalette.of(context);
+    String l(String ar, String en) => previewLabel(context, ar, en);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.line.withAlpha(48),
+        border: Border(bottom: BorderSide(color: p.line)),
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 4, 0),
+        child: Row(children: [
+          PreviewGlyph(Icons.search, size: 15, color: p.muted),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  l('نتائج البحث: $count', 'Search results: $count'),
+                  key: const Key('preview34-market-search-count'),
+                  style: TextStyle(
+                    fontSize: 12, fontWeight: FontWeight.w700, color: p.ink),
+                ),
+              ),
+            ),
+          ),
+          if (_hasScopeFilter)
+            PreviewAction(
+              key: const Key('preview34-market-expand-scope'),
+              label: l('البحث في كل الرموز', 'Search all symbols'),
+              visibleLabel: l('كل الرموز', 'All symbols'),
+              showLabel: true,
+              labelLines: 2,
+              onPressed: _searchAllSymbols,
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _emptyResults(
+    BuildContext context, {
+    required bool noFavorites,
+    required bool scopedSearch,
+  }) {
     final p = PreviewPalette.of(context);
     String l(String ar, String en) => previewLabel(context, ar, en);
     final title = noFavorites
         ? l('لا توجد رموز مفضلة', 'No favorites yet')
         : l('لا نتائج مطابقة', 'No matching symbols');
-    final body = noFavorites
+    final body = scopedSearch
+        ? l('لا يوجد تطابق ضمن الفلاتر الحالية.',
+            'No matches within the current filters.')
+        : noFavorites
         ? l(
             'اضغط على النجمة بجانب أي رمز لإضافته هنا.',
             'Star a symbol to save it to your favorites.',
@@ -357,11 +412,13 @@ class _Preview34MarketsState extends State<Preview34Markets> {
             const SizedBox(height: 8),
             PreviewAction(
               key: const Key('preview34-market-clear-filters'),
-              label: noFavorites
+              label: scopedSearch
+                  ? l('البحث في كل الرموز', 'Search all symbols')
+                  : noFavorites
                   ? l('عرض كل الرموز', 'Browse all symbols')
                   : l('مسح عوامل التصفية', 'Clear filters'),
               showLabel: true,
-              onPressed: _clearFilters,
+              onPressed: scopedSearch ? _searchAllSymbols : _clearFilters,
             ),
           ],
         ),
@@ -386,6 +443,17 @@ class _Preview34MarketsState extends State<Preview34Markets> {
         builder: (panel) => Column(
           children: [
             if (compact) ...[
+              PreviewRow(
+                key: const Key('preview34-market-compact-refresh'),
+                title: widget.refreshing
+                    ? previewLabel(panel, 'جارٍ تحديث الأسعار', 'Refreshing quotes')
+                    : previewLabel(panel, 'تحديث الأسعار', 'Refresh quotes'),
+                onTap: widget.refreshing
+                    ? null
+                    : () => Navigator.pop<VoidCallback>(panel, () {
+                        if (!widget.refreshing) widget.onRefresh();
+                      }),
+              ),
               PreviewMarketFilters(
                 selected: _category,
                 onSelect: (kind) => Navigator.pop<VoidCallback>(
@@ -583,7 +651,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
               final changeWidth = columns.change;
               return Column(
                 children: [
-                  if (!tightHeight && !_compactQuotes)
+                  if (!tightHeight && !_compactQuotes && _query.trim().isEmpty)
                     DecoratedBox(
                       decoration: BoxDecoration(
                         border: Border(bottom: BorderSide(color: p.line)),
@@ -659,14 +727,14 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                           sort: _sort,
                           descending: _descending,
                         );
+                        final searching = matchingCodes != null;
                         if (visible.isEmpty) {
                           return _emptyResults(
                             context,
-                            noFavorites:
+                            scopedSearch: searching && _hasScopeFilter,
+                            noFavorites: !searching &&
                                 _only &&
-                                widget.watch
-                                    .visible(favoritesOnly: true)
-                                    .isEmpty,
+                                widget.watch.visible(favoritesOnly: true).isEmpty,
                           );
                         }
                         // The quote feed can reorder a sorted watchlist
@@ -677,7 +745,7 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                             ValueKey('preview34-market-row-${row.symbol.code}'):
                                 index,
                         };
-                        return ListView.builder(
+                        final rows = ListView.builder(
                           key: const Key('preview34-market-rows'),
                           findChildIndexCallback: (key) => positions[key],
                           keyboardDismissBehavior:
@@ -945,6 +1013,13 @@ class _Preview34MarketsState extends State<Preview34Markets> {
                             );
                           },
                         );
+                        if (!searching || constraints.maxHeight < 125) {
+                          return rows;
+                        }
+                        return Column(children: [
+                          _searchStatus(context, visible.length),
+                          Expanded(child: rows),
+                        ]);
                       },
                     ),
                   ),

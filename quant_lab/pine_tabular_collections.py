@@ -16,6 +16,7 @@ _MATRIX_ARITY = {
     "get": 2, "set": 3, "rows": 0, "columns": 0, "elements_count": 0,
     "row": 1, "col": 1, "copy": 0, "transpose": 0,
     "swap_rows": 2, "swap_columns": 2, "reshape": 2, "submatrix": range(5),
+    "fill": range(1, 6), "reverse": 0,
 }
 MAP_METHODS = frozenset(_MAP_ARITY)
 MATRIX_METHODS = frozenset(_MATRIX_ARITY)
@@ -31,7 +32,7 @@ def _method(name, namespace, methods, args):
     allowed = methods[name]
     if isinstance(allowed, range):
         if len(args) not in allowed:
-            raise PineCollectionError(f"{namespace}.{name} expects 0 to {allowed.stop - 1} arguments after ID")
+            raise PineCollectionError(f"{namespace}.{name} expects {allowed.start} to {allowed.stop - 1} arguments after ID")
     elif len(args) != allowed:
         raise PineCollectionError(f"{namespace}.{name} expects {methods[name]} argument(s) after ID")
     return name
@@ -218,6 +219,21 @@ def dispatch_matrix(method, receiver, *args):
     if method == "set":
         offset = receiver._offset(*args[:2])
         items[offset] = _element(receiver._policy, args[2])
+    elif method == "fill":
+        # Bounds are half-open. Never allocate beyond the existing shape.
+        defaults = (0, rows, 0, cols)
+        bounds = tuple(_integer(v, "fill bound") for v in args[1:])
+        r0, r1, c0, c1 = bounds + defaults[len(bounds):]
+        if not (0 <= r0 <= r1 <= rows and 0 <= c0 <= c1 <= cols):
+            raise PineCollectionError("matrix fill bounds outside shape")
+        # A reference initializer stays the same ID in each selected cell.
+        value = _element(receiver._policy, args[0])
+        segment = [value] * (c1-c0)
+        for r in range(r0, r1):
+            items[r*cols+c0:r*cols+c1] = segment
+    elif method == "reverse":
+        # The row-major element order is reversed without reshaping the ID.
+        items.reverse()
     elif method == "row":
         return receiver._row(args[0])
     elif method == "col":

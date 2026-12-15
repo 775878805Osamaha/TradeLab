@@ -144,3 +144,33 @@ class PineMatrixTests(unittest.TestCase):
         for args in [(-1,), (2, 1), (0, 4), (False,), (0, 3, 0, 3)]:
             with self.assertRaises(PineCollectionError):
                 dispatch_matrix("submatrix", grid, *args)
+
+    def test_fill_and_reverse_preserve_shape_and_aliases(self):
+        grid = PineMatrix("int", 2, 3, 0)
+        dispatch_matrix("fill", grid, 7, 1, 2, 1, 3)
+        self.assertEqual([r.values for r in grid.row_arrays()], [(0,0,0), (0,7,7)])
+        dispatch_matrix("matrix.reverse", grid)
+        self.assertEqual([r.values for r in grid.row_arrays()], [(7,7,0), (0,0,0)])
+        for bad in [(9, 2, 1), (9, 0, 3), (9, 0, 2, -1, 2), ("invalid",)]:
+            with self.assertRaises(PineCollectionError):
+                dispatch_matrix("fill", grid, *bad)
+            self.assertEqual([r.values for r in grid.row_arrays()], [(7,7,0), (0,0,0)])
+        ref = Point(PineArray("int", (1,)))
+        refs = construct_matrix("new", "Point", 2, 3, None, reference_type=kind)
+        dispatch_matrix("fill", refs, ref)
+        dispatch_matrix("reverse", refs)
+        for row in refs.row_arrays():
+            self.assertTrue(all(cell is ref for cell in row.values))
+
+    def test_fill_and_reverse_are_rolled_back_for_committed_matrix(self):
+        from pine_object_journal import ObjectMutationJournal
+        grid = PineMatrix("int", 2, 3, 0)
+        dispatch_matrix("set", grid, 0, 2, 5)
+        journal = ObjectMutationJournal({id(grid)})
+        journal.record_collection(grid, "fill")
+        dispatch_matrix("fill", grid, 7, 1)
+        journal.record_collection(grid, "reverse")
+        dispatch_matrix("reverse", grid)
+        self.assertEqual(len(journal), 1)
+        journal.rollback()
+        self.assertEqual([r.values for r in grid.row_arrays()], [(0,0,5), (0,0,0)])

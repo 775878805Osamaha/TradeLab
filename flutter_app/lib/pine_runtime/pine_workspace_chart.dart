@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../chart/chart_viewport.dart';
+import '../chart/chart_type_sheet.dart' show ChartKind;
+import '../chart/chart_series_renderer.dart';
+import '../chart/chart_symbol_settings.dart';
 import '../data/tradelab_data.dart';
 import 'pine_chart_adapter.dart';
 import 'pine_chart_overlay.dart';
@@ -23,7 +26,9 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.navigationWitness = false,
     this.drawingWitness = false,
     this.fullWitnessLabel,
-    this.closeLine = false,
+    this.chartKind = ChartKind.candles,
+    this.baselineLevel = .5,
+    this.priceInput = ChartPriceInput.close,
     this.confirmedBrokerFills = const [],
     this.confirmedLiveIntervalMs,
     this.onRequestOlderHistory,
@@ -40,7 +45,9 @@ final class PineWorkspaceChart extends StatelessWidget {
     this.navigationWitness = false,
     this.drawingWitness = false,
     this.fullWitnessLabel,
-    this.closeLine = false,
+    this.chartKind = ChartKind.candles,
+    this.baselineLevel = .5,
+    this.priceInput = ChartPriceInput.close,
     this.confirmedBrokerFills = const [],
   })  : confirmedLiveIntervalMs = null,
         onRequestOlderHistory = null,
@@ -56,7 +63,9 @@ final class PineWorkspaceChart extends StatelessWidget {
   final List<PineChartCandle> historicalCandles;
   final bool navigationWitness;
   final bool drawingWitness;
-  final bool closeLine;
+  final ChartKind chartKind;
+  final double baselineLevel;
+  final ChartPriceInput priceInput;
   final List<PineConfirmedFill> confirmedBrokerFills;
   final int? confirmedLiveIntervalMs;
   final VoidCallback? onRequestOlderHistory;
@@ -190,8 +199,9 @@ final class PineWorkspaceChart extends StatelessWidget {
           ) {
             try {
               final paintedCandles = CustomPaint(
-                painter: closeLine
-                    ? _CloseLine(candles, viewport, scale, colors.primary)
+                painter: ChartSeriesRenderer.handles(chartKind)
+                    ? PineWorkspacePriceStylePainter(candles, viewport, scale,
+                        chartKind, colors.primary, baselineLevel, priceInput)
                     : PineWorkspaceCandlePainter(
                         candles,
                         viewport,
@@ -288,54 +298,40 @@ final class PineWorkspaceChart extends StatelessWidget {
   }
 }
 
-/// Candle-only painter shared by the opt-in workspace and native raster QA.
-/// A presentation-only series. Its inputs are the same already revealed,
-/// verified bars consumed by the candle and Pine overlay painters.
-final class _CloseLine extends CustomPainter {
-  const _CloseLine(this.bars, this.viewport, this.scale, this.ink);
+/// Draws an alternate representation of the revealed raw OHLC prefix.
+final class PineWorkspacePriceStylePainter extends CustomPainter {
+  const PineWorkspacePriceStylePainter(this.bars, this.viewport, this.scale,
+      this.kind, this.ink, this.baselineLevel, this.priceInput);
   final List<TradeCandle> bars;
   final ChartViewport viewport;
   final ChartPriceScale scale;
+  final ChartKind kind;
   final Color ink;
+  final double baselineLevel;
+  final ChartPriceInput priceInput;
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty || bars.isEmpty) return;
     final (first, end) = viewport.visibleIndices(
         plotWidth: size.width, candleCount: bars.length, overdraw: 1);
-    final path = Path();
-    var started = false;
-    for (var i = first; i < end; i++) {
-      final x = viewport.chartX(
-          index: i, plotWidth: size.width, candleCount: bars.length);
-      final y = scale.y(bars[i].close);
-      if (!x.isFinite || !y.isFinite) {
-        started = false;
-        continue;
-      }
-      if (started) {
-        path.lineTo(x, y);
-      } else {
-        path.moveTo(x, y);
-        started = true;
-      }
-    }
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    canvas.drawPath(
-        path,
-        Paint()
-          ..color = ink
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.6);
+    ChartSeriesRenderer.paint(canvas, kind, bars, viewport, scale,
+        const ChartSymbolSettings(), size.width, first, end,
+        lineColor: ink, baselineLevel: baselineLevel, priceInput: priceInput);
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant _CloseLine old) =>
-      old.bars != bars ||
-      old.viewport != viewport ||
-      old.scale != scale ||
-      old.ink != ink;
+  bool shouldRepaint(covariant PineWorkspacePriceStylePainter oldDelegate) =>
+      oldDelegate.bars != bars ||
+      oldDelegate.viewport != viewport ||
+      oldDelegate.scale != scale ||
+      oldDelegate.kind != kind ||
+      oldDelegate.ink != ink ||
+      oldDelegate.baselineLevel != baselineLevel ||
+      oldDelegate.priceInput != priceInput;
 }
 
 final class PineWorkspaceCandlePainter extends CustomPainter {

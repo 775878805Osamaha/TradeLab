@@ -126,3 +126,16 @@ class RuntimeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class MatrixFillReverseExecution(unittest.TestCase):
+    def test_scoped_matrix_transform_executes_v5_and_v6(self):
+        body = """var matrix<int> m = matrix.new<int>(2, 3, 0)
+if bar_index == 0
+    m.fill(7, 1, 2, 1, 3)
+    matrix.reverse(m)
+plot(m.get(0, 0) + 10 * m.get(0, 2) + 100 * m.get(1, 2))"""
+        for version in (5, 6):
+            with self.subTest(version=version):
+                e = PineRuntime(f'//@version={version}\nindicator("matrix")\n{body}')
+                self.assertEqual(e.step(bar()).plots, (("Plot", 7),))
+                self.assertEqual(e.step(bar(1)).plots, (("Plot", 7),))

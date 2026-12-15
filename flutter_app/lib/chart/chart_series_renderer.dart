@@ -6,25 +6,82 @@ import 'chart_type_sheet.dart';
 import 'chart_viewport.dart';
 import 'chart_symbol_settings.dart';
 
+enum ChartPriceInput {
+  close, open, high, low, hl2, hlc3, ohlc4;
+
+  double read(TradeCandle candle) => switch (this) {
+    close => candle.close,
+    open => candle.open,
+    high => candle.high,
+    low => candle.low,
+    hl2 => candle.high / 2 + candle.low / 2,
+    hlc3 => candle.high / 3 + candle.low / 3 + candle.close / 3,
+    ohlc4 => candle.open / 4 + candle.high / 4 + candle.low / 4 + candle.close / 4,
+  };
+}
+
 /// Pure rendering; every point is a candle already present in the caller's
 /// confirmed series. No request, timestamp synthesis or source mutation.
 abstract final class ChartSeriesRenderer {
   static bool handles(ChartKind kind) => const [
     ChartKind.bars, ChartKind.hollowCandles, ChartKind.line,
     ChartKind.markedLine, ChartKind.steppedLine, ChartKind.area,
-    ChartKind.hlcArea, ChartKind.highLow,
+    ChartKind.hlcArea, ChartKind.highLow, ChartKind.baseline, ChartKind.columns,
   ].contains(kind);
+
+  static bool allowsPriceInput(ChartKind kind) => const {
+    ChartKind.line, ChartKind.markedLine, ChartKind.steppedLine,
+    ChartKind.area, ChartKind.baseline, ChartKind.columns,
+  }.contains(kind);
 
   static void paint(Canvas canvas, ChartKind kind, List<TradeCandle> candles,
       ChartViewport viewport, ChartPriceScale scale, ChartSymbolSettings settings,
-      double width, int start, int end) {
+      double width, int start, int end, {
+      Color lineColor = const Color(0xFF2962FF),
+      double baselineLevel = .5,
+      ChartPriceInput priceInput = ChartPriceInput.close,
+    }) {
     if (!handles(kind) || start >= end || candles.isEmpty) return;
     final y = scale.prepareYForFrame();
     double x(int i) => viewport.chartX(index: i, candleCount: candles.length,
       plotWidth: width);
     final half = viewport.barWidth * .34;
-    if (kind == ChartKind.bars || kind == ChartKind.highLow ||
-        kind == ChartKind.hollowCandles) {
+    if (kind == ChartKind.columns) {
+      final zero = scale.usesLogarithmic ? double.infinity : y(0);
+      final bottom = zero.isFinite
+          ? zero.clamp(0.0, scale.height).toDouble()
+          : (scale.inverted ? 0.0 : scale.height);
+      final rising = Paint()..color = Color(settings.bodyBull);
+      final falling = Paint()..color = Color(settings.bodyBear);
+      for (var i = start; i < end; i++) {
+        final value = priceInput.read(candles[i]);
+        final top = y(value);
+        if (!top.isFinite) continue;
+        final cx = x(i);
+        final up = i == 0 ? candles[i].positive : value >= priceInput.read(candles[i - 1]);
+        canvas.drawRect(Rect.fromLTRB(cx-half, math.min(top,bottom),
+          cx+half, math.max(top,bottom)), up ? rising : falling);
+      }
+      return;
+    }
+    if (kind == ChartKind.highLow) {
+      // This style represents the full traded range in one hue, with no
+      // directional signal derived from the body or previous close.
+      final body = Paint()..color = lineColor.withValues(alpha: .32);
+      final border = Paint()..color = lineColor
+        ..style = PaintingStyle.stroke..strokeWidth = 1;
+      for (var i = start; i < end; i++) {
+        final candle = candles[i], cx = x(i);
+        final high = y(candle.high), low = y(candle.low);
+        final top = math.min(high, low);
+        final box = Rect.fromLTRB(cx-half, top, cx+half,
+            math.max(top + 1, math.max(high, low)));
+        if (settings.bodyVisible) canvas.drawRect(box, body);
+        if (settings.borderVisible) canvas.drawRect(box, border);
+      }
+      return;
+    }
+    if (kind == ChartKind.bars || kind == ChartKind.hollowCandles) {
       final bull = Paint()..color = Color(settings.bodyBull);
       final bear = Paint()..color = Color(settings.bodyBear);
       final bullStroke = Paint()..color = Color(settings.borderBull)
@@ -44,10 +101,6 @@ abstract final class ChartSeriesRenderer {
           canvas.drawLine(Offset(cx, high), Offset(cx, low), color..strokeWidth = 1);
           canvas.drawLine(Offset(cx - half, open), Offset(cx, open), color);
           canvas.drawLine(Offset(cx, close), Offset(cx + half, close), color);
-        } else if (kind == ChartKind.highLow) {
-          final rect = Rect.fromLTRB(cx - half, math.min(high, low),
-            cx + half, math.max(high, low));
-          canvas.drawRect(rect, outline);
         } else {
           final top = math.min(open, close);
           final bottom = math.max(top + 1, math.max(open, close));
@@ -73,19 +126,43 @@ abstract final class ChartSeriesRenderer {
       }
       return path;
     }
-    double close(TradeCandle c) => c.close;
+    double value(TradeCandle c) => allowsPriceInput(kind) ? priceInput.read(c) : c.close;
     double high(TradeCandle c) => c.high;
     double low(TradeCandle c) => c.low;
-    final main = trace(close, stepped: kind == ChartKind.steppedLine);
-    final stroke = Paint()..color = const Color(0xFF2962FF)
+    final main = trace(value, stepped: kind == ChartKind.steppedLine);
+    final stroke = Paint()..color = lineColor
       ..strokeWidth = 1.7..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.round;
+    if (kind == ChartKind.baseline) {
+      final level = baselineLevel.isFinite
+          ? baselineLevel.clamp(0.0, 1.0).toDouble() : .5;
+      final base = scale.height * (1 - level);
+      final fill = Path.from(main)..lineTo(x(end - 1), base)
+        ..lineTo(x(start), base)..close();
+      void drawSide(Rect clip, Color color) {
+        canvas.save();
+        canvas.clipRect(clip);
+        canvas.drawPath(fill, Paint()..color = color.withValues(alpha: .21));
+        canvas.drawPath(main, stroke..color = color);
+        if (end-start == 1) {
+          canvas.drawCircle(Offset(x(start),y(value(candles[start]))), 1.4,
+            Paint()..color = color);
+        }
+        canvas.restore();
+      }
+      final up = Color(settings.bodyBull), down = Color(settings.bodyBear);
+      drawSide(Rect.fromLTRB(0,0,width,base), scale.inverted ? down : up);
+      drawSide(Rect.fromLTRB(0,base,width,scale.height), scale.inverted ? up : down);
+      canvas.drawLine(Offset(0,base),Offset(width,base),
+        Paint()..color = lineColor.withValues(alpha: .45)..strokeWidth = 1);
+      return;
+    }
     if (kind == ChartKind.area) {
       final fill = Path.from(main)..lineTo(x(end - 1), scale.height)
         ..lineTo(x(start), scale.height)..close();
-      canvas.drawPath(fill, Paint()..shader = const LinearGradient(
+      canvas.drawPath(fill, Paint()..shader = LinearGradient(
         begin: Alignment.topCenter, end: Alignment.bottomCenter,
-        colors: [Color(0x552962FF), Color(0x032962FF)],
+        colors: [lineColor.withValues(alpha: .33), lineColor.withValues(alpha: .015)],
       ).createShader(Rect.fromLTWH(0, 0, width, scale.height)));
     } else if (kind == ChartKind.hlcArea) {
       final fill = trace(high);
@@ -93,18 +170,18 @@ abstract final class ChartSeriesRenderer {
         fill.lineTo(x(i), y(low(candles[i])));
       }
       fill.close();
-      canvas.drawPath(fill, Paint()..color = const Color(0x252962FF));
-      final envelope = Paint()..color = const Color(0xFF829EFF)
+      canvas.drawPath(fill, Paint()..color = lineColor.withValues(alpha: .15));
+      final envelope = Paint()..color = lineColor.withValues(alpha: .68)
         ..strokeWidth = .9..style = PaintingStyle.stroke;
       canvas.drawPath(trace(high), envelope);
       canvas.drawPath(trace(low), envelope);
     }
     canvas.drawPath(main, stroke);
     if (kind == ChartKind.markedLine || end - start == 1) {
-      final point = Paint()..color = const Color(0xFF2962FF);
+      final point = Paint()..color = lineColor;
       final radius = math.min(2.5, viewport.barWidth * .26);
       for (var i = start; i < end; i++) {
-        canvas.drawCircle(Offset(x(i), y(candles[i].close)), radius, point);
+        canvas.drawCircle(Offset(x(i), y(value(candles[i]))), radius, point);
       }
     }
   }

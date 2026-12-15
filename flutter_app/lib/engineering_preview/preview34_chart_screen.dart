@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import '../chart/chart_type_sheet.dart' show ChartKind, ChartKindGlyphPainter;
+import '../chart/chart_series_renderer.dart' show ChartPriceInput, ChartSeriesRenderer;
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 
@@ -126,7 +129,10 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
   TradeSymbol _symbol = tradeSymbols.firstWhere(
     (item) => item.code == 'BTCUSDT',
   );
-  bool _closeLine = false;
+  ChartKind _priceStyle = ChartKind.candles;
+  double _baselineLevel = .5;
+  final _priceInputs = <ChartKind, ChartPriceInput>{};
+  ChartPriceInput get _priceInput => _priceInputs[_priceStyle] ?? ChartPriceInput.close;
   String _interval = '5m';
   PreviewFixture? _fixture;
   Preview34PineSession? _native;
@@ -1473,35 +1479,136 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
     await _selectSymbol(_symbol);
   }
 
+  static const _priceStyles = [
+    ChartKind.bars, ChartKind.candles, ChartKind.hollowCandles,
+    ChartKind.line, ChartKind.markedLine, ChartKind.steppedLine,
+    ChartKind.area, ChartKind.hlcArea, ChartKind.baseline,
+    ChartKind.columns, ChartKind.highLow,
+  ];
+
+  String _priceStyleLabel(BuildContext context, ChartKind kind) => previewLabel(
+    context,
+    switch (kind) {
+      ChartKind.line => 'خط الإغلاق',
+      ChartKind.bars => 'أعمدة OHLC',
+      ChartKind.columns => 'أعمدة السعر',
+      _ => kind.label,
+    },
+    switch (kind) {
+      ChartKind.bars => 'Bars',
+      ChartKind.candles => 'Candles',
+      ChartKind.hollowCandles => 'Hollow candles',
+      ChartKind.line => 'Close line',
+      ChartKind.markedLine => 'Line with markers',
+      ChartKind.steppedLine => 'Step line',
+      ChartKind.area => 'Area',
+      ChartKind.hlcArea => 'HLC area',
+      ChartKind.baseline => 'Baseline',
+      ChartKind.columns => 'Columns',
+      ChartKind.highLow => 'High–low',
+      _ => throw StateError('Unsupported chart presentation'),
+    },
+  );
+
   Future<void> _chartType() async {
-    final line = await showPreviewPanel<bool>(
+    final selected = _priceStyle;
+    final kind = await showPreviewPanel<ChartKind>(
       context,
       previewLabel(context, 'نوع الشارت', 'Chart type'),
-      Builder(
-        builder: (panel) => _ChartChoiceGroup(
-          title: previewLabel(panel, 'عرض السعر', 'Price display'),
-          options: [
-            _ChartChoice(
-              key: const Key('preview34-type-candles'),
-              label: previewLabel(panel, 'شموع', 'Candles'),
-              icon: Icons.candlestick_chart,
-              selected: !_closeLine,
-              onTap: () => Navigator.pop(panel, false),
-            ),
-            _ChartChoice(
-              key: const Key('preview34-type-line'),
-              label: previewLabel(panel, 'خط الإغلاق', 'Close line'),
-              icon: Icons.show_chart,
-              selected: _closeLine,
-              onTap: () => Navigator.pop(panel, true),
-            ),
-          ],
-        ),
-      ),
-      compact: true,
+      Builder(builder: (panel) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(previewLabel(panel, 'العرض من أسعار السوق الأصلية',
+              'Display from original market prices'),
+            style: TextStyle(color: PreviewPalette.of(panel).muted, fontSize: 12)),
+          const SizedBox(height: 8),
+          LayoutBuilder(builder: (context, bounds) {
+            final scaled = MediaQuery.textScalerOf(context).scale(13);
+            final columns = bounds.maxWidth >= (scaled > 17 ? 360 : 284) ? 3 : 2;
+            final width = (bounds.maxWidth - 6 * (columns - 1)) / columns;
+            return Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final style in _priceStyles)
+                SizedBox(width: width, child: _PriceStyleTile(
+                  key: Key('preview34-type-${style.name}'),
+                  kind: style,
+                  label: _priceStyleLabel(panel, style),
+                  selected: selected == style,
+                  onTap: () => Navigator.pop(panel, style),
+                )),
+            ]);
+          }),
+        ]),
+      )),
+      fitContent: true,
     );
-    if (mounted && widget.active && line != null)
-      setState(() => _closeLine = line);
+    if (mounted && widget.active && kind != null) {
+      // Presentation changes retain context, source, fills, viewport and Replay.
+      setState(() => _priceStyle = kind);
+    }
+  }
+
+  String _priceInputLabel(BuildContext context, ChartPriceInput input) => switch (input) {
+    ChartPriceInput.close => previewLabel(context, 'الإغلاق', 'Close'),
+    ChartPriceInput.open => previewLabel(context, 'الافتتاح', 'Open'),
+    ChartPriceInput.high => previewLabel(context, 'الأعلى', 'High'),
+    ChartPriceInput.low => previewLabel(context, 'الأدنى', 'Low'),
+    _ => input.name.toUpperCase(),
+  };
+
+  Future<void> _priceInputSettings() async {
+    final kind = _priceStyle;
+    if (!ChartSeriesRenderer.allowsPriceInput(kind)) return;
+    final input = await showPreviewPanel<ChartPriceInput>(
+      context, previewLabel(context, 'مصدر سعر الرسم', 'Price source'),
+      Builder(builder: (panel) => _ChartChoiceGroup(
+        title: previewLabel(panel, 'يغيّر العرض فقط', 'Display only'),
+        options: [
+          for (final choice in ChartPriceInput.values)
+            _ChartChoice(
+              key: Key('preview34-price-input-${choice.name}'),
+              label: _priceInputLabel(panel, choice),
+              selected: choice == _priceInput,
+              onTap: () => Navigator.pop(panel, choice),
+            ),
+        ],
+      )),
+      fitContent: true,
+    );
+    if (mounted && widget.active && _priceStyle == kind && input != null) {
+      setState(() => _priceInputs[kind] = input);
+    }
+  }
+
+  Future<void> _baselineSettings() async {
+    var level = (_baselineLevel * 100).round();
+    final result = await showPreviewPanel<int>(
+      context,
+      previewLabel(context, 'مستوى خط الأساس', 'Base level'),
+      StatefulBuilder(builder: (panel, update) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(previewLabel(panel, 'نسبة من ارتفاع محور السعر، دون تغيير الأسعار.',
+              'Percent of the vertical price range; prices stay unchanged.')),
+          const SizedBox(height: 8),
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            PreviewAction(label: previewLabel(panel, 'خفض المستوى', 'Lower level'),
+              icon: Icons.remove, onPressed: level <= 0 ? null :
+                  () => update(() => level -= 5)),
+            Text('$level%', key: const Key('preview34-baseline-value'),
+              textDirection: TextDirection.ltr),
+            PreviewAction(label: previewLabel(panel, 'رفع المستوى', 'Raise level'),
+              icon: Icons.add, onPressed: level >= 100 ? null :
+                  () => update(() => level += 5)),
+          ]),
+          PreviewAction(key: const Key('preview34-baseline-apply'),
+            label: previewLabel(panel, 'تطبيق', 'Apply'), showLabel: true,
+            onPressed: () => Navigator.pop(panel, level)),
+        ]),
+      )),
+      fitContent: true,
+    );
+    if (mounted && widget.active && _priceStyle == ChartKind.baseline &&
+        result != null) setState(() => _baselineLevel = result / 100);
   }
 
   bool get _canOpenDeepReplay =>
@@ -1549,16 +1656,28 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
               title: previewLabel(panel, 'نوع الشارت', 'Chart type'),
               trailing: Padding(
                 padding: const EdgeInsetsDirectional.only(end: 16),
-                child: PreviewGlyph(
-                  _closeLine ? Icons.show_chart : Icons.candlestick_chart,
-                  color: PreviewPalette.of(panel).muted,
-                ),
+                child: SizedBox(width: 24, height: 24, child: CustomPaint(
+                  painter: ChartKindGlyphPainter(kind: _priceStyle,
+                    color: PreviewPalette.of(panel).muted),
+                )),
               ),
-              subtitle: _closeLine
-                  ? previewLabel(panel, 'خط الإغلاق', 'Close line')
-                  : previewLabel(panel, 'شموع', 'Candles'),
+              subtitle: _priceStyleLabel(panel, _priceStyle),
               onTap: () => Navigator.pop(panel, 'chart_type'),
             ),
+            if (ChartSeriesRenderer.allowsPriceInput(_priceStyle))
+              PreviewRow(
+                key: const Key('preview34-price-input-settings'),
+                title: previewLabel(panel, 'مصدر سعر الرسم', 'Price source'),
+                subtitle: _priceInputLabel(panel, _priceInput),
+                onTap: () => Navigator.pop(panel, 'price_input'),
+              ),
+            if (_priceStyle == ChartKind.baseline)
+              PreviewRow(
+                key: const Key('preview34-baseline-settings'),
+                title: previewLabel(panel, 'مستوى خط الأساس', 'Base level'),
+                subtitle: '${(_baselineLevel * 100).round()}%',
+                onTap: () => Navigator.pop(panel, 'baseline_settings'),
+              ),
             PreviewRow(
               title: previewLabel(panel, 'تحديث الشموع', 'Reload candles'),
               onTap: () => Navigator.pop(panel, 'refresh'),
@@ -1646,6 +1765,8 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       );
     }
     if (action == 'chart_type') await _chartType();
+    if (action == 'baseline_settings') await _baselineSettings();
+    if (action == 'price_input') await _priceInputSettings();
     if (action == 'refresh') await _selectSymbol(_symbol);
     if (action == 'advanced') await _advanced();
     if (action == 'deep_replay' && _current(stamp)) _openDeepReplay();
@@ -1911,7 +2032,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
           navigationWitness: true,
           drawingWitness: true,
           fullWitnessLabel: label,
-          closeLine: _closeLine,
+          chartKind: _priceStyle, baselineLevel: _baselineLevel, priceInput: _priceInput,
         );
       }
       final chart = PineWorkspaceChart.replay(
@@ -1922,7 +2043,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
         navigationWitness: true,
         drawingWitness: true,
         fullWitnessLabel: label,
-        closeLine: _closeLine,
+        chartKind: _priceStyle, baselineLevel: _baselineLevel, priceInput: _priceInput,
         hiddenReplayPlotKeys: managed.keys.toSet(),
         confirmedBrokerFills: preview34ReplayConfirmedFills(
           frame,
@@ -1965,7 +2086,7 @@ class _Preview34ChartState extends State<Preview34ChartScreen>
       navigationWitness: true,
       drawingWitness: true,
       fullWitnessLabel: label,
-      closeLine: _closeLine,
+      chartKind: _priceStyle, baselineLevel: _baselineLevel, priceInput: _priceInput,
     );
     return _withStudies(chart, [
       for (final lane in _lanes)
@@ -2399,6 +2520,54 @@ class _ChartActionsSection extends StatelessWidget {
             fontSize: 12,
             fontWeight: FontWeight.w600,
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PriceStyleTile extends StatelessWidget {
+  const _PriceStyleTile({super.key, required this.kind, required this.label,
+    required this.selected, required this.onTap});
+  final ChartKind kind;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = PreviewPalette.of(context);
+    final color = selected ? p.accent : p.ink;
+    return Semantics(button: true, selected: selected, label: label, onTap: onTap,
+      child: FocusableActionDetector(
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        actions: {ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) { onTap(); return null; })},
+        child: GestureDetector(onTap: onTap, excludeFromSemantics: true,
+          behavior: HitTestBehavior.opaque,
+          child: ExcludeSemantics(child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: selected ? color.withValues(alpha: .09) : null,
+              border: Border.all(color: selected ? color : p.line),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 64),
+              child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  SizedBox(width: 23, height: 23,
+                    child: CustomPaint(painter: ChartKindGlyphPainter(kind: kind, color: color))),
+                  const SizedBox(height: 3),
+                  Text(label, textAlign: TextAlign.center, maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 12, height: 1.14, color: color,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
+                ]),
+              ),
+            ),
+          )),
         ),
       ),
     );

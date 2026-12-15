@@ -35,7 +35,7 @@ enum ChartKind {
       this == candles || this == heikinAshi || this == range ||
       this == bars || this == hollowCandles || this == line ||
       this == markedLine || this == steppedLine || this == area ||
-      this == hlcArea || this == highLow;
+      this == hlcArea || this == highLow || this == baseline || this == columns;
 }
 
 /// Only a bottom-sheet presentation. Market, Replay and viewport state remain
