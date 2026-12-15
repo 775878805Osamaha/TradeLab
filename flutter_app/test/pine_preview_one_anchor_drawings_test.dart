@@ -109,6 +109,8 @@ void main() {
     Future<void> place(String name, Offset point) async {
       await tester.tap(find.byTooltip('Drawing tools'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(name));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(name));
       await tester.pumpAndSettle();
       await tester.tapAt(origin + point);
@@ -249,6 +251,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(line(0), same(retainedFirst));
     expect(line(1), same(newRay), reason: 'one undo restores the whole batch');
+    await place('Parallel channel', const Offset(110, 105));
+    await tap(const Offset(180, 120));
+    await tester.tap(undo);
+    await tester.pumpAndSettle();
+    await tap(const Offset(220, 125));
+    await tap(const Offset(260, 205));
+    final channelLines = painter().lines as List<PineWitnessTrend>;
+    expect(channelLines, hasLength(3),
+        reason: 'undo should remove only the second provisional anchor');
+    final channel = channelLines.last;
+    expect(channel.kind, PineWitnessDrawingKind.channel);
+    expect(xOf(channel), closeTo(110, view.barWidth / 2));
+    expect(channel.channelAnchor, isNotNull);
     expect(tester.takeException(), isNull);
   });
 }

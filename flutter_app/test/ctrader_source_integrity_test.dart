@@ -9,6 +9,41 @@ import 'package:tradelab_flutter/data/market_api.dart';
 import 'package:tradelab_flutter/data/tradelab_data.dart';
 
 void main() {
+  test('additional native cTrader frames use the exact broker period and grid', () async {
+    final day = DateTime.utc(2025, 1, 1).millisecondsSinceEpoch;
+    for (final (frame, code, minutes) in [
+      ('4m', 'M4', 4), ('10m', 'M10', 10), ('12h', 'H12', 720),
+    ]) {
+      var misaligned = false;
+      final step = minutes * 60000;
+      final api = MarketApi(client: MockClient((request) async {
+        if (request.url.path == '/v1/symbols') {
+          return http.Response(jsonEncode({
+            'accountId': '7',
+            'symbols': [{'symbolName': 'XAUUSD', 'symbolId': 42}],
+          }), 200);
+        }
+        expect(request.url.queryParameters['period'], code);
+        return http.Response(jsonEncode({
+          'accountId': '7', 'source': 'ctrader', 'symbolId': '42',
+          'period': code, 'hasMore': false,
+          'candles': [{
+            'timestamp': day + (misaligned ? 60000 : step),
+            'open': 2, 'high': 3, 'low': 1, 'close': 2,
+          }],
+        }), 200);
+      }));
+      addTearDown(api.close);
+      Future<List<MarketBar>> pull() => api.ctraderCandles(
+        token: 'offline', accountId: '7', symbol: 'XAUUSD', timeframe: frame,
+        before: DateTime.fromMillisecondsSinceEpoch(day + 2 * step, isUtc: true),
+      );
+      expect((await pull()).single.timestamp, day + step);
+      misaligned = true;
+      await expectLater(pull(), throwsA(isA<MarketDataException>()));
+    }
+  });
+
   test('closed-page transport recovery repeats exact cursor once if still current',
       () async {
     final cutoff = DateTime.utc(2025, 1, 1, 12);

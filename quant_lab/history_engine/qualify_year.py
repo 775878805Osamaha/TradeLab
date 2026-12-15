@@ -137,16 +137,22 @@ def _pages(store, doc, cancelled, progress):
                  "stored month provenance does not match verified archive receipt")
         digest, n = sha256(), 0
         with closing(store.iter_rows(KEY, from_open_ms=first, before_open_ms=last, closed_at_ms=last)) as rows:
-            while True:
-                if cancelled():
-                    raise BacktestCancelled("offline resource deadline; nothing published")
-                batch = tuple(islice(rows, PAGE))
-                if not batch:
-                    break
-                for row in batch:
-                    update_row_digest(digest,row)
-                    update_row_digest(year,row)
-                n += len(batch)
+            def verified_rows():
+                nonlocal n
+                while True:
+                    if cancelled():
+                        raise BacktestCancelled("offline resource deadline; nothing published")
+                    row = next(rows, None)
+                    if row is None:
+                        return
+                    if cancelled():
+                        raise BacktestCancelled("offline resource deadline; nothing published")
+                    update_row_digest(digest, row)
+                    update_row_digest(year, row)
+                    n += 1
+                    yield row
+            verified = verified_rows()
+            while batch := tuple(islice(verified, PAGE)):
                 yield batch
         _require(n == pinned["rows"] and digest.hexdigest() == pinned["rows_sha256"],
                  "consumed month rows differ from recorded digest")

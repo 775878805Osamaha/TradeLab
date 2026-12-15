@@ -224,12 +224,11 @@ class MarketApi {
   ///
   /// Never show the still-forming candle as if its OHLC were finalized.
   static Duration ctraderCandleLookback(String timeframe) {
-    final minutes = switch (timeframe) {
-      '1m' => 1, '2m' => 2, '3m' => 3, '5m' => 5,
-      '15m' => 15, '30m' => 30, '1h' => 60, '4h' => 240,
-      '1D' => 1440, '1W' => 10080, '1M' => 43200,
-      _ => throw const MarketDataException('إطار زمني غير مدعوم'),
-    };
+    final minutes = CTraderClosedBarCutoff.intradayMinutes(timeframe) ??
+        switch (timeframe) {
+          '1D' => 1440, '1W' => 10080, '1M' => 43200,
+          _ => throw const MarketDataException('إطار زمني غير مدعوم'),
+        };
     final maxWindow = const Duration(days: 89).inMilliseconds;
     final capped = minutes * 60000 * 900;
     return Duration(milliseconds: capped < maxWindow ? capped : maxWindow);
@@ -251,10 +250,12 @@ class MarketApi {
         (olderPage && fromTimestampMs != null)) {
       throw const MarketDataException('عدد شموع cTrader المطلوب غير صالح.');
     }
+    // cTrader Open API ProtoOATrendbarPeriod (all 14 official periods).
+    // https://help.ctrader.com/open-api/model-messages/#protooatrendbarperiod
     final period = switch (timeframe) {
-      '1m' => 'M1', '2m' => 'M2', '3m' => 'M3',
-      '5m' => 'M5', '15m' => 'M15', '30m' => 'M30',
-      '1h' => 'H1', '4h' => 'H4',
+      '1m' => 'M1', '2m' => 'M2', '3m' => 'M3', '4m' => 'M4',
+      '5m' => 'M5', '10m' => 'M10', '15m' => 'M15', '30m' => 'M30',
+      '1h' => 'H1', '4h' => 'H4', '12h' => 'H12',
       '1D' => 'D1', '1W' => 'W1', '1M' => 'MN1',
       _ => throw const MarketDataException('إطار زمني غير مدعوم'),
     };
@@ -267,11 +268,7 @@ class MarketApi {
     final frame = ctraderCandleLookback(timeframe);
     // Intraday time frames have exact minute boundaries. Historical
     // Trendbars may include the active bar; exclude it from backtest/Replay.
-    final frameMinutes = switch (timeframe) {
-      '1m' => 1, '2m' => 2, '3m' => 3, '5m' => 5,
-      '15m' => 15, '30m' => 30, '1h' => 60,
-      '4h' => 240, _ => 0,
-    };
+    final frameMinutes = CTraderClosedBarCutoff.intradayMinutes(timeframe);
     // Broker nominal day/week/month opens can precede UTC boundaries.
     // Apply a conservative calendar guard before broker paging so Replay
     // never assumes that midnight UTC proves the most recent bar has closed.
@@ -321,7 +318,7 @@ class MarketApi {
       throw const MarketDataException(
           'صفحة cTrader غير مكتملة ولا تحتوي شموعًا للتحقق منها.');
     }
-    if (frameMinutes > 0) {
+    if (frameMinutes != null) {
       final stepMs = frameMinutes * 60000;
       for (final bar in bars) {
         if (bar.timestamp % stepMs != 0) {

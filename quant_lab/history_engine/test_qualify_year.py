@@ -42,6 +42,45 @@ class OfflineYearFixtureTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"month receipt differs"):
                 _read_manifest(p,sha256(b).hexdigest())
 
+    def test_cancellation_fences_the_first_cursor_pull(self):
+        from types import SimpleNamespace
+        part = dict(period="2025-01", rows=300,
+                    rows_sha256="a"*64, archive_sha256="b"*64)
+        pulled, closed, events = [], [], []
+        def cursor(*_, **__):
+            try:
+                for i in range(300):
+                    opened = utc(1) + i * KEY.timeframe_ms
+                    pulled.append(i)
+                    yield (opened, opened+KEY.timeframe_ms, "4", "5", "3", "4", "10")
+            finally:
+                closed.append(True)
+        metadata = (utc(1), utc(2), 300, part["rows_sha256"], part["archive_sha256"])
+        conn = SimpleNamespace(execute=lambda *_: SimpleNamespace(fetchone=lambda: metadata))
+        store = SimpleNamespace(_conn=conn, iter_rows=cursor)
+        with self.assertRaises(BacktestCancelled):
+            for page in _pages(store, dict(verified_partitions=[part]),
+                               lambda: bool(pulled), events.append):
+                list(page)
+        self.assertEqual(pulled, [0])
+        self.assertEqual(closed, [True])
+        self.assertEqual(events, [])
+        expected = list(cursor())
+        digest = sha256()
+        for row in expected:
+            update_row_digest(digest, row)
+        part["rows_sha256"] = digest.hexdigest()
+        metadata = (*metadata[:3], digest.hexdigest(), metadata[4])
+        pulled.clear()
+        closed.clear()
+        with patch("history_engine.qualify_year.YEAR_ROWS", 300):
+            pages = list(_pages(store, dict(verified_partitions=[part],
+                                rows_sha256=digest.hexdigest()), lambda: False, events.append))
+        self.assertEqual([len(page) for page in pages], [256, 44])
+        self.assertEqual([row for page in pages for row in page], expected)
+        self.assertEqual(closed, [True])
+        self.assertEqual(events, [{"period": "2025-01", "verified_rows": 300}])
+
     def test_real_sqlite_readonly_and_partition_digest_before_completion(self):
         with TemporaryDirectory() as work:
             path = Path(work)/"month.sqlite"

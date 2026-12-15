@@ -514,9 +514,9 @@ class _ChartScreenState extends State<ChartScreen>
         _mode == ChartMode.range || _actualTimestamps.isEmpty) return false;
     final last = _actualTimestamps.last;
     final interval = switch (_timeframe) {
-      '1m' => 1, '2m' => 2, '3m' => 3, '5m' => 5,
+      '1m' => 1, '2m' => 2, '3m' => 3, '4m' => 4, '5m' => 5, '10m' => 10,
       '15m' => 15, '30m' => 30, '1h' => 60,
-      '4h' => 240, '1D' => 1440, '1W' => 10080,
+      '4h' => 240, '12h' => 720, '1D' => 1440, '1W' => 10080,
       '1M' => 43200, _ => 1,
     };
     final lag = DateTime.now().toUtc().millisecondsSinceEpoch - last;
@@ -2545,7 +2545,8 @@ class _ChartScreenState extends State<ChartScreen>
       _pendingAutoRangeFrame = null;
       _autoRangeRequest++;
       _symbol = symbol ?? _symbol;
-      _timeframe = timeframe ?? _timeframe;
+      _timeframe = ChartNavigation.frameForSource(timeframe ?? _timeframe,
+          cTrader: _selectedSymbol.source == TradeSource.ctrader);
       _studyVerticalZoom.clear();
       _actualBars = [];
       _replaceActualCandles([]);
@@ -2609,13 +2610,16 @@ class _ChartScreenState extends State<ChartScreen>
     }
   }
 
+  List<String> get _sourceTimeframes => ChartNavigation.availableFrames(
+      cTrader: _selectedSymbol.source == TradeSource.ctrader);
+
   void _toggleFavoriteTimeframe(String frame) {
-    if (!ChartNavigation.frames.contains(frame)) return;
+    if (!_sourceTimeframes.contains(frame)) return;
     _timeframeFavoritesRevision++;
     setState(() {
       final updated = _favoriteTimeframes.toSet();
       if (!updated.add(frame)) updated.remove(frame);
-      _favoriteTimeframes = ChartNavigation.frames.where(updated.contains).toList();
+      _favoriteTimeframes = ChartNavigation.cTraderFrames.where(updated.contains).toList();
     });
     final snapshot = ChartNavigation.encodeFavorites(_favoriteTimeframes);
     _timeframeWrites = _timeframeWrites.then((_) async {
@@ -2628,7 +2632,7 @@ class _ChartScreenState extends State<ChartScreen>
   }
 
   void _selectTimeframe(String frame) {
-    if (!ChartNavigation.frames.contains(frame)) return;
+    if (!_sourceTimeframes.contains(frame)) return;
     if (_mode == ChartMode.range) {
       // Range candles use ticks, not time intervals.
       setState(() => _timeframe = frame);
@@ -2753,6 +2757,7 @@ class _ChartScreenState extends State<ChartScreen>
       context: context, showDragHandle: true, isScrollControlled: true,
       builder: (sheetContext) => StatefulBuilder(builder: (_, updateSheet) =>
         ChartTimeframeSheet(selected: _timeframe, favorites: _favoriteTimeframes,
+          availableFrames: _sourceTimeframes,
           onFavorite: (frame) {
             _toggleFavoriteTimeframe(frame);
             updateSheet(() {});
@@ -2942,7 +2947,7 @@ class _ChartScreenState extends State<ChartScreen>
     final capacity = width.isFinite ? (width / ChartViewport.minBarWidth).floor() - 1 : 0;
     final symbol = _selectedSymbol;
     final allowed = <String,int>{
-      for (final frame in ChartNavigation.frames)
+      for (final frame in _sourceTimeframes)
         if (ChartTimeGap.nominalMs(frame) case final step?) frame: step,
       if (symbol.source == TradeSource.binance) '1D': const Duration(days:1).inMilliseconds,
     };

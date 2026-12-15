@@ -159,8 +159,13 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
 
   void _restoreDrawingState({required bool redo}) {
     if (!redo && _pending != null) {
-      _pending = null;
-      _pendingSecond = null;
+      // A channel has two provisional anchors before it is committed.
+      // Step back one anchor without touching the committed drawing history.
+      if (_pendingSecond != null) {
+        _pendingSecond = null;
+      } else {
+        _pending = null;
+      }
       return;
     }
     _finishDrawingEdit(commit: false);
