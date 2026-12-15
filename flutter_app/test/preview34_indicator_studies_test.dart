@@ -245,8 +245,33 @@ void main() {
           1700000000000 + (i + 1) * 60000,
         ),
     ];
+    final channels = preview34Indicators.firstWhere((item) => item.id == 'kc');
+    final width = preview34Indicators.firstWhere((item) => item.id == 'kcw');
+    final options = <String, num>{'Length': 3, 'Multiplier': 2.0};
+    final keltner = await manager.evaluate(
+      workspace: PineWorkspaceSnapshot(
+          [channels.bind(options), width.bind(options)]),
+      symbol: 'TEST:PAIR',
+      timeframe: '1',
+      candles: bars,
+    );
+    final price = keltner.firstWhere((lane) => lane.script.id == channels.workspaceId);
+    final study = keltner.firstWhere((lane) => lane.script.id == width.workspaceId);
+    expect(price.error, isNull);
+    expect(study.error, isNull);
+    expect(preview34ManagedStudy(price.script), isNull);
+    final last = price.run!.result.events.last['tick'] as Map<String, Object?>;
+    final values = (last['plots'] as List<Object?>).cast<List<Object?>>();
+    expect(values.map((point) => point.first), ['Basis', 'Upper', 'Lower']);
+    final basis = values[0][1] as num;
+    expect(basis, closeTo(179, 1e-10));
+    final delta = (values[1][1] as num) - (values[2][1] as num);
+    expect(delta, closeTo(12, 1e-10));
+    expect(Preview34Study.historical(width, study, bars).rows.last.values.single,
+        closeTo(delta / basis, 1e-12));
+
     final expected = preview34Indicators.where((item) => item.panelOnly);
-    expect(expected, hasLength(7));
+    expect(expected, hasLength(11));
     for (final item in expected) {
       final script = item.bind({
         for (final field in item.inputs) field.name: field.initial,
@@ -262,6 +287,16 @@ void main() {
       final result = Preview34Study.historical(item, lane, bars);
       expect(result.rows, hasLength(80), reason: item.id);
       expect(result.rows.last.values.first, isNotNull, reason: item.id);
+      final last = result.rows.last.values.first;
+      // Same admitted linear OHLC sequence used for unrelated studies.
+      switch (item.id) {
+        case 'cci':
+          expect(last, closeTo(126.6666666667, 1e-7));
+        case 'wpr':
+          expect(last, closeTo(-6.25, 1e-10));
+        case 'tsi':
+          expect(last, closeTo(1, 1e-10));
+      }
       if (item.legacySource case final source?) {
         final legacy = PineWorkspaceScript(
           id: item.workspaceId,

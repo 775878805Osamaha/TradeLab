@@ -72,6 +72,48 @@ class HistoryJobsTest(unittest.TestCase):
             sync_binance_archives(self.store, self.key, ["2025-01"], downloader=self.download,
                                   pins={"2025-01": "b" * 64})
 
+    def test_cancel_after_completion_marker_rolls_back_rows_and_reverifies(self):
+        from io import BytesIO
+        from history_engine.binance_archive import verify_binance_archive
+        from history_engine.test_binance_archive import checksum, package, row
+
+        attempts = []
+
+        @contextmanager
+        def verified_download(key, *, now, check_cancelled, **_):
+            attempts.append(key.provenance_id)
+            blob = package(key, (row(c.open_ms, FRAME, unit=1000) for c in self.rows))
+            with verify_binance_archive(key, BytesIO(blob), checksum(key, blob),
+                                        now=now, check_cancelled=check_cancelled) as archive:
+                yield archive
+
+        marker_started = []
+        def trace(statement):
+            if statement.startswith("INSERT INTO completed_parts"):
+                marker_started.append(True)
+
+        # Signal cancellation during the real completion-marker SQL statement,
+        # after all 600 stored rows have been read back and verified.
+        self.store._conn.set_trace_callback(trace)
+        try:
+            with self.assertRaises(HistoryJobCancelled):
+                sync_binance_archives(self.store, self.key, ["2025-01"],
+                                      downloader=verified_download,
+                                      cancelled=lambda: bool(marker_started))
+        finally:
+            self.store._conn.set_trace_callback(None)
+        self.assertEqual(marker_started, [True])
+        self.assertEqual(tuple(self.store.iter_rows(self.key)), ())
+        self.assertIsNone(self.store.part_digest(self.key, attempts[0]))
+        committed = sync_binance_archives(self.store, self.key, ["2025-01"],
+                                          downloader=verified_download)
+        self.assertEqual(committed.newly_verified_rows, 600)
+        self.assertEqual(len(tuple(self.store.iter_rows(self.key))), 600)
+        resumed = sync_binance_archives(self.store, self.key, ["2025-01"],
+                                        downloader=verified_download)
+        self.assertEqual(resumed.resumed, committed.published)
+        self.assertEqual(len(attempts), 2)
+
     def test_cancel_during_a_batch_stops_the_source_and_closes_before_exit(self):
         seen = []
         closed = []

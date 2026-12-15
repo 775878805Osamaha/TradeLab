@@ -113,6 +113,46 @@ final class BinanceTradeFootprint {
   final int intervalMs, ticksPerLevel;
   final CausalMarketEventTape<BinanceRangeTrade, FootprintInterval> tape;
 
+  /// Returns only actual prints contributing to this already witnessed
+  /// price/time cell. A retired/hidden interval cannot be drilled into.
+  List<BinanceRangeTrade> bandTrades(
+      MarketEventAddress address, FootprintLevel band,
+      {required int revealedSourceCount}) {
+    final resolved =
+        tape.resolve(address, revealedSourceCount: revealedSourceCount);
+    if (resolved == null || !resolved.display.levels.contains(band)) {
+      throw const FormatException('Unverified Footprint source band');
+    }
+    final interval = resolved.display;
+    final selected = <BinanceRangeTrade>[];
+    var buy = BigInt.zero, sell = BigInt.zero;
+    var buyCount = 0, sellCount = 0;
+    for (var ordinal = interval.firstTradeOrdinal;
+        ordinal <= interval.lastTradeOrdinal;
+        ordinal++) {
+      final trade = tape.source[ordinal];
+      if (trade.priceUnits < band.priceFloor ||
+          trade.priceUnits > band.priceCeiling) continue;
+      selected.add(trade);
+      final quantity =
+          BinanceSpotBaseQuantity.fromAdmittedDecimal(trade.quantity);
+      if (trade.buyerMaker) {
+        sell += quantity;
+        sellCount++;
+      } else {
+        buy += quantity;
+        buyCount++;
+      }
+    }
+    if (buy != band.buy ||
+        sell != band.sell ||
+        buyCount != band.buyTrades ||
+        sellCount != band.sellTrades) {
+      throw const FormatException('Footprint trade conservation failed');
+    }
+    return List.unmodifiable(selected);
+  }
+
   static String quantityLabel(BigInt quantity) =>
       BinanceSpotBaseQuantity.label(quantity);
 

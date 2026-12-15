@@ -11,7 +11,7 @@ from math import exp, floor, fsum, isfinite, sqrt
 from pine_ta import _Average
 
 
-TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo"})
+TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo", "kc", "kcw"})
 _MAX_LENGTH = 10_000
 
 
@@ -215,12 +215,40 @@ class TAStatisticsCall:
         ratio = fsum(shifts) / fsum(map(abs, shifts))
         return 100 * max(-1.0, min(1.0, ratio))
 
+    def _keltner(self, args):
+        source = _number(args[0])
+        length = args[1]
+        multiplier, span = map(_number, args[2:4])
+        if span is not None and span < 0:
+            raise ValueError("Keltner range cannot be negative")
+        self._lengths((length,))
+        if self._smoothers is None:
+            self._smoothers = _Average("ema",length), _Average("ema",length)
+        mid, size = self._smoothers
+        basis, bandwidth = mid.add(source), size.add(span)
+        if basis is None or bandwidth is None or multiplier is None:
+            return (basis,None,None) if self.name=="kc" else None
+        distance=bandwidth*multiplier
+        upper,lower=basis+distance,basis-distance
+        if not all(map(isfinite,(basis,upper,lower))):
+            raise ValueError("Keltner envelope result must be finite")
+        if self.name=="kc":
+            return basis,upper,lower
+        if not basis:
+            return None
+        width=(upper-lower)/basis
+        if not isfinite(width):
+            raise ValueError("Keltner width result must be finite")
+        return width
+
     def update(self, *args):
         name = self.name
         arity = {"dmi": (5,), "bb": (3,), "bbw": (3,), "dev": (2,), "linreg": (3,), "wma": (2,), "roc": (2,),
-                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,)}
+                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,), "kc": (4,), "kcw": (4,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
+        if name in {"kc", "kcw"}:
+            return self._keltner(args)
         if name == "cmo":
             return self._cmo(args)
         if name == "tsi":

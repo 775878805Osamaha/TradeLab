@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/testing.dart';
@@ -487,6 +489,135 @@ plot(close)
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 80)));
+  }, skip: !hasNative);
+
+  testWidgets('catalog applies real Keltner overlay and an independent width panel',
+      (tester) async {
+    final workspace =
+        Directory.systemTemp.createTempSync('trade-keltner-chart-real-');
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      _host,
+      (call) async => switch (call.method) {
+        'install' => <String, String>{
+            'bridge': env['TRADELAB_PINE_BRIDGE']!,
+            'python': env['TRADELAB_PY_HOME']!,
+            'modules': env['TRADELAB_PINE_MODULES']!,
+            'work': workspace.path,
+          },
+        _ => null,
+      },
+    );
+    addTearDown(() {
+      symbols.dispose();
+      messenger.setMockMethodCallHandler(_host, null);
+      workspace.deleteSync(recursive: true);
+    });
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const frame = Key('keltner-chart-evidence');
+    final png = env['TRADELAB_KELTNER_CHART_EVIDENCE'];
+    if (png != null) {
+      final bytes = File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+          .readAsBytesSync();
+      for (final font in ['KeltnerEvidence', 'sans-serif', 'Roboto', 'monospace']) {
+        await (FontLoader(font)
+              ..addFont(Future.value(ByteData.sublistView(bytes))))
+            .load();
+      }
+    }
+    await tester.pumpWidget(RepaintBoundary(
+        key: frame,
+        child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+              brightness: Brightness.dark,
+              fontFamily: png == null ? null : 'KeltnerEvidence'),
+          home: Scaffold(
+            body: Preview34ChartScreen(
+              active: true,
+              symbols: symbols,
+              onAccount: () {},
+              onImmersive: (_) {},
+              loadMarket: (symbol, interval) async => _fixture(symbol, interval),
+            ),
+          ),
+        )));
+    final chart = find.byType(PineWorkspaceChart);
+    await _waitFor(tester, () => chart.evaluate().isNotEmpty &&
+        tester.widget<PineWorkspaceChart>(chart).historicalCandles.length==80);
+    Future<void> capture(String path) async {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(frame));
+      final bytes = await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+        } finally {
+          image.dispose();
+        }
+      });
+      File(path).writeAsBytesSync(bytes!);
+    }
+
+    if (png != null) await capture(png.replaceFirst(RegExp(r'\.png$'), '-Before.png'));
+    Future<void> add(String id, String title) async {
+      await tester.tap(find.byKey(const Key('preview34-pine')));
+      final library = find.byKey(const Key('preview34-indicator-library'));
+      await _waitFor(tester, () => library.evaluate().isNotEmpty);
+      await tester.pump(const Duration(milliseconds: 320));
+      await tester.tap(library);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 280));
+      await tester.enterText(find.byType(TextField), title);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      final row = find.byKey(Key('preview34-indicator-$id'));
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.tap(find.byKey(const Key('preview34-indicator-add')));
+    }
+
+    await add('kc', 'Keltner Channels');
+    await _waitFor(tester, () =>
+        chart.evaluate().length == 1 &&
+        tester.widget<PineWorkspaceChart>(chart).lanes.any((lane) =>
+            lane.script.id == 'preview_builtin_kc' &&
+            lane.error == null &&
+            lane.run?.result.events.length == 80));
+    final overlay = tester.widget<PineWorkspaceChart>(chart)
+        .lanes.singleWhere((lane) => lane.script.id == 'preview_builtin_kc');
+    final event = overlay.run!.result.events.last['tick'] as Map<String, Object?>;
+    expect((event['plots'] as List<Object?>)
+        .cast<List<Object?>>().map((pair) => pair.first),
+        ['Basis', 'Upper', 'Lower']);
+    await tester.pump(const Duration(milliseconds: 320));
+    await add('kcw', 'Keltner Channel Width');
+    final panel = find.byType(Preview34StudyPane);
+    await _waitFor(tester, () => panel.evaluate().isNotEmpty &&
+        tester.widget<Preview34StudyPane>(panel).studies.any((study) =>
+            study.item.id == 'kcw' && study.rows.length == 80));
+    expect(tester.widget<PineWorkspaceChart>(chart)
+        .lanes.any((lane) => lane.script.id == 'preview_builtin_kcw'), isFalse);
+    final study = tester.widget<Preview34StudyPane>(panel).studies.single;
+    expect(study.rows.last.values.single, greaterThan(0));
+    if (png != null) {
+      final axis = tester.widget<CustomPaint>(
+          find.byKey(const ValueKey('preview34-study-axis-and-series')));
+      expect((axis.painter as dynamic).axisLabelStyle.fontFamily,
+          'KeltnerEvidence');
+      await capture(png);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(() =>
+        Future<void>.delayed(const Duration(milliseconds: 80)));
   }, skip: !hasNative);
 
   testWidgets(

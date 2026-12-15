@@ -135,6 +135,8 @@ class PineSourceController extends TextEditingController {
     'ta.ema',
     'ta.highest',
     'ta.hma',
+    'ta.kc',
+    'ta.kcw',
     'ta.lowest',
     'ta.macd',
     'ta.mfi',

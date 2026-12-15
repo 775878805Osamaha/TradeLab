@@ -80,6 +80,8 @@ REMOTE_NAMES = {"request.security","request.security_lower_tf"}
 # The verified subset of official named TA argument spellings. Omitted
 # trailing options are handled by the same existing positional kernels.
 TA_NAMED_SIGNATURES = {
+    "ta.kc": (("source", "length", "mult", "useTrueRange"), 3),
+    "ta.kcw": (("source", "length", "mult", "useTrueRange"), 3),
     **{f"ta.{name}": (("source","length"),2)
        for name in ("rising","falling","sma","ema","rma","rsi","wma","cci","cmo","mfi","vwma","hma","mom","roc")},
     **{f"ta.{name}": (("source1", "source2"), 2)

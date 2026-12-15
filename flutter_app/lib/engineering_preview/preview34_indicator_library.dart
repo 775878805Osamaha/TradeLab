@@ -146,12 +146,61 @@ const preview34Indicators = [
           'plot(basis, "Basis", color=color.blue)\n'
           'plot(upper, "Upper", color=color.red)\n'
           'plot(lower, "Lower", color=color.green)\n'),
+  Preview34Indicator('kc', 'Keltner Channels', 'قنوات كيلتنر',
+      Preview34IndicatorCategory.volatility,
+      inputs: [
+        _length20,
+        Preview34IndicatorInput('Multiplier', 'المضاعف', 2.0, 10,
+            min: .1, integer: false)
+      ],
+      body: 'n = input.int(20, "Length", minval=1, maxval=250)\n'
+          'k = input.float(2.0, "Multiplier", minval=0.1, maxval=10.0)\n'
+          '[basis, upper, lower] = ta.kc(close, n, k)\n'
+          'plot(basis, "Basis", color=color.blue)\n'
+          'plot(upper, "Upper", color=color.orange)\n'
+          'plot(lower, "Lower", color=color.orange)\n'),
+  Preview34Indicator('kcw', 'Keltner Channel Width', 'عرض قناة كيلتنر',
+      Preview34IndicatorCategory.volatility,
+      panelPlots: ['KC Width'],
+      inputs: [
+        _length20,
+        Preview34IndicatorInput('Multiplier', 'المضاعف', 2.0, 10,
+            min: .1, integer: false)
+      ],
+      body: 'n = input.int(20, "Length", minval=1, maxval=250)\n'
+          'k = input.float(2.0, "Multiplier", minval=0.1, maxval=10.0)\n'
+          'plot(ta.kcw(close, n, k), "KC Width", color=color.blue)\n'),
   Preview34Indicator(
       'rsi', 'RSI', 'القوة النسبية', Preview34IndicatorCategory.momentum,
       panelPlots: ['RSI'],
       inputs: [_length14],
       body: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
           'plot(ta.rsi(close, n), "RSI")\n'),
+  Preview34Indicator(
+      'cci', 'Commodity Channel Index', 'مؤشر قناة السلع',
+      Preview34IndicatorCategory.momentum,
+      panelPlots: ['CCI'],
+      inputs: [_length20],
+      body: 'n = input.int(20, "Length", minval=1, maxval=250)\n'
+          'plot(ta.cci(hlc3, n), "CCI", color=color.orange)\n'),
+  Preview34Indicator(
+      'wpr', 'Williams %R', 'ويليامز ٪R',
+      Preview34IndicatorCategory.momentum,
+      panelPlots: ['Williams %R'],
+      inputs: [_length14],
+      body: 'n = input.int(14, "Length", minval=1, maxval=250)\n'
+          'plot(ta.wpr(n), "Williams %R", color=color.purple)\n'),
+  Preview34Indicator(
+      'tsi', 'True Strength Index', 'مؤشر القوة الحقيقية',
+      Preview34IndicatorCategory.momentum,
+      panelPlots: ['TSI'],
+      inputs: [
+        Preview34IndicatorInput('Short', 'الفترة القصيرة', 13, 250),
+        Preview34IndicatorInput('Long', 'الفترة الطويلة', 25, 250)
+      ],
+      body: 's = input.int(13, "Short", minval=1, maxval=250)\n'
+          'l = input.int(25, "Long", minval=1, maxval=250)\n'
+          'plot(ta.tsi(close, s, l), "TSI", color=color.blue)\n'),
   Preview34Indicator(
     'macd',
     'MACD',

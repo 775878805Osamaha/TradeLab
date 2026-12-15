@@ -211,7 +211,13 @@ class _Preview34StudyPaneState extends State<Preview34StudyPane> {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: CustomPaint(
-                  painter: _StudyPainter(data, p),
+                  key: const ValueKey('preview34-study-axis-and-series'),
+                  painter: _StudyPainter(
+                    data, p,
+                    (Theme.of(context).textTheme.bodySmall ??
+                        DefaultTextStyle.of(context).style)
+                        .copyWith(color: p.muted, fontSize: 10),
+                  ),
                   size: Size.infinite,
                 ),
               ),
@@ -263,9 +269,10 @@ List<double> preview34StudyAxisTicks(double min, double max, double height) {
 }
 
 class _StudyPainter extends CustomPainter {
-  const _StudyPainter(this.data, this.palette);
+  const _StudyPainter(this.data, this.palette, this.axisLabelStyle);
   final Preview34Study data;
   final PreviewPalette palette;
+  final TextStyle axisLabelStyle;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -297,7 +304,7 @@ class _StudyPainter extends CustomPainter {
           TextPainter(
             text: TextSpan(
               text: tick == 0 ? '0' : tick.toStringAsPrecision(4),
-              style: TextStyle(color: palette.muted, fontSize: 10),
+              style: axisLabelStyle,
             ),
             textDirection: TextDirection.ltr,
             maxLines: 1,
@@ -357,5 +364,6 @@ class _StudyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_StudyPainter oldDelegate) =>
-      oldDelegate.data != data || oldDelegate.palette != palette;
+      oldDelegate.data != data || oldDelegate.palette != palette ||
+      oldDelegate.axisLabelStyle != axisLabelStyle;
 }

@@ -37,6 +37,7 @@ part 'pine_curved_geometry.dart';
 part 'pine_freehand_geometry.dart';
 part 'pine_wave_geometry.dart';
 part 'pine_position_scenario.dart';
+part 'pine_drawing_label_placement.dart';
 part 'pine_fib_resistance_geometry.dart';
 
 typedef PineViewportPlot = Widget Function(
@@ -1657,7 +1658,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           if (!identical(_openPin, drawing)) continue;
         }
         final card = annotation.layout(drawing, Theme.of(context).textTheme.bodySmall,
-            Directionality.of(context), priceDigits: widget.witnessStyle?.chrome?.digits);
+            Directionality.of(context), priceDigits: widget.witnessStyle?.chrome?.digits,
+            legendBand: _drawingLegendBand(plot));
         if (card == null) continue;
         try {
           if (annotation.hit(card, point)) return i;
@@ -1987,6 +1989,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
         drawing.freehandSamples.every((sample) => contains(sample.anchor));
   }
 
+  double _drawingLegendBand(Size plot) {
+    final witness = widget.witnessStyle;
+    final chrome = witness?.chrome;
+    return witness?.reserveCompactLegend == true && chrome != null && plot.width > 16
+        ? PineWitnessLegendPainter.compactBandHeight(
+            plot.height, chrome.volumesFor(widget.candles.length) != null)
+        : 0;
+  }
+
   bool _canSelectObject(PineWitnessTrend drawing) {
     if (drawing.hidden || _drawingsHidden || !_drawingRevealed(drawing)) {
       return false;
@@ -2012,7 +2023,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
       if (drawing.kind == PineWitnessDrawingKind.pin) return annotation.visiblePoint;
       final card = annotation.layout(
           drawing, Theme.of(context).textTheme.bodySmall, Directionality.of(context),
-          priceDigits: widget.witnessStyle?.chrome?.digits);
+          priceDigits: widget.witnessStyle?.chrome?.digits,
+          legendBand: _drawingLegendBand(plot));
       if (card == null) return false;
       card.dispose();
       return true;
@@ -2859,6 +2871,50 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                 )
               : null;
           _drawingLayout = drawingLayout;
+          final legendLayer = chrome == null ? null :
+            Positioned(
+              left: 0,
+              top: 0,
+              width: plotSize.width,
+              height: plotSize.height,
+              child: IgnorePointer(
+                child: compact
+                    ? RepaintBoundary(
+                        child: ValueListenableBuilder(
+                          valueListenable: _inspection,
+                          builder: (_, inspection, __) {
+                            var index = count - 1;
+                            if (inspection != null &&
+                                inspection.index >= 0 &&
+                                inspection.index < count) {
+                              final x = _viewport.chartX(
+                                  index: inspection.index,
+                                  candleCount: count,
+                                  plotWidth: plotSize.width);
+                              final y = scale.y(inspection.price);
+                              if ((Offset.zero & plotSize)
+                                  .contains(Offset(x, y))) {
+                                index = inspection.index;
+                              }
+                            }
+                            return CustomPaint(
+                              key: const ValueKey('compact-chart-ohlc-legend'),
+                              painter: PineWitnessLegendPainter(
+                                chrome, widget.candles[index], scale,
+                                volumes?[index], colors, compact: true,
+                              ),
+                            );
+                          },
+                        ),
+                      )
+                    : CustomPaint(
+                        painter: PineWitnessLegendPainter(
+                          chrome, widget.candles.last, scale,
+                          volumes?.last, colors,
+                        ),
+                      ),
+              ),
+            );
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onDoubleTapDown: (_drawing && !_drawingKind.isChain) || !edit ? null
@@ -3278,50 +3334,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     height: plotSize.height,
                     child: ClipRect(child: _plot(scale, plotSize)),
                   ),
-                  if (chrome != null)
-                    Positioned(
-                      left: 0,
-                      top: 0,
-                      width: plotSize.width,
-                      height: plotSize.height,
-                      child: IgnorePointer(
-                        child: compact
-                            ? RepaintBoundary(
-                                child: ValueListenableBuilder(
-                                  valueListenable: _inspection,
-                                  builder: (_, inspection, __) {
-                                    var index = count - 1;
-                                    if (inspection != null &&
-                                        inspection.index >= 0 &&
-                                        inspection.index < count) {
-                                      final x = _viewport.chartX(
-                                          index: inspection.index,
-                                          candleCount: count,
-                                          plotWidth: plotSize.width);
-                                      final y = scale.y(inspection.price);
-                                      if ((Offset.zero & plotSize)
-                                          .contains(Offset(x, y))) {
-                                        index = inspection.index;
-                                      }
-                                    }
-                                    return CustomPaint(
-                                      key: const ValueKey('compact-chart-ohlc-legend'),
-                                      painter: PineWitnessLegendPainter(
-                                        chrome, widget.candles[index], scale,
-                                        volumes?[index], colors, compact: true,
-                                      ),
-                                    );
-                                  },
-                                ),
-                              )
-                            : CustomPaint(
-                                painter: PineWitnessLegendPainter(
-                                  chrome, widget.candles.last, scale,
-                                  volumes?.last, colors,
-                                ),
-                              ),
-                      ),
-                    ),
+                  if (!compact && legendLayer != null) legendLayer,
                   if (widget.drawingWitness && !_drawingsHidden &&
                       (_drawings.isNotEmpty || _pending != null || _freehand.isNotEmpty))
                     Positioned.fill(
@@ -3342,6 +3355,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                             noteDirection: Directionality.of(context),
                             noteStyle: Theme.of(context).textTheme.bodySmall,
                             annotationDigits: chrome?.digits,
+                            legendBand: plotSize.width > 16 ? legendBand : 0,
                             openPin: _openPin,
                             onPinAction: _drawing ? null : _togglePin,
                             selected: _selectedDrawing,
@@ -3350,6 +3364,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                         ),
                       ),
                     ),
+                  if (compact && legendLayer != null) legendLayer,
                   IgnorePointer(
                     child: CustomPaint(
                       key: const ValueKey('pine-witness-rulers'),
@@ -5719,6 +5734,7 @@ final class _TrendPainter extends CustomPainter {
     this.noteDirection = TextDirection.ltr,
     this.noteStyle,
     this.annotationDigits,
+    this.legendBand = 0,
     this.openPin,
     this.onPinAction,
     this.selected,
@@ -5739,11 +5755,12 @@ final class _TrendPainter extends CustomPainter {
   final TextDirection noteDirection;
   final TextStyle? noteStyle;
   final int? annotationDigits;
+  final double legendBand;
   final PineWitnessTrend? openPin;
   final ValueChanged<PineWitnessTrend>? onPinAction;
 
   void _label(Canvas canvas, String text, Offset place, {int lines = 1, TextDirection direction = TextDirection.ltr,
-        TextStyle? baseStyle}) {
+        TextStyle? baseStyle, List<Rect>? occupied, Rect? drawingClip}) {
     final painter = TextPainter(
       text: TextSpan(
         text: text,
@@ -5751,15 +5768,25 @@ final class _TrendPainter extends CustomPainter {
       ),
       textDirection: direction,
       maxLines: lines,
-      ellipsis: lines > 1 ? '…' : null,
-    )..layout(maxWidth: plot.width);
+      ellipsis: legendBand > 0 || lines > 1 ? '…' : null,
+    )..layout(maxWidth: legendBand > 0
+        ? math.max(0.0, (drawingClip?.width ?? plot.width) - 2) : plot.width);
     try {
-      final x = place.dx.clamp(0.0, math.max(0.0, plot.width - painter.width));
-      final y = place.dy.clamp(
-        0.0,
-        math.max(0.0, plot.height - painter.height),
-      );
-      final origin = Offset(x.toDouble(), y.toDouble());
+      final Offset origin;
+      if (legendBand > 0) {
+        final limits = (Offset.zero & plot).intersect(drawingClip ?? (Offset.zero & plot));
+        final placed = PineDrawingLabelPlacement.place(
+            preferred: place - const Offset(1, 1),
+            measured: Size(painter.width + 2, painter.height + 2),
+            clip: limits, legendBand: legendBand, occupied: occupied ?? const []);
+        if (placed == null) return;
+        occupied?.add(placed);
+        origin = placed.topLeft + const Offset(1, 1);
+      } else {
+        final x = place.dx.clamp(0.0, math.max(0.0, plot.width - painter.width));
+        final y = place.dy.clamp(0.0, math.max(0.0, plot.height - painter.height));
+        origin = Offset(x.toDouble(), y.toDouble());
+      }
       canvas.drawRect(
         (origin & painter.size).inflate(1),
         Paint()
@@ -5825,6 +5852,21 @@ final class _TrendPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final occupied = <Rect>[];
+    final queued = <({String text, Offset anchor, int lines,
+        TextDirection direction, TextStyle? style, Rect? clip})>[];
+    void labelAt(String text, Offset anchor, {int lines = 1,
+        TextDirection direction = TextDirection.ltr, TextStyle? baseStyle, Rect? clip}) {
+      if (legendBand > 0) {
+        // Paint text only after all interactive card geometry is known.
+        // Cards must keep the same paint, selection and accessibility rects.
+        queued.add((text: text, anchor: anchor, lines: lines,
+            direction: direction, style: baseStyle, clip: clip));
+      } else {
+        _label(canvas, text, anchor, lines: lines, direction: direction,
+            baseStyle: baseStyle);
+      }
+    }
     canvas.save();
     canvas.clipRect(Offset.zero & plot);
     final ink = Paint()
@@ -5865,7 +5907,7 @@ final class _TrendPainter extends CustomPainter {
               (stroke.end.dx - 48).clamp(resistance.clip.left, math.max(resistance.clip.left, resistance.clip.right - 54)),
               (stroke.end.dy - 13).clamp(resistance.clip.top, math.max(resistance.clip.top, resistance.clip.bottom - 14)),
             );
-            if (labelOrigins.any((p) => (p.$2.dx - at.dx).abs() < 48 && (p.$2.dy - at.dy).abs() < 14)) continue;
+            if (legendBand == 0 && labelOrigins.any((p) => (p.$2.dx - at.dx).abs() < 48 && (p.$2.dy - at.dy).abs() < 14)) continue;
             final ratio = (100 * stroke.ratio).toStringAsFixed(1);
             final tag = switch (band) {
               PineResistanceBand.price => ar ? 'سعر' : 'Price',
@@ -5877,7 +5919,7 @@ final class _TrendPainter extends CustomPainter {
             labelled.add(key);
           }
           for (final (label, at) in labelOrigins) {
-            _label(canvas, label, at, direction: noteDirection, baseStyle: noteStyle);
+            labelAt(label, at, direction: noteDirection, baseStyle: noteStyle, clip: resistance.clip);
           }
           canvas.restore();
         } else if (projected.scenario case final scenario?) {
@@ -5895,7 +5937,7 @@ final class _TrendPainter extends CustomPainter {
           ]) {
             if (!scenario.clip.contains(point)) continue;
             canvas.drawCircle(point, 4, ink);
-            _label(canvas, text, point.translate(7, -19),
+            labelAt(text, point.translate(7, -19),
                 direction: noteDirection, baseStyle: noteStyle);
           }
         } else if (projected.wave case final wave?) {
@@ -5913,8 +5955,8 @@ final class _TrendPainter extends CustomPainter {
               canvas.drawCircle(point, 4, ink);
             }
             if (line.patternLabelsVisible) {
-              _label(canvas, wave.labels[j], wave.labelOrigin(j),
-                  direction: TextDirection.ltr, baseStyle: noteStyle);
+              labelAt(wave.labels[j], wave.labelOrigin(j),
+                  direction: TextDirection.ltr, baseStyle: noteStyle, clip: wave.clip);
             }
           }
           canvas.restore();
@@ -6017,11 +6059,11 @@ final class _TrendPainter extends CustomPainter {
           final control = projected.control;
           if (selected == i && channel.visible && control != null &&
               (Offset.zero & plot).contains(control)) {
-            _label(canvas, channel.offsetLabel, control.translate(7, -17),
+            labelAt(channel.offsetLabel, control.translate(7, -17),
                 baseStyle: noteStyle);
           } else if (selected == i && channel.visible &&
               projected.regression != null && (Offset.zero & plot).contains(a)) {
-            _label(canvas, projected.regression!.summary(arabic: noteDirection == TextDirection.rtl),
+            labelAt(projected.regression!.summary(arabic: noteDirection == TextDirection.rtl),
                 a.translate(7, -17), direction: noteDirection, baseStyle: noteStyle);
           }
         } else if (parallel != null) {
@@ -6063,7 +6105,7 @@ final class _TrendPainter extends CustomPainter {
               (position.target, arabic ? 'الهدف' : 'Target', d.target, d.reward),
             ]) {
               if (at.dy >= 0 && at.dy < plot.height && (at.dy - position.entry.dy).abs() >= 18) {
-                _label(canvas, '$label ${rawPrice.toStringAsPrecision(6)} · Δ ${distance.toStringAsPrecision(4)}',
+                labelAt('$label ${rawPrice.toStringAsPrecision(6)} · Δ ${distance.toStringAsPrecision(4)}',
                     Offset(near, at.dy - 15), direction: noteDirection, baseStyle: noteStyle);
               }
             }
@@ -6073,7 +6115,7 @@ final class _TrendPainter extends CustomPainter {
             final tag = selected == i
                 ? '$summary\n${arabic ? 'الدخول' : 'Entry'} ${d.entry.toStringAsPrecision(6)}'
                 : summary;
-            _label(canvas, tag, Offset(near, selected == i ? tagY - 12 : tagY),
+            labelAt(tag, Offset(near, selected == i ? tagY - 12 : tagY),
                 lines: selected == i ? 2 : 1,
                 direction: noteDirection, baseStyle: noteStyle);
           }
@@ -6094,7 +6136,7 @@ final class _TrendPainter extends CustomPainter {
             final value = fit.value!.toStringAsPrecision(6);
             final suffix = fit.status == PineAnchoredVwapStatus.complete ? '' :
                 ' · ${_vwapStatusLabel(fit.status, noteDirection == TextDirection.rtl)}';
-            _label(canvas, 'AVWAP $value$suffix', tip.translate(6, -17),
+            labelAt('AVWAP $value$suffix', tip.translate(6, -17),
                 direction: noteDirection, baseStyle: noteStyle);
           }
         } else if (projected.curved case final curve?) {
@@ -6150,9 +6192,10 @@ final class _TrendPainter extends CustomPainter {
           final foreground = noteStyle?.color ?? const Color(0xffeeeeee);
           final card = annotation.layout(line,
               (noteStyle ?? const TextStyle(fontSize: 11)).copyWith(color: foreground),
-              noteDirection, priceDigits: annotationDigits);
+              noteDirection, priceDigits: annotationDigits, legendBand: legendBand);
           if (card == null) continue;
           try {
+            if (legendBand > 0) occupied.add(card.box.inflate(1));
             canvas.save();
             canvas.clipRect(annotation.clip);
             if (annotation.hasLeader) {
@@ -6227,7 +6270,7 @@ final class _TrendPainter extends CustomPainter {
             if (!(Offset.zero & plot).contains(point)) continue;
             canvas.drawCircle(point, 3, ink);
             if (line.patternLabelsVisible) {
-              _label(canvas, harmonic.labels[j], point.translate(5, -16), baseStyle: noteStyle);
+              labelAt(harmonic.labels[j], point.translate(5, -16), baseStyle: noteStyle);
             }
           }
           if (line.patternRatiosVisible && harmonic.visible(plot)) {
@@ -6243,7 +6286,7 @@ final class _TrendPainter extends CustomPainter {
               for (var k = 0; k < measures.length; k += 2)
                 measures.skip(k).take(2).join(' · '),
             ].join('\n');
-            _label(canvas, visual, Offset(textX.toDouble(), textY.toDouble()), lines: 2, baseStyle: noteStyle);
+            labelAt(visual, Offset(textX.toDouble(), textY.toDouble()), lines: 2, baseStyle: noteStyle);
           }
         } else if (projected.gann case final gann?) {
           if (gann.bands.isNotEmpty) {
@@ -6269,7 +6312,7 @@ final class _TrendPainter extends CustomPainter {
             if (placedTags.any((prior) =>
                 (prior.dx - tag.dx).abs() < 40 && (prior.dy - tag.dy).abs() < 12)) continue;
             placedTags.add(tag);
-            _label(canvas, path.label, tag, baseStyle: noteStyle);
+            labelAt(path.label, tag, baseStyle: noteStyle);
           }
         } else if (projected.fibTime case final time?) {
           if (line.fibGuide) _stroke(canvas, a, b, ink, line.pattern);
@@ -6296,7 +6339,7 @@ final class _TrendPainter extends CustomPainter {
             final previous = mark.outsideTape ? previousProjectionTag : previousTag;
             if ((line.fibPrices || mark.outsideTape) &&
                 (mark.x - previous >= (mark.outsideTape ? 85 : 30))) {
-              _label(canvas, PineFibTimeGeometry.label(mark,
+              labelAt(PineFibTimeGeometry.label(mark,
                       arabic: noteDirection == TextDirection.rtl),
                   Offset(math.min(mark.x + 3, math.max(2, plot.width - (mark.outsideTape ? 117 : 28))),
                       math.max(0, plot.height - (mark.outsideTape ? 36 : 18))),
@@ -6327,7 +6370,7 @@ final class _TrendPainter extends CustomPainter {
             _stroke(canvas, level.from, level.to, ink, line.pattern);
           }
           for (final level in extension.labeledLevels(plot)) {
-            _label(canvas, PineFibExtensionGeometry.label(level, prices: line.fibPrices),
+            labelAt(PineFibExtensionGeometry.label(level, prices: line.fibPrices),
                 level.from.translate(4, -14), direction: noteDirection, baseStyle: noteStyle);
           }
         } else if (lines[i].kind == PineWitnessDrawingKind.fibonacci) {
@@ -6348,8 +6391,7 @@ final class _TrendPainter extends CustomPainter {
                 (layout == null ||
                     PineWitnessDrawingProjection.hasVisibleExtent(
                         level.from, level.to, plot))) {
-              _label(
-                canvas,
+              labelAt(
                 '${(level.ratio * 100).toStringAsFixed(1)}%${level.name.isEmpty ? '' : ' · ${level.name}'}',
                 level.from.translate(3, -12),
               );
@@ -6388,7 +6430,7 @@ final class _TrendPainter extends CustomPainter {
                 ? label.replaceAllMapped(RegExp(r'[+-]?[0-9]+(?:\.[0-9]+)?'),
                     (match) => '\u2066${match[0]}\u2069')
                 : label;
-            _label(canvas, visual, box.topLeft.translate(4, -18),
+            labelAt(visual, box.topLeft.translate(4, -18),
                 direction: rtl ? TextDirection.rtl : TextDirection.ltr,
                 baseStyle: noteStyle);
           }
@@ -6416,7 +6458,7 @@ final class _TrendPainter extends CustomPainter {
                 canvas.drawArc(Rect.fromCircle(center: a, radius: radius),
                     0, -angle * math.pi / 180, false, guide);
               }
-              _label(canvas, _projectedAngleLabel(angle,
+              labelAt(_projectedAngleLabel(angle,
                       arabic: noteDirection == TextDirection.rtl),
                   a.translate(5, 6), direction: noteDirection, baseStyle: noteStyle);
             }
@@ -6428,8 +6470,7 @@ final class _TrendPainter extends CustomPainter {
             final pct = percent == null ? '' : ' (${percent.toStringAsFixed(2)}%)';
             final minutes = (measure.milliseconds / 60000).toStringAsFixed(1);
             final unit = measure.bars.abs() == 1 ? 'bar' : 'bars';
-            _label(
-              canvas,
+            labelAt(
               '$value$pct\n${measure.bars} $unit · $minutes min',
               Offset((a.dx + b.dx) / 2, (a.dy + b.dy) / 2).translate(5, -22),
               lines: 2,
@@ -6438,7 +6479,7 @@ final class _TrendPainter extends CustomPainter {
         }
         if (selected == i && line.note.isNotEmpty && !line.kind.isPriceAnnotation &&
             (Offset.zero & plot).contains(a)) {
-          _label(canvas, line.note, a.translate(8, -22),
+          labelAt(line.note, a.translate(8, -22),
               lines: 2, direction: noteDirection, baseStyle: noteStyle);
         }
         if (selected == i && !line.positionLocked && !line.kind.isWave) {
@@ -6448,6 +6489,11 @@ final class _TrendPainter extends CustomPainter {
           }
         }
       }
+    }
+    for (final label in queued) {
+      _label(canvas, label.text, label.anchor, lines: label.lines,
+          direction: label.direction, baseStyle: label.style,
+          occupied: occupied, drawingClip: label.clip);
     }
     if (freehandDraft.isNotEmpty) {
       PineFreehandGeometry.project(freehandDraft, times, viewport, scale, plot)
@@ -6493,7 +6539,8 @@ final class _TrendPainter extends CustomPainter {
       final note = model?.annotation;
       if (note == null || !note.visiblePoint) continue;
       if (line.kind == PineWitnessDrawingKind.priceLabel) {
-        final card = note.layout(line, noteStyle, noteDirection, priceDigits: annotationDigits);
+        final card = note.layout(line, noteStyle, noteDirection, priceDigits: annotationDigits,
+            legendBand: legendBand);
         if (card != null) {
           pins.add(CustomPainterSemantics(
             rect: card.box,
@@ -6572,7 +6619,8 @@ final class _TrendPainter extends CustomPainter {
     if (projected.annotation case final annotation?
         when line.kind != PineWitnessDrawingKind.priceLabel &&
             (line.kind != PineWitnessDrawingKind.pin || identical(openPin, line))) {
-      final card = annotation.layout(line, noteStyle, noteDirection, priceDigits: annotationDigits);
+      final card = annotation.layout(line, noteStyle, noteDirection, priceDigits: annotationDigits,
+          legendBand: legendBand);
       if (card != null) {
         annotationRect = card.box;
         card.dispose();
@@ -6769,7 +6817,8 @@ final class _TrendPainter extends CustomPainter {
       !listEquals(freehandDraft, old.freehandDraft) ||
       freehandKind != old.freehandKind ||
       noteDirection != old.noteDirection || noteStyle != old.noteStyle ||
-      annotationDigits != old.annotationDigits || !identical(openPin, old.openPin) ||
+      annotationDigits != old.annotationDigits || legendBand != old.legendBand ||
+      !identical(openPin, old.openPin) ||
       selected != old.selected ||
       !identical(times, old.times) ||
       viewport != old.viewport ||

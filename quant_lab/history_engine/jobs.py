@@ -122,6 +122,8 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
                 store.complete_part(key, part_id, archive_sha, first_open_ms=first,
                                     end_ms=end, row_count=count, row_sha256=checksum.hexdigest(),
                                     check_cancelled=lambda: _check(cancelled))
+                # Keep the transaction provisional until its final cancellation fence.
+                _check(cancelled)
             processed += count
             published.append(part_id)
     return ArchiveJobReceipt(tuple(published), tuple(resumed), processed)

@@ -124,6 +124,30 @@ void main() {
     expect(() => get(0), throwsRangeError);
   });
 
+  test('band drilldown keeps same-time ID order and requires right boundary',
+      () {
+    final snapshot = _admit(_fixture);
+    final view = BinanceTradeFootprint.fromSnapshot(snapshot,
+        intervalMs: 1000, ticksPerLevel: 1);
+    final first = view.tape.events.first;
+    final split = first.levels.last;
+    final address =
+        view.tape.addressAt(0, revealedSourceCount: snapshot.trades.length)!;
+    final shown = view.bandTrades(address, split,
+        revealedSourceCount: snapshot.trades.length);
+    expect(shown.map((trade) => trade.id), [1002, 1003]);
+    expect(shown.first.utcMs, shown.last.utcMs);
+    expect(shown.map((trade) => trade.quantity), ['0.10000001', '0.20000002']);
+    expect(() => view.bandTrades(address, split, revealedSourceCount: 6),
+        throwsFormatException);
+    final another = BinanceTradeFootprint.fromSnapshot(snapshot,
+        intervalMs: 1000, ticksPerLevel: 1);
+    expect(
+        () => another.bandTrades(address, split,
+            revealedSourceCount: snapshot.trades.length),
+        throwsFormatException);
+  });
+
   test('point of control chooses the lower actual band on an exact tie', () {
     final snapshot = _admit([
       _trade(0, 999, 10001, '999', true),
@@ -385,6 +409,61 @@ void main() {
       await t.pumpAndSettle();
     }
 
+    final occupied = find
+        .byKey(Key('preview34-binance-footprint-band-${firstBand.priceFloor}'));
+    await t.ensureVisible(occupied);
+    await t.tap(occupied);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('preview34-footprint-band-route')),
+        findsOneWidget);
+    final prints = snapshot.trades
+        .getRange(latest.firstTradeOrdinal, latest.lastTradeOrdinal + 1)
+        .where((trade) =>
+            trade.priceUnits >= firstBand.priceFloor &&
+            trade.priceUnits <= firstBand.priceCeiling)
+        .toList();
+    expect(
+        t
+            .widget<Text>(
+                find.byKey(const Key('preview34-footprint-band-count')))
+            .data,
+        startsWith('${prints.length} actual trades'));
+    final firstPrint = prints.first;
+    final printRow =
+        find.byKey(Key('preview34-footprint-band-trade-${firstPrint.id}'));
+    expect(
+        find.descendant(
+            of: printRow,
+            matching: find.text('Base quantity: ${firstPrint.quantity}')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: printRow,
+            matching: find.text(
+                firstPrint.buyerMaker ? 'Aggressor sell' : 'Aggressor buy')),
+        findsOneWidget);
+    expect(
+        find.byKey(Key(
+            'preview34-footprint-band-trade-${snapshot.trades[latest.boundaryWitnessOrdinal].id}')),
+        findsNothing);
+    final bandEvidence =
+        Platform.environment['TRADELAB_FOOTPRINT_BAND_EVIDENCE'];
+    if (bandEvidence != null) {
+      final boundary = t.renderObject<RenderRepaintBoundary>(find.byKey(root));
+      await t.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          File(bandEvidence).writeAsBytesSync(
+              png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes));
+        } finally {
+          image.dispose();
+        }
+      });
+    }
+    await t.tap(find.byKey(const Key('preview34-footprint-band-back')));
+    await t.pumpAndSettle();
+    expect(t.widget<Text>(witness).data, unchangedWitness);
     if (evidence != null) {
       await applyBand('100');
       final route = find

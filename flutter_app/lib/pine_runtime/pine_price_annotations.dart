@@ -111,7 +111,7 @@ final class PinePriceAnnotationGeometry {
 
   PineAnnotationCard? layout(
       PineWitnessTrend drawing, TextStyle? style, TextDirection direction,
-      {int? priceDigits}) {
+      {int? priceDigits, double legendBand = 0}) {
     if (clip.width < 56 ||
         clip.height < 28 ||
         labelPoint.dx < clip.left ||
@@ -134,15 +134,16 @@ final class PinePriceAnnotationGeometry {
     )..layout(maxWidth: math.min(205, clip.width - 18));
     final width = painter.width + 16;
     final height = painter.height + 12;
-    if (height > clip.height || width > clip.width) {
+    final box = PineDrawingLabelPlacement.place(
+      preferred: labelPoint - Offset(width / 2, height / 2),
+      measured: Size(width, height),
+      clip: clip,
+      legendBand: legendBand,
+    );
+    if (box == null) {
       painter.dispose();
       return null;
     }
-    final left =
-        (labelPoint.dx - width / 2).clamp(clip.left, clip.right - width);
-    final top =
-        (labelPoint.dy - height / 2).clamp(clip.top, clip.bottom - height);
-    final box = Rect.fromLTWH(left, top, width, height);
     return PineAnnotationCard(
       box,
       painter,

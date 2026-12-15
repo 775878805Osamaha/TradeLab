@@ -1343,6 +1343,11 @@ class PineRuntime:
                 # candle, not the last candle on which this lexical site ran.
                 previous_range = chart_true_range()
                 return bar.high - bar.low if previous_range is None and v[0] else previous_range
+            if fn in {"kc", "kcw"}:
+                if len(v) not in (3,4) or len(v)==4 and type(v[3]) is not bool:
+                    raise t.error(f"ta.{fn} expects source, length, multiplier and optional bool useTrueRange")
+                span=chart_true_range() if len(v)==3 or v[3] else bar.high-bar.low
+                return ta_call(t,fn,(*v[:3],span))
             if fn in {"atr", "wpr"} and len(v) == 1:
                 v = (bar.high,bar.low,bar.close,*v)
             elif fn in {"highest","highestbars","lowest","lowestbars"} and len(v) == 1:
