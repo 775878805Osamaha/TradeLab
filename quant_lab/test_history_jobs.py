@@ -70,6 +70,35 @@ class HistoryJobsTest(unittest.TestCase):
             sync_binance_archives(self.store, self.key, ["2025-01"], downloader=self.download,
                                   pins={"2025-01": "b" * 64})
 
+    def test_cancel_during_a_batch_stops_the_source_and_closes_before_exit(self):
+        seen = []
+        closed = []
+        closed_on_archive_exit = []
+
+        def rows(**_):
+            try:
+                for row in self.rows:
+                    seen.append(row.open_ms)
+                    yield row
+            finally:
+                closed.append(True)
+
+        @contextmanager
+        def downloader(key, **_):
+            try:
+                yield SimpleNamespace(key=key, sha256=PIN, row_count=len(self.rows),
+                                      iter_rows=rows)
+            finally:
+                closed_on_archive_exit.append(bool(closed))
+
+        with self.assertRaises(HistoryJobCancelled):
+            sync_binance_archives(self.store, self.key, ["2025-01"],
+                                  downloader=downloader, cancelled=lambda: len(seen) >= 257)
+        self.assertEqual((len(seen), closed_on_archive_exit), (257, [True]))
+        self.assertEqual(tuple(self.store.iter_rows(self.key)), ())
+        self.assertIsNone(self.store.part_digest(
+            self.key, "binance-spot-klines/monthly/BTCUSDT-1m-2025-01"))
+
     def test_altered_receipt_cannot_publish_any_uncommitted_rows(self):
         @contextmanager
         def damaged(key, **_):

@@ -167,3 +167,46 @@ test('owner browser callback across runtimes establishes one DEMO grant and can 
   assert.throws(()=>composeOwnerDataBrowser({...opts,browser:{...opts.browser,
     consumeOwnerInvitation:async()=>null}}),/ambiguous_invitation_authority/);
 });
+
+test('lost publish receipt rolls back only the exact undelivered owner grant',async()=>{
+  const cells=new Map();
+  let exchange=0, revocations=0, loseReceipt=true;
+  const admission=createDurableOwnerAdmission({
+    origin:'https://offline-test.upstash.io',redisToken:'fixture-test-redis-token',
+    mobileKey:randomBytes(32),now:()=>100000,
+    authorizeCallback:async (_ctx,code)=>({owner:'owner-fixture',account:7,code,scope:'accounts',
+      expires:110000,redirectUri:'https://tradelab-ctrader-preview-ro.vercel.app/auth/ctrader/preview34/callback'}),
+    market:{async exchangeAdmittedCode(){return {sessionId:String.fromCharCode(65+exchange++).repeat(43),expires:120000};},
+      async assertSessionActive(){},async revokeSession(){revocations++;}},
+    fetcher:async (_url,req)=>{
+      const [op,k,...args]=JSON.parse(req.body);
+      let result;
+      if(op==='SET'){
+        result=cells.has(k)?null:'OK';if(result)cells.set(k,args[0]);
+      }else if(op==='GET')result=cells.get(k)??null;
+      else if(op==='EVAL'){
+        const [n,owner,index,value]=args;assert.equal(n,2);
+        if(k.includes('PSETEX')){
+          result=cells.has(owner)||cells.has(index)?0:1;
+          if(result){
+            cells.set(owner,value);cells.set(index,value);
+            if(loseReceipt){loseReceipt=false;throw Error('mock response lost after commit');}
+          }
+        }else{
+          result=cells.get(owner)===value?1:0;
+          if(result){cells.delete(owner);if(cells.get(index)===value)cells.delete(index);}
+        }
+      }else assert.fail(op);
+      return Response.json({result});
+    }
+  });
+  await assert.rejects(admission.completeOwnerGrant(null,'first-code'));
+  assert.equal(revocations,1);
+  assert.equal(await admission.findOwnerBinding('owner-fixture',7),null);
+  assert.equal([...cells.keys()].some(k=>k.includes(':session:')),false);
+  const second=await admission.completeOwnerGrant(null,'second-code');
+  assert.equal((await admission.verifyMobileBinding(second.credential,undefined,7)).lease,'B'.repeat(43));
+  assert.equal((await admission.findOwnerBinding('owner-fixture',7)).lease,'B'.repeat(43));
+  await assert.rejects(admission.completeOwnerGrant(null,'third-code'),/owner_binding_exists/);
+  assert.equal((await admission.verifyMobileBinding(second.credential,undefined,7)).lease,'B'.repeat(43));
+});

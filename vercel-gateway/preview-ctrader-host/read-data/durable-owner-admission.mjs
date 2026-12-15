@@ -134,6 +134,7 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
         throw Error('owner_callback_claimed');
       const granted=await market.exchangeAdmittedCode({code:g.code,redirectUri:callbackUrl,
           scope:'accounts',accountId:String(g.account)});
+      let pendingPublish;
       try{
         signal?.throwIfAborted();
         const expires=granted.expires,liveFor=expires-now();
@@ -143,12 +144,23 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
         const credential=signed+'.'+sign(signed).toString('base64url');
         const json=JSON.stringify({owner:g.owner,account:g.account,lease:granted.sessionId,
           scope:'SCOPE_VIEW',demo:true,expires,index:hash(credential)});
-        if(await redis(['EVAL',publishScript,2,ownerKey(g.owner,g.account),sessionKey(credential),
-            json,String(liveFor)],signal)!==1)throw Error('owner_binding_exists');
+        const ownerIndex=ownerKey(g.owner,g.account),appIndex=sessionKey(credential);
+        pendingPublish=['EVAL',revokeScript,2,ownerIndex,appIndex,json];
+        const published=await redis(['EVAL',publishScript,2,ownerIndex,appIndex,
+            json,String(liveFor)],signal);
+        if(published!==1){
+          if(published===0)pendingPublish=undefined;
+          throw Error('owner_binding_exists');
+        }
+        signal?.throwIfAborted();
         // Caller must deliver the app credential using a protected one-use
         // handoff, never log it or put it in a browser URL.
         return {credential,expiresUtcMs:expires,...(requireAppChallenge?{appChallenge:g.appChallenge}:{})};
       }catch(e){
+        // A write can succeed without returning its receipt. Attempt only
+        // the exact unpublished grant's compare-and-delete with a fresh
+        // timeout, without affecting an incumbent or replacement binding.
+        if(pendingPublish)await redis(pendingPublish).catch(()=>{});
         await market.revokeSession(granted.sessionId);
         throw e;
       }

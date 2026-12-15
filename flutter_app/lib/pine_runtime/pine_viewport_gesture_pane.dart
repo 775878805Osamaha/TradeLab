@@ -289,13 +289,16 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   bool _olderRequestInSight = false;
 
   void _historyIntent(ChartViewport view, double width, int count,
-      {required bool towardOlder}) {
+      {required bool towardOlder, bool wheelApproach = false}) {
     final request = widget.onRequestOlderHistory;
     if (!_retainLeadingHistory || request == null) return;
-    if (towardOlder && !_olderRequestedDuringContact &&
+    final alreadyRequested =
+        wheelApproach ? _olderRequestInSight : _olderRequestedDuringContact;
+    if (towardOlder && !alreadyRequested &&
         view.isNearLeadingHistory(
             plotWidth: width, candleCount: count, withinBars: 2)) {
-      _olderRequestedDuringContact = _olderRequestInSight = true;
+      _olderRequestInSight = true;
+      if (!wheelApproach) _olderRequestedDuringContact = true;
       request();
     } else if (_olderRequestInSight &&
         !view.isNearLeadingHistory(
@@ -730,8 +733,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               anchorX: point.dx, plotWidth: plot.width,
               candleCount: count, retainLeadingHistory: true);
       if (next != _viewport) setState(() => _viewport = next);
-      // A wheel notch does not open a new asynchronous history request.
-      _historyIntent(next, plot.width, count, towardOlder: false);
+      // A scroll stream has no touch-down boundary. Request only once on
+      // approach; backing away or a verified prepend re-arms the edge.
+      _historyIntent(next, plot.width, count,
+          towardOlder: pan && delta.dx < 0, wheelApproach: true);
     });
   }
 

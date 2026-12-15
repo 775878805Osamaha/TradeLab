@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/chart/chart_viewport.dart';
@@ -5,6 +6,49 @@ import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
+  testWidgets('horizontal wheel edge requests once; backing away re-arms',
+      (tester) async {
+    var requests = 0;
+    var cancellations = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 360,
+          height: 400,
+          child: PineViewportGesturePane(
+            initialViewport: const ChartViewport(
+                barWidth: 10, scrollBars: 214, rightMarginBars: 2),
+            candles: List.filled(256, const TradeCandle(120, 140, 90, 110)),
+            revealedOpenUtcMs: List.generate(256, (i) => i * 300000),
+            witnessStyle: const PineViewportWitnessStyle(reserveCompactLegend: true),
+            onRequestOlderHistory: () => requests++,
+            onCancelOlderHistory: () => cancellations++,
+            plot: (_, __, ___) => const SizedBox.expand(),
+          ),
+        ),
+      ),
+    ));
+    Future<void> scroll(Offset delta, {Offset at = const Offset(140, 180)}) async {
+      tester.binding.handlePointerEvent(PointerScrollEvent(
+        position: at, scrollDelta: delta, kind: PointerDeviceKind.mouse,
+      ));
+      await tester.pump();
+    }
+
+    await scroll(const Offset(-180, 0), at: const Offset(140, 390));
+    expect(requests, 0, reason: 'timeline-ruler zoom cannot start a fetch');
+    await scroll(const Offset(-640, 0));
+    expect(requests, 1);
+    await scroll(const Offset(-65, 0));
+    await scroll(const Offset(-65, 0));
+    expect(requests, 1, reason: 'repeated notches cannot queue duplicate work');
+    await scroll(const Offset(640, 0));
+    expect(cancellations, 1);
+    await scroll(const Offset(-640, 0));
+    expect(requests, 2, reason: 'a deliberate second approach may retry');
+  });
+
   testWidgets(
     'reaching older history requests one page and overlapping rows stay anchored',
     (tester) async {

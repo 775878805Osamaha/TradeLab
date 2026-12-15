@@ -6,7 +6,11 @@ pointer; horizontal scrolling pans the timeline. On the price ruler the
 wheel changes only the price scale around the pointed price, and on the
 time ruler it changes only the timeline. The lower-right gutter does
 nothing. Touch, pending drawing placement and retired panes keep ownership,
-and scrolling never starts a new background history request by itself.
+and wheel zoom never starts a background history request. Horizontal
+plot scrolling may request a page through the existing admitted history
+port when it approaches the oldest loaded candle. Repeated notches at the
+edge do not queue another page; leaving the edge or a verified prepend
+re-arms the request.
 
 This supports compatible external pointing-device input; Linux Flutter
 tests are not physical Android/TradingView interaction evidence.

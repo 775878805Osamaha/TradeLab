@@ -71,25 +71,43 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
                 raise ValueError("downloaded archive is not the requested source")
             if expected is not None and archive.sha256 != expected:
                 raise ValueError("downloaded archive edition differs from expected SHA-256")
-            cursor = iter(archive.iter_rows(check_cancelled=lambda: _check(cancelled)))
-            count = 0
-            first = end = None
-            checksum = sha256()
             with store.atomic_archive():
-                while True:
-                    _check(cancelled)
-                    batch = tuple(Candle(*row) for row in islice(cursor, WRITE_BATCH))
-                    if not batch:
-                        break
-                    _check(cancelled)
-                    if first is None:
-                        first = batch[0].open_ms
-                    end = batch[-1].end_ms
-                    for row in batch:
-                        update_row_digest(checksum, row)
-                    store.ingest(key, batch, provenance_id=part_id,
-                                 sha256=archive.sha256, allow_gaps=True)
-                    count += len(batch)
+                cursor = iter(archive.iter_rows(check_cancelled=lambda: _check(cancelled)))
+
+                def checked_rows():
+                    while True:
+                        _check(cancelled)
+                        try:
+                            row = next(cursor)
+                        except StopIteration:
+                            return
+                        _check(cancelled)
+                        yield row
+
+                count = 0
+                first = end = None
+                checksum = sha256()
+                stream = checked_rows()
+                try:
+                    while True:
+                        _check(cancelled)
+                        batch = tuple(Candle(*row) for row in islice(stream, WRITE_BATCH))
+                        if not batch:
+                            break
+                        _check(cancelled)
+                        if first is None:
+                            first = batch[0].open_ms
+                        end = batch[-1].end_ms
+                        for row in batch:
+                            update_row_digest(checksum, row)
+                        store.ingest(key, batch, provenance_id=part_id,
+                                     sha256=archive.sha256, allow_gaps=True)
+                        count += len(batch)
+                finally:
+                    stream.close()
+                    close = getattr(cursor, "close", None)
+                    if close is not None:
+                        close()
                 if not count or archive.row_count != count:
                     raise ValueError("archive row receipt does not match persisted stream")
                 _check(cancelled)
