@@ -196,14 +196,17 @@ class MarketCandleStore {
       String? accountId, List<MarketBar> bars,
       {bool markFresh = false}) async {
     if (bars.isEmpty) return;
-    validateBars(bars);
-    final db = await _open();
+    // Own the exact window we validate. The caller may reuse its list while
+    // SQLite opens or between awaited batches; MarketBar itself is immutable.
+    final snapshot = List<MarketBar>.of(bars, growable: false);
+    validateBars(snapshot);
     final cacheKey = key(symbol, timeframe, accountId);
+    final db = await _open();
     await db.transaction((txn) async {
       // Batched writes support long broker history without one transaction per
       // candle and without storing an enormous JSON blob in memory.
-      for (var offset = 0; offset < bars.length; offset += 500) {
-        final page = bars.skip(offset).take(500).toList(growable: false);
+      for (var offset = 0; offset < snapshot.length; offset += 500) {
+        final page = snapshot.skip(offset).take(500).toList(growable: false);
         // Query existing rows in one bounded batch (501 bind parameters).
         // Even an older pagination request must not overwrite broker-closed
         // history behind Replay's back. SQLite serializes this transaction.

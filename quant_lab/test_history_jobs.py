@@ -99,6 +99,27 @@ class HistoryJobsTest(unittest.TestCase):
         self.assertIsNone(self.store.part_digest(
             self.key, "binance-spot-klines/monthly/BTCUSDT-1m-2025-01"))
 
+    def test_archive_context_failure_cannot_publish_or_create_a_resume_receipt(self):
+        used = []
+
+        @contextmanager
+        def fails_finalization(key, **_):
+            used.append(key.provenance_id)
+            yield SimpleNamespace(key=key, sha256=PIN, row_count=len(self.rows),
+                                  iter_rows=lambda **__: iter(self.rows))
+            raise ValueError("archive verification failed at finalization")
+
+        with self.assertRaisesRegex(ValueError, "finalization"):
+            sync_binance_archives(self.store, self.key, ["2025-01"],
+                                  downloader=fails_finalization)
+        self.assertEqual(self.store.part_digest(self.key, used[0]), None)
+        self.assertEqual(tuple(self.store.iter_rows(self.key)), ())
+        receipt = sync_binance_archives(self.store, self.key, ["2025-01"],
+                                       downloader=self.download)
+        self.assertEqual(receipt.published, tuple(used))
+        self.assertEqual(receipt.resumed, ())
+        self.assertEqual(receipt.newly_verified_rows, len(self.rows))
+
     def test_altered_receipt_cannot_publish_any_uncommitted_rows(self):
         @contextmanager
         def damaged(key, **_):

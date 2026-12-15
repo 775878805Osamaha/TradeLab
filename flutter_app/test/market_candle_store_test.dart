@@ -231,4 +231,33 @@ void main() {
     }
   });
 
+  test('archive only the bars submitted before the first await', () async {
+    final account = 'owned-window-${DateTime.now().microsecondsSinceEpoch}';
+    const at = 1700000220000;
+    final providerWindow = [
+      const MarketBar(at, TradeCandle(10, 12, 9, 11)),
+    ];
+    final writing = MarketCandleStore.archive(gold, '3m', account,
+        providerWindow, markFresh: true);
+    providerWindow
+      ..clear()
+      ..add(const MarketBar(at + 180000, TradeCandle(10, 8, 9, 11)));
+    await writing;
+    final stored = await MarketCandleStore.read(gold, '3m', account);
+    expect(stored.single.timestamp, at);
+    expect(stored.single.candle.close, 11);
+    expect(await MarketCandleStore.isFresh(gold, '3m', account), isTrue);
+  });
+
+  test('archive does not publish invalid known volume', () async {
+    final account = 'bad-volume-${DateTime.now().microsecondsSinceEpoch}';
+    const at = 1700000220000;
+    for (final volume in [-1.0, double.infinity, double.nan]) {
+      await expectLater(MarketCandleStore.archive(gold, '3m', account, [
+        MarketBar(at, TradeCandle(10, 12, 9, 11, sourceVolume: volume)),
+      ], markFresh: true), throwsA(isA<MarketDataException>()));
+    }
+    expect(await MarketCandleStore.read(gold, '3m', account), isEmpty);
+    expect(await MarketCandleStore.isFresh(gold, '3m', account), isFalse);
+  });
 }

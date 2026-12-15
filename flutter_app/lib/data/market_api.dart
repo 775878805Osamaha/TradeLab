@@ -654,11 +654,15 @@ void validateBars(List<MarketBar> bars) {
   var lastTime = -1;
   for (final bar in bars) {
     final c = bar.candle;
+    final volume = c.sourceVolume;
     if (bar.timestamp <= lastTime || !c.open.isFinite || !c.high.isFinite ||
         !c.low.isFinite || !c.close.isFinite || c.low <= 0 ||
         c.low > c.high || c.open < c.low || c.close < c.low ||
         c.open > c.high || c.close > c.high) {
       throw const MarketDataException('ترتيب الشموع أو قيم OHLC غير صحيحة.');
+    }
+    if (volume != null && (!volume.isFinite || volume < 0)) {
+      throw const MarketDataException('قيمة حجم التداول في الشمعة غير صالحة.');
     }
     lastTime = bar.timestamp;
   }

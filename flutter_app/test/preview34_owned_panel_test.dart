@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tradelab_flutter/engineering_preview/preview34_ui.dart';
@@ -223,5 +224,17 @@ void main() {
     await tester.pump();
     expect(changes, ['BTC', '']);
     expect(find.byTooltip('Clear search'), findsNothing);
+
+    final editable = tester.widget<EditableText>(find.byType(EditableText));
+    expect(editable.focusNode.hasFocus, isTrue);
+    await tester.enterText(find.byType(TextField), 'ETH');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(changes, ['BTC', '', 'ETH', '']);
+    expect(editable.focusNode.hasFocus, isTrue);
+    expect(find.byTooltip('Clear search'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    expect(changes, ['BTC', '', 'ETH', ''],
+        reason: 'empty Escape must not emit another search change');
   });
 }

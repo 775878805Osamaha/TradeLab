@@ -1,6 +1,7 @@
 """Orchestrate bounded archive resume and exact-range local Pine evaluation."""
 from __future__ import annotations
 
+from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -65,8 +66,11 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
                 raise ValueError("committed archive edition differs from expected SHA-256")
             resumed.append(part_id)
             continue
-        with downloader(archive_key, expected_sha256=expected, now=now,
-                        check_cancelled=lambda: _check(cancelled)) as archive:
+        with ExitStack() as archive_scope:
+            # Acquire/verify the download before taking the database write lock.
+            archive = archive_scope.enter_context(downloader(
+                archive_key, expected_sha256=expected, now=now,
+                check_cancelled=lambda: _check(cancelled)))
             if archive.key != archive_key:
                 raise ValueError("downloaded archive is not the requested source")
             if expected is not None and archive.sha256 != expected:
@@ -110,8 +114,12 @@ def sync_binance_archives(store, key, periods, *, bucket="monthly", pins=None,
                         close()
                 if not count or archive.row_count != count:
                     raise ValueError("archive row receipt does not match persisted stream")
+                # Finalize the source before marking this edition complete.
+                # A late verification/release failure rolls back every batch.
+                archive_sha = archive.sha256
+                archive_scope.close()
                 _check(cancelled)
-                store.complete_part(key, part_id, archive.sha256, first_open_ms=first,
+                store.complete_part(key, part_id, archive_sha, first_open_ms=first,
                                     end_ms=end, row_count=count, row_sha256=checksum.hexdigest())
             processed += count
             published.append(part_id)

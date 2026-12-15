@@ -781,8 +781,18 @@ class PreviewSearch extends StatefulWidget {
 
 class _PreviewSearchState extends State<PreviewSearch> {
   final _text = TextEditingController();
+  final _focus = FocusNode();
+
+  void _clear() {
+    if (_text.text.isEmpty) return;
+    _text.clear();
+    _focus.requestFocus();
+    widget.onChanged('');
+  }
+
   @override
   void dispose() {
+    _focus.dispose();
     _text.dispose();
     super.dispose();
   }
@@ -795,46 +805,63 @@ class _PreviewSearchState extends State<PreviewSearch> {
         color: p.layer,
         borderRadius: BorderRadius.circular(6),
       ),
-      child: TextField(
-        controller: _text,
-        textInputAction: TextInputAction.search,
-        onChanged: widget.onChanged,
-        onSubmitted: widget.onSubmitted,
-        decoration: InputDecoration(
-          hintText: widget.label,
-          suffixIcon: ValueListenableBuilder<TextEditingValue>(
-            valueListenable: _text,
-            builder: (context, value, child) => value.text.isEmpty
-                ? const SizedBox.shrink()
-                : SizedBox.square(
-                    // A PreviewAction normally expands to its available
-                    // width. As a suffix it must leave room for typed text.
-                    dimension: 48,
-                    child: PreviewAction(
-                      label: previewLabel(context, 'مسح البحث', 'Clear search'),
-                      icon: Icons.close,
-                      onPressed: () {
-                        _text.clear();
-                        widget.onChanged('');
-                      },
+      child: Focus(
+        canRequestFocus: false,
+        onKeyEvent: (_, event) {
+          if (event is! KeyDownEvent ||
+              event.logicalKey != LogicalKeyboardKey.escape ||
+              !_focus.hasFocus ||
+              _text.text.isEmpty) {
+            return KeyEventResult.ignored;
+          }
+          _clear();
+          return KeyEventResult.handled;
+        },
+        child: TextField(
+          controller: _text,
+          focusNode: _focus,
+          textInputAction: TextInputAction.search,
+          onChanged: widget.onChanged,
+          onSubmitted: widget.onSubmitted,
+          decoration: InputDecoration(
+            hintText: widget.label,
+            suffixIcon: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _text,
+              builder: (context, value, child) => value.text.isEmpty
+                  ? const SizedBox.shrink()
+                  : SizedBox.square(
+                      // A PreviewAction normally expands to its available
+                      // width. As a suffix it must leave room for typed text.
+                      dimension: 48,
+                      child: TextFieldTapRegion(
+                        child: PreviewAction(
+                          label: previewLabel(
+                            context,
+                            'مسح البحث',
+                            'Clear search',
+                          ),
+                          icon: Icons.close,
+                          onPressed: _clear,
+                        ),
+                      ),
                     ),
-                  ),
-          ),
-          hintStyle: TextStyle(color: p.muted),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
-          filled: false,
-          prefixIcon: Center(
-            widthFactor: 1,
-            heightFactor: 1,
-            child: PreviewGlyph(Icons.search, color: p.muted),
-          ),
-          contentPadding: const EdgeInsets.symmetric(
-            vertical: 11,
-            horizontal: 12,
+            ),
+            hintStyle: TextStyle(color: p.muted),
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            errorBorder: InputBorder.none,
+            disabledBorder: InputBorder.none,
+            filled: false,
+            prefixIcon: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: PreviewGlyph(Icons.search, color: p.muted),
+            ),
+            contentPadding: const EdgeInsets.symmetric(
+              vertical: 11,
+              horizontal: 12,
+            ),
           ),
         ),
       ),
