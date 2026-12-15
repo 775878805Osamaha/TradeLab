@@ -106,6 +106,38 @@ class DeepReplayStoreTest(TestCase):
             with self.subTest(limit=invalid), self.assertRaisesRegex(DeepReplayError, "page size"):
                 timeline.next(current, limit=invalid)
 
+    def test_fixed_series_rejects_noncanonical_candle_before_display_or_step(self):
+        key = SeriesKey("binance", "BTCUSDT", _STEP)
+        anchor = Candle(_START, _START + _STEP, "1", "2", "1", "1", "1")
+        valid = Candle(anchor.end_ms, anchor.end_ms + _STEP, "1", "2", "1", "1", None)
+        rows = [anchor]
+        called = []
+        def page(*_a, **kw):
+            called.append(kw["closed_at_ms"])
+            eligible = tuple(r for r in rows if r.end_ms <= kw["closed_at_ms"])
+            return SimpleNamespace(rows=eligible, has_more=False, next_before_open_ms=None)
+        def stream(*_a, **kw):
+            return (r for r in rows if r.open_ms >= kw["from_open_ms"])
+        timeline = DeepReplayTimeline(SimpleNamespace(read_page=page, iter_rows=stream),
+                                      key, covered_through_ms=valid.end_ms + _STEP)
+        previous = timeline.seek(anchor.end_ms)
+        for bad in (
+            valid._replace(end_ms=valid.end_ms - 1),
+            valid._replace(open_ms=valid.open_ms + 1, end_ms=valid.end_ms + 1),
+            valid._replace(high="0.5"),
+            valid._replace(volume="1e2"),
+        ):
+            with self.subTest(bad=bad):
+                rows[:] = [anchor, bad]
+                with self.assertRaisesRegex(DeepReplayError, "invalid Replay series candle"):
+                    timeline.seek(bad.end_ms)
+                count = len(called)
+                with self.assertRaisesRegex(DeepReplayError, "invalid Replay series candle"):
+                    timeline.next(previous)
+                self.assertEqual(len(called), count)
+        rows[:] = [anchor, valid]
+        self.assertEqual(timeline.next(previous).rows[-1], valid)
+
     def test_reject_short_page_claiming_continuation(self):
         row = Candle(_START, _START + _STEP, "1", "1", "1", "1", "1")
         store = SimpleNamespace(read_page=lambda *a, **k: SimpleNamespace(

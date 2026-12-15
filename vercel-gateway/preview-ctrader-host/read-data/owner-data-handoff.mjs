@@ -60,7 +60,22 @@ export function createOwnerHandoff({store,encryptionKey,now=Date.now}){
       cipher.setAAD(aad(id));
       const encrypted=Buffer.concat([cipher.update(JSON.stringify({credential,expiresUtcMs,expires,appChallenge})),cipher.final()]);
       const raw=Buffer.concat([iv,cipher.getAuthTag(),encrypted]).toString('base64url');
-      if(!await store.putOnce(id,raw,expires-stamp,signal))fail();
+      let mayHaveWritten=true;
+      try{
+        if(!await store.putOnce(id,raw,expires-stamp,signal)){
+          mayHaveWritten=false; // A definite NX miss belongs to someone else.
+          fail();
+        }
+        signal?.throwIfAborted();
+        if(expires<=now())fail();
+      }catch(error){
+        // A timeout or lost response can follow a successful write. Use a
+        // fresh bounded operation and delete only these exact sealed bytes.
+        if(mayHaveWritten){
+          try{await store.consume(id,raw,AbortSignal.timeout(3000));}catch{}
+        }
+        throw error;
+      }
       const target=new URL(link);
       target.hash='data_ticket='+ticket; // Fragment is never sent to the server.
       return target.href;
@@ -98,7 +113,11 @@ export function createDurableOwnerDelivery({admission,handoff}){
   return {
     async onVerifiedCallback(context,callback,signal){
       const grant=await admission.completeOwnerGrant(context,callback,signal,{requireAppChallenge:true});
-      try{return await handoff.publish(grant,signal);}
+      try{
+        const target=await handoff.publish(grant,signal);
+        signal?.throwIfAborted();
+        return target;
+      }
       catch(e){await admission.revokeMobileSession(grant.credential);throw e;}
     },
     redeem:handoff.redeem,

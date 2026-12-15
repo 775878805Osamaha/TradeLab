@@ -53,3 +53,51 @@ test('failed handoff revokes the newly persisted app session',async()=>{
   await assert.rejects(flow.onVerifiedCallback({},{}),/store_unavailable/);
   assert.deepEqual(seen,['offline.owner.token']);
 });
+test('cancelled handoff publication removes its exact undelivered record and retires its session',async()=>{
+  const request=new AbortController(),cells=new Map([['incumbent','existing']]),revoked=[];
+  const store={
+    async putOnce(id,record,_ttl,signal){
+      assert.equal(signal,request.signal);
+      cells.set(id,record);
+      request.abort();
+      return true;
+    },
+    async consume(id,record,signal){
+      assert.notEqual(signal,request.signal);
+      assert.equal(signal.aborted,false);
+      return cells.get(id)===record&&cells.delete(id);
+    },
+    async read(id){return cells.get(id)??null;},
+  };
+  const handoff=createOwnerHandoff({store,encryptionKey:randomBytes(32),now:()=>100000});
+  const grant={credential:'offline.owner.token',expiresUtcMs:200000,appChallenge:challenge};
+  const flow=createDurableOwnerDelivery({admission:{
+    completeOwnerGrant:async()=>grant,
+    revokeMobileSession:async token=>revoked.push(token),
+  },handoff});
+  await assert.rejects(flow.onVerifiedCallback({}, {}, request.signal),{name:'AbortError'});
+  assert.deepEqual([...cells],[['incumbent','existing']]);
+  assert.deepEqual(revoked,[grant.credential]);
+});
+test('ambiguous handoff store reply cleans exact bytes, but a definite collision is untouched',async()=>{
+  for(const ambiguous of [true,false]){
+    const cells=new Map();
+    let cleanups=0;
+    const handoff=createOwnerHandoff({now:()=>100000,encryptionKey:randomBytes(32),store:{
+      async putOnce(id,record){
+        cells.set(id,ambiguous?record:'other writer');
+        if(ambiguous)throw Error('response_lost');
+        return false;
+      },
+      async consume(id,expected){
+        cleanups++;
+        return cells.get(id)===expected&&cells.delete(id);
+      },
+      async read(id){return cells.get(id)??null;},
+    }});
+    await assert.rejects(handoff.publish({credential:'offline.owner.token',
+      expiresUtcMs:200000,appChallenge:challenge}),ambiguous?/response_lost/:/invalid_owner_handoff/);
+    assert.equal(cleanups,ambiguous?1:0);
+    assert.deepEqual([...cells.values()],ambiguous?[]:['other writer']);
+  }
+});

@@ -14,3 +14,8 @@ re-arms the request.
 
 This supports compatible external pointing-device input; Linux Flutter
 tests are not physical Android/TradingView interaction evidence.
+
+An explicit chart Reset retires a pending older-page approach before
+continuing at the default view. It uses the same automatic-only history
+cancellation port as moving away from the history edge, so it does not
+cancel an independently initiated manual history command.

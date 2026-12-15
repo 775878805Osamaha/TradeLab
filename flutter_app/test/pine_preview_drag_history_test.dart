@@ -47,6 +47,19 @@ void main() {
     expect(cancellations, 1);
     await scroll(const Offset(-640, 0));
     expect(requests, 2, reason: 'a deliberate second approach may retry');
+
+    Future<void> resetPlot() async {
+      await tester.tapAt(const Offset(140, 180));
+      await tester.pump(const Duration(milliseconds: 45));
+      await tester.tapAt(const Offset(140, 180));
+      await tester.pump(const Duration(milliseconds: 320));
+    }
+    await resetPlot();
+    expect(cancellations, 2, reason: 'reset retires the still pending page');
+    await resetPlot();
+    expect(cancellations, 2, reason: 'no page means nothing to cancel twice');
+    await scroll(const Offset(-640, 0));
+    expect(requests, 3, reason: 'a fresh approach can request after reset');
   });
 
   testWidgets(

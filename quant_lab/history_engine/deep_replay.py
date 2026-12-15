@@ -8,6 +8,8 @@ from dataclasses import dataclass, field, replace
 from itertools import islice
 from typing import Any, Callable
 
+from .schema import SeriesKey, _row
+
 
 _MAX_VISIBLE_ROWS = 128
 _MAX_UTC_MS = 253_402_300_799_999  # Last ms of year 9999.
@@ -120,7 +122,7 @@ class DeepReplayTimeline:
         first_open = None
         for row in rows:
             _poll(cancelled)
-            opened, closed = self._bounds(row)
+            opened, closed = self._validate_candle(row)
             if (closed > cutoff or (before_open_ms is not None and opened >= before_open_ms)
                     or (latest is not None and opened < latest)):
                 raise DeepReplayError("Replay page failed closed-prefix validation")
@@ -189,7 +191,7 @@ class DeepReplayTimeline:
         _poll(cancelled)
         if candidate is None:
             return None
-        opened, next_close = self._bounds(candidate)
+        opened, next_close = self._validate_candle(candidate)
         if opened < closed or next_close > self._covered_through:
             raise DeepReplayError("Replay step failed closed-prefix validation")
         # Even a one-row display needs the last revealed candle as an
@@ -219,6 +221,16 @@ class DeepReplayTimeline:
     def _check_context(self, current: DeepReplayWindow) -> None:
         if type(current) is not DeepReplayWindow or current._context is not self._context:
             raise DeepReplayError("Replay position belongs to another session")
+
+    def _validate_candle(self, row) -> tuple[int, int]:
+        # Canonical fixed-series adapters are required to preserve the exact
+        # UTC grid and decimal OHLCV, even at the Replay presentation edge.
+        if type(self._key) is SeriesKey:
+            try:
+                _row(row, self._key.timeframe_ms)
+            except (ValueError, TypeError):
+                raise DeepReplayError("invalid Replay series candle") from None
+        return self._bounds(row)
 
     @staticmethod
     def _bounds(row) -> tuple[int, int]:

@@ -602,6 +602,15 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     return shift;
   }
 
+  void _resetFromUser() {
+    final cancel = _olderRequestInSight ? widget.onCancelOlderHistory : null;
+    setState(_reset);
+    // Reset abandons the approach that started this asynchronous read. The
+    // next approach may request again, but stale work should not append data
+    // or consume bandwidth after the user returned to the default window.
+    cancel?.call();
+  }
+
   void _reset() {
     // Flutter may continue delivering long-press updates for a pointer held
     // across a rewind or symbol switch. Only a fresh contact may inspect.
@@ -1292,7 +1301,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                     if (ownedToolbar)
                       tool(
                         'إعادة ضبط عرض الشارت', 'Reset chart view', Icons.refresh,
-                        onPressed: widget.candles.isEmpty ? null : () => setState(_reset),
+                        onPressed: widget.candles.isEmpty ? null : _resetFromUser,
                       ),
                   ],
                 ),
@@ -1438,7 +1447,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                       case _GestureKind.time:
                         _resetRuler(target, plotSize, count);
                       case _GestureKind.plot:
-                        setState(_reset);
+                        _resetFromUser();
                     }
                   },
             onTapUp: (details) {
