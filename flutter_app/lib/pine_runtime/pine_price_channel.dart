@@ -32,10 +32,13 @@ final class PinePriceChannelSection {
 }
 
 final class PinePriceChannelGeometry {
-  const PinePriceChannelGeometry(this.priceOffset, this.sections);
+  const PinePriceChannelGeometry(this.priceOffset, this.sections,
+      {this.flatPrice});
   final double priceOffset;
-  String get offsetLabel =>
-      'Δ ${priceOffset > 0 ? '+' : ''}${priceOffset.toStringAsPrecision(6)}';
+  final double? flatPrice;
+  String get offsetLabel => flatPrice != null
+      ? 'P ${flatPrice!.toStringAsPrecision(6)}'
+      : 'Δ ${priceOffset > 0 ? '+' : ''}${priceOffset.toStringAsPrecision(6)}';
   final List<PinePriceChannelSection> sections;
 
   bool get visible => sections.any((s) =>
@@ -59,6 +62,66 @@ final class PinePriceChannelGeometry {
     final slope = (drawing.last.price - drawing.first.price) / dx;
     double priceAt(double x) => drawing.first.price + (x - a.dx) * slope;
     final offset = drawing.channelAnchor!.price - priceAt(c.dx);
+    if (drawing.kind != PineWitnessDrawingKind.priceChannel) {
+      final raw = drawing.channelAnchor!.price;
+      final flat = drawing.kind == PineWitnessDrawingKind.flatChannel;
+      if (!offset.isFinite ||
+          !slope.isFinite ||
+          (flat
+              ? slope == 0
+              : offset.abs() <= math.max(1, raw.abs()) * 1e-10)) {
+        return null;
+      }
+      final fenceLeft = math.max(0.0, firstRevealedX);
+      final fenceRight = math.min(plot.width, lastRevealedX);
+      (double, double) span(double start, double end) => (
+            drawing.channelExtendLeft
+                ? fenceLeft
+                : math.max(fenceLeft, math.min(start, end)),
+            drawing.channelExtendRight
+                ? fenceRight
+                : math.min(fenceRight, math.max(start, end)),
+          );
+      final lower = span(a.dx, b.dx);
+      // For the disjoint pair, anchor the second rail at its own candle and
+      // give it the same signed candle displacement as the first rail.
+      final upper = flat
+          ? span(math.min(a.dx, math.min(b.dx, c.dx)),
+              math.max(a.dx, math.max(b.dx, c.dx)))
+          : span(c.dx, c.dx + dx);
+      final knots = {
+        if (lower.$1 < lower.$2) ...[lower.$1, lower.$2],
+        if (upper.$1 < upper.$2) ...[upper.$1, upper.$2],
+      }.toList()
+        ..sort();
+      final rails = <PinePriceChannelSection>[];
+      for (var i = 1; i < knots.length; i++) {
+        final start = knots[i - 1], end = knots[i];
+        final base = start >= lower.$1 && end <= lower.$2;
+        final other = start >= upper.$1 && end <= upper.$2;
+        if (!base && !other) continue;
+        final shift = flat ? raw - drawing.first.price : offset;
+        rails.addAll(sample(
+          left: start,
+          right: end,
+          anchorX: a.dx,
+          anchorPrice: drawing.first.price,
+          slope: slope,
+          upperSlope: flat ? 0 : slope,
+          upperAnchorPrice: flat ? raw : null,
+          lowerOffset: 0,
+          upperOffset: shift,
+          midOffset: shift / 2,
+          showLower: base,
+          showUpper: other,
+          showMid: drawing.channelMidline && base && other,
+          showBand: base && other,
+          scale: scale,
+        ));
+      }
+      return PinePriceChannelGeometry(offset, List.unmodifiable(rails),
+          flatPrice: flat ? raw : null);
+    }
     if (!offset.isFinite ||
         !slope.isFinite ||
         offset.abs() <=
@@ -97,6 +160,9 @@ final class PinePriceChannelGeometry {
     required double anchorX,
     required double anchorPrice,
     required double slope,
+    double? upperSlope,
+    double? upperAnchorPrice,
+    bool showBand = true,
     required double lowerOffset,
     required double upperOffset,
     required double midOffset,
@@ -105,21 +171,40 @@ final class PinePriceChannelGeometry {
     required bool showMid,
     required ChartPriceScale scale,
   }) {
-    double priceAt(double x) => anchorPrice + (x - anchorX) * slope;
+    final secondSlope = upperSlope ?? slope;
+    final slopes = [
+      slope,
+      secondSlope,
+      secondSlope == slope ? slope : slope / 2 + secondSlope / 2
+    ];
     final offsets = [lowerOffset, upperOffset, midOffset];
+    final sources = upperAnchorPrice == null
+        ? null
+        : [
+            anchorPrice + lowerOffset,
+            upperAnchorPrice,
+            (anchorPrice + lowerOffset) / 2 + upperAnchorPrice / 2,
+          ];
+    double priceAt(double x, int rail) => sources == null
+        ? anchorPrice + (x - anchorX) * slopes[rail] + offsets[rail]
+        : sources[rail] + (x - anchorX) * slopes[rail];
     final count = ((right - left) / 5).ceil().clamp(1, 96);
     final points = <double>{
       for (var i = 0; i <= count; i++) left + (right - left) * i / count,
     };
-    // Add the real intersections with the visible price limits for each rail.
-    if (slope != 0) {
-      for (final shift in offsets) {
-        for (final bound in [scale.minimum, scale.maximum]) {
-          final cross = anchorX + (bound - anchorPrice - shift) / slope;
-          if (cross.isFinite && left < cross && cross < right)
-            points.add(cross);
-        }
+    // Split all scale crossings exactly; also split at the geometric pinch
+    // so flat channels never emit a self-intersecting band polygon.
+    for (var i = 0; i < slopes.length; i++) {
+      if (slopes[i] == 0) continue;
+      for (final bound in [scale.minimum, scale.maximum]) {
+        final cross = anchorX + (bound - priceAt(anchorX, i)) / slopes[i];
+        if (cross.isFinite && left < cross && cross < right) points.add(cross);
       }
+    }
+    if (slopes[0] != slopes[1]) {
+      final cross = anchorX +
+          (priceAt(anchorX, 1) - priceAt(anchorX, 0)) / (slopes[0] - slopes[1]);
+      if (cross.isFinite && left < cross && cross < right) points.add(cross);
     }
     final xs = points.toList()..sort();
     double screen(double price) =>
@@ -129,37 +214,34 @@ final class PinePriceChannelGeometry {
     final sections = <PinePriceChannelSection>[];
     for (var i = 1; i < xs.length; i++) {
       final x = xs[i - 1], next = xs[i];
-      final low = priceAt(x), high = priceAt(next);
-      final middle = priceAt((x + next) / 2);
-      if (!low.isFinite || !high.isFinite || !middle.isFinite) continue;
-      PinePriceChannelStroke? rail(double shift) {
-        final value = middle + shift;
-        if (value < scale.minimum || value > scale.maximum || !value.isFinite) {
+      if (next <= x) continue;
+      final midpoint = (x + next) / 2;
+      PinePriceChannelStroke? rail(int index) {
+        final value = priceAt(midpoint, index);
+        if (value < scale.minimum || value > scale.maximum || !value.isFinite)
           return null;
-        }
-        return (
-          Offset(x, screen(low + shift)),
-          Offset(next, screen(high + shift))
-        );
+        final start = priceAt(x, index), end = priceAt(next, index);
+        return start.isFinite && end.isFinite
+            ? (Offset(x, screen(start)), Offset(next, screen(end)))
+            : null;
       }
 
-      final band = lowerOffset != upperOffset &&
-              math.max(middle + lowerOffset, middle + upperOffset) >=
-                  scale.minimum &&
-              math.min(middle + lowerOffset, middle + upperOffset) <=
-                  scale.maximum
+      final lower = priceAt(midpoint, 0), upper = priceAt(midpoint, 1);
+      final band = showBand &&
+              lower != upper &&
+              math.max(lower, upper) >= scale.minimum &&
+              math.min(lower, upper) <= scale.maximum &&
+              [priceAt(x, 0), priceAt(x, 1), priceAt(next, 1), priceAt(next, 0)]
+                  .every((v) => v.isFinite)
           ? [
-              Offset(x, screen(low + lowerOffset)),
-              Offset(x, screen(low + upperOffset)),
-              Offset(next, screen(high + upperOffset)),
-              Offset(next, screen(high + lowerOffset)),
+              Offset(x, screen(priceAt(x, 0))),
+              Offset(x, screen(priceAt(x, 1))),
+              Offset(next, screen(priceAt(next, 1))),
+              Offset(next, screen(priceAt(next, 0))),
             ]
           : const <Offset>[];
-      sections.add(PinePriceChannelSection(
-          showLower ? rail(lowerOffset) : null,
-          showUpper ? rail(upperOffset) : null,
-          showMid ? rail(midOffset) : null,
-          band));
+      sections.add(PinePriceChannelSection(showLower ? rail(0) : null,
+          showUpper ? rail(1) : null, showMid ? rail(2) : null, band));
     }
     return List.unmodifiable(sections);
   }

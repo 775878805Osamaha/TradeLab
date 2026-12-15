@@ -94,6 +94,7 @@ class PineSourceController extends TextEditingController {
     'math.min',
     'math.round',
     'nz',
+    'fixnan',
     'open',
     'plot',
     'plotshape',

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'pine_chart_adapter.dart' show PineChartCandle;
 import 'pine_models.dart';
 
 typedef PineEquityPoint = ({
@@ -19,6 +20,17 @@ typedef PineCloseMetrics = ({
   double? winRatePercent,
   double? netProfitFactor,
 });
+
+typedef PineMonthlyRisk = ({
+  int count,
+  int firstUtcMs,
+  int endUtcMs,
+  double? sharpe,
+  double? sortino,
+});
+
+/// Local reporting convention. The interpreted script does not set this rate.
+const pineReportAnnualBenchmark = 0.02;
 
 /// Offline broker receipts. The account values remain source decimal text;
 /// this is a confirmed candle-close report, not an intrabar drawdown estimate.
@@ -117,6 +129,90 @@ final class PineStrategyReport {
       winRatePercent: closed.isEmpty ? null : wins / closed.length * 100,
       netProfitFactor: factor != null && factor.isFinite ? factor : null,
     );
+  }
+
+  /// Each return uses two witnessed UTC month boundaries and consecutive
+  /// confirmed candles between them. Starting/ending partial months, gaps,
+  /// and nonpositive equity never become observations. Gaps reset the run
+  /// instead of silently concatenating nonconsecutive months. The last
+  /// completed consecutive window remains valid during an incomplete tail.
+  PineMonthlyRisk? monthlyRisk(List<PineChartCandle> candles) {
+    if (candles.length != equity.length || equity.length < 3) return null;
+    const maxDate = 8640000000000000;
+    const rate = pineReportAnnualBenchmark / 12;
+    int? spanStart, boundary;
+    PineMonthlyRisk? latestCompleted;
+    var previousClose = -1, count = 0;
+    double? ratio(double excess, double variance) {
+      if (variance <= 0) return null;
+      final answer = excess / math.sqrt(variance);
+      return answer.isFinite ? answer : null;
+    }
+
+    var boundaryEquity = 0.0, mean = 0.0, m2 = 0.0, downside2 = 0.0;
+    for (var i = 0; i < equity.length; i++) {
+      final candle = candles[i];
+      final point = equity[i];
+      if (!candle.confirmed ||
+          candle.openUtcMs < 0 ||
+          candle.closeUtcMs <= candle.openUtcMs ||
+          candle.closeUtcMs != point.timeUtcMs ||
+          candle.closeUtcMs > maxDate ||
+          candle.openUtcMs < previousClose) {
+        return null;
+      }
+      if (i > 0 && candle.openUtcMs != previousClose) {
+        boundary = spanStart = null;
+        count = 0;
+        mean = m2 = downside2 = 0;
+      }
+      previousClose = candle.closeUtcMs;
+      final value = _finite(point.equity);
+      if (value <= 0) {
+        boundary = spanStart = null;
+        count = 0;
+        mean = m2 = downside2 = 0;
+        continue;
+      }
+      if (point.timeUtcMs % Duration.millisecondsPerDay != 0) continue;
+      final t =
+          DateTime.fromMillisecondsSinceEpoch(point.timeUtcMs, isUtc: true);
+      if (t.day != 1) continue;
+      if (boundary case final lastBoundary?) {
+        final last =
+            DateTime.fromMillisecondsSinceEpoch(lastBoundary, isUtc: true);
+        if (DateTime.utc(last.year, last.month + 1).millisecondsSinceEpoch !=
+            point.timeUtcMs) {
+          count = 0;
+          spanStart = null;
+          mean = m2 = downside2 = 0;
+        } else {
+          final valueReturn = (value - boundaryEquity) / boundaryEquity;
+          if (!valueReturn.isFinite) return null;
+          spanStart ??= lastBoundary;
+          count++;
+          final delta = valueReturn - mean;
+          mean += delta / count;
+          m2 += delta * (valueReturn - mean);
+          final downside = math.min(0.0, valueReturn - rate);
+          downside2 += downside * downside;
+          if (!m2.isFinite || !downside2.isFinite) return null;
+          if (count >= 2) {
+            final excess = mean - rate;
+            latestCompleted = (
+              count: count,
+              firstUtcMs: spanStart,
+              endUtcMs: point.timeUtcMs,
+              sharpe: ratio(excess, m2 / count),
+              sortino: ratio(excess, downside2 / count),
+            );
+          }
+        }
+      }
+      boundary = point.timeUtcMs;
+      boundaryEquity = value;
+    }
+    return latestCompleted;
   }
 
   static double _finite(Object? value) {

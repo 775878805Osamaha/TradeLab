@@ -21,12 +21,14 @@ import 'package:tradelab_flutter/pine_runtime/pine_workspace.dart';
 
 const _renderKey = ValueKey('stage50-strategy-tester-render');
 
-Widget _subject(List<PineWorkspaceLane> lanes, {String locale = 'en'}) =>
+Widget _subject(List<PineWorkspaceLane> lanes, {String locale = 'en', String? font}) =>
     MaterialApp(
       locale: Locale(locale),
-      theme: Platform.environment['TRADELAB_STAGE50_TESTER_FONT'] == null
-          ? null
-          : ThemeData(fontFamily: 'Stage50Evidence'),
+      debugShowCheckedModeBanner: font != 'MonthlyRiskEvidence',
+      theme: font != null ? ThemeData(fontFamily: font)
+          : Platform.environment['TRADELAB_STAGE50_TESTER_FONT'] == null
+              ? null
+              : ThemeData(fontFamily: 'Stage50Evidence'),
       supportedLocales: const [Locale('ar'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: RepaintBoundary(
@@ -50,6 +52,16 @@ if bar_index==2
 );
 
 void main() {
+  final riskPicture = Platform.environment['TRADELAB_MONTHLY_RISK_RENDER'];
+  final riskFont = Platform.environment['TRADELAB_MONTHLY_RISK_FONT'];
+  if (riskPicture != null && riskFont != null) {
+    setUpAll(() async {
+      final loader = FontLoader('MonthlyRiskEvidence')..addFont(Future.value(
+        ByteData.sublistView(File(riskFont).readAsBytesSync()),
+      ));
+      await loader.load();
+    });
+  }
   test(
     'closed metrics use the complete net-result prefix and real losses only',
     () {
@@ -196,12 +208,164 @@ void main() {
     },
   );
 
+  test('complete UTC month risk uses the independent closing-equity oracle', () {
+    const d = Duration.millisecondsPerDay;
+    final first = DateTime.utc(2025, 12, 31).millisecondsSinceEpoch;
+    final feb = DateTime.utc(2026, 2).millisecondsSinceEpoch;
+    final mar = DateTime.utc(2026, 3).millisecondsSinceEpoch;
+    final complete = (mar - first) ~/ d;
+
+    ({PineStrategyReport report, List<PineChartCandle> candles}) scenario(
+        {int? endsAt, int? gap, bool flat = false, int? zero}) {
+      final stamps = [
+        for (var i = 0; i < (endsAt ?? complete + 1); i++)
+          if (i != gap) first + i * d,
+      ];
+      final candles = [
+        for (final stamp in stamps)
+          PineChartCandle(const TradeCandle(1, 1, 1, 1), stamp, stamp + d),
+      ];
+      final report = PineStrategyReport.fromResult(PineResult.fromWire({
+        'version': 1,
+        'ok': true,
+        'output_sha256': '0' * 64,
+        'source_sha256': '1' * 64,
+        'timing': <String, Object?>{},
+        'cursor': {'mode': 'historical'},
+        'events': [
+          for (final stamp in stamps) {
+            'strategy': {
+              'time_close': stamp + d,
+              'post_fill': {
+                'equity': stamp == zero ? '0' : flat ? '1000'
+                    : stamp + d == feb ? '1100' : stamp + d == mar ? '990'
+                    : stamp + d > mar ? '9000000' : '1000',
+                'netprofit': '0', 'openprofit': '0', 'closed_count': 0,
+                'fills': [], 'new_closed': [],
+              },
+            }
+          },
+        ],
+      }, expectedMode: PineMode.historical))!;
+      return (report: report, candles: candles);
+    }
+
+    final observed = scenario();
+    final risk = observed.report.monthlyRisk(observed.candles)!;
+    expect(risk.count, 2);
+    expect(risk.firstUtcMs, DateTime.utc(2026).millisecondsSinceEpoch);
+    expect(risk.endUtcMs, mar);
+    const r = 0.02 / 12;
+    expect(risk.sharpe, closeTo(-r / .1, 1e-13));
+    expect(risk.sortino, closeTo(-r / ((.1 + r) / 1.4142135623730951), 1e-13));
+
+    final flat = scenario(flat: true);
+    expect(flat.report.monthlyRisk(flat.candles)!.sharpe, isNull);
+    expect(flat.report.monthlyRisk(flat.candles)!.sortino, closeTo(-1, 1e-13));
+    for (final incomplete in [
+      scenario(endsAt: complete - 1),
+      scenario(gap: 15),
+      scenario(zero: first + 12 * d),
+    ]) {
+      expect(incomplete.report.monthlyRisk(incomplete.candles), isNull);
+    }
+    final brokenTail = scenario(endsAt: complete + 4, gap: complete + 1);
+    expect(brokenTail.report.monthlyRisk(brokenTail.candles), risk);
+    expect(observed.report.monthlyRisk(observed.candles.skip(1).toList()), isNull);
+  });
+
   final env = Platform.environment;
   final hasNative = [
     'TRADELAB_PINE_BRIDGE',
     'TRADELAB_PY_HOME',
     'TRADELAB_PINE_MODULES',
   ].every((key) => env[key] != null);
+  testWidgets('native confirmed receipts show monthly Sharpe and Sortino only for complete UTC months',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 780);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = (await tester.runAsync(() => PineRuntimeService.start(
+      directJsonWire: true,
+      bridgePath: env['TRADELAB_PINE_BRIDGE']!,
+      pythonHome: env['TRADELAB_PY_HOME']!,
+      modulesPath: env['TRADELAB_PINE_MODULES']!,
+    )))!;
+    final manager = PineWorkspaceManager(service);
+    addTearDown(service.close);
+    addTearDown(manager.close);
+    final holding = PineWorkspaceScript(
+      id: 'monthly-witness', title: 'Monthly witness', kind: PineLaneKind.strategy,
+      source: '''//@version=6
+strategy("Monthly witness", initial_capital=1000, process_orders_on_close=true)
+if bar_index==0
+    strategy.entry("L",strategy.long,qty=1)
+''',
+    );
+    const day = Duration.millisecondsPerDay;
+    final first = DateTime.utc(2025, 12, 31).millisecondsSinceEpoch;
+    final feb = DateTime.utc(2026, 2).millisecondsSinceEpoch;
+    final mar = DateTime.utc(2026, 3).millisecondsSinceEpoch;
+    final bars = [
+      for (var stamp = first; stamp <= mar; stamp += day)
+        PineChartCandle(
+          TradeCandle(100, 210, 89, stamp + day == feb ? 200 : stamp + day == mar ? 90 : 100, sourceVolume: 3),
+          stamp, stamp + day,
+        ),
+    ];
+    Future<List<PineWorkspaceLane>> run(int? prefix) async =>
+        (await tester.runAsync(() => manager.evaluate(
+          workspace: PineWorkspaceSnapshot([holding]),
+          symbol: 'TEST:PAIR', timeframe: '1D', candles: bars,
+          mode: prefix == null ? PineMode.historical : PineMode.replay,
+          cursorExclusive: prefix,
+        )))!;
+
+    const button = Key('strategy-monthly-risk');
+    Future<void> show(List<PineWorkspaceLane> lanes) async {
+      expect(lanes.single.error, isNull);
+      await tester.pumpWidget(RepaintBoundary(
+        key: const Key('monthly-risk-capture'),
+        child: _subject(lanes, font: riskPicture != null && riskFont != null
+            ? 'MonthlyRiskEvidence' : null),
+      ));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byKey(button), 150);
+      await tester.tap(find.byKey(button));
+      await tester.pumpAndSettle();
+    }
+
+    await show(await run(null));
+    expect(find.byKey(const Key('strategy-monthly-sharpe')), findsOneWidget);
+    expect(find.byKey(const Key('strategy-monthly-sortino')), findsOneWidget);
+    expect(find.text('2026-01-01 — 2026-03-01 UTC'), findsOneWidget);
+    expect(find.text('-0.0167'), findsOneWidget);
+    expect(find.text('-0.0232'), findsOneWidget);
+    if (riskPicture != null) {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(const Key('monthly-risk-capture')),
+      );
+      final png = await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          return await image.toByteData(format: ui.ImageByteFormat.png);
+        } finally {
+          image.dispose();
+        }
+      });
+      File(riskPicture).writeAsBytesSync(
+        png!.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
+      );
+    }
+    await tester.tapAt(const Offset(3, 3));
+    await tester.pumpAndSettle();
+    await show(await run(40));
+    expect(find.byKey(const Key('strategy-monthly-sharpe')), findsNothing);
+    expect(find.textContaining('Two consecutive complete UTC months'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }, skip: !hasNative);
+
   testWidgets('localized empty results do not imply zero trades', (
     tester,
   ) async {

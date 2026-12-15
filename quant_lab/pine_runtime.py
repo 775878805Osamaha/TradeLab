@@ -661,7 +661,7 @@ class PineRuntime:
             # a lexical site in this same bar start from its prior committed state.
             old=self.ta.get(site)
             call=snapshot_ta(old) if old is not None else (
-                SeriesCall(fn) if fn in SERIES_TA_NAMES or fn=="sum" else
+                SeriesCall(fn) if fn in SERIES_TA_NAMES or fn in {"sum", "fixnan"} else
                 TAStage12Call(fn) if fn in TA_STAGE12_NAMES else make_ta_call(fn,dynamic=dynamic))
             try:
                 out=call.update(*args)
@@ -1908,7 +1908,22 @@ class PineRuntime:
                     raise t.error(str(err)) from err
             elif name == "na":
                 return v[0] is None
+            elif name == "fixnan":
+                value = v[0]
+                dtype = inferred_expression(e.args[0]) if value is None else infer(value)
+                allowed = ("int", "float", "color", "bool") if v5 else ("int", "float", "color")
+                if ((dtype is not None and dtype not in allowed)
+                        or (value is not None and not (number(value) or type(value) is PineColor
+                                                       or (v5 and type(value) is bool)))):
+                    raise t.error("fixnan requires an int, float, color, or v5 bool series")
+                return ta_call(t, "fixnan", v)
             elif name == "nz":
+                value = v[0]
+                dtype = inferred_expression(e.args[0]) if value is None else infer(value)
+                if dtype == "color" or (dtype is None and len(v) == 2 and type(v[1]) is PineColor):
+                    if len(v) == 2 and v[1] is not None and type(v[1]) is not PineColor:
+                        raise t.error("color nz replacement must be a color")
+                    return value if value is not None else v[1] if len(v) == 2 else PineColor(0, 0, 0, 0)
                 if v5 and (type(v[0]) is bool or v[0] is None and inferred_expression(e.args[0])=="bool"):
                     if len(v)==2 and v[1] is not None and type(v[1]) is not bool:
                         raise t.error("boolean nz replacement must be bool")
@@ -2065,6 +2080,10 @@ class PineRuntime:
                 if values <= {"int","float"}:
                     return "float" if "float" in values or e.value=="/" else "int"
             if e.tag=="call":
+                if e.value == "fixnan" and len(e.args) == 1:
+                    return inferred_expression(e.args[0], requested)
+                if e.value == "nz" and any(inferred_expression(a, requested) == "color" for a in e.args):
+                    return "color"
                 if (e.value=="ta.valuewhen" and len(e.args)==3 and "ta" not in current
                         and ("function",e.value) not in self.functions):
                     return inferred_expression(e.args[1],requested)

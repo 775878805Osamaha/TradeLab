@@ -82,7 +82,7 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
               option('fill-${value.name}', l(ar, en), _draft.fill == value,
                   () => _draft = _draft.copyWith(fill: value)),
           ]),
-        if (_draft.kind == PineWitnessDrawingKind.priceChannel)
+        if (_draft.kind.isRawChannel)
           group(l('حدود القناة', 'Channel boundaries'), [
             option(
                 'channel-midline',

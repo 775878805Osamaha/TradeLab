@@ -70,6 +70,7 @@ class Preview34StrategyResults extends StatefulWidget {
 typedef _VerifiedReport = ({
   PineStrategyReport report,
   PineCloseMetrics metrics,
+  PineMonthlyRisk? monthlyRisk,
   ({String low, String high}) equityRange,
   List<PineChartCandle> candles,
   String symbol,
@@ -186,6 +187,7 @@ class _Preview34StrategyResultsState extends State<Preview34StrategyResults> {
       return _cache[run] = (
         report: report,
         metrics: report.closeMetrics,
+        monthlyRisk: report.monthlyRisk(run.revealed),
         equityRange: report.observedEquityRange,
         candles: run.revealed,
         symbol: run.symbol,
@@ -692,6 +694,20 @@ class _Summary extends StatelessWidget {
             );
           },
         ),
+        const SizedBox(height: 10),
+        PreviewRow(
+          key: const Key('strategy-monthly-risk'),
+          title: tr('العائد المعدّل بالمخاطر', 'Risk-adjusted returns'),
+          subtitle: verified.monthlyRisk != null
+              ? tr('${verified.monthlyRisk!.count} أشهر UTC مكتملة', '${verified.monthlyRisk!.count} complete UTC months')
+              : tr('تحتاج إلى شهرين مكتملين ومتتاليين', 'Requires two complete, consecutive months'),
+          onTap: () => showPreviewPanel<void>(
+            context,
+            tr('العائد المعدّل بالمخاطر', 'Risk-adjusted returns'),
+            _MonthlyRiskDetails(verified.monthlyRisk),
+            fitContent: true,
+          ),
+        ),
         const SizedBox(height: 12),
         Text(
           tr(
@@ -701,6 +717,56 @@ class _Summary extends StatelessWidget {
           style: theme.textTheme.bodySmall,
         ),
       ],
+    );
+  }
+}
+
+class _MonthlyRiskDetails extends StatelessWidget {
+  const _MonthlyRiskDetails(this.data);
+  final PineMonthlyRisk? data;
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String ar, String en) => _label(context, ar, en);
+    String day(int utc) => DateTime.fromMillisecondsSinceEpoch(utc, isUtc: true)
+        .toIso8601String().split('T').first;
+    String fixedRatio(double? value) {
+      if (value == null) return '—';
+      if (value == 0) return '0.0000';
+      return value.abs() < .00005 ? _display(value) : value.toStringAsFixed(4);
+    }
+    final risk = data;
+    final range = risk == null ? null
+        : '${day(risk.firstUtcMs)} — ${day(risk.endUtcMs)} UTC';
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (risk != null) ...[
+            PreviewRow(
+              title: tr('الفترة المؤهلة', 'Qualified period'),
+              subtitle: range,
+            ),
+            PreviewRow(
+              key: const Key('strategy-monthly-sharpe'),
+              title: tr('نسبة شارب الشهرية', 'Monthly Sharpe'),
+              subtitle: fixedRatio(risk.sharpe),
+            ),
+            PreviewRow(
+              key: const Key('strategy-monthly-sortino'),
+              title: tr('نسبة سورتينو الشهرية', 'Monthly Sortino'),
+              subtitle: fixedRatio(risk.sortino),
+            ),
+          ],
+          const SizedBox(height: 8),
+          _Notice(risk == null
+              ? tr('لا تتوفر نتيجتان شهريتان متتاليتان بحدود UTC مؤكدة وبدون فجوات.',
+                  'Two consecutive complete UTC months with verified boundaries and no data gaps are needed.')
+              : tr('محاكاة محلية بعائد مرجعي ٢٪ سنويًا. لا تُقدَّر الشهور الناقصة ولا يُنشر مقياس إن كان المقام صفرًا.',
+                  'Local simulation with a 2% annual benchmark. Partial months are excluded, and zero denominators remain unavailable.')),
+        ],
+      ),
     );
   }
 }

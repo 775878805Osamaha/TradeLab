@@ -1064,7 +1064,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
             guide: drawing.fibGuide, fill: drawing.fillEnabled)) return i;
         continue;
       }
-      if (drawing.kind == PineWitnessDrawingKind.priceChannel ||
+      if (drawing.kind.isRawChannel ||
           drawing.kind == PineWitnessDrawingKind.regression) {
         if (projected.priceChannel!.sections.any((section) =>
             section.hit(point, fill: drawing.fillEnabled))) return i;
@@ -1296,7 +1296,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
     if (drawing.kind == PineWitnessDrawingKind.fibExtension) {
       return projection.fibExtension!.visible(plot, guide: drawing.fibGuide);
     }
-    if (drawing.kind == PineWitnessDrawingKind.priceChannel ||
+    if (drawing.kind.isRawChannel ||
         drawing.kind == PineWitnessDrawingKind.regression) {
       return projection.priceChannel!.visible;
     }
@@ -1517,6 +1517,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
               'قناة متوازية',
               'Parallel channel'
             ),
+            (PineWitnessDrawingKind.disjointChannel, 'قناة متوازية مزاحة', 'Disjoint channel'),
+            (PineWitnessDrawingKind.flatChannel, 'قناة بحدّ أفقي', 'Flat top/bottom'),
             (PineWitnessDrawingKind.priceChannel, 'قناة سعرية متوازية',
               'Price parallel channel'),
             if (widget.regressionWitness)
@@ -1856,6 +1858,8 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                           PineWitnessDrawingKind.measure => Icons.square_foot,
                           PineWitnessDrawingKind.channel ||
                           PineWitnessDrawingKind.priceChannel ||
+                          PineWitnessDrawingKind.disjointChannel ||
+                          PineWitnessDrawingKind.flatChannel ||
                           PineWitnessDrawingKind.longPosition ||
                           PineWitnessDrawingKind.shortPosition ||
                           PineWitnessDrawingKind.regression ||
@@ -3409,7 +3413,11 @@ enum PineWitnessDrawingKind {
   longPosition,
   shortPosition,
   arrow,
-  trendAngle;
+  trendAngle,
+  disjointChannel,
+  flatChannel;
+
+  bool get isRawChannel => this == priceChannel || this == disjointChannel || this == flatChannel;
 
   bool get isPosition => this == longPosition || this == shortPosition;
 
@@ -3418,9 +3426,9 @@ enum PineWitnessDrawingKind {
   bool get isRange => this == priceRange || this == timeRange;
 
   bool get canFill => this == rectangle || this == ellipse ||
-      this == triangle || this == channel || this == priceChannel || this == regression || isFib || isRange || isPosition;
+      this == triangle || this == channel || isRawChannel || this == regression || isFib || isRange || isPosition;
 
-  bool get threeAnchors => this == channel || this == priceChannel || this == triangle || this == fibExtension || isPosition;
+  bool get threeAnchors => this == channel || isRawChannel || this == triangle || this == fibExtension || isPosition;
 
   bool get singleAnchor =>
       this == horizontal || this == vertical || this == horizontalRay ||
@@ -3725,6 +3733,8 @@ final class PineWitnessTrend {
           first == last,
         PineWitnessDrawingKind.channel ||
         PineWitnessDrawingKind.priceChannel ||
+        PineWitnessDrawingKind.disjointChannel ||
+        PineWitnessDrawingKind.flatChannel ||
         PineWitnessDrawingKind.regression ||
         PineWitnessDrawingKind.timeRange => first.openUtcMs != last.openUtcMs,
         PineWitnessDrawingKind.priceRange => first.price != last.price,
@@ -4092,7 +4102,7 @@ final class PineWitnessTrend {
     if (kind == PineWitnessDrawingKind.triangle ||
         kind == PineWitnessDrawingKind.fibExtension ||
         kind == PineWitnessDrawingKind.anchoredVwap || kind.isPosition ||
-        kind == PineWitnessDrawingKind.priceChannel ||
+        kind.isRawChannel ||
         kind == PineWitnessDrawingKind.regression) {
       final shape = PineWitnessDrawingProjection.project(
           this, times, viewport, scale, plot, rawCandles: rawCandles);
@@ -4252,7 +4262,7 @@ final class PineWitnessDrawingProjection {
     if (drawing.kind == PineWitnessDrawingKind.triangle ||
         drawing.kind == PineWitnessDrawingKind.fibExtension ||
         drawing.kind == PineWitnessDrawingKind.anchoredVwap || drawing.kind.isPosition ||
-        drawing.kind == PineWitnessDrawingKind.priceChannel ||
+        drawing.kind.isRawChannel ||
         drawing.kind == PineWitnessDrawingKind.regression) {
       return project(drawing, times, viewport, scale, plot, rawCandles: rawCandles);
     }
@@ -4341,7 +4351,7 @@ final class PineWitnessDrawingProjection {
       if (!area.isFinite || area < 0.01) return null;
       return PineWitnessDrawingProjection._(a, b, null, vertex: c);
     }
-    if (drawing.kind == PineWitnessDrawingKind.priceChannel) {
+    if (drawing.kind.isRawChannel) {
       final anchor = drawing.channelAnchor;
       final c = anchor == null ? null : point(anchor);
       if (c == null || times.isEmpty) return null;
@@ -4910,7 +4920,7 @@ final class _TrendPainter extends CustomPainter {
     final index = selected;
     if (index == null || index >= lines.length || lines[index].hidden ||
         (!lines[index].kind.isRange &&
-         lines[index].kind != PineWitnessDrawingKind.priceChannel &&
+         !lines[index].kind.isRawChannel &&
          lines[index].kind != PineWitnessDrawingKind.regression &&
          lines[index].kind != PineWitnessDrawingKind.fibExtension &&
          lines[index].kind != PineWitnessDrawingKind.anchoredVwap &&

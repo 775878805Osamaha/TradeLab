@@ -32,6 +32,11 @@ class SeriesCall:
             if len(self.values)<n:
                 return None
             return fsum(islice(reversed(self.values),n))
+        if self.name == "fixnan":
+            value, = args  # The evaluator validates the version and type.
+            if value is not None:
+                self.running = value
+            return self.running
         if self.name in ("rising","falling"):
             if len(args)!=2 or type(args[1]) is not int or not 1<=args[1]<=MAX_WINDOW:
                 raise ValueError(f"ta.{self.name} requires source and length in [1,5000]")

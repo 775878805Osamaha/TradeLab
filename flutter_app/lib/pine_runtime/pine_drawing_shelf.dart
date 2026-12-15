@@ -180,7 +180,7 @@ abstract final class PineDrawingShelfCodec {
           midline is! bool ||
           extendLeft is! bool ||
           extendRight is! bool ||
-          (kind != PineWitnessDrawingKind.priceChannel &&
+          (!kind.isRawChannel &&
               (!midline || extendLeft || extendRight)) ||
           !PineWitnessTrend.validNote(note) ||
           (fill != PineWitnessFill.original && !kind.canFill) ||

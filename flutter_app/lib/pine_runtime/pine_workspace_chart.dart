@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../chart/chart_viewport.dart';
-import '../chart/chart_heikin_ashi_cache.dart';
+import 'pine_workspace_heikin_ashi.dart';
 import '../chart/chart_type_sheet.dart' show ChartKind;
 import '../chart/chart_series_renderer.dart';
 import '../chart/chart_symbol_settings.dart';
@@ -18,7 +18,7 @@ import 'pine_viewport_witness_chrome.dart';
 
 /// Diagnostic chart for the isolated editor. This is not the production chart
 /// and does not register a route or provider. Navigation is explicit QA opt-in.
-final class PineWorkspaceChart extends StatelessWidget {
+final class PineWorkspaceChart extends StatefulWidget {
   const PineWorkspaceChart({
     super.key,
     required this.lanes,
@@ -89,7 +89,9 @@ final class PineWorkspaceChart extends StatelessWidget {
   final Set<String> hiddenReplayPlotKeys;
 
   @override
-  Widget build(BuildContext context) {
+  State<PineWorkspaceChart> createState() => _PineWorkspaceChartState();
+
+  Widget _build(BuildContext context, PineWorkspaceHeikinAshi projection) {
     final runs = [
       for (final lane in lanes)
         if (lane.run != null) lane.run!,
@@ -113,7 +115,9 @@ final class PineWorkspaceChart extends StatelessWidget {
       } on FormatException {
         return const Text('لا يطابق موضع Replay بيانات الشارت');
       }
-      scriptKeys = replay.drawings.keys.where((key) => !hiddenReplayPlotKeys.contains(key)).toList(growable: false);
+      scriptKeys = replay.drawings.keys
+          .where((key) => !hiddenReplayPlotKeys.contains(key))
+          .toList(growable: false);
     } else if (runs.isEmpty) {
       if (historicalCandles.isEmpty) return const SizedBox.shrink();
       try {
@@ -145,18 +149,20 @@ final class PineWorkspaceChart extends StatelessWidget {
     final synthetic = chartKind == ChartKind.heikinAshi;
     // Only the already revealed prefix can enter the transform. Neither
     // strategy overlays, fills nor the raw market legend see these candles.
-    final displayCandles = synthetic
-        ? ChartHeikinAshiCache().valuesFor(candles, Object())
-        : candles;
+    if (!synthetic) projection.clear();
+    final displayCandles = synthetic ? projection.reveal(candles) : candles;
     final syntheticNotice = Directionality.of(context) == TextDirection.rtl
         ? 'هايكين آشي · محسوبة | OHLC السوق'
         : 'Heikin-Ashi · synthetic | Market OHLC';
     final prefix = revealed is List<PineChartCandle>
         ? revealed
         : revealed.toList(growable: false);
-    final brokerFills = confirmedBrokerFills.where((point) =>
-        point.bar >= 0 && point.bar < prefix.length &&
-        identical(prefix[point.bar], point.candle)).toList(growable: false);
+    final brokerFills = confirmedBrokerFills
+        .where((point) =>
+            point.bar >= 0 &&
+            point.bar < prefix.length &&
+            identical(prefix[point.bar], point.candle))
+        .toList(growable: false);
     final colors = Theme.of(context).colorScheme;
     final enhanced = navigationWitness && fullWitnessLabel != null;
     final fixedHeight = enhanced ? 300.0 : 168.0;
@@ -177,7 +183,9 @@ final class PineWorkspaceChart extends StatelessWidget {
             reserveCompactLegend: fillAvailableSpace,
             fitPriceLabels: fillAvailableSpace,
             chrome: PineViewportWitnessChrome(
-              title: synthetic ? "$syntheticNotice · $fullWitnessLabel" : fullWitnessLabel!,
+              title: synthetic
+                  ? "$syntheticNotice · $fullWitnessLabel"
+                  : fullWitnessLabel!,
               volumeUnit: '',
               revealedVolumes: volumes,
               // The runtime does not claim quote precision for imported matches.
@@ -198,6 +206,10 @@ final class PineWorkspaceChart extends StatelessWidget {
           if (!width.isFinite || width < 16 || height < 16 || candles.isEmpty) {
             return const SizedBox.shrink();
           }
+          final showPair =
+              synthetic && enhanced && height >= 150 && width >= 160;
+          const pairHeight = 28.0;
+          final chartHeight = showPair ? height - pairHeight : height;
           final viewport = ChartViewport(
             barWidth: (width / (candles.length + 1)).clamp(6.0, 18.0),
             rightMarginBars: 0.5,
@@ -206,7 +218,7 @@ final class PineWorkspaceChart extends StatelessWidget {
             displayCandles,
             viewport,
             width,
-            height,
+            chartHeight,
           );
           Widget plot(
             ChartViewport viewport,
@@ -290,8 +302,10 @@ final class PineWorkspaceChart extends StatelessWidget {
               candles: candles,
               displayScaleCandles: synthetic ? displayCandles : null,
               drawingWitness: drawingWitness,
-              regressionWitness: enhanced && revealed.every((row) => row.confirmed),
-              anchoredVwapWitness: enhanced && verifiedTradedVolume &&
+              regressionWitness:
+                  enhanced && revealed.every((row) => row.confirmed),
+              anchoredVwapWitness: enhanced &&
+                  verifiedTradedVolume &&
                   revealed.every((row) => row.confirmed),
               drawingShelfScope: replay == null ? drawingShelfScope : null,
               revealedOpenUtcMs: List<int>.unmodifiable(
@@ -299,22 +313,110 @@ final class PineWorkspaceChart extends StatelessWidget {
               ),
               plot: plot,
             );
+            final chart = enhanced
+                ? ColoredBox(color: colors.surfaceContainerLowest, child: pane)
+                : pane;
             return SizedBox(
               height: height,
-              child: enhanced
-                  ? ColoredBox(
-                      color: colors.surfaceContainerLowest,
-                      child: pane,
-                    )
-                  : pane,
+              child: Column(children: [
+                SizedBox(
+                  height: showPair ? pairHeight : 0,
+                  child: showPair
+                      ? _HaClosePair(
+                          marketClose: candles.last.close,
+                          haClose: displayCandles.last.close,
+                          confirmed: prefix.last.confirmed,
+                          utcMs: prefix.last.closeUtcMs,
+                        )
+                      : null,
+                ),
+                Expanded(child: chart),
+              ]),
             );
           }
           return SizedBox(
             height: height,
-            child: plot(viewport, scale, Size(width, height)),
+            child: plot(viewport, scale, Size(width, chartHeight)),
           );
         },
       ),
+    );
+  }
+}
+
+class _PineWorkspaceChartState extends State<PineWorkspaceChart> {
+  final _heikinAshi = PineWorkspaceHeikinAshi();
+  @override
+  Widget build(BuildContext context) => widget._build(context, _heikinAshi);
+}
+
+/// Presentation readout for the latest revealed candle only; it never feeds
+/// scale, market quotes, order fills, Pine execution or drawing coordinates.
+class _HaClosePair extends StatelessWidget {
+  const _HaClosePair({
+    required this.marketClose,
+    required this.haClose,
+    required this.confirmed,
+    required this.utcMs,
+  });
+
+  final double marketClose, haClose;
+  final bool confirmed;
+  final int utcMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    final theme = Theme.of(context);
+    final market = confirmed
+        ? (rtl ? 'إغلاق السوق' : 'Market close')
+        : (rtl ? 'السوق الآن' : 'Market last');
+    final display = rtl ? 'HA محسوب' : 'HA synthetic';
+    final closeTime = DateTime.fromMillisecondsSinceEpoch(utcMs, isUtc: true)
+        .toIso8601String();
+    Widget readout(String label, double price, String key, Color ink) =>
+        Expanded(
+            child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(label,
+                  style: theme.textTheme.labelSmall?.copyWith(color: ink)),
+              const SizedBox(width: 5),
+              Text(price.toString(),
+                  textDirection: TextDirection.ltr,
+                  key: ValueKey(key),
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(color: ink, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+        ));
+    return Semantics(
+      label: '$market $marketClose, $display $haClose. '
+          '${confirmed ? closeTime : (rtl ? 'شمعة غير مؤكدة' : 'Unconfirmed candle')}',
+      excludeSemantics: true,
+      child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            border: Border(
+                bottom: BorderSide(color: theme.colorScheme.outlineVariant)),
+          ),
+          child: Row(
+              key: const ValueKey('pine-workspace-ha-close-pair'),
+              children: [
+                readout(market, marketClose, 'pine-workspace-ha-market-price',
+                    theme.colorScheme.onSurface),
+                VerticalDivider(
+                    width: 1,
+                    thickness: 1,
+                    indent: 4,
+                    endIndent: 4,
+                    color: theme.colorScheme.outlineVariant),
+                readout(display, haClose, 'pine-workspace-ha-derived-price',
+                    theme.colorScheme.primary),
+              ])),
     );
   }
 }
