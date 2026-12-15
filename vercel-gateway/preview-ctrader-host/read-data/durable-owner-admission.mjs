@@ -84,7 +84,7 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
   async function activeMobileSession(token,signal){
     const current=await session(token,signal);
     if(!current)return null;
-    await market.assertSessionActive(current.b.lease);
+    await market.assertSessionActive(current.b.lease,signal);
     signal?.throwIfAborted();
     // Recheck the authority after the market call; it may have been revoked.
     return (await session(token,signal))?.raw===current.raw?current.b:null;
@@ -116,7 +116,7 @@ export function createDurableOwnerAdmission({origin,redisToken,mobileKey,market,
     async verifyMobileBinding(token,signal,account){
       const current=await session(token,signal);
       if(!current||current.b.account!==account)return null;
-      await market.assertSessionActive(current.b.lease);
+      await market.assertSessionActive(current.b.lease,signal);
       signal?.throwIfAborted();
       return current.b;
     },

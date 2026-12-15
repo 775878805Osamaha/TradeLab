@@ -76,10 +76,13 @@ export function createDemoMarketReader({vault,demoChannel,now=Date.now,confirmed
         return {...row,category:category.name,...(assetClass?{assetClass:assetClass.name}:{})};
       });
     });},
-    details(session,symbol){
+    details(session,symbol,signal){
+      signal?.throwIfAborted();
       if(!pos(symbol))reject('invalid_symbol');
       return invoke(session,async(account,access)=>{
-        const s=await demoChannel.symbolDetails(account,access,symbol);
+        signal?.throwIfAborted();
+        const s=await demoChannel.symbolDetails(account,access,symbol,signal);
+        signal?.throwIfAborted();
         if(Number(s?.symbolId)!==symbol)reject('wrong_symbol');
         return s;
       });

@@ -200,6 +200,33 @@ class TestDeepBacktestProtocol(unittest.TestCase):
         self.assertEqual(lease.consumed, 256)
         self.assertTrue(lease.closed)
 
+    def test_worker_preserves_cancellation_or_deadline_if_cursor_close_fails(self):
+        for deadline in (False, True):
+            with self.subTest(deadline=deadline):
+                lease = TestLease()
+
+                def broken(start, end):
+                    try:
+                        yield from TestLease.iter_rows(lease, start, end)
+                    finally:
+                        raise ValueError("cleanup failure")
+
+                lease.iter_rows = broken
+                worker = self.protocol(lease, wall=1)
+                request = dict(version=1, generation=0, command="deep_backtest_run",
+                    scope=IDENTITY | {"start_ms": 0, "end_ms": lease.end_ms},
+                    source=SOURCE, inputs={})
+                with patch("history_engine.preview.monotonic",
+                           side_effect=lambda: 2 if deadline and lease.consumed else 0):
+                    reply = worker.handle(
+                        request, cancelled=lambda: not deadline and bool(lease.consumed))
+                self.assertFalse(reply["ok"])
+                self.assertNotIn("receipt", reply)
+                self.assertEqual(lease.consumed, 1)
+                self.assertTrue(lease.closed)
+                self.assertEqual(reply["error"]["type"],
+                                 "BacktestDeadline" if deadline else "BacktestCancelled")
+
     def test_worker_retires_cursor_before_prefetch_on_first_row_cancellation(self):
         lease = TestLease()
         worker = self.protocol(lease)

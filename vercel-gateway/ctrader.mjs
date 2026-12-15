@@ -266,10 +266,13 @@ class Channel {
     return result[field]??[];
   }
   /** Full broker metadata is account-specific; the light symbol list has no digits. */
-  async symbolDetails(accountId,accessToken,symbolId) {
+  async symbolDetails(accountId,accessToken,symbolId,signal) {
     if (!Number.isSafeInteger(symbolId)||symbolId<=0) throw Error('invalid_symbol_id');
+    signal?.throwIfAborted();
     await this.account(accountId,accessToken);
+    signal?.throwIfAborted();
     const result=await this.send(2116,{ctidTraderAccountId:accountId,symbolId:[symbolId]});
+    signal?.throwIfAborted();
     if(String(result.ctidTraderAccountId)!==String(accountId))throw Error('symbol_account_mismatch');
     const symbol=(result.symbol||[]).find(item=>String(item.symbolId)===String(symbolId));
     if(!symbol || !Number.isInteger(symbol.digits) || symbol.digits<0 || symbol.digits>10 ||

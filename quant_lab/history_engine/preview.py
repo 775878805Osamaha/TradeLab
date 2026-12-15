@@ -14,7 +14,7 @@ import re
 from runtime_probe.contract import MAX_ROWS, MAX_SOURCE, require, to_wire
 
 from .backtest import (BacktestCancelled, BacktestDeadline, BacktestScope,
-                       bounded_history_pages, run_backtest)
+                       _owned_history_iterator, bounded_history_pages, run_backtest)
 
 _IDENTITY = {"provider", "venue", "symbol", "timeframe_ms"}
 _SHA256 = re.compile(r"[0-9a-f]{64}\Z")
@@ -135,17 +135,11 @@ class PreviewHistory:
                                                   "max_run_bars": MAX_ROWS, "archive_sha256": self.archive_sha256}}
             else:
                 require(first <= start < end <= last, "requested range not covered by committed history")
-                rows = iter(lease.iter_rows(start, end))
-
                 equity = []
-                try:
+                with _owned_history_iterator(iter(lease.iter_rows(start, end))) as rows:
                     receipt = run_backtest(source, bound, bounded_history_pages(rows, WRITE_BATCH),
                                            inputs=inputs, cancelled=interrupted, collect_equity=equity,
                                            compact_ledger=True, processed=processed)
-                finally:
-                    close = getattr(rows, "close", None)
-                    if close is not None:
-                        close()
                 summary = asdict(receipt)
                 del summary["scope"]
                 summary["processed"] = summary.pop("bars")

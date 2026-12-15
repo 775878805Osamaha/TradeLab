@@ -24,8 +24,10 @@ export function composeOwnerForegroundRuntime({enabled=false,verifyMobileBinding
       // A retired credential never adopts a replacement grant for the same
       // owner/account during the gap between the two authority reads.
       if(!same(b,owner,account)||b.lease!==authenticated.lease||b.expires!==authenticated.expires)return null;
-      await market.assertSessionActive(b.lease);
-      const details=await market.details(b.lease,symbol);
+      signal?.throwIfAborted();
+      await market.assertSessionActive(b.lease,signal);
+      signal?.throwIfAborted();
+      const details=await market.details(b.lease,symbol,signal);
       signal?.throwIfAborted();
       if(Number(details?.symbolId)!==symbol)return null;
       return {owner,account,symbol,lease:b.lease,scope:b.scope,demo:b.demo,expires:b.expires};
@@ -33,7 +35,7 @@ export function composeOwnerForegroundRuntime({enabled=false,verifyMobileBinding
     verifyBinding:async (r,signal)=>{
       const b=await findOwnerBinding(r.owner,r.account,signal);
       if(!same(b,r.owner,r.account)||b.lease!==r.lease)return false;
-      await market.assertSessionActive(r.lease);
+      await market.assertSessionActive(r.lease,signal);
       signal?.throwIfAborted();
       return true;
     },

@@ -6,6 +6,53 @@ import 'package:tradelab_flutter/data/tradelab_data.dart';
 import 'package:tradelab_flutter/pine_runtime/pine_viewport_gesture_pane.dart';
 
 void main() {
+  testWidgets('a real zoom-out pinch to older bars admits one history page',
+      (tester) async {
+    var requests = 0;
+    late ChartViewport view;
+    await tester.pumpWidget(MaterialApp(
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          width: 360,
+          height: 400,
+          child: PineViewportGesturePane(
+            initialViewport: const ChartViewport(
+              barWidth: 10, scrollBars: 220, rightMarginBars: 2,
+            ),
+            candles: List.filled(256, const TradeCandle(120, 140, 90, 110)),
+            revealedOpenUtcMs: List.generate(256, (i) => i * 300000),
+            witnessStyle: const PineViewportWitnessStyle(
+              reserveCompactLegend: true,
+            ),
+            onRequestOlderHistory: () => requests++,
+            plot: (current, _, __) {
+              view = current;
+              return const SizedBox.expand();
+            },
+          ),
+        ),
+      ),
+    ));
+    final left = await tester.startGesture(const Offset(66, 170), pointer: 1);
+    final right = await tester.startGesture(const Offset(244, 170), pointer: 2);
+    expect(requests, 0, reason: 'contacts alone cannot trigger a request');
+    for (var i = 0; i < 7; i++) {
+      await left.moveBy(const Offset(9, 0));
+      await right.moveBy(const Offset(-9, 0));
+      await tester.pump();
+    }
+    expect(view.barWidth, lessThan(10));
+    expect(requests, 1);
+    await left.moveBy(const Offset(4, 0));
+    await right.moveBy(const Offset(-4, 0));
+    await tester.pump();
+    expect(requests, 1, reason: 'same gesture cannot duplicate a page request');
+    await right.up();
+    await left.up();
+    await tester.pump(const Duration(milliseconds: 350));
+  });
+
   testWidgets('horizontal wheel edge requests once; backing away re-arms',
       (tester) async {
     var requests = 0;

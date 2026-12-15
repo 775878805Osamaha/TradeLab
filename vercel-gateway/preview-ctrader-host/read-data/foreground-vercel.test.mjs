@@ -124,3 +124,28 @@ test('foreground ticket remains bound to the exact app session when the account 
   assert.equal(details,1);
   assert.equal(writes,1);
 });
+
+test('an abandoned owner ticket does not dispatch symbol metadata or write a ticket',async()=>{
+  const abort=new AbortController(),now=()=>100000,owner='owner-demo',account=7;
+  const binding={owner,account,lease,demo:true,scope:'SCOPE_VIEW',expires:160000};
+  let checks=0,details=0,writes=0,seenSignal;
+  const runtime=composeOwnerForegroundRuntime({enabled:true,now,
+    verifyMobileBinding:async()=>binding,findOwnerBinding:async()=>binding,
+    store:{read:async()=>null,putOnce:async()=>{writes++;return true;}},
+    market:{async assertSessionActive(_lease,signal){
+      if(++checks===1){seenSignal=signal;abort.abort();}
+    },stream:async()=>{},details:async(_lease,symbol)=>{
+      details++;return {symbolId:symbol};
+    }}});
+  const request=()=>new Request('https://'+host+'/v1/owner-read/ticket',{
+    method:'POST',signal:checks===0?abort.signal:undefined,
+    headers:{authorization:'Bearer app.owner.signature','content-type':'application/json'},
+    body:JSON.stringify({account,symbol:42})});
+  assert.equal((await runtime.ticketRequest(request())).status,404);
+  assert.equal(details,0);
+  assert.equal(writes,0);
+  assert.equal(seenSignal?.aborted,true);
+  assert.equal((await runtime.ticketRequest(request())).status,200);
+  assert.equal(details,1);
+  assert.equal(writes,1);
+});

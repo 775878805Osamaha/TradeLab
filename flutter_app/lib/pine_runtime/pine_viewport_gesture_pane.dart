@@ -1572,8 +1572,10 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   _plotDrag = null;
                 if (!gesture.ignoredPointerTransition) {
                   _historyIntent(next, plotSize.width, count,
-                      towardOlder: !multi && !vertical && delta.dx > 0 &&
-                          !_drawing);
+                      towardOlder: !_drawing &&
+                          (multi
+                              ? next.barWidth < _viewport.barWidth
+                              : !vertical && delta.dx > 0));
                 }
                 if (next != _viewport) {
                   _movedHorizontally |= !vertical && !multi && delta.dx != 0;
