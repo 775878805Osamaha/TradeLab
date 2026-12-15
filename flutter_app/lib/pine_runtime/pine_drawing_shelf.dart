@@ -42,6 +42,9 @@ abstract final class PineDrawingShelfCodec {
             'third': point(drawing.channelAnchor),
             if (drawing.fourthAnchor != null) 'fourth': point(drawing.fourthAnchor),
             if (drawing.fifthAnchor != null) 'fifth': point(drawing.fifthAnchor),
+            if (drawing.extraPathAnchors.isNotEmpty) 'vertices': drawing.extraPathAnchors.map(point).toList(),
+            if (drawing.polyClosed) 'polyClosed': true,
+            if (drawing.kind == PineWitnessDrawingKind.path) 'pathArrows': drawing.pathArrows,
             if (!drawing.patternLabelsVisible) 'patternLabels': false,
             if (!drawing.patternRatiosVisible) 'patternRatios': false,
             'stroke': drawing.strokeWidth,
@@ -214,6 +217,20 @@ abstract final class PineDrawingShelfCodec {
       final fifth = e['fifth'] == null ? null : point(e['fifth']);
       final showLabels = e['patternLabels'] ?? true;
       final showRatios = e['patternRatios'] ?? true;
+      final vertices = e['vertices'] ?? const [];
+      final polyClosed = e['polyClosed'] ?? false;
+      final pathArrows = e['pathArrows'] ??
+          (kind == PineWitnessDrawingKind.path ? PinePolylineGeometry.endArrow : 0);
+      if (vertices is! List || vertices.length > PinePolylineGeometry.maxVertices - 2 ||
+          polyClosed is! bool || pathArrows is! int ||
+          (!kind.isChain && (vertices.isNotEmpty || polyClosed || pathArrows != 0))) {
+        throw const FormatException('Invalid drawing chain properties');
+      }
+      final extra = vertices.map(point).toList(growable: false);
+      if (kind.isChain && !PinePolylineGeometry.valid(kind, [first, last, ...extra],
+          closed: polyClosed, arrows: pathArrows)) {
+        throw const FormatException('Invalid drawing chain vertices');
+      }
       if ((kind.threeAnchors || kind.isHarmonic) != (third != null) ||
           kind.isHarmonic != (fourth != null) ||
           (kind.isHarmonic && kind.patternLabels.length == 5) != (fifth != null) ||
@@ -242,6 +259,7 @@ abstract final class PineDrawingShelfCodec {
         kind: kind,
         channelAnchor: third,
         fourthAnchor: fourth, fifthAnchor: fifth,
+        extraPathAnchors: List.unmodifiable(extra), polyClosed: polyClosed, pathArrows: pathArrows,
         patternLabelsVisible: showLabels, patternRatiosVisible: showRatios,
         strokeWidth: stroke,
         palette: palette,

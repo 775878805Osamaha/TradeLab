@@ -5,12 +5,13 @@ Directional Movement article. Fixed lengths only. Sparse DMI and degenerate
 regression behavior are explicitly defined below, not native-verified.
 """
 from collections import deque
+from itertools import islice
 from math import exp, floor, fsum, isfinite, sqrt
 
 from pine_ta import _Average
 
 
-TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi"})
+TA_STATISTICS_NAMES = frozenset({"dmi", "stdev", "variance", "bb", "bbw", "dev", "wma", "roc", "linreg", "correlation", "cci", "wpr", "alma", "swma", "tsi", "cmo"})
 _MAX_LENGTH = 10_000
 
 
@@ -187,12 +188,41 @@ class TAStatisticsCall:
             return None
         return max(-1.0, min(1.0, signed / absolute))
 
+    def _cmo(self, args):
+        value = _number(args[0])
+        length = args[1]
+        self._lengths((length,))
+        if self._window is None:
+            self._window = deque(maxlen=length + 1)
+        self._window.append(value)
+        if len(self._window) < length + 1 or None in self._window:
+            return None
+        changes = [b - a for a, b in zip(self._window, islice(self._window, 1, None))]
+        try:
+            finite = all(map(isfinite, changes))
+        except OverflowError:
+            finite = False
+        if not finite:
+            # Scale the whole window only when extreme finite inputs make
+            # raw deltas unrepresentable. Ordinary exact integers stay intact.
+            unit = max(map(abs, self._window))
+            changes = [b / unit - a / unit
+                       for a, b in zip(self._window, islice(self._window, 1, None))]
+        scale = max(map(abs, changes))
+        if not scale:
+            return None
+        shifts = [change / scale for change in changes]
+        ratio = fsum(shifts) / fsum(map(abs, shifts))
+        return 100 * max(-1.0, min(1.0, ratio))
+
     def update(self, *args):
         name = self.name
         arity = {"dmi": (5,), "bb": (3,), "bbw": (3,), "dev": (2,), "linreg": (3,), "wma": (2,), "roc": (2,),
-                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,)}
+                 "stdev": (2, 3), "variance": (2, 3), "correlation": (3,), "cci": (2,), "wpr": (4,), "alma": (4, 5), "swma": (1,), "tsi": (3,), "cmo": (2,)}
         if len(args) not in arity[name]:
             raise ValueError(f"wrong arity for ta.{name}")
+        if name == "cmo":
+            return self._cmo(args)
         if name == "tsi":
             return self._tsi(args)
         if name in {"alma", "swma"}:

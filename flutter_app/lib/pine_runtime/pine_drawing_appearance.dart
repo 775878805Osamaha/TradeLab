@@ -73,7 +73,7 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
             option('pattern-${value.name}', l(ar, en), _draft.pattern == value,
                 () => _draft = _draft.copyWith(pattern: value)),
         ]),
-        if (_draft.kind.canFill)
+        if (_draft.kind.canFill && (_draft.kind != PineWitnessDrawingKind.polyline || _draft.polyClosed))
           group(l('تعبئة الشكل', 'Shape fill'), [
             for (final (value, ar, en) in const [
               (PineWitnessFill.original, 'قياسية', 'Standard'),
@@ -82,6 +82,22 @@ final class _PineDrawingAppearanceState extends State<_PineDrawingAppearance> {
             ])
               option('fill-${value.name}', l(ar, en), _draft.fill == value,
                   () => _draft = _draft.copyWith(fill: value)),
+          ]),
+        if (_draft.kind == PineWitnessDrawingKind.path)
+          group(l('أطراف المسار', 'Path endpoints'), [
+            for (final (id, bit, ar, en) in [
+              ('start', PinePolylineGeometry.startArrow, 'سهم البداية', 'Start arrow'),
+              ('end', PinePolylineGeometry.endArrow, 'سهم النهاية', 'End arrow'),
+            ])
+              option('path-$id', l(ar, en), (_draft.pathArrows & bit) != 0,
+                  () => _draft = _draft.copyWith(pathArrows: _draft.pathArrows ^ bit)),
+          ]),
+        if (_draft.kind == PineWitnessDrawingKind.polyline)
+          group(l('حدود الشكل', 'Shape boundary'), [
+            option('polyline-closed', l('إغلاق الشكل', 'Closed shape'), _draft.polyClosed,
+                () => _draft = _draft.copyWith(polyClosed: !_draft.polyClosed),
+                enabled: _draft.polyClosed || PinePolylineGeometry.valid(
+                    _draft.kind, PinePolylineGeometry.anchors(_draft), closed: true, arrows: 0)),
           ]),
         if (_draft.kind.isHarmonic)
           group(l('تسميات النموذج', 'Pattern labels'), [

@@ -80,7 +80,7 @@ REMOTE_NAMES = {"request.security","request.security_lower_tf"}
 # trailing options are handled by the same existing positional kernels.
 TA_NAMED_SIGNATURES = {
     **{f"ta.{name}": (("source","length"),2)
-       for name in ("rising","falling","sma","ema","rma","rsi","wma","cci","mfi","vwma","hma")},
+       for name in ("rising","falling","sma","ema","rma","rsi","wma","cci","cmo","mfi","vwma","hma")},
     **{f"ta.{name}": (("source1", "source2"), 2)
        for name in ("cross", "crossover", "crossunder")},
     "ta.barssince": (("condition",), 1),

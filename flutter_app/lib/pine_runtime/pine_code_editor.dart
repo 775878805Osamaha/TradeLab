@@ -108,6 +108,7 @@ class PineSourceController extends TextEditingController {
     'ta.barssince',
     'ta.bb',
     'ta.cci',
+    'ta.cmo',
     'ta.cross',
     'ta.crossover',
     'ta.crossunder',

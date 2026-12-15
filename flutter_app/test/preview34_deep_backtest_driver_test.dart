@@ -147,7 +147,7 @@ class _Worker implements PreviewDeepHistoryWorker, PreviewDeepReplayWorker {
 
 class _ProgressWorker extends _Worker
     implements PreviewDeepHistoryProgressWorker {
-  _ProgressWorker({required super.terminal});
+  _ProgressWorker({required super.terminal, super.retirement});
   void Function(int)? report;
   @override
   Future<Map<String, Object?>> deepBacktestRunWithProgress(
@@ -162,6 +162,50 @@ class _ProgressWorker extends _Worker
 }
 
 void main() {
+  test('completed job never leaks partial progress during or after retirement', () async {
+    const fullRows = 620;
+    final completion = Completer<Map<String, Object?>>();
+    final retirement = Completer<void>();
+    final run = _ProgressWorker(terminal: completion.future, retirement: retirement);
+    final mount = _Worker(coverage: _ack('coverage', {
+      ..._scope,
+      'first_open_ms': 0,
+      'end_ms': fullRows * _frame,
+      'rows': fullRows,
+      'max_run_bars': 100000,
+      'archive_sha256': _pin,
+    }));
+    var acquired = 0;
+    final driver = (await Preview34DeepBacktestDriver.discover(
+      spotSymbol: 'BTCUSDT', timeframeMs: _frame, script: _script,
+      worker: () async => acquired++ == 0 ? mount : run,
+      cancellation: PreviewDeepCancellation(),
+      current: () => true,
+    ))!;
+    final seen = <int>[];
+    final result = driver.run((
+      start: _window.start,
+      end: DateTime.fromMillisecondsSinceEpoch(fullRows * _frame, isUtc: true),
+    ), cancellation: PreviewDeepCancellation(), onProcessed: seen.add);
+    await Future<void>.delayed(Duration.zero);
+    run.report!(256);
+    final beforeReply = List<int>.of(seen);
+    final reply = _receipt(processed: fullRows);
+    (reply['receipt'] as Map<String, Object?>)['end_ms'] = fullRows * _frame;
+    completion.complete(reply);
+    await Future<void>.delayed(Duration.zero);
+    final retired = run.disposals;
+    run.report!(512);
+    final duringRetirement = List<int>.of(seen);
+    retirement.complete();
+    expect((await result).processed, fullRows);
+    run.report!(256);
+    expect(retired, 1);
+    expect(beforeReply, [256]);
+    expect(duringRetirement, [256]);
+    expect(seen, [256, fullRows]);
+  });
+
   test(
     'partial native progress is shown but canceled or stale counts are ignored',
     () async {

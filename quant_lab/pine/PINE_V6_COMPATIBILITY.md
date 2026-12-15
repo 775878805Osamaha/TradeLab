@@ -107,3 +107,18 @@ References: [TradingView TSI formula](https://www.tradingview.com/support/soluti
 and [Pine ratio and display example](https://www.tradingview.com/pine-script-docs/visuals/levels/).
 Independent exact-rational tests in `quant_lab/test_pine_tsi.py` cover
 provisional revisions, rewind, and prior-confirmed higher-frame requests.
+
+### Chande Momentum Oscillator in v5 and v6
+
+`ta.cmo(source, length)` accepts positional and named inputs and a fixed
+existing lookback of 1–10,000. It returns 100 times the difference between
+gains and losses divided by their sum, from the last `length` adjacent
+price changes. A missing source invalidates that positional window and a
+flat denominator yields `na` in the local profile. The scaled calculation
+keeps opposite extreme finite prices admissible and preserves ordinary
+exact integer deltas without first rounding them to double.
+
+Formula: [TradingView Chande Momentum Oscillator](https://www.tradingview.com/support/solutions/43000589109-chande-momentum-oscillator-cmo/).
+`quant_lab/test_pine_cmo.py` checks independent exact gain/loss calculations,
+prior-confirmed higher-frame projection, open-candle revisions, and Replay
+rewind. TradingView's native behavior on incomplete windows is not certified.

@@ -23,6 +23,7 @@ void main() {
       ('ta.sw', 'ta.swma'),
       ('ta.hm', 'ta.hma'),
       ('ta.ts', 'ta.tsi'),
+      ('ta.cm', 'ta.cmo'),
     ]) {
       final source = PineSourceController(text: 'plot($prefix)');
       try {

@@ -34,3 +34,13 @@ it still contributes to a displayed leg. Otherwise the readout explicitly
 indicates no point instead of substituting the newest market price. Returning
 to a qualifying reversal restores the prior inspection. The 480-leg bound
 and gap, close-only, and read-only contracts are unchanged.
+
+The optional Linux archive witness loads the checksummed Binance Vision
+BTCUSDT 15-minute closed window (Dec 1, 2025 00:00–20:00 UTC). At a fixed
+500 price-unit reversal it produces 11 legs; the last leg's selected
+source closes are 84,791.92 at 18:45 UTC and 84,738.33 at 19:30 UTC.
+The test verifies both original prices and UTC times through the actual
+chart route. Capture uses `TRADELAB_KAGI_PUBLIC_EVIDENCE`; the archive
+fixtures use `TRADELAB_COMPARE_PUBLIC_RECEIPT` and
+`TRADELAB_COMPARE_PUBLIC_15M_RECEIPT`. Evidence is historical Binance
+data rendered on Linux, not live quotes or a TradingView parity result.

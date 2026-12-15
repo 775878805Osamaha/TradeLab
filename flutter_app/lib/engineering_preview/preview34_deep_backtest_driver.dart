@@ -359,18 +359,28 @@ final class Preview34DeepBacktestDriver
         use: (w, checkActive) async {
           checkActive();
           if (w is PreviewDeepHistoryProgressWorker) {
-            return (w as PreviewDeepHistoryProgressWorker).deepBacktestRunWithProgress(
-              scope,
-              source: _script.source,
-              inputs: _script.inputs,
-              onProcessed: (value) {
-                if (!_current() || cancellation.requested) return;
-                if (value <= 0 || value >= count || value % 256 != 0) {
-                  throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
-                }
-                onProcessed(value);
-              },
-            );
+            var acceptingProgress = true;
+            try {
+              return await (w as PreviewDeepHistoryProgressWorker)
+                  .deepBacktestRunWithProgress(
+                scope,
+                source: _script.source,
+                inputs: _script.inputs,
+                onProcessed: (value) {
+                  if (!acceptingProgress || !_current() || cancellation.requested) {
+                    return;
+                  }
+                  if (value <= 0 || value >= count || value % 256 != 0) {
+                    throw const PreviewDeepFailure(PreviewDeepFailureKind.engine);
+                  }
+                  onProcessed(value);
+                },
+              );
+            } finally {
+              // Retirement and receipt validation may still be in flight,
+              // but the worker no longer owns partial progress delivery.
+              acceptingProgress = false;
+            }
           }
           return w.deepBacktestRun(
             scope,

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
@@ -118,6 +119,108 @@ void main() {
             reversal: .1),
         throwsFormatException);
   });
+
+  final public5 = Platform.environment['TRADELAB_COMPARE_PUBLIC_RECEIPT'];
+  final public15 = Platform.environment['TRADELAB_COMPARE_PUBLIC_15M_RECEIPT'];
+  testWidgets('checksummed public Binance 15m Kagi readout keeps original close and UTC',
+      (tester) async {
+    final evidence = Platform.environment['TRADELAB_KAGI_PUBLIC_EVIDENCE'];
+    if (evidence != null) {
+      final font = FontLoader('KagiArchiveEvidence')..addFont(Future.value(
+        ByteData.sublistView(File('/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf')
+            .readAsBytesSync()),
+      ));
+      await font.load();
+    }
+    List<PineChartCandle> readArchive(String file, String frame) {
+      final receipt = jsonDecode(File(file).readAsStringSync()) as Map;
+      expect(receipt['provider'], 'Binance Spot');
+      expect(receipt['interval'], frame);
+      final rows = (receipt['series'] as Map)['BTCUSDT'] as List;
+      expect(rows, hasLength(80));
+      return [
+        for (final row in rows.cast<List>())
+          PineChartCandle(
+            TradeCandle(double.parse(row[2] as String), double.parse(row[3] as String),
+              double.parse(row[4] as String), double.parse(row[5] as String),
+              sourceVolume: double.parse(row[6] as String)),
+            row[0] as int, row[1] as int,
+          ),
+      ];
+    }
+    final five = readArchive(public5!, '5m');
+    final fifteen = readArchive(public15!, '15m');
+    final seenFrames = <String>[];
+    final symbols = ValueNotifier<TradeSymbol?>(null);
+    addTearDown(symbols.dispose);
+    tester.view.physicalSize = const Size(390, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const frameKey = ValueKey('public-kagi-evidence');
+    await tester.pumpWidget(RepaintBoundary(
+      key: frameKey,
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: evidence == null ? null : ThemeData(fontFamily: 'KagiArchiveEvidence'),
+        home: Scaffold(body: Preview34ChartScreen(
+          active: true, symbols: symbols, onImmersive: (_) {}, onAccount: () {},
+          loadMarket: (symbol, interval) async {
+            expect(symbol.code, 'BTCUSDT');
+            expect(interval, isIn(['5m', '15m']));
+            seenFrames.add(interval);
+            return PreviewFixture('Binance Spot archive', 'BINANCE:BTCUSDT',
+                interval == '5m' ? '5' : '15',
+                interval == '5m' ? five : fifteen, const [], null);
+          },
+          loadOlderMarket: (symbol, interval, _) async =>
+              PreviewFixture('Archive boundary', 'BINANCE:${symbol.code}',
+                  interval == '5m' ? '5' : '15', const [], const [], null),
+        )),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Finder byKey(String k) => find.byKey(Key(k));
+    Future<void> tap(String k) async {
+      await tester.ensureVisible(byKey(k));
+      await tester.tap(byKey(k));
+      await tester.pumpAndSettle();
+    }
+    await tap('preview34-interval');
+    await tap('preview34-interval-option-15m');
+    expect(seenFrames, ['5m','15m']);
+    await tap('preview34-chart-more');
+    await tap('preview34-chart-type-row');
+    await tap('preview34-type-kagi');
+    await tester.enterText(byKey('preview34-kagi-reversal'), '500');
+    await tap('preview34-kagi-apply');
+    expect(tester.widget<Text>(byKey('preview34-kagi-leg-count')).data,
+        'Reversal 500.0 · 11 legs');
+    final plot = byKey('preview34-kagi-plot');
+    await tester.tapAt(tester.getTopRight(plot) + const Offset(-12, 90));
+    await tester.pumpAndSettle();
+    String read(String k) => tester.widget<Text>(byKey(k)).data!;
+    expect(read('preview34-kagi-inspection-position'), 'Point 2 of 2');
+    expect(read('preview34-kagi-market'), 'Original market close: 84738.33');
+    expect(read('preview34-kagi-source-time'), '2025-12-01T19:30:00.000Z');
+    await tap('preview34-kagi-inspect--1');
+    expect(read('preview34-kagi-inspection-position'), 'Point 1 of 2');
+    expect(read('preview34-kagi-market'), 'Original market close: 84791.92');
+    expect(read('preview34-kagi-source-time'), '2025-12-01T18:45:00.000Z');
+    if (evidence != null) {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(frameKey));
+      await tester.runAsync(() async {
+        final image = await boundary.toImage(pixelRatio: 1);
+        try {
+          final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          File(evidence).writeAsBytesSync(bytes.buffer.asUint8List());
+        } finally {
+          image.dispose();
+        }
+      });
+    }
+    expect(tester.takeException(), isNull);
+  }, skip: public5 == null || public15 == null);
 
   testWidgets(
       'chart type opens Kagi, real settings change paths, source crosshair and exit',
