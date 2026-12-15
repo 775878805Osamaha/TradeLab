@@ -254,7 +254,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   bool _cancelled = false;
   bool _movedHorizontally = false;
   bool _previewGroupStartedOnRuler = false;
-  _GestureKind? _previewDoubleTapTarget;
+  _GestureKind? _previewPreviousTapTarget, _previewCurrentTapTarget;
   Size? _previewGestureGeometry;
   bool get _retainLeadingHistory =>
       widget.witnessStyle?.reserveCompactLegend == true;
@@ -387,6 +387,7 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
   }
 
   void _interruptInput({bool notify = true}) {
+    _previewPreviousTapTarget = _previewCurrentTapTarget = null;
     _cancelled = true;
     _stopFling();
     // Close the current recognizer sequence. A release or movement from a
@@ -1359,20 +1360,23 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
           _drawingLayout = drawingLayout;
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onDoubleTapDown: !_retainLeadingHistory || _drawing
-                ? null
-                : (detail) {
-                    _previewDoubleTapTarget =
-                        _targetAt(detail.localPosition, plotSize);
-                  },
             onDoubleTap: _drawing
                 ? null
                 : () {
                     if (!_acceptsInput) return;
-                    final target =
-                        (_retainLeadingHistory ? _previewDoubleTapTarget : null)
-                            ?? _GestureKind.plot;
-                    _previewDoubleTapTarget = null;
+                    final _GestureKind target;
+                    if (_retainLeadingHistory) {
+                      // The recognizer allows a small distance between taps.
+                      // Do not use that tolerance to switch ownership across
+                      // the chart, rulers, or corner.
+                      final last = _previewCurrentTapTarget;
+                      if (last == null || last != _previewPreviousTapTarget) {
+                        return;
+                      }
+                      target = last;
+                    } else {
+                      target = _GestureKind.plot;
+                    }
                     switch (target) {
                       case _GestureKind.gutter:
                         return;
@@ -1575,6 +1579,11 @@ final class _PineViewportGesturePaneState extends State<PineViewportGesturePane>
                   _multitouch = false;
                   _olderRequestedDuringContact = false;
                   _previewGroupStartedOnRuler = onRuler;
+                  if (preview) {
+                    _previewPreviousTapTarget = _previewCurrentTapTarget;
+                    _previewCurrentTapTarget =
+                        _targetAt(event.localPosition, plotSize);
+                  }
                   if (edit && !_drawing) {
                     _editingHandle = _drawingHandleAt(
                       event.localPosition,

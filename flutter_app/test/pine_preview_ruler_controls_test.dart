@@ -75,6 +75,19 @@ void main() {
     expect(zoomed, isNot(initial));
     expect(price, manual);
 
+    // Both pairs are close enough for Flutter to recognize a double tap;
+    // crossing the price/plot or time/plot boundary must not reset a scale.
+    for (final (a, b) in const [
+      (Offset(432, 100), Offset(439, 100)),
+      (Offset(150, 304), Offset(150, 311)),
+    ]) {
+      await tester.tapAt(a);
+      await tester.pump(const Duration(milliseconds: 45));
+      await tester.tapAt(b);
+      await tester.pump(const Duration(milliseconds: 320));
+      expect((view, price), (zoomed, manual));
+    }
+
     await doubleTap(tester, const Offset(475, 320));
     expect((view, price), (zoomed, manual));
     await doubleTap(tester, horizontal);
